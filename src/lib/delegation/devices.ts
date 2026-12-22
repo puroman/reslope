@@ -1,0 +1,62 @@
+interface DeviceStore {
+  now(): number;
+  lifetime: number;
+  interval: number;
+  userCode(): string;
+  deviceCode(): string;
+  secret(): string;
+  hash(value: string): string;
+  collision(error: unknown): boolean;
+  insertDeviceGrant(data: { deviceCode: string; userCode: string; createdAt: number; expiresAt: number }): Promise<void>;
+  approveDeviceGrant(code: string, user: string, time: number): Promise<boolean>;
+  getDeviceGrant(key: string): Promise<{ status: "pending" | "approved" | "consumed"; expiresAt: number } | null>;
+  redeemDeviceGrant(key: string, token: { id: string; name: string }, time: number): Promise<string | null>;
+  getUser(id: string): Promise<{ email: string | null; displayName: string | null } | null>;
+}
+
+export function devices(store: DeviceStore) {
+  async function start() {
+    const createdAt = store.now(), device_code = store.deviceCode();
+    const row = { createdAt, expiresAt: createdAt + store.lifetime, deviceCode: store.hash(device_code) };
+    for (let retries = 2; ; retries--) {
+      const user_code = store.userCode();
+      try {
+        await store.insertDeviceGrant({ ...row, userCode: user_code });
+        return { device_code, user_code, interval: store.interval, expires_in: Math.floor(store.lifetime / 1000) };
+      } catch (error) {
+        if (!retries || !store.collision(error)) throw error;
+      }
+    }
+  }
+
+  async function approve(value: string, user: string) {
+    const letters = value.toUpperCase().replace(/[^0-9A-Z]/g, "");
+    if (letters.length !== 8) return "malformed";
+    const code = letters.slice(0, 4) + "-" + letters.slice(4);
+    return await store.approveDeviceGrant(code, user, store.now()) ? "approved" : "code_invalid";
+  }
+
+  async function poll(value: string) {
+    if (!value) return { error: "Supply device_code" };
+    const key = store.hash(value);
+    const row = await store.getDeviceGrant(key);
+    if (!row) return { error: "Unrecognized device_code" };
+    const used = { error: "Device authorization already claimed" };
+    if (row.status === "consumed") return used;
+    const now = store.now();
+    if (now >= row.expiresAt) return { status: "expired" };
+    if (row.status === "pending") return { status: "pending" };
+    const token = store.secret();
+    const name = "Device authorization · " + new Date(now).toISOString().slice(0, 10);
+    // Redemption consumes the grant and saves the token in one transaction.
+    const owner = await store.redeemDeviceGrant(key, { id: store.hash(token), name }, now);
+    if (!owner) {
+      const latest = await store.getDeviceGrant(key);
+      if (latest && latest.status !== "consumed" && latest.expiresAt <= store.now()) return { status: "expired" };
+      return used;
+    }
+    const user = await store.getUser(owner);
+    return { status: "approved", token, user: { displayName: user?.displayName ?? null, email: user?.email ?? null } };
+  }
+  return { start, approve, poll };
+}

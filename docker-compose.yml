@@ -1,0 +1,64 @@
+# Web, API and ingress. The deploy wrapper adds optional services from compose/.
+services:
+  api:
+    image: ${RESLOPE_API_IMAGE:-reslope-api:local}
+    build:
+      context: .
+      target: api
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+    restart: unless-stopped
+    stop_grace_period: 35s
+    env_file:
+      - path: .env
+        required: false
+      - path: ${RESLOPE_API_ENV_FILE:-.env}
+        required: false
+    environment:
+      RESLOPE_API_HOST: 0.0.0.0
+      RESLOPE_API_PORT: '4301'
+      RESLOPE_BASE_PATH: ${RESLOPE_BASE_PATH:-}
+      RESLOPE_PUBLIC_URL: ${RESLOPE_PUBLIC_URL:-}
+      RESLOPE_DATA_DIR: /data
+      RESLOPE_PACKAGE_WORKER: ${RESLOPE_PACKAGE_WORKER:-on}
+    volumes:
+      - ${RESLOPE_DATA_PATH:-./data}:/data
+
+  web:
+    image: ${RESLOPE_WEB_IMAGE:-reslope-web:local}
+    build:
+      context: .
+      target: web
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+    restart: unless-stopped
+    environment:
+      RESLOPE_API_BASE_URL: ${RESLOPE_API_BASE_URL:-http://api:4301${RESLOPE_BASE_PATH:-}}
+      RESLOPE_BASE_PATH: ${RESLOPE_BASE_PATH:-}
+      RESLOPE_PUBLIC_URL: ${RESLOPE_PUBLIC_URL:-}
+      RESLOPE_HSTS: ${RESLOPE_HSTS:-}
+      RESLOPE_INDEXING: ${RESLOPE_INDEXING:-}
+      RESLOPE_REDIRECT_HOSTS: ${RESLOPE_REDIRECT_HOSTS:-}
+    depends_on:
+      api:
+        condition: service_healthy
+
+  gateway:
+    image: ${CADDY_IMAGE:-caddy:2}
+    container_name: reslope-gateway
+    restart: unless-stopped
+    ports:
+      - "${RESLOPE_BIND:-127.0.0.1}:${RESLOPE_PORT:-4300}:4300"
+    environment:
+      API_UPSTREAM: api:4301
+      WEB_UPSTREAM: web:4300
+      RESLOPE_BASE_PATH: ${RESLOPE_BASE_PATH:-}
+      RESLOPE_TRUSTED_PROXIES: ${RESLOPE_TRUSTED_PROXIES:-}
+    volumes:
+      - ./deploy/Gatewayfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/routes.caddy:/etc/caddy/routes.caddy:ro
+    depends_on:
+      web:
+        condition: service_healthy

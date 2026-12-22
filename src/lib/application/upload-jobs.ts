@@ -1,0 +1,20 @@
+import { errorResponse, json } from "@/lib/api-http";
+import { assertPresentedBearerAlive } from "@/lib/auth";
+import { listPackageJobs, readablePackageJob } from "@/lib/package-jobs";
+import { resolveSession } from "@/lib/session";
+import { ownerKeyFor } from "@/lib/upload-session";
+
+export async function GET(request: Request): Promise<Response> {
+  try {
+    await assertPresentedBearerAlive(request, await resolveSession(request));
+    const owner = await ownerKeyFor(request);
+    const expected = request.headers.get("x-reslope-account");
+    if (expected !== null && expected !== (owner?.startsWith("u:") ? owner.slice(2) : "anonymous")) {
+      return json({ error: "The signed-in account changed. Reload to see your upload tasks." }, 409);
+    }
+    const jobs = await listPackageJobs(owner);
+    // Leaves out a job whose artifact is gone or no longer readable.
+    const readable = await Promise.all(jobs.map(job => readablePackageJob(request, job).catch(() => null)));
+    return json({ jobs: readable.filter(Boolean) });
+  } catch (error) { return errorResponse(error); }
+}

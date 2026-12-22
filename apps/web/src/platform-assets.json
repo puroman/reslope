@@ -1,0 +1,29 @@
+{
+  "directory": "platform",
+  "files": {
+    "/favicon.ico": {
+      "source": "public/favicon.ico",
+      "type": "image/x-icon"
+    },
+    "/icon.svg": {
+      "source": "public/icon.svg",
+      "type": "image/svg+xml"
+    },
+    "/icon.png": {
+      "source": "public/icon.png",
+      "type": "image/png"
+    },
+    "/apple-icon.png": {
+      "source": "public/apple-icon.png",
+      "type": "image/png"
+    },
+    "/brand/social.png": {
+      "source": "public/brand/social.png",
+      "type": "image/png"
+    },
+    "/brand/og-badge.png": {
+      "source": "public/brand/og-badge.png",
+      "type": "image/png"
+    }
+  }
+}

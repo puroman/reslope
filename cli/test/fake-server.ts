@@ -1,0 +1,366 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { Readable } from "node:stream";
+import { unzipSync, zipSync } from "fflate";
+import type { LiveNextSteps, SiteKind } from "../src/client.js";
+
+type Tree = Record<string, Uint8Array>;
+type Identity = { id: string; email: string };
+type Grant = { status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
+type Ticket = { versionId: string; files: Tree; owner: string | null; slug?: string; title?: string };
+type Edition = { createdAt: number; id: string; source: string; files: Tree };
+type Page = {
+  slug: string; title: string; kind: SiteKind; versions: Edition[];
+  owner: string | null; visibility: string; deleted?: boolean;
+  description?: string | null; preview?: { source: string; revision: number };
+  officialRevision: number; officialVersionId: string | null;
+};
+type Link = { policy: string; slug: string; token: string; passcode?: string };
+type Submission = { files: Tree; official?: boolean; title?: string };
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+function fail(status: number, error: string, fields = {}): never {
+  throw json({ error, ...fields }, status);
+}
+const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+const prose = (bytes: Uint8Array) => decode(bytes).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const utf8 = (text: string) => new TextEncoder().encode(text);
+
+function unpack(bytes: Uint8Array): Tree {
+  let archive: Tree;
+  try { archive = unzipSync(bytes); } catch { return fail(400, "Not a valid zip archive"); }
+  const entries = Object.entries(archive).filter(([path]) => !path.endsWith("/"));
+  const root = entries[0]?.[0].split("/")[0] + "/";
+  const skip = entries.every(([path]) => path.startsWith(root)) ? root.length : 0;
+  return Object.fromEntries(entries.map(([path, value]) => [path.slice(skip), value]));
+}
+
+async function submission(request: Request): Promise<Submission> {
+  const format = request.headers.get("content-type");
+  if (format?.includes("multipart/form-data")) {
+    const form = await request.formData();
+    const part = form.get("file");
+    const mode = form.get("mode");
+    if (!(part instanceof File) || (mode !== "zip" && mode !== "file")) fail(400, "Invalid multipart upload");
+    const bytes = new Uint8Array(await part.arrayBuffer());
+    return { official: form.get("official") === "true", title: form.get("title")?.toString(),
+      files: mode === "zip" ? unpack(bytes) : { [part.name]: bytes } };
+  }
+  if (!format?.includes("application/json")) fail(400, "unsupported content-type");
+  const input = await request.json();
+  const flags = { title: input.title, official: input.official === true };
+  switch (input.mode) {
+    case "zip": return { ...flags, files: unpack(Buffer.from(input.base64, "base64")) };
+    case "paste": return { ...flags, files: { "index.html": utf8(input.html) } };
+    case "folder": return { ...flags, files: Object.fromEntries(input.files.map(({ path, content }: { path: string; content: string }) => [path, utf8(content)])) };
+    case "file": return { ...flags, files: { [input.filename]: input.content === undefined ? Buffer.from(input.base64, "base64") : utf8(input.content) } };
+    default: return fail(400, "Unknown upload mode");
+  }
+}
+
+function classify(files: Tree): SiteKind {
+  const paths = Object.keys(files);
+  for (const name of paths) {
+    if (name.split("/").some(segment => segment.startsWith(".") || segment.toLowerCase() === "node_modules")) fail(400, "unsafe path: " + name);
+  }
+  if (paths.length === 1) {
+    if (/\.(pdf|pptx?|docx?)$/i.test(paths[0])) return "document";
+    if (paths[0].endsWith(".html")) return "single";
+  }
+  if (!paths.some(path => path.endsWith(".html"))) fail(400, "No HTML file found");
+  return "folder";
+}
+
+const current = (page: Page) => page.versions.at(-1)!;
+const version = ({ source, id, createdAt, files }: Edition) => ({ source, id, createdAt, fileCount: Object.keys(files).length });
+const pointer = ({ officialRevision, officialVersionId }: Page) => ({ officialRevision, officialVersionId });
+const listing = ({ kind, slug, title, visibility }: Page) => ({ kind, slug, title, visibility });
+const metadata = (page: Page) => ({ ...pointer(page), slug: page.slug, url: "/s/" + page.slug, kind: page.kind, title: page.title });
+
+function select(page: Page, id: string | null) {
+  const previousOfficialVersionId = page.officialVersionId;
+  page.officialVersionId = id;
+  page.officialRevision++;
+  return { previousOfficialVersionId, officialVersionId: id };
+}
+
+function read(page: Page, query: URLSearchParams) {
+  const file = query.get("file");
+  const limit = Number(query.get("max_chars") ?? 20_000);
+  const { files, id } = current(page);
+  let text: string;
+  if (file === null) {
+    text = Object.keys(files).filter(path => /\.html?$/i.test(path)).map(path => prose(files[path])).join("\n");
+  } else {
+    if (!Object.hasOwn(files, file)) fail(404, "file not found: " + file);
+    if (!/\.(html?|css|js|json|md|txt|svg|xml)$/i.test(file)) fail(415, "not a text file; download it from the site instead", { code: "not_text" });
+    text = decode(files[file]);
+  }
+  return json({ ...metadata(page), file, versionId: id, chars: text.length, truncated: text.length > limit, text: text.slice(0, limit) });
+}
+
+export class Library {
+  tokens = new Map<string, Identity>();
+  grants = new Map<string, Grant>();
+  sites = new Map<string, Page>();
+  uploads = new Map<string, Ticket>();
+  shares: Link[] = [];
+  requests: { method: string; path: string; auth: string | null }[] = [];
+  approveAfterPolls = 1;
+  rateLimitNext = 0;
+  liveNextSteps?: (slug: string) => LiveNextSteps;
+  private receipts = new Map<string, unknown>();
+  private serial = 0;
+  private key(prefix: string) { return prefix + (++this.serial).toString(36).padStart(8, "0"); }
+
+  token = (email = "user@example.com") => {
+    const key = this.key("ahp_local_");
+    this.tokens.set(key, { id: "account_" + email, email });
+    return key;
+  };
+
+  private authorize(code: string) {
+    const grant = this.grants.get(code);
+    if (!grant) fail(400, "Invalid device_code");
+    if (grant.status === "expired") return json({ status: grant.status });
+    if (grant.status === "consumed") fail(400, "This authorization has already been redeemed");
+    if (grant.status === "pending" && ++grant.attempts < this.approveAfterPolls) return json({ status: "pending" });
+    grant.status = "consumed";
+    const email = "dev@example.com";
+    grant.token = this.token(email);
+    return json({ user: { email }, status: "approved", token: grant.token });
+  }
+
+  private search(params: URLSearchParams, owner: string | null) {
+    const query = params.get("q")?.trim().toLowerCase();
+    if (!query) fail(400, "q is required");
+    const words = query.split(/\s+/);
+    const results = [];
+    for (const page of this.sites.values()) {
+      if (page.deleted || (page.owner !== owner && page.visibility !== "public")) continue;
+      const text = Object.values(current(page).files).map(prose).join(" ").trim();
+      const match = (page.title + " " + text).toLowerCase();
+      if (words.every(word => match.includes(word))) results.push({ ...listing(page), url: "/s/" + page.slug, snippet: text.slice(0, 100) });
+    }
+    return json({ query, results: results.slice(0, Number(params.get("limit") ?? 10)) });
+  }
+
+  private create(input: Submission, owner: string | null) {
+    const page: Page = {
+      owner, kind: classify(input.files), versions: [], visibility: "private", slug: this.key("page"),
+      title: input.title ?? Object.keys(input.files)[0].replace(/\.[^.]+$/, ""), officialRevision: 0, officialVersionId: null,
+    };
+    this.sites.set(page.slug, page);
+    return page;
+  }
+
+  private save(page: Page, change: Submission, source = "upload", id = this.key("ver_")) {
+    page.versions.push({ id, source, createdAt: Date.now(), files: change.files });
+    if (change.official) select(page, id);
+    return { ...metadata(page), versionId: id };
+  }
+
+  private match(page: Page, query: URLSearchParams) {
+    const expected = query.get("expected_version");
+    const currentVersionId = current(page).id;
+    if (expected && currentVersionId !== expected) fail(409, "version_conflict", { currentVersionId });
+  }
+
+  private async transfer(request: Request, url: URL, owner: string | null, id: string, action: string, path: string[]) {
+    const ticket = this.uploads.get(id);
+    if (!ticket || ticket.owner !== owner) fail(404, "The upload session does not exist or has expired; please start again");
+    if (action === "files" && request.method === "PUT") {
+      const relpath = path.join("/");
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      ticket.files[relpath] = bytes;
+      return json({ relpath, bytes: bytes.length });
+    }
+    if (action !== "commit" || request.method !== "POST") fail(404, "not found");
+    if (!Object.keys(ticket.files).length) fail(400, "No files have been uploaded yet");
+    classify(ticket.files);
+    const options = await request.json().catch(() => ({}));
+    const input = { files: ticket.files, title: options.title ?? ticket.title ?? "Untitled site", official: options.official };
+    const existing = ticket.slug && this.sites.get(ticket.slug);
+    if (existing) this.match(existing, url.searchParams);
+    const page = existing || this.create(input, owner);
+    this.uploads.delete(id);
+    return json({ ...this.save(page, input, "upload", id), editToken: "edit-" + page.slug }, 201);
+  }
+
+  private link(page: Page, origin: string, fields: { policy?: string; passcode?: string; expiresInDays?: number; label?: string }) {
+    const { policy = "login", expiresInDays, label = null } = fields;
+    if (!["email", "passcode", "login", "public"].includes(policy)) fail(400, "policy must be one of public / login / email / passcode");
+    if (fields.passcode && policy !== "passcode") fail(400, "A passcode only applies to links with policy=passcode");
+    const token = this.key("shr_");
+    const passcode = policy === "passcode" ? fields.passcode ?? "123456" : undefined;
+    const expiresAt = expiresInDays ? Date.now() + expiresInDays * 86_400_000 : null;
+    this.shares.push({ token, policy, passcode, slug: page.slug });
+    return json({ share: { id: this.key("share_"), label, policy, expiresAt }, token,
+      url: origin + "/v/" + token, passcode: fields.passcode ? undefined : passcode }, 201);
+  }
+
+  private async site(request: Request, url: URL, owner: string | null, slug: string, action = "", item?: string) {
+    const page = this.sites.get(slug);
+    if (!page || page.deleted) fail(404, "site not found");
+    const head = current(page);
+    const canEdit = owner !== null && (page.owner === owner || page.owner === null);
+    const method = request.method;
+    const command = method + " " + action;
+    const query = url.searchParams;
+    switch (command) {
+      case "GET ": return json({ ...metadata(page), version: version(head), site: listing(page), sourceAccess: canEdit,
+        ...(canEdit && { files: Object.keys(head.files), content: "", file: "index.html" }) });
+      case "GET text": return read(page, query);
+      case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(version) });
+      case "GET shares": return json({ shares: this.shares.filter(link => link.slug === slug).map(link => ({ id: link.token, policy: link.policy })) });
+      case "GET official": return json(pointer(page));
+      case "POST fork": {
+        const copy = { ...page, owner, slug: this.key("copy"), versions: [{ ...head, id: this.key("ver_") }], title: page.title + " (copy)" };
+        this.sites.set(copy.slug, copy);
+        return json({ ...metadata(copy), editToken: "edit-" + copy.slug });
+      }
+    }
+    if (!canEdit && !["GET description", "GET preview"].includes(command)) fail(403, "forbidden");
+    switch (action) {
+      case "description":
+        if (method === "PUT") page.description = (await request.json()).description || null;
+        return json({ description: page.description ?? null });
+      case "preview": {
+        if (method === "DELETE") delete page.preview;
+        if (method === "PUT") page.preview = { source: Object.keys(await request.json())[0], revision: (page.preview?.revision ?? 0) + 1 };
+        const show = !page.preview && query.get("publication_version") === head.id && page.kind !== "document";
+        return json(page.preview ?? { source: "default", revision: 0, previewNextStep: show
+          ? { arguments: { slug, expected_version: head.id, expected_preview_revision: 0 } } : undefined });
+      }
+      case "sharing": {
+        if (method === "PUT") page.visibility = (await request.json()).visibility;
+        const team = { access: "team", mainAudience: "login", audienceLabel: "People signed in with @example.com" };
+        return json({ url: "/s/" + slug, visibility: page.visibility, ...(page.visibility === "team" && team) });
+      }
+      case "official": {
+        const { versionId, expectedRevision } = await request.json();
+        if (expectedRevision !== undefined && expectedRevision !== page.officialRevision) fail(409, "stale");
+        if (method === "PUT" && !page.versions.some(v => v.id === versionId)) fail(404, "version not found");
+        return json(select(page, method === "DELETE" ? null : versionId));
+      }
+    }
+    switch (command) {
+      case "PATCH ":
+        page.title = (await request.json()).title;
+        return json({ slug, title: page.title });
+      case "DELETE ":
+        page.deleted = true;
+        return json({ slug, deleted: true });
+      case "GET export": return new Response(new Uint8Array(zipSync(head.files)), {
+        headers: { "content-type": "application/zip", "x-artifact-version": head.id },
+      });
+      case "POST shares": return this.link(page, url.origin, await request.json());
+      case "DELETE shares": {
+        const index = this.shares.findIndex(link => link.token === item && link.slug === slug);
+        if (index < 0) fail(404, "share not found");
+        this.shares.splice(index, 1);
+        return json({ ok: true });
+      }
+      case "POST rollback": {
+        const { versionId } = await request.json();
+        const old = page.versions.find(row => row.id === versionId);
+        if (!old) fail(404, "site or version not found");
+        return json(this.save(page, old, "rollback"));
+      }
+      case "POST edit": {
+        if (page.kind === "document") fail(400, "document sites are updated by re-uploading the file");
+        this.match(page, query);
+        const { path, content } = await request.json();
+        if (path && page.kind === "single") fail(400, "single-page sites take content only");
+        if (!path && page.kind === "folder") fail(400, "folder sites need a path");
+        const files = { ...head.files, [path || Object.keys(head.files)[0]]: utf8(content) };
+        return json({ ...this.save(page, { files }, "edit"), liveNextSteps: this.liveNextSteps?.(slug) });
+      }
+      case "POST versions": {
+        this.match(page, query);
+        const input = await submission(request);
+        if ((classify(input.files) === "document") !== (page.kind === "document")) fail(400, "the shape does not match the site's kind");
+        return json({ ...this.save(page, input), liveNextSteps: this.liveNextSteps?.(slug) });
+      }
+      default: return fail(404, "not found");
+    }
+  }
+
+  private async route(request: Request, url: URL, identity?: Identity) {
+    const { origin, pathname } = url;
+    const owner = identity?.id ?? null;
+    switch (request.method + " " + pathname) {
+      case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
+      case "GET /api/auth/me":
+        if (!identity && request.headers.has("authorization")) fail(401, "This server does not know this publish token", { code: "token_unknown" });
+        return json({ oidcEnabled: true, user: identity ?? null });
+      case "POST /api/device/start": {
+        const device_code = this.key("dev_");
+        this.grants.set(device_code, { status: "pending", attempts: 0 });
+        return json({ device_code, user_code: "ABCD-EFGH", verification_url_manual: origin + "/activate",
+          verification_url: origin + "/activate?code=ABCD-EFGH", user_message: "Open " + origin + "/activate and enter ABCD-EFGH", expires_in: 600, interval: 1 });
+      }
+      case "POST /api/device/poll": return this.authorize((await request.json()).device_code);
+      case "GET /api/me/sites":
+        if (!identity) fail(401, "Please sign in first");
+        return json({ owned: [...this.sites.values()].filter(page => !page.deleted && page.owner === owner).map(listing), collaborating: [] });
+      case "GET /api/search": return this.search(url.searchParams, owner);
+      case "POST /api/sites": {
+        const input = await submission(request);
+        const page = this.create(input, owner);
+        return json({ ...this.save(page, input), editToken: "edit-" + page.slug, liveNextSteps: this.liveNextSteps?.(page.slug),
+          notice: identity ? undefined : "Anonymous publish: bind an identity next time" });
+      }
+      case "POST /api/uploads": {
+        const { slug, title } = await request.json().catch(() => ({}));
+        if (slug && !this.sites.has(slug)) fail(404, "site not found");
+        const versionId = this.key("ver_");
+        this.uploads.set(versionId, { slug, title, versionId, owner, files: {} });
+        return json({ versionId }, 201);
+      }
+    }
+    const [, , area, id, action, ...tail] = pathname.split("/").map(decodeURIComponent);
+    if (area === "operations" && request.method === "GET") {
+      if (!this.receipts.has(id)) fail(404, "Operation not found", { code: "operation_not_found" });
+      return json({ status: "completed", result: this.receipts.get(id) });
+    }
+    if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
+    if (area === "sites") return this.site(request, url, owner, id, action, tail[0]);
+    return fail(404, "not found");
+  }
+
+  async respond(request: Request) {
+    const auth = request.headers.get("authorization");
+    const url = new URL(request.url);
+    this.requests.push({ auth, path: url.pathname, method: request.method });
+    if (this.rateLimitNext > 0) {
+      --this.rateLimitNext;
+      return json({ error: "rate limited" }, 429);
+    }
+    const identity = auth?.startsWith("Bearer ") ? this.tokens.get(auth.slice(7)) : undefined;
+    const reply = await this.route(request, url, identity);
+    const key = request.headers.get("idempotency-key");
+    if (key && request.method === "POST" && reply.ok) this.receipts.set(key, await reply.clone().json());
+    return reply;
+  }
+}
+
+export type FakeServer = Awaited<ReturnType<typeof startFakeServer>>;
+export async function startFakeServer() {
+  const state = new Library();
+  const server = createServer(async (incoming, outgoing) => {
+    async function handle() {
+      const url = new URL(incoming.url!, "http://" + incoming.headers.host);
+      const init = { headers: new Headers(incoming.headers as Record<string, string>), method: incoming.method, duplex: "half" };
+      return state.respond(new Request(url, incoming.method === "GET" ? init : { ...init, body: Readable.toWeb(incoming) as BodyInit }));
+    }
+    const response = await handle().catch(reason => reason instanceof Response ? reason : json({ error: String(reason) }, 500));
+    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+    outgoing.end(Buffer.from(await response.arrayBuffer()));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing fixture address");
+  return { state, token: state.token, url: "http://127.0.0.1:" + address.port,
+    close: () => new Promise<void>(resolve => { server.close(() => resolve()); }) };
+}

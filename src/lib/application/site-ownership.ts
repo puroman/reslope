@@ -1,0 +1,68 @@
+import { errorResponse, json } from "@/lib/api-http";
+import { apiAuditContext, recordSiteAudit } from "@/lib/audit";
+import { AuthError, EditForbiddenError } from "@/lib/auth";
+import { assertSessionCurrent, currentSite } from "@/lib/authorized-commit";
+import { requirePermission } from "@/lib/authz";
+import { rbacTransaction } from "@/lib/db";
+import { getUserByVerifiedEmail } from "@/lib/db-accounts";
+import { isGuestUser } from "@/lib/guest";
+import { detachMainLink } from "@/lib/main-link";
+import { recordRbacAudit } from "@/lib/rbac-access";
+import { csrfSafe, resolveSession } from "@/lib/session";
+import { clearGoogleDocsOwnership } from "@/lib/site-connectors";
+import { getSiteView } from "@/lib/sites";
+import type { Session } from "@/lib/types";
+
+type Context = { params: Promise<{ slug: string }> };
+
+export async function DELETE(_request: Request, _context: Context) {
+  return json({ error: "Transfer ownership to an active tenant member instead", code: "disown_disabled" }, 410);
+}
+
+function transfer(request: Request, session: Session | null, id: string, ownerId: string) {
+  return rbacTransaction(async q => {
+    await assertSessionCurrent(q, session);
+    const site = await currentSite(q, id, true);
+    if (!site) throw new AuthError("Site no longer exists");
+    const { actor } = await requirePermission(request, site, "site.owner.transfer", session);
+    const [member] = await q(`SELECT m.user_id FROM authorization_tenant_members m
+      JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
+      WHERE m.tenant_id=$1 AND m.user_id=$2`, [site.tenantId, ownerId]);
+    if (!member) throw new EditForbiddenError("The new owner must be an active member of this tenant");
+    if (await isGuestUser(ownerId, q)) throw new EditForbiddenError("Artifacts cannot be transferred to a guest account");
+
+    const record = (event: string, detail: string) => recordRbacAudit(q, site.tenantId, actor.userId, event, id, detail);
+    if (site.ownerId !== ownerId) {
+      for (const name of await clearGoogleDocsOwnership(q, id)) {
+        await record("site.connector.google.disconnected", JSON.stringify({ name, reason: "owner_transfer" }));
+      }
+    }
+    await q("UPDATE sites SET owner_id=$1,edit_token='',anon_owner_id=NULL,updated_at=$2 WHERE id=$3", [ownerId, Date.now(), id]);
+    await detachMainLink(q, { ...site, ownerId });
+    await record("site.owner.transfer", ownerId);
+    return actor;
+  });
+}
+
+export async function POST(request: Request, { params }: Context) {
+  try {
+    if (!csrfSafe(request)) throw new AuthError("Cross-site request rejected");
+    const view = await getSiteView((await params).slug);
+    if (!view) return json({ error: "site not found" }, 404);
+    const { site } = view;
+    if (!site.ownerId) throw new EditForbiddenError("Add anonymous sites to your account from your Account page before transferring ownership");
+    const session = await resolveSession(request);
+    await requirePermission(request, site, "site.owner.transfer", session, false);
+    const body = await request.json() as { email?: unknown } | null;
+    const email = typeof body?.email === "string" && body.email.trim();
+    if (!email) return json({ error: "email is required" }, 400);
+    const user = await getUserByVerifiedEmail(email);
+    if (!user) return json({ error: "No user with this email has signed in here, or the email is unverified", code: "user_not_found" }, 404);
+
+    const actor = await transfer(request, session, site.id, user.id);
+    await recordSiteAudit(site.id, "transfer", apiAuditContext(request, actor));
+    return json({ ok: true, ownerId: user.id }, 200);
+  } catch (error) {
+    return errorResponse(error);
+  }
+}

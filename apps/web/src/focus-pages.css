@@ -1,0 +1,78 @@
+.focus-page-stack, .focus-page-actions, .consent-scopes { inline-size: 100%; }
+.focus-page-stack, .focus-page-actions { gap: var(--space-2); }
+.focus-page-stack {
+  text-align: start;
+  display: grid;
+}
+.focus-page-actions {
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: center;
+}
+.focus-page-actions > * { flex: 1; }
+
+.focus-page-feedback, .consent-destination { font: var(--type-small); }
+.focus-page-feedback {
+  color: var(--color-danger);
+  min-block-size: var(--space-5);
+}
+.consent-scopes { box-sizing: border-box; }
+.consent-destination {
+  text-align: center;
+  color: var(--color-text-tertiary);
+  margin: 0;
+}
+.publish-html-form {
+  inline-size: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-raised);
+  box-sizing: border-box;
+  text-align: start;
+}
+.publish-html-form fieldset {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.publish-html-form .focus-page-actions { justify-content: end; }
+.publish-html-form .focus-page-actions > * { flex: none; }
+/* The legacy page column margin would push the centred card below the optical centre. */
+body > main.focus-main { inline-size: auto; margin: 0; }
+
+section.intro {
+  padding: var(--space-6);
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-subtle);
+  border-top: 4px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+}
+
+.app-scroll .intro p { margin: var(--space-3) 0 0; color: var(--color-text-tertiary); }
+.action {
+  display: inline-block;
+  margin-top: var(--space-6);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border-radius: var(--radius-xs);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.action:hover { text-decoration: underline; }
+.intro-actions {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+}
+
+body > main:has(.fs-viewer) { width: min(62rem, 100% - var(--space-6)); margin: var(--space-16) auto; }
+
+/* The shell's fallback when the workspace has no directory result. */
+.app-scroll .intro { border-radius: var(--radius-sm); }

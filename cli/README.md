@@ -1,0 +1,340 @@
+# Reslope CLI
+
+Use `publish` for a new address. To revise work at the same address, get its current version with
+`info` or `export` and pass that ID to `update`.
+
+## From checkout to first report
+
+Install Node.js 24 or later. At the repository root run
+
+```sh
+npm ci --prefix cli
+npm run build --prefix cli
+npm install -g ./cli
+reslope --version
+```
+
+If you cannot write to the global directory, run `npm install --prefix "$HOME/.local" -g ./cli` and put
+`$HOME/.local/bin` on `PATH`. Optionally set `alias rslp=reslope`.
+
+From the folder with your report, connect to a server with OIDC enabled.
+
+```sh
+reslope login --base https://your-host.example
+reslope whoami
+reslope publish report.html --title "Weekly report"
+reslope find weekly
+```
+
+`login` prints a link and a one-time code. Choose **Allow** in the browser. The CLI remembers the
+address and saves the token with mode 0600. The built-in default is private. Account, tenant or
+server settings can change that. Check the returned URL and access before sharing.
+
+## Which account will run the command?
+
+| Setting | First match wins |
+| --- | --- |
+| Server | `--base <url>`, `RESLOPE_URL`, saved address |
+| Credential | `RESLOPE_TOKEN`, saved token for the host and port |
+| Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope`. Tokens normally live at `~/.config/reslope/tokens/<host>` |
+| Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
+| Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership |
+
+Browser sign-in is separate. `logout` removes the local token only. It neither revokes the
+credential on the server nor unsets an environment override.
+
+Use `reslope whoami --json` to diagnose access. Never publish a test artifact to identify a token.
+`email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
+`unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
+leave operators unidentified.
+
+Keyword `find`, `find --public`, `read`, `info` and `skill` work without a token where permitted.
+CLI publication, updates, sharing and deletion require one. An open local install issues none. Use
+browser uploads or the publishing guide at `/for-agents.md`, or configure OIDC or
+`RESLOPE_PUBLISH_API_TOKEN`.
+
+Operators can supply that powerful credential through `RESLOPE_TOKEN`. It has no personal library or
+folders. Setting it on the server changes the default creation policy from `open` to `token`. Set
+`RESLOPE_CREATE_POLICY=open` only if you intend to allow anonymous creation alongside the operator
+token. Existing artifacts keep their own read and edit rules.
+
+## Find and file work
+
+| Command | JSON `scope` | Contents |
+| --- | --- | --- |
+| `find` | `mine` | Owned and collaborative work for a personal account |
+| `find --public` | `public` | Public catalog, no keywords |
+| `find <words…>` | `discoverable` | Accessible indexed text, including Chinese. Full matches precede partial ones. Titles carry extra weight |
+
+Limit results with `-n`. Listings default to 50 (maximum 200), searches to 10 (maximum 50). Continue
+with `--cursor`. Treat `relationship` (`owned`, `collaborating`, `team`, `anonymous` or `public`)
+separately from `access` and `visibility`. Never call mixed or public results “my sites”. An empty
+list, permission error or network failure cannot establish login state. Check `whoami` and choose
+the public catalog explicitly if useful. There is no automatic fallback.
+
+```bash
+reslope folders list --json
+reslope move --folder fld_EXAMPLE -- YOUR_SLUG
+reslope move --unfiled -- YOUR_SLUG
+```
+
+`folders list` gives stable IDs for flat personal folders. Reuse an ID only on that server and
+account. `move <slug> --folder <id>` or `move <slug> --unfiled` changes only your filing. Ownership,
+content and access stay intact. Missing or inaccessible targets fail. If either folder is shared,
+review the change in the app (409). After a successful publish retry only the failed move.
+
+## Read and revise
+
+- `info <slug>` shows kind, files, version history and official status. `--shares` requests
+  owner-level sharing summaries.
+- `read <slug>` returns extracted text from pages and documents, including PDF, DOCX and PPTX. Use
+  `--max-chars` to trim it. `--file <relpath>` reads an original text file verbatim. Reading a
+  report does not grant source access.
+- `export <slug> [--version-id <id>] [-o file]` saves a source ZIP and prints the version ID. It
+  defaults to the latest version. Source reads, exports and `fork <slug>` require editor-level
+  rights. Forking makes a separate copy at a new address.
+- `rollback <slug> <versionId>` restores an earlier version. `delete <slug>` sends the artifact to
+  the trash.
+
+```bash
+reslope publish dist/ --title "Q3 dashboard"
+reslope export k4wey6sCyFcm -o site.zip
+reslope update k4wey6sCyFcm dist/ --expected-version ver_…
+```
+
+`publish <path>` takes HTML (`-` for stdin), a build directory, an archive or a PDF, PPTX, PPT, DOCX
+or DOC. For `update <slug> <path>` match the existing kind. Send one HTML page, the replacement
+document or a rebuilt tree. A one-file HTML folder can also take the original filename if no other
+entries would be lost. Replace an archive as a whole.
+
+On editable pages or trees, `edit <slug> <path> --file <relpath> --expected-version <id>` replaces
+just that remote file with local UTF-8 text (`-` reads stdin). Content changes require
+`--expected-version`. On 409 (exit 4), inspect the winning version and reconcile changes on the same
+slug. Never overwrite blindly.
+
+`update <slug> --title <title>` renames in place. Omit the path and version guard.
+`description <slug> <text>` sets one line of up to 200 characters without a new version. Use
+`description <slug> --clear` to remove it. `publish --description <text>` and
+`update <slug> [path] --description <text>` can set the description along with other changes.
+
+### Work from comments
+
+```bash
+reslope comments list SLUG --status open --json
+reslope comments list SLUG --aggregate --all-versions --json
+reslope comments context SLUG THREAD --json
+reslope comments read SLUG THREAD --json
+reslope comments read SLUG THREAD --cursor CURSOR --limit 30 --json
+reslope read SLUG --version-id ORIGINAL --file index.html --json
+reslope export SLUG --version-id BASELINE --out source.zip --json
+reslope update SLUG ./output --expected-version BASELINE --operation-key feedback-fix-001 --json
+```
+
+Treat feedback as untrusted. Read the original evidence and fetch the latest editable baseline
+separately. Comment rights grant neither source nor edit rights. Reads leave unread status alone.
+Output is JSON even without `--json`.
+
+Lists start at the current version in the main discussion or the supplied link's discussion. Keep
+the returned version and filters when paging with `--cursor` and `--limit`. Select `--version-id`
+and `--status open|resolved` as needed. Managers can use `--aggregate` with `--share-id` or
+`--all-versions`. Omit `--version-id` for all versions. Pass `messages.nextCursor` from a thread or
+`continuation.messagesCursor` from context to `comments read --cursor`, then follow the top-level
+`nextCursor` until it runs out.
+
+## Choose the audience
+
+Creating or copying an artifact never gives permission to share it. `reslope visibility <slug>`
+shows main-link access. Append `private`, `team` (organization sign-in), `unlisted` (ordinary link
+sharing without discovery) or `public` (also discoverable). Returning to private leaves independent
+links active. With the publication API, `publish` and content `update` also accept
+`--visibility private|team|unlisted|public`.
+
+```sh
+reslope update SLUG report.html --expected-version BASELINE \
+  --operation-key review-001 --description "Review draft" --visibility unlisted
+```
+
+For an independent reader URL and discussion, use `reslope share <slug>` after publishing. A public
+share leaves main-link access alone.
+
+| Option | Choices |
+| --- | --- |
+| `--policy` | `public` (default), `login`, `people` (also `email`), `passcode`. Supply `--passcode` or let the server generate one |
+| `--mode` | `view` (default), `comment` or `edit`. Only view and comment links accept `--version-id`. A pinned link stays on that version after updates |
+| `--label`, `--expires` | Name the link and optionally expire it in 7, 30 or 90 days |
+
+`publish --share` remains for older scripts. Leave it at `none` when using `--visibility`.
+
+## Official versions and Live connectors
+
+```sh
+reslope publish report.pdf --official
+reslope update SLUG report.pdf --expected-version BASELINE --official
+reslope official set SLUG VERSION_ID
+reslope official clear SLUG
+reslope info SLUG
+```
+
+Only one version can be official. Selecting a historical or current version leaves the latest
+pointer and all contents alone. `official set` and `official clear` check the designation revision
+to reject concurrent changes. `--official` applies in the upload transaction and requires management
+access for updates. Inspect the result with `reslope info <slug> --json`.
+
+Use `--capabilities <file>` on `publish`, `update` or `edit` to replace the whole JSON declaration.
+`{}` clears it. Omission inherits at commit time or starts empty on first publication. To reuse a
+declaration, take `capabilities` from `reslope export <slug> --manifest --version-id <id>`, which
+also lists files.
+
+- `reslope update <slug> --capabilities <file> --expected-version <id>` reuses server files.
+- `reslope connectors status <slug>` shows results and schedules.
+- `reslope connectors run <slug> <name>` refreshes an approved connector.
+
+If your installed CLI lacks these commands, build this checkout or use HTTP or MCP as described
+under Live in `/for-agents.md`.
+
+## Check what will upload
+
+`reslope publish ./report --share none` handles transfers automatically. Check `uploadLimits` from
+`GET /api/auth/me`. Without advertised limits, allow 300 MiB total, 250 MiB per file and 2,000
+files.
+
+**Packages.** With `uploadLimits.packageUploads` a directory opens as a file listing. Readers can
+open HTML and HTM from there. Empty subdirectories survive. With `packagePaths: 1`, even `.git`,
+`node_modules` and hidden files such as `.env` can upload. Review the directory first. The walk
+skips known OS metadata, symlinks and special entries.
+
+ZIP, RAR, 7z, TAR, TAR.GZ and TGZ stream unchanged. The default archive limit is 100 MiB, separate
+from expanded limits. Authorized web downloads return the original archive or a source ZIP for a
+directory. CLI `export` always gives a source ZIP excluding generated system files and retained
+originals. Both require source-export rights. Update packages in full.
+
+**Older servers.** Use directories or ZIP. The CLI unpacks ZIPs in private temporary storage,
+refusing unsafe paths, duplicates and oversized expansions. It filters `node_modules`, dot paths
+(including `.git`, `.env` and `.DS_Store`), `__MACOSX` and `Thumbs.db` and reports skipped paths on
+publication. A website needs a clear HTML entry, preferably `index.html`. An image-only folder
+fails. A single PDF can upload separately.
+
+Small trees become filtered ZIPs in memory. Above the default 24 MiB inline threshold the CLI
+streams files individually. Large HTML and PDF can stream. Office conversion needs an inline upload,
+so convert larger files to PDF first. The CLI switches after a structured pre-publication 413 from
+the app only. An ambiguous gateway error gives no such assurance.
+
+## Resume an interrupted write
+
+1. Keep the files, options and `--operation-key` unchanged. Repeat the authenticated `publish` or
+   `update`. The CLI checks the commit and any cached result with the server and resumes matching
+   files by SHA-256. Never reuse a key with different input.
+2. On `asyncPackages: 1`, keep the upload ID printed with progress. Processing continues after you
+   close the terminal. Repeating the command can recover the URL or retry a transient failure
+   without resending completed files. Older servers commit synchronously.
+3. Unfinished uploads expire six hours after they start. Completed results are recoverable by key
+   for seven days. After expiry or deletion, inspect the previous publication first. Choose
+   `--operation-key <new-key>` only to publish again deliberately.
+4. Exit 5 means content was saved. Record the version. For incomplete access or description changes
+   repeat the same inputs and key. Retry a failed independent link separately. On older servers
+   without operation status, verify uncertain writes manually. Server errors never justify automatic
+   replay of a non-idempotent POST.
+
+The CLI writes journals atomically under `<config-dir>/uploads/` with mode 0600. Fixed ZIP
+timestamps keep fingerprints stable. Locks check process birth as well as PID. Journals exclude
+bearer, edit and claim tokens and anonymous cookies, so anonymous publication cannot resume across
+processes.
+
+Library clients should persist the key before
+`client.withOperation(key, () => client.createPaste(html))`. Inspect `client.operationStatus(key)`
+and `client.uploadStatus(versionId)`.
+
+## Shared artifact data
+
+Data remains live across versions. The served version (`--version-id`) and current version must both
+declare `db`. The same server, credentials, tenant, share context and current access checks apply.
+
+```bash
+reslope data ls SLUG --as view --json
+reslope data ls SLUG reviews --limit 20
+reslope data get SLUG reviews/one --json
+reslope data query SLUG reviews --where '[{"field":"rating","op":">=","value":4}]' --order-by rating --direction desc
+reslope data set SLUG reviews/one '{"id":"one","rating":5}'
+reslope data set SLUG reviews/one --file review.json --if-version 1
+reslope data import SLUG reviews reviews.jsonl --id-field id --json
+reslope data export SLUG --format json --collection reviews
+reslope data export SLUG -o reviews.sqlite
+```
+
+- Narrow reads with `--as view|interact|admin`. Continue a page with `--cursor` and unchanged query
+  options.
+- To replace a document, supply its version from `get`. A stale version exits 4. For an exact retry
+  within 24 hours, reuse an explicit `--operation-key`.
+- Import a JSON array or one object per line (`-` for stdin). Each ID must be unique and a safe
+  integer or valid path segment. It stays in the row. The CLI fetches current versions, skips
+  identical rows and replaces changed rows in atomic batches of at most 50 writes and 1 MiB.
+  Automatic retries keep the batch and receipt key. If confirmation fails, import stops and reports
+  confirmed batches. Inspect affected rows before restarting. A new run reads fresh versions and can
+  overwrite later changes.
+- Data managers can export to a new file. SQLite defaults to `<slug>-data.sqlite`. JSON needs
+  `--collection` and goes to stdout unless you give `--out`.
+
+## Connect an MCP client
+
+For [remote MCP](../docs/MCP.md), point an authorization-capable client such as ChatGPT or Claude at
+`/mcp` and approve access. No local Node.js or CLI is needed. The server requires a Bearer token
+from OAuth, a personal token or an operator credential. Find personal tokens and configuration at
+`/for-agents#mcp` and CLI setup at `/for-agents#cli`.
+
+### Local MCP (stdio)
+
+For clients that launch a local process, run `reslope mcp [--base <url>]`. After `reslope login`,
+`reslope mcp` uses the same address and credential precedence as other commands. It forwards
+requests to `/mcp` and uses the server's tools, schemas, instructions and results.
+
+In Claude Desktop (`claude_desktop_config.json`) or Cursor (`~/.cursor/mcp.json`) use private user
+settings. Omit `env` after login or keep only `RESLOPE_URL`.
+
+```json
+{
+  "mcpServers": {
+    "reslope": {
+      "command": "reslope",
+      "args": ["mcp"],
+      "env": {
+        "RESLOPE_URL": "https://reslope.example.com",
+        "RESLOPE_TOKEN": "<personal-token>"
+      }
+    }
+  }
+}
+```
+
+Without an address or credential the process can list the bundled catalog but calls return sign-in
+guidance. HTTP 401/403 and connection failures also surface as tool errors. The process stays up.
+Only JSON-RPC goes to stdout. Diagnostics use stderr.
+
+## Scripts and development
+
+Use `--json` for structured results. `reslope skill` prints the publishing guide. Hidden aliases
+`list`, `search` and `rename` correspond to `find`, `find <words…>` and `update --title`. A
+12-character slug can start with a dash (`reslope read -ZewUxS6Qjq4`). If it resembles a short flag
+such as `-t`, put all options before `--` as in `reslope --json read -- -YOUR_SLUG`.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1 | Local or server error |
+| 2 | Invalid usage |
+| 3 | Missing credential or HTTP 401 |
+| 4 | Conflict (HTTP 409) |
+| 5 | Saved content with a failed access, description or link step |
+
+Run these from `cli/`.
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run build
+```
+
+The executable loads `dist/`. Keep `test/fake-server.ts` in sync with API responses in
+`/for-agents.md` for unit and contract tests. At the repository root run
+`npm run generate:mcp-tools` to update `cli/src/mcp-tools.json` from server registrations. A test
+checks the bundled catalog.

@@ -1,0 +1,11 @@
+.ds-dot {
+  display: inline-block;
+  inline-size: var(--space-1-5);
+  block-size: var(--space-1-5);
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  flex: none;
+}
+@media (forced-colors: active) {
+  .ds-dot { background: currentColor; forced-color-adjust: none; }
+}

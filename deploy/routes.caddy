@@ -1,0 +1,17 @@
+# The API serves mounted and origin-root discovery paths directly.
+@card path_regexp ^{$RESLOPE_BASE_PATH}/(s|v)/[^/]+/og-image\.png$
+reverse_proxy @card {$API_UPSTREAM} {
+	flush_interval -1
+}
+
+@api {
+	path /.well-known/* {$RESLOPE_BASE_PATH}/api/* {$RESLOPE_BASE_PATH}/.well-known/* {$RESLOPE_BASE_PATH}/mcp {$RESLOPE_BASE_PATH}/oauth/* {$RESLOPE_BASE_PATH}/v1/access/auth/oauth/callback {$RESLOPE_BASE_PATH}/vendor/pdfjs/* {$RESLOPE_BASE_PATH}/for-agents.md {$RESLOPE_BASE_PATH}/for-agents/guide.md {$RESLOPE_BASE_PATH}/for-agents/skill.zip {$RESLOPE_BASE_PATH}/for-agents/AGENTS.md {$RESLOPE_BASE_PATH}/for-agents/cursor-rule.mdc {$RESLOPE_BASE_PATH}/llms.txt {$RESLOPE_BASE_PATH}/AGENTS.md
+	not path {$RESLOPE_BASE_PATH}/oauth/authorize
+}
+reverse_proxy @api {$API_UPSTREAM} {
+	flush_interval -1
+}
+
+reverse_proxy {$WEB_UPSTREAM} {
+	flush_interval -1
+}

@@ -1,0 +1,82 @@
+import { z } from "zod";
+import { grepAnswerSchema, hitSchema, findAnswerSchema, patchAnswerSchema, readAnswerSchema } from "@reslope/contracts/retrieval";
+import { artifactStatusSchema } from "@reslope/contracts/artifact-status";
+
+const capabilities = z.record(z.string(), z.json()).optional().describe("The immutable version capability declaration.");
+const capabilityWarnings = z.array(z.object({
+  capability: z.string(), option: z.string().optional(), message: z.string().optional(),
+  code: z.enum(["inert_capability", "inert_option", "unrecognized_topics", "connector_interval_short"]),
+})).optional();
+
+const text = z.string().nullish();
+const num = z.number().nullish();
+const flag = z.boolean().nullish();
+const strings = z.array(z.string()).nullish();
+const loose = <S extends z.ZodRawShape>(shape: S) => z.looseObject(shape);
+const access = z.string().nullish().describe("private, team, signed_in, unlisted, public or passcode.");
+const preview = loose({ source: text.describe("default, auto, page, file or card."), revision: num, updatedAt: num }).nullish();
+
+const previewNextStep = loose({ tool: text, arguments: loose({ slug: text, require_visual: flag, expected_version: text, expected_preview_revision: num }), message: text, skill: text.describe("How to design the preview: the feed preview skill.") }).optional();
+
+const dataNextSteps = z.array(z.object({
+  code: z.string(), message: z.string(), tool: z.string(), arguments: z.record(z.string(), z.json()),
+})).optional().describe("Advisory data guidance for the saved version, with a callable tool and arguments.");
+
+const liveNextSteps = loose({
+  code: z.literal("live_setup"), message: z.string(),
+  setupUrl: text.describe("The reader address that opens the Live setup panel. Give it to the owner."),
+  connectors: z.array(loose({ name: z.string(), host: z.string(), state: z.enum(["needs_key", "needs_approval"]) })).optional(),
+}).optional().describe("Live setup guidance when the version declares connectors. Never carries a key.");
+
+const written = loose({
+  slug: text, url: text.describe("Main artifact address."), title: text, kind: text, versionId: text.describe("The new version; expected_version for the next update."),
+  status: text.describe("Present for packages still processing: queued, processing, completed or failed."), visibility: text, access,
+  officialVersionId: text, officialRevision: num, expiresAt: num, tags: strings, newTags: strings.describe("Tags no other artifact used yet."),
+  description: text, preview, capabilities, capabilityWarnings, dataNextSteps, liveNextSteps,
+});
+const status = artifactStatusSchema.optional().describe("Artifact lifecycle and the exact authorized read target for current guidance.");
+const listed = loose({ slug: text, url: text, title: text, kind: text, visibility: text, access, relationship: text, description: text, tags: strings, updatedAt: num, createdAt: num, status, snippetVersionId: text });
+const ranked = listed.extend({
+  versionId: z.fromJSONSchema(hitSchema.properties.versionId).optional(),
+  matched: z.fromJSONSchema(hitSchema.properties.matched).optional(),
+  missing: z.fromJSONSchema(hitSchema.properties.missing).optional(),
+  matches: z.fromJSONSchema(hitSchema.properties.matches).optional(),
+  stale: z.fromJSONSchema(hitSchema.properties.stale).optional(),
+  snippet: text,
+});
+const thread = loose({ threadId: text, revision: num, filePath: text, excerpt: text, status: text, summary: text, originalVersionId: text, resultVersionId: text, messages: z.array(loose({ id: text, author: text, isRoot: flag, body: text, attachmentIds: strings })).nullish() });
+
+export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> = {
+  reslope_publish: written.extend({ previewNextStep }),
+  reslope_upload_status: loose({ status: text, versionId: text, result: written.extend({ previewNextStep }).optional() }),
+  reslope_update: written,
+  reslope_edit: written.extend({
+    edits: z.fromJSONSchema(patchAnswerSchema.properties.edits).optional().describe("Source locators in the new version, in patch request order."),
+  }),
+  reslope_export: loose({ versionId: text, files: strings, capabilities, capabilityWarnings }),
+  reslope_find: loose({ scope: text, query: text, notice: text, omitted: z.fromJSONSchema(findAnswerSchema.properties.omitted).optional(), results: z.array(ranked).nullish(), sites: z.array(listed).nullish().describe("The public catalog (scope public)."), owned: z.array(listed).nullish(), collaborating: z.array(listed).nullish(), nextCursor: text.describe("Listing continuation; pass as cursor."), next: text.describe("Same continuation as nextCursor."), hasMore: flag, total: num.describe("Total listed artifacts across all pages.") }),
+  reslope_get_site: loose({
+    slug: text, url: text, title: text, kind: text, description: text, preview, status, currentVersionId: text, files: strings, file: text,
+    version: loose({ id: text, fileCount: num, byteSize: num, createdAt: num, capabilities, capabilityWarnings }).nullish(),
+    versions: z.array(loose({ id: text, number: num, current: flag, official: flag, createdAt: num, capabilities })).nullish(),
+    shares: z.array(z.looseObject({})).nullish(), officialVersionId: text,
+  }),
+  reslope_read: (z.fromJSONSchema(readAnswerSchema) as z.ZodObject<Record<string, z.ZodType>>).extend({
+    slug: text, title: text, kind: text, status, file: z.string().nullish(), chars: num,
+  }).passthrough() as z.ZodType<Record<string, unknown>>,
+  reslope_grep: z.fromJSONSchema(grepAnswerSchema) as z.ZodType<Record<string, unknown>>,
+  reslope_set_lifecycle: loose({ slug: text, status }),
+  reslope_fork: loose({ slug: text, url: text, title: text, kind: text, status }),
+  reslope_get_visibility: loose({ visibility: text, access, mainAudience: text, audienceLabel: text, url: text }),
+  reslope_tags: loose({
+    groups: z.array(loose({ name: text, label: text })).nullish(),
+    tags: z.array(z.union([z.string(), loose({ tag: text, count: num })])).nullish().describe("Catalogue entries ({tag, count}) without slug; the artifact's tags with slug."),
+    newTags: strings,
+  }),
+  reslope_comments_list: loose({ dataTrust: text, slug: text, scope: z.looseObject({}).nullish(), items: z.array(thread).nullish(), nextCursor: text, hasMore: flag, total: num }),
+  reslope_feedback: loose({ dataTrust: text, slug: text, versionId: text, latestVersionId: text.describe("expected_version for update/edit."), canEditContent: flag, threads: z.array(thread).nullish(), nextCursor: text, hasMore: flag, checklist: text }),
+};
+
+export function structured(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : { value };
+}

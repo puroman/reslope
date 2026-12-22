@@ -1,0 +1,49 @@
+import { errorResponse } from "@/lib/api-http";
+import { InsufficientScopeError, isAdmin } from "@/lib/auth";
+import { rateLimit } from "@/lib/config";
+import { sha256hex } from "@/lib/crypto";
+import { bearerChallenge, issuerFor } from "@/lib/bearer";
+import { artifactConsentScope, requiredScopeForTool } from "@/lib/delegation/scopes";
+import { captureMcpMessage } from "@/lib/product-analytics";
+import { checkRateLimit, clientKey } from "@/lib/ratelimit";
+import { isSameOrigin, resolveSession } from "@/lib/session";
+
+function challenge(request: Request, status: number, body: { error: string; code: string; scope?: string }, scopes?: readonly string[]) {
+  const params: Parameters<typeof bearerChallenge>[1] = scopes ? { error: "insufficient_scope", scope: artifactConsentScope(scopes) } : body.code === "invalid_token" ? { error: body.code } : {};
+  return Response.json(body, { status, headers: { "www-authenticate": bearerChallenge(issuerFor(request), params), "cache-control": "no-store" } });
+}
+
+export function agentError(request: Request, error: unknown) {
+  if (!(error instanceof InsufficientScopeError)) return errorResponse(error);
+  return challenge(request, 403, { error: error.message, code: error.code, scope: error.scope }, error.grantedScopes);
+}
+
+export async function admitAgent(request: Request) {
+  const { headers } = request;
+  if (headers.has("origin") && !isSameOrigin(request)) return Response.json({ error: "Cross-site request rejected" }, { status: 403 });
+  const charge = (key: string, scale: number) => checkRateLimit(request, Date.now(), "mcp-" + key, rateLimit.burst * scale, rateLimit.perMin * scale);
+  charge("admission:" + clientKey(request), 12);
+  const authorization = headers.get("authorization");
+  if (!authorization?.startsWith("Bearer ")) return challenge(request, 401, { code: "unauthorized", error: "A Bearer token is required: an OAuth access token, a personal token or the operator token" });
+  const identity = new Request(request.url, { headers: { authorization } });
+  for (const key of ["host", "x-forwarded-proto"]) if (headers.has(key)) identity.headers.set(key, headers.get(key)!);
+  const operator = isAdmin(identity);
+  const session = operator ? null : await resolveSession(identity);
+  if (!operator && !session) return challenge(request, 401, { code: "invalid_token", error: "The Bearer token is invalid, expired or revoked" });
+  type Message = { method?: string; params?: { name?: string; arguments?: { path?: unknown } } } | null;
+  return (body: Message | Message[]) => {
+    const tools = [body].flat().map(message => message?.method === "tools/call" ? message.params : undefined); // A batch gets the same checks as separate calls.
+    const scopes = session?.scopes;
+    for (const tool of scopes ? tools : []) {
+      const scope = tool && requiredScopeForTool(String(tool.name ?? ""));
+      if (scope && !scopes!.includes(scope)) return challenge(request, 403, {
+        code: "insufficient_scope", scope, error: `This connection was authorized for reading only; authorize it again with ${scope} to use this tool`,
+      }, scopes);
+    }
+    captureMcpMessage(request, session?.userId ?? null, body);
+    for (const tool of tools) {
+      const transfer = tool?.name === "reslope_upload_write" || (tool?.name === "reslope_export" && typeof tool.arguments?.path === "string");
+      charge((transfer ? "transfer:" : "operation:") + sha256hex(authorization), transfer ? 12 : 1);
+    }
+  };
+}

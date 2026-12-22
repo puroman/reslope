@@ -1,0 +1,140 @@
+/// <reference types="vite/client" />
+// @vitest-environment jsdom
+import { act, createElement as h, type ReactElement } from "react";
+import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router";
+import { afterEach, expect, it, vi } from "vitest";
+import type { BrowserAuthorization } from "@reslope/contracts/browser";
+import { translatorFor } from "@reslope/contracts/i18n";
+import { UiProvider } from "@reslope/ui/runtime";
+import { AccountLanding } from "../apps/web/src/account-page";
+import { AuthorizationPage } from "../apps/web/src/approval";
+import { DeviceActivationPage } from "../apps/web/src/device-approval";
+
+const t = translatorFor("en");
+const basename = "/team";
+const path = (url: string) => basename + url;
+const user = { displayName: null, email: "member@example.org" };
+const code = "ABCD-EFGH";
+const host = document.createElement("div");
+let root: ReturnType<typeof createRoot>;
+
+async function show(screen: ReactElement) {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root.render(h(MemoryRouter, {
+    basename, initialEntries: ["/team/account?tab=tokens#local"],
+    children: h(UiProvider, { path, t, children: screen }),
+  })));
+}
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+function login(selector: string) {
+  return new URL(host.querySelector<HTMLAnchorElement>(selector)!.href);
+}
+
+it("offers the configured provider and returns both sign-ins to the mounted account tab", async () => {
+  await show(h(AccountLanding, { base: "https://example.org/team", instance: {
+    displayName: "Example", signInDomains: ["example.org"], signInProvider: "google", guestSignInEnabled: true,
+  } }));
+  expect(host.textContent).toContain("Continue with Google");
+  expect(host.textContent).toContain("your example.org account");
+  const team = login("[data-sign-in=team]");
+  expect(team.pathname).toBe("/team/api/auth/login");
+  expect([...team.searchParams]).toEqual([["return_to", "/team/account?tab=tokens"]]);
+  expect([...login("[data-sign-in=guest]").searchParams]).toEqual([...team.searchParams, ["guest", "1"]]);
+});
+
+it("preserves an authorization query exactly and omits disabled guest sign-in", async () => {
+  const returnTo = "/team/oauth/authorize?state=a%2Bb&client_id=example";
+  await show(h(AuthorizationPage, { basename, t, result: { kind: "login", returnTo, guestSignInEnabled: false } }));
+  expect(login("[data-sign-in=team]").searchParams.get("return_to")).toBe(returnTo);
+  expect(host.querySelector("[data-sign-in=guest], form")).toBeNull();
+});
+
+it("shows an invalid request as text and only links home", async () => {
+  const message = "<Example> asked to be sent back to an address it did not register. Nothing was sent to it.";
+  await show(h(AuthorizationPage, { basename, t, result: { kind: "invalid", title: "Invalid request", message } }));
+  expect(host.textContent).toContain(message);
+  expect(host.querySelector("form, example")).toBeNull();
+  expect(login("a").pathname).toBe("/team");
+});
+
+it.each([
+  ["web", "Only allow connections you started yourself."],
+  ["native", "opens an application on your computer"],
+  ["loopback", "on your own computer"],
+] as const)("shows the %s warning and posts only the request and decision", async (returnKind, warning) => {
+  const result: BrowserAuthorization = {
+    kind: "consent", clientName: "Example", clientHost: null, accountLabel: user.email,
+    scopes: ["artifacts:read", "artifacts:write", "openid", "email", "constructor"],
+    requestId: "pending-request", returnKind, returnHost: "app.example.org",
+  };
+  await show(h(AuthorizationPage, { basename, t, result }));
+  for (const copy of [warning, user.email, "app.example.org", "Read", "Change", "Identity", "Email", "constructor"]) {
+    expect(host.textContent).toContain(copy);
+  }
+  const form = host.querySelector("form")!;
+  expect(form.method).toBe("post");
+  expect(new URL(form.action).pathname).toBe("/team/oauth/decision");
+  for (const decision of ["deny", "allow"]) {
+    const button = form.querySelector<HTMLButtonElement>(`button[value=${decision}]`)!;
+    expect([...new FormData(form, button)]).toEqual([["request", result.requestId], ["decision", decision]]);
+  }
+});
+
+it("keeps the encoded device code across login without offering approval before sign-in", async () => {
+  await show(h(DeviceActivationPage, { basename, t, initialCode: "A+B &", identity: { oidcEnabled: true, user: null } }));
+  expect(login("a").searchParams.get("return_to")).toBe("/team/activate?code=A%2BB+%26");
+  expect(host.querySelector("form")).toBeNull();
+});
+
+it("offers no approval when sign-in is unavailable", async () => {
+  await show(h(DeviceActivationPage, { basename, t, initialCode: code, identity: { oidcEnabled: false, user } }));
+  expect(host.querySelector("form, [data-sign-in]")).toBeNull();
+  expect(login("a").pathname).toBe("/team");
+});
+
+it("rejects blank device codes", async () => {
+  const send = vi.fn();
+  vi.stubGlobal("fetch", send);
+  await show(h(DeviceActivationPage, { basename, t, initialCode: "   ", identity: { oidcEnabled: true, user } }));
+  expect(host.querySelector<HTMLButtonElement>("button[type=submit]")!.disabled).toBe(true);
+  await act(async () => host.querySelector("form")!.requestSubmit());
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("waits for explicit approval, refuses redirects and never displays the response body", async () => {
+  let resolve!: (value: Response) => void;
+  const promise = new Promise<Response>(done => { resolve = done; });
+  const send = vi.fn().mockReturnValueOnce(promise)
+    .mockResolvedValueOnce(Response.json({ ok: false }))
+    .mockResolvedValueOnce(Response.json({ ok: true, token: "synthetic-only" }));
+  vi.stubGlobal("fetch", send);
+  await show(h(DeviceActivationPage, { basename, t, initialCode: code, identity: { oidcEnabled: true, user } }));
+  expect(host.textContent).toContain(user.email);
+  expect(send).not.toHaveBeenCalled();
+  const submit = () => act(async () => host.querySelector("form")!.requestSubmit());
+  await submit();
+  await submit();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith("/team/api/device/approve", {
+    method: "POST", redirect: "error", credentials: "same-origin",
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ user_code: code }),
+  });
+  await act(async () => resolve(Response.json({ ok: true }, { status: 404 })));
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("invalid, expired or already used");
+  await submit();
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("authorization failed");
+  await submit();
+  expect(host.querySelector("form")).toBeNull();
+  expect(host.querySelector("[role=status]")?.textContent).toBe("Authorized");
+  expect(host.innerHTML).not.toContain("synthetic-only");
+  expect(login("a").pathname + login("a").search).toBe("/team/account?tab=tokens");
+});

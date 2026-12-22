@@ -1,0 +1,9 @@
+.authorization-reason { display: grid; gap: var(--space-3); }
+.authorization-panel { display: grid; gap: var(--space-4); }
+.authorization-form { display: grid; gap: var(--space-3); }
+.authorization-note { margin: 0; color: var(--color-text-tertiary); font: var(--type-small); }
+.authorization-subject { display: block; color: var(--color-text-tertiary); font: var(--type-small); white-space: normal; }
+.authorization-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.authorization-candidates { min-inline-size: 0; margin: 0; padding: 0; border: 0; max-block-size: calc(var(--space-16) * 3 + var(--space-2)); overflow-y: auto; }
+.authorization-legend { padding: 0; color: var(--color-text-secondary); font: var(--type-small-strong); }
+.authorization-subject-cell { white-space: normal; }

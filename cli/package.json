@@ -1,0 +1,57 @@
+{
+  "name": "reslope",
+  "version": "0.2.0",
+  "description": "Command-line client for Reslope",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/puroman/reslope.git",
+    "directory": "cli"
+  },
+  "homepage": "https://github.com/puroman/reslope/tree/main/cli#readme",
+  "bugs": {
+    "url": "https://github.com/puroman/reslope/issues"
+  },
+  "keywords": [
+    "reslope",
+    "mcp",
+    "cli",
+    "static-hosting",
+    "ai-agents",
+    "claude-code"
+  ],
+  "type": "module",
+  "bin": {
+    "reslope": "./bin/reslope.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "src/mcp-tools.json",
+    "README.md",
+    "LICENSE",
+    "THIRD-PARTY.txt",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "prepack": "npm run build && node ../scripts/runtime-notices.mjs cli"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "commander": "^15.0.0",
+    "fflate": "^0.8.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.5.0",
+    "typescript": "7.1.2",
+    "vitest": "^5.0.0"
+  },
+  "private": true
+}

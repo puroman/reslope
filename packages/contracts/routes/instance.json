@@ -1,0 +1,72 @@
+{
+  "paths": {
+    "/api/v1/instance": {
+      "get": {
+        "operationId": "getInstance",
+        "summary": "Read public instance settings",
+        "responses": {
+          "200": {
+            "description": "Public instance settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicInstance"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    }
+  },
+  "schemas": {
+    "PublicInstance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "displayName"
+      ],
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "analytics": {
+          "type": "object",
+          "description": "Opt-in public browser analytics configuration. Omitted when disabled.",
+          "additionalProperties": false,
+          "properties": {
+            "posthog": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["apiKey", "host"],
+              "properties": {
+                "apiKey": { "type": "string", "pattern": "^phc_[A-Za-z0-9_-]+$" },
+                "host": { "type": "string", "format": "uri" }
+              }
+            }
+          }
+        },
+        "signInEnabled": {
+          "type": "boolean"
+        },
+        "guestSignInEnabled": {
+          "type": "boolean"
+        },
+        "signInDomains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "signInProvider": {
+          "type": "string",
+          "enum": [
+            "google"
+          ]
+        }
+      }
+    }
+  }
+}

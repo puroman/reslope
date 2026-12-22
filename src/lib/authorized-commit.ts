@@ -1,0 +1,94 @@
+import { assertCanCreate, assertPresentedBearerAlive, AuthError, EditForbiddenError } from "@/lib/auth";
+import { requirePermission } from "@/lib/authz";
+import { config } from "@/lib/config";
+import type { StagedForkData } from "@/lib/data/fork";
+import { rbacTransaction } from "@/lib/db";
+import { SourceChangedError } from "@/lib/errors";
+import { toSite, type InsertAuditInput, type InsertSiteInput, type InsertVersionInput, type VersionCommit } from "@/lib/metadata-model";
+import { translateSlugConflict, writePublicationCreation, writePublicationVersion } from "@/lib/publication-commit";
+import type { Permission } from "@/lib/rbac";
+import type { RbacQuery } from "@/lib/rbac-store";
+import { resolveSession } from "@/lib/session";
+import type { Session, Site } from "@/lib/types";
+
+type Credential = Pick<Session, "id" | "userId">;
+
+async function liveCredential(q: RbacQuery, id: string) {
+  if (id.startsWith("pt:")) return q("SELECT id FROM publish_tokens WHERE id=$1 AND revoked_at IS NULL", [id.slice(3)]);
+  const oauth = id.startsWith("oat:");
+  return q(`SELECT id FROM ${oauth ? "oauth_tokens" : "sessions"}
+    WHERE id=$1 AND revoked_at IS NULL AND expires_at>$2 AND absolute_expires_at>$2`,
+    [oauth ? id.slice(4) : id, Date.now()]);
+}
+
+export async function assertSessionCurrent(q: RbacQuery, session: Credential | null) {
+  if (!session) return;
+  const [account] = await q("SELECT id FROM users WHERE id=$1 AND disabled_at IS NULL", [session.userId]);
+  const [active] = await liveCredential(q, session.id);
+  if (!account || !active) throw new AuthError("The credential has expired or been revoked");
+}
+
+export async function currentSite(q: RbacQuery, id: string, lock: boolean) {
+  const suffix = lock && config.dbDriver === "postgres" ? " FOR UPDATE" : "";
+  const [row] = await q("SELECT * FROM sites WHERE id=$1 AND deleted_at IS NULL" + suffix, [id]);
+  return row ? toSite(row) : null;
+}
+
+type Change<T> = (q: RbacQuery, site: Site, session: Session | null) => Promise<T>;
+export async function withPermissionCommit<T>(request: Request, id: string, action: Permission,
+  change: Change<T>, { lockSite = false } = {}) {
+  const session = await resolveSession(request);
+  await assertPresentedBearerAlive(request, session);
+  return rbacTransaction(async q => {
+    await assertSessionCurrent(q, session);
+    const site = await currentSite(q, id, lockSite);
+    if (!site) throw new EditForbiddenError("Site no longer exists");
+    await requirePermission(request, site, action, session, false);
+    return change(q, site, session);
+  });
+}
+
+export async function commitAuthorizedVersion(id: string, version: InsertVersionInput, audit: InsertAuditInput | undefined,
+  expected?: string): Promise<VersionCommit> {
+  const request = audit?.authorizationRequest;
+  if (!audit || !request) throw new Error("authorizationRequest is required for an authorized version commit");
+  const action = version.official ? "site.version.official.manage" : audit.action === "rollback" ? "site.version.rollback" : "site.content.edit";
+  return withPermissionCommit<VersionCommit>(request, id, action, async (q, site, session) => {
+    if (expected && expected !== site.currentVersionId) return "stale";
+    await audit.authorizeCommit?.(site, session);
+    await writePublicationVersion(q, site, version, { kind: "authorized", request, audit });
+    return "applied";
+  }, { lockSite: true });
+}
+
+async function checkFork(q: RbacQuery, request: Request, session: Session | null, audit: InsertAuditInput,
+  site: InsertSiteInput, data?: StagedForkData) {
+  if (!audit.sourceSiteId) return site.visibility;
+  const source = await currentSite(q, audit.sourceSiteId, true);
+  if (source && source.currentVersionId !== audit.forkCurrentVersionId) throw new SourceChangedError();
+  const { readableForkVersion } = await import("@/lib/share");
+  if (!source || !audit.sourceVersionId || !await readableForkVersion(request, source, session, audit.sourceVersionId)) {
+    throw new EditForbiddenError("Source access was revoked");
+  }
+  await data?.authorize();
+  const { forkVisibilityCeiling } = await import("@/lib/main-link");
+  return forkVisibilityCeiling(source, audit.sourceVersionId, site.visibility, q);
+}
+
+export async function commitAuthorizedCreation(site: InsertSiteInput, version: InsertVersionInput,
+  audit: InsertAuditInput | undefined, data?: StagedForkData) {
+  const request = audit?.authorizationRequest;
+  if (!audit || !request) throw new Error("authorizationRequest is required for an authorized creation commit");
+  const session = await resolveSession(request);
+  await assertCanCreate(request);
+  const { creationTenant } = await import("@/lib/rbac-access");
+  await rbacTransaction(async q => {
+    await assertSessionCurrent(q, session);
+    const user = session?.userId ?? null;
+    const tenantId = await creationTenant(user, site.tenantId);
+    if (user !== (site.ownerId ?? null)) throw new EditForbiddenError("Creation identity changed");
+    const visibility = await checkFork(q, request, session, audit, site, data);
+    const input = { ...site, visibility, tenantId, editToken: site.ownerId ? "" : site.editToken };
+    await writePublicationCreation(q, input, version, { kind: "authorized", request, audit }, data?.snapshot);
+  }).catch(translateSlugConflict);
+}

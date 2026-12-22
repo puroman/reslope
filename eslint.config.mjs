@@ -1,0 +1,28 @@
+import { defineConfig, globalIgnores } from "eslint/config";
+import reactHooks from "eslint-plugin-react-hooks";
+import tseslint from "typescript-eslint";
+import { designEslint } from "./scripts/design/eslint-plugin.mjs";
+
+export default defineConfig([
+  globalIgnores([".data/**", "coverage/**", "playwright-report/**", "public/vendor/**", "cli/**", "apps/*/dist/**"]),
+  reactHooks.configs.flat.recommended,
+  designEslint(["packages/ui/design/**/*.{ts,tsx}"], { catalogue: true }),
+  designEslint(["apps/web/src/**/*.{ts,tsx}", "packages/ui/*.{ts,tsx}", "packages/ui/!(design)/**/*.{ts,tsx}"]),
+  {
+    files: ["**/*.{ts,tsx}"],
+    languageOptions: { parser: tseslint.parser },
+    plugins: { "@typescript-eslint": tseslint.plugin },
+    rules: { "@typescript-eslint/no-explicit-any": "warn" },
+  },
+  {
+    files: ["apps/api/src/**/*.ts", "src/lib/application/**/*.ts", "src/lib/authz.ts"],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    plugins: { "@typescript-eslint": tseslint.plugin },
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/await-thenable": "error",
+    },
+  },
+]);

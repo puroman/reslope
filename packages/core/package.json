@@ -1,0 +1,12 @@
+{
+  "name": "@reslope/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./instance": "./src/instance.ts"
+  },
+  "dependencies": {
+    "@reslope/contracts": "0.0.0"
+  }
+}

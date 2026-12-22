@@ -1,0 +1,111 @@
+import { useEffect, useState } from "react";
+import { Check, Copy, Folder, Info, Link2, MoreHorizontal, TriangleAlert } from "lucide-react";
+import type { ScopePreview, ScopeSettings, SharingPolicy } from "@reslope/contracts/sharing-policy";
+import { Banner, Button, Input } from "../design";
+import { UiProvider, useUi } from "../runtime";
+import { copyText } from "./copy-text";
+import ImpactPreview from "./impact-preview";
+import PolicyFields from "./policy-fields";
+import Dialog from "./sharing-dialog";
+import { failureText } from "./sharing-request";
+
+type Props = { folderId: string | null; deleting?: boolean; onSaved(): void; onClose(): void };
+const endpoint = "/api/me/sharing/scopes";
+
+function heading(folder: boolean, deleting: boolean, stopping: boolean, review: ScopePreview | null) {
+  if (deleting) return ["Delete folder?", review ? "Delete folder" : "Continue"];
+  if (stopping) return [folder ? "Stop folder sharing?" : "Stop all-sites sharing?", review ? "Stop and restore" : "Continue"];
+  if (!review) return [folder ? "Share folder" : "Share all sites", "Save"];
+  if (review.scope.enabled) return ["Review sharing changes", "Save changes"];
+  return [folder ? "Enable folder sharing?" : "Enable all-sites sharing?", "Enable sharing"];
+}
+
+export default function ScopeSharingDialog({ folderId, deleting = false, onSaved, onClose }: Props) {
+  const { json, path, t, emailDomains } = useUi();
+  const url = folderId ? endpoint + "?folderId=" + encodeURIComponent(folderId) : endpoint;
+  const [saved, load] = useState<ScopeSettings>();
+  const [draft, change] = useState<SharingPolicy>();
+  const [stopping, stop] = useState(deleting);
+  const [review, show] = useState<ScopePreview | null>(null);
+  const [failure, fail] = useState(""), [message, announce] = useState("");
+  const [visible, reveal] = useState(false), [copied, mark] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    json<ScopeSettings>(url).then(
+      result => { if (active) { load(result); change(undefined); } },
+      error => { if (active) fail(failureText(error)); });
+    return () => { active = false; };
+  }, [json, url]);
+
+  const policy = draft ?? saved?.policy;
+  const editing = !review && !stopping;
+  const dirty = saved && policy && (saved.policy.comments !== policy.comments || saved.policy.audience !== policy.audience);
+  const invalid = policy?.audience === "tenant" && !saved?.canSelectOrganization;
+  const disabled = !saved || (!stopping && invalid) || (editing && saved.enabled && !dirty);
+  const [title, confirm] = heading(!!folderId, deleting, stopping, review);
+  const link = saved?.url ? window.location.origin + path(saved.url) : "";
+  function back() { show(null); stop(deleting); }
+  async function copy() {
+    if (await copyText(link)) return mark(true);
+    reveal(true);
+    announce(t("Copy failed. Select and copy the link."));
+  }
+
+  async function submit() {
+    if (!saved || !policy) return;
+    announce("");
+    const body = { folderId, enabled: !stopping, policy: stopping ? saved.policy : policy, deleteFolder: deleting || undefined };
+    const send = (confirmation?: string) => json<ScopePreview>(endpoint, { method: "POST", body: { ...body, confirmation } });
+    const proposal = review ?? await send();
+    const unchanged = saved.enabled && proposal.scope.enabled && proposal.scope.revision === saved.revision;
+    if (!review && (stopping || !unchanged || proposal.requiresConfirmation)) return show(proposal);
+    await send(proposal.confirmation).finally(() => show(null));
+    onSaved();
+    if (stopping) return onClose();
+    announce(t("Sharing settings updated"));
+    await json<ScopeSettings>(url).then(result => { load(result); change(undefined); }, onClose);
+  }
+
+  const actions = editing && saved?.enabled && <details className="scope-more">
+    <summary aria-label={t("More sharing options")}><MoreHorizontal size={20} /></summary>
+    <div>
+      <Button onClick={({ currentTarget }) => { reveal(true); currentTarget.closest("details")?.removeAttribute("open"); }}>{t("Show link")}</Button>
+      <Button className="danger" onClick={() => stop(true)}>{t("Stop unified sharing")}</Button>
+    </div>
+  </details>;
+  const unchanged = t("Independent sharing links and direct grants remain unchanged.");
+  const replacing = t("Existing custom settings may be replaced. New artifacts will also follow.");
+  return <UiProvider emailDomains={saved?.emailDomains ?? emailDomains} path={path} t={t}>
+    <Dialog onSubmit={submit} onClose={onClose} onBack={review || (stopping && !deleting) ? back : undefined} disabled={disabled}
+      title={t(title)} confirmLabel={t(confirm)} danger={deleting} headerActions={actions}>
+      {failure && <Banner announce="assertive" tone="danger">{t(failure)}</Banner>}
+      {!failure && !saved && <p role="status">{t("Loading…")}</p>}
+      {saved && policy && <>
+        <p className="scope-object">
+          {folderId && <><Folder aria-hidden="true" size={16} /><strong>{saved.name}</strong></>}
+          <span>{t("{n} artifacts", { n: saved.eligible })}{saved.enabled && <> · {t("{n} following", { n: saved.following })}</>}</span>
+        </p>
+        {editing && <PolicyFields includeOrganization={saved.canSelectOrganization} value={policy}
+          onChange={next => { change(next); mark(false); announce(""); }} />}
+        {review && <ImpactPreview preview={review} />}
+        {stopping && <Banner icon={<TriangleAlert size={16} />} tone="warning">{t("Restoring defaults does not mean private. Some documents may remain accessible.")}</Banner>}
+        {!stopping && review && !review.scope.enabled && <Banner icon={<Info size={16} />}>{replacing}</Banner>}
+        {deleting && <p className="scope-muted">{t("Documents will not be deleted. They will move to Unfiled.")}</p>}
+        {!editing ? <p className="scope-muted">{unchanged}</p> : <details className="scope-rules">
+          <summary><span>{t("{n} custom settings", { n: saved.custom })}</span><span>{t("View details")}</span></summary>
+          <p>{saved.enabled ? t("Scope changes do not override documents with custom settings.") : replacing}</p>
+          {saved.excluded > 0 && <p>{t("{n} artifacts are excluded", { n: saved.excluded })}</p>}
+          <p>{t("Folder sharing takes priority over all-sites sharing.")}</p><p>{unchanged}</p>
+        </details>}
+        {saved.enabled && editing && <div className="scope-link scope-link-compact">
+          <span><Link2 size={16} />{t("Sharing link")}</span>
+          <Button onClick={() => void copy()} size="sm">{copied ? <Check size={16} /> : <Copy size={16} />} {t(copied ? "Copied" : "Copy link")}</Button>
+          {visible && <Input readOnly value={link} aria-label={t("Sharing link")} onFocus={({ currentTarget }) => currentTarget.select()} />}
+        </div>}
+        {message && <p role="status" className="scope-success">{message}</p>}
+        {dirty && editing && <p role="status" className="scope-muted">{t("Changes apply after saving.")}</p>}
+      </>}
+    </Dialog>
+  </UiProvider>;
+}

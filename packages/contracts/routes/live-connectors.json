@@ -1,0 +1,984 @@
+{
+  "paths": {
+    "/api/sites/{slug}/connectors": {
+      "get": {
+        "operationId": "listLiveConnectors",
+        "tags": [
+          "Live connectors"
+        ],
+        "summary": "List connector declarations and status for an artifact",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "const": "status"
+            },
+            "description": "Request the status-only projection without declarations or key hints."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connector status. The default view includes declarations and setup metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/LiveConnectorsStatus"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LiveConnectorSummaries"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Editor access is required."
+          },
+          "404": {
+            "description": "The artifact was not found."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/connectors/{name}/secret": {
+      "put": {
+        "operationId": "setLiveConnectorKey",
+        "tags": [
+          "Live connectors"
+        ],
+        "summary": "Store or replace a connector key",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must match the public deployment origin."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorKeyInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Change saved."
+          },
+          "401": {
+            "description": "An owner browser session and same-origin request are required."
+          },
+          "403": {
+            "description": "Only the active artifact owner may make this change."
+          },
+          "404": {
+            "description": "The artifact or connector was not found."
+          },
+          "400": {
+            "description": "Invalid connector request."
+          },
+          "409": {
+            "description": "The declaration changed since it was reviewed."
+          },
+          "413": {
+            "description": "The request exceeds 32 KiB."
+          },
+          "503": {
+            "description": "A master key is required for key storage."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeLiveConnectorKey",
+        "tags": [
+          "Live connectors"
+        ],
+        "summary": "Remove a connector key or Google Docs authorization",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must match the public deployment origin."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Change saved."
+          },
+          "401": {
+            "description": "An owner browser session and same-origin request are required."
+          },
+          "403": {
+            "description": "Only the active artifact owner may make this change."
+          },
+          "404": {
+            "description": "The artifact or connector was not found."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/connectors/{name}/approve": {
+      "post": {
+        "operationId": "approveLiveConnectorDeclaration",
+        "tags": [
+          "Live connectors"
+        ],
+        "summary": "Approve the reviewed declaration for a connector",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must match the public deployment origin."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorApprovalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Change saved."
+          },
+          "401": {
+            "description": "An owner browser session and same-origin request are required."
+          },
+          "403": {
+            "description": "Only the active artifact owner may make this change."
+          },
+          "404": {
+            "description": "The artifact or connector was not found."
+          },
+          "400": {
+            "description": "Invalid connector request."
+          },
+          "409": {
+            "description": "The declaration changed since it was reviewed."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/connectors/{name}/run": {
+      "post": {
+        "operationId": "runLiveConnector",
+        "tags": [
+          "Live connectors"
+        ],
+        "summary": "Run one Live connector with artifact edit access",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required for cookie authentication. Must match the public deployment origin."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The connector run succeeded. The answer is written to Artifact Data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "fetchedAt"
+                  ],
+                  "properties": {
+                    "code": {
+                      "const": "ok"
+                    },
+                    "fetchedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials or request origin."
+          },
+          "403": {
+            "description": "The caller cannot edit the active artifact."
+          },
+          "404": {
+            "description": "The artifact or connector was not found."
+          },
+          "409": {
+            "description": "The connector needs setup, is stopped or busy, reached its daily model budget, or changed during the run."
+          },
+          "429": {
+            "description": "A manual run already started for this connector within the last minute.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before another manual run can start.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider refused the key or the connector run failed."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/connectors/{name}/google": {
+      "post": {
+        "operationId": "startGoogleDocsConnection",
+        "tags": [
+          "Live connectors"
+        ],
+        "summary": "Start Google Docs authorization",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must match the public deployment origin."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorApprovalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Google consent URL. Open it in the initiating browser.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "authorizationUrl"
+                  ],
+                  "properties": {
+                    "authorizationUrl": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An owner browser session and same-origin request are required."
+          },
+          "403": {
+            "description": "Only the active artifact owner may make this change."
+          },
+          "404": {
+            "description": "The artifact or connector was not found."
+          },
+          "400": {
+            "description": "Invalid request body or a connector that does not use Google authorization."
+          },
+          "409": {
+            "description": "The declaration changed since it was reviewed."
+          },
+          "503": {
+            "description": "Google Docs OAuth or connector key storage is unavailable."
+          }
+        },
+        "description": "The artifact owner's same-origin browser session starts the Google OAuth consent flow, bound to the current declaration."
+      }
+    },
+    "/api/connectors/google-docs/callback": {
+      "get": {
+        "operationId": "finishGoogleDocsConnection",
+        "tags": [
+          "Live connectors"
+        ],
+        "summary": "Return from Google Docs authorization",
+        "description": "Verifies the one-time state and initiating owner browser session, exchanges Google's code and returns to the artifact's Live panel.",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Return to the reader with the authorization outcome.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The OAuth attempt is invalid, expired, already used, or bound to a different session or declaration."
+          },
+          "401": {
+            "description": "An owner browser session is required."
+          },
+          "403": {
+            "description": "Only the active artifact owner may make this change."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/connectors/{name}/linear": {
+      "post": {
+        "operationId": "startLinearConnection",
+        "tags": [
+          "Live connectors"
+        ],
+        "summary": "Start Linear authorization",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must match the public deployment origin."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorApprovalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Linear consent URL. Open it in the initiating browser.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "authorizationUrl"
+                  ],
+                  "properties": {
+                    "authorizationUrl": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An owner browser session and same-origin request are required."
+          },
+          "403": {
+            "description": "Only the active artifact owner may make this change."
+          },
+          "404": {
+            "description": "The artifact or connector was not found."
+          },
+          "400": {
+            "description": "Invalid request body or a connector that does not use Linear authorization."
+          },
+          "409": {
+            "description": "The declaration changed since it was reviewed."
+          },
+          "503": {
+            "description": "Linear OAuth or connector key storage is unavailable."
+          }
+        },
+        "description": "The artifact owner's same-origin browser session starts the Linear OAuth consent flow, bound to the current declaration."
+      }
+    },
+    "/api/connectors/linear/callback": {
+      "get": {
+        "operationId": "finishLinearConnection",
+        "tags": [
+          "Live connectors"
+        ],
+        "summary": "Return from Linear authorization",
+        "description": "Verifies the one-time state and initiating owner browser session, exchanges Linear's code and returns to the artifact's Live panel.",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Return to the reader with the authorization outcome.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The OAuth attempt is invalid, expired, already used, or bound to a different session or declaration."
+          },
+          "401": {
+            "description": "An owner browser session is required."
+          },
+          "403": {
+            "description": "Only the active artifact owner may make this change."
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "ConnectorKeyInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "declarationHash"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 4096,
+          "writeOnly": true
+        },
+        "declarationHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Hash from connector status for the whole declaration."
+        },
+        "confirmedHost": {
+          "type": "string",
+          "maxLength": 253,
+          "description": "Required for plain HTTPS connectors. Must equal the hostname shown to the owner."
+        }
+      }
+    },
+    "ConnectorApprovalInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "declarationHash"
+      ],
+      "properties": {
+        "declarationHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Hash from connector status for the whole declaration."
+        },
+        "confirmedHost": {
+          "type": "string",
+          "maxLength": 253,
+          "description": "Required for plain HTTPS connectors. Must equal the hostname shown to the owner."
+        }
+      }
+    },
+    "LiveConnectorsStatus": {
+      "type": "object",
+      "required": [
+        "declarationHash",
+        "connectors"
+      ],
+      "properties": {
+        "declarationHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Hash from connector status for the whole declaration."
+        },
+        "connectors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/LiveConnectorStatus"
+          }
+        }
+      }
+    },
+    "LiveConnectorStatus": {
+      "type": "object",
+      "required": [
+        "name",
+        "host",
+        "declaration",
+        "state",
+        "hint",
+        "addedBy",
+        "addedAt",
+        "stoppedReason",
+        "lastRunAt",
+        "lastResult",
+        "nextRunAt",
+        "lastTrigger"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "declaration": {
+          "description": "The connector entry at this name in the current version.",
+          "$ref": "#/components/schemas/ConnectorDeclaration/additionalProperties"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "needs_key",
+            "live",
+            "needs_approval",
+            "stopped"
+          ]
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Last four characters of the key."
+        },
+        "addedBy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "addedAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Unix time in milliseconds."
+        },
+        "stoppedReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lastRunAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Unix time in milliseconds."
+        },
+        "lastResult": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "nextRunAt": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "Unix time in milliseconds."
+        },
+        "lastTrigger": {
+          "enum": [
+            "schedule",
+            "owner",
+            "editor",
+            "agent",
+            "page",
+            null
+          ],
+          "description": "Source of the most recently started run."
+        }
+      }
+    },
+    "LiveConnectorSummaries": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "connectors"
+      ],
+      "properties": {
+        "connectors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "state",
+              "lastRunAt",
+              "lastResult",
+              "nextRunAt",
+              "lastTrigger"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "needs_key",
+                  "live",
+                  "needs_approval",
+                  "stopped"
+                ]
+              },
+              "lastRunAt": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Unix time in milliseconds."
+              },
+              "lastResult": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "nextRunAt": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Unix time in milliseconds."
+              },
+              "lastTrigger": {
+                "enum": [
+                  "schedule",
+                  "owner",
+                  "editor",
+                  "agent",
+                  "page",
+                  null
+                ],
+                "description": "Source of the most recently started run."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

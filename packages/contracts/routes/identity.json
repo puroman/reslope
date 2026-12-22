@@ -1,0 +1,1277 @@
+{
+  "paths": {
+    "/api/v1/oauth/authorize": {
+      "get": {
+        "operationId": "prepareBrowserAuthorization",
+        "responses": {
+          "200": {
+            "description": "Validated and private browser presentation. The login return path is application-relative.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserAuthorization"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The authorization request could not be evaluated."
+          }
+        },
+        "parameters": [
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": true,
+            "description": "Only code is supported.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": true,
+            "description": "Registered client or trusted client metadata URI.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": true,
+            "description": "Registered return address. A public native client may use its loopback listener.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": true,
+            "description": "Base64url-encoded SHA-256 hash of the code verifier.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": false,
+            "description": "Use S256.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "Client-generated state echoed on return.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "description": "Use the configured issuer URL plus /api for system-browser API authorization. Omission retains the MCP audience.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "Space-separated scopes. The explicit API audience defaults to artifacts:read.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          }
+        ]
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "operationId": "readBrowserIdentity",
+        "responses": {
+          "200": {
+            "description": "Current viewer or null and deployment capabilities.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserIdentity"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          }
+        },
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ]
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "endBrowserSession",
+        "responses": {
+          "200": {
+            "description": "Browser session revoked and session cookies cleared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          }
+        },
+        "security": [
+          {
+            "ArtifactSession": []
+          }
+        ]
+      }
+    },
+    "/api/auth/backchannel-logout": {
+      "post": {
+        "operationId": "endIdentityProviderSession",
+        "responses": {
+          "200": {
+            "description": "Sessions with this verified OIDC sid were revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "revoked"
+                  ],
+                  "properties": {
+                    "revoked": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or absent logout token."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "logout_token"
+                ],
+                "properties": {
+                  "logout_token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/device/start": {
+      "post": {
+        "operationId": "startDeviceAuthorization",
+        "responses": {
+          "200": {
+            "description": "Device code and browser verification URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceAuthorization"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests."
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/device/poll": {
+      "post": {
+        "operationId": "pollDeviceAuthorization",
+        "responses": {
+          "200": {
+            "description": "Pending, expired or redeemed device authorization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicePoll"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or consumed device code."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "device_code"
+                ],
+                "properties": {
+                  "device_code": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/device/approve": {
+      "post": {
+        "operationId": "approveDeviceAuthorization",
+        "responses": {
+          "200": {
+            "description": "Approved for the signed-in account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid user code format."
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          },
+          "404": {
+            "description": "The requested object was not found for this account."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "user_code"
+                ],
+                "properties": {
+                  "user_code": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ArtifactSession": []
+          }
+        ]
+      }
+    },
+    "/oauth/decision": {
+      "post": {
+        "operationId": "decideBrowserAuthorization",
+        "responses": {
+          "303": {
+            "description": "Redirect to the validated client with the single-use code or denial.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or already answered request."
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "request",
+                  "decision"
+                ],
+                "properties": {
+                  "request": {
+                    "type": "string"
+                  },
+                  "decision": {
+                    "enum": [
+                      "allow",
+                      "deny"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ArtifactSession": []
+          }
+        ]
+      }
+    },
+    "/oauth/register": {
+      "post": {
+        "operationId": "registerOauthClient",
+        "responses": {
+          "201": {
+            "description": "Client identifier and registered metadata."
+          },
+          "400": {
+            "description": "Invalid client metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OauthError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Dynamic registration is disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OauthError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "redirect_uris"
+                ],
+                "properties": {
+                  "client_name": {
+                    "type": "string"
+                  },
+                  "token_endpoint_auth_method": {
+                    "type": "string"
+                  },
+                  "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/oauth/token": {
+      "post": {
+        "operationId": "exchangeOauthToken",
+        "responses": {
+          "200": {
+            "description": "Access and, where applicable, refresh token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OauthToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid grant, verifier, scope or resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OauthError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Client authentication failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OauthError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "grant_type"
+                ],
+                "properties": {
+                  "grant_type": {
+                    "type": "string"
+                  },
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_secret": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "redirect_uri": {
+                    "type": "string"
+                  },
+                  "code_verifier": {
+                    "type": "string"
+                  },
+                  "refresh_token": {
+                    "type": "string"
+                  },
+                  "resource": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string"
+                  },
+                  "assertion": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/oauth/revoke": {
+      "post": {
+        "operationId": "revokeOauthToken",
+        "responses": {
+          "200": {
+            "description": "Revocation confirmed, including unknown tokens."
+          },
+          "401": {
+            "description": "Client authentication failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OauthError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_secret": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/oauth/userinfo": {
+      "get": {
+        "operationId": "readOauthUserInfo",
+        "responses": {
+          "200": {
+            "description": "Claims bound to the granted identity scopes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sub"
+                  ],
+                  "properties": {
+                    "sub": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "email_verified": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          }
+        },
+        "security": [
+          {
+            "ArtifactBearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "requestOauthUserInfo",
+        "responses": {
+          "200": {
+            "description": "Claims bound to the granted identity scopes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sub"
+                  ],
+                  "properties": {
+                    "sub": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "email_verified": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          }
+        },
+        "security": [
+          {
+            "ArtifactBearer": []
+          }
+        ]
+      }
+    },
+    "/.well-known/oauth-authorization-server": {
+      "get": {
+        "operationId": "discoverAuthorizationServer",
+        "responses": {
+          "200": {
+            "description": "OAuth Authorization Server Metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/.well-known/openid-configuration": {
+      "get": {
+        "operationId": "discoverOpenIdConfiguration",
+        "responses": {
+          "200": {
+            "description": "OpenID discovery for the site's authorization server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/.well-known/oauth-protected-resource": {
+      "get": {
+        "operationId": "discoverLegacyMcpResource",
+        "responses": {
+          "200": {
+            "description": "The legacy MCP protected resource metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/.well-known/oauth-protected-resource/mcp": {
+      "get": {
+        "operationId": "discoverMcpResource",
+        "responses": {
+          "200": {
+            "description": "MCP audience and recognized authorization server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/.well-known/oauth-protected-resource/api": {
+      "get": {
+        "operationId": "discoverApiResource",
+        "responses": {
+          "200": {
+            "description": "Explicit API audience and recognized authorization server for native clients.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/oauth/jwks": {
+      "get": {
+        "operationId": "readOauthKeys",
+        "responses": {
+          "200": {
+            "description": "Public keys for the authorization server. Access tokens are opaque.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/me/tokens": {
+      "get": {
+        "operationId": "listPersonalTokens",
+        "responses": {
+          "200": {
+            "description": "Personal publishing tokens for the account."
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          }
+        },
+        "security": [
+          {
+            "ArtifactSession": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createPersonalToken",
+        "responses": {
+          "200": {
+            "description": "Created token with its one-time secret."
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          }
+        },
+        "security": [
+          {
+            "ArtifactSession": []
+          }
+        ]
+      }
+    },
+    "/api/me/tokens/{id}": {
+      "delete": {
+        "operationId": "deletePersonalToken",
+        "responses": {
+          "200": {
+            "description": "Personal publishing token revoked."
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          },
+          "404": {
+            "description": "The requested object was not found for this account."
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "ArtifactSession": []
+          }
+        ]
+      }
+    },
+    "/api/me/connections": {
+      "get": {
+        "operationId": "listOauthConnections",
+        "responses": {
+          "200": {
+            "description": "OAuth grants for the current account."
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          }
+        },
+        "security": [
+          {
+            "ArtifactSession": []
+          }
+        ]
+      }
+    },
+    "/api/me/connections/{id}": {
+      "delete": {
+        "operationId": "disconnectOauthConnection",
+        "responses": {
+          "200": {
+            "description": "OAuth grant revoked."
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          },
+          "404": {
+            "description": "The requested object was not found for this account."
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "ArtifactSession": []
+          }
+        ]
+      }
+    },
+    "/api/me/adopt": {
+      "get": {
+        "operationId": "readAdoptableArtifacts",
+        "responses": {
+          "200": {
+            "description": "Anonymous artifacts associated with the current browser."
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          }
+        },
+        "security": [
+          {
+            "ArtifactSession": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "adoptBrowserArtifacts",
+        "responses": {
+          "200": {
+            "description": "Artifacts adopted by the current account."
+          },
+          "401": {
+            "description": "Session or required credential is missing or invalid."
+          },
+          "403": {
+            "description": "The caller lacks the required permissions."
+          }
+        },
+        "security": [
+          {
+            "ArtifactSession": []
+          }
+        ]
+      }
+    }
+  },
+  "schemas": {
+    "BrowserAuthorization": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "title",
+            "message"
+          ],
+          "properties": {
+            "kind": {
+              "const": "invalid"
+            },
+            "title": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "location"
+          ],
+          "properties": {
+            "kind": {
+              "const": "redirect"
+            },
+            "location": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "returnTo",
+            "guestSignInEnabled"
+          ],
+          "properties": {
+            "kind": {
+              "const": "login"
+            },
+            "returnTo": {
+              "type": "string"
+            },
+            "guestSignInEnabled": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "requestId",
+            "clientName",
+            "clientHost",
+            "accountLabel",
+            "scopes",
+            "returnHost",
+            "returnKind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "consent"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "clientName": {
+              "type": "string"
+            },
+            "clientHost": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "accountLabel": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "returnHost": {
+              "type": "string"
+            },
+            "returnKind": {
+              "enum": [
+                "web",
+                "loopback",
+                "native"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "BrowserIdentity": {
+      "type": "object",
+      "required": [
+        "user",
+        "oidcEnabled",
+        "operator",
+        "uploadLimits",
+        "dataLimits"
+      ],
+      "properties": {
+        "user": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "id",
+                "displayName",
+                "email",
+                "avatarUrl"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "avatarUrl": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "guest": {
+                  "type": "boolean"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "oidcEnabled": {
+          "type": "boolean"
+        },
+        "operator": {
+          "type": "boolean"
+        },
+        "isAdmin": {
+          "type": "boolean"
+        },
+        "autoLogin": {
+          "type": "boolean"
+        },
+        "uploadLimits": {
+          "type": "object"
+        },
+        "dataLimits": {
+          "description": "Artifact data limits for this deployment.",
+          "type": "object",
+          "required": [
+            "maxBytes",
+            "maxDocs",
+            "keepGenerations",
+            "cacheBytes"
+          ],
+          "properties": {
+            "maxBytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxDocs": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "keepGenerations": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "cacheBytes": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "OauthToken": {
+      "type": "object",
+      "required": [
+        "access_token",
+        "token_type",
+        "expires_in",
+        "scope"
+      ],
+      "properties": {
+        "access_token": {
+          "type": "string"
+        },
+        "token_type": {
+          "const": "Bearer"
+        },
+        "expires_in": {
+          "type": "integer"
+        },
+        "refresh_token": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        }
+      }
+    },
+    "OauthError": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "error_description": {
+          "type": "string"
+        }
+      }
+    },
+    "DeviceAuthorization": {
+      "type": "object",
+      "required": [
+        "device_code",
+        "user_code",
+        "verification_url",
+        "verification_url_manual",
+        "interval",
+        "expires_in",
+        "user_message"
+      ],
+      "properties": {
+        "device_code": {
+          "type": "string"
+        },
+        "user_code": {
+          "type": "string"
+        },
+        "verification_url": {
+          "type": "string"
+        },
+        "verification_url_manual": {
+          "type": "string"
+        },
+        "interval": {
+          "type": "integer"
+        },
+        "expires_in": {
+          "type": "integer"
+        },
+        "user_message": {
+          "type": "string"
+        }
+      }
+    },
+    "DevicePoll": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "pending",
+                "expired"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "status",
+            "token",
+            "user"
+          ],
+          "properties": {
+            "status": {
+              "const": "approved"
+            },
+            "token": {
+              "type": "string"
+            },
+            "user": {
+              "type": "object",
+              "required": [
+                "email",
+                "displayName"
+              ],
+              "properties": {
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "displayName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

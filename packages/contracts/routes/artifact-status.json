@@ -1,0 +1,300 @@
+{
+  "paths": {
+    "/api/sites/{slug}/lifecycle": {
+      "put": {
+        "operationId": "setArtifactLifecycle",
+        "summary": "Set artifact lifecycle or Draft",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LifecycleChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved artifact status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "$ref": "#/components/schemas/ArtifactStatus"
+                    }
+                  },
+                  "required": [
+                    "slug",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid lifecycle request."
+          },
+          "401": {
+            "description": "A current credential and valid origin are required."
+          },
+          "403": {
+            "description": "The caller cannot manage artifact lifecycle."
+          },
+          "404": {
+            "description": "The artifact or replacement is unavailable."
+          },
+          "409": {
+            "description": "Status changed since expectedRevision. Review the current status before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "const": "lifecycle_conflict"
+                    },
+                    "status": {
+                      "$ref": "#/components/schemas/ArtifactStatus"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}": {
+      "get": {
+        "operationId": "getArtifact",
+        "summary": "Read artifact metadata and status",
+        "description": "A bare request selects the latest version, subject to the reader’s access.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Metadata and status for the admitted version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "$ref": "#/components/schemas/ArtifactStatus"
+                    }
+                  },
+                  "required": [
+                    "slug",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The artifact is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/official": {
+      "get": {
+        "operationId": "getArtifactOfficialVersion",
+        "summary": "Read visible Official version metadata",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible version designation and status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "$ref": "#/components/schemas/ArtifactStatus"
+                    },
+                    "officialVersionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The artifact is unavailable."
+          }
+        }
+      }
+    },
+    "/api/search": {
+      "get": {
+        "operationId": "searchArtifacts",
+        "summary": "Search discoverable artifacts with status",
+        "description": "Full matches rank ahead of partial matches. Each passage belongs to the hit's versionId, which can differ from the recommended version. Send next as cursor with the same query to continue.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_drafts",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "active_only",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching artifacts with viewer-aware status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "slug": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "$ref": "#/components/schemas/ArtifactStatus"
+                          }
+                        },
+                        "required": [
+                          "slug",
+                          "status"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A word or tag filter is required."
+          }
+        }
+      }
+    },
+    "/api/sites": {
+      "get": {
+        "operationId": "listPublicArtifacts",
+        "summary": "Read the public artifact catalog",
+        "responses": {
+          "200": {
+            "description": "Viewer-independent public results. Status omits reasons and replacements.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "status": {
+                            "$ref": "#/components/schemas/ArtifactStatus"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

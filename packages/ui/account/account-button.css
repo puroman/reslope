@@ -1,0 +1,70 @@
+.account-trigger, .auth-slot {
+  display: inline-flex; position: relative; align-items: center;
+}
+.auth-slot { flex: none; justify-content: flex-end; min-height: 34px; }
+.auth-signin { gap: var(--space-1); }
+.account-button, .nav-signin {
+  display: inline-flex; align-items: center; gap: var(--space-2); text-decoration: none;
+  border: 1px solid var(--color-border); font: var(--type-base);
+}
+.account-button { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
+.nav-signin { color: var(--color-bg); background: var(--color-text); border-color: var(--color-text); font: var(--type-body-strong); }
+.avatar {
+  display: grid; place-items: center; overflow: hidden; width: 34px; height: 34px;
+  padding: 0; border: 0; border-radius: var(--radius-full); cursor: pointer;
+  font: var(--type-body-strong); color: var(--color-text); background: var(--color-bg-active);
+}
+.user-avatar-image { object-fit: cover; border-radius: var(--radius-full); width: 100%; height: 100%; }
+
+.auth-menu {
+  position: absolute; right: 0; top: calc(100% + .35rem); z-index: var(--layer-popover);
+  min-width: 220px; padding: var(--space-1-5); border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-raised); box-shadow: var(--shadow-md);
+  animation: account-open var(--duration-fast) var(--ease-out);
+}
+@keyframes account-open { from { translate: 0 var(--space-2); opacity: 0; } }
+:where(html:not(:has(.fs-viewer))) .auth-menu {
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+  background: var(--color-bg-raised); border-color: var(--color-border-subtle);
+}
+.auth-menu-id {
+  color: var(--color-text-secondary); font: var(--type-small-strong); overflow-wrap: anywhere;
+  margin: 0; padding: var(--space-1-5) var(--space-2) var(--space-2);
+}
+.auth-menu .hairline { margin: var(--space-1) 0; border: none; border-top: 1px solid var(--color-border-subtle); }
+.auth-menu-item {
+  display: flex; gap: var(--space-2); align-items: center; width: 100%; padding: var(--space-2);
+  color: var(--color-text); text-align: left; font: var(--type-body-strong); text-decoration: none;
+  background: transparent; border: 0; border-radius: var(--radius-sm); cursor: pointer;
+}
+.account-button:hover, .auth-menu-item:hover:not(:disabled) { background: var(--color-bg-hover); }
+.auth-menu-item:disabled { cursor: progress; opacity: .55; }
+
+.auth-placeholder {
+  width: 76px; height: 32px; border-radius: var(--radius-sm);
+  background: linear-gradient(100deg, var(--color-bg-hover) 25%, color-mix(in srgb, var(--color-border-subtle) 65%, var(--color-bg)) 42%, var(--color-bg-hover) 60%);
+  background-size: 220% 100%;
+  animation: checking-account var(--duration-progress) var(--ease-in-out) infinite;
+}
+@keyframes checking-account { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .auth-placeholder { animation: none; background: var(--color-bg-hover); }
+}
+
+.site-header .auth-slot { min-width: 0; min-height: 28px; }
+.site-header .auth-slot.is-empty { opacity: 0; overflow: hidden; width: 0; min-height: 0; }
+.site-header .auth-slot.is-loading, .site-header .auth-slot.is-user { min-width: 28px; }
+.site-header .auth-slot.is-user { width: 28px; }
+.site-header .avatar { font: var(--type-small-strong); width: 26px; height: 26px; }
+.site-header .nav-signin { font: var(--type-body); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-3); }
+.site-header .auth-menu {
+  left: auto; right: 0; top: calc(100% + var(--space-2)); min-width: 0; width: min(200px, calc(100vw - var(--space-6)));
+  backdrop-filter: blur(20px) saturate(1.4); background: var(--glass-strong); box-shadow: var(--shadow-lg);
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+}
+.site-header .auth-menu-id { font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+@media (max-width: 720px) {
+  .site-header .auth-signin-label { display: none; }
+  .site-header .auth-slot.is-user { min-width: var(--control-lg); width: var(--control-lg); }
+  .site-header .avatar { font: var(--type-body-strong); height: var(--control-md); width: var(--control-md); }
+}

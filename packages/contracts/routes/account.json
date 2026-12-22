@@ -1,0 +1,1829 @@
+{
+  "paths": {
+    "/api/admin/log": {
+      "get": {
+        "operationId": "readAdminLog",
+        "summary": "Read the administrator audit log",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the administrator audit log."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    },
+    "/api/admin/maintenance": {
+      "post": {
+        "operationId": "runAdminMaintenance",
+        "summary": "Run an existing administrator maintenance task",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "task"
+                ],
+                "properties": {
+                  "task": {
+                    "enum": [
+                      "purge-deleted",
+                      "sweep-uploads",
+                      "reconcile",
+                      "expire-anonymous",
+                      "backfill-text",
+                      "prune-audit"
+                    ]
+                  },
+                  "dryRun": {
+                    "type": "boolean",
+                    "description": "Report only, supported for reconcile."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The maintenance task and result."
+          },
+          "400": {
+            "description": "The task or dry-run request was not accepted."
+          },
+          "401": {
+            "description": "An administrator credential and, for a session, a same-origin request are required."
+          }
+        }
+      }
+    },
+    "/api/admin/overview": {
+      "get": {
+        "operationId": "readAdminOverview",
+        "summary": "Read platform administration counts",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for platform administration counts."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    },
+    "/api/admin/preview-key": {
+      "get": {
+        "operationId": "readAdminPreviewKey",
+        "summary": "Read the preview signing key revision",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the preview signing key revision."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAdminPreviewKey",
+        "summary": "Create the preview signing key revision",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the preview signing key revision."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/admin/reconcile": {
+      "post": {
+        "operationId": "reconcileAdminStorage",
+        "summary": "Reconcile unreferenced artifact versions in storage",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dryRun",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Count unreferenced versions without deleting them."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The storage reconciliation result."
+          },
+          "400": {
+            "description": "A parameter was not accepted. Nothing was deleted."
+          },
+          "401": {
+            "description": "An administrator credential and, for a session, a same-origin request are required."
+          }
+        }
+      }
+    },
+    "/api/admin/settings": {
+      "get": {
+        "operationId": "readAdminSettings",
+        "summary": "Read platform settings",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for platform settings."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      },
+      "put": {
+        "operationId": "setAdminSettings",
+        "summary": "Set platform settings",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for platform settings."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/admin/sites": {
+      "get": {
+        "operationId": "readAdminSites",
+        "summary": "Read the administrator artifact listing",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the administrator artifact listing."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    },
+    "/api/admin/sites/{slug}": {
+      "patch": {
+        "operationId": "updateAdminSite",
+        "summary": "Update an artifact as an administrator",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for an artifact as an administrator."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteAdminSite",
+        "summary": "Delete an artifact as an administrator",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for an artifact as an administrator."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/sites/{slug}/owner": {
+      "post": {
+        "operationId": "createAdminSiteOwner",
+        "summary": "Create an artifact's account ownership",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for an artifact's account ownership."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/tag-groups": {
+      "get": {
+        "operationId": "readAdminTagGroups",
+        "summary": "Read platform tag groups",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for platform tag groups."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAdminTagGroups",
+        "summary": "Create platform tag groups",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for platform tag groups."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAdminTagGroups",
+        "summary": "Delete platform tag groups",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for platform tag groups."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    },
+    "/api/admin/tenants/availability": {
+      "get": {
+        "operationId": "readAdminTenantAvailability",
+        "summary": "Read workspace identifier availability",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for workspace identifier availability."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "operationId": "readAdminUsers",
+        "summary": "Read the administrator account listing",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the administrator account listing."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    },
+    "/api/admin/users/{id}": {
+      "patch": {
+        "operationId": "updateAdminUser",
+        "summary": "Update an account as an administrator",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for an account as an administrator."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/admin/users/{id}/tenant": {
+      "patch": {
+        "operationId": "updateAdminUserTenant",
+        "summary": "Update an account's default workspace",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for an account's default workspace."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/authorization/bindings": {
+      "get": {
+        "operationId": "readBindings",
+        "summary": "Read authorization bindings",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for authorization bindings."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      },
+      "post": {
+        "operationId": "createBindings",
+        "summary": "Create authorization bindings",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful response for authorization bindings."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/authorization/bindings/{id}": {
+      "patch": {
+        "operationId": "updateBinding",
+        "summary": "Update an authorization binding",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for an authorization binding."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteBinding",
+        "summary": "Delete an authorization binding",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for an authorization binding."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/authorization/effective": {
+      "get": {
+        "operationId": "readEffective",
+        "summary": "Read effective authorization",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for effective authorization."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    },
+    "/api/authorization/resources": {
+      "get": {
+        "operationId": "readResources",
+        "summary": "Read authorization resources",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for authorization resources."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    },
+    "/api/authorization/roles": {
+      "get": {
+        "operationId": "readRoles",
+        "summary": "Read authorization roles",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for authorization roles."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    },
+    "/api/authorization/subjects": {
+      "get": {
+        "operationId": "readSubjects",
+        "summary": "Read authorization subjects",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for authorization subjects."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    },
+    "/api/me/folders/{id}": {
+      "patch": {
+        "operationId": "updateFolder",
+        "summary": "Update an account folder",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for an account folder."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteFolder",
+        "summary": "Delete an account folder",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for an account folder."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/me/folders/import": {
+      "post": {
+        "operationId": "createFolderImport",
+        "summary": "Create imported folder state",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for imported folder state."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/me/pins": {
+      "get": {
+        "operationId": "readPins",
+        "summary": "Read the account's pinned artifacts",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the account's pinned artifacts."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      },
+      "post": {
+        "operationId": "createPins",
+        "summary": "Create the account's pinned artifacts",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the account's pinned artifacts."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/me/pins/{slug}": {
+      "put": {
+        "operationId": "setPin",
+        "summary": "Set a pinned artifact",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for a pinned artifact."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deletePin",
+        "summary": "Delete a pinned artifact",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for a pinned artifact."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/me/sharing/batch": {
+      "post": {
+        "operationId": "createSharingBatch",
+        "summary": "Create batch sharing results",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for batch sharing results."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/me/sharing/move": {
+      "post": {
+        "operationId": "createSharingMove",
+        "summary": "Create the artifact's sharing scope",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the artifact's sharing scope."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/me/sharing/preferences": {
+      "get": {
+        "operationId": "readSharingPreferences",
+        "summary": "Read sharing preferences",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for sharing preferences."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      },
+      "put": {
+        "operationId": "setSharingPreferences",
+        "summary": "Set sharing preferences",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for sharing preferences."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/me/sharing/scopes": {
+      "get": {
+        "operationId": "readSharingScopes",
+        "summary": "Read sharing scopes",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scope settings and eligible document counts for the signed-in owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionScopeSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        },
+        "parameters": [
+          {
+            "name": "folderId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Omit for the owner's entire collection."
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createSharingScopes",
+        "summary": "Create sharing scopes",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for sharing scopes."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/me/sharing/summary": {
+      "get": {
+        "operationId": "readSharingSummary",
+        "summary": "Read the account's sharing summary",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the account's sharing summary."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "operationId": "readNotifications",
+        "summary": "Read the account's notifications",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the account's notifications."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      },
+      "post": {
+        "operationId": "createNotifications",
+        "summary": "Create the account's notifications",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the account's notifications."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/tenants": {
+      "get": {
+        "operationId": "readTenants",
+        "summary": "Read workspaces visible to the caller",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for workspaces visible to the caller."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTenants",
+        "summary": "Create workspaces visible to the caller",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful response for workspaces visible to the caller."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/tenants/{tenantId}": {
+      "patch": {
+        "operationId": "updateTenant",
+        "summary": "Update workspace details",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for workspace details."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "get": {
+        "operationId": "readTenant",
+        "summary": "Read workspace details",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for workspace details."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/tenants/{tenantId}/members": {
+      "get": {
+        "operationId": "readTenantMembers",
+        "summary": "Read workspace membership",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for workspace membership."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "setTenantMembers",
+        "summary": "Set workspace membership",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for workspace membership."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/tenants/{tenantId}/sharing-defaults": {
+      "get": {
+        "operationId": "readTenantSharingDefaults",
+        "summary": "Read workspace sharing defaults",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for workspace sharing defaults."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "setTenantSharingDefaults",
+        "summary": "Set workspace sharing defaults",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for workspace sharing defaults."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/me/folders": {
+      "get": {
+        "operationId": "readFolders",
+        "summary": "Read the account's folders",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for the account's folders."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      },
+      "post": {
+        "operationId": "createFolders",
+        "summary": "Create the account's folders",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful response for the account's folders."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/me/folders/assignments": {
+      "put": {
+        "operationId": "setAssignments",
+        "summary": "Set an artifact's folder assignment",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for an artifact's folder assignment."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        }
+      }
+    },
+    "/api/me/sites": {
+      "get": {
+        "operationId": "readSites",
+        "summary": "Read owned and collaborative artifacts",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for owned and collaborative artifacts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "owned": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "slug": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "$ref": "#/components/schemas/ArtifactStatus"
+                          }
+                        },
+                        "required": [
+                          "slug",
+                          "status"
+                        ]
+                      }
+                    },
+                    "collaborating": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "slug": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "$ref": "#/components/schemas/ArtifactStatus"
+                          }
+                        },
+                        "required": [
+                          "slug",
+                          "status"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "CollectionScopeSettings": {
+      "type": "object",
+      "required": [
+        "canSelectOrganization",
+        "enabled",
+        "revision",
+        "policy",
+        "url",
+        "name",
+        "folderId",
+        "eligible",
+        "following",
+        "custom",
+        "folders",
+        "excluded"
+      ],
+      "properties": {
+        "canSelectOrganization": {
+          "type": "boolean"
+        },
+        "emailDomains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Team domains used in the sign-in audience label."
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "policy": {
+          "type": "object",
+          "required": [
+            "audience",
+            "comments"
+          ],
+          "properties": {
+            "audience": {
+              "enum": [
+                "private",
+                "tenant",
+                "login",
+                "anyone",
+                "public",
+                "passcode"
+              ]
+            },
+            "comments": {
+              "type": "boolean"
+            }
+          }
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "folderId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "eligible": {
+          "type": "integer"
+        },
+        "following": {
+          "type": "integer"
+        },
+        "custom": {
+          "type": "integer"
+        },
+        "folders": {
+          "type": "integer"
+        },
+        "excluded": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}

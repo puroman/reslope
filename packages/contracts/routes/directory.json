@@ -1,0 +1,1129 @@
+{
+  "paths": {
+    "/api/v1/feed": {
+      "get": {
+        "operationId": "getFeed",
+        "summary": "Read the authenticated artifact directory",
+        "description": "Uses the signed-in account’s directory, including its authorized artifacts, counts and filters. It does not accept operator credentials as a user identity.",
+        "security": [
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Zero-based page, clamped to the last available page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Number of artifacts per page. Unsupported values use the default.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                12,
+                24,
+                48
+              ],
+              "default": 12
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive literal title search.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort by descending update time or case-insensitive title. Both orders break ties by slug.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "updated",
+                "title"
+              ],
+              "default": "updated"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Filter by artifact kind.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "single",
+                "folder",
+                "document"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Repeat tag for each value. The directory combines values in the same configured group with OR and combines distinct groups and flat tags with AND.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "maxItems": 10
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Directory scope for the authenticated account.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "feed",
+                "pinned",
+                "owned",
+                "collab",
+                "public"
+              ],
+              "default": "feed"
+            }
+          },
+          {
+            "name": "tab",
+            "in": "query",
+            "description": "Compatibility alias for scope when scope is absent.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "feed",
+                "pinned",
+                "owned",
+                "collab",
+                "public"
+              ]
+            },
+            "deprecated": true
+          },
+          {
+            "name": "folder",
+            "in": "query",
+            "description": "Folder ID, all, or unfiled. Stale folder IDs resolve to all.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "all"
+            }
+          },
+          {
+            "name": "sharing",
+            "in": "query",
+            "description": "Filter by effective sharing in feed and owned scopes.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "private",
+                "shared"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "controls",
+            "in": "query",
+            "description": "Include presentation metadata for the visible cards on this page.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cards"
+              ]
+            }
+          },
+          {
+            "name": "include_drafts",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_retired",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An authorized directory page for the current account.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string",
+                  "const": "Cookie, Authorization"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A user session or token is absent, invalid, expired or revoked.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string",
+                  "const": "Cookie, Authorization"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated OAuth grant lacks artifact access.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string",
+                  "const": "Cookie, Authorization"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/explore": {
+      "get": {
+        "operationId": "getExplore",
+        "summary": "Browse publicly listed artifacts",
+        "description": "Returns the same public directory for every caller. Cookies and bearer credentials do not affect the results.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Zero-based page, clamped to the last available page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "default": 0
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Number of artifacts per page. Unsupported values use the default.",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                12,
+                24,
+                48
+              ],
+              "default": 12
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive literal title search.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort by descending update time or case-insensitive title. Both orders break ties by slug.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "updated",
+                "title"
+              ],
+              "default": "updated"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Filter by artifact kind.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "single",
+                "folder",
+                "document"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Repeat tag for each value. A public artifact must match every listed tag.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "maxItems": 10
+            },
+            "style": "form",
+            "explode": true
+          },
+          {
+            "name": "include_drafts",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_retired",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of publicly listed artifacts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorePage"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "securitySchemes": {
+    "SessionCookie": {
+      "type": "apiKey",
+      "in": "cookie",
+      "name": "__Host-reslope_session",
+      "description": "Authenticated browser session over HTTPS."
+    },
+    "DevelopmentSessionCookie": {
+      "type": "apiKey",
+      "in": "cookie",
+      "name": "reslope_session",
+      "description": "Authenticated browser session over plain HTTP in development."
+    },
+    "AutomaticSessionCookie": {
+      "type": "apiKey",
+      "in": "cookie",
+      "name": "__Host-reslope_sso_session",
+      "description": "Existing automatic browser session over HTTPS."
+    },
+    "DevelopmentAutomaticSessionCookie": {
+      "type": "apiKey",
+      "in": "cookie",
+      "name": "reslope_sso_session",
+      "description": "Existing automatic browser session over plain HTTP in development."
+    },
+    "UserBearer": {
+      "type": "http",
+      "scheme": "bearer",
+      "description": "A personal token or an OAuth access token with artifact access for this deployment."
+    }
+  },
+  "schemas": {
+    "PublicDirectorySite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "title",
+        "kind",
+        "createdAt",
+        "updatedAt",
+        "tags"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "Stable public artifact identifier, also used in the artifact URL."
+        },
+        "title": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "single",
+            "folder",
+            "document"
+          ]
+        },
+        "createdAt": {
+          "type": "integer",
+          "description": "Unix time in milliseconds."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Unix time in milliseconds."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "description": {
+          "type": "string"
+        },
+        "thumbnailVersion": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/components/schemas/ArtifactStatus"
+        }
+      }
+    },
+    "FeedSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "title",
+        "kind",
+        "createdAt",
+        "updatedAt",
+        "tags",
+        "authorName",
+        "relationship",
+        "pinned",
+        "visibility"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "description": "Stable public artifact identifier, also used in the artifact URL."
+        },
+        "title": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "single",
+            "folder",
+            "document"
+          ]
+        },
+        "createdAt": {
+          "type": "integer",
+          "description": "Unix time in milliseconds."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Unix time in milliseconds."
+        },
+        "dataUpdatedAt": {
+          "type": "integer",
+          "description": "Latest audience-visible data change in Unix milliseconds, when newer than the content version."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "description": {
+          "type": "string"
+        },
+        "thumbnailVersion": {
+          "type": "string"
+        },
+        "authorName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "relationship": {
+          "type": "string",
+          "description": "Owned by the viewer, shared through a direct or team grant, or visible through public discovery alone.",
+          "enum": [
+            "owned",
+            "shared",
+            "public"
+          ]
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "private",
+            "unlisted",
+            "public"
+          ]
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "private",
+            "team",
+            "signed_in",
+            "link",
+            "public",
+            "passcode"
+          ]
+        },
+        "status": {
+          "$ref": "#/components/schemas/ArtifactStatus"
+        }
+      }
+    },
+    "FeedViewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "userId",
+        "displayName",
+        "guest"
+      ],
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "guest": {
+          "type": "boolean"
+        }
+      }
+    },
+    "DirectoryKindCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "single",
+        "folder",
+        "document"
+      ],
+      "properties": {
+        "single": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "folder": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "document": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ExplorePage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sites",
+        "total",
+        "query",
+        "kindCounts"
+      ],
+      "properties": {
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/PublicDirectorySite"
+          },
+          "maxItems": 48
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "page",
+            "q",
+            "sort",
+            "kind",
+            "tags",
+            "scope"
+          ],
+          "properties": {
+            "page": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "description": "Effective zero-based page, clamped to the last available page."
+            },
+            "pageSize": {
+              "type": "integer",
+              "enum": [
+                12,
+                24,
+                48
+              ],
+              "default": 12
+            },
+            "q": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "string",
+              "enum": [
+                "updated",
+                "title"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "all",
+                "single",
+                "folder",
+                "document"
+              ]
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "scope": {
+              "type": "string",
+              "const": "public"
+            }
+          }
+        },
+        "kindCounts": {
+          "$ref": "#/components/schemas/DirectoryKindCounts"
+        }
+      }
+    },
+    "FeedPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "viewer",
+        "sites",
+        "total",
+        "query",
+        "counts",
+        "folders",
+        "permissions",
+        "kindCounts"
+      ],
+      "properties": {
+        "viewer": {
+          "$ref": "#/components/schemas/FeedViewer"
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/FeedSite"
+          },
+          "maxItems": 48
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "page",
+            "q",
+            "sort",
+            "kind",
+            "tags",
+            "scope",
+            "folder",
+            "sharing"
+          ],
+          "properties": {
+            "page": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "description": "Effective zero-based page, clamped to the last available page."
+            },
+            "pageSize": {
+              "type": "integer",
+              "enum": [
+                12,
+                24,
+                48
+              ],
+              "default": 12
+            },
+            "q": {
+              "type": "string"
+            },
+            "sort": {
+              "type": "string",
+              "enum": [
+                "updated",
+                "title"
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "all",
+                "single",
+                "folder",
+                "document"
+              ]
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "scope": {
+              "type": "string",
+              "enum": [
+                "feed",
+                "pinned",
+                "owned",
+                "collab",
+                "public"
+              ]
+            },
+            "folder": {
+              "type": "string"
+            },
+            "sharing": {
+              "type": "string",
+              "enum": [
+                "all",
+                "private",
+                "shared"
+              ]
+            }
+          }
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "all",
+            "unfiled",
+            "byId"
+          ],
+          "properties": {
+            "all": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unfiled": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "byId": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "folders": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "folders",
+            "assign"
+          ],
+          "properties": {
+            "folders": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "name",
+                  "createdAt"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "createdAt": {
+                    "type": "integer",
+                    "description": "Unix time in milliseconds."
+                  }
+                }
+              }
+            },
+            "assign": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Map of readable artifact slugs to assigned folder IDs."
+            }
+          }
+        },
+        "permissions": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/components/schemas/FeedPermissions"
+          },
+          "description": "Capabilities keyed by artifact slug for returned rows."
+        },
+        "kindCounts": {
+          "$ref": "#/components/schemas/DirectoryKindCounts"
+        },
+        "ownedTotal": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sharingCounts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "all",
+            "private",
+            "shared"
+          ],
+          "properties": {
+            "all": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "private": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "shared": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "scopeCounts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "all",
+            "pinned",
+            "owned",
+            "shared"
+          ],
+          "properties": {
+            "all": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pinned": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "owned": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "shared": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "pinnedSites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/FeedSite"
+          },
+          "maxItems": 12
+        },
+        "tagCounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tag",
+              "count"
+            ],
+            "properties": {
+              "tag": {
+                "type": "string",
+                "minLength": 1
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "tagGroups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "label"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "cards": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/components/schemas/DirectoryCardDetails"
+          }
+        }
+      }
+    },
+    "FeedPermissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "canEditContent",
+        "canRename",
+        "canRollback",
+        "canManageSharing",
+        "canManageGrants",
+        "canDelete",
+        "reason",
+        "needsLogin"
+      ],
+      "properties": {
+        "canEditContent": {
+          "type": "boolean"
+        },
+        "canRename": {
+          "type": "boolean"
+        },
+        "canRollback": {
+          "type": "boolean"
+        },
+        "canManageSharing": {
+          "type": "boolean"
+        },
+        "canManageGrants": {
+          "type": "boolean"
+        },
+        "canDelete": {
+          "type": "boolean"
+        },
+        "canManageAdmins": {
+          "type": "boolean"
+        },
+        "canReadSource": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "needsLogin": {
+          "type": "boolean"
+        }
+      }
+    },
+    "DirectoryError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        }
+      }
+    },
+    "DirectoryCardDetails": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "participants",
+        "versionCount"
+      ],
+      "properties": {
+        "participants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "role",
+              "tone"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "author",
+                  "committer",
+                  "commenter"
+                ]
+              },
+              "avatarUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tone": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 7
+              }
+            }
+          }
+        },
+        "versionCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "officialVersionId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "officialVersionNumber": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "takenDownAt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "audience": {
+          "type": "string",
+          "enum": [
+            "private",
+            "tenant",
+            "login",
+            "anyone",
+            "public",
+            "passcode"
+          ]
+        }
+      }
+    }
+  }
+}

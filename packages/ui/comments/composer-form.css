@@ -1,0 +1,50 @@
+/* The box to write a comment: over the page, or at the foot of the panel. */
+/* The inline composer is a flex item and must also cover the panel controls. */
+.comment-composer { z-index: var(--layer-popover); overflow: auto; background: var(--color-bg); }
+.comment-composer-floating {
+  position: fixed; right: 72px; bottom: 24px; width: 380px; max-height: calc(100dvh - 80px); padding: var(--space-4);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+}
+.comment-composer-inline { flex: none; max-height: 65dvh; padding: var(--space-4) var(--space-5); border-top: 1px solid var(--color-border); }
+.comment-panel[data-composing] > .comment-composer-inline { max-height: 100%; border-top: 0; }
+.comment-composer .comment-panel-heading { margin-bottom: var(--space-3); }
+.comment-composer .comment-panel-heading h2 { font: var(--type-title-3); }
+
+/* The place the comment is about. */
+.comment-selection-summary { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-bg-hover); font: var(--type-small); overflow-wrap: anywhere; }
+.comment-quote-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--color-text-secondary); }
+.comment-quote-source { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-1-5); color: var(--color-text-tertiary); font: var(--type-micro); }
+.comment-quote-source > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comment-quote-source button { flex-shrink: 0; padding: var(--space-0-5) 0; color: var(--color-text); }
+
+.comment-composer textarea {
+  display: block; min-height: 104px; max-height: 240px; padding: var(--space-3);
+  border-radius: var(--radius-md); background: var(--color-bg); font: var(--type-base); resize: none;
+}
+.comment-composer textarea:focus { border-color: var(--color-focus); outline-width: 1px; outline-offset: 0; }
+.comment-composer textarea[hidden] { display: none; }
+.comment-composer .comment-body-preview { min-height: 104px; max-height: 240px; margin: 0; padding: var(--space-3); overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+:is(.comment-format-tools, .comment-image-tools) { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.comment-format-tools { margin: var(--space-2) var(--space-2) 0 0; }
+.comment-image-tools { margin-top: var(--space-0-5); }
+.comment-workspace :is(.comment-format-tools, .comment-image-tools) button { gap: var(--space-1); min-height: 32px; padding: var(--space-1) var(--space-1-5); border-radius: var(--radius-xs); font: var(--type-small); }
+.comment-format-tools button[aria-pressed="true"] { color: var(--color-accent); background: var(--color-accent-subtle); }
+.comment-character-count { display: block; margin: var(--space-1) 0; color: var(--color-text-tertiary); font: var(--type-micro); text-align: right; }
+.comment-conflict { margin-top: var(--space-2); padding: var(--space-2); border-radius: var(--radius-sm); background: var(--color-bg-hover); font: var(--type-small); }
+.comment-conflict blockquote { max-height: 120px; margin: 0 0 var(--space-2); overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+.comment-compose-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-3); }
+.comment-compose-footer > :is(span, button:not([data-variant])) { color: var(--color-text-tertiary); font: var(--type-micro); }
+.comment-compose-footer > span { flex: 1; }
+
+@media (max-width: 720px) {
+  .comment-composer-floating {
+    right: 12px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--comment-keyboard-inset, 0px)); left: 12px;
+    width: auto; max-height: calc(var(--comment-viewport-height, 100dvh) - 24px);
+  }
+  .comment-composer-inline { max-height: calc(var(--comment-viewport-height, 100dvh) - 110px); }
+  .comment-quote-source button { min-height: 40px; }
+  .comment-composer textarea { font: var(--type-title-3); }
+}
+@media (pointer: coarse) {
+  .comment-workspace :is(.comment-format-tools, .comment-image-tools) button { min-width: 44px; min-height: 44px; }
+}

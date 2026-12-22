@@ -1,0 +1,13 @@
+{
+	servers {
+		trusted_proxies static {$RESLOPE_TRUSTED_PROXIES}
+		trusted_proxies_strict
+	}
+}
+
+:4300 {
+	route {
+		request_header X-Real-IP {http.vars.client_ip}
+		import /etc/caddy/routes.caddy
+	}
+}

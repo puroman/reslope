@@ -1,0 +1,96 @@
+{
+  "name": "reslope-server",
+  "version": "0.2.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/migration/local-stack.mjs",
+    "build": "npm run build -w @reslope/api && npm run build -w @reslope/web",
+    "start": "make up",
+    "lint": "eslint . && npm run lint:css",
+    "typecheck": "node node_modules/typescript-compiler/bin/tsc --noEmit",
+    "test": "vitest run",
+    "test:runtime:browser": "node test/migration/multi-client/artifact-runtime-conformance.mjs",
+    "test:watch": "vitest",
+    "generate:upload-contract": "node scripts/sync-upload-contract.mjs",
+    "generate:retrieval-contract": "node scripts/sync-retrieval-contract.mjs",
+    "generate:mcp-tools": "UPDATE_MCP_TOOLS=1 vitest run test/mcp-tools-manifest.test.ts",
+    "check:commit-msg": "node scripts/check-commit-msg.mjs",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "check:readme": "node scripts/check-readme-links.mjs *.md docs/*.md apps/*/README.md cli/README.md skills/reslope/SKILL.md",
+    "check:tokens": "node scripts/design/tokens.mjs --check",
+    "test:pg:rbac": "vitest run test/store-contract.test.ts test/content-index.test.ts test/content-search.test.ts test/retrieval-parity.test.ts test/unified-share*.test.ts test/raster-gallery.test.ts test/sharing-rules.test.ts test/main-link.test.ts test/shared-folders.test.ts test/sharing-defaults.test.ts test/tenant-management.test.ts test/organisation-access.test.ts test/sharing-summary.test.ts test/sharing-simplification.test.ts test/comment-attachments.test.ts test/role-bindings.test.ts test/authorization-api.test.ts test/admin.test.ts test/quota.test.ts test/settings.test.ts test/site-text.test.ts test/rbac.test.ts test/rbac-convergence.test.ts test/data-levels.test.ts test/artifact-data-http.test.ts test/connector-data.test.ts test/connector-runner.test.ts test/live-connectors.integration.test.ts test/site-connectors.test.ts test/permission-audit-regressions.test.ts test/permission-table.test.ts test/access.test.ts test/comment-access.test.ts test/comment-permissions.test.ts test/comments-service.test.ts test/discussion-reads.test.ts test/discussion-writes.test.ts test/official-version.test.ts test/official-api.test.ts test/artifact-lifecycle.test.ts test/comments-anchored.test.ts test/publish-recovery.test.ts test/publish-client-recovery.test.ts test/directory.test.ts test/notifications.test.ts test/comment-mentions.test.ts test/publication-policy.test.ts test/publication-commit.test.ts test/version-capabilities.test.ts test/site-author.test.ts test/oidc.test.ts test/oauth-ema.test.ts test/oidc-auto-login.test.ts test/auth-routes.test.ts test/session.test.ts test/package-upload.test.ts test/upload-handoff.test.ts test/uploads.test.ts test/package-jobs.test.ts test/archive-chunks.test.ts test/main-sharing-api.test.ts test/main-passcode.test.ts test/bulk-sharing.test.ts test/sharing-timestamps.test.ts test/tags.test.ts test/thumbnails.test.ts test/agent-retrieval.acceptance.test.ts",
+    "build:archive": "sh scripts/archive/build.sh",
+    "check:architecture": "node scripts/migration/check-architecture.mjs",
+    "generate:openapi": "node scripts/migration/openapi.mjs",
+    "predev": "npm run build:archive && npm run build",
+    "lint:css": "stylelint \"{apps,packages}/**/*.css\""
+  },
+  "dependencies": {
+    "@reslope/ui": "0.0.0",
+    "@aws-sdk/client-s3": "^3.1127.0",
+    "@aws-sdk/s3-request-presigner": "3.1127.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "emoji-picker-react": "^4.22.2",
+    "emoji-regex": "^11.0.0",
+    "fflate": "^0.8.2",
+    "graphql": "^16.15.0",
+    "jose": "^6.2.12",
+    "lucide-react": "1.42.0",
+    "parse5": "^8.1.1",
+    "pdfjs-dist": "6.3.289",
+    "pg": "^8.23.0",
+    "posthog-node": "^5.74.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "sharp": "0.35.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "26.1.1",
+    "@types/pg": "^8.23.1",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "color-name": "^1.1.4",
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "fake-indexeddb": "^6.2.5",
+    "jsdom": "^30.1.0",
+    "puppeteer-core": "^25.19.0",
+    "stylelint": "^17.16.0",
+    "stylelint-declaration-strict-value": "^1.13.0",
+    "typescript": "6.0.3",
+    "typescript-compiler": "npm:typescript@7.1.2",
+    "typescript-eslint": "^8.76.0",
+    "vite": "8.4.3",
+    "vitest": "4.1.12"
+  },
+  "overrides": {
+    "postcss": "8.5.28"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/puroman/reslope.git"
+  },
+  "description": "Open, self-hosted workspace where people and AI agents publish, share and continue pages, documents and small tools",
+  "homepage": "https://reslope.dev",
+  "bugs": {
+    "url": "https://github.com/puroman/reslope/issues"
+  },
+  "keywords": [
+    "artifacts",
+    "static-hosting",
+    "self-hosted",
+    "sandbox",
+    "ai-agents",
+    "mcp"
+  ],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}

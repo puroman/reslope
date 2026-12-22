@@ -1,0 +1,2109 @@
+{
+  "paths": {
+    "/api/sites/{slug}/data": {
+      "get": {
+        "operationId": "describeArtifactData",
+        "tags": [
+          "Artifact data"
+        ],
+        "summary": "Describe visible artifact data",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "description": "The exact served version. Defaults to the entry's pinned version or current readable version. Current rules still apply.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Artifact-Share",
+            "in": "header",
+            "description": "Explicit share credential for this exact entry. A pinned or view-only link caps the caller at view.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "share",
+            "in": "query",
+            "description": "Share credential for callers using the share URL context.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "as_level",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rule-filtered collection counts, configured limits and generation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataDescription"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data request, escalation, or refusal under document write rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact or version unavailable, or shared data disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller or artifact exceeded its rate limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/data/freshness": {
+      "get": {
+        "operationId": "readArtifactDataFreshness",
+        "tags": [
+          "Artifact data"
+        ],
+        "summary": "Read the latest visible artifact data change",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "description": "The exact served version. Defaults to the entry's pinned version or current readable version. Current rules still apply.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Artifact-Share",
+            "in": "header",
+            "description": "Explicit share credential for this exact entry. A pinned or view-only link caps the caller at view.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "share",
+            "in": "query",
+            "description": "Share credential for callers using the share URL context.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The latest readable change, or null if none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "updatedAt"
+                  ],
+                  "properties": {
+                    "updatedAt": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "Unix time in milliseconds."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data request, escalation, or refusal under document write rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact or version unavailable, or shared data disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller or artifact exceeded its rate limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Includes committed changes readable in both the served and current versions."
+      }
+    },
+    "/api/sites/{slug}/data/read": {
+      "post": {
+        "operationId": "readArtifactData",
+        "tags": [
+          "Artifact data"
+        ],
+        "summary": "Get, list or query visible documents, or resolve scoped profiles",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "description": "The exact served version. Defaults to the entry's pinned version or current readable version. Current rules still apply.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Artifact-Share",
+            "in": "header",
+            "description": "Explicit share credential for this exact entry. A pinned or view-only link caps the caller at view.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "share",
+            "in": "query",
+            "description": "Share credential for callers using the share URL context.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Read-only POST. Admission and both version declarations are checked on every call. Profile lookup needs user profile scope and does not require a db declaration.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactDataReadRequest"
+              },
+              "examples": {
+                "get": {
+                  "value": {
+                    "action": "get",
+                    "path": "reviews/today",
+                    "as_level": "view"
+                  }
+                },
+                "query": {
+                  "value": {
+                    "action": "query",
+                    "path": "reviews",
+                    "where": [
+                      {
+                        "field": "ready",
+                        "op": "==",
+                        "value": true
+                      }
+                    ],
+                    "limit": 10
+                  }
+                },
+                "profiles": {
+                  "value": {
+                    "action": "profiles",
+                    "ids": [
+                      "u_1234567890123456789012"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One document, a page, or ordered profile results. Hidden documents and profiles are indistinguishable from missing entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ArtifactDataGet"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ArtifactDataPage"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ArtifactDataProfiles"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data request, escalation, or refusal under document write rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact or version unavailable, or shared data disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds 1 MiB or the mutation exceeds a data quota.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller or artifact exceeded its rate limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/data/write": {
+      "post": {
+        "operationId": "writeArtifactData",
+        "tags": [
+          "Artifact data"
+        ],
+        "summary": "Write one document or an atomic batch",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "description": "The exact served version. Defaults to the entry's pinned version or current readable version. Current rules still apply.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Artifact-Share",
+            "in": "header",
+            "description": "Explicit share credential for this exact entry. A pinned or view-only link caps the caller at view.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "share",
+            "in": "query",
+            "description": "Share credential for callers using the share URL context.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional caller- and artifact-scoped key. Repeat the same request with this key within 24 hours to recover the committed outcome.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        ],
+        "description": "Existing documents require if_version, except for acquire with a browser session and authorized writes through the same-origin reader host. Acquire is a standalone action using the authorized caller as the lease holder. A busy result has empty writes. With an idempotency key, either acquire outcome is saved and can be replayed. Write authorization is checked again for saved outcomes. A successful response omits versions the caller cannot read.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactDataWriteRequest"
+              },
+              "examples": {
+                "guardedUpdate": {
+                  "value": {
+                    "action": "update",
+                    "path": "reviews/today",
+                    "data": {
+                      "ready": true
+                    },
+                    "if_version": 4
+                  }
+                },
+                "batch": {
+                  "value": {
+                    "action": "batch",
+                    "writes": [
+                      {
+                        "action": "set",
+                        "path": "reviews/next",
+                        "data": {
+                          "ready": false
+                        }
+                      },
+                      {
+                        "action": "delete",
+                        "path": "reviews/last",
+                        "if_version": 2
+                      }
+                    ]
+                  }
+                },
+                "acquire": {
+                  "value": {
+                    "action": "acquire",
+                    "path": "reviews/today",
+                    "ttl_ms": 30000,
+                    "data": {
+                      "ready": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Write outcome, including whether a requested lease was acquired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataWriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data request, escalation, or refusal under document write rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid origin, invalid page write binding, or insufficient page write access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact or version unavailable, or shared data disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict. current_version is included only when the document is readable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request exceeds 1 MiB or the mutation exceeds a data quota.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller or artifact exceeded its rate limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/data/export": {
+      "get": {
+        "operationId": "exportArtifactData",
+        "tags": [
+          "Artifact data"
+        ],
+        "summary": "Download rule-filtered artifact data",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "description": "The exact served version. Defaults to the entry's pinned version or current readable version. Current rules still apply.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Artifact-Share",
+            "in": "header",
+            "description": "Explicit share credential for this exact entry. A pinned or view-only link caps the caller at view.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "share",
+            "in": "query",
+            "description": "Share credential for callers using the share URL context.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "sqlite",
+                "json"
+              ],
+              "default": "sqlite"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "description": "Required for JSON and omitted for SQLite.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            }
+          },
+          {
+            "name": "as_level",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        ],
+        "description": "Requires data manager access. Uses the live data generation and both version policies. Downloads are private and uncached.",
+        "responses": {
+          "200": {
+            "description": "Attachment with only visible rows. The SQLite file contains a docs table.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataCollection"
+                }
+              },
+              "application/vnd.sqlite3": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data request, escalation, or refusal under document write rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Data manager access or a valid request origin is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact or version unavailable, or shared data disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller or artifact exceeded its rate limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/data/snapshots": {
+      "get": {
+        "operationId": "listArtifactDataSnapshots",
+        "tags": [
+          "Artifact data"
+        ],
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "description": "The exact served version. Defaults to the entry's pinned version or current readable version. Current rules still apply.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Artifact-Share",
+            "in": "header",
+            "description": "Explicit share credential for this exact entry. A pinned or view-only link caps the caller at view.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "share",
+            "in": "query",
+            "description": "Share credential for callers using the share URL context.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "as_level",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        ],
+        "summary": "List retained committed data generations",
+        "description": "Requires data manager access. Returns committed lineage in descending generation order, including the current generation when present.",
+        "responses": {
+          "200": {
+            "description": "Retained data generations.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataSnapshots"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data request, escalation, or refusal under document write rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Data manager access or a valid request origin is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact or version unavailable, or shared data disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/data/restore": {
+      "post": {
+        "operationId": "restoreArtifactData",
+        "tags": [
+          "Artifact data"
+        ],
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "description": "The exact served version. Defaults to the entry's pinned version or current readable version. Current rules still apply.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Artifact-Share",
+            "in": "header",
+            "description": "Explicit share credential for this exact entry. A pinned or view-only link caps the caller at view.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "share",
+            "in": "query",
+            "description": "Share credential for callers using the share URL context.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "as_level",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        ],
+        "summary": "Restore an earlier data generation",
+        "description": "Requires data manager access and write permission for all affected paths under both the served and current policies. Replaces live data as a new generation without creating a content version. Cookie-authenticated requests require a same-origin Origin header.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtifactDataRestoreRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The restored data committed as a new generation.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataRestoreResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid data request, escalation, or refusal under document write rules.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Data manager access or a valid request origin is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact or version unavailable, or shared data disabled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The live generation no longer matches if_generation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request or restored data exceeds a storage limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The caller or artifact exceeded its rate limit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The data service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDataError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "ArtifactDataLevel": {
+      "type": "string",
+      "enum": [
+        "view",
+        "interact",
+        "admin",
+        "owner"
+      ],
+      "description": "The caller may request a lower level. Escalation is rejected."
+    },
+    "ArtifactDataReadRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "get"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "as_level": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "list"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "cursor": {
+              "type": "string"
+            },
+            "as_level": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "query"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "cursor": {
+              "type": "string"
+            },
+            "as_level": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            },
+            "where": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field",
+                  "op",
+                  "value"
+                ],
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "==",
+                      "!=",
+                      "<",
+                      "<=",
+                      ">",
+                      ">=",
+                      "in",
+                      "not-in",
+                      "array-contains"
+                    ]
+                  },
+                  "value": {}
+                }
+              },
+              "maxItems": 10
+            },
+            "order_by": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "field"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "profiles"
+            },
+            "ids": {
+              "type": "array",
+              "description": "Opaque viewer IDs, in result order. Omit for an empty lookup.",
+              "maxItems": 100,
+              "items": {
+                "type": "string",
+                "maxLength": 256
+              }
+            },
+            "as_level": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        }
+      ]
+    },
+    "ArtifactDataMutation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path",
+            "data"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "set"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "if_version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "data": {
+              "type": "object",
+              "description": "Plain JSON object, at most 256 KiB and 32 levels."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path",
+            "data"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "update"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "if_version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "data": {
+              "type": "object",
+              "description": "Plain JSON object, at most 256 KiB and 32 levels."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path",
+            "data"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "str_replace"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "if_version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "field",
+                "old",
+                "new"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "old": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "new": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "delete"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "if_version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        }
+      ]
+    },
+    "ArtifactDataWriteRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path",
+            "data"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "set"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "if_version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "data": {
+              "type": "object",
+              "description": "Plain JSON object, at most 256 KiB and 32 levels."
+            },
+            "as_level": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path",
+            "data"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "update"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "if_version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "data": {
+              "type": "object",
+              "description": "Plain JSON object, at most 256 KiB and 32 levels."
+            },
+            "as_level": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path",
+            "data"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "str_replace"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "if_version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "field",
+                "old",
+                "new"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "old": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "new": {
+                  "type": "string"
+                }
+              }
+            },
+            "as_level": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "delete"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "if_version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "as_level": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "path"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "acquire"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+              "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+            },
+            "if_version": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "data": {
+              "type": "object",
+              "description": "Optional JSON patch, deep-merged on grant. At most 256 KiB and 32 levels."
+            },
+            "as_level": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            },
+            "ttl_ms": {
+              "type": "number",
+              "default": 30000,
+              "description": "Lease duration in milliseconds, clamped to 1000–600000 and rounded down to a whole millisecond."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "writes"
+          ],
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "batch"
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/ArtifactDataMutation"
+              },
+              "minItems": 1,
+              "maxItems": 50
+            },
+            "as_level": {
+              "$ref": "#/components/schemas/ArtifactDataLevel"
+            }
+          }
+        }
+      ]
+    },
+    "ArtifactDataDescription": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "collections",
+        "limits",
+        "generation",
+        "rules"
+      ],
+      "properties": {
+        "collections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "count"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+                "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max_bytes",
+            "max_documents"
+          ],
+          "properties": {
+            "max_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "max_documents": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "served",
+            "current"
+          ],
+          "properties": {
+            "served": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "read": {
+                    "type": "string",
+                    "enum": [
+                      "view",
+                      "interact",
+                      "admin",
+                      "owner",
+                      "self"
+                    ]
+                  },
+                  "write": {
+                    "type": "string",
+                    "enum": [
+                      "view",
+                      "interact",
+                      "admin",
+                      "owner",
+                      "self"
+                    ]
+                  }
+                }
+              },
+              "maxItems": 64
+            },
+            "current": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "read": {
+                    "type": "string",
+                    "enum": [
+                      "view",
+                      "interact",
+                      "admin",
+                      "owner",
+                      "self"
+                    ]
+                  },
+                  "write": {
+                    "type": "string",
+                    "enum": [
+                      "view",
+                      "interact",
+                      "admin",
+                      "owner",
+                      "self"
+                    ]
+                  }
+                }
+              },
+              "maxItems": 64
+            }
+          }
+        },
+        "total_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Present only for data managers."
+        }
+      }
+    },
+    "ArtifactDataDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "data",
+        "version",
+        "created_at",
+        "updated_at",
+        "updated_by"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+          "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+        },
+        "data": {
+          "type": "object",
+          "description": "Plain JSON object, at most 256 KiB and 32 levels."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "created_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "updated_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "updated_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ArtifactDataGet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "document"
+      ],
+      "properties": {
+        "document": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/ArtifactDataDocument"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ArtifactDataPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "documents",
+        "cursor"
+      ],
+      "properties": {
+        "documents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/ArtifactDataDocument"
+          }
+        },
+        "cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ArtifactDataCollection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "collection",
+        "generation",
+        "documents"
+      ],
+      "properties": {
+        "collection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+          "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "documents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/ArtifactDataDocument"
+          }
+        }
+      }
+    },
+    "ArtifactDataWriteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "generation",
+        "writes"
+      ],
+      "properties": {
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "writes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "pattern": "^[A-Za-z0-9_.~:@+-]+(?:/[A-Za-z0-9_.~:@+-]+)*$",
+                "description": "Logical path. Use even segment counts for documents and odd counts for collections. Segments cannot be '.' or '..'."
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            }
+          },
+          "maxItems": 50
+        },
+        "acquired": {
+          "type": "boolean",
+          "description": "Present for acquire. True for a grant or renewal, false when another caller holds the lease."
+        }
+      }
+    },
+    "ArtifactDataError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "invalid_argument",
+            "conflict",
+            "quota_exceeded",
+            "resource_exhausted",
+            "not_granted",
+            "capability_disabled",
+            "unavailable"
+          ]
+        },
+        "current_version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "refresh_binding": {
+          "const": true,
+          "description": "The reader's page-write binding is stale. The refused mutation is not retried under a new binding."
+        }
+      }
+    },
+    "ArtifactDataProfiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profiles"
+      ],
+      "properties": {
+        "profiles": {
+          "description": "One result per ID, with null for unresolved IDs. The entire value is null when profile discovery is unavailable.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "name",
+                      "avatarUrl"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^u_[A-Za-z0-9_-]{22}$"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "avatarUrl": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string",
+                        "description": "Present only with email scope and same-workspace access."
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "ArtifactDataSnapshots": {
+      "type": "object",
+      "required": [
+        "generation",
+        "snapshots"
+      ],
+      "properties": {
+        "generation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Current committed generation, or 0 for an empty store."
+        },
+        "snapshots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "generation",
+              "updated_at"
+            ],
+            "properties": {
+              "generation": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "updated_at": {
+                "type": "integer",
+                "description": "Unix milliseconds."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ArtifactDataRestoreRequest": {
+      "type": "object",
+      "required": [
+        "generation",
+        "if_generation"
+      ],
+      "properties": {
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "A retained generation earlier than if_generation."
+        },
+        "if_generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The current generation observed in the snapshot list."
+        }
+      },
+      "additionalProperties": false
+    },
+    "ArtifactDataRestoreResult": {
+      "type": "object",
+      "required": [
+        "generation",
+        "restored_from",
+        "updated_at"
+      ],
+      "properties": {
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "restored_from": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "updated_at": {
+          "type": "integer",
+          "description": "Unix milliseconds."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

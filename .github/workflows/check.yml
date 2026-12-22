@@ -1,0 +1,36 @@
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: github.event_name == 'pull_request'
+        run: npm run check:commit-msg "${{ github.event.pull_request.base.sha }}"
+      - run: npm ci
+      - run: npm ci --prefix cli
+      - run: npm audit --omit=dev && npm audit --omit=dev --prefix cli
+      - run: sh scripts/check-cli-install.sh
+      - run: npm run check:readme && npm run check:tokens && npm run generate:openapi && npm run check:architecture
+      - run: npm run typecheck && npm run lint
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
+      - run: npm run build:archive && npm run build
+      - run: npm run check:licenses
+      - run: npm run test:transport -w @reslope/api
+      - run: npm test
+      - run: npm test --prefix cli
+      - run: npm run test:ssr -w @reslope/web
+      - run: make test-pg
+      - name: Check Bun services with the Node test harness
+        run: |
+          npm install --prefix "$RUNNER_TEMP/runtime" --no-audit --no-fund bun@1.5.0
+          export RESLOPE_TEST_BUN="$RUNNER_TEMP/runtime/node_modules/.bin/bun"
+          npm run test:transport -w @reslope/api
+          npm run test:ssr -w @reslope/web

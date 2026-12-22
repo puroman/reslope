@@ -1,0 +1,9 @@
+Reslope
+
+artifact-site
+Copyright 2025-2026 LexMount
+This product includes software developed at LexMount (https://github.com/lexmount).
+Used under the MIT license. See LICENSE.
+
+The CLI uses separately installed npm dependencies. THIRD-PARTY.txt lists
+the production dependencies of the locked CLI build and their notices.

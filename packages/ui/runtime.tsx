@@ -1,0 +1,30 @@
+import { SITE_NAME } from "@reslope/contracts/brand-card";
+import { createJsonRequest } from "./http";
+import type { MountedPath } from "@reslope/contracts/mount-path";
+import { createContext, useContext, useMemo, type ReactNode, type ComponentType, type AnchorHTMLAttributes } from "react";
+
+import type { Locale, Translator } from "@reslope/contracts/i18n";
+
+export type UiLink = ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>;
+const MountedAnchor: UiLink = ({ href, ...props }) => {
+  const { path } = useUi();
+  return <a {...props} href={path(href)} />;
+};
+
+const defaultFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
+const identityPath: MountedPath = path => path;
+const english: Translator = (text, values) => text.replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? match));
+const emptyDomains: readonly string[] = [];
+const UiContext = createContext({ siteName: SITE_NAME as string, Link: MountedAnchor as UiLink, t: english, path: identityPath, json: createJsonRequest(identityPath), request: defaultFetch, locale: "en" as Locale, emailDomains: emptyDomains });
+
+export function UiProvider({ siteName, t, path, Link = MountedAnchor, locale = "en", emailDomains = emptyDomains, children }: {
+  siteName?: string; t: Translator; path: MountedPath; Link?: UiLink; locale?: Locale; emailDomains?: readonly string[]; children: ReactNode;
+}) {
+  const parent = useUi();
+  const json = useMemo(() => createJsonRequest(path), [path]);
+  const request = useMemo<typeof fetch>(() => (input, init) =>
+    globalThis.fetch(typeof input === "string" ? path(input) : input, init), [path]);
+  return <UiContext.Provider value={{ siteName: siteName ?? parent.siteName, Link, t, path, json, request, locale, emailDomains }}>{children}</UiContext.Provider>;
+}
+
+export function useUi() { return useContext(UiContext); }

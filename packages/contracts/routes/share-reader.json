@@ -1,0 +1,356 @@
+{
+  "paths": {
+    "/api/shares/{token}": {
+      "get": {
+        "operationId": "readSharedArtifact",
+        "summary": "Prepare an independent share reader",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Version to open if the share and the caller authorize it."
+          },
+          {
+            "name": "controls",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "discussion"
+              ]
+            },
+            "description": "Include the discussion context and metadata for remembering an admitted browser visit."
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The authorized artifact projection or an access decision with no artifact metadata. Missing, expired, deleted and revoked resources all return gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareReader"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The share could not be read."
+          }
+        }
+      }
+    },
+    "/api/shares/{token}/unlock": {
+      "post": {
+        "operationId": "unlockSharedArtifact",
+        "summary": "Submit a share passcode",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Preserve this requested version in browser form redirects. The reader checks access to the version after unlocking."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "passcode"
+                ],
+                "properties": {
+                  "passcode": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "passcode"
+                ],
+                "properties": {
+                  "passcode": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The passcode cookie was issued to a JSON caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "url"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "303": {
+            "description": "A browser form returns to the share page. The location can include a validation or rate-limit indicator.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The passcode is empty or the link does not use a passcode."
+          },
+          "401": {
+            "description": "The browser request came from another origin."
+          },
+          "403": {
+            "description": "The passcode is incorrect."
+          },
+          "404": {
+            "description": "The share is no longer valid."
+          },
+          "429": {
+            "description": "Too many passcode attempts."
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "ShareReader": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "slug",
+            "title",
+            "description",
+            "artifactKind",
+            "version",
+            "publicCard"
+          ],
+          "properties": {
+            "kind": {
+              "const": "read"
+            },
+            "slug": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "artifactKind": {
+              "enum": [
+                "single",
+                "folder",
+                "document"
+              ]
+            },
+            "version": {
+              "type": "object",
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            "publicCard": {
+              "type": "boolean",
+              "description": "This public share authorizes anonymous access to this version. Only then may the web show artifact metadata on a social card."
+            },
+            "visit": {
+              "$ref": "#/components/schemas/ReaderVisit"
+            },
+            "discussion": {
+              "type": "object",
+              "properties": {
+                "siteId": {
+                  "type": "string"
+                },
+                "filePath": {
+                  "type": "string"
+                },
+                "packagePaths": {
+                  "type": "boolean"
+                },
+                "shareId": {
+                  "type": "string"
+                },
+                "userId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "oidcEnabled": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "siteId",
+                "filePath",
+                "packagePaths",
+                "shareId",
+                "userId",
+                "oidcEnabled"
+              ],
+              "additionalProperties": false
+            },
+            "status": {
+              "$ref": "#/components/schemas/ArtifactStatus"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "login"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "passcode"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "forbidden"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "gone"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ReaderVisit": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "type": "string"
+        },
+        "versionCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        },
+        "authorName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pinnedVersionId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "entry",
+        "versionCount",
+        "createdAt",
+        "updatedAt"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

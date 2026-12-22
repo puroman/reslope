@@ -1,0 +1,96 @@
+import { z } from "zod";
+import { assertSessionCurrent } from "@/lib/authorized-commit";
+import { resolveCommentAccess } from "@/lib/comments/access";
+import { commentResponse, commentBody } from "@/lib/comments/http";
+import { describeCommentPermissions } from "@/lib/comments/permissions";
+import type { BrowserNotificationTarget } from "@reslope/contracts/browser";
+import { fail } from "@/lib/comments/store";
+import { rbacQuery, rbacTransaction } from "@/lib/db";
+import { getSite, getVersion } from "@/lib/db-sites";
+import { isTokenSession } from "@/lib/publish-token";
+import { csrfSafe, resolveSession } from "@/lib/session";
+import { policy } from "@/lib/settings";
+import { safeRelativePath } from "@/lib/storage";
+import { canReadVersion } from "@/lib/share";
+import {
+  listNotifications,
+  hasUnreadNotifications,
+  markNotificationsRead,
+  notificationTarget,
+  type Inbox,
+} from "@/lib/notifications/service";
+
+async function browserSession(request: Request) {
+  const session = await resolveSession(request);
+  return session && !isTokenSession(session) ? session : fail(401, "A browser session is required");
+}
+async function openInbox(request: Request): Promise<Inbox> {
+  const session = await browserSession(request);
+  await assertSessionCurrent(rbacQuery, session);
+  return {
+    q: rbacQuery, userId: session.userId, retentionDays: policy.notificationRetentionDays,
+    async openSpace(scope) {
+      const site = await getSite(scope.siteId);
+      return site && describeCommentPermissions(await resolveCommentAccess(request, site, scope, session)).canRead ? site : null;
+    },
+  };
+}
+const query = z
+  .object({
+    unread: z.enum(["1"]).optional(),
+    badge: z.enum(["1"]).optional(),
+    before: z.coerce.number().int().nonnegative().optional(),
+    id: z.string().max(200).optional(),
+  })
+  .strict();
+export function GET(request: Request) {
+  return commentResponse(async () => {
+    const input = query.parse(
+      Object.fromEntries(new URL(request.url).searchParams),
+    );
+    const inbox = await openInbox(request);
+    if (input.badge) return { hasUnread: await hasUnreadNotifications(inbox) };
+    return listNotifications(inbox, {
+      unread: Boolean(input.unread),
+      before: input.before !== undefined && input.id ? { time: input.before, id: input.id } : undefined,
+    });
+  });
+}
+export function POST(request: Request) {
+  return commentResponse(async () => {
+    const input = z
+      .object({
+        id: z.string().max(200).optional(),
+        through: z.number().int().nonnegative().optional(),
+      })
+      .strict()
+      .parse(await commentBody(request));
+    const session = await browserSession(request);
+    if (!csrfSafe(request)) fail(403, "Invalid request origin");
+    return rbacTransaction(async q => {
+      await assertSessionCurrent(q, session);
+      await markNotificationsRead(q, session.userId, input);
+      return { ok: true };
+    });
+  });
+}
+
+export function readTarget(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  return commentResponse(async (): Promise<BrowserNotificationTarget> => {
+    const { id } = await params;
+    if (!/^[A-Za-z0-9_-]{1,200}$/.test(id)) return fail(404, "Notification not available");
+    const url = new URL(request.url);
+    url.search = "";
+    const browser = new Request(url, { headers: { cookie: request.headers.get("cookie") ?? "" }, signal: request.signal });
+    const target = await notificationTarget(await openInbox(browser), id);
+    if (!target) return fail(404, "Notification not available");
+    const { site, scope, threadId, messageId } = target;
+    const versionId = scope.entry.kind === "main" && !await canReadVersion(browser, site, scope.versionId)
+      ? site.currentVersionId : scope.versionId;
+    const version = await getVersion(versionId);
+    if (!version || version.siteId !== site.id) return fail(404, "Notification not available");
+    return { slug: site.slug, title: site.title, scope: { siteId: scope.siteId, versionId, entry: scope.entry },
+      filePath: safeRelativePath(version.entry, version.packageMeta ? "package" : "website"),
+      packagePaths: Boolean(version.packageMeta), threadId, messageId };
+  });
+}

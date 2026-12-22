@@ -1,0 +1,963 @@
+import { readFileSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { format } from "node:util";
+import { Command, InvalidArgumentError, Option } from "commander";
+import { z } from "zod";
+import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
+import { ApiError, ReslopeClient, type AccessLevel, type CapabilityDeclaration, type CreatedSite,
+  type Me, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
+import { clearToken, readToken, resolveBaseUrl } from "./config.js";
+import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
+import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
+import { t } from "./i18n.js";
+import { loginStart, loginWait } from "./login.js";
+import { mb, publishHtml, publishPath, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
+import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit } from "./retrieval-contract.js";
+
+export interface Io {
+  out(line: string): void;
+  err(line: string): void;
+  stdin(): Promise<string>;
+  openUrl?(url: string): Promise<void>;
+}
+type Factory = (baseUrl: string, token: string | null) => ReslopeClient;
+const terminal: Io = {
+  out(line) { process.stdout.write(line + "\n"); },
+  err(line) { process.stderr.write(line + "\n"); },
+  async stdin() {
+    process.stdin.setEncoding("utf8");
+    let input = "";
+    for await (const part of process.stdin) input += part;
+    return input;
+  },
+  async openUrl(url) {
+    const target = URL.parse(url);
+    if (!target || !["https:", "http:"].includes(target.protocol)) return;
+    const open = process.platform === "win32" ? "rundll32" : process.platform === "darwin" ? "open" : "xdg-open";
+    const args = process.platform === "win32" ? ["url.dll,FileProtocolHandler", target.href] : [target.href];
+    spawn(open, args, { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
+  },
+};
+const version = String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
+export class CliError extends Error {
+  override name = "CliError";
+  constructor(message: string, readonly exitCode = 1) { super(t(message)); }
+}
+function usage(message: string): never { throw new CliError(message, 2); }
+function input<T>(parse: () => T) {
+  try { return parse(); } catch (error) { return usage((error as Error).message); }
+}
+
+const marker = "\u0000slug:";
+export function protectDashSlugs(args: string[]) {
+  let options = true;
+  return args.map(arg => {
+    if (arg === "--") options = false;
+    return options && /^-(?![fhlnopstv])[A-Za-z0-9_][A-Za-z0-9_-]{10}$/.test(arg) ? marker + arg : arg;
+  });
+}
+function restore(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(restore);
+  return typeof value === "string" && value.startsWith(marker) ? value.substring(marker.length) : value;
+}
+
+function statusLabel(status?: ArtifactStatus) {
+  if (!status) return "";
+  const { lifecycle, official, draft, selected } = status;
+  if (lifecycle.state === "retired") return t("Retired");
+  if (lifecycle.state === "superseded") return lifecycle.replacement ? t("Superseded by {slug}", { slug: lifecycle.replacement.slug }) : t("Superseded");
+  if (draft) return t("Draft");
+  if (!official) return "";
+  return t(selected && selected.role !== "official" ? "Official reference is v{n}" : "Official v{n}", { n: official.number });
+}
+
+const access = ["private", "team", "unlisted", "public"];
+function parseVisibility(value: string) {
+  if (access.includes(value)) return value as AccessLevel;
+  throw new InvalidArgumentError(t("visibility must be private, team, unlisted or public"));
+}
+function parsePolicy(value: string) {
+  if (["none", "false", "off"].includes(value)) return false;
+  if (value === "email") return "people";
+  if (["public", "login", "people", "passcode"].includes(value)) return value as SharePolicy;
+  throw new InvalidArgumentError(t("policy must be one of public, login, people, email, passcode or none"));
+}
+function range(max: number, message: string) {
+  return (value: string) => {
+    const n = Number(value);
+    if (Number.isInteger(n) && n >= 1 && n <= max) return n;
+    throw new InvalidArgumentError(t(message));
+  };
+}
+const resultLimit = range(200, "limit must be an integer from 1 to 200");
+const pageLimit = range(100, "limit must be 1-100");
+const capabilityOption = t("version capability declaration as a JSON file; omit to inherit, use {} to clear");
+
+function session(io: Io, make: Factory) {
+  const program = new Command("reslope")
+    .version(version, "-v, --version", t("print the CLI version"))
+    .description(t("Manage your remote artifact library of pages, reports, charts and documents: find previous work, read it, publish updates and share links."))
+    .option("--base <url>", t("Reslope base URL (or RESLOPE_URL / the stored config)"))
+    .option("--tenant <id>", t("destination tenant (or RESLOPE_TENANT)"))
+    .option("--share-token <token>", t("share context (or RESLOPE_SHARE_TOKEN)"))
+    .option("--json", t("machine-readable output"))
+    .configureOutput({ writeOut: (s) => io.out(s.replace(/\n$/, "")), writeErr: (s) => io.err(s.replace(/\n$/, "")) })
+    .exitOverride()
+    .addHelpText("after", `
+Common tasks:
+  reslope login --base https://your-server
+  reslope find                              # my published artifacts
+  reslope find quarterly report             # mixed results, labeled by relationship
+  reslope find --public                     # explicitly browse the public catalog
+  reslope folders list                      # my folder IDs and names
+  reslope move YOUR_SLUG --folder FOLDER_ID   # file an existing artifact
+  reslope read YOUR_SLUG                     # read a report
+  reslope publish dist/ --share none         # upload a new artifact
+  reslope update YOUR_SLUG --title "Report"  # rename only
+  reslope comments list YOUR_SLUG --json     # read feedback before revising
+  reslope info YOUR_SLUG                     # version and file names
+  reslope data ls YOUR_SLUG                  # ${t("visible shared data collections")}
+
+Use --json for agents/scripts and <command> --help for options.
+For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.`);
+  program.hook("preAction", (_, action) => {
+    action.processedArgs = action.processedArgs.map(restore);
+    for (const cmd of [action, program]) {
+      for (const [name, value] of Object.entries(cmd.opts())) {
+        const unwrapped = restore(value);
+        if (unwrapped !== value) cmd.setOptionValue(name, unwrapped);
+      }
+    }
+  });
+  const json = () => !!program.opts().json;
+  const context = () => ({
+    tenantId: program.opts().tenant ?? process.env.RESLOPE_TENANT,
+    shareToken: program.opts().shareToken ?? process.env.RESLOPE_SHARE_TOKEN,
+  });
+  const base = () => resolveBaseUrl(program.opts().base) ??
+    usage("No base URL: pass --base https://your-reslope, set RESLOPE_URL, or run `reslope login --base <url>` once");
+  function client(required = true) {
+    const url = base(), token = readToken(url);
+    if (required && !token) throw new CliError("This CLI has no personal credential: run `reslope login` (or set RESLOPE_TOKEN). Browser sign-in does not authenticate the CLI.", 3);
+    return make(url, token).setContext(context());
+  }
+  const out = (line: string) => io.out(t(line));
+  const err = (line: string) => io.err(t(line));
+  function emit<T>(result: T, human: (result: T) => void) {
+    if (json()) io.out(JSON.stringify(result, null, 2));
+    else human(result);
+  }
+  const source = (file: string) => file === "-" ? io.stdin() : readFile(file, "utf8");
+  return { io, program, out, err, json, context, base, client, emit, source };
+}
+type Session = ReturnType<typeof session>;
+
+function identity({ program, base, client, io, out, err, emit }: Session) {
+  program.command("login")
+    .description(t("Sign in once on this machine (device authorisation in the browser); stores the publish token"))
+    .option("--no-open", t("do not try to open the browser"))
+    .action(async ({ open }: { open: boolean }) => {
+      const c = client(false), start = await loginStart(c);
+      out(start.user_message);
+      if (open) await io.openUrl?.(start.verification_url).catch(() => {});
+      err("Waiting for you to click Allow…");
+      const { email } = await loginWait(c, start, { onPoll: () => err(".") });
+      emit({ signedIn: true, email, baseUrl: c.baseUrl }, () =>
+        out(`Signed in as ${email ?? "(unknown email)"} on ${c.baseUrl}. Token stored.`));
+    });
+  program.command("logout").description(t("Forget the stored token for this server"))
+    .action(() => {
+      clearToken(base());
+      emit({ signedIn: false }, () => out("Token removed."));
+    });
+  program.command("whoami").description(t("Check the connected account and server; credentials are already stored after login"))
+    .action(async () => {
+      const c = client(false), baseUrl = c.baseUrl;
+      let user: Me["user"] = null, operator = false, tokenStatus = "none";
+      if (c.authenticated) {
+        try {
+          ({ user, operator = false } = await c.me());
+          tokenStatus = user ? "ok" : operator ? "operator" : "unidentified";
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 401)) throw e;
+          tokenStatus = e.code ?? "token_rejected";
+        }
+      }
+      emit({ baseUrl, user, email: user?.email ?? null, operator, tokenStatus }, () => {
+        out("base: " + baseUrl);
+        if (user) return out("signed in as " + (user.email ?? user.id));
+        if (operator) return out("operator credential: connected, but no personal account or folder library");
+        if (tokenStatus === "token_revoked") return out("the stored token was revoked: run `reslope login` again");
+        if (tokenStatus === "token_unknown") return out(`the stored token is not known to this server (it was issued by another deployment): run \`reslope login --base ${baseUrl}\``);
+        out(c.authenticated ? "no personal account identified; older servers may not identify operator credentials" : "this CLI is not signed in; browser sign-in is separate");
+      });
+    });
+}
+
+async function capabilities(file?: string) {
+  if (file === undefined) return;
+  const raw = await readFile(file, "utf8").catch(() => "");
+  let value: unknown;
+  try { value = JSON.parse(raw); }
+  catch { return usage("--capabilities requires a readable JSON object file"); }
+  if (!value || typeof value !== "object" || Array.isArray(value)) usage("--capabilities requires a JSON object");
+  return value as CapabilityDeclaration;
+}
+
+function guidance(c: ReslopeClient, result: CreatedSite | VersionResult) {
+  const { capabilities, capabilityWarnings, dataNextSteps, liveNextSteps: live } = result;
+  const liveNextSteps = live?.setupUrl ? { ...live, setupUrl: c.absolute(live.setupUrl) } : live;
+  return { capabilities, capabilityWarnings, dataNextSteps, liveNextSteps };
+}
+
+function report(s: Session, { capabilityWarnings, dataNextSteps, liveNextSteps }: ReturnType<typeof guidance>) {
+  if (s.json()) return;
+  for (const w of capabilityWarnings ?? []) {
+    const path = [w.capability, w.option].filter(k => k !== undefined).map(k => JSON.stringify(k)).join(".");
+    s.err(w.message ?? `warning: ${w.code} ${path}`);
+  }
+  for (const step of dataNextSteps ?? []) s.err(`${step.message}\n  ${step.tool} ${JSON.stringify(step.arguments)}`);
+  if (!liveNextSteps) return;
+  s.err(liveNextSteps.message);
+  if (liveNextSteps.setupUrl) s.err("  " + liveNextSteps.setupUrl);
+  for (const connector of liveNextSteps.connectors ?? []) {
+    s.err(`  ${connector.name} (${connector.host}): ${connector.state === "needs_key" ? t("Needs a key") : t("Needs approval")}`);
+  }
+}
+
+type PublicationFlags = Omit<PublishOptions & UpdateOptions, "capabilities"> & { capabilities?: string };
+async function details(c: ReslopeClient, site: CreatedSite | VersionResult, opts: PublicationFlags) {
+  if (opts.visibility) return { description: site.description, descriptionError: site.descriptionError };
+  if (opts.description === undefined) return {};
+  try { return { description: (await c.setSiteDescription(site.slug, opts.description)).description }; }
+  catch (error) { return { descriptionError: (error as Error).message }; }
+}
+function partial(site: CreatedSite | VersionResult, composite: boolean, description?: string, share?: string, updated = false) {
+  if (composite) {
+    const failures = [];
+    if (description) failures.push("description: " + description);
+    if (site.visibilityError) failures.push("main-link access: " + site.visibilityError);
+    if (failures.length) throw new CliError(`The content was saved but some changes failed (${failures.join(", ")}). Rerun the same command with the same files and operation key to retry.`, 5);
+  }
+  if (share) throw new CliError(`The site was created but the share link was not: ${share}. Create one with: reslope share ${site.slug}`, 5);
+  if (description) {
+    const action = updated ? "The new version was saved but the description was not" : "The site was created but its description was not saved";
+    throw new CliError(`${action}: ${description}. Set it with: reslope description ${site.slug} <text>`, 5);
+  }
+}
+
+function publishing(s: Session) {
+  const { program, emit, client, out, err, json, io } = s;
+  const options = async (flags: PublicationFlags) => ({
+    ...flags, capabilities: await capabilities(flags.capabilities), onProgress: json() ? undefined : err,
+  });
+  program.command("publish")
+    .option("--operation-key <key>", t("publication identity; reuse to recover, change to publish another copy"))
+    .option("--official", t("designate the uploaded version as the only official version"))
+    .option("--draft", t("Mark as Draft"))
+    .option("--capabilities <file>", capabilityOption)
+    .description(t("Publish a file (.html / pdf / pptx / docx / .zip), a directory, or HTML from stdin (`-`) as a new site. For prototypes, reports and galleries, include a key visual as root preview.png or static preview.html, or set it with reslope preview after publishing."))
+    .argument("<path>", t("file, directory, or - for stdin"))
+    .option("-t, --title <title>", t("site title"))
+    .option("--description <text>", t("one-line description, up to 200 characters"))
+    .option("--visibility <state>", t("request main-link access with publication (private, team, unlisted or public)"), parseVisibility)
+    .option("-s, --share <policy>", t("deprecated advanced share: public, login, email, passcode, or none (default); creates an independent discussion"), parsePolicy, false)
+    .action(async (target: string, flags: PublicationFlags) => {
+      if (flags.official && flags.draft) usage("Draft and Official cannot be set together");
+      if (flags.visibility && flags.share) usage("--visibility changes main-link access. Create an independent link with reslope share after publishing.");
+      const c = client(), opts = await options(flags);
+      const result = target === "-" ? await publishHtml(c, await io.stdin(), { ...opts, onProgress: undefined }) : await publishPath(c, target, opts);
+      const { site, siteUrl, readerUrl, route, share, shareError } = result;
+      const { slug, kind, title, versionId, access, visibilityError, visibility, officialVersionId, officialRevision } = site;
+      const description = await details(c, site, flags);
+      const preview = !result.replayed && kind !== "document" && versionId
+        ? await c.sitePreview(slug, versionId).catch(() => undefined) : undefined;
+      const args = preview?.previewNextStep?.arguments;
+      const previewNextStep = args && {
+        message: t("The feed uses an automatic capture. For a new report, prototype or gallery, finish its feed visual before returning the link. Show the key screen, draw the headline chart, or pair comparison frames. A heading and chips alone repeat the listing. Keep automatic capture for an explicit quick upload or when it already shows the chosen subject."),
+        command: `reslope preview ${args.slug} --png "<local-file>" --expected-version ${args.expected_version} --expected-preview-revision ${args.expected_preview_revision}`,
+      };
+      const steps = guidance(c, site);
+      const requested = flags.visibility ? { versionId, access, visibilityError } : {};
+      emit({ ...description, ...requested, ...steps, officialVersionId, officialRevision, visibility, slug, kind, title,
+        siteUrl, readerUrl, share: share ?? null, shareError, route, previewNextStep }, () => {
+        out(`Published ${title} (${kind}, slug ${slug})`);
+        out("  site:  " + siteUrl);
+        out(`  access: ${requested.access ?? visibility ?? "unknown"} (copying does not change access)`);
+        if (share) out(`  share: ${link(share)}  ← give this one to readers`);
+        if (previewNextStep) out("  " + previewNextStep.message + "\n  " + previewNextStep.command);
+        if ("notice" in site && site.notice) err("note: " + site.notice);
+      });
+      report(s, steps);
+      partial(site, !!flags.visibility, description.descriptionError, shareError);
+    });
+  program.command("visibility").description(t("Inspect or change main-link access; independent links are unchanged"))
+    .argument("<slug>").argument("[state]", t("private | team (your organization / company sign-in) | unlisted (link access, not discoverable) | public (discoverable)"))
+    .action(async (slug: string, state?: AccessLevel) => {
+      if (state && !access.includes(state)) usage("state must be private, team, unlisted or public");
+      const c = client();
+      emit(state ? await c.setVisibility(slug, state) : await c.getVisibility(slug), r => {
+        out((r.access ?? r.visibility) + ": " + c.absolute(r.url) + (r.audienceLabel ? " (" + r.audienceLabel + ")" : ""));
+        if (state === "private") out("Independent share links are not revoked.");
+      });
+    });
+  program.command("update")
+    .option("--operation-key <key>", t("update identity; reuse to recover, change for a new operation"))
+    .option("--official", t("designate the uploaded version as the only official version"))
+    .option("--capabilities <file>", capabilityOption)
+    .description(t("Replace an artifact's contents, edit its capabilities, or rename it"))
+    .argument("<slug>", t("remote artifact identifier")).argument("[path]", t("Replacement local file or directory. Omit for capabilities or metadata edits."))
+    .option("-t, --title <title>", t("rename only; cannot be combined with a path"))
+    .option("--description <text>", t("set the one-line description; \"\" clears it; creates no version"))
+    .option("--expected-version <id>", t("Required for content or capabilities edits. Get the current version ID from info or export."))
+    .option("--visibility <state>", t("request main-link access with a content update"), parseVisibility)
+    .action(async (slug: string, path: string | undefined, flags: PublicationFlags) => {
+      const { expectedVersion, visibility, title, operationKey, description, official } = flags;
+      if (!path && flags.capabilities === undefined) {
+        if (visibility) usage("--visibility requires a replacement path. To change access alone, use reslope visibility <slug> <state>.");
+        if ((!title?.trim() && description === undefined) || expectedVersion || official) usage("Without a path, supply --title and/or --description and omit --expected-version and --official");
+        const c = client();
+        const renamed = title?.trim() ? await c.rename(slug, title) : undefined;
+        const changed = description === undefined ? undefined : await c.setSiteDescription(slug, description);
+        emit({ slug, title: renamed?.title, description: changed?.description }, () => {
+          if (renamed) out(`Renamed ${slug} to ${renamed.title}`);
+          if (changed) out(changed.description ? `Description of ${slug}: ${changed.description}` : "Removed the description of " + slug);
+        });
+        return;
+      }
+      if (!path) {
+        if (!expectedVersion || title !== undefined || description !== undefined || visibility || official)
+          usage("A capabilities-only update requires --expected-version. Omit the title, description, visibility and official options.");
+        const c = client(), declaration = await capabilities(flags.capabilities);
+        const send = () => c.setCapabilities(slug, declaration!, expectedVersion);
+        const saved = await (operationKey ? c.withOperation(operationKey, send) : send());
+        const steps = guidance(c, saved);
+        emit({ ...saved, liveNextSteps: steps.liveNextSteps, siteUrl: c.absolute(saved.url) }, () => out(`Updated ${slug} capabilities in version ${saved.versionId}`));
+        return report(s, steps);
+      }
+      if (title !== undefined) usage("Use update with either a path or --title, not both");
+      if (!expectedVersion) usage("Content updates require --expected-version from the version you read; use info or export first");
+      const c = client(), site = await updateFromPath(c, slug, path, await options(flags));
+      const { kind, versionId, officialVersionId, officialRevision } = site;
+      const described = await details(c, site, flags), steps = guidance(c, site);
+      const requested = visibility ? { visibility: site.visibility, access: site.access, visibilityError: site.visibilityError } : {};
+      emit({ ...described, ...requested, ...steps, slug: site.slug, kind, versionId, officialVersionId, officialRevision, siteUrl: c.absolute(site.url) }, () => {
+        out(`Updated ${site.slug}: new version ${versionId}`);
+        if (requested.access ?? requested.visibility) out("  access: " + (requested.access ?? requested.visibility));
+      });
+      report(s, steps);
+      partial(site, !!visibility, described.descriptionError, undefined, true);
+    });
+}
+
+function revisions(s: Session) {
+  const { program, emit, out, err, client, source } = s;
+  const official = program.command("official").description(t("Manage the single official designation without changing latest contents"));
+  async function designate(slug: string, versionId: string | null) {
+    const c = client(), { officialRevision } = await c.getOfficial(slug);
+    emit(await c.setOfficial(slug, versionId, officialRevision), r => out(versionId === null
+      ? "Official designation removed. Version contents unchanged."
+      : `Official version: ${r.officialVersionId}; previous designation: ${r.previousOfficialVersionId ?? "none"}. Latest unchanged.`));
+  }
+  official.command("set").argument("<slug>").argument("<versionId>")
+    .action(designate);
+  official.command("clear").argument("<slug>")
+    .action((slug: string) => designate(slug, null));
+  program.command("lifecycle").description(t("Manage artifact lifecycle"))
+    .command("set").argument("<slug>").argument("<state>", t("active, retired or superseded"))
+    .option("--replacement <slug>", t("Same-workspace replacement"))
+    .option("--reason <text>", t("Reason visible to readers"))
+    .option("--draft", t("Mark as Draft"))
+    .option("--no-draft", t("Clear Draft"))
+    .option("--expected-revision <revision>", t("Use the revision from artifact info"), Number)
+    .action(async (slug: string, state: string, flags: { reason?: string; replacement?: string; draft?: boolean; expectedRevision?: number }) => {
+      const c = client();
+      const expectedRevision = flags.expectedRevision ?? (await c.getSite(slug)).status?.revision;
+      if (expectedRevision === undefined) throw new CliError("You do not have permission to manage artifact status");
+      const fields = { state, expectedRevision, replacementSlug: flags.replacement, reason: flags.reason, draft: flags.draft };
+      const parsed = lifecycleChangeSchema.safeParse(Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)));
+      if (!parsed.success) usage("Invalid artifact status change");
+      emit(await c.setLifecycle(slug, parsed.data), r => out(statusLabel(r.status) || "Active"));
+    });
+
+  type Edit = { file?: string; old?: string; new?: string; edits?: string; capabilities?: string; expectedVersion: string };
+  program.command("edit")
+    .description(t("Edit one remote text file using exact replacements or a complete local file"))
+    .argument("<slug>").argument("<path>", t("Remote file to patch, or local replacement file (- for stdin) with --file"))
+    .option("--file <relpath>", t("Remote filename for a complete replacement"))
+    .option("--edits <file>", t("Read ordered replacements from a JSON array of old_str and new_str pairs"))
+    .option("--old <text>", t("Exact text to match once"))
+    .option("--new <text>", t("Replacement text, or an empty string to delete the match"))
+    .requiredOption("--expected-version <id>", t("Version read before editing. Conflicts exit 4."))
+    .option("--capabilities <file>", capabilityOption)
+    .action(async (slug: string, path: string, opts: Edit) => {
+      const { file, old, new: replacement, edits, expectedVersion } = opts;
+      const patch = old !== undefined || replacement !== undefined;
+      const whole = !patch && edits === undefined;
+      if (!whole && (file !== undefined || (patch && (edits !== undefined || old === undefined || replacement === undefined))))
+        usage("Use either --edits or both --old and --new for a patch. Omit --file.");
+      if (whole && file === undefined) usage("A complete replacement requires --file.");
+      const declaration = await capabilities(opts.capabilities);
+      if (file !== undefined) {
+        const content = await source(path), c = client(), info = await c.getSite(slug);
+        if (!info.files) throw new CliError("You do not have edit access to this artifact");
+        const single = info.kind === "single";
+        if (single && !info.files.includes(file)) usage("--file must name the single page shown by info");
+        const result = await c.edit(slug, { path: single ? undefined : file, content, capabilities: declaration }, expectedVersion);
+        const steps = guidance(c, result);
+        emit({ ...result, liveNextSteps: steps.liveNextSteps }, r => out(`Edited ${slug}/${file}: new version ${r.versionId}`));
+        return report(s, steps);
+      }
+      const raw = edits === undefined ? undefined : await readFile(edits, "utf8");
+      let changes: unknown;
+      try { changes = raw === undefined ? [{ old_str: old, new_str: replacement }] : JSON.parse(raw); }
+      catch { return usage("The --edits file must contain a JSON array."); }
+      const parsed = z.fromJSONSchema(patchRequestSchema.properties.edits).safeParse(changes);
+      if (!parsed.success) usage("Supply 1 to 64 replacements with nonempty old_str and string new_str.");
+      try {
+        const args = { slug, path, edits: parsed.data as PatchEdit[], expected_version: expectedVersion };
+        emit(await client().patch(args, declaration), r => {
+          out(`Edited ${slug}/${path}: new version ${r.versionId}`);
+          r.edits.forEach(edit => out(edit.at));
+        });
+      } catch (error) {
+        const hint = apiHint(error);
+        if (hint === undefined) throw error;
+        err((error as Error).message);
+        usage(hint);
+      }
+    });
+  program.command("fork").description(t("Copy a remote artifact into a new independent artifact, leaving its source unchanged"))
+    .argument("<slug>")
+    .action(async (slug: string) => {
+      const c = client();
+      emit(await c.fork(slug), r => out(`Copied ${slug}: ${c.absolute(r.url)}`));
+    });
+}
+
+function apiHint(error: unknown) {
+  const body = error instanceof ApiError ? error.body : undefined;
+  if (body && typeof body === "object" && "hint" in body && typeof body.hint === "string") return body.hint;
+}
+
+type Find = { limit?: number; public?: boolean; cursor?: string; tag?: string[]; passages?: number; maxChars?: number; includeDrafts?: boolean };
+function library({ program, emit, out, err, client, json, context }: Session) {
+  const continuation = (c: ReslopeClient) => ({ base: c.baseUrl, tenant: program.opts().tenant, json: json() });
+  const label = (row: SiteRow) => {
+    const status = statusLabel(row.status);
+    return row.title + (status ? " · " + status : "");
+  };
+  function section(name: string, rows: SiteRow[]) {
+    out(`${name} (${rows.length}):`);
+    for (const row of rows) out(`  ${row.slug.padEnd(14)} ${row.kind.padEnd(9)} ${(row.access ?? row.visibility ?? "").padEnd(9)} ${label(row)}`);
+  }
+  async function browse({ limit = 50, cursor, public: catalog }: Find) {
+    const c = client(!catalog), scope = catalog ? "public" : "mine";
+    const page = await (catalog ? c.publicSites(limit, cursor) : c.mySites(limit, cursor));
+    emit({ scope, ...page }, () => {
+      if (catalog) {
+        out("Public catalog — these are not necessarily your sites:");
+        if (!page.sites?.length) out("no public sites");
+        for (const row of page.sites ?? []) out(row.slug + "  [public] " + label(row));
+      } else {
+        section("owned", page.owned ?? []);
+        if (page.collaborating?.length) section("collaborating", page.collaborating);
+      }
+    });
+    if (page.hasMore && page.nextCursor)
+      err(renderRetrievalCliCall({ op: "find", args: { scope, limit, cursor: page.nextCursor } }, continuation(c)));
+  }
+  async function search(words: string[], flags: Find) {
+    const { limit, tag: tags, includeDrafts: include_drafts, passages, maxChars: max_chars, cursor } = flags;
+    if (limit && limit > 50) usage("search limit is at most 50; omit keywords to list with a limit up to 200");
+    const c = client(false), query = words.join(" ");
+    const result = await c.search(query, limit, tags, include_drafts, { passages, max_chars, cursor });
+    const results = result.results.map(hit => ({ ...hit, url: c.absolute(hit.url) }));
+    emit({ ...result, scope: "discoverable", results }, () => {
+      out("Discoverable results (owned, collaborative and other public works; visibility is separate):");
+      if (!results.length) out("no matches");
+      for (const hit of results) {
+        out(`${hit.slug}  [${hit.relationship ?? "discoverable"}] ${hit.kind.padEnd(8)} ${(hit.access ?? hit.visibility ?? "").padEnd(8)} ${hit.title}`);
+        const status = statusLabel(hit.status);
+        if (status) out("    " + status);
+        if (hit.tags?.length) out("    tags: " + hit.tags.join(", "));
+        if (!hit.matches && hit.snippet) out("    " + hit.snippet);
+        for (const m of hit.matches ?? []) out(`    ${m.at}  ${m.snippet}`);
+      }
+    });
+    if (result.next) err(renderRetrievalCliCall({ op: "find", args: {
+      limit, tags, include_drafts, passages, max_chars, cursor: result.next, query,
+    } }, continuation(c)));
+  }
+
+  program.command("list", { hidden: true }).description(t("Compatibility alias: use find without keywords"))
+    .action(() => browse({}));
+  program.command("info").description(t("Inspect a remote artifact: kind, current version, files and history; optionally sharing records")).argument("<slug>").option("--shares", t("include share summaries (requires owner permission)"))
+    .action(async (slug: string, opts: { shares?: boolean }) => {
+      const c = client(!!opts.shares);
+      const [info, history, designation] = await Promise.all([c.getSite(slug), c.listVersions(slug), c.getOfficial(slug)]);
+      const shares = opts.shares ? await c.listShares(slug) : undefined;
+      const { currentVersionId, versions } = history;
+      emit({ ...info, ...shares, ...designation, content: undefined, currentVersionId, versions }, () => {
+        out(`${info.title} — ${info.kind} — ${c.absolute(info.url)}`);
+        const status = statusLabel(info.status);
+        if (status) out(status);
+        const count = versions.length, shared = !!context().shareToken;
+        const summary = shared ? `${count} ${count === 1 ? "version" : "versions"} visible through this share link` : count + " in history";
+        out(`current version: ${currentVersionId ?? (shared ? "not opened by this share link" : "none")}  (${summary})`);
+        out("official version: " + (designation.officialVersionId ?? "none"));
+        if (shares) out(`share records: ${shares.shares.length} (secret links are not returned)`);
+        const files = info.files;
+        out(files ? `files (${files.length}): ${files.slice(0, 20).join(", ")}${files.length > 20 ? ", …" : ""}`
+          : "files: not shown (reading file names and source needs edit access)");
+      });
+    });
+  program.command("find").description(t("Show my remote artifacts; with keywords, search pages, reports and documents you can read"))
+    .argument("[query...]", t("omit for owned/collaborative works; keywords search titles and contents, including team-shared and public works"))
+    .option("-n, --limit <n>", t("listing page size without keywords (default 50, max 200); keyword search limit (default 10, max 50)"), resultLimit)
+    .option("--cursor <cursor>", t("Continue a previous search or listing"))
+    .option("--passages <n>", t("Passages per keyword hit (0–5, default 2)"), Number)
+    .option("--max-chars <n>", t("Keyword answer character budget (default 6000)"), Number)
+    .option("--public", t("explicit public catalog, not my sites; omit keywords"))
+    .option("--include-drafts", t("Include shared drafts in search"))
+    .option("-t, --tag <tag>", t("only artifacts with this tag (repeatable, e.g. -t project:cloud -t type:report)"), (value: string, previous: string[] = []) => [...previous, value])
+    .addHelpText("after", t("Without keywords, lists one newest-first page (default 50, max 200) and prints the --cursor command for the next page on stderr. Personal lists require a personal account. Empty lists do not mean signed out. Failures never fall back silently: use whoami to diagnose, or find --public to explicitly view public works. Keyword results retain relationship labels independently of visibility."))
+    .action(async (words: string[], flags: Find) => {
+      const { tag, cursor, maxChars, passages } = flags;
+      if (!words.length && (passages !== undefined || maxChars !== undefined || (cursor && tag?.length)))
+        usage("Passages, character budget and search continuation require keywords");
+      if (!z.fromJSONSchema(findRequestSchema).safeParse({ passages, max_chars: maxChars }).success)
+        usage("Passages must be 0–5 and the character budget must be 512–300000.");
+      if (words.length || tag?.length) {
+        if (flags.public) usage("--public lists the public catalog without keywords; omit --public for labeled keyword search");
+        return search(words, flags);
+      }
+      return browse(flags);
+    });
+
+  program.command("tags").description(t("List tag groups and tags in use; with a slug, show or replace that artifact's tags"))
+    .argument("[slug]", t("artifact identifier"))
+    .argument("[tags...]", t("the complete new set, e.g. project:cloud type:report email (replaces current tags)"))
+    .option("--clear", t("remove all tags from the artifact"))
+    .addHelpText("after", t("Tags are flat (email) or group:value where group is listed here (project, type, ...). Reuse values in use; only administrators add groups."))
+    .action(async (slug: string | undefined, tags: string[], { clear }: { clear?: boolean }) => {
+      const write = !!(tags.length || clear), c = client(!!slug && write);
+      if (!slug) return emit(await c.tagCatalog(), catalog => {
+        out("groups: " + (catalog.groups.map(g => g.name).join(", ") || "none"));
+        for (const entry of catalog.tags) out(String(entry.count).padStart(4) + "  " + entry.tag);
+        if (!catalog.tags.length) out("no tags in use");
+      });
+      if (!write) return emit(await c.siteTags(slug), r => out(r.tags.join(", ") || "no tags"));
+      emit(await c.setSiteTags(slug, clear ? [] : tags), r => {
+        out("tags: " + (r.tags.join(", ") || "none"));
+        if (r.newTags.length) out("new (not used elsewhere yet): " + r.newTags.join(", "));
+      });
+    });
+  program.command("description").description(t("Show or set an artifact's one-line description (up to 200 characters; creates no version)"))
+    .argument("<slug>", t("artifact identifier"))
+    .argument("[text...]", t("the new description"))
+    .option("--clear", t("remove the description"))
+    .action(async (slug: string, words: string[], { clear }: { clear?: boolean }) => {
+      const write = !!(clear || words.length), c = client(write);
+      const r = write ? await c.setSiteDescription(slug, clear ? "" : words.join(" ")) : await c.siteDescription(slug);
+      emit(r, value => out(value.description ?? "no description"));
+    });
+  type Preview = { card?: string; png?: string; html?: string; clear?: boolean; auto?: boolean; page?: boolean; expectedVersion?: string; expectedPreviewRevision?: string };
+  program.command("preview").description(t("Show or set an artifact's feed card without a new version; works for single pages too"))
+    .argument("<slug>", t("artifact identifier"))
+    .option("--card <json>", 'server-rendered card, e.g. \'{"headline":"Q3 churn","summary":"Who left and why","facts":["Cloud","Q3"]}\'')
+    .option("--html <file>", t("static HTML card (scripts are removed), 1280x800"))
+    .option("--png <file>", t("PNG card, 1280x800"))
+    .option("--auto", t("card from the title, description, tags and first heading"))
+    .option("--page", t("screenshot the page itself"))
+    .option("--clear", t("remove the custom preview"))
+    .option("--expected-version <id>", t("require this current artifact version before writing"))
+    .option("--expected-preview-revision <n>", t("require this preview revision before writing"))
+    .action(async (slug: string, flags: Preview) => {
+      const { expectedVersion: expected_version, expectedPreviewRevision: expected_preview_revision, ...actions } = flags;
+      const choices = Object.entries(actions).filter(([, v]) => v !== undefined && v !== false);
+      if (choices.length > 1) usage("choose one of --card, --html, --png, --auto, --page or --clear");
+      const c = client(choices.length > 0), guard = { expected_version, expected_preview_revision };
+      async function request() {
+        switch (choices[0]?.[0]) {
+          case "clear": return c.clearSitePreview(slug, guard);
+          case "auto": return c.setSitePreview(slug, { auto: true }, guard);
+          case "page": return c.setSitePreview(slug, { page: true }, guard);
+          case "png": return c.setSitePreview(slug, { png: await readFile(flags.png!, "base64") }, guard);
+          case "html": return c.setSitePreview(slug, { html: await readFile(flags.html!, "utf8") }, guard);
+          case "card": {
+            let card;
+            try { card = JSON.parse(flags.card!); } catch { return usage("--card must be JSON"); }
+            if (!card || typeof card !== "object" || Array.isArray(card)) usage("--card must be a JSON object");
+            return c.setSitePreview(slug, { card }, guard);
+          }
+          default: return c.sitePreview(slug);
+        }
+      }
+      emit(await request(), r => out("preview: " + r.source + (r.revision ? " (revision " + r.revision + ")" : "")));
+    });
+  program.command("search", { hidden: true }).description(t("Compatibility alias: use find <keywords>"))
+    .argument("<query...>").option("-n, --limit <n>", t("maximum results (1-50)"), resultLimit)
+    .action(search);
+  const folders = program.command("folders").description(t("Organize the connected personal account's library; operator credentials have no personal folders"));
+  folders.command("list").description(t("List my flat folder labels with stable IDs; save an ID for subsequent moves"))
+    .action(async () => {
+      const { folders } = await client().listFolders();
+      emit({ scope: "mine", folders }, () => {
+        out(`My folders (${folders.length}):`);
+        folders.forEach(f => out(f.id + "  " + f.name));
+      });
+    });
+  program.command("move").description(t("Move an owned or collaborative artifact into my folder; changes no content or sharing"))
+    .argument("<slug>", t("existing artifact slug, including a just-published artifact"))
+    .option("--folder <id>", t("folder ID from folders list"))
+    .option("--unfiled", t("remove the current folder assignment"))
+    .addHelpText("after", t("Choose exactly one of --folder or --unfiled. Repeating a move is safe. Missing/inaccessible targets fail explicitly. If publication succeeded but moving failed, retry only the move."))
+    .action(async (slug: string, { folder, unfiled }: { folder?: string; unfiled?: boolean }) => {
+      if (unfiled ? folder !== undefined : !folder?.trim()) usage("Choose exactly one nonempty --folder <id> or --unfiled");
+      emit(await client().moveToFolder(slug, folder ?? null), r =>
+        out(`${r.slug} moved to ${r.folderId ?? "Unfiled"}. Content and sharing are unchanged.`));
+    });
+}
+
+function reading({ program, client, out, err, emit, json }: Session) {
+  const oneLine = (text: string) => text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
+  function count(value?: string) {
+    if (value === undefined) return;
+    if (!/^\d+$/.test(value)) usage("Grep counts must be integers.");
+    return Number(value);
+  }
+  type Grep = { source?: boolean; file?: string; ignoreCase?: boolean; context?: string; limit?: string;
+    filesWithMatches?: boolean; versionId?: string; cursor?: string; maxChars?: string };
+  program.command("grep").description(t("Find literal text inside one remote artifact"))
+    .argument("<pattern>").argument("<slug>")
+    .option("--source", t("Search original files (requires source access)"))
+    .option("--file <glob>", t("Limit files to this path glob"))
+    .option("-i, --ignore-case", t("Ignore case"))
+    .option("-C, --context <chars>", t("Characters of context on each side"))
+    .option("-m, --limit <n>", t("Maximum hits per page"))
+    .option("-l, --files-with-matches", t("Print only the slug and title of a matching artifact"))
+    .option("--version-id <id>", t("Search this exact authorized version"))
+    .option("--cursor <cursor>", t("Continue a previous search"))
+    .option("--max-chars <n>", t("Maximum characters in the JSON answer"))
+    .action(async (q: string, slug: string, flags: Grep) => {
+      const { source, file, ignoreCase, context, limit, filesWithMatches, versionId: version_id, cursor, maxChars } = flags;
+      let matched = false;
+      try {
+        const args = { slug, q, in: source ? "source" : undefined, file, case: ignoreCase ? false : undefined,
+          context: count(context), limit: count(limit), version_id, cursor, max_chars: count(maxChars) } satisfies GrepRequest;
+        const c = client(false), answer = await c.grep(args);
+        matched = answer.count > 0;
+        const brief = filesWithMatches && matched && !json();
+        if (brief) out(slug + "\t" + oneLine((await c.siteTitle(slug, answer.versionId)).title));
+        else if (json()) out(JSON.stringify(answer));
+        else for (const hit of answer.matches) {
+          const text = hit.before + hit.match + (hit.truncated ? "…" : "") + hit.after;
+          out([hit.slug, hit.at, oneLine(text)].join("\t"));
+        }
+        if (answer.next && !brief) err(renderRetrievalCliCall({ op: "grep", args: { ...args, cursor: answer.next, version_id: answer.versionId } },
+          { ...program.opts(), json: json(), filesWithMatches }));
+      } catch (error) {
+        err(error instanceof Error ? error.message : String(error));
+        const hint = apiHint(error);
+        if (hint !== undefined) err(hint);
+        usage("");
+      }
+      if (!matched) throw new CliError("");
+    });
+  program.command("ls").description(t("Show the extracted text outline of an artifact"))
+    .argument("<slug>").option("--version-id <id>", t("Read this exact authorized version"))
+    .action(async (slug: string, flags: { versionId?: string }) => {
+      const { outline = [] } = await client(false).readText(slug, { ...flags, maxChars: 1 });
+      emit(outline, rows => rows.forEach(row => out([row.file, row.source, row.chars].join("\t"))));
+    });
+  program.command("read").description(t("Read a remote report/document for summarizing or reuse; --file reads one original text file"))
+    .argument("<slug>").option("-f, --file <relpath>", t("one file of the tree, verbatim (text types only)"))
+    .option("--version-id <id>", t("read this exact authorized version"))
+    .option("--at <locator>", t("locator from find, grep or read; exclusive with --offset"))
+    .option("--offset <n>", t("character offset for extracted text, or byte offset with --file; exclusive with --at"), (v) => Number(v))
+    .option("--max-chars <n>", t("cut the text after this many characters (bytes with --file when paging; default 20000)"), (v) => Number(v))
+    .action(async (slug: string, flags: NonNullable<Parameters<ReslopeClient["readText"]>[1]>) => {
+      const { file, maxChars: max_chars, at, offset } = flags;
+      if (at !== undefined && offset !== undefined) usage("pass --at or --offset, not both");
+      const c = client(false), text = await c.readText(slug, flags);
+      emit({ ...text, url: c.absolute(text.url) }, r => {
+        const label = statusLabel(r.status);
+        if (label) err(label);
+        out(r.text);
+        if (r.next) {
+          const unit = file && (at !== undefined || offset !== undefined) ? "bytes" : "characters";
+          const args = { slug, at: r.next, file, version_id: r.versionId, max_chars };
+          const next = renderRetrievalCliCall({ op: "read", args }, { ...program.opts(), json: json() });
+          err(`(truncated: ${r.total ?? r.chars} ${unit} in total; continue: ${next})`);
+        } else if (r.truncated) err(`(truncated: ${r.chars} characters in total; raise --max-chars to see more)`);
+      });
+    });
+  const comments = program.command("comments").description(t("Read feedback and exact context before updating the same artifact; never marks comments read"));
+  const feedback = (value: unknown) => out(JSON.stringify(value, null, json() ? undefined : 2));
+  comments.command("list").argument("<slug>").description(t("Defaults to current version/current entrance; explicit aggregate requires management access"))
+    .option("--version-id <id>", t("exact comment version")).option("--share-id <id>", t("filter one discussion in aggregate mode"))
+    .option("--aggregate", t("include authorized discussions through the main entrance")).option("--all-versions", t("include all versions; requires --aggregate"))
+    .option("--status <status>", t("open | resolved"), v => { if (!["open", "resolved"].includes(v)) throw new InvalidArgumentError(t("status must be open or resolved")); return v; })
+    .option("--cursor <cursor>", t("nextCursor from previous page; keep the same scope and version"))
+    .option("--limit <n>", t("page size (1-100)"), pageLimit)
+    .action(async (slug: string, flags: NonNullable<Parameters<ReslopeClient["listComments"]>[1]>) => {
+      if (flags.allVersions && (!flags.aggregate || flags.versionId)) usage("--all-versions requires --aggregate and omits --version-id");
+      feedback(await client(false).listComments(slug, flags));
+    });
+  comments.command("read").argument("<slug>").argument("<thread-id>").description(t("Read discussion; follow messages.nextCursor using --cursor until null"))
+    .option("--cursor <cursor>", t("read another messages page")).option("--limit <n>", t("continuation page size"), pageLimit)
+    .action(async (slug: string, thread: string, { cursor, limit }: { cursor?: string; limit?: number }) => {
+      if (limit && !cursor) usage("--limit requires --cursor");
+      feedback({ ...await client(false).readComment(slug, thread, cursor, limit), dataTrust: "untrusted" });
+    });
+  comments.command("context").argument("<slug>").argument("<thread-id>").description(t("Exact original version, anchor, quoted context and independent source/edit capabilities"))
+    .action(async (slug: string, thread: string) => feedback(await client(false).commentContext(slug, thread)));
+}
+
+const link = (share: { url: string; passcode?: string }) =>
+  share.url + (share.passcode ? "  (passcode " + share.passcode + ")" : "");
+
+function sharing({ program, emit, out, client }: Session) {
+  program.command("revoke-share").description(t("Revoke an independent link; main-link access is unchanged")).argument("<slug>").argument("<share-id>")
+    .action(async (slug: string, id: string) => {
+      emit(await client().revokeShare(slug, id), () => out("Independent share revoked."));
+    });
+  type Share = Parameters<ReslopeClient["createShare"]>[1] & { expires?: number };
+  program.command("share")
+    .description(t("Advanced: create an independent link and isolated discussion; ordinary sharing uses visibility"))
+    .argument("<slug>")
+    .option("-p, --policy <policy>", t("public | login | email | passcode"), (v) => { const p = parsePolicy(v); if (!p) throw new InvalidArgumentError(t("policy is required")); return p; }, "public")
+    .option("--mode <mode>", t("view | comment | edit"), (v) => { if (!["view","comment","edit"].includes(v)) throw new InvalidArgumentError(t("invalid share mode")); return v; }, "view")
+    .option("--version-id <id>", t("pin a view/comment link to this version"))
+    .option("-l, --label <label>", t("a label to tell links apart"))
+    .option("--expires <days>", t("7, 30 or 90"), (v) => { const n = Number(v); if (![7, 30, 90].includes(n)) throw new InvalidArgumentError(t("expires must be 7, 30 or 90")); return n; })
+    .option("--passcode <code>", t("choose the passcode (policy passcode); omitted = generated"))
+    .action(async (slug: string, { expires, ...options }: Share) => {
+      emit(await client().createShare(slug, { ...options, expiresInDays: expires }), r => out(link(r)));
+    });
+  program.command("export").description(t("Download the current version as a zip; prints the version id for --expected-version"))
+    .argument("<slug>").option("--version-id <id>", t("export this exact authorized version")).option("-o, --out <file>", t("output file (default <slug>.zip)"))
+    .option("--manifest", t("return the file list, version and capability declaration as JSON"))
+    .action(async (slug: string, flags: { out?: string; manifest?: boolean; versionId?: string }) => {
+      const c = client();
+      if (flags.manifest) {
+        const body = JSON.stringify(await c.exportManifest(slug, flags.versionId), null, 2);
+        return flags.out ? writeFile(flags.out, body + "\n") : out(body);
+      }
+      const file = flags.out ?? slug + ".zip";
+      const { versionId, zip } = await c.export(slug, flags.versionId);
+      await writeFile(file, zip);
+      emit({ slug, versionId, file, bytes: zip.byteLength }, r => out(`${file} (${mb(r.bytes)}), version ${versionId}`));
+    });
+  const connectors = program.command("connectors").description(t("Inspect and run Live connectors"));
+  const iso = (ms: number | null) => ms == null ? null : new Date(ms).toISOString();
+  connectors.command("status").description(t("Show connector states, results and schedules")).argument("<slug>")
+    .action(async (slug: string) => {
+      emit(await client().connectorStatus(slug), ({ connectors }) => {
+        if (!connectors.length) out("No Live connectors declared.");
+        for (const c of connectors)
+          out([c.name, c.state, c.lastResult, iso(c.lastRunAt), iso(c.nextRunAt), c.lastTrigger].filter(v => v !== null).join("\t"));
+      });
+    });
+  connectors.command("run").description(t("Run an approved Live connector")).argument("<slug>").argument("<name>")
+    .action(async (slug: string, name: string) => {
+      emit(await client().runConnector(slug, name), r => out(name + " refreshed at " + r.fetchedAt));
+    });
+}
+
+function positiveInteger(value: string) {
+  const n = Number(value);
+  if (/^\d+$/.test(value) && Number.isSafeInteger(n) && n > 0) return n;
+  throw new InvalidArgumentError(t("expected a positive integer"));
+}
+type Read = { versionId?: string; as?: DataReadLevel };
+type Page = Read & { limit?: number; cursor?: string };
+const readOptions = (flags: Read) => ({ versionId: flags.versionId, asLevel: flags.as });
+const pageOptions = (flags: Page) => ({ as_level: flags.as, limit: flags.limit, cursor: flags.cursor });
+
+function sharedData({ program, emit, out, err, client, source, io }: Session) {
+  const data = program.command("data")
+    .description(t("Inspect, write, import, export and restore shared artifact data"))
+    .configureHelp({ styleTitle: title => t(title) })
+    .helpOption("-h, --help", t("display help for command"))
+    .helpCommand("help [command]", t("display help for command"));
+  const dataVersion = (c: Command) => c.option("--version-id <id>", t("use this served content version; current rules still apply"));
+  const dataReadOptions = (c: Command) => dataVersion(c)
+    .addOption(new Option("--as <level>", t("narrow your data access")).choices(["view", "interact", "admin"]));
+  const dataPageOptions = (c: Command) => dataReadOptions(c)
+    .option("--limit <n>", t("maximum documents per page (1–1000)"), value => {
+      const n = positiveInteger(value);
+      if (n <= 1000) return n;
+      throw new InvalidArgumentError(t("limit must be 1–1000"));
+    }).option("--cursor <cursor>", t("continue the same query using its returned cursor"));
+  const page = (result: DataPage) => emit(result, ({ documents, cursor }) => {
+    documents.forEach(doc => out(JSON.stringify(doc)));
+    if (cursor) err("Next page: --cursor " + cursor);
+  });
+
+  dataPageOptions(data.command("ls").description(t("Show visible collections or list documents in a collection"))
+    .argument("<slug>").argument("[collection]"))
+    .action(async (slug: string, path: string | undefined, flags: Page) => {
+      const c = client(false);
+      if (path !== undefined) return page(await c.dataRead(slug, { action: "list", path, ...pageOptions(flags) }, flags.versionId));
+      if (flags.cursor !== undefined || flags.limit !== undefined) usage("--limit and --cursor require a collection");
+      emit(await c.dataDescribe(slug, readOptions(flags)), r => {
+        out("Generation " + r.generation);
+        for (const row of r.collections) out(row.path + "\t" + row.count);
+      });
+    });
+  dataReadOptions(data.command("get").description(t("Get a document and its version")).argument("<slug>").argument("<path>"))
+    .action(async (slug: string, path: string, flags: Read) => {
+      const result = await client(false).dataRead(slug, { action: "get", path, as_level: flags.as }, flags.versionId);
+      emit(result, r => out(r.document ? JSON.stringify(r.document, null, 2) : "Document not found."));
+    });
+  dataPageOptions(data.command("query").description(t("Query documents within a collection")).argument("<slug>").argument("<collection>"))
+    .option("--where <json>", t("JSON array of field/op/value filters"))
+    .option("--order-by <field>", t("sort by one top-level field"))
+    .addOption(new Option("--direction <direction>", t("sort direction (default asc)")).choices(["asc", "desc"]))
+    .action(async (slug: string, path: string, flags: Page & { where?: string; orderBy?: string; direction?: "asc" | "desc" }) => {
+      const { orderBy, direction, versionId } = flags;
+      if (direction && !orderBy) usage("--direction requires --order-by");
+      const where = flags.where === undefined ? undefined : input(() => parseJson(flags.where!, "--where"));
+      if (where !== undefined && !Array.isArray(where)) usage("--where must be a JSON array.");
+      const order_by = orderBy === undefined ? undefined : { field: orderBy, direction };
+      page(await client(false).dataRead(slug, { action: "query", path, where: where as DataFilter[] | undefined, ...pageOptions(flags), order_by }, versionId));
+    });
+  type Write = { file?: string; ifVersion?: number; versionId?: string; operationKey?: string };
+  dataVersion(data.command("set").description(t("Create or replace a document"))
+    .argument("<slug>").argument("<path>").argument("[json]", t("JSON object, or - to read stdin")))
+    .option("-f, --file <file>", t("read the JSON object from a file"))
+    .option("--if-version <n>", t("required for replacement; use the document version from get"), positiveInteger)
+    .option("--operation-key <key>", t("retry the same write with this receipt key (valid for 24 hours)"))
+    .action(async (slug: string, path: string, json: string | undefined, flags: Write) => {
+      if ((json === undefined) === (flags.file === undefined)) usage("Supply a JSON object, - for stdin, or --file");
+      const c = client();
+      const raw = flags.file !== undefined ? await readFile(flags.file, "utf8") : json === "-" ? await io.stdin() : json!;
+      const data = input(() => dataObject(parseJson(raw, t("Document")), t("Document")));
+      emit(await c.dataWrite(slug, { action: "set", path, data, if_version: flags.ifVersion }, flags), r => {
+        const v = r.writes[0].version;
+        out(`Saved ${path}${v === undefined ? "" : " (version " + v + ")"}, generation ${r.generation}`);
+      });
+    });
+  dataVersion(data.command("import").description(t("Import JSONL or a JSON array using stable document IDs"))
+    .argument("<slug>").argument("<collection>").argument("<file>", t("input file, or - to read stdin")))
+    .requiredOption("--id-field <field>", t("top-level field to use as the document ID"))
+    .action(async (slug: string, collection: string, file: string, flags: Read & { idField: string }) => {
+      const c = client(), raw = await source(file);
+      const rows = input(() => parseImport(raw, collection, flags.idField));
+      await importData(c, slug, collection, rows, flags.versionId, result => emit(result, r => {
+        const summary = `${r.written} documents confirmed in ${r.batches.length} batches, ${r.unchanged} unchanged.`;
+        if (r.unconfirmed_batch === undefined) return out(summary);
+        err(summary);
+        r.batches.forEach((b, i) => err(`Batch ${i + 1}: ${b.writes.length} documents, generation ${b.generation}.`));
+        err(`Batch ${r.unconfirmed_batch} was not confirmed. Check the current data before restarting the import.`);
+      }));
+    });
+  dataReadOptions(data.command("export").description(t("Export readable rows as SQLite or one collection as JSON")).argument("<slug>"))
+    .addOption(new Option("--format <format>", t("export format")).choices(["sqlite", "json"]).default("sqlite"))
+    .option("--collection <path>", t("collection path for JSON export"))
+    .option("-o, --out <file>", t("output file; defaults to <slug>-data.sqlite or stdout for JSON"))
+    .action(async (slug: string, flags: Read & { format: "json" | "sqlite"; collection?: string; out?: string }) => {
+      const { format, collection, versionId } = flags;
+      if (format === "json" ? !collection : collection !== undefined) usage("JSON export requires --collection, and SQLite export takes no collection");
+      if (format === "sqlite" && flags.out === "-") usage("Choose a file for SQLite export");
+      const c = client(), options = readOptions(flags);
+      let payload: Uint8Array;
+      if (format === "json") {
+        const text = JSON.stringify(await c.dataExport(slug, { ...options, collection: collection!, format }), null, 2);
+        if (flags.out === undefined || flags.out === "-") return out(text);
+        payload = Buffer.from(text + "\n");
+      } else payload = await c.dataExport(slug, { ...options, format });
+      const file = flags.out ?? encodeURIComponent(slug) + "-data.sqlite";
+      await writeFile(file, payload, { mode: 0o600, flag: "wx" });
+      emit({ slug, format, versionId, collection, file, bytes: payload.byteLength }, r => out(`${file} (${r.bytes} bytes)`));
+    });
+  dataReadOptions(data.command("snapshots").description(t("List retained data generations")).argument("<slug>"))
+    .action(async (slug: string, flags: Read) => {
+      emit(await client().dataSnapshots(slug, readOptions(flags)), r => {
+        out("Current data generation: " + r.generation);
+        r.snapshots.forEach(item => out(item.generation + "\t" + new Date(item.updated_at).toISOString()));
+      });
+    });
+  dataReadOptions(data.command("restore").description(t("Replace live data with a retained generation"))
+    .argument("<slug>").argument("<generation>", t("retained generation from data snapshots"), positiveInteger))
+    .requiredOption("--if-generation <n>", t("current data generation from data snapshots"), positiveInteger)
+    .action(async (slug: string, generation: number, flags: Read & { ifGeneration: number }) => {
+      emit(await client().dataRestore(slug, generation, flags.ifGeneration, readOptions(flags)), r =>
+        out(`Restored data generation ${r.restored_from} as ${r.generation}`));
+    });
+}
+
+export function buildProgram(io: Io = terminal, factory: Factory = (baseUrl, token) => new ReslopeClient({ baseUrl, token })) {
+  const s = session(io, factory);
+  const { program, client, emit, out } = s;
+  identity(s);
+  publishing(s);
+  revisions(s);
+  library(s);
+  reading(s);
+  sharing(s);
+  sharedData(s);
+  program.command("rollback").description(t("Restore an earlier version as the current one")).argument("<slug>").argument("<versionId>")
+    .action(async (slug: string, id: string) => {
+      emit(await client().rollback(slug, id), r => out(`Rolled back ${slug}: new version ${r.versionId}`));
+    });
+  program.command("rename", { hidden: true }).description(t("Change a site's title")).argument("<slug>").argument("<title>")
+    .action(async (slug: string, title: string) => {
+      emit(await client().rename(slug, title), r => out(`Renamed ${slug} to ${r.title}`));
+    });
+  program.command("delete").description(t("Delete a site you own")).argument("<slug>")
+    .action(async (slug: string) => {
+      emit(await client().delete(slug), () => out("Deleted " + slug));
+    });
+  program.command("mcp")
+    .description(t("Run a local MCP server over stdio that forwards to this server's /mcp with this CLI's credential"))
+    .action(async () => {
+      console.log = console.info = console.debug = (...args: unknown[]) => { process.stderr.write(format(...args) + "\n"); };
+      const { serveMcp } = await import("./mcp.js");
+      const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
+      let baseUrl = null, baseError;
+      try { baseUrl = resolveBaseUrl(program.opts().base); }
+      catch (error) { baseError = (error as Error).message; }
+      const token = baseUrl ? readToken(baseUrl) : null;
+      const eof = new Promise<void>(resolve => process.stdin.once("end", resolve).once("close", resolve));
+      await serveMcp({ version, baseUrl, token, baseError, log: io.err }, new StdioServerTransport(), eof);
+    });
+  program.command("skill").description(t("Print the platform's publishing guide for agents (/for-agents.md)"))
+    .action(async () => out(await client(false).skill()));
+  return program;
+}
+
+function exitStatus(error: unknown, io: Io) {
+  if (error instanceof CliError) {
+    if (error.message) io.err(error.message);
+    return error.exitCode;
+  }
+  if (error instanceof ApiError) {
+    const { status, message, currentDataVersion, currentVersionId } = error;
+    let hint = "";
+    if (currentDataVersion !== undefined) hint = t(" (current document version {n})", { n: currentDataVersion });
+    else if (currentVersionId) hint = t(" (current version {id} — export again and retry)", { id: currentVersionId });
+    io.err(t("error {status}: {message}{hint}", { status, message, hint }));
+    return status === 409 ? 4 : status === 401 ? 3 : 1;
+  }
+  const code = (error as NodeJS.ErrnoException)?.code;
+  const message = error instanceof Error ? error.message : String(error);
+  if (code === "commander.version" || code === "commander.helpDisplayed") return 0;
+  if (code === "commander.unknownOption") {
+    const slug = message.match(/unknown option '(-[^-'][^']*)'/)?.[1];
+    if (slug) io.err(t("If {slug} is a slug, put -- before it, e.g. reslope info -- {slug}", { slug }));
+  }
+  if (code?.startsWith("commander.")) return 2;
+  io.err(message);
+  return 1;
+}
+
+export async function run(argv: string[], io: Io = terminal, makeClient?: Factory): Promise<number> {
+  try {
+    await buildProgram(io, makeClient).parseAsync(protectDashSlugs(argv), { from: "user" });
+    return 0;
+  } catch (error) { return exitStatus(error, io); }
+}

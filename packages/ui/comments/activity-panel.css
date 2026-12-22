@@ -1,0 +1,77 @@
+/* The panel around the discussions. data-mode says how it stands: "float", "dock" (at data-side) or "sheet" (at data-detent). */
+.activity-panel {
+  position: fixed; z-index: var(--layer-overlay); display: flex; flex-direction: column; overflow: hidden;
+  width: var(--panel-width, 100%);
+  color: var(--color-text); font: var(--type-body);
+  background: var(--glass); backdrop-filter: var(--blur);
+  border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); box-shadow: var(--shadow-md);
+}
+.activity-panel:not([data-mode="float"]) { background: var(--glass-strong); }
+
+/* Floating and docked, the panel starts from one corner under the header. Only translate moves it, so nothing shifts the layout. */
+.activity-panel:is([data-mode="float"], [data-mode="dock"]) { top: var(--header-height); left: 0; }
+.activity-panel[data-mode="float"] {
+  translate: var(--panel-left) calc(max(calc(var(--header-height) + var(--space-1-5)), var(--panel-top)) - var(--header-height));
+  height: var(--panel-height, auto); max-height: var(--panel-max-height, none);
+  animation: panel-enter var(--duration-base) var(--ease-out);
+}
+.activity-panel[data-mode="dock"] {
+  --dock-from: calc(-1 * var(--space-6));
+  bottom: 0; border-width: 0 1px; border-radius: 0;
+  animation: panel-dock var(--duration-base) var(--ease-out);
+}
+.activity-panel[data-mode="dock"][data-side="right"] { --dock-from: var(--space-6); translate: calc(100vw - 100%) 0; }
+
+.activity-panel[data-mode="sheet"] {
+  /* Fully open it takes everything under the header, whose buttons stay in reach. */
+  --sheet-most: calc(var(--comment-viewport-height, 100dvh) - var(--header-height));
+  inset: auto 0 var(--comment-keyboard-inset, 0px); height: 48%; max-height: var(--sheet-most);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  animation: panel-rise var(--duration-slow) var(--ease-out);
+}
+.activity-panel[data-mode="sheet"][data-detent="mini"] { height: max(168px, 30%); }
+.activity-panel[data-mode="sheet"][data-detent="full"] { height: var(--sheet-most); border-radius: 0; }
+@keyframes panel-enter { from { opacity: 0; transform: translateY(var(--space-2)) scale(.98); } }
+@keyframes panel-dock { from { opacity: .5; transform: translateX(var(--dock-from)); } }
+@keyframes panel-rise { from { translate: 0 100%; } }
+@media (forced-colors: active) {
+  .activity-panel { backdrop-filter: none; }
+}
+
+/* Behind the panel: the dimmed page under a full sheet, and the side where a dragged panel would dock. */
+.activity-scrim, .activity-dock-guide { position: fixed; z-index: var(--layer-header); inset: var(--header-height) 0 0; background: var(--color-scrim); }
+.activity-dock-guide { width: 380px; background: var(--color-accent-subtle); pointer-events: none; }
+.activity-dock-guide[data-side="left"] { right: auto; }
+.activity-dock-guide[data-side="right"] { left: auto; }
+
+/* What moves and resizes it. */
+.activity-grabber { width: 100%; height: var(--space-6); min-height: var(--space-6); touch-action: none; }
+.activity-grabber span { width: var(--space-10); height: var(--space-1); border-radius: var(--radius-full); background: var(--color-border-strong); }
+.activity-tools { position: absolute; z-index: calc(var(--layer-raised) + 1); top: var(--space-1-5); right: var(--space-2); display: flex; }
+[data-mode="sheet"] .activity-tools { top: var(--space-6); }
+.activity-grip { position: absolute; z-index: calc(var(--layer-raised) + 2); touch-action: none; }
+.activity-grip:focus-visible { background: var(--color-accent); }
+.activity-grip:is(.e, .w) { inset-block: var(--space-2); width: var(--space-2); cursor: ew-resize; }
+.activity-grip.s { inset-inline: var(--space-4); bottom: 0; height: var(--space-2); cursor: ns-resize; }
+.activity-grip:is(.sw, .se) { bottom: 0; width: var(--space-4); height: var(--space-4); }
+.activity-grip:is(.w, .sw) { left: 0; }
+.activity-grip:is(.e, .se) { right: 0; }
+.activity-grip.sw { cursor: nesw-resize; }
+.activity-grip.se { cursor: nwse-resize; }
+
+/* The discussions inside. */
+.activity-panel .comment-panel-header { padding: var(--space-2) var(--space-3) 0; touch-action: none; }
+.activity-panel[data-mode="float"] .comment-panel-header { cursor: grab; }
+.activity-panel[data-mode="sheet"] .comment-panel-header { padding-top: var(--space-0-5); }
+.activity-panel .comment-panel-header:has(.comment-toolbar) { max-height: 55%; overflow-y: auto; touch-action: pan-y; }
+/* The tools lie over the end of the heading: two buttons, or three when docked. */
+.activity-panel .comment-panel-heading { --tools: 2; margin: 0; min-height: var(--control-lg); padding-right: calc(var(--control-sm) * var(--tools) + var(--space-3)); }
+.activity-panel[data-mode="dock"] .comment-panel-heading { --tools: 3; }
+.activity-panel .comment-panel-heading h2 { color: inherit; font: var(--type-base); }
+.activity-panel :is(.comment-panel-heading h2 small, .comment-scope-note, .comment-panel-footer:empty) { display: none; }
+.activity-filter { display: inline-flex; align-items: center; margin-inline-start: calc(-1 * var(--space-1-5)); }
+.activity-panel .comment-panel-content { padding: 0 var(--space-3) var(--space-2); }
+/* Docked and on a phone the reply box floats over the end of the contents. */
+.activity-panel:is([data-mode="dock"], [data-mode="sheet"]) .comment-panel-content {
+  padding-bottom: calc(var(--space-16) + var(--space-5)); scroll-padding-bottom: calc(var(--space-16) + var(--space-6));
+}

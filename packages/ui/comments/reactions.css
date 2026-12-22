@@ -1,0 +1,27 @@
+.comment-reactions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); margin: var(--space-3) 0 0 var(--space-10); }
+.comment-reactions > button { gap: var(--space-1); min-height: 30px; padding: var(--space-1) var(--space-2); }
+.comment-reactions > button[aria-pressed="true"] { color: var(--color-focus); background: var(--color-success-subtle); }
+.comment-reactions > button:disabled { opacity: 1; }
+.comment-reactions > .comment-reaction-picker { position: relative; width: 32px; height: 32px; padding: var(--space-1-5); }
+/* Show the tooltip on the right to avoid clipping at the panel edge. */
+.comment-reaction-picker::after {
+  content: attr(aria-label); position: absolute; z-index: var(--layer-sticky); top: 50%; left: calc(100% + 10px); transform: translateY(-50%);
+  padding: var(--space-1-5) var(--space-2); border-radius: var(--radius-xs); color: var(--color-bg); background: var(--color-text);
+  font: var(--type-small); white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity var(--duration-fast);
+}
+:where(.comment-reaction-picker[aria-expanded="false"]):is(:hover, :focus-visible)::after { opacity: 1; visibility: visible; }
+
+/* The emoji menu renders outside the workspace. */
+.comment-emoji-menu {
+  position: fixed; z-index: var(--layer-popover); top: var(--emoji-top); left: var(--emoji-left);
+  width: 296px; max-width: calc(100vw - 16px); max-height: var(--emoji-max-height, calc(100dvh - 16px)); padding: var(--space-1); overflow: auto;
+  border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); box-shadow: var(--shadow-md);
+  --epr-bg-color: var(--color-bg); --epr-category-label-bg-color: var(--color-bg); --epr-search-input-bg-color: var(--color-bg);
+  --epr-hover-bg-color: var(--color-success-subtle); --epr-highlight-color: var(--color-focus); --epr-category-icon-active-color: var(--color-focus);
+  --epr-picker-border-color: transparent; --epr-emoji-size: var(--space-6); --epr-emoji-padding: var(--space-1-5);
+}
+.comment-emoji-menu button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.comment-emoji-shortcuts { display: flex; gap: var(--space-0-5); }
+.comment-emoji-shortcuts > button { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: var(--radius-xs); font: var(--type-title-2); }
+.comment-emoji-shortcuts > button[aria-pressed="true"] { background: var(--color-success-subtle); }
+.comment-emoji-shortcuts > button:hover { background: var(--color-bg-hover); }

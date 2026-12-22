@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- Blank 1280×800 feed preview frame. Read reslope://preview-skill first: it explains how to
+     find the artifact's one idea and choose a visual form for it. Replace the colors and fonts with
+     the artifact's own. Static HTML, CSS and inline SVG only. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>Feed preview</title>
+<style>
+  :root { --bg: #f5f4ef; --ink: #17171a; --accent: #3b4fd6; --font: system-ui, sans-serif; }
+  html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--font); }
+  /* Keep text 64px from the edges; decorative shapes may bleed off. */
+  .safe { position: absolute; inset: 64px; }
+</style>
+<body>
+  <div class="safe">
+    <!-- The object that carries the artifact's one idea goes here. -->
+  </div>
+</body>
+</html>

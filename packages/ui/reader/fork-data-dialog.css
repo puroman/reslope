@@ -1,0 +1,35 @@
+.fork-data-choices {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fork-data-choices legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
+  font: var(--type-body-strong);
+}
+.fork-data-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.fork-data-choices [role="radio"] { order: -1; }
+.fork-data-choice input[type="checkbox"] { margin-block-start: var(--space-1); }
+.fork-data-choice strong, .fork-data-choice small { display: block; }
+.fork-data-choice small {
+  color: var(--color-text-secondary);
+  font: var(--type-small);
+}
+.fork-data-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-block: var(--space-2) 0;
+  color: var(--color-text-secondary);
+}
+.fork-data-note svg { flex: none; }

@@ -1,0 +1,366 @@
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { zipSync } from "fflate";
+import puppeteer, { type Browser, type Page } from "puppeteer-core";
+import { build } from "vite";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { rbacQuery } from "@/lib/db";
+import { createSite, replaceSiteContent } from "@/lib/sites";
+import { folderFiles, testAudit } from "./helpers";
+import { isPost, isPut, uploadApi } from "./fixtures/upload-api";
+
+const COMMIT = /^\/api\/uploads\/[^/]+\/commit$/, FILES = /^\/api\/uploads\/[^/]+\/files\//, CHUNKS = /^\/api\/uploads\/[^/]+\/chunks$/;
+
+describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
+  const api = uploadApi();
+  let browser: Browser, server: Server, page: Page, origin: string, directory: string;
+
+  async function bridge(incoming: IncomingMessage, outgoing: ServerResponse) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of incoming) chunks.push(chunk as Buffer);
+    try {
+      const response = await api.handle(new Request(origin + incoming.url, {
+        method: incoming.method, headers: incoming.headers as Record<string, string>, body: chunks.length ? Buffer.concat(chunks) : undefined,
+      }));
+      outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+      outgoing.end(Buffer.from(await response.arrayBuffer()));
+    } catch { incoming.socket.destroy(); }
+  }
+  beforeAll(async () => {
+    directory = await mkdtemp(path.join(tmpdir(), "upload-screen-"));
+    const output = await build({ configFile: false, logLevel: "silent",
+      define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env.RESLOPE_BASE_PATH": JSON.stringify("") },
+      build: { write: false, minify: false, lib: { entry: path.resolve("test/fixtures/upload-screen.tsx"), name: "UploadScreen", formats: ["iife"], cssFileName: "style" } } });
+    const files = (Array.isArray(output) ? output[0] : output) as { output: { type: string; fileName: string; code?: string; source?: string }[] };
+    const script = files.output.find(file => file.type === "chunk")!.code!;
+    const style = files.output.filter(file => file.fileName.endsWith(".css")).map(file => file.source).join("\n");
+    server = createServer((request, response) => {
+      // Chrome repeats a request by itself when a reused connection breaks. That would hide a lost answer.
+      response.setHeader("Connection", "close");
+      if (request.url!.startsWith("/api/")) { void bridge(request, response); return; }
+      const [type, body] = request.url === "/bundle.js" ? ["text/javascript", script] : request.url === "/style.css" ? ["text/css", style]
+        : ["text/html", '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Uploads</title><link rel="stylesheet" href="/style.css"><div id="root"></div><script src="/bundle.js"></script></html>'];
+      response.setHeader("Content-Type", type);
+      response.end(body);
+    });
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    browser = await puppeteer.launch({ executablePath: process.env.E2E_CHROME, headless: true, args: process.env.CI ? ["--no-sandbox"] : [] });
+  }, 60_000);
+  afterAll(async () => {
+    await browser?.close();
+    if (server) await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(directory, { recursive: true, force: true });
+  });
+  beforeEach(async () => {
+    api.reset();
+    await rbacQuery("DELETE FROM package_jobs");
+    await rbacQuery("DELETE FROM upload_sessions");
+    await rbacQuery("UPDATE sites SET deleted_at=1 WHERE deleted_at IS NULL");
+    await page?.close({ runBeforeUnload: false });
+    page = await (await browser.createBrowserContext()).newPage();
+    page.setDefaultTimeout(8000);
+    await page.setViewport({ width: 1280, height: 800 });
+  });
+
+  const save = async (name: string, content: string | Uint8Array) => {
+    const file = path.join(directory, name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, content);
+    return file;
+  };
+  const press = (name: string, role = "button") => page.locator(`::-p-aria([name="${name}"][role="${role}"])`).click();
+  const confirm = () => page.locator('[role="dialog"][data-open] .ds-dialog-foot button[data-variant="primary"]').click();
+  const says = (text: string) => page.waitForFunction(wanted => document.body.innerText.includes(wanted), {}, text);
+  const published = () => page.waitForFunction(() => document.body.dataset.published);
+  const submitted = () => page.waitForSelector("[data-job]", { timeout: 15_000 });
+  const failed = () => page.waitForSelector(".inline-upload-feedback [role=alert]");
+  async function pick(open: () => Promise<unknown>, file: string) {
+    const [chooser] = await Promise.all([page.waitForFileChooser(), open()]);
+    await chooser.accept([file]);
+  }
+  const chooseFile = async (file: string) => { await pick(() => page.click(".home-upload-trigger"), file); await confirm(); };
+  const chooseFrom = async (item: string, file: string) => {
+    await press("More upload options");
+    await pick(() => press(item, "menuitem"), file);
+    await confirm();
+  };
+  const folder = async (name: string) => {
+    await save(`${name}/index.html`, `<title>${name}</title><h1>${name}</h1>`);
+    await save(`${name}/style.css`, "h1{color:teal}");
+    return path.join(directory, name);
+  };
+  const zip = (name: string, body: string) => save(name, zipSync({ "index.html": Buffer.from(body) }, { level: 0 }));
+  async function dragOver(x: number, y: number, file: string) {
+    const client = await page.createCDPSession();
+    const send = (type: "dragEnter" | "dragOver" | "drop") => client.send("Input.dispatchDragEvent", { type, x, y,
+      data: { items: [], files: [file], dragOperationsMask: 1 } });
+    await send("dragEnter");
+    await page.waitForSelector(".page-drop", { visible: true });
+    await send("dragOver");
+    return { drop: () => send("drop") };
+  }
+
+  describe("a lost connection", () => {
+    it("publishes a page once when the answer is lost and the person tries again", async () => {
+      const file = await save("report.html", "<title>Lost answer</title><h1>One</h1>");
+      await page.goto(origin);
+      api.loseAnswer(isPost("/api/sites"));
+      await chooseFile(file);
+      await failed();
+      await chooseFile(file);
+      await published();
+      expect(await api.publishedTitles()).toEqual(["Lost answer"]);
+    });
+
+    it("publishes pasted HTML once when the answer is lost", async () => {
+      await page.goto(origin);
+      api.loseAnswer(isPost("/api/sites"));
+      await press("More upload options");
+      await press("Paste HTML", "menuitem");
+      await page.waitForSelector("#paste-html");
+      await page.type("#paste-html", "<title>Pasted</title>");
+      await press("Publish and get a link");
+      await confirm();
+      await page.waitForSelector(".ds-banner[role=alert], [role=dialog] [role=alert]");
+      await press("Publish and get a link");
+      await confirm();
+      await published();
+      expect(await api.publishedTitles()).toEqual(["Pasted"]);
+    });
+
+    it("publishes a folder once when the answer to its commit is lost", async () => {
+      const site = await folder("lost-commit");
+      await page.goto(origin);
+      api.loseAnswer(isPost(COMMIT));
+      await chooseFrom("A folder", site);
+      await failed();
+      await chooseFrom("A folder", site);
+      await submitted();
+      expect(await api.publishedTitles()).toHaveLength(1);
+    });
+
+    it("finishes a folder after one of its files is cut off", async () => {
+      const site = await folder("cut-file");
+      await page.goto(origin);
+      api.loseRequest(isPut(FILES));
+      await chooseFrom("A folder", site);
+      await submitted();
+      expect(await api.publishedTitles()).toHaveLength(1);
+    });
+
+    it("publishes the page from the bookmarklet once when the answer is lost", async () => {
+      await page.goto(origin);
+      api.loseAnswer(isPost("/api/sites"));
+      const target = browser.waitForTarget(item => item.url() === origin + "/receive");
+      await page.evaluate(() => {
+        const receiver = window.open("/receive")!;
+        window.addEventListener("message", event => {
+          if (event.data?.__reslopeReady) receiver.postMessage({ __reslopePage: { html: "<h1>Hi</h1>", title: "Open page", url: "file:///report.html" } }, location.origin);
+        });
+      });
+      const receiver = (await (await target).page())!;
+      await receiver.waitForSelector(".pfp-actions button");
+      await receiver.click(".pfp-actions button");
+      await receiver.waitForFunction(() => document.querySelector(".upload-error-slot")?.textContent);
+      await receiver.click(".pfp-actions button");
+      await receiver.waitForFunction(() => document.body.dataset.published);
+      expect(await api.publishedTitles()).toEqual(["Open page"]);
+    });
+  });
+
+  describe("an interrupted archive", () => {
+    it("continues after the page is reloaded without sending the first part again", async () => {
+      const file = await zip("large.zip", "x".repeat(5 * 1024 * 1024));
+      await page.goto(origin);
+      const second = api.hold(({ method, path }) => method === "PUT" && CHUNKS.test(path) && api.count(isPut(CHUNKS)) === 2);
+      await chooseFrom("An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)", file);
+      await second.arrived;
+      page.once("dialog", dialog => void dialog.accept());
+      await page.reload();
+      second.release();
+      const sent = api.count(isPut(CHUNKS));
+      await chooseFrom("An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)", file);
+      await submitted();
+      expect(api.count(isPut(CHUNKS)) - sent).toBeLessThanOrEqual(1);
+      expect(await api.publishedTitles()).toHaveLength(1);
+    });
+
+    it("does not trap a different archive of the same size on a site without HTTPS", async () => {
+      await page.evaluateOnNewDocument(() => Object.defineProperty(crypto, "subtle", { value: undefined }));
+      await page.goto(origin);
+      api.refuse(isPost(COMMIT), 503, { error: "Try later" });
+      await chooseFrom("An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)", await zip("same.zip", "first"));
+      await failed();
+      await chooseFrom("An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)", await zip("same.zip", "other"));
+      await submitted();
+      expect(await api.publishedTitles()).toHaveLength(1);
+    });
+  });
+
+  it.each(["folder", "archive"])("publishes a %s dropped anywhere on the page", async kind => {
+    const dropped = kind === "folder" ? await folder("dragged") : await zip("dragged.zip", "<title>dragged</title>");
+    await page.goto(origin);
+    await (await dragOver(640, 600, dropped)).drop();
+    await page.waitForSelector(".page-drop", { hidden: true });
+    expect(api.count(exchange => exchange.method !== "GET")).toBe(0);
+    await confirm();
+    await submitted();
+    expect(await api.publishedTitles()).toEqual([path.basename(dropped)]);
+  });
+
+  it("refuses a dropped folder when one of its files cannot be read", async () => {
+    await page.goto(origin);
+    await page.evaluate(() => {
+      const entry = (name: string, readable = true) => ({ isFile: true, isDirectory: false, name, fullPath: "/album/" + name,
+        file: (found: (file: File) => void, failed: (error: Error) => void) => readable ? found(new File(["x"], name)) : failed(new Error("NotReadableError")) });
+      const batches = [[entry("index.html"), entry("photo.png", false)], []];
+      const album = { isFile: false, isDirectory: true, name: "album", fullPath: "/album", createReader: () => ({ readEntries: (found: (batch: unknown[]) => void) => found(batches.shift()!) }) };
+      const dataTransfer = { types: ["Files"], files: [], items: [{ kind: "file", webkitGetAsEntry: () => album }] };
+      const fire = (type: string, target: Element) => target.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer }));
+      fire("dragenter", document.body);
+      requestAnimationFrame(() => requestAnimationFrame(() => fire("drop", document.querySelector(".page-drop")!)));
+    });
+    await says("album/photo.png failed to upload");
+    expect(await page.$('[role="dialog"]')).toBeNull();
+  });
+
+  it("puts the page back after a file is dropped on the version dialog in front of it", async () => {
+    const { site } = await createSite({ mode: "folder", files: folderFiles({ "index.html": "<h1>One</h1>" }) }, { anonOwnerId: "anon_owner" });
+    await page.goto(`${origin}/?slug=${site.slug}`);
+    const target = await page.waitForSelector(".version-file-picker");
+    const { x, y, width } = (await target!.boundingBox())!;
+    await (await dragOver(x + width / 2, y + 10, await zip("dropped.zip", "dropped"))).drop();
+    await says("dropped.zip");
+    expect(await page.$(".page-drop")).toBeNull();
+  });
+
+  it("lets people drag text into a field", async () => {
+    await page.goto(origin);
+    const accepted = (type: string) => page.evaluate(type => document.body.dispatchEvent(
+      Object.assign(new Event("drop", { bubbles: true, cancelable: true }), { dataTransfer: { types: [type], files: [], items: [] } })), type);
+    expect(await accepted("text/plain")).toBe(true);
+    expect(await accepted("Files")).toBe(false);
+  });
+
+  it("explains a full account and lets the person go on afterwards", async () => {
+    await page.goto(origin);
+    api.refuse(isPost("/api/sites"), 403, { error: "Site limit reached", code: "quota_exceeded", details: { kind: "sites", limit: 3, used: 3, requested: 1 } });
+    const file = await save("quota.html", "<title>Quota</title>");
+    await chooseFile(file);
+    await says("You’re using 3 of 3 sites");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="dialog"]', { hidden: true });
+    await chooseFile(file);
+    await published();
+    expect(await api.publishedTitles()).toEqual(["Quota"]);
+  });
+
+  it("asks before leaving while files are on their way", async () => {
+    await page.goto(origin);
+    const sending = api.hold(isPut(FILES));
+    await chooseFrom("A folder", await folder("leaving"));
+    await sending.arrived;
+    await page.click("#away");
+    await page.waitForSelector('[role="alertdialog"][data-open]');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="alertdialog"]', { hidden: true });
+    sending.release();
+    await submitted();
+    expect(await api.publishedTitles()).toHaveLength(1);
+  });
+
+  it("leaves nothing behind when the person cancels before sending", async () => {
+    await page.goto(origin);
+    await page.focus(".home-upload-trigger");
+    await pick(() => page.keyboard.press("Enter"), await save("cancelled.html", "<h1>No</h1>"));
+    await page.waitForSelector('[role="dialog"][data-open]');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="dialog"]', { hidden: true });
+    expect(api.count(exchange => exchange.method !== "GET")).toBe(0);
+  });
+
+  describe("a new version", () => {
+    const open = async () => {
+      const { site } = await createSite({ mode: "folder", files: folderFiles({ "index.html": "<h1>First</h1>" }) }, { anonOwnerId: "anon_owner" });
+      await page.browserContext().setCookie({ name: "reslope_anon", value: "anon_owner", domain: "127.0.0.1", path: "/", httpOnly: true, secure: false, expires: -1 } as never);
+      await page.goto(`${origin}/version?slug=${site.slug}`);
+      return site;
+    };
+    const versions = async (siteId: string) => Number((await rbacQuery("SELECT COUNT(*) AS n FROM versions WHERE site_id=$1", [siteId]))[0].n);
+    const enabled = (label: string) => page.waitForFunction(wanted => [...document.querySelectorAll<HTMLButtonElement>(".ds-dialog-foot button")]
+      .some(button => button.textContent === wanted && !button.disabled), {}, label);
+    const send = async (label = "Publish new version") => { await enabled(label); await press(label); };
+    const pickArchive = (file: string) => pick(() => press("Choose file / ZIP / RAR / 7z / TAR / TAR.GZ / TGZ"), file);
+    const pickFolder = (name: string) => pick(() => press("Choose folder"), name);
+
+    it("is published once when the answer is lost, and keeps the keyboard in the dialog", async () => {
+      const site = await open();
+      await pickFolder(await folder("next"));
+      api.loseAnswer(isPost(COMMIT));
+      await send();
+      await send("Retry upload");
+      await says("New version published");
+      expect(await versions(site.id)).toBe(2);
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true);
+    });
+
+    it("asks for a decision when someone else published first", async () => {
+      const site = await open();
+      await pickFolder(await folder("late"));
+      await enabled("Publish new version");
+      await replaceSiteContent(site.slug, { mode: "folder", files: folderFiles({ "index.html": "<h1>Someone else</h1>" }) }, testAudit());
+      await send();
+      await page.waitForSelector('[role="dialog"] [role=alert] a[target=_blank]');
+      expect(await versions(site.id)).toBe(2);
+    });
+
+    it("starts over when the server has forgotten the interrupted upload", async () => {
+      const site = await open();
+      await pickFolder(await folder("forgotten"));
+      api.loseRequest(isPut(FILES), 20);
+      await send();
+      await page.waitForSelector('[role="dialog"] [role=alert]', { timeout: 15_000 });
+      await rbacQuery("DELETE FROM upload_sessions");
+      api.reset();
+      await send("Retry upload");
+      await says("New version published");
+      expect(await versions(site.id)).toBe(2);
+    });
+
+    it("protects the next upload after the server refused an archive", async () => {
+      await open();
+      await pickArchive(await save("broken.zip", "not a zip"));
+      await send();
+      await page.waitForSelector('[role="dialog"] [role=alert]');
+      await pickArchive(await zip("good.zip", "good"));
+      const sending = api.hold(isPut(CHUNKS));
+      await send();
+      await sending.arrived;
+      expect(await page.$$eval(".ds-dialog-foot button, .ds-dialog-head button", buttons => buttons.every(button => (button as HTMLButtonElement).disabled))).toBe(true);
+      expect(await page.$('[role="dialog"] [role=progressbar], [role="dialog"] progress')).not.toBeNull();
+      sending.release();
+      await says("New version published");
+    });
+
+    it("lets the person choose a corrected file with the same name", async () => {
+      await open();
+      const file = await zip("again.zip", "first");
+      await pickArchive(file);
+      await enabled("Publish new version");
+      expect(await page.$$eval("input[type=file]", inputs => inputs.every(input => !(input as HTMLInputElement).value))).toBe(true);
+    });
+
+    it("keeps waiting when the server is busy while it unpacks", async () => {
+      const site = await open();
+      await pickArchive(await zip("busy.zip", "busy"));
+      api.refuse(({ method, path }) => method === "GET" && /^\/api\/uploads\/ver_/.test(path) && api.count(isPost(COMMIT)) === 1, 429, { error: "Too many requests" });
+      await send();
+      await says("New version published");
+      expect(await versions(site.id)).toBe(2);
+    });
+  });
+});

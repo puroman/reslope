@@ -1,0 +1,34 @@
+{
+  "name": "@reslope/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prebuild": "node ../../scripts/sync-pdfjs.mjs",
+    "build": "node ../../node_modules/typescript-compiler/bin/tsc --project tsconfig.json && node build.mjs",
+    "start": "cd ../.. && node apps/api/dist/server.mjs",
+    "test:transport": "node --test test/*.test.mjs",
+    "test:feed": "node --test test/feed.test.mjs",
+    "test:packed-publication": "node --test test/packed-publication.mjs"
+  },
+  "dependencies": {
+    "@reslope/contracts": "0.0.0",
+    "@reslope/core": "0.0.0",
+    "@aws-sdk/client-s3": "3.1127.0",
+    "@aws-sdk/s3-request-presigner": "3.1127.0",
+    "@hono/node-server": "2.1.11",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "fflate": "0.8.3",
+    "hono": "4.13.23",
+    "jose": "6.2.12",
+    "parse5": "8.1.1",
+    "pdfjs-dist": "6.3.289",
+    "pg": "8.23.0",
+    "posthog-node": "5.74.0",
+    "sharp": "0.35.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

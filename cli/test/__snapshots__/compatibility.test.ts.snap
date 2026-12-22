@@ -1,0 +1,772 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`keeps help for every command, including hidden aliases 1`] = `
+{
+  "reslope": "Usage: reslope [options] [command]
+
+Manage your remote artifact library of pages, reports, charts and documents:
+find previous work, read it, publish updates and share links.
+
+Options:
+  -v, --version                           print the CLI version
+  --base <url>                            Reslope base URL (or RESLOPE_URL / the stored config)
+  --tenant <id>                           destination tenant (or RESLOPE_TENANT)
+  --share-token <token>                   share context (or RESLOPE_SHARE_TOKEN)
+  --json                                  machine-readable output
+  -h, --help                              display help for command
+
+Commands:
+  login [options]                         Sign in once on this machine (device authorisation in the browser); stores the publish token
+  logout                                  Forget the stored token for this server
+  whoami                                  Check the connected account and server; credentials are already stored after login
+  publish [options] <path>                Publish a file (.html / pdf / pptx / docx / .zip), a directory, or HTML from stdin (\`-\`) as a new site. For prototypes, reports and galleries, include a key visual as root preview.png or static preview.html, or set it with reslope preview after publishing.
+  visibility <slug> [state]               Inspect or change main-link access; independent links are unchanged
+  update [options] <slug> [path]          Replace an artifact's contents, edit its capabilities, or rename it
+  official                                Manage the single official designation without changing latest contents
+  lifecycle                               Manage artifact lifecycle
+  edit [options] <slug> <path>            Edit one remote text file using exact replacements or a complete local file
+  fork <slug>                             Copy a remote artifact into a new independent artifact, leaving its source unchanged
+  info [options] <slug>                   Inspect a remote artifact: kind, current version, files and history; optionally sharing records
+  find [options] [query...]               Show my remote artifacts; with keywords, search pages, reports and documents you can read
+  tags [options] [slug] [tags...]         List tag groups and tags in use; with a slug, show or replace that artifact's tags
+  description [options] <slug> [text...]  Show or set an artifact's one-line description (up to 200 characters; creates no version)
+  preview [options] <slug>                Show or set an artifact's feed card without a new version; works for single pages too
+  folders                                 Organize the connected personal account's library; operator credentials have no personal folders
+  move [options] <slug>                   Move an owned or collaborative artifact into my folder; changes no content or sharing
+  grep [options] <pattern> <slug>         Find literal text inside one remote artifact
+  ls [options] <slug>                     Show the extracted text outline of an artifact
+  read [options] <slug>                   Read a remote report/document for summarizing or reuse; --file reads one original text file
+  comments                                Read feedback and exact context before updating the same artifact; never marks comments read
+  revoke-share <slug> <share-id>          Revoke an independent link; main-link access is unchanged
+  share [options] <slug>                  Advanced: create an independent link and isolated discussion; ordinary sharing uses visibility
+  export [options] <slug>                 Download the current version as a zip; prints the version id for --expected-version
+  connectors                              Inspect and run Live connectors
+  data                                    Inspect, write, import, export and restore shared artifact data
+  rollback <slug> <versionId>             Restore an earlier version as the current one
+  delete <slug>                           Delete a site you own
+  mcp                                     Run a local MCP server over stdio that forwards to this server's /mcp with this CLI's credential
+  skill                                   Print the platform's publishing guide for agents (/for-agents.md)
+  help [command]                          display help for command
+
+Common tasks:
+  reslope login --base https://your-server
+  reslope find                              # my published artifacts
+  reslope find quarterly report             # mixed results, labeled by relationship
+  reslope find --public                     # explicitly browse the public catalog
+  reslope folders list                      # my folder IDs and names
+  reslope move YOUR_SLUG --folder FOLDER_ID   # file an existing artifact
+  reslope read YOUR_SLUG                     # read a report
+  reslope publish dist/ --share none         # upload a new artifact
+  reslope update YOUR_SLUG --title "Report"  # rename only
+  reslope comments list YOUR_SLUG --json     # read feedback before revising
+  reslope info YOUR_SLUG                     # version and file names
+  reslope data ls YOUR_SLUG                  # visible shared data collections
+
+Use --json for agents/scripts and <command> --help for options.
+For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.",
+  "reslope comments": "Usage: reslope comments [options] [command]
+
+Read feedback and exact context before updating the same artifact; never marks
+comments read
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  list [options] <slug>              Defaults to current version/current
+                                     entrance; explicit aggregate requires
+                                     management access
+  read [options] <slug> <thread-id>  Read discussion; follow messages.nextCursor
+                                     using --cursor until null
+  context <slug> <thread-id>         Exact original version, anchor, quoted
+                                     context and independent source/edit
+                                     capabilities
+  help [command]                     display help for command",
+  "reslope comments context": "Usage: reslope comments context [options] <slug> <thread-id>
+
+Exact original version, anchor, quoted context and independent source/edit
+capabilities
+
+Options:
+  -h, --help  display help for command",
+  "reslope comments list": "Usage: reslope comments list [options] <slug>
+
+Defaults to current version/current entrance; explicit aggregate requires
+management access
+
+Options:
+  --version-id <id>  exact comment version
+  --share-id <id>    filter one discussion in aggregate mode
+  --aggregate        include authorized discussions through the main entrance
+  --all-versions     include all versions; requires --aggregate
+  --status <status>  open | resolved
+  --cursor <cursor>  nextCursor from previous page; keep the same scope and
+                     version
+  --limit <n>        page size (1-100)
+  -h, --help         display help for command",
+  "reslope comments read": "Usage: reslope comments read [options] <slug> <thread-id>
+
+Read discussion; follow messages.nextCursor using --cursor until null
+
+Options:
+  --cursor <cursor>  read another messages page
+  --limit <n>        continuation page size
+  -h, --help         display help for command",
+  "reslope connectors": "Usage: reslope connectors [options] [command]
+
+Inspect and run Live connectors
+
+Options:
+  -h, --help         display help for command
+
+Commands:
+  status <slug>      Show connector states, results and schedules
+  run <slug> <name>  Run an approved Live connector
+  help [command]     display help for command",
+  "reslope connectors run": "Usage: reslope connectors run [options] <slug> <name>
+
+Run an approved Live connector
+
+Options:
+  -h, --help  display help for command",
+  "reslope connectors status": "Usage: reslope connectors status [options] <slug>
+
+Show connector states, results and schedules
+
+Options:
+  -h, --help  display help for command",
+  "reslope data": "Usage: reslope data [options] [command]
+
+Inspect, write, import, export and restore shared artifact data
+
+Options:
+  -h, --help                                   display help for command
+
+Commands:
+  ls [options] <slug> [collection]             Show visible collections or list documents in a collection
+  get [options] <slug> <path>                  Get a document and its version
+  query [options] <slug> <collection>          Query documents within a collection
+  set [options] <slug> <path> [json]           Create or replace a document
+  import [options] <slug> <collection> <file>  Import JSONL or a JSON array using stable document IDs
+  export [options] <slug>                      Export readable rows as SQLite or one collection as JSON
+  snapshots [options] <slug>                   List retained data generations
+  restore [options] <slug> <generation>        Replace live data with a retained generation
+  help [command]                               display help for command",
+  "reslope data export": "Usage: reslope data export [options] <slug>
+
+Export readable rows as SQLite or one collection as JSON
+
+Options:
+  --version-id <id>    use this served content version; current rules still
+                       apply
+  --as <level>         narrow your data access (choices: "view", "interact",
+                       "admin")
+  --format <format>    export format (choices: "sqlite", "json", default:
+                       "sqlite")
+  --collection <path>  collection path for JSON export
+  -o, --out <file>     output file; defaults to <slug>-data.sqlite or stdout for
+                       JSON
+  -h, --help           display help for command",
+  "reslope data get": "Usage: reslope data get [options] <slug> <path>
+
+Get a document and its version
+
+Options:
+  --version-id <id>  use this served content version; current rules still apply
+  --as <level>       narrow your data access (choices: "view", "interact",
+                     "admin")
+  -h, --help         display help for command",
+  "reslope data import": "Usage: reslope data import [options] <slug> <collection> <file>
+
+Import JSONL or a JSON array using stable document IDs
+
+Arguments:
+  slug
+  collection
+  file                input file, or - to read stdin
+
+Options:
+  --version-id <id>   use this served content version; current rules still apply
+  --id-field <field>  top-level field to use as the document ID
+  -h, --help          display help for command",
+  "reslope data ls": "Usage: reslope data ls [options] <slug> [collection]
+
+Show visible collections or list documents in a collection
+
+Options:
+  --version-id <id>  use this served content version; current rules still apply
+  --as <level>       narrow your data access (choices: "view", "interact",
+                     "admin")
+  --limit <n>        maximum documents per page (1–1000)
+  --cursor <cursor>  continue the same query using its returned cursor
+  -h, --help         display help for command",
+  "reslope data query": "Usage: reslope data query [options] <slug> <collection>
+
+Query documents within a collection
+
+Options:
+  --version-id <id>        use this served content version; current rules still
+                           apply
+  --as <level>             narrow your data access (choices: "view", "interact",
+                           "admin")
+  --limit <n>              maximum documents per page (1–1000)
+  --cursor <cursor>        continue the same query using its returned cursor
+  --where <json>           JSON array of field/op/value filters
+  --order-by <field>       sort by one top-level field
+  --direction <direction>  sort direction (default asc) (choices: "asc", "desc")
+  -h, --help               display help for command",
+  "reslope data restore": "Usage: reslope data restore [options] <slug> <generation>
+
+Replace live data with a retained generation
+
+Arguments:
+  slug
+  generation           retained generation from data snapshots
+
+Options:
+  --version-id <id>    use this served content version; current rules still
+                       apply
+  --as <level>         narrow your data access (choices: "view", "interact",
+                       "admin")
+  --if-generation <n>  current data generation from data snapshots
+  -h, --help           display help for command",
+  "reslope data set": "Usage: reslope data set [options] <slug> <path> [json]
+
+Create or replace a document
+
+Arguments:
+  slug
+  path
+  json                   JSON object, or - to read stdin
+
+Options:
+  --version-id <id>      use this served content version; current rules still
+                         apply
+  -f, --file <file>      read the JSON object from a file
+  --if-version <n>       required for replacement; use the document version from
+                         get
+  --operation-key <key>  retry the same write with this receipt key (valid for
+                         24 hours)
+  -h, --help             display help for command",
+  "reslope data snapshots": "Usage: reslope data snapshots [options] <slug>
+
+List retained data generations
+
+Options:
+  --version-id <id>  use this served content version; current rules still apply
+  --as <level>       narrow your data access (choices: "view", "interact",
+                     "admin")
+  -h, --help         display help for command",
+  "reslope delete": "Usage: reslope delete [options] <slug>
+
+Delete a site you own
+
+Options:
+  -h, --help  display help for command",
+  "reslope description": "Usage: reslope description [options] <slug> [text...]
+
+Show or set an artifact's one-line description (up to 200 characters; creates no
+version)
+
+Arguments:
+  slug        artifact identifier
+  text        the new description
+
+Options:
+  --clear     remove the description
+  -h, --help  display help for command",
+  "reslope edit": "Usage: reslope edit [options] <slug> <path>
+
+Edit one remote text file using exact replacements or a complete local file
+
+Arguments:
+  slug
+  path                     Remote file to patch, or local replacement file (-
+                           for stdin) with --file
+
+Options:
+  --file <relpath>         Remote filename for a complete replacement
+  --edits <file>           Read ordered replacements from a JSON array of
+                           old_str and new_str pairs
+  --old <text>             Exact text to match once
+  --new <text>             Replacement text, or an empty string to delete the
+                           match
+  --expected-version <id>  Version read before editing. Conflicts exit 4.
+  --capabilities <file>    version capability declaration as a JSON file; omit
+                           to inherit, use {} to clear
+  -h, --help               display help for command",
+  "reslope export": "Usage: reslope export [options] <slug>
+
+Download the current version as a zip; prints the version id for
+--expected-version
+
+Options:
+  --version-id <id>  export this exact authorized version
+  -o, --out <file>   output file (default <slug>.zip)
+  --manifest         return the file list, version and capability declaration as
+                     JSON
+  -h, --help         display help for command",
+  "reslope find": "Usage: reslope find [options] [query...]
+
+Show my remote artifacts; with keywords, search pages, reports and documents you
+can read
+
+Arguments:
+  query              omit for owned/collaborative works; keywords search titles
+                     and contents, including team-shared and public works
+
+Options:
+  -n, --limit <n>    listing page size without keywords (default 50, max 200);
+                     keyword search limit (default 10, max 50)
+  --cursor <cursor>  Continue a previous search or listing
+  --passages <n>     Passages per keyword hit (0–5, default 2)
+  --max-chars <n>    Keyword answer character budget (default 6000)
+  --public           explicit public catalog, not my sites; omit keywords
+  --include-drafts   Include shared drafts in search
+  -t, --tag <tag>    only artifacts with this tag (repeatable, e.g. -t
+                     project:cloud -t type:report)
+  -h, --help         display help for command
+Without keywords, lists one newest-first page (default 50, max 200) and prints the --cursor command for the next page on stderr. Personal lists require a personal account. Empty lists do not mean signed out. Failures never fall back silently: use whoami to diagnose, or find --public to explicitly view public works. Keyword results retain relationship labels independently of visibility.",
+  "reslope folders": "Usage: reslope folders [options] [command]
+
+Organize the connected personal account's library; operator credentials have no
+personal folders
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  list            List my flat folder labels with stable IDs; save an ID for
+                  subsequent moves
+  help [command]  display help for command",
+  "reslope folders list": "Usage: reslope folders list [options]
+
+List my flat folder labels with stable IDs; save an ID for subsequent moves
+
+Options:
+  -h, --help  display help for command",
+  "reslope fork": "Usage: reslope fork [options] <slug>
+
+Copy a remote artifact into a new independent artifact, leaving its source
+unchanged
+
+Options:
+  -h, --help  display help for command",
+  "reslope grep": "Usage: reslope grep [options] <pattern> <slug>
+
+Find literal text inside one remote artifact
+
+Options:
+  --source                  Search original files (requires source access)
+  --file <glob>             Limit files to this path glob
+  -i, --ignore-case         Ignore case
+  -C, --context <chars>     Characters of context on each side
+  -m, --limit <n>           Maximum hits per page
+  -l, --files-with-matches  Print only the slug and title of a matching artifact
+  --version-id <id>         Search this exact authorized version
+  --cursor <cursor>         Continue a previous search
+  --max-chars <n>           Maximum characters in the JSON answer
+  -h, --help                display help for command",
+  "reslope info": "Usage: reslope info [options] <slug>
+
+Inspect a remote artifact: kind, current version, files and history; optionally
+sharing records
+
+Options:
+  --shares    include share summaries (requires owner permission)
+  -h, --help  display help for command",
+  "reslope lifecycle": "Usage: reslope lifecycle [options] [command]
+
+Manage artifact lifecycle
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  set [options] <slug> <state>
+  help [command]                display help for command",
+  "reslope lifecycle set": "Usage: reslope lifecycle set [options] <slug> <state>
+
+Arguments:
+  slug
+  state                           active, retired or superseded
+
+Options:
+  --replacement <slug>            Same-workspace replacement
+  --reason <text>                 Reason visible to readers
+  --draft                         Mark as Draft
+  --no-draft                      Clear Draft
+  --expected-revision <revision>  Use the revision from artifact info
+  -h, --help                      display help for command",
+  "reslope list": "Usage: reslope list [options]
+
+Compatibility alias: use find without keywords
+
+Options:
+  -h, --help  display help for command",
+  "reslope login": "Usage: reslope login [options]
+
+Sign in once on this machine (device authorisation in the browser); stores the
+publish token
+
+Options:
+  --no-open   do not try to open the browser
+  -h, --help  display help for command",
+  "reslope logout": "Usage: reslope logout [options]
+
+Forget the stored token for this server
+
+Options:
+  -h, --help  display help for command",
+  "reslope ls": "Usage: reslope ls [options] <slug>
+
+Show the extracted text outline of an artifact
+
+Options:
+  --version-id <id>  Read this exact authorized version
+  -h, --help         display help for command",
+  "reslope mcp": "Usage: reslope mcp [options]
+
+Run a local MCP server over stdio that forwards to this server's /mcp with this
+CLI's credential
+
+Options:
+  -h, --help  display help for command",
+  "reslope move": "Usage: reslope move [options] <slug>
+
+Move an owned or collaborative artifact into my folder; changes no content or
+sharing
+
+Arguments:
+  slug           existing artifact slug, including a just-published artifact
+
+Options:
+  --folder <id>  folder ID from folders list
+  --unfiled      remove the current folder assignment
+  -h, --help     display help for command
+Choose exactly one of --folder or --unfiled. Repeating a move is safe. Missing/inaccessible targets fail explicitly. If publication succeeded but moving failed, retry only the move.",
+  "reslope official": "Usage: reslope official [options] [command]
+
+Manage the single official designation without changing latest contents
+
+Options:
+  -h, --help              display help for command
+
+Commands:
+  set <slug> <versionId>
+  clear <slug>
+  help [command]          display help for command",
+  "reslope official clear": "Usage: reslope official clear [options] <slug>
+
+Options:
+  -h, --help  display help for command",
+  "reslope official set": "Usage: reslope official set [options] <slug> <versionId>
+
+Options:
+  -h, --help  display help for command",
+  "reslope preview": "Usage: reslope preview [options] <slug>
+
+Show or set an artifact's feed card without a new version; works for single
+pages too
+
+Arguments:
+  slug                             artifact identifier
+
+Options:
+  --card <json>                    server-rendered card, e.g. '{"headline":"Q3
+                                   churn","summary":"Who left and
+                                   why","facts":["Cloud","Q3"]}'
+  --html <file>                    static HTML card (scripts are removed),
+                                   1280x800
+  --png <file>                     PNG card, 1280x800
+  --auto                           card from the title, description, tags and
+                                   first heading
+  --page                           screenshot the page itself
+  --clear                          remove the custom preview
+  --expected-version <id>          require this current artifact version before
+                                   writing
+  --expected-preview-revision <n>  require this preview revision before writing
+  -h, --help                       display help for command",
+  "reslope publish": "Usage: reslope publish [options] <path>
+
+Publish a file (.html / pdf / pptx / docx / .zip), a directory, or HTML from
+stdin (\`-\`) as a new site. For prototypes, reports and galleries, include a key
+visual as root preview.png or static preview.html, or set it with reslope
+preview after publishing.
+
+Arguments:
+  path                   file, directory, or - for stdin
+
+Options:
+  --operation-key <key>  publication identity; reuse to recover, change to
+                         publish another copy
+  --official             designate the uploaded version as the only official
+                         version
+  --draft                Mark as Draft
+  --capabilities <file>  version capability declaration as a JSON file; omit to
+                         inherit, use {} to clear
+  -t, --title <title>    site title
+  --description <text>   one-line description, up to 200 characters
+  --visibility <state>   request main-link access with publication (private,
+                         team, unlisted or public)
+  -s, --share <policy>   deprecated advanced share: public, login, email,
+                         passcode, or none (default); creates an independent
+                         discussion (default: false)
+  -h, --help             display help for command",
+  "reslope read": "Usage: reslope read [options] <slug>
+
+Read a remote report/document for summarizing or reuse; --file reads one
+original text file
+
+Options:
+  -f, --file <relpath>  one file of the tree, verbatim (text types only)
+  --version-id <id>     read this exact authorized version
+  --at <locator>        locator from find, grep or read; exclusive with --offset
+  --offset <n>          character offset for extracted text, or byte offset with
+                        --file; exclusive with --at
+  --max-chars <n>       cut the text after this many characters (bytes with
+                        --file when paging; default 20000)
+  -h, --help            display help for command",
+  "reslope rename": "Usage: reslope rename [options] <slug> <title>
+
+Change a site's title
+
+Options:
+  -h, --help  display help for command",
+  "reslope revoke-share": "Usage: reslope revoke-share [options] <slug> <share-id>
+
+Revoke an independent link; main-link access is unchanged
+
+Options:
+  -h, --help  display help for command",
+  "reslope rollback": "Usage: reslope rollback [options] <slug> <versionId>
+
+Restore an earlier version as the current one
+
+Options:
+  -h, --help  display help for command",
+  "reslope search": "Usage: reslope search [options] <query...>
+
+Compatibility alias: use find <keywords>
+
+Options:
+  -n, --limit <n>  maximum results (1-50)
+  -h, --help       display help for command",
+  "reslope share": "Usage: reslope share [options] <slug>
+
+Advanced: create an independent link and isolated discussion; ordinary sharing
+uses visibility
+
+Options:
+  -p, --policy <policy>  public | login | email | passcode (default: "public")
+  --mode <mode>          view | comment | edit (default: "view")
+  --version-id <id>      pin a view/comment link to this version
+  -l, --label <label>    a label to tell links apart
+  --expires <days>       7, 30 or 90
+  --passcode <code>      choose the passcode (policy passcode); omitted =
+                         generated
+  -h, --help             display help for command",
+  "reslope skill": "Usage: reslope skill [options]
+
+Print the platform's publishing guide for agents (/for-agents.md)
+
+Options:
+  -h, --help  display help for command",
+  "reslope tags": "Usage: reslope tags [options] [slug] [tags...]
+
+List tag groups and tags in use; with a slug, show or replace that artifact's
+tags
+
+Arguments:
+  slug        artifact identifier
+  tags        the complete new set, e.g. project:cloud type:report email
+              (replaces current tags)
+
+Options:
+  --clear     remove all tags from the artifact
+  -h, --help  display help for command
+Tags are flat (email) or group:value where group is listed here (project, type, ...). Reuse values in use; only administrators add groups.",
+  "reslope update": "Usage: reslope update [options] <slug> [path]
+
+Replace an artifact's contents, edit its capabilities, or rename it
+
+Arguments:
+  slug                     remote artifact identifier
+  path                     Replacement local file or directory. Omit for
+                           capabilities or metadata edits.
+
+Options:
+  --operation-key <key>    update identity; reuse to recover, change for a new
+                           operation
+  --official               designate the uploaded version as the only official
+                           version
+  --capabilities <file>    version capability declaration as a JSON file; omit
+                           to inherit, use {} to clear
+  -t, --title <title>      rename only; cannot be combined with a path
+  --description <text>     set the one-line description; "" clears it; creates
+                           no version
+  --expected-version <id>  Required for content or capabilities edits. Get the
+                           current version ID from info or export.
+  --visibility <state>     request main-link access with a content update
+  -h, --help               display help for command",
+  "reslope visibility": "Usage: reslope visibility [options] <slug> [state]
+
+Inspect or change main-link access; independent links are unchanged
+
+Arguments:
+  slug
+  state       private | team (your organization / company sign-in) | unlisted
+              (link access, not discoverable) | public (discoverable)
+
+Options:
+  -h, --help  display help for command",
+  "reslope whoami": "Usage: reslope whoami [options]
+
+Check the connected account and server; credentials are already stored after
+login
+
+Options:
+  -h, --help  display help for command",
+}
+`;
+
+exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
+{
+  "delete sample": {
+    "code": 1,
+    "err": [
+      "error 404: missing",
+    ],
+    "out": [],
+  },
+  "find": {
+    "code": 0,
+    "err": [],
+    "out": [
+      "{
+  "scope": "mine",
+  "owned": [],
+  "collaborating": []
+}",
+    ],
+  },
+  "list": {
+    "code": 0,
+    "err": [],
+    "out": [
+      "{
+  "scope": "mine",
+  "owned": [],
+  "collaborating": []
+}",
+    ],
+  },
+  "logout": {
+    "code": 0,
+    "err": [],
+    "out": [
+      "{
+  "signedIn": false
+}",
+    ],
+  },
+  "publish - --description sample": {
+    "code": 5,
+    "err": [
+      "The site was created but its description was not saved: refused. Set it with: reslope description sample <text>",
+    ],
+    "out": [
+      "{
+  "descriptionError": "refused",
+  "slug": "sample",
+  "kind": "single",
+  "title": "Sample",
+  "siteUrl": "https://example.test/reports/s/sample",
+  "readerUrl": "https://example.test/reports/s/sample",
+  "share": null,
+  "route": "paste"
+}",
+    ],
+  },
+  "read sample": {
+    "code": 0,
+    "err": [],
+    "out": [
+      "{
+  "slug": "sample",
+  "title": "Sample",
+  "kind": "single",
+  "url": "https://example.test/reports/s/sample",
+  "text": "Hello",
+  "chars": 5,
+  "file": null,
+  "versionId": "v1"
+}",
+    ],
+  },
+  "rollback sample v1": {
+    "code": 4,
+    "err": [
+      "error 409: stale (current version v2 — export again and retry)",
+    ],
+    "out": [],
+  },
+  "signedOut": {
+    "code": 3,
+    "err": [
+      "This CLI has no personal credential: run \`reslope login\` (or set RESLOPE_TOKEN). Browser sign-in does not authenticate the CLI.",
+    ],
+    "out": [],
+  },
+  "update sample demo.html": {
+    "code": 2,
+    "err": [
+      "Content updates require --expected-version from the version you read; use info or export first",
+    ],
+    "out": [],
+  },
+  "whoami": {
+    "code": 0,
+    "err": [],
+    "out": [
+      "{
+  "baseUrl": "https://example.test/reports",
+  "user": {
+    "id": "owner"
+  },
+  "email": null,
+  "operator": false,
+  "tokenStatus": "ok"
+}",
+    ],
+  },
+}
+`;
+
+exports[`retains the journal name, fingerprint, operation keys and recovery result 1`] = `
+{
+  "journal": {
+    "createdAt": 0,
+    "done": [],
+    "error": {
+      "message": "Lost response after saving",
+    },
+    "fingerprint": "eb8e62d405b24d1a8570fa018bba7681a73c7b9e1b0cb02ed22b2af7cb9aecc8",
+    "generation": 0,
+    "id": "2ea46e9d06a95f7c00b1015000ae05a02eb14d9827908dca9e880365c88f4806",
+    "inlineAttempted": true,
+    "result": {
+      "kind": "single",
+      "slug": "report",
+      "url": "/s/report",
+      "versionId": "v1",
+    },
+  },
+  "keys": [
+    "2ea46e9d06a95f7c00b1015000ae05a02eb14d9827908dca9e880365c88f4806:inline",
+  ],
+  "names": [
+    "2ea46e9d06a95f7c00b1015000ae05a02eb14d9827908dca9e880365c88f4806.json",
+  ],
+}
+`;

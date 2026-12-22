@@ -1,0 +1,64 @@
+/** Everything an administrator can do that goes in the action log, by the thing it is done to. */
+interface Actions {
+  user: "enable" | "disable";
+  site: "view" | "assign_owner" | "take_down" | "restore" | "delete" | "undelete";
+  tags: "group_create" | "group_remove";
+  settings: "update";
+  maintenance: "backfill_text" | "expire_anonymous" | "prune_audit" | "purge_deleted" | "reconcile" | "sweep_uploads";
+}
+export type AdminAction = { [Area in keyof Actions]: `${Area}.${Actions[Area]}` }[keyof Actions];
+
+/** "token" is the operator's API token. "system" is work the server starts itself. */
+export type AdminActorKind = "user" | "token" | "system";
+
+export interface AdminLogEntry {
+  id: string;
+  createdAt: number;
+  action: AdminAction;
+  actorKind: AdminActorKind;
+  actorUserId: string | null;
+  targetKind: "user" | "site" | "system";
+  targetId: string;
+  reason: string | null;
+  ip: string | null;
+}
+
+type Count = "users" | "disabledUsers" | "sites" | "anonymousSites" | "takenDownSites" | "deletedSites" | "byteTotal";
+export type AdminOverview = Record<Count, number>;
+
+export type AdminSiteState = "live" | "taken_down" | "deleted";
+
+export interface AdminSiteListItem {
+  id: string;
+  slug: string;
+  title: string;
+  kind: string;
+  visibility: string;
+  anonymous: boolean;
+  ownerId: string | null;
+  ownerName: string | null;
+  ownerEmail: string | null;
+  versionCount: number;
+  byteTotal: number;
+  updatedAt: number;
+  takenDownAt: number | null;
+  takenDownReason: string | null;
+  deletedAt: number | null;
+  /** When the files of a deleted site were removed. It cannot come back after that. */
+  purgedAt: number | null;
+}
+
+export interface AdminUserListItem {
+  id: string;
+  displayName: string | null;
+  email: string | null;
+  emailVerified: boolean;
+  isAdmin: boolean;
+  tenantId: string | null;
+  memberships: { id: string; name: string }[];
+  siteCount: number;
+  byteTotal: number;
+  lastLoginAt: number | null;
+  disabledAt: number | null;
+  disabledReason: string | null;
+}

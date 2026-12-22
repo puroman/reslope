@@ -1,0 +1,165 @@
+# Artifact runtime
+
+What a published HTML page can do besides showing itself: read and write shared data, know who is
+looking, open the comment box, offer a file, publish its next version or refresh live data.
+
+## Where a page runs
+
+Uploaded HTML runs in a sandboxed frame without access to the app, its cookies or other artifacts. The
+page around it, the reader, passes on its requests, and the server checks every one of them. A page
+cannot choose another artifact, version or account.
+
+- `localStorage` and `sessionStorage` work but are empty after a reload. Use [`db`](#data) to keep
+  something.
+- A page without a doctype and `<html>` gets both, plus a character set and a viewport. The stored file
+  does not change.
+- The root element gets `data-theme="light"` or `"dark"` and follows the reader, unless the page sets the
+  attribute itself.
+
+## Ask for a capability
+
+```js
+const db = await window.reslope.use("db");
+if (!db) showStaticVersion();
+```
+
+`use` returns the capability, or `null` if it is not declared, not allowed for this visitor or not
+available here. Always handle `null`. Pages also run where nothing answers, such as in a downloaded copy.
+There `window.reslope` itself is missing. `window.claude.use` is the same function, for pages written for
+Claude.
+
+Declare capabilities when you publish, with the `capabilities` field or `--capabilities <file>`. A capability
+works only if the version being shown and the current version both declare it.
+
+| Name | Declare | Gives |
+| --- | --- | --- |
+| [`db`](#data) | `"db": {}` | Shared data |
+| [`user`](#people) | Nothing for roles, `"user": {}` for more | Who is looking |
+| [`permissions`](#permissions) | Nothing | What is available |
+| [`comments`](#comments) | `"comments": {}` | Open the comment box |
+| [`downloads`](#downloads) | `"downloads": true` | Offer a generated file |
+| [`artifact`, `self`](#self-publishing) | `"artifact": {}` or `"self": {}` | Publish the next version |
+| [`connectors`](#connectors) | See [live artifacts](LIVE-ARTIFACTS.md) | Refresh live data |
+
+Other names, such as `assets`, `room`, `sample`, `files` and `mcp`, return `null`.
+
+| Where | What works |
+| --- | --- |
+| Main link, share link, presentation | Everything the visitor may do |
+| Editor preview | `user`, `permissions` and reading data |
+| Feed picture | Reading data at the `view` level, without an identity |
+| Raw preview, downloaded file, another site | `null` |
+
+## Data
+
+`db` follows the rules in [Artifact data](ARTIFACT-DATA.md).
+
+```js
+const votes = db.collection("votes");
+const stop = votes.where("option", "==", "tea").limit(50).onSnapshot(
+  snapshot => render(snapshot.docs.map(doc => doc.data())),
+  error => showError(error.code),
+);
+await db.doc("votes/" + myId).set({ option: "tea" });
+```
+
+- A document reference has `get`, `onSnapshot`, `set`, `update`, `delete` and `acquire({ttlMs, data})`.
+- A collection has `get`, `onSnapshot`, `where`, `orderBy`, `limit` and `add`, which picks a random ID.
+- A document snapshot has `id`, `exists`, `data()` and `metadata`. A query snapshot has `docs`, `size`,
+  `empty`, `metadata` and `docChanges()`.
+- `onSnapshot` calls you now and after every change, and returns a function that stops it. A page can have
+  64 of them.
+- Your own change shows at once, with `metadata.hasPendingWrites`. It disappears again if the server
+  refuses it. The last write wins.
+- Failed calls reject with a `code`, such as `not_granted`, `invalid_argument`, `quota_exceeded`,
+  `resource_exhausted` or `unavailable`. An invalid path throws a `TypeError`.
+
+## People
+
+| Declare | Adds |
+| --- | --- |
+| Nothing | `isOwner()`, `canEdit()`, `can("read", path)` and `can("write", path)` |
+| `"user": {}` | `id()` and `me()`: a stable ID for this person in this workspace |
+| `"scopes": ["profile"]` | `name()`, `avatarUrl()`, `profiles(ids)` for up to 100 people, `search(text)` for up to 10 |
+| `"scopes": ["email"]` | `email()`, and email addresses in the results |
+
+- These calls never reject. They return `null`, `""` or `false` when there is nothing to tell. `id()` is
+  `null` for visitors who are not signed in.
+- Names of other people are available only to members of the artifact's workspace, and only for members
+  who can open the artifact. Email addresses are limited to members too.
+- Account IDs are never given out.
+
+## Permissions
+
+`permissions.state(name)` returns `"granted"` or `"unavailable"`. With a list of names, or without an
+argument, it returns an object with the granted ones. `request` does the same and never asks the visitor.
+`db` counts as granted when it can be read. Use `user.can("write", path)` before you show a form.
+
+## Comments
+
+- `anchorFor(elementOrSelector)` returns a target, or `null`.
+- `openComposer(target)` opens the reader's comment box there, or for the whole file without a target.
+
+The visitor writes and sends the comment. A page cannot read, write or change comments. The capability is
+`null` for people who cannot start a discussion.
+
+## Self-publishing
+
+`artifact` and `self` are the same object.
+
+- `metadata()` returns `{title}`.
+- `publish(html)` replaces the entry page. `publish([{path, content, ifMatch}])` changes or adds text files
+  and keeps the rest. `ifMatch` is optional: the SHA-256 of the file as it was. Both return `{versionId}`.
+
+Only someone who can edit the content can publish, through the main link or an edit link. Otherwise the
+call rejects with `not_writer`. If another version was published meanwhile, or `ifMatch` differs, it rejects
+with `conflict`. Reload the page and try again. Declare `"publish": false` to offer `metadata()` only.
+
+Uploaded documents and packages cannot be changed this way.
+
+## Downloads
+
+Call `save({filename, data})` when the visitor clicks. `data` is text, a `Blob`, an `ArrayBuffer` or a typed
+array of at most 10 MiB. The reader shows the name and size and asks before it saves.
+
+These extensions work: `csv`, `docx`, `epub`, `gif`, `html`, `jpeg`, `jpg`, `json`, `md`, `mp4`, `pdf`, `png`,
+`pptx`, `svg`, `ttf`, `txt`, `webm`, `webp`, `xlsx`, `zip`.
+
+The result is `{status: "saved"}`, or the call rejects with:
+
+| Code | Meaning |
+| --- | --- |
+| `declined` | The visitor said no |
+| `rate_limited` | Another download is still open |
+| `rejected_extension` | The extension is not in the list |
+| `bad_request` | The name or data is not valid, or too large |
+| `unavailable` | Not allowed here any more |
+
+## Connectors
+
+`run(name)` refreshes one connector and `status()` lists them. See
+[live artifacts](LIVE-ARTIFACTS.md#refresh).
+
+## How the frame talks to the server
+
+`src/lib/artifact-data-runtime.ts` is added to each page before its own scripts. It sends JSON-RPC
+messages to the reader (`apps/web/src/artifact-host.ts`), which accepts them only from its own frame and calls
+`/api/sites/<slug>/data/*` with the visitor's session or share link. The page never sees either of them. The
+messages are typed in `packages/contracts/src/artifact-data-runtime.ts`.
+
+A page's files are served under a key that is valid for 30 minutes. After that, files the page has not
+loaded yet return 404 until the reader is reloaded. Data requests keep working.
+
+Pictures made from a page with data show only what a visitor without an account may see. When the data
+changes, the old picture is not used any more. Link previews for other sites and Slack never contain
+data.
+
+## Tests
+
+```sh
+npx vitest run test/artifact-runtime.test.ts test/artifact-runtime-db.test.ts test/artifact-host.test.ts
+npm run build && E2E_CHROME=/path/to/chromium npm run test:runtime:browser
+```
+
+The second command needs Docker for its database, or a PostgreSQL 18 server in
+`RESLOPE_TRANSPORT_TEST_DATABASE_URL`.

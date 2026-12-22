@@ -1,0 +1,7 @@
+.ds-legacy-tooltip-positioner { z-index: var(--layer-tooltip); }
+.ds-legacy-tooltip { max-width: min(280px, calc(100vw - 16px)); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--color-text); color: var(--color-bg); font: var(--type-small-strong); box-shadow: var(--shadow-md); overflow-wrap: anywhere; transform-origin: var(--transform-origin); }
+@media (prefers-reduced-motion: no-preference) {
+  .ds-legacy-tooltip { transition: opacity var(--duration-fast) var(--ease-out), scale var(--duration-fast) var(--ease-out); }
+  .ds-legacy-tooltip:is([data-starting-style], [data-ending-style]) { opacity: 0; scale: .96; }
+}
+@media (forced-colors: active) { .ds-legacy-tooltip { border: 1px solid CanvasText; } }

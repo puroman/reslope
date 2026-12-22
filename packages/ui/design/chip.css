@@ -1,0 +1,17 @@
+.ds-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: var(--icon-lg);
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-hover);
+  color: var(--color-text-secondary);
+  font: var(--type-small);
+  white-space: nowrap;
+}
+.ds-chip[data-tone="success"] { background: var(--color-success-subtle); color: var(--color-success); }
+.ds-chip[data-tone="warning"] { background: var(--color-warning-subtle); color: var(--color-warning-text); }
+.ds-chip[data-tone="danger"] { background: var(--color-danger-subtle); color: var(--color-danger); }
+/* A chip that is a link's whole content answers the pointer like the link. */
+:where(a:hover, a:focus-visible) > .ds-chip { background: var(--color-bg-active); color: var(--color-text); }

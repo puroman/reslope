@@ -1,0 +1,292 @@
+import { expect, it, vi } from "vitest";
+import { disableUser } from "@/lib/admin";
+import * as teams from "@/lib/application/account/organisations";
+import { rbacQuery } from "@/lib/db";
+import { getUser } from "@/lib/db-accounts";
+import { createId } from "@/lib/metadata-model";
+import * as access from "@/lib/rbac-access";
+import { putTenantAdmin } from "@/lib/role-bindings";
+import { resolveSession } from "@/lib/session";
+import { createSite } from "@/lib/sites";
+import { operator, origin, personalToken, request, route, signIn, workspace, type Credentials } from "./fixtures/administration";
+
+workspace("console");
+
+const platform = { ...operator, origin, cookie: "" };
+const tenants = origin + "/api/tenants";
+const consoleRequest = () => new Request(tenants, { headers: platform });
+
+// Some clients send a string body and let fetch choose the media type.
+function submit(body: object, headers: Credentials = platform) {
+  return new Request(tenants, { method: "POST", headers, body: JSON.stringify(body) });
+}
+const register = (adminUserId: string, slug: string, name = "Field office") =>
+  teams.create(submit({ slug, name, adminUserId }));
+
+async function openOffice(manager: string, slug = "office-" + createId("id").slice(-8).toLowerCase()) {
+  const response = await register(manager, slug);
+  expect(response.status).toBe(201);
+  return (await response.json()).id as string;
+}
+
+function choose(id: string, tenantId: string, credentials: Credentials = platform) {
+  return teams.assign(submit({ tenantId }, credentials), route({ id }));
+}
+
+function patchDefault(id: string, tenantId: string, headers: Credentials) {
+  const req = new Request(origin + "/api/admin/users/" + id + "/tenant", {
+    method: "PATCH", headers, body: JSON.stringify({ tenantId }),
+  });
+  return teams.assign(req, route({ id }));
+}
+
+const roles = (user: string, team: string) =>
+  rbacQuery("SELECT role FROM authorization_tenant_members WHERE user_id=$1 AND tenant_id=$2", [user, team]);
+const membership = (user: string, team: string) =>
+  rbacQuery("SELECT user_id FROM tenant_members WHERE user_id=$1 AND tenant_id=$2", [user, team]);
+
+it.each([
+  ["a bearer token", operator, platform],
+  ["a bearer token and Origin", { ...operator, origin }, { ...operator, origin }],
+])("also accepts JSON registration and the default workspace PATCH route with %s", async (_, creating, assigning) => {
+  const { id } = await signIn();
+  const input = { slug: "json-" + createId("id").slice(-8).toLowerCase(), name: "Field office", adminUserId: id };
+  const created = await teams.create(request("/api/tenants", creating, "POST", input));
+  expect(created.status).toBe(201);
+  const { id: tenantId } = await created.json();
+  const patch = request("/api/admin/users/" + id + "/tenant", assigning, "PATCH", { tenantId });
+  expect((await teams.assign(patch, route({ id }))).status).toBe(200);
+  expect((await getUser(id))?.tenantId).toBe(tenantId);
+});
+
+it("the directory and availability check agree on a mixed-case registration", async () => {
+  const manager = await signIn();
+  const id = await openOffice(manager.id, "North-Desk");
+  expect(id).toMatch(/^tenant_/);
+  expect(id).not.toBe("north-desk");
+  expect(await rbacQuery("SELECT slug FROM tenants WHERE id=$1", [id])).toEqual([{ slug: "north-desk" }]);
+  expect((await getUser(manager.id))?.tenantId).toBe("init");
+  expect((await register(manager.id, "north-desk")).status).toBe(409);
+  expect((await register(manager.id, "anonymous")).status).toBe(400);
+  const response = await teams.list(consoleRequest());
+  expect((await response.json()).tenants).toContainEqual(expect.objectContaining({ id, slug: "north-desk" }));
+  const lookup = await teams.availability(new Request(origin + "/api/admin/tenants/availability?slug=NORTH-DESK", { headers: operator }));
+  expect(await lookup.json()).toMatchObject({ available: false });
+  await expect(rbacQuery("INSERT INTO tenants(id, name, slug) VALUES('collision','Copy','NORTH-DESK')")).rejects.toThrow();
+});
+
+it("rejects a second registration with different casing", async () => {
+  const { id } = await signIn();
+  await openOffice(id, "East-Desk");
+  expect((await register(id, "east-desk")).status).toBe(409);
+});
+
+it("the database also refuses an uppercase duplicate", async () => {
+  await openOffice((await signIn()).id, "West-Desk");
+  await expect(rbacQuery("INSERT INTO tenants(id, name, slug) VALUES('duplicate','Copy','WEST-DESK')")).rejects.toThrow();
+});
+
+it("the anonymous slug is reserved", async () => {
+  expect((await register((await signIn()).id, "anonymous")).status).toBe(400);
+});
+
+async function competingRegistrations() {
+  const { id } = await signIn();
+  const responses = await Promise.all(["First", "Second"].map(name => register(id, "harbour", name)));
+  expect(responses.map(row => row.status).sort()).toEqual([201, 409]);
+  const winner = responses.find(response => response.status === 201)!;
+  const team: string = (await winner.json()).id;
+  expect(await rbacQuery("SELECT id FROM tenants WHERE slug='harbour'")).toEqual([{ id: team }]);
+  return team;
+}
+
+async function moveAuthor() {
+  const author = await signIn();
+  const publish = async (tenantId?: string) => (await createSite(
+    { mode: "paste", html: "<h1>Observations</h1>" }, { ownerId: author.id, tenantId },
+  )).site;
+  await putTenantAdmin(rbacQuery, "init", author.id, true, null);
+  const previous = await publish();
+  const team = await openOffice((await signIn()).id);
+  expect((await choose(author.id, team)).status).toBe(200);
+  return { author, team, publish, previous };
+}
+
+it("a new default affects future uploads and keeps prior ownership and explicit destinations", async () => {
+  const { author, team, publish, previous } = await moveAuthor();
+  expect(await access.creationTenant(author.id)).toBe(team);
+  expect(await access.creationTenant(author.id, "init")).toBe("init");
+  expect(await access.accountSiteRole(previous, author.session)).toBe("owner");
+  const early = await publish();
+  expect(early.tenantId).toBe(team);
+  expect(await access.accountSiteRole(early, author.session)).toBe("owner");
+  expect((await publish("init")).tenantId).toBe("init");
+  await promoteAndRepeat(author.id, team);
+
+  const next = await publish();
+  expect(next.tenantId).toBe(team);
+  expect((await publish("init")).tenantId).toBe("init");
+  expect(await rbacQuery("SELECT tenant_id FROM sites WHERE id=$1", [previous.id])).toEqual([{ tenant_id: "init" }]);
+  expect(await access.accountSiteRole(next, author.session)).toBe("owner");
+  await rbacQuery("UPDATE users SET disabled_at=1 WHERE id=$1", [author.id]);
+  expect(await access.accountSiteRole(next, author.session)).toBeNull();
+  await rbacQuery("UPDATE users SET disabled_at=NULL WHERE id=$1", [author.id]);
+  await expect(access.changeTenantMember(consoleRequest(), team, author.id, null)).rejects.toThrow(/default publishing workspace/);
+});
+
+async function promoteAndRepeat(id: string, team: string) {
+  expect(await roles(id, "init")).toEqual([{ role: "admin" }]);
+  expect(await roles(id, team)).toEqual([{ role: "member" }]);
+  await putTenantAdmin(rbacQuery, team, id, true, null);
+  expect((await choose(id, team)).status).toBe(200);
+  expect(await roles(id, team)).toEqual([{ role: "admin" }]);
+  expect(await rbacQuery("SELECT id FROM rbac_audit WHERE target_id=$1 AND action='user.default_tenant.change'", [id])).toHaveLength(1);
+}
+
+it("a disabled publisher loses the owner role on the new upload", async () => {
+  const { author, publish } = await moveAuthor();
+  const site = await publish();
+  expect(await access.accountSiteRole(site, author.session)).toBe("owner");
+  await rbacQuery("UPDATE users SET disabled_at=1 WHERE id=$1", [author.id]);
+  expect(await access.accountSiteRole(site, author.session)).toBeNull();
+  await rbacQuery("UPDATE users SET disabled_at=NULL WHERE id=$1", [author.id]);
+  expect(await access.accountSiteRole(site, author.session)).toBe("owner");
+});
+
+it("even a promoted administrator cannot be removed from their default workspace", async () => {
+  const { team, author } = await moveAuthor();
+  await putTenantAdmin(rbacQuery, team, author.id, true, null);
+  await expect(access.changeTenantMember(consoleRequest(), team, author.id, null)).rejects.toThrow(/default publishing workspace/);
+});
+
+it.each(["tenant manager", "platform administrator on another origin"])("%s cannot set their own default", async actor => {
+  const { id, headers, email } = await signIn();
+  const team = await openOffice(id);
+  if (actor !== "tenant manager") {
+    vi.stubEnv("RESLOPE_ADMIN_EMAILS", email);
+    headers.origin = "https://elsewhere.example";
+  }
+  const response = actor === "tenant manager" ? await choose(id, team, headers) : await patchDefault(id, team, headers);
+  expect(response.status).toBe(401);
+  expect((await getUser(id))?.tenantId).toBe("init");
+});
+
+it.each(["disabled", "anonymous"])("the %s workspace cannot become a default", async state => {
+  const { id } = await signIn();
+  const tenant = state === "disabled" ? await openOffice(id) : "anonymous";
+  if (state === "disabled") await rbacQuery("UPDATE tenants SET disabled_at=1 WHERE id=$1", [tenant]);
+  expect((await choose(id, tenant)).status).toBe(400);
+  expect((await getUser(id))?.tenantId).toBe("init");
+});
+
+it.each([
+  ["disable the built-in workspace", { disabled: true }],
+  ["rename a disabled workspace slug", { slug: "new-desk" }],
+] as const)("cannot %s", async (_, change) => {
+  const tenantId = "disabled" in change ? "init" : await openOffice((await signIn()).id);
+  if (tenantId !== "init") await rbacQuery("UPDATE tenants SET disabled_at=1 WHERE id=$1", [tenantId]);
+  const patch = submit(change);
+  expect((await teams.edit(patch, route({ tenantId }))).status).toBe(400);
+});
+
+it("failed default changes leave the same account and both workspaces protected", async () => {
+  const { id, email, headers } = await signIn();
+  const team = await openOffice(id);
+  expect((await choose(id, team, headers)).status).toBe(401);
+  vi.stubEnv("RESLOPE_ADMIN_EMAILS", email);
+  expect((await patchDefault(id, team, { ...headers, origin: "https://foreign.example" })).status).toBe(401);
+  await rbacQuery("UPDATE tenants SET disabled_at=1 WHERE id=$1", [team]);
+  expect((await choose(id, team)).status).toBe(400);
+  expect((await getUser(id))?.tenantId).toBe("init");
+  expect((await choose(id, "anonymous")).status).toBe(400);
+  expect((await teams.edit(submit({ disabled: true }), route({ tenantId: "init" }))).status).toBe(400);
+  expect((await teams.edit(submit({ slug: "changed" }), route({ tenantId: team }))).status).toBe(400);
+});
+
+it("the winning registration keeps a member who selects it during removal", async () => {
+  const team = await competingRegistrations();
+  const { id } = await signIn();
+  await access.changeTenantMember(consoleRequest(), team, id, "member", "add");
+  const [result] = await Promise.allSettled([choose(id, team), access.changeTenantMember(consoleRequest(), team, id, null)]);
+  expect(result).toMatchObject({ status: "fulfilled", value: { status: 200 } });
+  expect((await getUser(id))?.tenantId).toBe(team);
+  expect(await membership(id, team)).toEqual([{ user_id: id }]);
+});
+
+it("a failed audit leaves the original default and no extra membership", async () => {
+  const { id } = await signIn();
+  const team = await openOffice((await signIn()).id);
+  vi.spyOn(access, "recordRbacAudit").mockRejectedValueOnce(new Error("Log offline"));
+  await expect(teams.changeDefaultTenant(consoleRequest(), id, team)).rejects.toThrow("Log offline");
+  expect((await getUser(id))?.tenantId).toBe("init");
+  expect(await membership(id, team)).toEqual([]);
+});
+
+it("moving a disabled account preserves both revocations and allows cleanup of its old membership", async () => {
+  const { id, headers } = await signIn();
+  const team = await openOffice((await signIn()).id);
+  const token = await personalToken(id);
+  await disableUser(consoleRequest(), { kind: "token", userId: null }, id, "Departure");
+  const disabled = await getUser(id);
+  const credentials = () => Promise.all(["sessions", "publish_tokens"].map(table =>
+    rbacQuery("SELECT id, revoked_at FROM " + table + " WHERE user_id=$1", [id])));
+  const initial = await credentials();
+  for (const rows of initial) {
+    expect(rows).toHaveLength(1);
+    expect(rows[0].revoked_at).not.toBeNull();
+  }
+  expect((await choose(id, team)).status).toBe(200);
+  await expect(access.changeTenantMember(consoleRequest(), "init", id, null)).resolves.toBeUndefined();
+  expect(disabled?.disabledAt).toBeGreaterThan(0);
+  expect(await getUser(id)).toMatchObject({ disabledAt: disabled!.disabledAt, disabledReason: "Departure", tenantId: team });
+  expect(await membership(id, "init")).toEqual([]);
+  expect(await credentials()).toEqual(initial);
+  expect(await resolveSession(request("/api/tenants", headers))).toBeNull();
+  expect(await resolveSession(request("/api/tenants", token))).toBeNull();
+});
+
+it.each(["workspace manager", "administrator on another origin"])("JSON assignment returns 401 for %s", async caller => {
+  const { id, email, headers } = await signIn();
+  const tenantId = await openOffice(id);
+  if (caller === "administrator on another origin") {
+    vi.stubEnv("RESLOPE_ADMIN_EMAILS", email);
+    headers.origin = "https://elsewhere.example";
+  }
+  const patch = request("/api/admin/users/" + id + "/tenant", headers, "PATCH", { tenantId });
+  expect((await teams.assign(patch, route({ id }))).status).toBe(401);
+  expect((await getUser(id))?.tenantId).toBe("init");
+});
+
+async function jsonAdministrator(caller: string) {
+  if (caller === "operator") return { ...operator, origin };
+  const admin = await signIn();
+  vi.stubEnv("RESLOPE_ADMIN_EMAILS", admin.email);
+  return admin.headers;
+}
+
+async function disabledOffice(manager: string) {
+  const id = await openOffice(manager);
+  await rbacQuery("UPDATE tenants SET disabled_at=1 WHERE id=$1", [id]);
+  return id;
+}
+
+for (const caller of ["browser", "operator"]) {
+  it.each(["disabled", "anonymous"])("JSON assignment by " + caller + " refuses %s defaults", async state => {
+    const headers = await jsonAdministrator(caller);
+    const { id } = await signIn();
+    const tenantId = state === "anonymous" ? "anonymous" : await disabledOffice(id);
+    const patch = request("/api/admin/users/" + id + "/tenant", headers, "PATCH", { tenantId });
+    expect((await teams.assign(patch, route({ id }))).status).toBe(400);
+    expect((await getUser(id))?.tenantId).toBe("init");
+  });
+
+  it.each([
+    ["disable init", { disabled: true }],
+    ["rename a disabled workspace", { slug: "new-desk" }],
+  ] as const)("JSON edits by " + caller + " cannot %s", async (_, values) => {
+    const headers = await jsonAdministrator(caller);
+    const tenantId = "disabled" in values ? "init" : await disabledOffice((await signIn()).id);
+    const patch = request("/api/tenants/" + tenantId, headers, "PATCH", values);
+    expect((await teams.edit(patch, route({ tenantId }))).status).toBe(400);
+  });
+}

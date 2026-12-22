@@ -1,0 +1,767 @@
+{
+  "paths": {
+    "/api/sites/{slug}/comments": {
+      "get": {
+        "operationId": "getDiscussionThreads",
+        "summary": "Read discussion threads for a revision and entry",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read discussion threads for a revision and entry."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      },
+      "post": {
+        "operationId": "postDiscussionThreads",
+        "summary": "Create or update discussion threads for a revision and entry",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Create or update discussion threads for a revision and entry."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          },
+          "200": {
+            "description": "Replay of an existing request."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/comments/aggregate": {
+      "get": {
+        "operationId": "getDiscussionAggregate",
+        "summary": "Read authorized threads across discussions",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read authorized threads across discussions."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/comments/options": {
+      "get": {
+        "operationId": "getDiscussionOptions",
+        "summary": "Read available versions, discussions and authors",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read available versions, discussions and authors."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/comments/permissions": {
+      "get": {
+        "operationId": "getDiscussionPermissions",
+        "summary": "Read the effective discussion permissions",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the effective discussion permissions."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/comments/unread": {
+      "get": {
+        "operationId": "getDiscussionUnread",
+        "summary": "Read the discussion read position",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the discussion read position."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      },
+      "post": {
+        "operationId": "postDiscussionUnread",
+        "summary": "Create or update the discussion read position",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Create or update the discussion read position."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/comments/mentions": {
+      "get": {
+        "operationId": "getDiscussionMentions",
+        "summary": "Read available mention recipients",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read available mention recipients."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/comments/attachments": {
+      "post": {
+        "operationId": "postDiscussionAttachments",
+        "summary": "Create or update a draft image attachment",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Create or update a draft image attachment."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/comments/attachments/{id}": {
+      "get": {
+        "operationId": "getDiscussionAttachment",
+        "summary": "Read a discussion image attachment",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a discussion image attachment."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDiscussionAttachment",
+        "summary": "Delete a discussion image attachment",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delete a discussion image attachment."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/comments/{threadId}/status": {
+      "patch": {
+        "operationId": "patchDiscussionStatus",
+        "summary": "Update the resolution status of a thread",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Update the resolution status of a thread."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/comments/{threadId}/subscription": {
+      "get": {
+        "operationId": "getDiscussionSubscription",
+        "summary": "Read the caller\u2019s thread subscription",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the caller\u2019s thread subscription."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      },
+      "post": {
+        "operationId": "postDiscussionSubscription",
+        "summary": "Create or update the caller\u2019s thread subscription",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Create or update the caller\u2019s thread subscription."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/comments/{threadId}/messages/{messageId}": {
+      "patch": {
+        "operationId": "patchDiscussionMessage",
+        "summary": "Update a discussion message",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Update a discussion message."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDiscussionMessage",
+        "summary": "Delete a discussion message",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delete a discussion message."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/comments/{threadId}/messages/{messageId}/reactions": {
+      "put": {
+        "operationId": "putDiscussionReactions",
+        "summary": "Set the caller\u2019s reaction to a message",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Set the caller\u2019s reaction to a message."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/likes": {
+      "get": {
+        "operationId": "getDiscussionLikes",
+        "summary": "Read the artifact like state",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read the artifact like state."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      },
+      "put": {
+        "operationId": "putDiscussionLikes",
+        "summary": "Set the artifact like state",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Set the artifact like state."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    }
+  }
+}

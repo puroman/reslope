@@ -1,0 +1,50 @@
+import { anonymousEditToken } from "@/lib/anonymous-access";
+import { config } from "@/lib/config";
+import { safeEqual, sha256hex } from "@/lib/crypto";
+import { oauthAccessTokenFromRequest, publishTokenFromRequest } from "@/lib/publish-token";
+import { policy } from "@/lib/settings";
+import { bearer } from "@/lib/sign-in/credentials";
+import { AuthError, rejectBearer } from "@/lib/sign-in/errors";
+import type { Session } from "@/lib/types";
+
+export { AuthError, EditForbiddenError, InsufficientScopeError, TokenRejectedError } from "@/lib/sign-in/errors";
+
+export function editTokenFromRequest(request: Request) {
+  const explicit = request.headers.get("x-edit-token");
+  if (explicit) return explicit.trim();
+  const url = URL.parse(request.url);
+  return url ? url.searchParams.get("t")?.trim() || anonymousEditToken(request) : "";
+}
+
+export function isAdmin(request: Request) {
+  const value = bearer(request.headers.get("authorization"));
+  return !!(value && config.publishApiToken && safeEqual(value, config.publishApiToken));
+}
+
+export async function assertCanCreate(request: Request) {
+  const mode = policy.createPolicy;
+  if (mode === "open" || isAdmin(request)) return;
+  if (mode === "token") {
+    if (config.publishApiToken) throw new AuthError();
+    return;
+  }
+  const { resolveSession } = await import("@/lib/session");
+  if (!await resolveSession(request)) throw new AuthError("Sign in to create a site");
+}
+
+export async function assertPresentedBearerAlive(request: Request, session: Session | null) {
+  if (session) return;
+  const access = oauthAccessTokenFromRequest(request);
+  if (access) {
+    const { issuerFor, acceptedOauthAudience } = await import("@/lib/bearer");
+    const { connections } = await import("@/lib/connected-apps");
+    const result = await connections.inspect(access, issuerFor(request), acceptedOauthAudience(request));
+    rejectBearer(false, typeof result === "string" ? result : "unknown");
+  }
+  const personal = publishTokenFromRequest(request);
+  if (personal) {
+    const { getPublishToken } = await import("@/lib/db-accounts");
+    const row = await getPublishToken(sha256hex(personal));
+    rejectBearer(true, row?.revokedAt != null ? "revoked" : "unknown");
+  }
+}

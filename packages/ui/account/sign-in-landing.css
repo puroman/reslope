@@ -1,0 +1,26 @@
+.sign-in {
+  --focus-height: calc(100dvh - var(--workspace-header-height) - var(--space-16));
+}
+
+.sign-in :is(.sign-in-options, .agent-setup) {
+  inline-size: 100%;
+  color: var(--color-text-secondary);
+  font: var(--type-small);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sign-in-options p, .agent-setup :is(h2, ol) { margin: 0; }
+
+.sign-in .agent-setup {
+  text-align: start;
+  border-block-start: 1px solid var(--color-border-subtle);
+  padding-block-start: var(--space-4);
+}
+
+.agent-setup h2 { font: var(--type-body-strong); }
+.agent-setup ol {
+  padding-inline-start: var(--space-5);
+  display: grid;
+  row-gap: var(--space-1);
+}

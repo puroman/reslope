@@ -1,0 +1,183 @@
+import { createServer, type Server } from "node:http";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { closeDbForTests, rbacQuery } from "@/lib/db";
+import { upsertUser } from "@/lib/db-accounts";
+import { createId } from "@/lib/metadata-model";
+import { createSite, editSite } from "@/lib/sites";
+import { mintSession } from "@/lib/session";
+import { autoCard, firstHeading, renderCardHtml } from "@/lib/site-preview";
+import { normalizeDescription } from "@/lib/site-details";
+import { testAudit } from "./helpers";
+
+const IMAGE = new Uint8Array([0x52, 0x49, 0x46, 0x46, 9, 9, 9, 9]);
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("rest-of-png")]);
+let server: Server;
+let requests: { path: string; url: string; html: string }[] = [];
+beforeAll(async () => {
+  server = createServer(async (req, res) => {
+    const body = await new Response(req as unknown as ReadableStream, { headers: { "content-type": req.headers["content-type"] ?? "" } }).formData().catch(() => null);
+    const file = body?.get("files");
+    requests.push({ path: req.url ?? "", url: String(body?.get("url") ?? ""), html: file instanceof Blob ? await file.text() : "" });
+    res.writeHead(200, { "content-type": "image/webp" }).end(Buffer.from(IMAGE));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  process.env.RESLOPE_GOTENBERG_URL = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+  process.env.RESLOPE_PUBLIC_URL = "https://artifacts.test";
+});
+afterAll(async () => {
+  delete process.env.RESLOPE_GOTENBERG_URL;
+  delete process.env.RESLOPE_PUBLIC_URL;
+  await new Promise((resolve) => server.close(resolve));
+});
+afterEach(async () => { requests = []; await closeDbForTests(); });
+
+const origin = "https://artifacts.test";
+async function actor() {
+  const user = await upsertUser({ authProvider: "test", providerSubject: createId("user"), email: createId("mail") + "@test.example", emailVerified: true });
+  const { cookie } = await mintSession(new Request(origin), user.id);
+  return { user, headers: { origin, cookie: cookie.split(";")[0], "content-type": "application/json" } };
+}
+const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
+const put = (path: string, headers: Record<string, string>, body: unknown) => new Request(`${origin}${path}`, { method: "PUT", headers, body: JSON.stringify(body) });
+
+describe("descriptions", () => {
+  it("normalizes to one line of at most 200 characters", () => {
+    expect(normalizeDescription("  Weekly\nchurn   review \u0007 ")).toBe("Weekly churn review");
+    expect(() => normalizeDescription("x".repeat(201))).toThrow(/200/);
+  });
+
+  it("is set by editors without a new version, shown in lists and search, and matched by search", async () => {
+    const owner = await actor(), stranger = await actor();
+    const { site, version } = await createSite({ mode: "paste", html: "<h1>Quarterly numbers</h1>" }, { ownerId: owner.user.id });
+    const { PUT, GET } = await import("@/lib/application/site-description");
+    expect((await PUT(put(`/api/sites/${site.slug}/description`, stranger.headers, { description: "nope" }), params(site.slug))).status).toBeGreaterThanOrEqual(403);
+    const saved = await PUT(put(`/api/sites/${site.slug}/description`, owner.headers, { description: "Churn by cohort for the Q3 board pack" }), params(site.slug));
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ description: "Churn by cohort for the Q3 board pack" });
+    expect(await (await GET(new Request(`${origin}/api/sites/${site.slug}/description`, { headers: owner.headers }), params(site.slug))).json()).toEqual({ description: "Churn by cohort for the Q3 board pack" });
+    const [current] = await rbacQuery("SELECT current_version_id FROM sites WHERE id=$1", [site.id]);
+    expect(current.current_version_id).toBe(version.id);
+
+    const { readDirectory } = await import("@/lib/browse-service");
+    const { parseDirectoryQuery } = await import("@/lib/directory-query");
+    const listed = await readDirectory({ userId: owner.user.id }, parseDirectoryQuery(new URLSearchParams(), "owned"));
+    expect(JSON.stringify(listed)).toContain("Churn by cohort for the Q3 board pack");
+
+    const { flushAfterResponseForTests: flushTextIndexForTests } = await import("@/lib/deferred-work");
+    await flushTextIndexForTests();
+    const { searchSites } = await import("@/lib/lookup");
+    const hits = await searchSites({ userId: owner.user.id }, "cohort", 10);
+    expect(hits.map((hit) => hit.slug)).toContain(site.slug);
+    expect(hits.find((hit) => hit.slug === site.slug)?.description).toBe("Churn by cohort for the Q3 board pack");
+    expect((await PUT(put(`/api/sites/${site.slug}/description`, owner.headers, { description: "Retention by plan" }), params(site.slug))).status).toBe(200);
+    expect((await searchSites({ userId: owner.user.id }, "retention", 10)).map((hit) => hit.slug)).toContain(site.slug);
+
+    expect((await PUT(put(`/api/sites/${site.slug}/description`, owner.headers, { description: "" }), params(site.slug))).status).toBe(200);
+    expect(await (await GET(new Request(`${origin}/api/sites/${site.slug}/description`, { headers: owner.headers }), params(site.slug))).json()).toEqual({ description: null });
+    await (await import("@/lib/thumbnails")).flushThumbnailsForTests();
+  });
+});
+
+describe("custom previews and server cards", () => {
+  it("renders a card for a single page from fields alone, without a new content version, and changes the image address", async () => {
+    const owner = await actor();
+    const { site, version } = await createSite({ mode: "paste", html: "<h1>Plain page</h1>" }, { ownerId: owner.user.id });
+    const { flushThumbnailsForTests, readThumbnail } = await import("@/lib/thumbnails");
+    await flushThumbnailsForTests();
+    expect(requests.map((r) => r.path)).toEqual(["/forms/chromium/screenshot/url"]);
+    requests = [];
+
+    const { PUT, GET } = await import("@/lib/application/site-preview");
+    const res = await PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { card: { headline: "Churn <review>", summary: "Q3 by cohort", facts: ["Cloud", "Q3 2026"], accent: "#ff3366" } }), params(site.slug));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ source: "card", revision: 1 });
+    await flushThumbnailsForTests();
+    expect(requests.map((r) => r.path)).toEqual(["/forms/chromium/screenshot/url", "/forms/chromium/screenshot/html"]);
+    expect(requests[0].url).toMatch(/\?__artifact_frame=1$/);
+    expect(requests[1].html).toContain("Churn &lt;review&gt;");
+    expect(requests[1].html).toContain("Q3 2026");
+    expect(requests[1].html).not.toMatch(/<script/i);
+    const [current] = await rbacQuery("SELECT current_version_id FROM sites WHERE id=$1", [site.id]);
+    expect(current.current_version_id).toBe(version.id);
+    expect((await readThumbnail(site.id))?.versionId).toBe(`${version.id}.p1`);
+    expect(await (await GET(new Request(`${origin}/api/sites/${site.slug}/preview`, { headers: owner.headers }), params(site.slug))).json()).toMatchObject({ source: "card", revision: 1, card: { headline: "Churn <review>" } });
+
+    requests = [];
+    await editSite(site.slug, { content: "<h1>Plain page v2</h1>" }, testAudit());
+    await flushThumbnailsForTests();
+    expect(requests.map((r) => r.path)).toEqual(["/forms/chromium/screenshot/url", "/forms/chromium/screenshot/html"]);
+  });
+
+  it("uses a PNG as is, strips scripts from HTML previews, and falls back to the page after DELETE", async () => {
+    const owner = await actor();
+    const { site } = await createSite({ mode: "paste", html: "<h1>Page</h1>" }, { ownerId: owner.user.id });
+    const { flushThumbnailsForTests, readThumbnail } = await import("@/lib/thumbnails");
+    await flushThumbnailsForTests(); requests = [];
+    const { PUT, DELETE } = await import("@/lib/application/site-preview");
+    expect((await PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { png: PNG.toString("base64") }), params(site.slug))).status).toBe(200);
+    await flushThumbnailsForTests();
+    expect(requests).toHaveLength(0);
+    expect(await readThumbnail(site.id)).toMatchObject({ contentType: "image/png" });
+    expect((await PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { png: Buffer.from("not a png").toString("base64") }), params(site.slug))).status).toBe(400);
+
+    expect((await PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { html: "<h1>Card</h1><script>alert(1)</script>" }), params(site.slug))).status).toBe(200);
+    await flushThumbnailsForTests();
+    expect(requests.at(-1)?.path).toBe("/forms/chromium/screenshot/html");
+    expect(requests.at(-1)?.html).toContain("<h1>Card</h1>");
+    expect(requests.at(-1)?.html).not.toContain("alert(1)");
+    expect(requests.at(-1)?.html).toContain("Content-Security-Policy");
+    expect(requests.at(-1)?.html).toContain("default-src 'none'");
+
+    requests = [];
+    expect((await DELETE(new Request(`${origin}/api/sites/${site.slug}/preview`, { method: "DELETE", headers: owner.headers }), params(site.slug))).status).toBe(200);
+    await flushThumbnailsForTests();
+    expect(requests.map((r) => r.path)).toEqual(["/forms/chromium/screenshot/url"]);
+    expect((await readThumbnail(site.id))?.versionId).toMatch(/\.p3$/);
+  });
+
+  it("re-renders auto cards with a new address when the description, title or tags change", async () => {
+    const owner = await actor();
+    const { site, version } = await createSite({ mode: "paste", html: "<h1>Page</h1>" }, { ownerId: owner.user.id });
+    const { flushThumbnailsForTests, readThumbnail } = await import("@/lib/thumbnails");
+    await flushThumbnailsForTests();
+    const preview = await import("@/lib/application/site-preview");
+    await preview.PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { auto: true }), params(site.slug));
+    await flushThumbnailsForTests();
+    expect((await readThumbnail(site.id))?.versionId).toBe(`${version.id}.p1`);
+    requests = [];
+    const description = await import("@/lib/application/site-description");
+    await description.PUT(put(`/api/sites/${site.slug}/description`, owner.headers, { description: "Now with a summary" }), params(site.slug));
+    await flushThumbnailsForTests();
+    expect(requests.at(-1)?.html).toContain("Now with a summary");
+    expect((await readThumbnail(site.id))?.versionId).toBe(`${version.id}.p2`);
+    const tags = await import("@/lib/application/labels");
+    await tags.PUT(put(`/api/sites/${site.slug}/tags`, owner.headers, { tags: ["type:report"] }), params(site.slug));
+    await flushThumbnailsForTests();
+    expect((await readThumbnail(site.id))?.versionId).toBe(`${version.id}.p3`);
+  });
+
+  it("honors page mode over a tree's own preview file", async () => {
+    const owner = await actor();
+    const { site } = await createSite({ mode: "folder", files: [{ relpath: "index.html", bytes: Buffer.from("<h1>App</h1>") }, { relpath: "preview.html", bytes: Buffer.from("<h1>Card</h1>") }] }, { ownerId: owner.user.id });
+    const { flushThumbnailsForTests } = await import("@/lib/thumbnails");
+    await flushThumbnailsForTests();
+    expect(requests.at(-1)?.url).toMatch(/preview\.html$/);
+    requests = [];
+    const preview = await import("@/lib/application/site-preview");
+    await preview.PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { page: true }), params(site.slug));
+    await flushThumbnailsForTests();
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).not.toMatch(/preview\.html$/);
+    expect(requests[0].url).not.toContain("__artifact_frame");
+  });
+
+  it("builds an auto card from the title, description, tags and first heading", async () => {
+    expect(firstHeading("<title>T</title><h1 class=x>Revenue <em>by</em> plan</h1>")).toBe("Revenue by plan");
+    const card = autoCard({ title: "Q3 review", description: null, tags: ["project:cloud", "type:report", "churn"], heading: "Revenue by plan" });
+    expect(card).toEqual({ headline: "Q3 review", summary: "Revenue by plan", facts: ["cloud", "churn"], kind: "report" });
+    const html = renderCardHtml(card);
+    expect(html).toContain("Q3 review");
+    expect(html).not.toMatch(/https?:\/\//);
+  });
+});

@@ -1,0 +1,555 @@
+import { renderRetrievalHttpCall, type FindAnswer, type FindRequest, type Hit, type OutlineRow, type GrepAnswer, type GrepRequest, type PatchAnswer, type PatchRequest } from "./retrieval-contract.js";
+import { DEFAULT_UPLOAD_LIMITS, type UploadLimits } from "./upload-contract.js";
+import type { ArtifactStatus, LifecycleChange } from "./artifact-status.js";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash, randomUUID } from "node:crypto";
+import type {
+  DataCollection, DataDescription, DataExportOptions, DataGet, DataPage, DataReadOptions, DataReadRequest,
+  DataRestore, DataSnapshots, DataWriteRequest, DataWriteResult,
+} from "./data-contract.js";
+import { t } from "./i18n.js";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileBlob, safeRelativePath } from "./archive.js";
+
+export interface PackageJob {
+  versionId: string; status: "queued" | "processing" | "failed" | "completed";
+  stage: string; processedFiles: number; totalFiles: number | null; retryable: boolean;
+  error?: string; result?: VersionResult;
+}
+export type SiteKind = "single" | "folder" | "document";
+export type SharePolicy = "public" | "login" | "people" | "email" | "passcode";
+
+export type Visibility = "private" | "unlisted" | "public";
+export type AccessLevel = Visibility | "team";
+export interface PreviewNextStep {
+  message: string;
+  arguments: { slug: string; expected_version: string; expected_preview_revision: number };
+}
+export interface SitePreview { source: "default" | "card" | "auto" | "html" | "png" | "page"; revision: number; card?: Record<string, unknown>; previewNextStep?: PreviewNextStep }
+export interface VisibilityResult { visibility: AccessLevel; url: string; access?: AccessLevel | "signed_in" | "passcode"; mainAudience?: string; audienceLabel?: string }
+export type CapabilityDeclaration = Record<string, unknown>;
+export interface CapabilityWarning {
+  capability: string;
+  option?: string;
+  code: string;
+  message?: string;
+}
+interface VersionCapabilities {
+  capabilities?: CapabilityDeclaration;
+  capabilityWarnings?: CapabilityWarning[];
+}
+export interface DataNextStep {
+  code: string;
+  message: string;
+  tool: string;
+  arguments: Record<string, unknown>;
+}
+export interface ConnectorStatus {
+  name: string;
+  state: string;
+  lastRunAt: number | null;
+  lastResult: string | null;
+  nextRunAt: number | null;
+  lastTrigger: string | null;
+}
+export interface LiveNextSteps {
+  code: "live_setup" | "live_unavailable";
+  message: string;
+  setupUrl?: string;
+  connectors?: { name: string; host: string; state: "needs_key" | "needs_approval" }[];
+}
+interface Artifact {
+  slug: string;
+  url: string;
+  title: string;
+  kind: SiteKind;
+}
+
+interface PublicationEffects extends Artifact, VersionCapabilities {
+  officialVersionId?: string | null;
+  officialRevision?: number;
+  dataNextSteps?: DataNextStep[];
+  liveNextSteps?: LiveNextSteps;
+  access?: VisibilityResult["access"];
+  description?: string | null;
+  descriptionError?: string;
+  visibilityError?: string;
+}
+
+export interface CreatedSite extends PublicationEffects {
+  visibility?: Visibility;
+  versionId?: string;
+  editToken?: string;
+  notice?: string;
+}
+
+export interface VersionResult extends PublicationEffects {
+  visibility?: AccessLevel;
+  versionId: string;
+}
+
+export interface SiteInfo extends Artifact {
+  status?: ArtifactStatus;
+  site: Record<string, unknown> & { visibility?: string; updatedAt?: number; createdAt?: number };
+  version: VersionCapabilities & { id: string; createdAt?: number; source?: string; fileCount?: number;
+    packageMeta?: { source: "folder" | "archive"; directories: string[]; ignored?: string[] } };
+  files?: string[];
+  sourceAccess?: boolean;
+}
+
+export interface SearchResult extends Partial<Pick<Hit, "versionId" | "matched" | "missing" | "matches" | "stale">> { relationship?: "owned" | "collaborating" | "team" | "anonymous" | "public"; slug: string; title: string; kind: SiteKind; visibility?: string; access?: string; takenDownAt?: number | null; updatedAt?: number; url: string; snippet: string; snippetVersionId?: string; tags?: string[]; status?: ArtifactStatus }
+export interface SiteText { outline?: OutlineRow[]; slug: string; url: string; title: string; kind: SiteKind; versionId: string; file: string | null; chars: number; truncated?: boolean; text: string; status?: ArtifactStatus; at?: string; next?: string; total?: number; changed?: boolean; notice?: string }
+
+export interface VersionRow extends VersionCapabilities { id: string; createdAt: number; source?: string; fileCount?: number; bytes?: number }
+
+export interface SiteRow { slug: string; title: string; kind: SiteKind; visibility?: string; access?: string; updatedAt?: number; createdAt?: number; status?: ArtifactStatus }
+
+export interface ListingPage {
+  scope?: string; sites?: SiteRow[]; owned?: SiteRow[]; collaborating?: SiteRow[];
+  total?: number; hasMore?: boolean; nextCursor?: string | null; next?: string | null;
+}
+
+export interface ShareResult {
+  share: { id: string; policy: SharePolicy; label?: string | null; expiresAt?: number | null };
+  token: string;
+  url: string;
+  passcode?: string;
+}
+
+export interface DeviceStart {
+  device_code: string;
+  user_code: string;
+  verification_url: string;
+  verification_url_manual: string;
+  user_message: string;
+  interval: number;
+  expires_in: number;
+}
+
+export type DevicePoll =
+  | { status: "pending" }
+  | { status: "expired" }
+  | { status: "approved"; token: string; user: { email?: string; id?: string } };
+
+export interface Folder { id: string; name: string; createdAt: number }
+export interface Me { operator?: boolean; uploadLimits?: UploadLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
+
+export class ApiError extends Error {
+  override name = "ApiError";
+  constructor(readonly status: number, message: string, readonly body: unknown = null) { super(message); }
+  private get fields() { return this.body as Record<string, unknown> | null; }
+  get code() { return typeof this.fields?.code === "string" ? this.fields.code : undefined; }
+  get currentVersionId() { return typeof this.fields?.currentVersionId === "string" ? this.fields.currentVersionId : undefined; }
+  get currentDataVersion() { return typeof this.fields?.current_version === "number" ? this.fields.current_version : undefined; }
+}
+
+export interface ClientOptions {
+  tenantId?: string;
+  shareToken?: string;
+  baseUrl: string;
+  token?: string | null;
+  fetch?: typeof fetch;
+  retries?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+export type PublicationSource =
+  | { upload_id: string }
+  | { html: string }
+  | { files: { path: string; content: string; encoding: "base64" | "utf8" }[] };
+
+type Query = Record<string, string | number | boolean | undefined>;
+type Options = {
+  query?: Query; body?: object; receipt?: string; retry?: false; chunk?: boolean;
+  mcp?: RequestInit;
+};
+export type PackageInput = { source: "folder" | "archive"; name?: string; directories?: string[] };
+type UploadStatus = {
+  files: { relpath: string; bytes: number; sha256?: string }[]; expiresAt: number;
+  partialFiles?: { path: string; sealed?: boolean; chunks: { bytes: number; sha256?: string }[] }[];
+};
+const enc = encodeURIComponent;
+const site = (slug: string) => "/api/sites/" + enc(slug);
+const session = (id: string) => "/api/uploads/" + enc(id);
+const filePath = (id: string, name: string) => session(id) + "/files/" + safeRelativePath(name, true).split("/").map(enc).join("/");
+const version = (expected_version?: string) => ({ expected_version });
+const bytesOf = (res: Response) => res.bytes();
+
+function form(mode: "file" | "zip", name: string, bytes: Uint8Array, official?: boolean, capabilities?: CapabilityDeclaration, title?: string, draft?: boolean) {
+  const data = new FormData();
+  data.set("mode", mode);
+  data.set("file", new Blob([bytes as BlobPart]), name);
+  if (title) data.set("title", title);
+  for (const [key, value] of Object.entries({ draft, official, capabilities }))
+    if (value !== undefined) data.set(key, JSON.stringify(value));
+  return data;
+}
+
+export class ReslopeClient {
+  readonly baseUrl: string;
+  private readonly operation = new AsyncLocalStorage<string>();
+  private identity?: Promise<Me>;
+  private cookie?: string;
+  private context: Pick<ClientOptions, "tenantId" | "shareToken">;
+  constructor(private readonly options: ClientOptions) {
+    this.baseUrl = options.baseUrl.replace(/\/+$/, "");
+    this.context = options;
+  }
+  get authenticated() { return !!this.options.token; }
+  setContext(context: typeof this.context) {
+    if (context.tenantId !== this.context.tenantId || context.shareToken !== this.context.shareToken) this.identity = undefined;
+    this.context = context;
+    return this;
+  }
+  absolute(link: string) {
+    if (/^https?:\/\//.test(link)) return link;
+    const { origin, pathname } = new URL(this.baseUrl);
+    if (pathname !== "/" && (link === pathname || link.startsWith(pathname + "/"))) return origin + link;
+    return this.baseUrl + (link.startsWith("/") ? link : "/" + link);
+  }
+  withOperation<T>(key: string, work: () => Promise<T>) { return this.operation.run(key, work); }
+  redact(text: string) {
+    for (const secret of [this.options.token, this.context.shareToken, this.cookie?.split("=")[1]])
+      if (secret) text = text.replaceAll(secret, "[redacted]");
+    return text;
+  }
+  private async failure(res: Response) {
+    const status = res.status;
+    const text = await res.text().catch(() => "");
+    let body;
+    try { body = JSON.parse(text, (_, v) => typeof v === "string" ? this.redact(v) : v); }
+    catch { body = null; }
+    let message = "HTTP " + status;
+    if (status === 413 && !body) message = t("The request body was refused (413); check the gateway limit or use file uploads. The response did not confirm whether the application ran");
+    if ([408, 502, 503, 504, 524].includes(status)) message = t("Upload service unavailable or timed out (HTTP {status}); rerun the same command to resume", { status });
+    if (typeof body?.error === "string") message = body.error;
+    if (typeof body?.message === "string" && "hint" in body) message = body.message;
+    return new ApiError(status, message, body);
+  }
+
+  // Keep body consumption inside the attempt. An interrupted response is uncertain
+  // for every POST except a data write protected by a server receipt.
+  private async request<T>(method: string, path: string, opts: Options = {}, decode?: (res: Response) => Promise<T>): Promise<T> {
+    const url = new URL(this.baseUrl + path);
+    for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+    const { token, fetch: send = fetch, sleep = delay, retries = 3 } = this.options;
+    const { tenantId, shareToken } = this.context;
+    const { mcp, receipt, body } = opts;
+    const headers = new Headers(mcp?.headers);
+    headers.set("origin", url.origin);
+    if ([token, shareToken].some(value => value && /[\r\n\0]/.test(value))) throw new Error(t("Invalid credential"));
+    if (token) headers.set("authorization", "Bearer " + token);
+    if (tenantId) headers.set("x-artifact-tenant", tenantId);
+    if (shareToken) headers.set("x-artifact-share", shareToken);
+    const key = receipt ?? this.operation.getStore();
+    if (key && method === "POST") headers.set("idempotency-key", key);
+    const init: RequestInit = { ...mcp, method, headers, redirect: "manual" };
+    if (body instanceof FormData || body instanceof Blob) init.body = body;
+    else if (body) {
+      init.body = JSON.stringify(body);
+      headers.set("content-type", "application/json");
+    }
+    if (body instanceof Blob) {
+      headers.set("content-length", String(body.size));
+      headers.set("content-type", "application/octet-stream");
+    }
+
+    const safe = method === "GET" || method === "PUT" || !!receipt;
+    const limit = opts.retry === false ? 0 : retries;
+    for (let attempt = 0; ; attempt++) {
+      let wait = Math.min(8000, 1000 * 2 ** attempt);
+      if (this.cookie) headers.set("cookie", this.cookie);
+      try {
+        let destination = url, request = init;
+        let res = await send(destination.href, request);
+        for (let redirects = 0; [301, 302, 303, 307, 308].includes(res.status); redirects++) {
+          const location = res.headers.get("location");
+          if (!location || redirects === 20) break;
+          destination = new URL(location, destination);
+          if (destination.origin !== url.origin || destination.username || destination.password) break;
+          await res.body?.cancel();
+          if (res.status === 303 || (res.status < 303 && request.method === "POST")) {
+            const clean = new Headers(headers);
+            clean.delete("content-type");
+            clean.delete("content-length");
+            clean.delete("idempotency-key");
+            request = { ...init, method: "GET", headers: clean, body: undefined };
+          }
+          res = await send(destination.href, request);
+        }
+        const owner = url.protocol === "https:" ? "__Host-reslope_anon=" : "reslope_anon=";
+        for (const line of res.headers.getSetCookie()) if (line.startsWith(owner)) this.cookie = line.split(";")[0];
+        if (mcp && decode) return decode(res);
+        if (res.ok) return decode ? await decode(res) : JSON.parse(await res.text() || "{}");
+        const retry = res.status === 429 || (safe && res.status >= 500) || (receipt && res.status === 408) || (opts.chunk && res.status === 409);
+        if (!retry || attempt >= limit) throw await this.failure(res);
+        const after = res.headers.get("retry-after");
+        if (after) wait = Math.min(60000, Math.max(wait, Number(after) * 1000 || Date.parse(after) - Date.now() || 0));
+        await res.body?.cancel().catch(() => {});
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        if (error instanceof Error && error.name === "NotReadableError") throw new Error(t("The file changed during upload"));
+        if (!safe || attempt >= limit || mcp?.signal?.aborted) {
+          if (error instanceof Error && this.redact(error.message) === error.message) throw error;
+          throw new Error(this.redact(error instanceof Error ? error.message : String(error)));
+        }
+      }
+      await sleep(wait);
+    }
+  }
+  private get<T>(path: string, query?: Query) { return this.request<T>("GET", path, { query }); }
+  private post<T>(path: string, body?: object, query?: Query) { return this.request<T>("POST", path, { body, query }); }
+  private put<T>(path: string, body: object, query?: Query) { return this.request<T>("PUT", path, { body, query }); }
+
+  me() { return this.get<Me>("/api/auth/me"); }
+  deviceStart() { return this.post<DeviceStart>("/api/device/start"); }
+  devicePoll(device_code: string) { return this.post<DevicePoll>("/api/device/poll", { device_code }); }
+  skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
+  private preflight() {
+    if (this.identity) return this.identity;
+    const pending = this.identity = this.me();
+    pending.catch(() => { if (this.identity === pending) this.identity = undefined; });
+    return pending;
+  }
+  async recoveryIdentity() {
+    const { tenantId, shareToken } = this.context;
+    const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+    const owner = (await this.preflight()).user?.id ?? "credential:" + hash(this.options.token ?? "");
+    return hash(JSON.stringify([this.baseUrl, owner, tenantId, shareToken]));
+  }
+  async uploadLimits() {
+    const limits = (await this.preflight()).uploadLimits ?? DEFAULT_UPLOAD_LIMITS;
+    if ([limits.maxBytes, limits.maxFileBytes, limits.maxFiles].some(n => !Number.isSafeInteger(n) || n <= 0))
+      throw new Error(t("Server returned invalid upload limits"));
+    return limits;
+  }
+
+  createPaste(html: string, title?: string, official?: boolean, capabilities?: CapabilityDeclaration, draft?: boolean) {
+    return this.post<CreatedSite>("/api/sites", { mode: "paste", html, title, official, capabilities, draft });
+  }
+  createFile(name: string, bytes: Uint8Array, title?: string, official?: boolean, capabilities?: CapabilityDeclaration, draft?: boolean) {
+    return this.post<CreatedSite>("/api/sites", form("file", name, bytes, official, capabilities, title, draft));
+  }
+  createZip(bytes: Uint8Array, title?: string, official?: boolean, capabilities?: CapabilityDeclaration, draft?: boolean) {
+    return this.post<CreatedSite>("/api/sites", form("zip", "site.zip", bytes, official, capabilities, title, draft));
+  }
+  replaceWithFile(slug: string, name: string, bytes: Uint8Array, expected?: string, official?: boolean, capabilities?: CapabilityDeclaration) {
+    return this.post<VersionResult>(site(slug) + "/versions", form("file", name, bytes, official, capabilities), version(expected));
+  }
+  replaceWithZip(slug: string, bytes: Uint8Array, expected?: string, official?: boolean, capabilities?: CapabilityDeclaration) {
+    return this.post<VersionResult>(site(slug) + "/versions", form("zip", "site.zip", bytes, official, capabilities), version(expected));
+  }
+  edit(slug: string, body: { content: string; path?: string; capabilities?: CapabilityDeclaration }, expected?: string) {
+    return this.post<VersionResult>(site(slug) + "/edit", body, version(expected));
+  }
+  patch(args: PatchRequest, capabilities?: CapabilityDeclaration) {
+    const call = renderRetrievalHttpCall({ op: "edit", args });
+    return this.post<PatchAnswer>(call.path, { ...call.body, capabilities });
+  }
+  setCapabilities(slug: string, capabilities: CapabilityDeclaration, expected_version: string) {
+    return this.post<VersionResult>("/api/v1/publications", { slug, capabilities, expected_version });
+  }
+  operationStatus(key: string) {
+    return this.get<{ status: "completed" | "running" | "retryable"; result?: VersionResult; expiresAt: number }>("/api/operations/" + enc(key));
+  }
+  openUpload(input: { title?: string; slug?: string; package?: PackageInput } = {}) {
+    return this.post<{ versionId: string }>("/api/uploads", input);
+  }
+  uploadStatus(id: string) { return this.get<UploadStatus>(session(id)); }
+  async uploadFile(id: string, name: string, source: string | Blob) {
+    return this.put<{ relpath: string; bytes: number }>(filePath(id, name), typeof source === "string" ? await fileBlob(source) : source);
+  }
+  async uploadBytes(id: string, name: string, data: Uint8Array) {
+    return this.uploadFile(id, name, new Blob([data as BlobPart]));
+  }
+  async uploadArchiveChunks(id: string, source: string | Blob, progress?: (bytes: number, total: number) => void) {
+    const max = 4 * 1024 * 1024;
+    const block = Math.min((await this.uploadLimits()).archiveChunkBytes || max, max);
+    if (!Number.isSafeInteger(block) || block < 1) throw new Error(t("Server returned invalid upload limits"));
+    const partial = (await this.uploadStatus(id)).partialFiles?.find(f => f.path === "original");
+    const file = typeof source === "string" ? await fileBlob(source) : source;
+    let offset = 0, index = 0;
+    for (const { bytes, sha256 } of partial?.chunks ?? []) {
+      if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > max || offset + bytes > file.size ||
+          createHash("sha256").update(await file.slice(offset, offset + bytes).bytes()).digest("hex") !== sha256)
+        throw new Error(t("The selected file differs from the staged upload; start a new operation"));
+      offset += bytes;
+      index++;
+    }
+    progress?.(offset, file.size);
+    if (partial?.sealed) {
+      if (offset !== file.size) throw new Error(t("The selected file differs from the sealed upload"));
+      return;
+    }
+    do {
+      const body = new Blob([await file.slice(offset, offset + block).arrayBuffer()]);
+      offset += body.size;
+      await this.request("PUT", session(id) + "/chunks", { body, chunk: true, query: { index: index++, final: Number(offset === file.size) } });
+      progress?.(offset, file.size);
+    } while (offset < file.size);
+  }
+  commitUpload(id: string, title?: string, expected?: string, official?: boolean, capabilities?: CapabilityDeclaration, draft?: boolean) {
+    return this.post<VersionResult & { editToken?: string }>(session(id) + "/commit", { title: title || undefined, official, capabilities, draft }, version(expected));
+  }
+  packageStatus(id: string) { return this.get<PackageJob | { status: "uploading" }>(session(id)); }
+  retryPackage(id: string) { return this.post<PackageJob>(session(id) + "/retry"); }
+  async waitForPackage(id: string, say?: (line: string) => void): Promise<VersionResult> {
+    let last: string | undefined;
+    for (;;) {
+      const job = await this.packageStatus(id);
+      if (job.status === "uploading") throw new Error(t("Package has not been submitted for processing"));
+      const line = job.totalFiles == null ? job.stage : job.stage + " " + job.processedFiles + "/" + job.totalFiles;
+      if (line !== last) say?.(line);
+      last = line;
+      if (job.status === "completed" && job.result) return job.result;
+      if (job.status === "failed") {
+        const action = job.retryable ? t("Run the same publish/update command to retry without uploading again.") : t("Correct the package and upload again.");
+        throw new Error(this.redact(t("{reason}. Upload ID: {id}. {action}", { reason: job.error || t("Package processing failed"), id, action })));
+      }
+      await delay(2000);
+    }
+  }
+  async commitPackage(id: string, title?: string, expected?: string, official?: boolean, say?: (line: string) => void, capabilities?: CapabilityDeclaration, draft?: boolean) {
+    const job = await this.post<PackageJob>(session(id) + "/commit", { title, official, capabilities, draft }, { async: "1", ...version(expected) });
+    say?.(t("Package accepted for processing. Upload ID: {id}; closing the CLI does not cancel it.", { id }));
+    return job.status === "completed" && job.result ? job.result : this.waitForPackage(id, say);
+  }
+  async completePublication(input: PublicationSource & {
+    slug?: string; expected_version?: string; title?: string; official?: boolean; draft?: boolean;
+    description?: string; capabilities?: CapabilityDeclaration; visibility: AccessLevel;
+  }, say?: (line: string) => void) {
+    const result = await this.post<VersionResult | PackageJob>("/api/v1/publications", input);
+    if (!("status" in result)) return result;
+    return result.status === "completed" && result.result ? result.result : this.waitForPackage(result.versionId, say);
+  }
+
+  getSite(slug: string) { return this.get<SiteInfo>(site(slug)); }
+  listVersions(slug: string) { return this.get<{ versions: VersionRow[]; currentVersionId: string }>(site(slug) + "/versions"); }
+  getOfficial(slug: string) { return this.get<{ officialVersionId: string | null; officialRevision?: number }>(site(slug) + "/official"); }
+  setOfficial(slug: string, id: string | null, expectedRevision?: number) {
+    return this.request<{ officialVersionId: string | null; previousOfficialVersionId: string | null }>(id ? "PUT" : "DELETE",
+      site(slug) + "/official", { body: { versionId: id ?? undefined, expectedRevision } });
+  }
+  setLifecycle(slug: string, change: LifecycleChange) { return this.put<{ slug: string; status: ArtifactStatus }>(site(slug) + "/lifecycle", change); }
+  publicSites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/sites", { limit, cursor }); }
+  mySites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/me/sites", { limit, cursor }); }
+  listFolders() { return this.get<{ folders: Folder[]; assign: Record<string, string> }>("/api/me/folders"); }
+  moveToFolder(slug: string, folderId: string | null) {
+    return this.put<{ ok: true; slug: string; folderId: string | null }>("/api/me/folders/assignments", { slug, folderId });
+  }
+  rename(slug: string, title: string) { return this.request<{ slug: string; title: string }>("PATCH", site(slug), { body: { title } }); }
+  delete(slug: string) { return this.request<{ deleted: true; slug: string }>("DELETE", site(slug)); }
+  rollback(slug: string, versionId: string) { return this.post<VersionResult>(site(slug) + "/rollback", { versionId }); }
+  fork(slug: string) { return this.post<CreatedSite>(site(slug) + "/fork"); }
+  export(slug: string, version_id?: string) {
+    return this.request("GET", site(slug) + "/export", { query: { version_id } }, async res =>
+      ({ zip: await bytesOf(res), versionId: res.headers.get("x-artifact-version") }));
+  }
+  exportManifest(slug: string, version_id?: string) {
+    return this.get<VersionCapabilities & { slug: string; versionId: string; files: string[] }>(site(slug) + "/export", { version_id, manifest: 1 });
+  }
+  connectorStatus(slug: string) { return this.get<{ connectors: ConnectorStatus[] }>(site(slug) + "/connectors", { view: "status" }); }
+  runConnector(slug: string, name: string) {
+    return this.request<{ code: "ok"; fetchedAt: string }>("POST", site(slug) + "/connectors/" + enc(name) + "/run", { retry: false });
+  }
+
+  dataDescribe(slug: string, { versionId: version_id, asLevel: as_level }: DataReadOptions = {}) {
+    return this.get<DataDescription>(site(slug) + "/data", { version_id, as_level });
+  }
+  dataSnapshots(slug: string, { versionId: version_id, asLevel: as_level }: DataReadOptions = {}) {
+    return this.get<DataSnapshots>(site(slug) + "/data/snapshots", { version_id, as_level });
+  }
+  dataRestore(slug: string, generation: number, if_generation: number, { versionId: version_id, asLevel: as_level }: DataReadOptions = {}) {
+    return this.post<DataRestore>(site(slug) + "/data/restore", { generation, if_generation }, { version_id, as_level });
+  }
+  dataRead<T extends DataReadRequest>(slug: string, body: T, version_id?: string) {
+    return this.post<T extends { action: "get" } ? DataGet : DataPage>(site(slug) + "/data/read", body, { version_id });
+  }
+  dataWrite(slug: string, body: DataWriteRequest, options: { versionId?: string; operationKey?: string } = {}) {
+    const receipt = options.operationKey ?? randomUUID();
+    if (!/^[!-~]{1,256}$/.test(receipt)) throw new Error(t("The data operation key must contain 1–256 printable ASCII characters without spaces."));
+    const writes = body.action === "batch" ? body.writes : [body];
+    return this.request("POST", site(slug) + "/data/write", { body, receipt, query: { version_id: options.versionId } }, async res => {
+      const data = await res.json() as DataWriteResult;
+      if (!(Number.isSafeInteger(data?.generation) && data.generation > 0 && Array.isArray(data.writes) &&
+        data.writes.length === writes.length && writes.every((w, i) => w.path === data.writes[i]?.path)))
+        throw new Error(t("The server did not return a valid artifact data write result."));
+      return data;
+    });
+  }
+  dataExport(slug: string, options: Extract<DataExportOptions, { format: "json" }>): Promise<DataCollection>;
+  dataExport(slug: string, options: Extract<DataExportOptions, { format: "sqlite" }>): Promise<Uint8Array>;
+  dataExport(slug: string, options: DataExportOptions): Promise<DataCollection | Uint8Array> {
+    const { format, versionId: version_id, asLevel: as_level } = options;
+    const collection = format === "json" ? options.collection : undefined;
+    return this.request("GET", site(slug) + "/data/export", { query: { format, collection, version_id, as_level } }, async res => {
+      const type = res.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+      if (type !== (format === "json" ? "application/json" : "application/vnd.sqlite3")) {
+        await res.body?.cancel();
+        throw new Error(t("Expected a {format} artifact data export from the server.", { format }));
+      }
+      if (format === "sqlite") {
+        const bytes = await bytesOf(res);
+        if (bytes.length < 100 || !Buffer.from(bytes.buffer, 0, 16).equals(Buffer.from("SQLite format 3\0")))
+          throw new Error(t("The server did not return a SQLite database."));
+        return bytes;
+      }
+      const data = await res.json() as DataCollection;
+      if (data?.collection !== collection || !Number.isSafeInteger(data.generation) || !Array.isArray(data.documents))
+        throw new Error(t("The server did not return a valid artifact data collection."));
+      return data;
+    });
+  }
+
+  getVisibility(slug: string) { return this.get<VisibilityResult>(site(slug) + "/sharing"); }
+  setVisibility(slug: string, visibility: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { visibility }); }
+  revokeShare(slug: string, id: string) { return this.request<{ ok: boolean }>("DELETE", site(slug) + "/shares/" + enc(id)); }
+  listShares(slug: string) { return this.get<{ shares: ShareResult["share"][] }>(site(slug) + "/shares"); }
+  createShare(slug: string, body: {
+    source?: "publish" | "manual"; mode?: "view" | "comment" | "edit"; versionId?: string;
+    policy: SharePolicy; label?: string; expiresInDays?: number; passcode?: string;
+  }) { return this.post<ShareResult>(site(slug) + "/shares", body); }
+
+  search(query: string, limit?: number, tags: string[] = [], include_drafts?: boolean, extra: Pick<FindRequest, "passages" | "max_chars" | "cursor"> = {}) {
+    const { path } = renderRetrievalHttpCall({ op: "find", args: { query, tags, limit, include_drafts, ...extra } });
+    return this.get<Omit<FindAnswer, "results"> & { scope: "discoverable"; query: string; results: SearchResult[]; tags?: string[] }>(path);
+  }
+  grep(args: GrepRequest & { slug: string }) {
+    return this.get<GrepAnswer>(renderRetrievalHttpCall({ op: "grep", args }).path);
+  }
+  tagCatalog() { return this.get<{ groups: { name: string; label: string }[]; tags: { tag: string; count: number }[] }>("/api/tags"); }
+  siteTags(slug: string) { return this.get<{ tags: string[] }>(site(slug) + "/tags"); }
+  setSiteTags(slug: string, tags: string[]) { return this.put<{ tags: string[]; newTags: string[] }>(site(slug) + "/tags", { tags }); }
+  siteTitle(slug: string, version_id?: string) { return this.get<{ title: string }>(site(slug), { view: "metadata", version_id }); }
+  siteDescription(slug: string) { return this.get<{ description: string | null }>(site(slug) + "/description"); }
+  setSiteDescription(slug: string, description: string) { return this.put<{ description: string | null }>(site(slug) + "/description", { description }); }
+  sitePreview(slug: string, publication_version?: string) { return this.get<SitePreview>(site(slug) + "/preview", { publication_version }); }
+  setSitePreview(slug: string, body: { card: Record<string, unknown> } | { html: string } | { png: string } | { auto: true } | { page: true }, query?: Query) {
+    return this.put<SitePreview>(site(slug) + "/preview", body, query);
+  }
+  clearSitePreview(slug: string, query?: Query) { return this.request<SitePreview>("DELETE", site(slug) + "/preview", { query }); }
+  readText(slug: string, opts: { file?: string; maxChars?: number; versionId?: string; at?: string; offset?: number } = {}) {
+    const { versionId: version_id, file, at, offset, maxChars: max_chars } = opts;
+    return this.get<SiteText>(site(slug) + "/text", { version_id, file, at, offset, max_chars });
+  }
+  listComments(slug: string, opts: { versionId?: string; shareId?: string; aggregate?: boolean; allVersions?: boolean; status?: string; cursor?: string; limit?: number } = {}) {
+    const { aggregate, allVersions, ...filters } = opts;
+    return this.get<Record<string, unknown>>(site(slug) + "/comments/agent-list", { ...filters, aggregate: aggregate || undefined, allVersions: allVersions || undefined });
+  }
+  readComment(slug: string, thread: string, cursor?: string, limit?: number) {
+    const path = site(slug) + "/comments/" + enc(thread);
+    return this.get<Record<string, unknown>>(cursor ? path + "/messages" : path, cursor ? { cursor, limit } : undefined);
+  }
+  commentContext(slug: string, thread: string) {
+    return this.get<Record<string, unknown>>(site(slug) + "/comments/" + enc(thread) + "/agent-context");
+  }
+
+  // The SDK owns successful response streams and all protocol-level retries.
+  mcpFetch: typeof fetch = async (input, init = {}) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url !== new URL(this.baseUrl + "/mcp").href) throw new Error(t("Unexpected MCP endpoint"));
+    return this.request(init.method ?? "GET", "/mcp", { mcp: init, retry: false }, async res => {
+      if (res.ok || !res.body) return res;
+      return new Response(this.redact(await res.text()), { status: res.status });
+    });
+  };
+}

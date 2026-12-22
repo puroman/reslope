@@ -1,0 +1,99 @@
+# Build with --target api or --target web.
+# NODE_IMAGE and NPM_REGISTRY can point at build mirrors for self-hosted installs.
+ARG NODE_IMAGE=node:24-bookworm-slim
+
+FROM ${NODE_IMAGE} AS archive-reader
+WORKDIR /build
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev libarchive-dev && rm -rf /var/lib/apt/lists/*
+COPY scripts/archive/ ./scripts/archive/
+RUN sh scripts/archive/build.sh
+
+FROM ${NODE_IMAGE} AS deps
+ARG NPM_REGISTRY=
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/api/package.json ./apps/api/
+COPY apps/web/package.json ./apps/web/
+COPY packages/client/package.json ./packages/client/
+COPY packages/contracts/package.json ./packages/contracts/
+COPY packages/core/package.json ./packages/core/
+COPY packages/ui/package.json ./packages/ui/
+RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
+    && npm ci
+
+# Install the selected runtime's dependency closure from the canonical lockfile.
+FROM deps AS standalone-source
+COPY . .
+
+FROM standalone-source AS api-build
+RUN npm run build -w @reslope/api
+
+FROM standalone-source AS web-build
+RUN npm run build -w @reslope/web
+
+FROM ${NODE_IMAGE} AS standalone-deps
+ARG NPM_REGISTRY=
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/api/package.json ./apps/api/
+COPY apps/web/package.json ./apps/web/
+COPY packages/client/package.json ./packages/client/
+COPY packages/contracts/package.json ./packages/contracts/
+COPY packages/core/package.json ./packages/core/
+COPY packages/ui/package.json ./packages/ui/
+
+COPY scripts/runtime-notices.mjs /tmp/
+
+FROM standalone-deps AS api-deps
+RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
+    && npm ci --omit=dev --workspace @reslope/api --include-workspace-root=false
+
+RUN rm -f node_modules/pdfjs-dist/wasm/quickjs-eval.* && node /tmp/runtime-notices.mjs api
+
+FROM standalone-deps AS web-deps
+RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
+    && npm ci --omit=dev --workspace @reslope/web --include-workspace-root=false
+
+RUN node /tmp/runtime-notices.mjs web
+
+FROM ${NODE_IMAGE} AS api
+RUN apt-get update && apt-get install -y --no-install-recommends libarchive13 git \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 1001 reslope \
+    && useradd --system --uid 1001 --gid reslope reslope \
+    && install -d -o 1001 -g 1001 /data
+WORKDIR /app
+ENV NODE_ENV=production RESLOPE_API_HOST=0.0.0.0 RESLOPE_API_PORT=4301 RESLOPE_DATA_DIR=/data
+COPY --from=api-deps /app/ ./
+COPY --from=api-build /app/apps/api/dist ./apps/api/dist
+COPY --from=api-build /app/public/vendor/pdfjs ./public/vendor/pdfjs
+COPY public/brand/og-badge.png ./public/brand/og-badge.png
+COPY public/icon.png ./public/icon.png
+COPY src/content/ ./src/content/
+COPY skills/reslope/SKILL.md ./skills/reslope/SKILL.md
+COPY --from=archive-reader /build/dist-archive ./dist-archive
+COPY LICENSE NOTICE ./
+COPY licenses/ ./licenses/
+# Some PaaS builders (DigitalOcean App Platform) ignore COPY --chmod, so set the bit explicitly.
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
+EXPOSE 4301
+VOLUME ["/data"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + process.env.RESLOPE_API_PORT + '/readyz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["node", "--enable-source-maps", "apps/api/dist/server.mjs"]
+
+FROM ${NODE_IMAGE} AS web
+WORKDIR /app
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=4300
+COPY --from=web-deps /app/ ./
+COPY --from=web-build /app/apps/web/dist ./apps/web/dist
+COPY apps/web/server.mjs ./apps/web/server.mjs
+COPY LICENSE NOTICE ./
+COPY licenses/ ./licenses/
+USER node
+EXPOSE 4300
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:' + process.env.PORT + '/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+CMD ["node", "apps/web/server.mjs"]

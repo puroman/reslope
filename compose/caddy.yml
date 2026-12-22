@@ -1,0 +1,25 @@
+# Bundled TLS proxy for RESLOPE_WITH_CADDY=on. A host that already has a proxy should skip it
+# and forward to 127.0.0.1:${RESLOPE_PORT} (SELFHOST.md).
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2}
+    container_name: reslope-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      # No `:?` guard: it would break `make down`. `make doctor` reports an empty value.
+      API_UPSTREAM: api:4301
+      WEB_UPSTREAM: web:4300
+      RESLOPE_BASE_PATH: ${RESLOPE_BASE_PATH:-}
+      RESLOPE_DOMAIN: ${RESLOPE_DOMAIN:-}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/routes.caddy:/etc/caddy/routes.caddy:ro
+      # Holds certificates and the ACME account.
+      - ${CADDY_DATA_PATH:-./caddy}:/data
+    depends_on:
+      web:
+        condition: service_healthy

@@ -1,0 +1,130 @@
+import { membershipRefusal, strongestGrant } from "@/lib/access/membership";
+import { resolveAdmin } from "@/lib/admin";
+import { EditForbiddenError } from "@/lib/auth";
+import { rbacQuery, rbacTransaction } from "@/lib/db";
+import { getUser } from "@/lib/db-accounts";
+import { isGuestUser } from "@/lib/guest";
+import { managementReason } from "@/lib/management-reason";
+import { createId } from "@/lib/metadata-model";
+import { checkMembershipChange } from "@/lib/organisations";
+import { isTokenSession } from "@/lib/publish-token";
+import { ANONYMOUS_TENANT, INIT_TENANT, type ResourceRole, type TenantRole } from "@/lib/rbac";
+import type { RbacQuery } from "@/lib/rbac-store";
+import { putTenantAdmin } from "@/lib/role-bindings";
+import { resolveSession } from "@/lib/session";
+import type { Session, Site } from "@/lib/types";
+
+export async function tenantActive(id: string) {
+  const [tenant] = await rbacQuery("SELECT id FROM tenants WHERE id=$1 AND disabled_at IS NULL", [id]);
+  return !!tenant;
+}
+
+export async function memberRoles(tenant: string, users: string[]) {
+  const result = new Map<string, TenantRole>();
+  if (!users.length) return result;
+  const ids = users.map((_, i) => "$" + (i + 2));
+  const rows = await rbacQuery(
+    `SELECT m.user_id,m.role FROM authorization_tenant_members m
+     JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
+     JOIN tenants t ON t.id=m.tenant_id AND t.disabled_at IS NULL
+     WHERE m.tenant_id=$1 AND m.user_id IN (${ids.join(",")})`, [tenant, ...users]);
+  for (const row of rows) result.set(String(row.user_id), row.role as TenantRole);
+  return result;
+}
+
+export async function memberRole(tenant: string, user: string) {
+  return (await memberRoles(tenant, [user])).get(user) ?? null;
+}
+
+export async function accountSiteRole(site: Site, session: Pick<Session, "userId"> | null): Promise<ResourceRole | null> {
+  if (!session) return null;
+  const { userId } = session;
+  if (userId === site.ownerId && await memberRole(site.tenantId, userId)) return "owner";
+  if (!await tenantActive(site.tenantId)) return null;
+  const [active] = await rbacQuery("SELECT id FROM users WHERE id=$1 AND disabled_at IS NULL", [userId]);
+  if (!active) return null;
+  const grants = await rbacQuery("SELECT role FROM authorization_site_members WHERE site_id=$1 AND user_id=$2", [site.id, userId]);
+  return strongestGrant(grants);
+}
+
+async function administrator(request: Request, tenant: string, session: Session | null): Promise<ResourceRole | null> {
+  if (await resolveAdmin(request, session)) return "platform-admin";
+  if (!session || isTokenSession(session)) return null;
+  return await memberRole(tenant, session.userId) === "admin" ? "tenant-admin" : null;
+}
+
+export async function managementRole(request: Request, site: Site, session: Session | null): Promise<ResourceRole | null> {
+  return managementReason(request) ? administrator(request, site.tenantId, session) : null;
+}
+
+const managerRequired = "Tenant administrator access required";
+export async function requireTenantManager(request: Request, tenant: string, existing?: Session | null) {
+  const session = existing === undefined ? await resolveSession(request) : existing;
+  if (!await administrator(request, tenant, session)) throw new EditForbiddenError(managerRequired);
+  const [row] = await rbacQuery("SELECT id FROM tenants WHERE id=$1", [tenant]);
+  if (!row) throw Object.assign(new Error("Tenant not found"), { statusCode: 404 });
+  if (tenant === ANONYMOUS_TENANT) throw new EditForbiddenError("The anonymous tenant has no editable membership");
+  return session;
+}
+
+export async function creationTenant(user: string | null, requested?: string) {
+  if (user) {
+    const tenant = requested || (await getUser(user))?.tenantId || INIT_TENANT;
+    if (tenant !== ANONYMOUS_TENANT && await memberRole(tenant, user)) return tenant;
+    throw new EditForbiddenError("Active tenant membership required to create artifacts");
+  }
+  if (requested && requested !== ANONYMOUS_TENANT) throw new EditForbiddenError("Anonymous artifacts belong to the anonymous tenant");
+  if (!await tenantActive(ANONYMOUS_TENANT)) throw new EditForbiddenError("Tenant is disabled");
+  return ANONYMOUS_TENANT;
+}
+
+export async function recordRbacAudit(q: RbacQuery, tenant: string, actor: string | null, action: string, target: string, reason: string) {
+  const values = [createId("rba"), tenant, actor, action, target, reason, Date.now()];
+  await q("INSERT INTO rbac_audit(id,tenant_id,actor_id,action,target_id,reason,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)", values);
+}
+
+export async function activeAdmins(q: RbacQuery, tenant: string) {
+  return q(`SELECT m.user_id FROM authorization_tenant_members m JOIN users u ON u.id=m.user_id
+    WHERE m.tenant_id=$1 AND m.role='admin' AND u.disabled_at IS NULL`, [tenant]);
+}
+
+async function removeMember(q: RbacQuery, tenant: string, user: string, defaultWorkspace: boolean) {
+  if (defaultWorkspace) throw new EditForbiddenError("Change the default publishing workspace before removing this member");
+  const owned = await q("SELECT id FROM sites WHERE tenant_id=$1 AND owner_id=$2 AND deleted_at IS NULL", [tenant, user]);
+  if (owned.length) throw new EditForbiddenError("Transfer owned sites before removing this member");
+  await q(`DELETE FROM role_bindings WHERE subject_user_id=$1
+    AND resource_site_id IN (SELECT id FROM sites WHERE tenant_id=$2)`, [user, tenant]);
+  await q("DELETE FROM tenant_members WHERE tenant_id=$1 AND user_id=$2", [tenant, user]);
+}
+
+export async function changeTenantMember(request: Request, tenant: string, user: string, role: TenantRole | null, action: "add" | "change" = "change") {
+  const session = await resolveSession(request);
+  const platform = await resolveAdmin(request, session);
+  const actor = session?.userId ?? null;
+  const { assertSessionCurrent } = await import("@/lib/authorized-commit");
+  await rbacTransaction(async q => {
+    await assertSessionCurrent(q, session);
+    const [manager] = session ? await q(`SELECT m.role FROM authorization_tenant_members m JOIN users u ON u.id=m.user_id
+      WHERE m.tenant_id=$1 AND m.user_id=$2 AND u.disabled_at IS NULL`, [tenant, session.userId]) : [];
+    if (!platform && (!session || isTokenSession(session) || manager?.role !== "admin")) {
+      throw new EditForbiddenError(managerRequired);
+    }
+    if (tenant === ANONYMOUS_TENANT) throw new EditForbiddenError("The anonymous tenant has no members");
+    const [workspace] = await q("SELECT disabled_at FROM tenants WHERE id=$1", [tenant]);
+    const [account] = await q("SELECT disabled_at,tenant_id FROM users WHERE id=$1", [user]);
+    if (!workspace || workspace.disabled_at != null) throw new EditForbiddenError("Active tenant and account required");
+    const [current] = await q("SELECT role FROM authorization_tenant_members WHERE tenant_id=$1 AND user_id=$2", [tenant, user]);
+    checkMembershipChange(action, !!current, role === null);
+    const disabled = account?.disabled_at != null;
+    const guest = !!account && !disabled && role !== null && await isGuestUser(user, q);
+    const reason = membershipRefusal(role, !!account, disabled, guest);
+    if (reason) throw new EditForbiddenError(reason);
+    if (current?.role === "admin" && role !== "admin" && !disabled && (await activeAdmins(q, tenant)).length <= 1) {
+      throw new EditForbiddenError("Cannot remove the last active tenant administrator");
+    }
+    if (role === null) await removeMember(q, tenant, user, account.tenant_id === tenant);
+    else if (action === "add") await q("INSERT INTO tenant_members(tenant_id,user_id) VALUES($1,$2)", [tenant, user]);
+    await putTenantAdmin(q, tenant, user, role === "admin", actor);
+    await recordRbacAudit(q, tenant, actor, "tenant.member.change", user, role ?? "removed");
+  });
+}

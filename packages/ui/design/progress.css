@@ -1,0 +1,31 @@
+.ds-progress {
+  block-size: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-active);
+  overflow: hidden;
+}
+.ds-progress-indicator {
+  display: block;
+  block-size: 100%;
+  inline-size: var(--ds-progress);
+  background: var(--color-primary);
+  border-radius: inherit;
+  transition-property: inline-size;
+  transition-duration: var(--duration-slow);
+  transition-timing-function: var(--ease-out);
+}
+.ds-progress:not([aria-valuenow]) .ds-progress-indicator {
+  animation-name: ds-progress-sweep;
+  animation-duration: calc(var(--duration-slow) * 6);
+  animation-timing-function: var(--ease-in-out);
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+@keyframes ds-progress-sweep { to { transform: translateX(150%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ds-progress:not([aria-valuenow]) .ds-progress-indicator { animation-name: none; }
+}
+@media (forced-colors: active) {
+  .ds-progress { outline: 1px solid; }
+  .ds-progress-indicator { background: currentColor; forced-color-adjust: none; }
+}

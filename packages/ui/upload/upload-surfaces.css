@@ -1,0 +1,107 @@
+/* Ways in. The app shell places and sizes the two buttons. */
+.upload-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-lg);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font: var(--type-base);
+  text-decoration: none;
+}
+.upload-menu-item:hover, .upload-menu-item:focus-visible { background: var(--color-bg-hover); }
+.paste-panel { display: grid; gap: var(--space-3); }
+.upload-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--space-2); }
+
+.page-drop {
+  position: fixed;
+  inset: var(--space-2);
+  z-index: var(--layer-overlay);
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  border: 1.5px dashed var(--color-accent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklch, var(--color-bg) 85%, transparent);
+  backdrop-filter: blur(2px);
+  text-align: center;
+}
+.page-drop-inner {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+  color: var(--color-text-secondary);
+  font: var(--type-body);
+}
+.page-drop-inner svg { color: var(--color-accent); }
+.page-drop-inner b { margin-block-start: var(--space-1); color: var(--color-text); font: var(--type-title-2); }
+.page-drop.is-drag, .page-drop.is-drag .page-drop-inner { border-color: var(--color-accent); background: var(--color-accent-subtle); }
+@media (prefers-reduced-motion: no-preference) {
+  .page-drop { animation: page-drop-in var(--duration-base) var(--ease-out); }
+}
+@keyframes page-drop-in { from { opacity: 0; } }
+
+/* Confirmation and new version. */
+.upload-check { display: flex; align-items: center; gap: var(--space-2); font: var(--type-body); }
+.upload-official-note, .version-replace-note {
+  min-block-size: var(--space-5);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--type-small);
+}
+.version-file-picker {
+  display: grid;
+  place-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-3);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.version-file-picker > div, .pfp-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
+.version-file-picker button { white-space: normal; }
+
+/* What happens to an upload, in the corner of the page. */
+.inline-upload-feedback {
+  position: fixed;
+  z-index: var(--layer-overlay);
+  inset-inline-end: var(--space-4);
+  inset-block-end: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  gap: var(--space-2);
+  max-inline-size: min(calc(var(--control-lg) * 11), calc(100% - var(--space-8)));
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+}
+@media (max-width: 720px) {
+  .inline-upload-feedback { inset-block-end: calc(var(--space-16) + env(safe-area-inset-bottom, 0px)); }
+}
+.inline-upload-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+  color: var(--color-text-secondary);
+  font: var(--type-body);
+}
+.upload-leave-hint { margin: 0; padding: var(--space-2) var(--space-3); color: var(--color-text-secondary); font: var(--type-small); }
+
+/* The page a bookmarklet sends to. */
+.pfp { --focus-height: calc(100dvh - var(--workspace-header-height) - var(--space-16)); }
+.pfp-source { margin: 0; color: var(--color-text-secondary); font: var(--type-small); }
+.pfp-field { inline-size: 100%; text-align: start; }
+.pfp-warning-copy { text-align: start; }
+.pfp-preview { inline-size: 100%; aspect-ratio: 16 / 9; overflow: clip; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); }
+.pfp-preview iframe { display: block; inline-size: 100%; block-size: 100%; border: 0; }
+.upload-error-slot { min-block-size: var(--space-5); color: var(--color-danger); font: var(--type-small); }

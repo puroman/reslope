@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { openPage, openReaderMore, signedOutContext, signInAs, startClientHarness } from "./fixture.mjs";
+
+const audience = ".unified-audience select:not(:disabled)";
+
+async function openMenu(page, title) {
+  const trigger = `button[aria-label="Actions for ${title}"]`;
+  await page.waitForSelector("#feed-results[data-ready]");
+  await page.locator(trigger).click();
+  const menu = "[role=menu][data-open]";
+  await page.waitForSelector(menu, { visible: true });
+  return page.$$eval(menu + " [role=menuitem]", items => items.map(item => item.textContent.trim()));
+}
+const choose = (page, name) => page.locator(`[role=menu][data-open] ::-p-aria([name="${name}"][role="menuitem"])`).click();
+
+const roles = [
+  { account: "team", scope: "feed", slug: "fixture-team-doc", title: "Team planning", manages: false },
+  { account: "collaborator", scope: "collab", slug: "fixture-collaboration", title: "Collaborator handoff", manages: true },
+  { account: "team", scope: "collab", slug: "fixture-collaboration", title: "Renamed by collaborator", manages: true, roleId: "site-admin" },
+];
+
+for (const mount of ["", "/migration"]) {
+  test("Viewers cannot share or rename, and only the owner deletes at " + (mount || "/"), { timeout: 120_000 }, async t => {
+    if (process.env.RESLOPE_MULTI_CLIENT_URL) return t.skip("Requires isolated roles");
+    const { browser, publicUrl, database, owner } = await startClientHarness(t, mount, { seedFeed: true });
+    for (const { account, scope, slug, title, manages, roleId } of roles) {
+      if (roleId) await database.pool.query(
+        `INSERT INTO role_bindings (id, subject_type, subject_user_id, resource_type, resource_site_id, role_id, created_by, created_at, updated_at)
+         VALUES ('fixture-manager', 'user', $1, 'site', $2, $3, $4, $5, $5)`,
+        ["usr_transport-feed-" + account, "site_" + slug, roleId, owner.id, Date.now()]);
+      const context = await signedOutContext(browser, publicUrl);
+      try {
+        const page = await context.newPage();
+        page.setDefaultTimeout(10_000);
+        await page.setViewport({ width: 1440, height: 960 });
+        await signInAs(page, publicUrl, account);
+        const who = `${roleId ?? (manages ? "editor" : "viewer")} in the `;
+        for (const view of ["list", "grid"]) {
+          await openPage(page, publicUrl + "/?" + new URLSearchParams({ scope, view, q: title }));
+          const items = await openMenu(page, title);
+          assert.ok(items.includes("Open"), who + view);
+          assert.equal(items.includes("Share"), manages, who + view);
+          assert.ok(!items.includes("Delete"), who + view);
+          if (!manages) continue;
+          await choose(page, "Share");
+          await page.waitForSelector(audience);
+        }
+        await openPage(page, publicUrl + "/s/" + slug);
+        await openReaderMore(page);
+        assert.equal(await page.$(".reader-card button.as-title") !== null, manages);
+        const send = (path, method, body) => page.evaluate(async (url, method, body) => (await fetch(url, {
+          method, headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+        })).status, publicUrl + "/api/sites/" + slug + path, method, body);
+        const policy = { action: "custom", policy: { audience: "private", comments: true } };
+        assert.equal(await send("", "PATCH", { title: "Renamed by " + account }), manages ? 200 : 403);
+        assert.equal(await send("/main-sharing", "PUT", policy), manages ? 200 : 403);
+        assert.equal(await send("", "DELETE", {}), 403);
+      } finally { await context.close(); }
+    }
+  });
+
+  test("Sharing stays open when the artifact leaves the filtered list at " + (mount || "/"), { timeout: 90_000 }, async t => {
+    if (process.env.RESLOPE_MULTI_CLIENT_URL) return t.skip("Requires isolated artifacts");
+    const { browser, publicUrl } = await startClientHarness(t, mount, { seedFeed: true });
+    const page = await browser.newPage();
+    page.setDefaultTimeout(10_000);
+    await page.setViewport({ width: 1440, height: 960 });
+    await signInAs(page, publicUrl, "owner");
+    const row = '[data-artifact-id="fixture-owned-13"]';
+    await openPage(page, publicUrl + "/?" + new URLSearchParams({ scope: "owned", sharing: "private", view: "list" }));
+    assert.ok((await openMenu(page, "Owned 13")).includes("Share"));
+    await choose(page, "Share");
+    await page.waitForSelector(audience);
+    await page.select(audience, "anyone");
+    await page.locator(".unified-pending-actions button:last-child:not(:disabled)").click();
+    await page.waitForSelector(row, { hidden: true });
+    assert.equal(await page.$eval(audience, field => field.value), "anyone");
+    await page.browserContext().overridePermissions(new URL(publicUrl).origin, ["clipboard-read", "clipboard-write", "clipboard-sanitized-write"]);
+    await page.locator(".unified-share .sharing-copy-button:not(:disabled)").click();
+    await page.waitForFunction(async wanted => await navigator.clipboard.readText() === wanted, {}, publicUrl + "/s/fixture-owned-13");
+    await page.locator('.unified-share ::-p-aria([name="Close"][role="button"])').click();
+    await page.waitForSelector(".unified-share", { hidden: true });
+    await page.waitForFunction(() => document.activeElement?.matches("h1.app-heading"));
+  });
+}

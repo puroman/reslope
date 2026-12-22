@@ -1,0 +1,166 @@
+# Connect an agent to Reslope
+
+A connected agent can find artifacts, publish pages, read feedback and update the same artifact. It has the permissions of the account that connected it, and no more.
+
+| Your client | What to do |
+| --- | --- |
+| Supports remote MCP with sign-in | Give it `https://your-server/mcp` and [approve the sign-in](#sign-in-from-the-client). |
+| Takes a URL and headers | [Paste a personal token](#paste-a-token). |
+| Runs local commands only | Use [`reslope mcp`](#local-mcp-stdio) from the CLI. |
+
+This page is for people who connect a client or run the server. Agents get their own instructions from the server: the `reslope_guide` tool, and `/for-agents.md`.
+
+## Connect
+
+### Sign in from the client
+
+Add `https://your-server/mcp` to the client and choose OAuth if it asks. The client opens a browser window where you sign in and approve the connection. There is nothing to paste. For a client with a JSON file:
+
+```json
+{ "mcpServers": { "reslope": { "url": "https://your-server/mcp" } } }
+```
+
+In Claude Code, run `claude mcp add --transport http reslope https://your-server/mcp`, then `/mcp` to sign in.
+
+In ChatGPT, choose **OAuth** as the authentication and **Dynamic Client Registration** as the registration method. The other method, Client ID Metadata Document, works only when your server can reach `chatgpt.com`.
+
+Disconnect a client from **Account → Connected applications**. Its next request is refused.
+
+### Continue in another AI
+
+Start in one client and carry on in another. Connect the second client to the same account in the same way, then give it the link and say what you want next. It has the access the first client had. It can find the page, read the feedback and publish the next version at the same address.
+
+To involve someone else's AI, share that one page with them as an editor. Their client connects as them and sees only what they can open.
+
+Disconnect a client you no longer use. The others keep working.
+
+### Paste a token
+
+Sign in, open `/for-agents#mcp`, create a named personal token and copy the configuration it shows:
+
+```json
+{
+  "mcpServers": {
+    "reslope": {
+      "url": "https://your-server/mcp",
+      "headers": { "Authorization": "Bearer YOUR_TOKEN" }
+    }
+  }
+}
+```
+
+Keep the token in your private settings, never in a repository or a chat. Tokens can be created, listed and revoked only from a browser session, so a token cannot create another one. The same token works with the CLI as `RESLOPE_TOKEN`.
+
+### Local MCP (stdio)
+
+`reslope mcp` from the [CLI](../cli/README.md#from-checkout-to-first-report) speaks MCP over standard input and output and forwards every call to your server:
+
+```json
+{
+  "mcpServers": {
+    "reslope": {
+      "command": "reslope",
+      "args": ["mcp"],
+      "env": { "RESLOPE_URL": "https://your-server", "RESLOPE_TOKEN": "ahp_..." }
+    }
+  }
+}
+```
+
+It takes the address from `--base`, then `RESLOPE_URL`, then the CLI's saved settings, and the token from `RESLOPE_TOKEN`, then a saved `reslope login`. Without them it lists the tools it was built with and each call explains how to sign in. It does not read files from paths. To publish a local folder, `reslope publish` is simpler.
+
+### Use it in a Claude scheduled task
+
+An owner of a Claude Team or Enterprise organization can add the `/mcp` address as an [organization connector](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp). Each member then connects their own Reslope account and selects the connector in the task's settings. A task that updates a page should read its current version first and pass it as `expected_version`.
+
+## Tools
+
+The server sends each tool's full description and arguments to the client. In short:
+
+| To | Tools (without the `reslope_` prefix) |
+| --- | --- |
+| Check the connection and get instructions | `connection`, `guide` |
+| Find and read | `find`, `grep`, `get_site`, `read`, `export` |
+| Publish and change | `publish`, `update`, `edit`, `fork`, `rollback`, `delete`, `set_preview` |
+| Upload files | `upload_start`, `upload_link`, `upload_write`, `upload_status`, `upload_retry`, `upload_cancel`, `operation_status` |
+| Organize | `tags`, `templates`, `folders`, `move`, `set_lifecycle`, `set_official`, `clear_official` |
+| Control access | `get_visibility`, `set_visibility`, `share`, `revoke_share` |
+| Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result` |
+| Use live data | `data_read`, `data_write`, `connector_status`, `connector_run` |
+
+Related guides: [comments](COMMENTS.md), [official versions](OFFICIAL-VERSIONS.md), [roles](RBAC.md), [artifact data](ARTIFACT-DATA.md) and [live artifacts](LIVE-ARTIFACTS.md).
+
+The server also offers prompts for common jobs, such as publishing to the team, working through comments or importing a Claude artifact. In Claude Code they appear as `/mcp__reslope__<name>`. Clients without prompts get the same steps from `reslope_guide` with `topic: "workflows"`.
+
+Clients that attach resources can read `reslope://guide`, `reslope://skill`, `reslope://preview-skill`, `reslope://preview-template` and `reslope://templates/{slug}`. The same instructions can be installed as files from `/for-agents`: a skill archive, a block for `AGENTS.md` and a Cursor rule.
+
+### Templates
+
+An artifact with the tag `type:template` is a template. Only its owner or an administrator can add or remove that tag. Anyone who can read a template can copy it with `reslope_fork`, if they may create artifacts. The copy is not a template itself.
+
+## Uploads
+
+A path on your computer means nothing to the server, so the client has to send the contents. There are two ways:
+
+- **With a shell.** `reslope_upload_start` with `shell: true` returns a command that packs the folder and sends it with `curl`. The address in it works once, for 15 minutes, and only for that upload. The file contents never pass through the model.
+- **Without a shell.** `reslope_upload_write` sends each file in base64 pieces of at most 256 KiB.
+
+Either way, `reslope_publish` or `reslope_update` with the `upload_id` then makes the version. An unfinished upload expires after six hours. `reslope_connection` reports the size limits of your server.
+
+## Retries and conflicts
+
+- **Lost publication response.** For seven days you can check a publication with `reslope_operation_status`. Pass the original `operation_key` as `key`. If you retry, keep the same key and arguments.
+- **Lost data write response.** With an `operation_key`, `reslope_data_write` keeps a separate receipt for 24 hours. Repeat the call within that window with the same account, `operation_key` and arguments.
+- **Someone else published first.** Updates name the version they are based on. If it is no longer the current one, the server answers `version_conflict` and keeps the upload. Read the new version and combine the changes. Replacing `expected_version` without looking overwrites the other person's work.
+- **Too many requests.** Each credential may make 20 calls at once and 30 per minute by default. Uploads and downloads of file contents have twelve times that. After a `429`, wait and repeat only the call that failed.
+
+## Set up the server
+
+Sign-in needs [OIDC](../DEPLOY.md#13-register-the-oidc-application-at-the-idp), a correct `RESLOPE_PUBLIC_URL`, and a proxy that forwards `/mcp`, `/oauth/*` and `/.well-known/*`. Without OIDC, only the operator token `RESLOPE_PUBLISH_API_TOKEN` can connect. It has no personal account, so it cannot list "my artifacts".
+
+### Transport
+
+`POST /mcp` speaks Streamable HTTP and accepts bodies up to 2 MiB. `GET` and `DELETE` answer `405`. Every request needs a bearer token. A browser cookie alone is refused.
+
+### OAuth
+
+Reslope is its own authorization server. Clients discover it at `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-authorization-server`.
+
+| Subject | Behaviour |
+| --- | --- |
+| Flow | Authorization code with PKCE (`S256`). A code works once, and using it again ends the connection it created. |
+| Permissions | `artifacts:read` and `artifacts:write`. A client can also ask for `openid` and `email`. |
+| Lifetime | Access tokens last one hour. Refresh tokens change on each use, last 30 days and end 90 days after approval. |
+| Client registration | Open by default. `RESLOPE_OAUTH_DCR=off` closes dynamic registration. |
+| Allowed clients | `RESLOPE_OAUTH_CLIENT_HOSTS` limits which hosts a client may return to. Empty means any. |
+| Return addresses | HTTPS, a local listener, `cursor:`, `vscode:`, `vscode-insiders:` or an app scheme such as `com.example.app:`. Add others with `RESLOPE_OAUTH_APP_SCHEMES`. |
+
+Administrators can change the last three in **Administration → Settings**.
+
+### Your rules for agents
+
+`RESLOPE_AGENT_POLICY` holds up to 1,500 characters of your own rules, for example "Offer to share pages the team can use. Give the team access by default." The server adds it to its instructions, the guide and `/for-agents.md`.
+
+### Claude auto-connect
+
+Members of a Claude Team or Enterprise organization can find Reslope already connected, without a sign-in or approval page. Claude vouches for the member, and the server exchanges that statement for a one-hour token. It is off by default.
+
+1. In Claude, add the connector with your `/mcp` address and OAuth.
+2. In the connector's configuration, set up **Managed authorization**, choose **Claude-issued** as the identity source and copy the whole issuer URL.
+3. Set `RESLOPE_EMA_TRUSTED_ISSUERS` to that URL. Separate several organizations with commas. Set `RESLOPE_ALLOWED_EMAIL_DOMAINS` to your team's domain, because without it every request is refused. Restart the server.
+4. Leave **Tenant ID** empty, run Claude's test and enable the connector.
+
+The server matches people by email address. An address outside your domains is accepted only if the sign-in settings list it and Claude confirms that it is verified, and that person comes in as a guest. Disabling an account here ends its access at once. Removing someone from the Claude organization ends it within an hour. These connections are not listed under **Connected applications**.
+
+See [Claude's guide](https://claude.com/docs/connectors/building/enterprise-managed-auth) for the Claude side.
+
+## Troubleshooting
+
+| Symptom | Cause |
+| --- | --- |
+| `401` right after a successful sign-in | The client uses a different address than `RESLOPE_PUBLIC_URL`. |
+| The client cannot discover OAuth, or gets `404` on `/.well-known/…` | The proxy does not forward `/.well-known/*` or `/oauth/*`. |
+| `403 insufficient_scope` | The connection was approved without the permission this tool needs. Disconnect and approve it again. Refreshing cannot add permissions. |
+| ChatGPT says the client metadata document cannot be fetched | The server cannot reach `chatgpt.com`. Use Dynamic Client Registration. |
+| Claude says to ask your organization admin about auto-connect | Often the member is signed in to Claude with a private address. The server's log has the reason in a line that starts with `[oauth-token] refused`. |
+| Tools are listed but never used | Check in the client that they are enabled. |

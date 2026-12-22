@@ -1,0 +1,19 @@
+# Artifact library
+
+> Publish HTML sites, PDFs and Office documents at {{BASE_URL}}.
+> Keep the same link as you revise the work and choose who can use it.
+
+The guides are public. Your permissions determine which artifacts you can
+open, manage or share.
+
+## Work on an artifact
+
+- [Before you start]({{BASE_URL}}/AGENTS.md) covers the user's intent, the artifact and its audience.
+- [Publishing reference]({{BASE_URL}}/for-agents.md) covers sign-in, uploads, revisions, sharing, runtime limits and recovery.
+- [Quick guide]({{BASE_URL}}/for-agents/guide.md) explains when to use shared data. Publish the interface once, then load or refresh records separately.
+- [Client setup]({{BASE_URL}}/for-agents) includes instructions to give an agent.
+
+## Optional
+
+- [Sign in and publish from the CLI]({{BASE_URL}}/for-agents#cli)
+- [Connect an agent over MCP]({{BASE_URL}}/for-agents#mcp)

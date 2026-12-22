@@ -1,0 +1,150 @@
+import type { CommentScope } from "./discussions/contracts";
+
+export const PREVIEW_INTERACTION_EVENT = "artifact:preview-interaction";
+export const PREVIEW_SCROLL_EVENT = "artifact:preview-scroll";
+
+export type BrowserNotificationTarget = {
+  slug: string;
+  title: string;
+  scope: CommentScope;
+  filePath: string;
+  packagePaths: boolean;
+  threadId: string;
+  messageId: string;
+};
+
+export type BrowserAuthorization =
+  | { kind: "invalid"; title: string; message: string }
+  | { kind: "redirect"; location: string }
+  | { kind: "login"; returnTo: string; guestSignInEnabled: boolean }
+  | {
+    kind: "consent";
+    requestId: string;
+    clientName: string;
+    clientHost: string | null;
+    accountLabel: string | null;
+    scopes: string[];
+    returnHost: string;
+    returnKind: "web" | "loopback" | "native";
+  };
+
+export interface BrowserIdentity {
+  oidcEnabled: boolean;
+  user: { displayName: string | null; email: string | null } | null;
+}
+
+/** Public profile and navigation privileges for the signed-in header. */
+export interface BrowserAccount {
+  oidcEnabled: boolean;
+  isAdmin: boolean;
+  user: { id: string; displayName: string | null; email: string | null; avatarUrl: string | null } | null;
+}
+
+export interface ReaderManagement {
+  visibility: import("./shares").Visibility;
+  viewerId: string | null;
+  emailDomains: string[];
+}
+
+export interface ReaderDetails {
+  visibility: import("./shares").Visibility;
+  audience: import("./sharing-policy").SharingPolicy["audience"];
+  tags: string[];
+  tagGroups: { name: string; label: string }[];
+  participants: import("./catalog/pages").DirectoryParticipant[];
+  pinned: boolean;
+}
+
+export interface ReaderPermissions {
+  canRename?: boolean;
+  canDelete?: boolean;
+  needsLogin?: boolean;
+  canEditContent: boolean;
+  canRollback: boolean;
+  canReadSource?: boolean;
+  canReadAudit?: boolean;
+  canManageLifecycle?: boolean;
+}
+
+export interface ReaderVersion {
+  id: string;
+  number?: number;
+  current: boolean;
+  official?: boolean;
+  fileCount: number;
+  createdAt: number;
+  source: "upload" | "edit" | "fork" | "rollback" | "build";
+}
+
+export interface ReaderDiscussion {
+  siteId: string;
+  filePath: string;
+  packagePaths: boolean;
+  shareId?: string;
+  userId: string | null;
+  oidcEnabled: boolean;
+}
+
+export interface ReaderVisit {
+  entry: string;
+  versionCount: number;
+  createdAt: number;
+  updatedAt: number;
+  authorName?: string | null;
+  pinnedVersionId?: string;
+}
+
+export interface ArtifactMetadata {
+  slug: string;
+  title: string;
+  description: string | null;
+  kind: "single" | "folder" | "document";
+  visit?: ReaderVisit;
+  details?: ReaderDetails;
+  management?: ReaderManagement;
+  permissions?: ReaderPermissions;
+  status?: import("./artifact-status").ArtifactStatus;
+  discussion?: ReaderDiscussion;
+  dataLevel?: "admin" | "owner";
+  canFork?: boolean;
+  forkNeedsLogin?: boolean;
+  forkData?: boolean;
+  dataCopyAllowed?: boolean;
+  liveSetup?: true;
+  editorAction?: "edit" | "new-version";
+  publicCard?: { description: string | null; imageKey: string | null };
+  version: { id: string };
+}
+
+export type BrowserShare =
+  | {
+    kind: "read";
+    slug: string;
+    title: string;
+    description: string | null;
+    visit?: ReaderVisit;
+    artifactKind: ArtifactMetadata["kind"];
+    status?: ArtifactMetadata["status"];
+    mode: "view" | "comment" | "edit";
+    version: { id: string };
+    publicCard: boolean;
+    forkNeedsLogin?: boolean;
+    cardImageKey?: string | null;
+    discussion?: ReaderDiscussion;
+  }
+  | { kind: "login" | "passcode" | "forbidden" | "gone" };
+
+export type CollectionReader = {
+  state: "ready" | "login" | "empty" | "unavailable";
+  folders?: { id: string; name: string; count: number }[];
+  name?: string;
+  owner?: string | null;
+  items: {
+    slug: string;
+    folderId: string | null;
+    title: string;
+    tenantName: string | null;
+    updatedAt: number;
+    comments: boolean;
+  }[];
+};

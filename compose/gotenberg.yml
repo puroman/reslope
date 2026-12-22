@@ -1,0 +1,15 @@
+# Converts office files to PDF for previews; used when RESLOPE_WITH_GOTENBERG=on and no
+# RESLOPE_GOTENBERG_URL is given.
+services:
+  gotenberg:
+    image: ${GOTENBERG_IMAGE:-gotenberg/gotenberg:8}
+    container_name: reslope-gotenberg
+    restart: unless-stopped
+    # No published ports, so only the compose network can reach it.
+
+  api:
+    depends_on:
+      gotenberg:
+        condition: service_started
+    environment:
+      RESLOPE_GOTENBERG_URL: http://gotenberg:3000

@@ -1,0 +1,125 @@
+import { defaultTreeAdapter, parse } from "parse5";
+import { dataRuntimeBootstrap } from "@/lib/artifact-data-runtime";
+import { commentPreviewBootstrap, commentPreviewInvocation } from "@/lib/comment-bridge";
+import { EDITOR_MARK, editorBootstrapScript } from "@/lib/editor-bootstrap";
+import { previewCanvasBootstrap } from "@/lib/preview-canvas";
+import { previewInteractionBootstrap } from "@/lib/preview-interaction";
+import { previewLocationBootstrap } from "@/lib/preview-location";
+import { insertAtPageStart, pageStart as contentStart } from "@reslope/contracts/editor/preview-policy";
+import { navigationScript } from "./navigation";
+
+/** Never add allow-same-origin: the missing origin is what keeps an artifact away from the reader's session. */
+export const PREVIEW_SANDBOX_CSP = "sandbox allow-downloads allow-forms allow-modals allow-popups allow-scripts";
+
+export function viewingPolicy(connectSrc: readonly string[] = [], packaged = false): string {
+  const sandbox = packaged ? PREVIEW_SANDBOX_CSP.replace(" allow-downloads", "") : PREVIEW_SANDBOX_CSP;
+  const sources = connectSrc.map(source => source.trim()).filter(Boolean);
+  return sources.length ? `${sandbox}; connect-src ${sources.join(" ")}` : sandbox;
+}
+
+const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ENTITIES[char]);
+
+/** Adds markup ahead of everything the page brings. A page that never writes a head tag gets it before its doctype. */
+export function insertInHead(html: string, markup: string): string {
+  const { at, inHead } = contentStart(html), offset = inHead || /<head[\s>]/i.test(html) ? at : 0;
+  return html.slice(0, offset) + markup + html.slice(offset);
+}
+
+const script = (code: string) => `<script data-artifact-bootstrap>${code}</script>`;
+
+/** Runs inside the page. A page without an origin may not use browser storage, so it gets one that ends with the page. */
+function provideStorage() {
+  for (const name of ["localStorage", "sessionStorage"] as const) {
+    try {
+      window[name].getItem("");
+    } catch {
+      const items = new Map<string, string>();
+      Object.defineProperty(window, name, { value: {
+        get length() { return items.size; },
+        key: (index: number) => [...items.keys()][index] ?? null,
+        getItem: (key: string) => items.get(String(key)) ?? null,
+        setItem: (key: string, value: string) => { items.set(String(key), String(value)); },
+        removeItem: (key: string) => { items.delete(String(key)); },
+        clear: () => items.clear(),
+      } });
+    }
+  }
+}
+
+/** Runs inside a page that has no shared data: every capability it asks for is absent. */
+function offerNothing() {
+  const use = async () => null, scope = window as unknown as Record<"reslope" | "claude", { use?: typeof use } | undefined>;
+  (scope.reslope ??= {}).use = use;
+  (scope.claude ??= {}).use = use;
+}
+
+/** Runs inside a package page, so the reader knows when to offer the way back to the file list. */
+function announceLocation(directory: boolean, reader: string) {
+  const announce = () => parent.postMessage({ type: "artifact:package-location", directory }, reader);
+  window.addEventListener("message", event => {
+    if (event.source === parent && (reader === "*" || event.origin === reader) && event.data?.type === "artifact:package-location-request") announce();
+  });
+  window.addEventListener("pageshow", announce);
+  document.addEventListener("DOMContentLoaded", announce, { once: true });
+  announce();
+}
+
+export function packageLocationScript(directory: boolean, reader: string): string {
+  return script(`(${announceLocation})(${directory},${JSON.stringify(reader).replaceAll("<", "\\u003c")});`);
+}
+
+export function runtimeScript(readerBinding?: string, reader = "*", database = true, composer?: string): string {
+  return readerBinding && reader !== "*" ? dataRuntimeBootstrap(reader, readerBinding, database, composer) : script(`(${offerNothing})();`);
+}
+
+const pageStart = (base: string, mount: string) =>
+  `<base href="${escapeHtml(base)}">${script(`(${provideStorage})();`)}${navigationScript(mount)}`;
+
+export interface PageFrame {
+  /** Where the artifact's files start, access key included. */
+  root: string;
+  /** Where the platform is mounted, or an empty string. */
+  mount: string;
+  /** The reader's origin, the only one the page talks to. "*" when the deployment has no fixed address. */
+  reader: string;
+  path: string;
+  /** Where this page's relative links start, when that is not `root`. */
+  base?: string;
+  document?: boolean;
+  packaged?: boolean;
+  readerBinding?: string;
+  database?: boolean;
+  comments?: boolean;
+}
+
+export function framePage(html: string, { root, mount, reader, path, base = root, document = false, packaged = false, readerBinding, database, comments }: PageFrame): string {
+  const comment = [path, reader, document, root, packaged] as const;
+  const composer = comments && readerBinding && reader !== "*" ? commentPreviewInvocation(...comment) : undefined;
+  return insertInHead(html,
+    pageStart(base, mount) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader) +
+    previewLocationBootstrap() + runtimeScript(readerBinding, reader, database, composer));
+}
+
+export function frameEditor(html: string, base: string, mount: string, nonce: string, readerBinding?: string, reader?: string): string {
+  return insertAtPageStart(html, `${pageStart(base, mount)}<script ${EDITOR_MARK}>${editorBootstrapScript(nonce)}</script>${runtimeScript(readerBinding, reader)}`);
+}
+
+/** Completes an entry page written without a doctype or root element. Returns null for a page that has either. */
+export function completeFragment(source: string): { html: string; defaults: string } | null {
+  const html = source.replace(/^\uFEFF/, "");
+  if (/^\s*<!doctype\s+html\s*>/i.test(html)) return null; // the usual case, decided without parsing
+  const document = parse(html, { sourceCodeLocationInfo: true }), root = document.childNodes.find(defaultTreeAdapter.isElementNode);
+  if (root?.sourceCodeLocation?.startTag || document.childNodes.some(defaultTreeAdapter.isDocumentTypeNode)) return null;
+  const head = root?.childNodes.find(defaultTreeAdapter.isElementNode);
+  const sized = head?.childNodes.some(node => defaultTreeAdapter.isElementNode(node) && node.tagName === "meta" &&
+    node.attrs.some(attr => attr.name === "name" && attr.value.toLowerCase() === "viewport"));
+  return {
+    html: `<!doctype html><html>${head?.sourceCodeLocation?.startTag ? "" : "<head>"}${html}`,
+    defaults: `<meta charset="utf-8">${sized ? "" : '<meta name="viewport" content="width=device-width, initial-scale=1">'}<style>:where(body){margin:0}</style>`,
+  };
+}
+
+export function imagePage(file: string): string {
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f5f1}img{max-width:100%;max-height:100vh;object-fit:contain}</style></head><body><img src="${escapeHtml(file.split("/").map(encodeURIComponent).join("/"))}" alt=""></body></html>`;
+}

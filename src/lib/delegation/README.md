@@ -1,0 +1,12 @@
+# OAuth and device grants
+
+The server supplies the clock, account queries, randomness, secret comparisons and
+client metadata transport. HTTP handlers live in `application/identity`.
+
+- The client directory checks every callback. For an HTTP loopback address, the app
+  chooses its port before consent. Redemption must use that exact port.
+- Consent ties the user, resource and PKCE challenge to the approved callback.
+  Only the code hash goes into the database.
+- A grant keeps its original deadline through every refresh. A second refresh from
+  the same client within 30 seconds fails without revoking the replacement.
+- A device gets a publish token only when the store consumes the approved grant.
