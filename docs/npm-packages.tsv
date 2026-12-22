@@ -492,8 +492,8 @@ hasown	2.0.4	MIT	cli
 hasown	2.0.4	MIT	workspace
 hermes-estree	0.25.1	MIT	workspace
 hermes-parser	0.25.1	MIT	workspace
-hono	4.13.23	MIT	workspace
 hono	4.13.27	MIT	cli
+hono	4.13.28	MIT	workspace
 hookified	1.15.1	MIT	workspace
 hookified	2.2.0	MIT	workspace
 html-encoding-sniffer	7.0.0	MIT	workspace
