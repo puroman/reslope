@@ -52,7 +52,13 @@ describe("A sandboxed page requests its relative image without cookies", () => {
     await refused(site, await issue(site, Date.now() - PREVIEW_KEY_TTL_MS - 1000));
   });
 
-  it.each(["", "not-a-key", "abc.def", "999999999999.x"])("declines the malformed suffix %j", async key => {
+  const malformed = ["", "not-a-key", "abc.def", "999999999999.x"];
+  it("keeps rejecting malformed suffixes on successive reads of the same image", async () => {
+    const site = await poster("private");
+    for (const key of malformed) await refused(site, key);
+  });
+
+  it.each(malformed)("declines the malformed suffix %j", async key => {
     await refused(await poster("private"), key);
   });
 });

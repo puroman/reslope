@@ -120,6 +120,8 @@ describe("Submitting the same menu more than once", () => {
     expect(replay.status).toBe(200);
     expect(await replay.json()).toMatchObject({ result: done.result });
     expect(await job.versions()).toHaveLength(1);
+    expect(await getUploadSessionRow(job.id)).toBeNull();
+    expect((await poll(job.id, {})).status).toBe(404);
   });
 
   it("hides the finished result from another caller", async () => {
@@ -189,20 +191,21 @@ describe("Which worker may publish", () => {
     expect(await job.state()).toMatchObject({ status: "completed", attempts: 1 });
   });
 
-  async function abandoned() {
-    const job = await queued();
-    await db.rbacQuery("UPDATE package_jobs SET state='processing',lease='former',lease_until=0 WHERE version_id=$1", [job.id]);
-    return job;
+  async function abandon(id: string) {
+    await db.rbacQuery("UPDATE package_jobs SET state='processing',lease='former',lease_until=0 WHERE version_id=$1", [id]);
   }
 
   it("reclaims work left by a stopped worker", async () => {
-    const job = await abandoned();
+    const job = await queued();
+    expect((await job.write("Closed")).status).toBe(409);
+    await abandon(job.id);
     expect(await runNextPackageJob()).toBe(true);
     expect((await job.state()).status).toBe("completed");
   });
 
   it("cannot take over while the former worker holds storage", async () => {
-    const job = await abandoned();
+    const job = await queued();
+    await abandon(job.id);
     await db.rbacQuery("UPDATE upload_sessions SET package_lease='former',package_lease_until=$2 WHERE version_id=$1",
       [job.id, Date.now() + 60_000]);
     expect(await runNextPackageJob()).toBe(false);
@@ -249,6 +252,8 @@ describe("Retrying a failed upload", () => {
   it("lets the uploader resume the same session after a plain-text worker error", async () => {
     const job = await interrupted();
     expect(await job.state()).toMatchObject({ error: "offline", retryable: true });
+    const request = new Request(origin + "/api/uploads/" + job.id + "/retry", { method: "POST" });
+    expect((await retry(request, params(job.id))).status).toBe(404);
     expect((await job.retry()).status).toBe(202);
     await runNextPackageJob();
     expect(await job.state()).toMatchObject({ status: "completed", versionId: job.id });

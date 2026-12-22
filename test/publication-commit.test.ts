@@ -9,6 +9,7 @@ import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { createId, type InsertVersionInput } from "@/lib/metadata-model";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { commitVersion, insertSiteWithVersion } from "@/lib/publication-service";
+import { indexCurrentContent } from "@/lib/retrieval/content-index";
 import * as events from "@/lib/site-events";
 import { createSite, editSite, rollbackTo } from "@/lib/sites";
 import { committed, readVersionFile, testAudit } from "./helpers";
@@ -88,10 +89,14 @@ describe("What a committed version changes", () => {
     const { site, apply, build, signal } = await programme();
     await softDeleteSite(site.id);
     signal.mockClear();
-    const draft = build(state === "deleted" ? site.id : createId("site"));
-    await expect(apply(draft)).rejects.toThrow("Site no longer exists");
-    expect(await getVersion(draft.id)).toBeNull();
-    expect(await rbacQuery("SELECT id FROM audit_log WHERE version_id=$1", [draft.id])).toEqual([]);
+    const targets = state === "deleted" ? [site.id, createId("missing")] : [createId("missing")];
+    for (const id of targets) {
+      const draft = build(id);
+      await expect(apply(draft)).rejects.toThrow("Site no longer exists");
+      expect(await getVersion(draft.id)).toBeNull();
+      expect(await rbacQuery("SELECT id FROM audit_log WHERE version_id=$1", [draft.id])).toEqual([]);
+      expect(await indexCurrentContent(id, { versionId: draft.id })).toBe("stale");
+    }
     expect(signal).not.toHaveBeenCalled();
   });
 });
@@ -129,8 +134,14 @@ describe("Publication without an authorization request outside tests", () => {
     await unchanged();
   });
 
-  it("refuses the fixture shortcut for changing the current version", async () => {
-    const { site, draft, unchanged } = await outside();
+  it("keeps the same draft unpublished across every refusal, including the fixture shortcut", async () => {
+    const { site, version, draft, unchanged } = await outside();
+    const other = { ...site, id: createId("site"), slug: createId("slug") };
+    const refusal = "authorizationRequest is required";
+    await expect(insertSiteWithVersion(other, draft)).rejects.toThrow(refusal);
+    await expect(commitVersion(site.id, draft)).rejects.toThrow(refusal);
+    const audit = auditRow(testAudit(), site.id, draft.id, "edit");
+    await expect(commitVersion(site.id, draft, audit, version.id)).rejects.toThrow(refusal);
     await expect(setCurrentVersion(site.id, draft.id)).rejects.toThrow("Publication requires an authorizationRequest");
     await unchanged();
   });

@@ -65,13 +65,24 @@ describe.each(["public", "private"] as const)("Ordinary asset queries on a %s pa
 });
 
 describe("Choosing the version", () => {
-  it("uses the current stylesheet for both social sharing and a cache key that looks like an old version", async () => {
+  it("keeps social sharing parameters out of stylesheet selection", async () => {
     const site = await exhibition();
     const social = await preview(site.slug, "styles.css", "share=social&t=123");
     expect(social.status).toBe(200);
     expect(await social.text()).toBe(stylesheet);
+  });
+
+  it("keeps a pinned page and its routes on the earlier version while the public stylesheet advances", async () => {
+    const site = await exhibition();
     const current = "main { color: blue; }";
-    await change(site, "styles.css", current);
+    const pinned = await keyed(site);
+    const next = await change(site, "styles.css", current);
+    const query = `v=${next}&share=anything&__artifact_version=${next}&__artifact_share=anything`;
+    for (const path of ["styles.css", "", "nested/client-route"]) {
+      const response = await preview(pinned, path, query);
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain(path === "styles.css" ? stylesheet : firstPage);
+    }
     expect(await (await preview(site.slug, "styles.css", "v=" + site.currentVersionId)).text()).toBe(current);
     const old = await preview(site.slug, "", "v=" + site.currentVersionId, editor(site));
     expect(old.status).toBe(200);
@@ -89,13 +100,18 @@ describe("Choosing the version", () => {
     if (path !== "styles.css") expect(body).toContain(`<base href="/api/preview/${first}/">`);
   });
 
-  it.each([false, true])("uses the explicit entry version with a competing v field = %s", async conflict => {
+  it("keeps the explicit version through a conflicting query and rejects unavailable versions afterward", async () => {
     const site = await exhibition();
     const next = await change(site, "index.html", "<html><body>Closing night</body></html>");
-    const chosen = queryFor(site, "") + (conflict ? "&v=" + next : "");
-    const response = await preview(site.slug, "", chosen, editor(site));
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain(firstPage);
+    const chosen = queryFor(site, "");
+    for (const query of [chosen, chosen + "&v=" + next]) {
+      const response = await preview(site.slug, "", query, editor(site));
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain(firstPage);
+    }
+    expect((await preview(site.slug, "", "__artifact_version=missing")).status).toBe(404);
+    const other = await exhibition();
+    expect((await preview(site.slug, "", "__artifact_version=" + other.currentVersionId, editor(site))).status).toBe(404);
   });
 
   it.each([
@@ -126,6 +142,8 @@ describe("Trading a share for a preview path", () => {
     const { token } = await invitation(site);
     const { url } = await redirect(site, "", `share=${token}&v=${site.currentVersionId}&t=secret&theme=dark`);
     expect([...url.searchParams]).toEqual([["theme", "dark"]]);
+    expect((await preview(site.slug, "", "v=missing")).status).toBe(404);
+    expect((await preview(site.slug, "styles.css", "__artifact_version=missing")).status).toBe(404);
   });
 
   it("prefers a private entry's explicit share over a bad legacy one", async () => {
@@ -168,10 +186,13 @@ describe("Trading a share for a preview path", () => {
   });
 
   it("refuses the issued image path after revocation", async () => {
-    const { id, segment, url } = await sharedImage();
-    expect((await preview(segment, "image.svg", url.search)).status).toBe(200);
+    const { id, site, token, segment, url } = await sharedImage();
+    const image = await preview(segment, "image.svg", url.search);
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toContain("text/html");
     await revokeShare(id);
     expect((await preview(segment, "image.svg", "v=cache")).status).toBe(404);
+    expect((await preview(site.slug, "", "share=" + token)).status).toBe(404);
   });
 
   it("refuses to exchange the revoked share again at the root", async () => {
@@ -201,11 +222,13 @@ describe("Image and thumbnail views", () => {
   });
 
   it("removes scripts for a private thumbnail but leaves a page's own thumb parameter alone", async () => {
-    const segment = await keyed(await exhibition("private"));
+    const site = await exhibition("private");
+    const segment = await keyed(site);
     const still = await preview(segment, "", "__artifact_thumb=1");
     expect(still.status).toBe(200);
     expect(await still.text()).not.toContain("<script");
     expect(await (await preview(segment, "index.html", "thumb=1")).text()).toContain("<script");
+    expect((await preview(site.slug, "", "__artifact_thumb=1")).status).toBe(404);
   });
 
   it("requires access to take a private thumbnail", async () => {
@@ -218,6 +241,11 @@ describe("Private stylesheets", () => {
   it("does not accept an edit token in a resource query", async () => {
     const site = await exhibition("private");
     expect((await preview(site.slug, "styles.css", "v=cache&t=" + site.editToken)).status).toBe(404);
+    const expired = await issue(site, Date.now() - PREVIEW_KEY_TTL_MS - 1);
+    const foreign = await issue(await exhibition());
+    for (const key of [expired, foreign, "invalid"]) {
+      expect((await preview(site.slug + "~" + key, "styles.css", "v=cache")).status).toBe(404);
+    }
   });
 
   it.each(["expired", "foreign", "invalid"])("refuses a cache query with a %s key", async kind => {
@@ -240,17 +268,15 @@ describe("A PDF linked from a web page", () => {
     return keyed(site);
   }
 
-  it("opens the viewer in a sandboxed frame without same-origin access", async () => {
-    const page = await preview(await programme(), path, "", frame);
+  it("serves a viewer, bytes, range and attachment in turn on one preview path", async () => {
+    const segment = await programme();
+    const page = await preview(segment, path, "", frame);
     expect(page.headers.get("content-type")).toContain("text/html");
     expect(await page.text()).toContain('id="doc-config"');
     const policy = page.headers.get("content-security-policy");
     expect(policy).toContain("sandbox");
     expect(policy).not.toContain("allow-same-origin");
-  });
 
-  it("returns the original file or the requested range outside navigation", async () => {
-    const segment = await programme();
     const file = await preview(segment, path);
     expect(file.headers.get("content-type")).toBe("application/pdf");
     expect(file.headers.get("vary")).toContain("Sec-Fetch-Dest");
@@ -258,12 +284,11 @@ describe("A PDF linked from a web page", () => {
     const part = await preview(segment, path, "", { range: "bytes=0-3" });
     expect(part.status).toBe(206);
     expect(await part.text()).toBe("%PDF");
-  });
 
-  it("downloads the bytes even when the browser would navigate", async () => {
-    const file = await preview(await programme(), path, "__artifact_download=1", { "sec-fetch-dest": "document" });
-    expect(file.headers.get("content-disposition")).toContain("attachment");
-    expect(await file.text()).toBe(pdf);
+    const download = await preview(segment, path, "__artifact_download=1", { "sec-fetch-dest": "document" });
+    expect(download.headers.get("content-disposition")).toContain("attachment");
+    expect(await download.text()).toBe(pdf);
+    expect((await preview(segment, "docs/missing.pdf", "", frame)).status).toBe(404);
   });
 
   it("refuses a missing PDF instead of opening a viewer", async () => {

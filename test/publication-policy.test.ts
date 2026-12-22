@@ -70,7 +70,9 @@ describe("The version a visitor may open", () => {
   });
 
   it("withholds the reader view when the requested version is unavailable", async () => {
-    const { site } = await withheld();
+    const { site, version } = await withheld();
+    expect(await authorizePreview(visitor(), site, null, false, "reader-binding")).toBeNull();
+    expect(await canReadVersion(visitor(), site, version.id)).toBe(false);
     expect(await getReadableView(visitor(), site.slug)).toBeNull();
   });
 
@@ -83,7 +85,11 @@ describe("The version a visitor may open", () => {
     expect(grant?.key).toBeTruthy();
     const visit = () => authorizePreview(visitor(), live, grant!.key!);
     expect(await visit()).toMatchObject({ versionId: version.id, readerBinding: "reader-binding" });
-    if (gate === "allowsRequestVersion") vi.spyOn(publicationPolicy, "allowsVersion").mockResolvedValue(true);
+    if (gate === "allowsRequestVersion") {
+      const rule = vi.spyOn(publicationPolicy, "allowsVersion").mockResolvedValue(false);
+      expect(await visit()).toBeNull();
+      rule.mockResolvedValue(true);
+    }
     vi.spyOn(publicationPolicy, gate).mockResolvedValue(false);
     expect(await visit()).toBeNull();
     expect(live.currentVersionId).toBe(current.id);

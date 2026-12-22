@@ -45,6 +45,11 @@ describe("What the preview route puts on a feed card", () => {
   });
 
   it("the reader gets the reason for a missing site", async () => {
+    for (const flag of flags) {
+      const card = await preview("no-such-slug", flag);
+      expect(card.status).toBe(404);
+      expect(await card.text()).toBe("");
+    }
     const response = await preview("no-such-slug");
     expect(response.status).toBe(404);
     expect(await response.text()).toBe("not found");

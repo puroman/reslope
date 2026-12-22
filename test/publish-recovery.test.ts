@@ -125,20 +125,28 @@ describe("One key identifies one publication", () => {
     expect(await answer(operation("/api/sites", key).create(), 400)).toMatchObject({ code: "invalid_idempotency_key" });
   });
 
-  it("conceals a completed operation from another operator", async () => {
+  it("keeps an operation hidden from a second operator and reports expiry to the first", async () => {
     const plan = operation();
     const saved = await answer(plan.create());
     expect(await answer(plan.status())).toMatchObject({ status: "completed", result: saved });
     vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "different-office");
     expect((await plan.status("different-office")).status).toBe(404);
+    vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", token);
+    await expire(plan);
+    expect(await answer(plan.status(), 410)).toMatchObject({ error: expect.stringMatching(/seven-day/) });
+    expect((await plan.create()).status).toBe(410);
   });
+
+  async function expire(plan: ReturnType<typeof operation>) {
+    const owner = await ownerKeyFor(plan.request(programme));
+    expect(owner).toBeTruthy();
+    await rbacQuery("UPDATE publish_operations SET expires_at=1 WHERE id=$1", [operationId(owner!, plan.key)]);
+  }
 
   async function expired() {
     const plan = operation();
     await answer(plan.create());
-    const owner = await ownerKeyFor(plan.request(programme));
-    expect(owner).toBeTruthy();
-    await rbacQuery("UPDATE publish_operations SET expires_at=1 WHERE id=$1", [operationId(owner!, plan.key)]);
+    await expire(plan);
     return plan;
   }
 
@@ -326,15 +334,22 @@ describe("Resuming publication with settings", () => {
   });
 
   it("updates only the metadata when the same client sends settings for an existing site", async () => {
-    const { send } = await signedIn();
-    const { slug, versionId } = await answer(send());
+    const { send, cookie } = await signedIn();
+    const created = await answer(send());
+    expect((await send(undefined, "http://unrelated.test")).status).toBe(401);
+    expect(await answer(send())).toEqual(created);
+    const { slug, versionId } = created;
     const fields = { slug, title: "Revised programme", description: "Outdoors", visibility: "unlisted" };
     expect(await answer(send(fields))).toMatchObject(fields);
     expect((await getSiteBySlug(slug))?.currentVersionId).toBe(versionId);
+    await expectTooLarge(cookie, "default");
   });
 
   it.each(["default", "configured"])("rejects a falsely short stream over the %s byte limit", async mode => {
-    const { cookie } = await signedIn();
+    await expectTooLarge((await signedIn()).cookie, mode);
+  });
+
+  async function expectTooLarge(cookie: string, mode: string) {
     vi.stubEnv("RESLOPE_INLINE_UPLOAD_MAX_BYTES", mode === "configured" ? "1024" : undefined);
     const chunks = mode === "configured" ? [1024, 1] : [limits.inlineUploadMaxBytes + 1];
     const init = {
@@ -345,7 +360,7 @@ describe("Resuming publication with settings", () => {
       } }),
     };
     expect((await publish(new Request(origin + publication, init))).status).toBe(413);
-  });
+  }
 
   it("repairs the description and its search entry without adding a third version", async () => {
     const first = await answer(publish(operation(publication).request({
