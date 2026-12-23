@@ -1,7 +1,13 @@
-import "./account.css";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { useEffect, useState } from "react";
+import { cn } from "../cn";
+import { overlaySurface } from "../design/overlay";
 import { useUi } from "../runtime";
+
+/* The same surface and place as a message from ToastRegion. */
+const toast = cn("toast show", overlaySurface,
+  "fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))] z-(--layer-toast) mx-auto flex min-h-10 w-max max-w-[calc(100%-2rem)] items-center px-3 py-1 text-base/6 font-medium sm:text-sm/5",
+  "transition-[opacity,translate] duration-(--duration-slow) ease-(--ease-out) starting:translate-y-2 starting:opacity-0");
 
 export default function WelcomeNotice({ arrival }: { arrival: string | null }) {
   const { request, t } = useUi();
@@ -25,7 +31,7 @@ export default function WelcomeNotice({ arrival }: { arrival: string | null }) {
   if (!visible) return null;
   const count = Number.parseInt(arrival ?? "", 10);
   const message = Number.isFinite(count) && count > 0 ? count + " " + t("sites are now yours") : t("Signed in");
-  return <div role="status" aria-live="polite" className="toast show" data-notice="welcome" onClick={() => show(false)}>
+  return <div role="status" aria-live="polite" className={toast} data-notice="welcome" onClick={() => show(false)}>
     <span>{message}</span>
   </div>;
 }

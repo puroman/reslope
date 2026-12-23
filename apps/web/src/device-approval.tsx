@@ -4,6 +4,7 @@ import { Banner, Button, ButtonLink, Field, FocusCard, Input } from "@reslope/ui
 import { ArrowLeft, CircleAlert, CircleCheck, Loader2, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
+import { focusActions, focusFeedback, focusStack } from "./focus-classes";
 import { loginPath, mountedPath } from "./paths";
 import { RouterLink } from "./router-link";
 
@@ -91,13 +92,13 @@ export function DeviceActivationPage({ identity, basename, initialCode, t }: Dev
     <Banner icon={<TriangleAlert size={16} />} tone="warning">
       {t("{rule} — never authorize a code someone else sent you.", { rule })}
     </Banner>
-    <form className="focus-page-stack" method="post" onSubmit={authorize}>
+    <form className={focusStack} method="post" onSubmit={authorize}>
       <Field label={t("Authorization code")}>
         <Input required name="user_code" placeholder="XXXX-XXXX" autoComplete="off" spellCheck={false}
           aria-invalid={Boolean(error)} value={code} onChange={event => setCode(event.currentTarget.value)} />
       </Field>
-      <div className="focus-page-feedback">{error && <span role="alert">{error}</span>}</div>
-      <div className="focus-page-actions">
+      <div className={focusFeedback}>{error && <span role="alert">{error}</span>}</div>
+      <div className={focusActions}>
         <Button onClick={back} aria-label={t("Go back")} size="lg" variant="ghost">
           <ArrowLeft aria-hidden="true" size={14} /> {t("Back")}
         </Button>

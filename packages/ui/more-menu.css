@@ -1,7 +1,7 @@
 .overflow-menu[hidden] { display: none; }
 /* max-content keeps the measured width independent of left; otherwise each measurement can widen it. */
-.overflow-menu { position: fixed; z-index: var(--layer-popover); width: max-content; padding: var(--space-1); overflow: hidden auto; overscroll-behavior: contain;
-  border: 1px solid var(--color-border-subtle); background: var(--color-bg-raised); box-shadow: var(--shadow-md);
+.overflow-menu { position: fixed; z-index: var(--layer-popover); width: max-content; padding: var(--space-1-5); overflow: hidden auto; overscroll-behavior: contain;
+  border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-bg); box-shadow: var(--shadow-md);
   display: flex; flex-direction: column; min-width: min(220px, var(--menu-max-width, calc(100vw - 16px)));
   left: var(--menu-left);
   top: var(--menu-top);
@@ -12,12 +12,10 @@
 .menu-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-2) var(--space-3);
   border: 0; background: transparent; color: inherit; text-align: left; text-decoration: none;
   font: var(--type-small-strong); cursor: pointer; white-space: nowrap; }
-.menu-item:hover, .menu-item:focus-visible { background: color-mix(in srgb, var(--color-text) 7%, transparent); outline: none; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--color-bg-hover); outline: none; }
 .menu-item:disabled { opacity: .5; cursor: default; }
 .menu-item .locked-hint { margin-left: auto; opacity: .8; font: var(--type-small); }
-.overflow-menu, .auth-menu { padding: var(--space-1-5); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); background: var(--color-bg); box-shadow: var(--shadow-md); }
 .menu-item > svg { flex-shrink: 0; }
-.menu-item:hover, .menu-item:focus-visible, .auth-menu-item:hover:not(:disabled) { background: var(--color-bg-hover); }
 .menu-item.danger { color: var(--color-danger); }
 .menu-item.locked { color: var(--color-text-tertiary); }
 .menu-sep { margin: var(--space-1-5) var(--space-1); }

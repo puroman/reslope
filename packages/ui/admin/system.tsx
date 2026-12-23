@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { AdminLogEntry } from "@reslope/contracts/admin";
+import { code } from "../account/classes";
+import { cn } from "../cn";
 import { Banner, Button, SearchField, SettingsItem, SettingsItemSkeleton, SettingsPage, SettingsRows, SettingsSection, SettingsToolbar, TableSkeleton, useConfirm } from "../design";
 import { useUi } from "../runtime";
 import ActionLog from "./action-log";
 import { useAdminData } from "./use-admin-data";
-import "./admin.css";
 
 const operations = [
   ["purge-deleted", "Purge deleted sites past retention"],
@@ -58,7 +59,7 @@ export default function AdminSystemPage() {
   return <SettingsPage title={t("System")}>
     <SettingsSection title={t("Runtime")}>
       <SettingsRows aria-busy={!overview.data || undefined}>
-        {overview.data?.runtime.lines.map(text => <SettingsItem key={text} title={<span className="admin-line">{text}</span>} />)
+        {overview.data?.runtime.lines.map(text => <SettingsItem key={text} title={<span className={cn("admin-line font-normal", code)}>{text}</span>} />)
           ?? Array.from({ length: 4 }, (_, index) => <SettingsItemSkeleton key={index} description={false} />)}
       </SettingsRows>
     </SettingsSection>
@@ -68,7 +69,7 @@ export default function AdminSystemPage() {
           {running === job && <Loader2 className="spin" aria-hidden="true" />}{t("Run")}
         </Button>
       </SettingsItem>)}</SettingsRows>
-      {result && <Banner announce="polite"><code className="admin-code">{result}</code></Banner>}
+      {result && <Banner announce="polite"><code className={code}>{result}</code></Banner>}
       {error && <Banner tone="danger" announce="assertive">{error}</Banner>}
     </SettingsSection>
     <SettingsSection title={t("Action log")}>

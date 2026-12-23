@@ -14,10 +14,11 @@ function NewToken({ refresh }: { refresh: () => void }) {
   const dismiss = <Button size="sm" onClick={() => reveal(undefined)}>{t("Dismiss token")}</Button>;
   return <>
     <TokenCreate framed onCreated={value => { reveal(value); refresh(); }} />
-    {secret && <Banner actions={dismiss} announce="polite" tone="success"
+    {/* On a phone the token takes the full width, with the button under it. */}
+    {secret && <div className="max-sm:[&>.ds-banner>:first-child]:basis-full"><Banner actions={dismiss} announce="polite" tone="success"
       title={t("Copy this token now. It is shown only once; revoke it here when no longer needed.")}>
-      <CommandBlock command={secret} />
-    </Banner>}
+      <div className="mt-2"><CommandBlock command={secret} /></div>
+    </Banner></div>}
   </>;
 }
 
