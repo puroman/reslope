@@ -10,6 +10,7 @@ const owners = {
   "packages/ui": ["packages/contracts"],
   "apps/api": ["packages/core", "packages/contracts"],
   "packages/client": ["packages/contracts"],
+  "packages/connections": [],
   "packages/core": ["packages/contracts"],
   "packages/contracts": [],
   cli: [],
@@ -30,6 +31,7 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "src/lib/packages": ["src/lib/archives/tree.ts", "src/lib/archives/zip.ts", "src/lib/errors.ts", "src/lib/metadata-model.ts", "src/lib/rbac-store.ts",
     "src/lib/viewing/package-directory.ts", "@reslope/contracts/package-contract", "@reslope/contracts/package-job"],
   "src/lib/errors.ts": [], "packages/contracts/src/portable": [],
+  "packages/connections/src": [],
   "src/lib/requests": ["src/lib/errors.ts", "src/lib/types.ts", "zod"],
   "src/lib/storage/rules": ["src/lib/errors.ts", "src/lib/types.ts"],
   "packages/contracts/src/catalog": ["packages/contracts/src/sharing-policy.ts", "packages/contracts/src/artifact-status.ts"],
@@ -188,7 +190,7 @@ function violations(file, source) {
     if (inside(file, "src/lib/discussions") && ts.isIdentifier(node) && /^(Request|Response)$/.test(node.text)) {
       problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${node.text} — HTTP type in the discussion core`);
     }
-    if (["src/lib/errors.ts", "src/lib/requests", "packages/contracts/src/portable"].some(root => inside(file, root))
+    if (["src/lib/errors.ts", "src/lib/requests", "packages/contracts/src/portable", "packages/connections/src"].some(root => inside(file, root))
       && ts.isIdentifier(node) && /^(process|globalThis|window|document|localStorage|navigator)$/.test(node.text)) {
       problems.push(`${file} — pass the environment to the rules`);
     }
@@ -221,6 +223,9 @@ for (const [file, source] of [
   ["packages/core/src/probe.ts", 'import("hono")'],
   ["packages/core/src/probe.ts", 'import type { ReactNode } from "react"'],
   ["packages/client/src/probe.ts", 'require("../../../private-deployment/settings")'],
+  ["packages/connections/src/probe.ts", 'import { readFile } from "node:fs/promises"'],
+  ["packages/connections/src/probe.ts", 'import("react-native")'],
+  ["packages/connections/src/probe.ts", 'export const store = localStorage'],
   ["apps/web/src/probe.ts", 'import type X from "../../../packages/core/src/domain"'],
   ["packages/contracts/src/portable/probe.ts", 'export * from "zod"'],
   ["packages/contracts/src/portable/probe.ts", 'export const raw = window.location'],
