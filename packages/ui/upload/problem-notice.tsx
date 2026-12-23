@@ -19,9 +19,9 @@ export function ProblemNotice({ problem: { message, quota }, titled = true }: { 
   const { kind, used, limit, requested } = quota;
   return <Banner tone="danger" announce="assertive" icon={<AlertTriangle size={16} />} title={titled ? t(quotaTitle(quota)) : undefined}
     actions={<ButtonLink size="sm" component={Link} href="/?scope=owned">{t("View my sites")}</ButtonLink>}>
-    <p>{kind === "sites"
+    <p className="m-0">{kind === "sites"
       ? t("You’re using {used} of {limit} sites. Delete a site you no longer need, or publish a new version of an existing site.", { used, limit })
       : t("You’re using {used} of {limit}; this upload needs {requested} more. Delete sites or trim files to free space.", { used: size(used), limit: size(limit), requested: size(requested) })}</p>
-    <p>{t("Capacity upgrades are in development.")}</p>
+    <p className="m-0 mt-2">{t("Capacity upgrades are in development.")}</p>
   </Banner>;
 }

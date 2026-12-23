@@ -36,18 +36,18 @@ export function EditorPage({ data }: { data: Extract<ShellPage, { page: "editor"
         window.location.assign(url + (switchAccount ? "&switch_account=1" : ""));
       } catch { setError(true); }
     };
-    return <main id="main" className="notfound">
-      <h1>{t("Access denied")}</h1>
-      <p>{t(!signedIn && loginEnabled ? "You are not signed in. Sign in, then try opening this link again."
+    return <main id="main" className="grid min-h-[70vh] place-content-center justify-items-center gap-4 p-8 text-center text-base/6 sm:text-sm/5.5">
+      <h1 className="m-0 text-2xl/8 font-semibold tracking-tight">{t("Access denied")}</h1>
+      <p className="m-0 max-w-lg text-(--color-text-secondary)">{t(!signedIn && loginEnabled ? "You are not signed in. Sign in, then try opening this link again."
         : data.editor.readable ? "You do not have permission to edit this site. Contact the site owner or the person who sent you the link to request edit access."
         : signedIn ? "Your current account does not have access to this site. Contact the site owner or the person who sent you the link, then retry once access is granted."
         : "You do not have access to this site. Contact the site owner or the person who sent you the link, then retry once access is granted.")}</p>
-      {label && <p>{t("Current account: {account}", { account: label })}</p>}
+      {label && <p className="m-0 text-muted-foreground">{t("Current account: {account}", { account: label })}</p>}
       {!signedIn && loginEnabled
         ? <Button variant="primary" size="md" onClick={() => void signIn()}>{t("Sign in and retry")}</Button>
         : <Button variant="primary" size="md" onClick={() => window.location.reload()}>{t("Retry access")}</Button>}
       {signedIn && loginEnabled && <Button variant="secondary" size="md" onClick={() => void signIn(true)}>{t("Switch account")}</Button>}
-      {error && <p role="alert">{t("Could not sign out. Please try again.")}</p>}
+      {error && <p role="alert" className="m-0 text-destructive">{t("Could not sign out. Please try again.")}</p>}
       {data.editor.readable && <ButtonLink component={Link} variant="secondary" size="md" href={viewingHref}>{t("Back to site")}</ButtonLink>}
       <ButtonLink component={Link} variant="secondary" size="md" href="/">{t("Back to home")}</ButtonLink>
     </main>;
