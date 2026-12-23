@@ -19,6 +19,7 @@ import { createId } from "@/lib/metadata-model";
 import { runNextPackageJob } from "@/lib/package-jobs";
 import { mintSession } from "@/lib/session";
 import { buildPasscodeCookie, hashPasscode, hashToken } from "@/lib/share";
+import { saveSiteViewerAccess } from "@/lib/sharing/viewer-access";
 import { createSite, replaceSiteContent } from "@/lib/sites";
 import { getPublisher } from "@/lib/storage";
 import { committed, folderFiles, testAudit } from "./helpers";
@@ -333,6 +334,8 @@ describe("Authority at the time the worker runs", () => {
 
   async function admitted() {
     const { site, owner } = await menu();
+    // The artifact is public, so its viewers could edit it without the link.
+    await saveSiteViewerAccess(db.rbacQuery, site.id, "view", null, 1);
     const editor = await member();
     const token = createId("invitation");
     const { id } = await createShare({

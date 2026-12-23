@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { describePermissions } from "@/lib/authz";
-import { closeDbForTests } from "@/lib/db";
+import { closeDbForTests, rbacQuery } from "@/lib/db";
 import { upsertUser } from "@/lib/db-accounts";
 import { getSite } from "@/lib/db-sites";
 import { drainAfterResponseWork } from "@/lib/deferred-work";
 import { mintSession } from "@/lib/session";
+import { saveSiteViewerAccess } from "@/lib/sharing/viewer-access";
 import { createSite } from "@/lib/sites";
 import { isolatePostgres } from "./fixtures/isolated-postgres";
 import { addCollaborator, setSiteOwnerIfUnowned } from "./fixtures/legacy-identity";
@@ -83,10 +84,12 @@ describe("Opening the editor", () => {
     expect(await canEdit({ "x-edit-token": "incorrect" })).toBe(false);
   });
 
-  it("denies a signed-in visitor without a grant", async () => {
+  it("lets a signed-in visitor in only while viewers may edit", async () => {
     const { siteId } = await owned();
     const visitor = await account("commuter");
     const canEdit = await editorAccess(siteId);
+    expect(await canEdit(await signedIn(visitor.id))).toBe(true);
+    await saveSiteViewerAccess(rbacQuery, siteId, "view", null, 1);
     expect(await canEdit(await signedIn(visitor.id))).toBe(false);
   });
 });
