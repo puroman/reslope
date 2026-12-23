@@ -10,7 +10,7 @@ it("runs every script, image and workflow with Bun", () => {
   const retired = /(?:^|[\s"'`;&|(])(?:node|npm|npx|yarn|pnpm)(?=\s+[-\w./$"']|"\s*,)|setup-node|\bnode:\d/;
   const commands = [
     ...manifests.flatMap(({ path, scripts = {} }) => Object.entries(scripts).map(([name, command]) => `${path} ${name}: ${command}`)),
-    ...tracked("Dockerfile", "Makefile", "docker-compose.yml", "compose", ".github/workflows", "*.sh")
+    ...tracked("Dockerfile", "Makefile", "docker-compose.yml", "compose", ".github/workflows", "*.sh", "scripts/*.mjs")
       .flatMap(path => read(path).split("\n").filter(line => !line.trimStart().startsWith("#")).map(line => `${path}: ${line.trim()}`)),
   ];
   expect(commands.filter(line => retired.test(line))).toEqual([]);

@@ -119,3 +119,17 @@ CI checks each commit. To add missing sign-offs to a branch based on the default
 branch, use `git rebase --signoff origin/HEAD`. Keep English titles under 72 characters.
 Explain the work in the PR. Wait for green checks including DCO, types, lint, unit,
 PostgreSQL, CLI and Docker checks.
+
+If people will notice your change, add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
+Write what they can do now or what stopped going wrong, and link the PR. Skip refactors and tests.
+
+## Publish a release
+
+1. In a PR, rename **Unreleased** to the version and date, and start a new empty **Unreleased**.
+   Open with one or two sentences on what the release is about. Order the sections: breaking
+   changes, faster, added, changed, fixed, upgrade steps. Leave out empty ones.
+2. Set the same version everywhere. `test/changelog.test.ts` names any place you missed.
+3. State a speed or memory gain only with a measurement in [the benchmarks](docs/BENCHMARKS.md).
+   Report what got worse too.
+4. After the merge and a green `main`, tag that commit `vX.Y.Z` and paste the section into the
+   GitHub release. Never move a tag after people have started using it.

@@ -50,7 +50,7 @@ export async function assertGatewayRoutes(base, request = fetch) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  assert(process.argv[2], "Usage: node scripts/test-gateway-routes.mjs <base-url>");
+  assert(process.argv[2], "Usage: bun scripts/test-gateway-routes.mjs <base-url>");
   await assertGatewayRoutes(process.argv[2]);
   console.log("PASS: web pages, consent route, prefix preservation and API routes reach the right component");
 }
