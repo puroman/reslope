@@ -28,7 +28,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
     const css = built + [
       "packages/ui/design/tokens.css",
       "apps/web/src/floating-reader.css",
-      "packages/ui/sharing/sharing-surfaces.css",
       "packages/ui/comments/comment-workspace.css",
       "packages/ui/comments/simple-thread.css",
       "packages/ui/comments/activity-feed.css",
@@ -79,7 +78,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
   });
 
   it("shows one focus outline per field, including compound searches", async () => {
-    for (const wrapper of ["ds-search", "share-pick-input", "field"]) {
+    for (const wrapper of ["ds-search", "field"]) {
       const styles = await page.evaluate((className, control) => {
         const field = document.createElement("div");
         field.className = className;
@@ -95,7 +94,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
         field.remove();
         return focus;
       }, wrapper, control);
-      expect(styles, wrapper).toEqual({ outlines: wrapper !== "share-pick-input" ? ["none", "solid"] : ["solid", "none"], shadowChanged: false });
+      expect(styles, wrapper).toEqual({ outlines: ["none", "solid"], shadowChanged: false });
     }
   });
 

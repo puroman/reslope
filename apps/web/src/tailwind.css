@@ -77,5 +77,7 @@
   --animate-skeleton: skeleton 2.4s linear infinite;
   --animate-progress: progress 1.44s var(--ease-in-out) infinite alternate;
   @keyframes skeleton { to { background-position: -200% 0; } }
+  --animate-highlight: highlight calc(var(--duration-spring) * 2) var(--ease-out);
+  @keyframes highlight { from { background-color: var(--color-accent-subtle); } }
   @keyframes progress { to { transform: translateX(150%); } }
 }

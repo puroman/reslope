@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { SharingPreview } from "@reslope/contracts/sharing-policy";
 import { Banner, Field, Select } from "../design";
 import { useUi } from "../runtime";
+import { hint } from "./classes";
 import ImpactPreview from "./impact-preview";
 import SharingDialog from "./sharing-dialog";
 import { failureText } from "./sharing-request";
@@ -46,7 +47,7 @@ export default function MoveSharingDialog({ slugs, folders, initialFolderId, ini
   return <SharingDialog title={t(initialPreview ? "Move and update sharing?" : slugs.length > 1 ? "Move documents" : "Move document")}
     confirmLabel={t(preview?.items.length ? "Move and update" : "Confirm move")} disabled={!preview} onClose={onClose} onSubmit={move}>
     {initialPreview
-      ? <p className="scope-object">{t("Move {n} artifacts to {name}", { n: slugs.length, name: folders.find(({ id }) => id === folderId)?.name ?? t("Unfiled") })}</p>
+      ? <p className="scope-object m-0">{t("Move {n} artifacts to {name}", { n: slugs.length, name: folders.find(({ id }) => id === folderId)?.name ?? t("Unfiled") })}</p>
       : <Field label={t("Move to folder")}>
         <Select value={folderId ?? ""} onChange={event => choose(event.target.value)}>
           <option value="">{t("Unfiled")}</option>
@@ -57,7 +58,7 @@ export default function MoveSharingDialog({ slugs, folders, initialFolderId, ini
     {preview && <>
       <ImpactPreview preview={preview} />
       {preview.items.some(({ source }) => source === "folder") && <Banner icon={<Info size={16} />}>{t("These artifacts will follow the folder's sharing settings.")}</Banner>}
-      <p className="scope-muted">{t("When leaving, other applicable scopes take precedence over your current defaults. Independent links remain unchanged.")}</p>
+      <p className={hint}>{t("When leaving, other applicable scopes take precedence over your current defaults. Independent links remain unchanged.")}</p>
     </>}
   </SharingDialog>;
 }

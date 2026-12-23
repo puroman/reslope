@@ -51,7 +51,6 @@
 .reader-heading strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-body-strong); }
 .reader-data-freshness { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--space-2); color: var(--color-text-secondary); font: var(--type-small); }
 .reader-header .reader-data-freshness { border-inline-start: 1px solid var(--color-border); padding-inline-start: var(--space-2); }
-.reader-domain { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reader-engagement { display: flex; align-items: center; gap: var(--space-1); }
 .reader-engagement button { display: inline-flex; align-items: center; gap: var(--space-1-5); font-variant-numeric: tabular-nums; }
 .reader-engagement button[aria-pressed="true"] { color: var(--color-accent); }
@@ -138,7 +137,6 @@ section.reader-card {
     padding: 0;
   }
   .reader-header > .reader-people, .reader-heading .official-bar { display: none; }
-  .reader-share { min-width: 0; white-space: normal; font: var(--type-small-strong); }
   .reader-engagement { gap: 0; min-width: 0; }
   .reader-engagement button[aria-expanded="true"] { background: none; }
   .reader-engagement button { min-width: 0; padding-inline: var(--space-1); gap: var(--space-1); }

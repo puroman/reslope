@@ -379,10 +379,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       <div className="reader-heading"><strong title={title}>{title}</strong>{!phone && versionMenu}{freshness}</div>
       <ReaderPeople participants={details?.participants} />
       <div className="reader-engagement" ref={setActionSlot} />
-      <Button variant="primary" size="sm" compactTouch className="reader-share" aria-label={t("Share")} aria-description={accessDescription}
+      <Button variant="primary" size="sm" compactTouch className="reader-share max-sm:min-w-0 max-sm:text-[13px]/[18px] max-sm:whitespace-normal" aria-label={t("Share")} aria-description={accessDescription}
         aria-haspopup="dialog" aria-expanded={!!sharing} onClick={event => { closePanels(); setCard(null); setSharing(event.currentTarget); }}>
         <AccessIcon size={14} aria-hidden="true" />
-        {domainAccess ? <span className="reader-domain" title={accessDescription}>{accessLabel}</span> : accessLabel ?? t("Share")}
+        {domainAccess ? <span className="truncate" title={accessDescription}>{accessLabel}</span> : accessLabel ?? t("Share")}
       </Button>
       <Button variant="ghost" size="sm" iconOnly ref={moreTrigger} aria-label={t("More")} aria-expanded={card === "more" || card === "library"} onClick={() => { closePanels(); setCard(card === "more" ? null : "more"); }}><Ellipsis size={20} /></Button>
       <Button variant="ghost" size="sm" iconOnly ref={toggle} className="reader-toggle reader-close" aria-expanded aria-label={t("Hide artifact actions")}
