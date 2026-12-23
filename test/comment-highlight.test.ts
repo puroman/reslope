@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CommentHighlight } from "@reslope/ui/comments/comment-highlight";
 
-const html = (text: string, query?: string) => renderToStaticMarkup(createElement(CommentHighlight, { text, query }));
+const html = (text: string, query?: string) => renderToStaticMarkup(createElement(CommentHighlight, { text, query })).replace(/class="(\S+)[^"]*"/g, 'class="$1"');
 const match = (value: string) => `<mark class="comment-match">${value}</mark>`;
 
 it("escapes surrounding HTML and marks every literal hit with its original case", () => {

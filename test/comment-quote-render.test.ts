@@ -39,11 +39,11 @@ const body = '`code` [link](https://example.com) <img src=x onerror=alert(1)>';
 it.each([undefined, "plain"] as const)("leaves formatting syntax visible for %s messages", format => {
   const markup = render(createElement(CommentBody, format ? { body, format } : { body }));
   expect(markup).toContain("`code` [link]");
-  expect(markup).not.toMatch(/<code>|<a |<img/);
+  expect(markup).not.toMatch(/<code|<a |<img/);
 });
 it("permits code and isolated links while escaping embedded HTML", () => {
   const markup = render(createElement(CommentBody, { body, format: "lightweight" }));
-  expect(markup).toContain("<code>code</code>");
+  expect(markup).toMatch(/<code class="[^"]*">code<\/code>/);
   expect(markup).toContain('rel="noopener noreferrer"');
   expect(markup).toContain("&lt;img");
   expect(markup).not.toContain("<img");

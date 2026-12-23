@@ -81,7 +81,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await page.keyboard.press("Enter");
     await page.waitForSelector(".comment-conversation");
     await painted();
-    expect(await focused()).toBe("thread-scroll");
+    expect(await focused()).toContain("thread-scroll");
     await page.keyboard.press("Escape");
     await page.waitForFunction(id => document.activeElement?.getAttribute("data-thread-id") === id, {}, id);
   });

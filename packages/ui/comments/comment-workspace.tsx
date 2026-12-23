@@ -4,14 +4,16 @@ import { MessageCircle, MessageSquarePlus, X } from "lucide-react";
 import type { ReaderVersion } from "@reslope/contracts/browser";
 import type { CommentAnchor, CommentComposerTarget, CommentMessage, CommentScope, CommentThreadDetail, PreviewKey } from "@reslope/contracts/discussions/contracts";
 import { sameCommentScope } from "@reslope/contracts/discussions/permissions";
-import { Button, Dot, Kbd, Pressable } from "../design";
+import { cn } from "../cn";
+import { Button, Dot, Kbd } from "../design";
+import { overlaySurface } from "../design/overlay";
 import { useUi } from "../runtime";
 import { usePhone } from "../use-phone";
-import "./comment-workspace.css";
 import { ActivityDot } from "./activity-dot";
 import { ActivityFeed } from "./activity-feed";
 import { ActivityPanel } from "./activity-panel";
 import { AgentHandoff } from "./agent-handoff";
+import { barButton, bodyText, cardSurface, errorText, quietText, sheetPlace } from "./classes";
 import { commentRequest, CommentRequestError } from "./comment-client";
 import { CommentDestination } from "./comment-destination";
 import { CommentPins } from "./comment-pins";
@@ -37,6 +39,10 @@ import type { CommentPlaces } from "./use-comment-preview";
 import { useComposer } from "./use-composer";
 import { useDiscussionFeed } from "./use-discussion-feed";
 import { useVisibleArea } from "./use-visible-area";
+
+/* What the reader is asked or told over the preview. A docked panel leaves it the middle of the rest. */
+const bannerClass = cn("fixed top-[calc(var(--header-height,0px)+var(--space-3))] left-1/2 z-(--layer-popover) flex w-max max-w-[calc(100vw-var(--space-6))] -translate-x-1/2 items-center gap-3 py-1.5 ps-4 pe-2", overlaySurface, bodyText,
+  "in-data-[dock=left]:left-[calc((100vw+var(--activity-dock))/2)] in-data-[dock=right]:left-[calc((100vw-var(--activity-dock))/2)]");
 
 export type CommentComposerRef = RefObject<((target?: CommentComposerTarget) => boolean) | null>;
 
@@ -544,7 +550,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     onAcceptConflict() { composer.acceptConflict(); feed.clearProblem(); },
     onReposition: props.onStartSelection && target?.kind === "create" ? () => choosePlace(target.scope, true) : undefined,
     notices: <>
-      {error && <p className="comment-error" role="alert">{error}</p>}
+      {error && <p className={cn("comment-error", errorText)} role="alert">{error}</p>}
       {needsReauthentication && auth.oidcEnabled && <CommentSignIn onRefresh={() => void feed.refresh()} busy={loading} />}
     </>,
     destination: target?.kind === "create" && overviewAllowed && destinations.length > 1 &&
@@ -570,8 +576,8 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
           if (feed.getState().selected?.thread.id === selected.thread.id) feed.report(cause);
         }} />
       </>} />
-    <div className="thread-scroll" ref={threadRef} tabIndex={-1}>
-      {error && !target && <p className="comment-error" role="alert">{error}</p>}
+    <div className="thread-scroll min-h-0 flex-auto overflow-auto overscroll-contain px-3 pt-3 pb-1 focus-visible:outline-0" ref={threadRef} tabIndex={-1}>
+      {error && !target && <p className={cn("comment-error mb-3", errorText)} role="alert">{error}</p>}
       <ThreadView key={selected.thread.id} detail={selected} unreadReplies={unreadReplies} elsewhere={selected.space.versionId !== previewVersion}
         userId={viewerUserId || undefined} busy={busy} endpoint={endpoint} shareToken={shareToken} query={filters.search}
         notification={props.initialThreadId === selected.thread.id ? props.notification : undefined}
@@ -600,7 +606,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
 
   const handedOver = viewerUserId && !shareToken ? listed.filter(({ permissions }) => permissions.canAssociateResult) : [];
   const list = <>
-    <div className="comment-panel-header">
+    <div className="comment-panel-header flex-none touch-none px-4 pt-0.5 in-data-[mode=float]:cursor-grab">
       <ListHeader state={state} view={view} setView={next => { setView(next); listRef.current?.scrollTo({ top: 0 }); }} filters={filters} change={changeFilters} options={options}
         unread={unread.threads.size} menu={<ListMenu feed={feed} state={state} view={view} filters={filters} change={changeFilters} options={options} everyDiscussion={overviewAllowed}
           pins={pins} setPins={setPins} locked={writing.uploading} unread={{ any: unread.any, markAllRead: () => void unread.markAllRead().catch(feed.report) }} />} />
@@ -612,24 +618,24 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
           begin({ kind: "create", anchor: draft.anchor!, scope: draft.scope });
         } else setNotice(t(UNAVAILABLE));
       }} />}
-    <div className="comment-panel-content" tabIndex={-1} ref={listRef}>
-      {scope.entry.kind === "share" && <p className="comment-scope">{t("This link has its own comments. Readers of other links do not see them.")}</p>}
-      {error && !target && !selected && <p className="comment-error" role="alert">
-        {error} <Pressable disabled={loading} onClick={() => void feed.refresh()}>{t("Retry")}</Pressable>
+    <div className="comment-panel-content min-h-0 flex-1 overflow-auto overscroll-contain px-4 pb-2 focus-visible:outline-0" tabIndex={-1} ref={listRef}>
+      {scope.entry.kind === "share" && <p className={cn("mt-2 mb-0", quietText)}>{t("This link has its own comments. Readers of other links do not see them.")}</p>}
+      {error && !target && !selected && <p className={cn("comment-error my-3", errorText)} role="alert">
+        {error} <Button variant="secondary" size="xs" className="ms-1" disabled={loading} onClick={() => void feed.refresh()}>{t("Retry")}</Button>
       </p>}
-      {state.arrived > 0 && <Pressable className="comment-updates" onClick={() => void feed.refresh()}>
+      {state.arrived > 0 && <Button variant="ghost" size="sm" className="comment-updates mt-2 w-full bg-(--color-accent-subtle)" onClick={() => void feed.refresh()}>
         {t(state.arrived === 1 ? "1 new comment" : "{count} new comments", { count: state.arrived })}
-      </Pressable>}
-      {loading && !state.drawn && rows.length === 0 && <div role="status" className="comment-loading">{t("Loading comments…")}</div>}
+      </Button>}
+      {loading && !state.drawn && rows.length === 0 && <div role="status" className={cn("py-8 text-center text-muted-foreground", bodyText)}>{t("Loading comments…")}</div>}
       {view === "activity" ? <>
         <ActivityFeed items={happened.map(item => openedNew.has(item.id) ? { ...item, fresh: true } : item)} slug={slug}
           onChoose={chooseRow} onCompare={floating.compare} />
         <LoadMore feed={feed} state={state} />
       </> : <DiscussionList feed={feed} state={state} rows={listed} filters={filters} options={options} filePath={filePath} shownVersion={previewVersion}
         unread={unread.threads} selectedId={selected?.thread.id} onChoose={chooseRow} onResolve={resolveRow} />}
-      {access && !access.canRead && viewerUserId && <p>{t("Comments are not available with your current access.")}</p>}
+      {access && !access.canRead && viewerUserId && <p className={cn("my-3 text-(--color-text-secondary)", bodyText)}>{t("Comments are not available with your current access.")}</p>}
     </div>
-    <div className="comment-panel-footer">
+    <div className="comment-panel-footer grid flex-none gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]">
       {!phone && view === "open" && handedOver.length > 0 && <AgentHandoff rows={handedOver} slug={slug} address={window.location.origin + appPath(`/s/${encodeURIComponent(slug)}`)} />}
       {canCreate ? <ComposerForm {...box} kind="create" target={target?.kind === "create" && !pinned ? target : null} placeholder={t("Comment on the whole page…")}
         onStart={() => begin({ kind: "create", anchor: wholePage, scope: filteredScope })} /> : signIn}
@@ -644,31 +650,31 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} quiet={showing} />, floating.indicatorSlot)}
       {floating.actionSlot && createPortal(<>
         {engaged && <LoveButton {...liking} onPress={like} />}
-        {mayComment && <Button variant="ghost" size="sm" ref={trigger} aria-label={t("Comments")} aria-expanded={visible && panel}
+        {mayComment && <Button variant="ghost" size="sm" className={barButton} ref={trigger} aria-label={t("Comments")} aria-expanded={visible && panel}
           onClick={() => { floating.reveal(); if (visible && panel) closePanel(); else setOpen(true); }}>
-          <MessageCircle size={16} /><span>{counts?.open ?? total}</span>{!!unreadCount && <Dot label={t("Unread")} />}</Button>}
-        {canCreate && <Button variant="secondary" size="sm" compactTouch className="comment-start" aria-label={t("Add comment")} aria-pressed={selecting} title={t("Add comment (C)")}
+          <MessageCircle size={16} /><span className="max-sm:truncate">{counts?.open ?? total}</span>{!!unreadCount && <Dot label={t("Unread")} />}</Button>}
+        {canCreate && <Button variant="secondary" size="sm" compactTouch className={cn("comment-start max-sm:[&>:not(svg)]:hidden", barButton, "max-sm:min-w-8")} aria-label={t("Add comment")} aria-pressed={selecting} title={t("Add comment (C)")}
           onClick={() => { floating.reveal(); if (selecting) cancel(); else startComment(); }}>
           <MessageSquarePlus /><span>{t("Comment")}</span><Kbd aria-hidden="true">C</Kbd></Button>}
       </>, floating.actionSlot)}
       {places && visible && <CommentPins places={places} rows={shownRows} selectedId={selected?.thread.id} shownVersion={previewVersion} unread={unread.threads}
         shown={pins} passive={selecting} onChoose={chooseRow} />}
-      {selecting ? <div className="comment-selection" role="status">
+      {selecting ? <div className={cn("comment-selection", bannerClass)} role="status">
         {t(phone ? "Tap the part you want to comment on." : "Click the part you want to comment on, or drag over an image. Esc cancels.")}
         <Button variant="secondary" size="sm" onClick={() => {
           props.onCancelSelection?.();
           begin({ kind: "create", anchor: wholePage, scope: chosenScope.current ?? filteredScope });
         }}>{t("Whole page")}</Button>
-        <Pressable aria-label={t("Cancel")} onClick={cancel}><X size={16} /></Pressable>
-      </div> : props.historical && <div className="comment-selection comment-history-banner" role="status">
+        <Button variant="ghost" size="sm" iconOnly aria-label={t("Cancel")} onClick={cancel}><X /></Button>
+      </div> : props.historical && <div className={cn("comment-selection comment-history-banner", bannerClass)} role="status">
         {t("Viewing the original version")}
         <Button variant="secondary" size="sm" onClick={props.onRestoreCurrent}>{t("Return to current version")}</Button>
       </div>}
       {panel && <ActivityPanel visible={visible} thread={sheet ? selected.thread.id : null} close={closePanel}>
-        <aside id="artifact-comments" className="comment-panel" aria-label={t("Comments")}>{sheet ? conversation : list}</aside>
+        <aside id="artifact-comments" className="comment-panel flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain" aria-label={t("Comments")}>{sheet ? conversation : list}</aside>
       </ActivityPanel>}
       {selected && !phone && !pinned && <PlaceCard places={places} id={selected.thread.id} label={t("Comment thread")}>{conversation}</PlaceCard>}
-      {pinned && (phone ? <div className="comment-composer-sheet">{newComment}</div>
+      {pinned && (phone ? <div className={cn("comment-composer-sheet z-[calc(var(--layer-overlay)+1)] px-3 pt-3 pb-[calc(var(--space-3)+env(safe-area-inset-bottom))]", cardSurface, sheetPlace)}>{newComment}</div>
         : <PlaceCard places={places} id={DRAFT_PLACE} position={props.selectionPosition} label={t("New comment")}>{newComment}</PlaceCard>)}
       <CommentToast />
     </div>
