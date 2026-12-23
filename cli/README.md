@@ -107,7 +107,8 @@ there. A linked folder only pushes to the server it was linked on.
 - `export <slug> [--version-id <id>] [-o file]` saves a source ZIP and prints the version ID. It
   defaults to the latest version. Source reads, exports and `fork <slug>` require editor-level
   rights. Forking makes a separate copy at a new address.
-- `rollback <slug> <versionId>` restores an earlier version. `delete <slug>` sends the artifact to
+- `versions <slug>` lists the version history. `versions restore <slug> <versionId>` restores an
+  earlier version as a new current version. `delete <slug>` sends the artifact to
   the trash.
 
 ```bash
@@ -157,7 +158,7 @@ and `--status open|resolved` as needed. Managers can use `--aggregate` with `--s
 
 ## Choose the audience
 
-Creating or copying an artifact never gives permission to share it. `reslope visibility <slug>`
+Creating or copying an artifact never gives permission to share it. `reslope access <slug>`
 shows main-link access. Append `private`, `team` (organization sign-in), `unlisted` (ordinary link
 sharing without discovery) or `public` (also discoverable). Returning to private leaves independent
 links active. With the publication API, `publish` and content `update` also accept
@@ -168,7 +169,8 @@ reslope update SLUG report.html --expected-version BASELINE \
   --operation-key review-001 --description "Review draft" --visibility unlisted
 ```
 
-For an independent reader URL and discussion, use `reslope share <slug>` after publishing. A public
+For an independent reader URL and discussion, use `reslope access links create <slug>` after publishing.
+Revoke one with `reslope access links revoke <slug> <share-id>`. A public
 share leaves main-link access alone.
 
 | Option | Choices |
@@ -184,13 +186,13 @@ share leaves main-link access alone.
 ```sh
 reslope publish report.pdf --official
 reslope update SLUG report.pdf --expected-version BASELINE --official
-reslope official set SLUG VERSION_ID
-reslope official clear SLUG
+reslope versions official SLUG VERSION_ID
+reslope versions official SLUG --clear
 reslope info SLUG
 ```
 
 Only one version can be official. Selecting a historical or current version leaves the latest
-pointer and all contents alone. `official set` and `official clear` check the designation revision
+pointer and all contents alone. `versions official` checks the designation revision
 to reject concurrent changes. `--official` applies in the upload transaction and requires management
 access for updates. Inspect the result with `reslope info <slug> --json`.
 
@@ -322,6 +324,18 @@ settings. Omit `env` after login or keep only `RESLOPE_URL`.
 Without an address or credential the process can list the bundled catalog but calls return sign-in
 guidance. HTTP 401/403 and connection failures also surface as tool errors. The process stays up.
 Only JSON-RPC goes to stdout. Diagnostics use stderr.
+
+## Renamed commands
+
+The old names still work but are hidden from help. They will be removed in a later release.
+
+| Old | New |
+| --- | --- |
+| `visibility <slug> [state]` | `access <slug> [state]` |
+| `share <slug>` · `revoke-share <slug> <id>` | `access links create <slug>` · `access links revoke <slug> <id>` |
+| `rollback <slug> <id>` | `versions restore <slug> <id>` |
+| `official set <slug> <id>` · `official clear <slug>` | `versions official <slug> <id>` · `versions official <slug> --clear` |
+| `ls <slug>` | `outline <slug>` |
 
 ## Scripts and development
 

@@ -20,11 +20,11 @@ Commands:
   logout                                  Forget the stored token for this server
   whoami                                  Check the connected account and server; credentials are already stored after login
   publish [options] <path>                Publish a file (.html / pdf / pptx / docx / .zip), a directory, or HTML from stdin (\`-\`) as a new site. For prototypes, reports and galleries, include a key visual as root preview.png or static preview.html, or set it with reslope preview after publishing.
-  visibility <slug> [state]               Inspect or change main-link access; independent links are unchanged
+  access <slug> [state]                   Inspect or change who can open an artifact's main link; manage independent links with access links
   update [options] <slug> [path]          Replace an artifact's contents, edit its capabilities, or rename it
   push [options] [dir]                    Publish a folder. The first push creates an artifact and links the folder to it in .reslope.json; later pushes add a new version.
   pull <slug> [dir]                       Download an artifact into a new folder and link the folder, so reslope push publishes your changes as its next version
-  official                                Manage the single official designation without changing latest contents
+  versions                                List, restore and designate versions of an artifact
   lifecycle                               Manage artifact lifecycle
   edit [options] <slug> <path>            Edit one remote text file using exact replacements or a complete local file
   fork <slug>                             Copy a remote artifact into a new independent artifact, leaving its source unchanged
@@ -36,15 +36,12 @@ Commands:
   folders                                 Organize the connected personal account's library; operator credentials have no personal folders
   move [options] <slug>                   Move an owned or collaborative artifact into my folder; changes no content or sharing
   grep [options] <pattern> <slug>         Find literal text inside one remote artifact
-  ls [options] <slug>                     Show the extracted text outline of an artifact
+  outline [options] <slug>                Show the extracted text outline of an artifact
   read [options] <slug>                   Read a remote report/document for summarizing or reuse; --file reads one original text file
   comments                                Read feedback and exact context before updating the same artifact; never marks comments read
-  revoke-share <slug> <share-id>          Revoke an independent link; main-link access is unchanged
-  share [options] <slug>                  Advanced: create an independent link and isolated discussion; ordinary sharing uses visibility
   export [options] <slug>                 Download the current version as a zip; prints the version id for --expected-version
   connectors                              Inspect and run Live connectors
   data                                    Inspect, write, import, export and restore shared artifact data
-  rollback <slug> <versionId>             Restore an earlier version as the current one
   delete <slug>                           Delete a site you own
   mcp                                     Run a local MCP server over stdio that forwards to this server's /mcp with this CLI's credential
   skill                                   Print the platform's publishing guide for agents (/for-agents.md)
@@ -67,6 +64,54 @@ Common tasks:
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.",
+  "reslope access": "Usage: reslope access [options] [command] <slug> [state]
+
+Inspect or change who can open an artifact's main link; manage independent links
+with access links
+
+Arguments:
+  slug
+  state       private | team (your organization / company sign-in) | unlisted
+              (link access, not discoverable) | public (discoverable)
+
+Options:
+  -h, --help  display help for command
+
+Commands:
+  links       Advanced: independent links with their own access and isolated
+              discussion",
+  "reslope access links": "Usage: reslope access links [options] [command]
+
+Advanced: independent links with their own access and isolated discussion
+
+Options:
+  -h, --help                display help for command
+
+Commands:
+  revoke <slug> <share-id>  Revoke an independent link; main-link access is
+                            unchanged
+  create [options] <slug>   Create an independent link and isolated discussion;
+                            ordinary sharing uses access
+  help [command]            display help for command",
+  "reslope access links create": "Usage: reslope access links create [options] <slug>
+
+Create an independent link and isolated discussion; ordinary sharing uses access
+
+Options:
+  -p, --policy <policy>  public | login | email | passcode (default: "public")
+  --mode <mode>          view | comment | edit (default: "view")
+  --version-id <id>      pin a view/comment link to this version
+  -l, --label <label>    a label to tell links apart
+  --expires <days>       7, 30 or 90
+  --passcode <code>      choose the passcode (policy passcode); omitted =
+                         generated
+  -h, --help             display help for command",
+  "reslope access links revoke": "Usage: reslope access links revoke [options] <slug> <share-id>
+
+Revoke an independent link; main-link access is unchanged
+
+Options:
+  -h, --help  display help for command",
   "reslope comments": "Usage: reslope comments [options] [command]
 
 Read feedback and exact context before updating the same artifact; never marks
@@ -423,7 +468,7 @@ Options:
   -h, --help  display help for command",
   "reslope ls": "Usage: reslope ls [options] <slug>
 
-Show the extracted text outline of an artifact
+Compatibility alias: use outline
 
 Options:
   --version-id <id>  Read this exact authorized version
@@ -450,7 +495,7 @@ Options:
 Choose exactly one of --folder or --unfiled. Repeating a move is safe. Missing/inaccessible targets fail explicitly. If publication succeeded but moving failed, retry only the move.",
   "reslope official": "Usage: reslope official [options] [command]
 
-Manage the single official designation without changing latest contents
+Compatibility alias: use versions official
 
 Options:
   -h, --help              display help for command
@@ -467,6 +512,13 @@ Options:
 
 Options:
   -h, --help  display help for command",
+  "reslope outline": "Usage: reslope outline [options] <slug>
+
+Show the extracted text outline of an artifact
+
+Options:
+  --version-id <id>  Read this exact authorized version
+  -h, --help         display help for command",
   "reslope preview": "Usage: reslope preview [options] <slug>
 
 Show or set an artifact's feed card without a new version; works for single
@@ -563,13 +615,13 @@ Options:
   -h, --help  display help for command",
   "reslope revoke-share": "Usage: reslope revoke-share [options] <slug> <share-id>
 
-Revoke an independent link; main-link access is unchanged
+Compatibility alias: use access links revoke
 
 Options:
   -h, --help  display help for command",
   "reslope rollback": "Usage: reslope rollback [options] <slug> <versionId>
 
-Restore an earlier version as the current one
+Compatibility alias: use versions restore
 
 Options:
   -h, --help  display help for command",
@@ -582,8 +634,7 @@ Options:
   -h, --help       display help for command",
   "reslope share": "Usage: reslope share [options] <slug>
 
-Advanced: create an independent link and isolated discussion; ordinary sharing
-uses visibility
+Compatibility alias: use access links create
 
 Options:
   -p, --policy <policy>  public | login | email | passcode (default: "public")
@@ -637,9 +688,41 @@ Options:
                            current version ID from info or export.
   --visibility <state>     request main-link access with a content update
   -h, --help               display help for command",
+  "reslope versions": "Usage: reslope versions [options] [command]
+
+List, restore and designate versions of an artifact
+
+Options:
+  -h, --help                             display help for command
+
+Commands:
+  list <slug>                            Show the version history, newest first
+  restore <slug> <versionId>             Restore an earlier version as a new current version
+  official [options] <slug> [versionId]  Designate the single official version, or clear it; latest contents are unchanged
+  help [command]                         display help for command",
+  "reslope versions list": "Usage: reslope versions list [options] <slug>
+
+Show the version history, newest first
+
+Options:
+  -h, --help  display help for command",
+  "reslope versions official": "Usage: reslope versions official [options] <slug> [versionId]
+
+Designate the single official version, or clear it; latest contents are
+unchanged
+
+Options:
+  --clear     remove the official designation
+  -h, --help  display help for command",
+  "reslope versions restore": "Usage: reslope versions restore [options] <slug> <versionId>
+
+Restore an earlier version as a new current version
+
+Options:
+  -h, --help  display help for command",
   "reslope visibility": "Usage: reslope visibility [options] <slug> [state]
 
-Inspect or change main-link access; independent links are unchanged
+Compatibility alias: use access
 
 Arguments:
   slug
