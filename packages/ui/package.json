@@ -23,6 +23,7 @@
     "./sharing/share-views": "./sharing/share-views.tsx",
     "./sharing/share-panel": "./sharing/share-panel.tsx",
     "./sharing/view-history": "./sharing/view-history.tsx",
+    "./cn": "./cn.ts",
     "./design": "./design/index.ts",
     "./design/tokens.css": "./design/tokens.css",
     "./primitives/tooltip": "./design/tooltip-primitive.tsx",
@@ -189,12 +190,14 @@
     "./feed/use-feed-view": "./feed/use-feed-view.ts"
   },
   "dependencies": {
-    "@reslope/contracts": "0.0.0",
     "@base-ui/react": "1.9.0",
+    "@reslope/contracts": "0.0.0",
+    "class-variance-authority": "0.7.1",
     "emoji-picker-react": "^4.22.2",
     "lucide-react": "1.42.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "tailwind-merge": "3.7.3",
     "zod": "4.6.7"
   }
 }

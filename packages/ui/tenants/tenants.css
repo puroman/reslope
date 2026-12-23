@@ -24,13 +24,12 @@
 .tenant-member-list select { inline-size: max-content; }
 
 @media (max-width: 720px) {
-  .tenant-member-list select { inline-size: 100%; }
   .tenant-member-list,
   .tenant-member-list tbody { display: block; }
   .tenant-member-list thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .tenant-member-list tr {
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: max-content minmax(0, 1fr);
     gap: var(--space-2);
     padding: var(--space-3) var(--space-4);
     --ds-table-inset: 0;
