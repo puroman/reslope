@@ -2,7 +2,6 @@ import { Search } from "lucide-react";
 import { Button } from "../design/button";
 import { EmptyState } from "../design/empty-state";
 import { useUi } from "../runtime";
-import "./feed.css";
 
 export function EmptySearchResults({ query, onClear }: { query: string; onClear: () => void }) {
   const { t } = useUi();

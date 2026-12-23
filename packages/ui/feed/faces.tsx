@@ -1,8 +1,8 @@
 import type { CardParticipant } from "./model";
+import { cn } from "../cn";
 import { Avatar } from "../design/avatar";
 import { Chip } from "../design/chip";
 import { useUi } from "../runtime";
-import "./feed.css";
 
 export default function Faces({
   participants,
@@ -24,10 +24,11 @@ export default function Faces({
   const overflow = participants.length - shown.length;
 
   return (
-    <span className="lib-faces" title={tooltip} aria-label={tooltip}>
+    <span className="lib-faces ms-auto inline-flex flex-none ps-1" title={tooltip} aria-label={tooltip}>
       {shown.map((person, index) => (
         <Avatar key={"id" in person ? person.id : index} name={person.name} src={person.avatarUrl} neutral={neutral}
-          participantId={"id" in person ? person.id : undefined} tone={"tone" in person ? person.tone : undefined} decorative />
+          participantId={"id" in person ? person.id : undefined} tone={"tone" in person ? person.tone : undefined} decorative
+          className={cn("outline-2 outline-background", index > 0 && "-ms-[3px]")} />
       ))}
       {overflow > 0 && <Chip>+{overflow}</Chip>}
     </span>

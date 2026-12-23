@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Ellipsis, Pencil, Trash2 } from "lucide-react";
 import ScopeSharingDialog from "@reslope/ui/sharing/scope-dialog";
 import { Button, Dialog, Field, Input, Menu, MenuItem, Separator, useConfirm } from "@reslope/ui/design";
+import { errorClass } from "@reslope/ui/feed/classes";
 import { useUi } from "@reslope/ui/runtime";
 import { readLocal, writeLocal } from "@reslope/ui/local-store";
 import { FOLDERS_KEY, deleteFolder, parseFolders, renameFolder, serializeFolders } from "@reslope/contracts/folders";
@@ -53,7 +54,7 @@ export function FolderControls({ folder, local, onRenamed, onDeleted }: {
           <Input autoFocus value={name} maxLength={40} onChange={event => setName(event.currentTarget.value)} />
         </Field>
       </form>
-      {error && <p className="lib-error" role="alert">{error}</p>}
+      {error && <p className={errorClass} role="alert">{error}</p>}
     </Dialog>
     {dialog === "delete" && <ScopeSharingDialog folderId={folder.id} deleting onClose={close} onSaved={onDeleted} />}
   </>;
