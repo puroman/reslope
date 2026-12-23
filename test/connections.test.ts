@@ -60,6 +60,19 @@ it("checks every request, including redirects, before consulting the secret stor
   }
 });
 
+it("allows encoded CLI parameters only inside the mount and rejects decoded traversal", async () => {
+  const book = createConnections(memoryStores());
+  const { id } = await book.add(input, tokens);
+  for (const path of ["/api/operations/" + encodeURIComponent("a/b"),
+    "/api/sites/slug/connectors/" + encodeURIComponent("50%") + "/run"]) {
+    expect(await book.credentialsForRequest(id, baseUrl + path)).toBe(tokens.accessToken);
+  }
+  for (const path of ["%2Fapi", "/a%2F..%2Fb", "/a%2f.%2fb", "/a%5Cb", "/%255c", "/%00", "/%ZZ"]) {
+    await expect(book.credentialsForRequest(id, baseUrl + path)).rejects.toThrow("Request outside connection");
+  }
+  await expect(book.add({ baseUrl: baseUrl + "/50%25" })).rejects.toThrow("Invalid server URL");
+});
+
 it("permits HTTP on loopback and only by explicit opt-in elsewhere", async () => {
   const book = createConnections(memoryStores());
   for (const host of ["localhost", "127.0.0.1", "127.2.3.4", "[::1]"]) {
@@ -139,8 +152,7 @@ it("migrates unversioned lists and leaves secrets intact on missing or corrupt m
   expect(await book.current()).toEqual(a);
   await book.rename(a.id, "Updated");
   expect(JSON.parse((await stores.store.read())!).version).toBe(1);
-  for (const raw of ["", "{", "null", '{"connections":[{}]}', '{"version":{"toString":false}}',
-    JSON.stringify({ version: 1, connections: [a, a] })]) {
+  for (const raw of ["", "{", "null", '{"connections":[{}]}', '{"version":{"toString":false}}']) {
     await stores.store.write(raw);
     expect(await book.list()).toEqual([]);
     expect((await stores.secrets.read(a.id))?.tokens).toEqual(tokens);
@@ -149,7 +161,23 @@ it("migrates unversioned lists and leaves secrets intact on missing or corrupt m
   await expect(book.add(input)).rejects.toThrow();
 });
 
-it("refuses to reuse a secret under a substituted base URL or a recycled id", async () => {
+it("keeps valid rows and their selection through edits despite malformed rows and duplicate ids", async () => {
+  const stores = memoryStores();
+  const book = createConnections(stores);
+  const a = await book.add(input, tokens);
+  const b = await book.add({ baseUrl: "https://other.example.test" }, next);
+  await stores.store.write(JSON.stringify({ version: 1, currentId: b.id,
+    connections: [{ ...a, baseUrl: "bad" }, a, null, { ...a, label: "duplicate" }, b] }));
+  expect(await book.list()).toEqual([a, b]);
+  await book.rename(a.id, "Renamed");
+  const reopened = createConnections(stores);
+  expect(await reopened.current()).toEqual(b);
+  expect(await reopened.readTokens(a.id)).toEqual(tokens);
+  expect(await reopened.readTokens(b.id)).toEqual(next);
+  expect(JSON.parse((await stores.store.read())!).connections).toHaveLength(2);
+});
+
+it("removes a substituted address without using, deleting or reassigning its mismatched secret", async () => {
   const stores = memoryStores();
   const book = createConnections(stores);
   const a = await book.add(input, tokens);
@@ -157,8 +185,9 @@ it("refuses to reuse a secret under a substituted base URL or a recycled id", as
   await stores.store.write(JSON.stringify({ connections: [{ ...a, baseUrl: other, origin: other }] }));
   await expect(book.credentialsForRequest(a.id, other)).rejects.toThrow();
   await expect(book.replaceTokens(a.id, next)).rejects.toThrow();
-  await expect(book.remove(a.id)).rejects.toThrow();
-  await stores.store.write("");
+  await book.remove(a.id);
+  expect(await book.list()).toEqual([]);
+  expect(await book.current()).toBeNull();
   await expect(createConnections({ ...stores, createId: () => a.id }).add({ baseUrl: other })).rejects.toThrow();
   expect((await stores.secrets.read(a.id))?.tokens).toEqual(tokens);
 });

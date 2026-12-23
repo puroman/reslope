@@ -105,8 +105,9 @@ export function createConnections({ store, secrets, now = Date.now, createId = (
       return save(state);
     }),
     remove: (id: string) => run(async state => {
-      await read(requireConnection(state, id));
-      await storage(() => secrets.remove(id));
+      const item = requireConnection(state, id);
+      const secret = await storage(() => secrets.read(id));
+      if (secret?.baseUrl === item.baseUrl) await storage(() => secrets.remove(id));
       refreshing.delete(id);
       state.connections = state.connections.filter(item => item.id !== id);
       if (state.currentId === id) state.currentId = state.connections[0]?.id ?? null;
