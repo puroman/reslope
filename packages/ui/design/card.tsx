@@ -5,14 +5,14 @@ import { useUi } from "../runtime";
 type CardLink = (props: { className: string; children: ReactNode }) => ReactElement;
 
 /* With a mouse the actions show on hover, on keyboard focus, while their menu is open and when marked to stay.
-   Without one only the marked actions show. `hidden!` has to beat the button's own display. */
+   Without one only the marked actions show. */
 const quietActions = [
   "[@media(hover:hover)_and_(pointer:fine)]:[&>:not([data-persist],[data-popup-open])]:opacity-0",
   "[&>*]:transition-opacity [&>*]:duration-(--duration-instant) [&>*]:ease-linear",
   "group-hover/card:[&>:not([data-persist],[data-popup-open])]:opacity-100",
   "group-focus-within/card:[&>:not([data-persist],[data-popup-open])]:opacity-100",
   "[@media(hover:none)]:gap-2",
-  "[@media(hover:none)]:[&>:not([data-persist],[data-touch],[data-popup-open])]:hidden!",
+  "[@media(hover:none)]:[&>:not([data-persist],[data-touch],[data-popup-open])]:hidden",
 ];
 
 export function Card({ title, href, cover, meta, actions, leading, selected, renderLink }: {
