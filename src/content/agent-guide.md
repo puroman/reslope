@@ -17,7 +17,7 @@ Full reference: `https://reslope.example.com/for-agents.md`. Over MCP: `reslope_
   `{"title":"Q3 churn review","description":"Why Q3 churn rose and the three fixes we chose","files":[…],"tags":["project:cloud","type:report","churn"],"visibility":"team","operation_key":"q3-churn-2026-11-25"}`
 - After a lost response, reuse `operation_key` and check `reslope_operation_status`.
 - Find a passage with `reslope_grep`, read its range, then call `reslope_edit` with `edits` and `expected_version`. Use `reslope_update` for a whole tree. Metadata edits create no version.
-- `reslope_get_site` shows metadata and status. For current guidance, use `reslope_read` with the slug and exact `version_id` from `status.recommended`. Export with `reslope_export`, restore a version with `reslope_rollback`, and delete only on request with `reslope_delete`. Use `reslope_set_official` or `reslope_clear_official` for Official. Use `reslope_set_lifecycle` to retire or supersede on request.
+- `reslope_get_artifact` shows metadata and status. For current guidance, use `reslope_read` with the slug and exact `version_id` from `status.recommended`. Export with `reslope_export`, restore a version with `reslope_restore_version`, and delete only on request with `reslope_delete`. Use `reslope_set_official` or `reslope_clear_official` for Official. Use `reslope_set_lifecycle` to retire or supersede on request.
 - Organize personal folders with `reslope_folders` and `reslope_move`.
 - Use `reslope_connection` to check identity and limits. The host supplies credentials.
 
@@ -85,7 +85,7 @@ Clients with MCP prompts list these as slash commands (Claude Code: `/mcp__<serv
 
 ### update-artifact (target)
 1. Resolve <target>: a slug, or the part after `/s/` in its link; for a title, `reslope_find`.
-2. `reslope_get_site` for the latest `versionId` and file names; read it with `reslope_read`.
+2. `reslope_get_artifact` for the latest `versionId` and file names; read it with `reslope_read`.
 3. `reslope_feedback` for open threads, following `nextCursor`; address what the user agrees to.
 4. Save to the SAME slug: `reslope_update` with the new content and `expected_version`, or `reslope_edit` for one text file (new files on local disk with a shell: `reslope_upload_start` with `slug` and `shell: true`, run its commands, then update with `upload_id`). Keep access unless the user asks. On 409 read the latest version and retry; never publish a new artifact instead.
 5. Report what changed and the same URL; when the user agrees, `reslope_comment_result` for each addressed thread with a `reply`.
@@ -115,13 +115,13 @@ Clients with MCP prompts list these as slash commands (Claude Code: `/mcp__<serv
 2. Offer the best matches with URL and description. On a pick, `reslope_fork` it with a title, tags and `visibility` in the same call: the access the user chose; if this deployment's agent policy sets a default (for example team), follow it, otherwise make it `private` unless the user agreed to share.
 
 ### tidy-artifact (slug)
-1. `reslope_get_site` for <slug> and `reslope_tags`: add missing `project:`/`type:` tags and a missing description.
+1. `reslope_get_artifact` for <slug> and `reslope_tags`: add missing `project:`/`type:` tags and a missing description.
 2. File it with `reslope_move` if unfiled, and report `reslope_get_visibility`; propose access changes, never make them unasked.
 
 ### make-it-live (target)
 1. Identify <target>, its changing records and their intended readers. Check `reslope_connection` for `dataLimits` (CLI/HTTP: `GET /api/auth/me`).
 2. Read topic "data" and the shared-data runtime matrix in `reslope://skill` (`/for-agents.md`). Render plain values with `textContent` after `window.reslope.use("db")`. Keep a static fallback for unsupported readers. Browser writes require an eligible signed-in reader and permission under `db.rules`.
-3. Declare `{"capabilities":{"db":{}}}` and set `db.rules` for private paths. Preserve existing capabilities and rules. For an existing artifact, get `versionId` with `reslope_get_site`, read that version's source and use `reslope_edit` for one file or `reslope_update` for the full tree. Keep the same slug and pass `expected_version` (`--expected-version` in the CLI). Reread and reconcile a conflict. For a new page, follow `publish` to confirm access. With the CLI, pass `--capabilities capabilities.json` containing `{"db":{}}` plus applicable rules and other capabilities. Wait for publication to complete.
+3. Declare `{"capabilities":{"db":{}}}` and set `db.rules` for private paths. Preserve existing capabilities and rules. For an existing artifact, get `versionId` with `reslope_get_artifact`, read that version's source and use `reslope_edit` for one file or `reslope_update` for the full tree. Keep the same slug and pass `expected_version` (`--expected-version` in the CLI). Reread and reconcile a conflict. For a new page, follow `publish` to confirm access. With the CLI, pass `--capabilities capabilities.json` containing `{"db":{}}` plus applicable rules and other capabilities. Wait for publication to complete.
 4. Seed the returned slug using `refresh-data`. Verify in the hosted reader that the bridge works and check visible rows with `as_level: "view"` or `--as view`. Report the URL, fallback and any collections the page can write.
 
 ### refresh-data (slug, source)

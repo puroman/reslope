@@ -41,7 +41,7 @@ it("protects a saved visual from reuse of the first suggestion", async () => {
   const choice = previewNextStep.arguments;
   await ok("set_preview", { ...choice, html: "<svg><rect width='8' height='6'/></svg>" });
   expect(await refused("set_preview", { ...choice, html: "<p>Overwritten</p>" })).toMatchObject({ code: "preview_conflict" });
-  expect((await ok("get_site", { slug })).preview.source).toBe("html");
+  expect((await ok("get_artifact", { slug })).preview.source).toBe("html");
 });
 
 it("does not apply an old page choice to a newer publication", async () => {

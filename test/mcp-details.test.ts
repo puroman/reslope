@@ -55,13 +55,13 @@ it("publishes a single page with a description and gets an auto card, then sets 
   expect(published.data).toMatchObject({ description: "Q3 churn by cohort" });
   expect(published.data.preview).toBeUndefined();
   const slug = published.data.slug as string;
-  expect((await call(ca, "get_site", { slug })).data).toMatchObject({ preview: { source: "auto" } });
+  expect((await call(ca, "get_artifact", { slug })).data).toMatchObject({ preview: { source: "auto" } });
   const version = (await call(ca, "export", { slug })).data.versionId;
   const card = await call(ca, "set_preview", { slug, card: { summary: "Who left and why", facts: ["Cloud", "Q3"] } });
   expect(card.error).toBe(false);
   expect(card.data).toMatchObject({ source: "card", card: { summary: "Who left and why" } });
   expect((await call(ca, "export", { slug })).data.versionId).toBe(version);
-  const site = await call(ca, "get_site", { slug });
+  const site = await call(ca, "get_artifact", { slug });
   expect(site.data).toMatchObject({ description: "Q3 churn by cohort", preview: { source: "card" } });
   expect((await call(ca, "update", { slug, description: "Q3 churn by cohort and plan", preview: "page" })).data).toMatchObject({ description: "Q3 churn by cohort and plan", preview: { source: "page" } });
   expect((await call(ca, "set_preview", { slug, mode: "default" })).data).toMatchObject({ source: "default" });
@@ -83,10 +83,10 @@ it("re-creates a lost implicit auto card on a keyed replay, but never replaces a
   const slug = first.data.slug as string;
   await rbacQuery("DELETE FROM site_previews WHERE site_id=(SELECT id FROM sites WHERE slug=$1)", [slug]);
   expect((await call(ca, "publish", args)).data.slug).toBe(slug);
-  expect((await call(ca, "get_site", { slug })).data).toMatchObject({ preview: { source: "auto" } });
+  expect((await call(ca, "get_artifact", { slug })).data).toMatchObject({ preview: { source: "auto" } });
   await call(ca, "set_preview", { slug, mode: "page" });
   await call(ca, "publish", args);
-  expect((await call(ca, "get_site", { slug })).data).toMatchObject({ preview: { source: "page" } });
+  expect((await call(ca, "get_artifact", { slug })).data).toMatchObject({ preview: { source: "page" } });
 });
 
 it("publishes capabilities through remote MCP and exports the declaration for an exact version", async () => {
@@ -102,7 +102,7 @@ it("publishes capabilities through remote MCP and exports the declaration for an
     slug, path: "index.html", content: "<h1>Cleared</h1>", expected_version: update.data.versionId, capabilities: {},
   });
   expect(cleared).toMatchObject({ error: false, data: { capabilities: {} } });
-  expect((await call(client, "get_site", { slug, include: ["versions"] })).data).toMatchObject({
+  expect((await call(client, "get_artifact", { slug, include: ["versions"] })).data).toMatchObject({
     version: { id: cleared.data.versionId, capabilities: {} },
     versions: expect.arrayContaining([expect.objectContaining({ id: versionId, capabilities })]),
   });

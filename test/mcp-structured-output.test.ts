@@ -48,7 +48,7 @@ it("advertises a machine-readable result only for the tools that supply one", as
   const declared = tools.filter(tool => tool.outputSchema);
   expect(declared.map(tool => tool.name)).toEqual([
     "reslope_publish", "reslope_update", "reslope_edit", "reslope_find", "reslope_tags",
-    "reslope_get_site", "reslope_read", "reslope_grep", "reslope_fork", "reslope_get_visibility",
+    "reslope_get_artifact", "reslope_read", "reslope_grep", "reslope_fork", "reslope_get_visibility",
     "reslope_set_lifecycle", "reslope_export", "reslope_feedback", "reslope_comments_list", "reslope_upload_status",
   ]);
 
@@ -85,7 +85,7 @@ it("lets a client follow the same artifact through publication, discovery, inspe
   await check("reslope_find", {});
   await check("reslope_find", { query: "Structured" });
   await check("reslope_find", { scope: "public" });
-  await check("reslope_get_site", { slug, include: ["versions", "shares"] });
+  await check("reslope_get_artifact", { slug, include: ["versions", "shares"] });
   await check("reslope_get_visibility", { slug });
   await check("reslope_export", { slug, version_id: versionId });
   await check("reslope_read", { slug });
@@ -98,7 +98,7 @@ it("lets a client follow the same artifact through publication, discovery, inspe
 
   const guide = await agent.callTool({ name: "reslope_guide", arguments: {} });
   expect(guide.structuredContent).toBeUndefined();
-  const missing = await agent.callTool({ name: "reslope_get_site", arguments: { slug: "missing-artifact" } });
+  const missing = await agent.callTool({ name: "reslope_get_artifact", arguments: { slug: "missing-artifact" } });
   expect(missing.content).toContainEqual({ type: "text", text: expect.stringContaining("reslope_read") });
   expect(missing.isError).toBe(true);
   expect(missing.structuredContent).toBeUndefined();

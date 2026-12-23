@@ -188,7 +188,7 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
     const { slug, versionId } = result;
     const original = { slug, title, body: first, access: "private", versions: [versionId], officialVersionId: versionId };
     await assertPublication(fixture, original);
-    await reader("get_site", { slug }, { error: true });
+    await reader("get_artifact", { slug }, { error: true });
     await fixture.grantEditor(slug);
 
     const update = {
@@ -202,7 +202,7 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
     const saved = { ...original, body: { ...first, html: update.html }, versions: [partial.versionId, versionId] };
     const savedRevision = await assertPublication(fixture, saved);
     assert.equal((await editor("update", update)).versionId, partial.versionId);
-    await reader("get_site", { slug }, { error: true });
+    await reader("get_artifact", { slug }, { error: true });
 
     const stale = {
       ...update, html: html("Must not save MCP stale content"), ...details("MCP stale"), operation_key: randomUUID(),
@@ -228,7 +228,7 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
 
     assert.equal((await owner("set_visibility", { slug, visibility: "team" })).access, "team");
     assert.equal(await assertPublication(fixture, { ...saved, access: "team" }), savedRevision);
-    const info = await reader("get_site", { slug });
+    const info = await reader("get_artifact", { slug });
     assert.equal(info.version.id, partial.versionId);
     assert.equal(info.sourceAccess, false);
     assert.equal(info.access, "team");

@@ -103,7 +103,7 @@ describe.skipIf(!address || !credential)("installed API and CLI", () => {
     expect(Buffer.from(page.base64, "base64").toString()).toBe(html);
     await invoke("update", { slug, expected_version: versionId, html: "<html><body>Evening departures</body></html>" });
     expect((await invoke("read", { slug })).text).toContain("Evening departures");
-    const snapshot = () => invoke("get_site", { slug });
+    const snapshot = () => invoke("get_artifact", { slug });
     const current = await snapshot();
     expect(current.officialVersionId).toBe(versionId);
     await invoke("clear_official", { slug, expected_revision: current.officialRevision });
@@ -161,9 +161,9 @@ describe.skipIf(!address || !credential)("installed API and CLI", () => {
     const matches = await cli(["find", "Afternoon", term]);
     expect(matches.results).toContainEqual(expect.objectContaining({ slug }));
     await cli(["rename", "--", slug, "Tide chart"]);
-    expect((await session.invoke("get_site", { slug })).title).toBe("Tide chart");
+    expect((await session.invoke("get_artifact", { slug })).title).toBe("Tide chart");
     await cli(["rename", "--", slug, "Shoreline observations"]);
-    expect((await session.invoke("get_site", { slug })).title).toBe("Shoreline observations");
+    expect((await session.invoke("get_artifact", { slug })).title).toBe("Shoreline observations");
     await cli(["delete", "--", slug]);
     session.forget(slug);
   }, 120_000);
