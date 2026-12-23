@@ -2,18 +2,18 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import path from "node:path";
 import puppeteer from "puppeteer-core";
 import { build } from "vite";
-import { tailwindStyles } from "./tailwind";
+import { tailwind } from "./tailwind";
 
 const html = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Fixture</title><link rel="stylesheet" href="/style.css"><div id="root"></div><script src="/bundle.js"></script></html>';
 
 /** Bundles a fixture page, serves it next to a fake API and opens a browser for it. */
 export async function openScreen(entry: string, api: (request: IncomingMessage, response: ServerResponse) => Promise<void>) {
-  const output = await build({ configFile: false, logLevel: "silent",
+  const output = await build({ configFile: false, logLevel: "silent", plugins: tailwind(entry),
     define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env.RESLOPE_BASE_PATH": JSON.stringify("") },
     build: { write: false, minify: false, lib: { entry: path.resolve(entry), name: "Fixture", formats: ["iife"], cssFileName: "style" } } });
   const { output: files } = (Array.isArray(output) ? output[0] : output) as { output: { type: string; fileName: string; code?: string; source?: string }[] };
   const script = files.find(file => file.type === "chunk")!.code!;
-  const style = [await tailwindStyles(), ...files.filter(file => file.fileName.endsWith(".css")).map(file => file.source)].join("\n");
+  const style = files.filter(file => file.fileName.endsWith(".css")).map(file => file.source).join("\n");
   const server = createServer((request, response) => {
     if (request.url!.startsWith("/api/")) { void api(request, response); return; }
     const [type, body] = request.url === "/bundle.js" ? ["text/javascript", script] : request.url === "/style.css" ? ["text/css", style] : ["text/html", html];
