@@ -10,7 +10,7 @@ Comments happen on the page itself, next to what they are about.
 
 ### Changed
 
-- **Comments open next to the place they are about.** Pins with the author's face show where people commented. A press on one opens the conversation beside it, with the reply box inside. Before, comments opened in a separate panel and the reply box was at the bottom of the page. ([#31](https://github.com/puroman/reslope/pull/31))
+- **Comments open next to the place they are about.** Pins with the author's face show where people commented. A press on one opens the conversation beside it, with the reply box inside. Before, comments opened in a separate panel and the reply box was at the bottom of the page. ([#38](https://github.com/puroman/reslope/pull/38))
 - **The comment list is shorter and says what is left to do.** It starts with the open comments in the order of the page, with tabs for resolved comments and activity. Rare filters moved into one menu.
 - **Resolve is one word and one step.** It opens the next comment, and you can undo it. Before, the same action was called End, Resolve and Ended.
 - **Comments follow their text into new versions.** The reader stays on the current version and offers to open the original one. Before, it switched versions by itself.
@@ -19,15 +19,15 @@ Comments happen on the page itself, next to what they are about.
 - **Dialogs, menus, tooltips and messages in the new look.** Softer shadows and rounder corners, and tooltips and messages are light in the light theme. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Navigation, cards, lists, tables and settings in the new look.** The current page stands out as a white card in the light theme, and lists sit on a raised surface with rounder corners. ([#34](https://github.com/puroman/reslope/issues/34))
 
-### Fixed
-
-- **On a phone, the Share dialog and its messages fit the screen.** A long title pushed the close button past the edge. ([#34](https://github.com/puroman/reslope/issues/34))
-
 ### Added
 
 - **Shortcuts for comments:** `C` to comment, `N` and `P` to move, `R` to reply, `E` to resolve. ([all of them](docs/COMMENTS.md#keyboard-shortcuts))
 - **Hand comments to your agent.** Pick open comments and copy a request that tells your agent what to answer and how to link the new version.
 - **Filters for comments that mention you and comments that a version answers.** The API has them as `mentioned` and `answered`.
+
+### Fixed
+
+- **On a phone, the Share dialog and its messages fit the screen.** A long title pushed the close button past the edge. ([#34](https://github.com/puroman/reslope/issues/34))
 
 ## 0.2.1 (2026-12-23)
 
