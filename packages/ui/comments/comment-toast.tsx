@@ -12,7 +12,7 @@ type Notice = { text: string; success: boolean; action?: Action };
 const BRIEF = 3000, WITH_ACTION = 8000;
 type Toast = { notice: Notice; setNotice: (problem: string) => void; showSuccess: (text: string, action?: Action) => void };
 const noticeClass = cn("comment-workspace comment-notice fixed left-1/2 z-(--layer-toast) flex w-max max-w-[calc(100vw-var(--space-8))] -translate-x-1/2 items-center gap-3 rounded-[10px] py-2 ps-3 pe-2", bodyText,
-  "bg-foreground text-background shadow-(--shadow-md) max-sm:top-[calc(var(--space-16)+env(safe-area-inset-top))] sm:bottom-[calc(var(--space-5)+env(safe-area-inset-bottom))]");
+  "bg-foreground text-background [&_button]:outline-background shadow-(--shadow-md) max-sm:top-[calc(var(--space-16)+env(safe-area-inset-top))] sm:bottom-[calc(var(--space-5)+env(safe-area-inset-bottom))]");
 /** The notice is dark on a light page and the other way round, so its buttons take its own color. */
 const noticeButton = "text-inherit hover:bg-background/16 hover:text-inherit";
 const ToastContext = createContext<Toast | null>(null);

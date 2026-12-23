@@ -22,10 +22,10 @@ export const pair = "flex flex-wrap items-baseline justify-between gap-2";
 
 /** The heading of a <details>. A chevron inside turns when it opens. */
 export const disclosure = cn(focusRing,
-  "flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg sm:min-h-8 [&::-webkit-details-marker]:hidden",
-  "[&_svg]:flex-none [&_svg]:text-(--color-text-secondary) [&_svg]:transition-[rotate] [&_svg]:duration-(--duration-fast) [details[open]>&_svg]:rotate-180");
+  "flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg sm:min-h-8 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden",
+  "[&_svg]:flex-none [&_svg]:text-(--color-text-secondary) [&_svg]:transition-[rotate] [&_svg]:duration-(--duration-fast) [&_svg]:ease-(--ease-out) [details[open]>&_svg]:rotate-180");
 
 /** Turns an Input of type radio into the drawn radio of ChoiceItem. */
 export const radio = cn(toggleBase,
-  "inline-grid size-4.5 min-h-0 place-items-center rounded-full border-(--color-border-strong) bg-card p-0 focus:outline-0 focus-visible:outline-2 focus-visible:outline-offset-1 inset-shadow-[0_1px_--theme(--color-black/4%)] sm:size-4 sm:min-h-0 dark:bg-card dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
+  "inline-grid size-4.5 min-h-0 place-items-center rounded-full border-(--color-border-strong) bg-card p-0 focus:outline-0 focus-visible:outline-2 focus-visible:outline-offset-1 inset-shadow-[0_1px_--theme(--color-black/4%)] sm:size-4 sm:min-h-0 pointer-coarse:min-h-0 dark:bg-card dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
   "checked:border-primary checked:bg-primary dark:checked:bg-primary checked:after:size-1.5 checked:after:rounded-full checked:after:bg-primary-foreground");

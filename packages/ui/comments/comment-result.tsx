@@ -50,7 +50,7 @@ export function CommentResult({ detail: { thread, permissions }, endpoint, token
   return <div className={cn("comment-result grid gap-2 px-2 py-1", quietText)}>
     {linked && <span>{t("Answered in")} {name}{thread.resultAssociation?.actorKind === "agent" && ` · ${t("Agent")}`}</span>}
     {permissions.canAssociateResult && <details onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer rounded-sm">{t("Link the version that answers this")}</summary>
+      <summary className="cursor-pointer rounded-sm pointer-coarse:py-3.5">{t("Link the version that answers this")}</summary>
       <p className="my-2">{t("The original discussion stays on its version and stays open until someone resolves it.")}</p>
       <label className="flex items-center gap-2 text-(--color-text-secondary)">{t("Version")}<Select className="min-w-0 flex-1" disabled={busy || saving} value={linked ?? ""} onChange={event => void link(event.target.value || null)}>
         <option value="">{t("No linked version")}</option>

@@ -211,7 +211,7 @@ export default function VisualEditor(props: VisualEditorProps) {
             onLoad={() => { if (phase !== "ready") connect(); }} />
         )}
         {(phase !== "ready" || blocked) && (
-          <div className="ve-loading absolute inset-0 z-(--layer-raised) grid place-content-center justify-items-center gap-2 bg-background/92 p-6 text-center text-(--color-text-secondary)" role="status" aria-live="polite">
+          <div className="ve-loading absolute inset-0 z-(--layer-raised) grid place-content-center justify-items-center gap-2 bg-background/92 p-6 solid:bg-background text-center text-(--color-text-secondary)" role="status" aria-live="polite">
             {phase === "failed" ? <>
               <AlertTriangle size={20} aria-hidden="true" />
               <p className="ve-loading-error m-0 max-w-lg text-destructive">{error}</p>

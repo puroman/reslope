@@ -34,7 +34,7 @@ export function AccessBadge({ site }: { site: Pick<CardSite, "visibility" | "acc
 }
 
 /* Over a cover the pin that is on carries its own tint, so it shows on any artifact. */
-const cardPin = cn(pinToggle, "aria-pressed:border-brand/60 aria-pressed:bg-[color-mix(in_oklch,var(--brand)_30%,var(--card))] dark:aria-pressed:bg-[color-mix(in_oklch,var(--brand)_30%,var(--card))]");
+const cardPin = cn(pinToggle, "aria-pressed:border-ring aria-pressed:bg-[color-mix(in_oklch,var(--brand)_30%,var(--card))] dark:aria-pressed:bg-[color-mix(in_oklch,var(--brand)_30%,var(--card))]");
 
 export type CardProps<T extends CardSite> = {
   site: T; variant?: "feed" | "grid"; selected?: boolean; pinned?: boolean;

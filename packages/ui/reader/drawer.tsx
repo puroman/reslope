@@ -14,7 +14,7 @@ export default function ReaderDrawer({ icon, label, hint, children }: { icon: Re
       if (!next && document.querySelector('dialog[open], [role="alertdialog"]')) details.cancel();
       else setOpen(next);
     }}>
-      {open && <div className="reader-drawer flex flex-col gap-4 overflow-y-auto">{children(() => setOpen(false))}</div>}
+      {open && <div className="reader-drawer -m-1 flex flex-col gap-4 overflow-y-auto p-1">{children(() => setOpen(false))}</div>}
     </Dialog>
   </>;
 }

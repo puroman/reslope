@@ -12,12 +12,14 @@
 .menu-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-2) var(--space-3);
   border: 0; background: transparent; color: inherit; text-align: left; text-decoration: none;
   font: var(--type-small-strong); cursor: pointer; white-space: nowrap; }
-.menu-item:hover, .menu-item:focus-visible { background: var(--color-bg-hover); outline: none; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--color-bg-hover); }
+.menu-item:focus-visible { outline: 2px solid var(--color-focus-outline); outline-offset: -2px; }
 .menu-item:disabled { opacity: .5; cursor: default; }
 .menu-item .locked-hint { margin-left: auto; opacity: .8; font: var(--type-small); }
 .menu-item > svg { flex-shrink: 0; }
 .menu-item.danger { color: var(--color-danger); }
 .menu-item.locked { color: var(--color-text-tertiary); }
+@media (pointer: coarse) { .menu-item { min-height: 44px; } }
 .menu-sep { margin: var(--space-1-5) var(--space-1); }
 @media (max-width: 720px) {
   /* The toolbar takes the bottom strip; the artifact ends above it instead of under it. */

@@ -20,8 +20,8 @@ export function SavedDrafts({ drafts, page, scope, onOpen, onLeave }: {
     return `${page}?${new URLSearchParams({ version, comments: "all", draft: draftKey(draft) })}${hash}`;
   };
   return <details className={cn("comment-draft-recovery mx-4 mt-2", quietText)}>
-    <summary className="cursor-pointer rounded-sm">{t("Saved drafts")}</summary>
-    {drafts.map(draft => <a key={draftKey(draft)} className="my-2 block text-foreground wrap-anywhere" href={address(draft)} onClick={event => {
+    <summary className="cursor-pointer rounded-sm pointer-coarse:py-3.5">{t("Saved drafts")}</summary>
+    {drafts.map(draft => <a key={draftKey(draft)} className="my-2 block text-foreground wrap-anywhere pointer-coarse:my-0 pointer-coarse:py-3.5" href={address(draft)} onClick={event => {
       const here = draft.kind === "create" && draft.scope.versionId === scope.versionId;
       if (here || !onLeave()) event.preventDefault();
       if (here) onOpen(draft);

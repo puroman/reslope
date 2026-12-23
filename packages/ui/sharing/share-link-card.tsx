@@ -66,7 +66,7 @@ export default function ShareLinkCard({ share, version, note, passcode, draft, n
       <span>{expiryText(share.expiresAt, now, t)}</span>
     </div>
     {url ? <div className="copy-field flex min-w-0 flex-wrap items-center gap-2">
-      <a className="min-w-0 flex-[1_1_12rem] truncate font-mono text-[13px]/5 text-foreground sm:text-xs/[18px]" href={path(url)} title={url} target="_blank" rel="noopener noreferrer">{url}</a>
+      <a className="min-w-0 flex-[1_1_12rem] truncate font-mono text-[13px]/5 text-foreground sm:text-xs/[18px] pointer-coarse:py-3" href={path(url)} title={url} target="_blank" rel="noopener noreferrer">{url}</a>
       <CopyButton value={url} label={t("Copy the link for {label}", { label: name })} text={t("Copy link")}
         failure={t("Copy failed. Right-click or long-press the link to copy its address.")} />
     </div> : <p className={hint}>{t("This link was created earlier. Its address was not saved by the older version and cannot be recovered. Its access rules still apply; create a new link if you have lost the address.")}</p>}

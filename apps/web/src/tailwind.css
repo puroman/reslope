@@ -21,6 +21,9 @@
 @custom-variant rail-closed (&:where([data-rail="closed"], [data-rail="closed"] *, html[data-rail-pref="closed"] *));
 @custom-variant rail-open (&:where(html:not([data-rail-pref="closed"]) :is([data-rail="open"], [data-rail="open"] *)));
 
+/* Glass comes from tokens that already turn solid. This is for the few fills that are transparent by themselves. */
+@custom-variant solid (@media (prefers-reduced-transparency: reduce));
+
 /* Reference only: utilities point at the tokens and no second --color-* or --radius-* reaches the page,
    where the old names mean something else (--color-accent is the brand color there). */
 @theme inline reference {
@@ -74,8 +77,8 @@
 @theme {
   --animate-fade-in: fade-in var(--duration-base) var(--ease-out);
   @keyframes fade-in { from { opacity: 0; } }
-  --animate-skeleton: skeleton 2.4s linear infinite;
-  --animate-progress: progress 1.44s var(--ease-in-out) infinite alternate;
+  --animate-skeleton: skeleton calc(var(--duration-progress) * 2.4) linear infinite;
+  --animate-progress: progress calc(var(--duration-progress) * 1.44) var(--ease-in-out) infinite alternate;
   @keyframes skeleton { to { background-position: -200% 0; } }
   --animate-highlight: highlight calc(var(--duration-spring) * 2) var(--ease-out);
   @keyframes highlight { from { background-color: var(--color-accent-subtle); } }

@@ -104,7 +104,7 @@ const noticeClass = cn("comment-inline-notice my-0 py-2 wrap-anywhere", quietTex
 function OriginalContext({ detail: { thread: { anchor, context } } }: { detail: CommentThreadDetail }) {
   const t = useT();
   return <details className={cn("comment-original-context px-2 py-1", quietText)}>
-    <summary className="cursor-pointer rounded-sm">{t("Original context")}</summary>
+    <summary className="cursor-pointer rounded-sm pointer-coarse:py-3.5">{t("Original context")}</summary>
     <p className="my-1.5">{commentAnchorSource(anchor, t)}</p>
     {context.excerpt ? <blockquote className="mx-0 my-2 border-l-2 border-input p-2 wrap-anywhere whitespace-pre-wrap text-(--color-text-secondary)">{context.excerpt}</blockquote>
       : <p className="my-1.5">{t("Text context is unavailable for this position. Use the original artifact and saved location.")}</p>}
