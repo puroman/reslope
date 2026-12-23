@@ -15,7 +15,7 @@ import { commentAnchorLabel, commentAnchorSource } from "./presentation";
 const TALLEST = 240;
 
 /* The box looks like one field: the frame shows the focus, not the text area inside. */
-const fieldClass = cn("comment-field flex flex-wrap items-end rounded-[10px] border border-(--color-border-strong) bg-background p-1 inset-shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
+const fieldClass = cn("comment-field flex flex-wrap items-end rounded-[10px] border border-(--color-border-field) bg-background p-1 inset-shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
   "outline-brand/45 has-[>textarea:focus]:border-ring has-[>textarea:focus]:outline-3");
 const textClass = "max-h-60 min-h-7 w-auto min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-2 py-1 inset-shadow-none focus:outline-0 sm:min-h-7 pointer-coarse:min-h-11 pointer-coarse:py-2.5 dark:bg-transparent dark:inset-shadow-none";
 /** Nothing to send yet: the button waits in the background instead of standing out. */

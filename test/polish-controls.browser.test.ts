@@ -38,6 +38,20 @@ describe.skipIf(!process.env.E2E_CHROME)("Shared controls in the browser", () =>
     expect(own).toMatchObject({ Small: 24, Secondary: 28, Close: 28, "Menu row": 32, Name: 32, Role: 32, Search: 32, Yours: 28 });
   });
 
+  it.each(["light", "dark"])("outlines fields strongly and leaves buttons and tabs quiet in the %s theme", async theme => {
+    await open(1280, false);
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: "reduce" }]);
+    const strong = (selector: string) => page.$$eval(selector, nodes => {
+      const probe = document.body.appendChild(document.createElement("i"));
+      probe.style.color = "var(--color-border-field)";
+      const wanted = getComputedStyle(probe).color;
+      probe.remove();
+      return nodes.map(node => getComputedStyle(node).borderTopColor === wanted);
+    });
+    expect(await strong("main :is(.ds-control, .ds-checkbox, .ds-choice [role=radio][aria-checked=false])")).toEqual(Array(6).fill(true));
+    expect(await strong("main :is([data-variant=secondary], [data-variant=glass], .ds-tab, .ds-segment)")).toEqual(Array(6).fill(false));
+  });
+
   it("shows a ring of two pixels on every control the keyboard reaches", async () => {
     await open(1280, false);
     const seen = new Set<string>();
