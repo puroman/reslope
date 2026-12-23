@@ -1,7 +1,8 @@
-import "./upload-surfaces.css";
 import { useEffect, useState } from "react";
 import { Link2, Loader2, TriangleAlert } from "lucide-react";
+import { cn } from "../cn";
 import { Banner, Button, Field, FocusCard, Input } from "../design";
+import { smallText } from "../design/overlay";
 import { useUi } from "../runtime";
 import { browserUploads } from "./browser-uploads";
 import { isFromOpener, missingLocalAssets, parseIncomingPage, type IncomingPage } from "./incoming-page";
@@ -49,15 +50,15 @@ function ConfirmPage({ page, write, published }: PublishActions & { page: Incomi
     }
   }
   return <FocusCard size="wide" title={t("Confirm publishing")}>
-    {page.url && <p className="pfp-source">{t("From")} <code>{page.url}</code></p>}
-    <Field className="pfp-field" label={t("Title")}>
+    {page.url && <p className={cn("pfp-source m-0 text-(--color-text-secondary)", smallText)}>{t("From")} <code>{page.url}</code></p>}
+    <Field className="pfp-field w-full text-start" label={t("Title")}>
       <Input value={title} placeholder={t("Site title (optional)")} onChange={event => setTitle(event.target.value)} />
     </Field>
     {missing.length > 0 && <MissingFiles paths={missing} />}
     {/* SECURITY: scripts run without allow-same-origin, so the page cannot reach the platform. */}
-    <div className="pfp-preview"><iframe title={t("Preview")} sandbox="allow-scripts" srcDoc={page.html} /></div>
-    <div className="upload-error-slot" role="status">{error}</div>
-    <div className="pfp-actions">
+    <div className="aspect-video w-full overflow-clip rounded-xl border border-border"><iframe className="size-full border-0" title={t("Preview")} sandbox="allow-scripts" srcDoc={page.html} /></div>
+    <div className={cn("upload-error-slot min-h-5 text-destructive", smallText)} role="status">{error}</div>
+    <div className="pfp-actions flex flex-wrap justify-center gap-2">
       <Button data-ui-action="upload" variant="primary" disabled={busy} onClick={() => void publish()}>
         {busy ? <Loader2 size={14} className="spin" /> : <Link2 size={14} />} {t("Publish and get a link")}
       </Button>
@@ -70,13 +71,13 @@ function MissingFiles({ paths }: { paths: string[] }) {
   const { t, Link } = useUi(), shown = paths.slice(0, 5), more = paths.length - shown.length;
   return <Banner tone="warning" announce="polite" icon={<TriangleAlert size={16} />}
     title={t("This page references {n} local files that will be missing after publishing.", { n: paths.length })}>
-    <div className="pfp-warning-copy">
-      <p>
+    <>
+      <p className="m-0">
         {t("The bookmarklet only carries the current document. To bring them along, drop the whole folder into the")}{" "}
         <Link href="/">{t("upload area on the home page")}</Link>.
       </p>
-      <ul>{shown.map(path => <li key={path}><code>{path}</code></li>)}</ul>
-      {more > 0 && <p>{t("…and {n} more", { n: more })}</p>}
-    </div>
+      <ul className="mt-2 mb-0 ps-5">{shown.map(path => <li key={path}><code>{path}</code></li>)}</ul>
+      {more > 0 && <p className="m-0 mt-1">{t("…and {n} more", { n: more })}</p>}
+    </>
   </Banner>;
 }

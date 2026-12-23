@@ -10,6 +10,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Library, shared folders and Explore in the new look.** Pins are easier to see, an official version shows as a green check with its number, and on phones the Explore search and the bar for selected artifacts have room to breathe. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Sharing in the new look.** The Share dialog, independent links, view history and bulk sharing use the same controls as the rest of the app, and link cards now fit a phone screen. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Reader in the new look.** The bar, menus and side panels stay dark and readable over a white page in the dark theme, and a retired, draft or older version is marked by one flat strip under the bar. ([#34](https://github.com/puroman/reslope/issues/34))
+- **Upload and the editor in the new look.** Upload progress, results and problems each show as one clear card, the version list for editing is shorter, and on a phone the editor's toolbar takes two rows instead of three or four. ([#34](https://github.com/puroman/reslope/issues/34))
 
 ## 0.2.2 (2026-12-23)
 
