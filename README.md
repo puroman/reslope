@@ -4,7 +4,7 @@ Reslope is an open workspace where people and AI agents build on the same work. 
 
 Run it yourself for one person, a family, a team or a company. You don’t need a Reslope account or a particular AI vendor.
 
-[Install](#install-on-one-server) · [CLI](cli/README.md) · [Connect an agent](docs/MCP.md) · [Contribute](CONTRIBUTING.md) · [Open-source credits](OPEN_SOURCE.md)
+[Install](#install-on-one-server) · [CLI](cli/README.md) · [Connect an agent](docs/MCP.md) · [Contribute](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Open-source credits](OPEN_SOURCE.md)
 
 ## What we stand for
 
@@ -67,6 +67,19 @@ Open the report and upload a revised version. Use `make ps` to check the service
 | One host with local files and backups | [Single-server setup](SELFHOST.md) |
 | Multiple replicas with OIDC, PostgreSQL and S3-compatible storage | [Production setup](DEPLOY.md) |
 | Development with disposable data and test accounts | [Developer setup](CONTRIBUTING.md) |
+
+## Fast on a small server
+
+Reslope 0.2.0 runs on [Bun](https://bun.com) instead of Node.js. On the same machine and data:
+
+| | Node.js 24 | Bun 1.5 |
+| --- | --- | --- |
+| Artifact details, requests per second | 1,553 | **2,930** |
+| Explore page, requests per second | 480 | **1,151** |
+| API memory after load | 428 MB | **77 MB** |
+| Web memory after load | 249 MB | **75 MB** |
+
+All automated checks pass on it, including 5,211 unit tests and 1,740 tests on PostgreSQL. See [the benchmarks](docs/BENCHMARKS.md) for the method, the test results and what got larger, and [the changelog](CHANGELOG.md) for everything else in 0.2.0.
 
 ## Connect a terminal or agent
 

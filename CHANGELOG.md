@@ -1,0 +1,59 @@
+# Changelog
+
+This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first.
+
+## Unreleased
+
+Nothing yet.
+
+## 0.2.0 (2026-12-23)
+
+A cleaned-up codebase, a faster product and one runtime. Bun now runs both servers, the CLI, the tests and the images, and Node.js is gone. Addresses, stored content, permissions and settings stay as they were in 0.1.
+
+### Breaking changes
+
+- **The CLI needs [Bun](https://bun.com/docs/installation) 1.5.** Node.js no longer runs it. [Install it again](cli/README.md#from-checkout-to-first-report). ([#20](https://github.com/puroman/reslope/pull/20))
+- **Image builds use `BUN_IMAGE`** instead of `NODE_IMAGE`. This matters only if you build through a mirror. ([#20](https://github.com/puroman/reslope/pull/20))
+
+### Faster and smaller
+
+Bun 1.5 against Node.js 24, on the same machine and data ([benchmarks](docs/BENCHMARKS.md)):
+
+- The servers answer about **twice as many requests per second**, with about half the CPU time for each, or less.
+- The API uses **77 MB instead of 428 MB** after load, and the web app 75 MB instead of 249 MB.
+- Containers start two to three times faster.
+- The images are larger: 191 MB instead of 171 MB for the API, and 152 MB instead of 118 MB for the web app.
+
+Measured against 0.1, before the move to Bun:
+
+- Comments load in about a quarter of the time.
+- The feed, artifact details, version history and the reader take about 20% less time.
+- Publishing takes about 15% less and saving an edit about 8% less.
+
+### Added
+
+- CLI: `reslope push` and `reslope pull` keep a local folder and an artifact in step, and refuse to overwrite a newer version. ([#21](https://github.com/puroman/reslope/pull/21))
+- CLI: `reslope set` changes the title, description, tags and folder without a new version. ([#25](https://github.com/puroman/reslope/pull/25))
+- Panels, menus and dialogs fit small screens and return the keyboard focus to where it was.
+
+### Changed
+
+- CLI commands are grouped under `versions`, `access` and `outline`. The old names still work. ([#23](https://github.com/puroman/reslope/pull/23))
+- MCP: `reslope_get_site` is now `reslope_get_artifact`, and `reslope_rollback` is `reslope_restore_version`. The old names still work and will be removed in the next minor release. ([#17](https://github.com/puroman/reslope/pull/17))
+
+### Fixed
+
+- Disabling an account ends its sessions, publish keys, app tokens and approved devices in one step.
+- Refused uploads and dropped connections recover cleanly. The server keeps running when PostgreSQL drops in the middle of a query.
+- Comments written by an API on Bun are stored correctly, so search finds them. ([#20](https://github.com/puroman/reslope/pull/20))
+- The CLI stops when a file changes during its upload, and ignores Bun settings in the current folder. ([#20](https://github.com/puroman/reslope/pull/20))
+- Backups and restores warn about damaged data and keep files and database paired.
+- Drafts, read marks and upload claims stay with the account that made them.
+
+### Upgrade from 0.1
+
+1. [Back up](SELFHOST.md#backups) the database and the files.
+2. Update the `api` and `web` images together. A 0.1 database opens as it is, and you can go back to 0.1.
+3. Save open edits, then reload open tabs.
+4. Add the publish bookmark again. The old one no longer works.
+5. Only if you already ran the API on Bun: convert `jsonb` values of type `string` in `comment_messages` and `comment_threads`. [#20](https://github.com/puroman/reslope/pull/20) explains why.

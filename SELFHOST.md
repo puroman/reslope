@@ -204,6 +204,8 @@ Create an OAuth application in Linear with the callback `<RESLOPE_PUBLIC_URL>/ap
 | `make psql` | Opens the database |
 | `make upgrade` | Pulls source, builds both images locally and restarts. Back up first. |
 
+Read the [changelog](CHANGELOG.md) before an upgrade. Breaking changes come first and each release lists its steps.
+
 For registry upgrades, save the current image pair. Pin both `RESLOPE_API_IMAGE` and `RESLOPE_WEB_IMAGE` to the new release in `.env`, then run `make pull up`. To roll back, restore both previous pins and run `make pull up` again.
 
 The first start creates the tables. A version that needs other tables than the ones it finds refuses to start and changes nothing. Then go back to the previous version.
@@ -298,6 +300,8 @@ The server reports sign-ins, opened, published, changed and deleted artifacts, c
 The browser reports page views of the app, not of uploaded pages, and removes queries and share tokens from addresses. `RESLOPE_POSTHOG_BROWSER=off` stops it. Do Not Track is respected everywhere, and Global Privacy Control for events from the server.
 
 ## Performance
+
+See [the benchmarks](docs/BENCHMARKS.md) for the memory each service needs.
 
 - `scripts/deploy/performance.sh https://your-server` times three public pages and shows whether visitors get HTTP/2. It needs a `curl` with HTTP/2.
 - `RESLOPE_PERF_LOG_MS` (250) logs slower page lists and permission queries in lines that start with `[performance]`. `0` turns it off.

@@ -43,7 +43,7 @@ export async function assertAgentDocuments(base, request = fetch) {
 
 const [, executable, address] = process.argv;
 if (executable && pathToFileURL(executable).href === import.meta.url) {
-  assert(address, "Usage: node scripts/test-agent-documents.mjs <base-url>");
+  assert(address, "Usage: bun scripts/test-agent-documents.mjs <base-url>");
   await assertAgentDocuments(address);
   console.log("PASS: anonymous agent documents, GET/HEAD headers, canonical links and anchors");
 }
