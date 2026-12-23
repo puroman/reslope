@@ -16,6 +16,8 @@ export const column = "grid min-w-0 grid-cols-[minmax(0,1fr)] content-start";
 export const dialogForm = cn(column, "gap-3");
 export const pager = cn(smallText, "admin-pager flex items-center justify-end gap-3 text-(--color-text-secondary)");
 export const rowActions = "flex items-center justify-end gap-2";
+/** Around a Banner with much text: on a phone its button goes under the text instead of squeezing it. */
+export const bannerFrame = "max-sm:[&>.ds-banner:has(button)>:first-child]:basis-full";
 /** A label beside its checkbox or select in a toolbar. */
 export const inlineLabel = "inline-flex items-center gap-2 text-base/6 font-normal sm:text-sm/5";
 

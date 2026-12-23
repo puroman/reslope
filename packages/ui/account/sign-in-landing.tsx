@@ -28,7 +28,7 @@ function AgentSetup({ base, google }: { base: string; google: boolean }) {
       <li>{instructions}</li>
     </ol>
     <CommandBlock copyLabel={t("Copy prompt for agent")} command={agentPrompt(base, t, siteName)} />
-    <Link href="/for-agents#cli">{t("CLI / MCP connection →")}</Link>
+    <Link className="justify-self-start" href="/for-agents#cli">{t("CLI / MCP connection →")}</Link>
   </div>;
 }
 
