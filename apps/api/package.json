@@ -7,9 +7,9 @@
     "prebuild": "node ../../scripts/sync-pdfjs.mjs",
     "build": "node ../../node_modules/typescript-compiler/bin/tsc --project tsconfig.json && node build.mjs",
     "start": "cd ../.. && node apps/api/dist/server.mjs",
-    "test:transport": "node --test test/*.test.mjs",
-    "test:feed": "node --test test/feed.test.mjs",
-    "test:packed-publication": "node --test test/packed-publication.mjs"
+    "test:transport": "node --test test/*.test.mts",
+    "test:feed": "node --test test/feed.test.mts",
+    "test:packed-publication": "node --test test/packed-publication.mts"
   },
   "dependencies": {
     "@reslope/contracts": "0.0.0",

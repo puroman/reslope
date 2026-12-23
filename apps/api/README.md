@@ -75,7 +75,7 @@ The web process renders `/oauth/authorize` using the API's validated consent res
 
 Run `npm run test:transport -w @reslope/api` after building the API and archive reader. The shell upload test requires `curl`. The suite starts just the compiled API, binds all test ports to loopback, and starts a disposable Docker PostgreSQL 18 container. If an isolated PostgreSQL 18 server is already available, set `RESLOPE_TRANSPORT_TEST_DATABASE_URL` to its connection URL with permission to create disposable databases. The suite creates and drops a database of its own, seeds synthetic bearer identities, and uses a temporary local storage directory.
 
-Run `node --test apps/api/test/identity.test.mjs` after building the API to verify OAuth, loopback PKCE, device approval, account authorization and logout with PostgreSQL and a disposable OIDC provider.
+Run `node --test apps/api/test/identity.test.mts` after building the API to verify OAuth, loopback PKCE, device approval, account authorization and logout with PostgreSQL and a disposable OIDC provider.
 
 Run the feed and OIDC socket checks separately with `npm run test:feed -w @reslope/api` after building the API. They use a local OIDC fixture with signed ID tokens and a disposable PostgreSQL 18 database.
 
@@ -83,5 +83,5 @@ To run publication recovery against both protocol clients and the installed CLI,
 
 ```sh
 npm ci --prefix cli
-node --test apps/api/test/publication.test.mjs apps/api/test/packed-publication.mjs
+node --test apps/api/test/publication.test.mts apps/api/test/packed-publication.mts
 ```

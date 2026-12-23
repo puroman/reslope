@@ -9,7 +9,7 @@ export default defineConfig([
   designEslint(["packages/ui/design/**/*.{ts,tsx}"], { catalogue: true }),
   designEslint(["apps/web/src/**/*.{ts,tsx}", "packages/ui/*.{ts,tsx}", "packages/ui/!(design)/**/*.{ts,tsx}"]),
   {
-    files: ["**/*.{ts,tsx}"],
+    files: ["**/*.{ts,tsx,mts}"],
     languageOptions: { parser: tseslint.parser },
     plugins: { "@typescript-eslint": tseslint.plugin },
     rules: { "@typescript-eslint/no-explicit-any": "warn" },
