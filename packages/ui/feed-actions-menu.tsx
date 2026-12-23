@@ -6,7 +6,6 @@ import { useConfirm } from "./design/confirm";
 import { Menu, MenuItem, MenuLinkItem, MenuRadioGroup, MenuRadioItem, MenuSubmenu, Separator } from "./design/menu";
 import SiteDownload from "./reader/site-download";
 import { useUi } from "./runtime";
-import "./feed/feed.css";
 
 const NEW_FOLDER = "__new__";
 type ActionPermissions = Partial<Pick<FeedPermissions, "canManageSharing" | "canEditContent" | "canDelete">>;
@@ -66,7 +65,7 @@ export default function FeedActionsMenu({ slug, href, title, kind, permissions, 
         <MenuItem label={t("Delete")} icon={<Trash2 />} tone="danger" onClick={onDelete} />
       </>}
     </Menu>
-    {download > 0 && <span ref={downloadHost} className="lib-hidden" inert aria-hidden="true">
+    {download > 0 && <span ref={downloadHost} className="sr-only" inert aria-hidden="true">
       <SiteDownload slug={slug} editToken={editToken} request={request} menuItem={false} />
     </span>}
   </>;

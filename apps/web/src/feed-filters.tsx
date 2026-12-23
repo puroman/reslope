@@ -2,7 +2,9 @@ import { Clock3, Folder, House, Inbox, Pin, Plus, User2, Users, Globe, type Luci
 import { useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type { FeedScope } from "@reslope/contracts/directory";
+import { cn } from "@reslope/ui/cn";
 import { Button, Count, Input, NavButton, NavGroup } from "@reslope/ui/design";
+import { brandIcon, errorClass } from "@reslope/ui/feed/classes";
 import { DirectoryFilters, FormatFilter } from "@reslope/ui/feed/filter-fields";
 import { RailGroup, RAIL_GROUP_LIMIT } from "@reslope/ui/feed/rail-group";
 import { useUi } from "@reslope/ui/runtime";
@@ -16,7 +18,7 @@ function ScopeRows({ entries, current, select }: { entries: readonly ScopeEntry[
   const { t } = useUi();
   return <NavGroup>
     {entries.map(([scope, label, Icon, count]) => <NavButton key={scope} id={"feed-scope-" + scope} current={current(scope)}
-      icon={<Icon className={scope === "pinned" ? "lib-pin-icon" : undefined} />}
+      icon={<Icon className={scope === "pinned" ? cn("fill-current", brandIcon) : undefined} />}
       trailing={Boolean(count) && <Count>{count}</Count>} onClick={() => select(scope)}>{t(label)}</NavButton>)}
   </NavGroup>;
 }
@@ -92,12 +94,12 @@ export function FeedFilters({ listing, close, change, recent, recentCount, creat
       const Icon = unfiled ? Inbox : Folder;
       return { key: id, active: selectedFolder === id, node: <NavButton data-folder-id={id} current={selectedFolder === id} icon={<Icon />}
         trailing={<Count>{(unfiled ? folderCounts?.unfiled : folderCounts?.byId[id]) ?? 0}</Count>} onClick={() => selectFolder(id)}>{name}</NavButton> };
-    })} footer={draft !== null && <form className="lib-folder-form" onSubmit={event => { event.preventDefault(); void createFolder(); }}>
+    })} footer={draft !== null && <form className="px-1 py-0.5" onSubmit={event => { event.preventDefault(); void createFolder(); }}>
       <Input autoFocus maxLength={40} placeholder={t("Folder name")} aria-label={t("New folder name")}
         value={draft} onChange={event => setDraft(event.target.value)} onBlur={() => void createFolder()}
         onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); editing.current = false; setDraft(null); } }} />
     </form>} />}
-    {error && <p className="lib-error" role="alert">{error}</p>}
+    {error && <p className={errorClass} role="alert">{error}</p>}
   </>;
 }
 
