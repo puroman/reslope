@@ -140,7 +140,7 @@ describe("What stays with the original file", () => {
     const { id, token, scope } = await invite(pinned);
     const threadId = await start(scope, guest, token);
     const page = await getAgentContext(guest.request({ token }), slug, threadId);
-    expect(page.capabilities).toEqual({ canEditContent: false, canExportSource: true });
+    expect(page.capabilities).toEqual({ canEditContent: true, canExportSource: true });
     expect(JSON.stringify(page)).not.toContain(token);
     const route = { params: Promise.resolve({ slug, threadId }) };
     expect((await context.GET(guest.request(), route)).status).toBe(200);

@@ -11,6 +11,7 @@ import { mintSession } from "@/lib/session";
 import { resolveViewer } from "@/lib/authz";
 import { authorizePreview } from "@/lib/preview-access";
 import { hashToken, canReadSite } from "@/lib/share";
+import { saveSiteViewerAccess } from "@/lib/sharing/viewer-access";
 import { getPublisher } from "@/lib/storage";
 import { createPublishTokenSecret, hashTokenSecret } from "@/lib/publish-token";
 import { anonymousEditCookie, anonymousEditToken } from "@/lib/anonymous-access";
@@ -120,6 +121,8 @@ it("accepts an explicit anonymous fork token without Origin alongside browser co
 
 async function collaboration() {
   const owner = await account(), editor = await account(), doc = await artifact("<html>one</html>", owner);
+  // The artifact is public, so its viewers could edit it without the grant.
+  await saveSiteViewerAccess(sql, doc.site.id, "view", null, 1);
   await putUserSiteRole(sql, doc.site.id, editor.id, "editor", null);
   const revoke = () => sql("DELETE FROM role_bindings WHERE resource_site_id=$1 AND subject_user_id=$2", [doc.site.id, editor.id]);
   return { ...doc, cookie: editor.cookie, revoke };
