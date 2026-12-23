@@ -9,7 +9,6 @@ const focusCardVariants = cva(
       size: {
         compact: "w-[min(380px,100%)]",
         wide: "w-[min(440px,100%)]",
-        form: "w-[min(640px,100%)]",
       },
     },
   },
@@ -22,7 +21,7 @@ export function FocusCard({ title, description, glyph, children, context, titleI
   description?: ReactNode;
   glyph?: ReactNode;
   children?: ReactNode;
-  size?: "compact" | "wide" | "form";
+  size?: "compact" | "wide";
 }) {
   return <section aria-labelledby={titleId}
     className="ds-focus-surface box-border grid min-h-[var(--focus-height,100dvh)] place-items-center bg-background px-4 py-8 text-base text-foreground sm:text-sm">

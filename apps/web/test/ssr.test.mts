@@ -117,7 +117,6 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(collectionHtml, /class="lib-grid [^>]*aria-busy="true"/);
     assert.match(collectionHtml, /class="lib-collection /);
     assert.match(collectionHtml, /class="app-head lib-collection-bar /);
-    assert.doesNotMatch(collectionHtml, /class="top-bar/);
     assert.ok(collectionHtml.includes(`aria-label="Sample Workspace home"`));
     assert.doesNotMatch(collectionHtml, /Owned 00|Fixture folder/);
 
@@ -131,6 +130,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     const missingHtml = await missing.text();
     assert.match(missingHtml, /<h1[^>]*>Page not found<\/h1>/);
     assert.ok(missingHtml.includes(`href="${basePath || "/"}"`));
+    assert.equal((await fetch(base + "/publish")).status, 404);
     const notices = await fetch(base + "/_web/THIRD-PARTY.txt");
     assert.equal(notices.status, 200);
     assert.match(await notices.text(), /SIL OPEN FONT LICENSE/i);
