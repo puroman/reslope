@@ -47,7 +47,7 @@ function run(command: string, variables: Record<string, string> = {}, input = ""
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), "reslope-deploy-"));
-  for (const part of ["scripts/deploy", "Makefile", "config", "apps/web/src", "package.json"]) cpSync(part, at(part), { recursive: true });
+  for (const part of ["scripts/deploy", "compose", ".env.example", "Makefile", "config", "apps/web/src", "package.json"]) cpSync(part, at(part), { recursive: true });
   for (const folder of ["bin", "state", "pgdata", "data/sites/one/v1"]) mkdirSync(at(folder), { recursive: true });
   writeFileSync(at("bin/docker"), DOCKER);
   chmodSync(at("bin/docker"), 0o755);
@@ -95,6 +95,39 @@ describe("settings", () => {
   });
 });
 
+describe("card pictures", () => {
+  const files = (variables = {}) => run(". scripts/deploy/lib.sh; load_deploy_env; compose_files", variables).output;
+  const memory = (swaps: string, variables = {}) => {
+    writeFileSync(at("swaps"), swaps);
+    return run(". scripts/deploy/lib.sh; load_deploy_env; pictures_memory", { SWAPS_FILE: at("swaps"), ...variables }).output.trim();
+  };
+
+  it("are on in the example settings, without Office conversion", () => {
+    env(read(".env.example"));
+    expect(files()).toContain("compose/pictures.yml");
+    expect(files()).not.toContain("compose/gotenberg.yml");
+  });
+
+  it.each([["on", "compose/gotenberg.yml"], ["pictures", "compose/pictures.yml"]])("start %s once", (value, file) => {
+    env(`RESLOPE_WITH_GOTENBERG=${value}\n`);
+    expect(files().match(/compose\/(gotenberg|pictures)\.yml/g)).toEqual([file]);
+    expect(files({ RESLOPE_GOTENBERG_URL: "http://convert.test" })).not.toContain(file);
+  });
+
+  it.each(["", "RESLOPE_WITH_GOTENBERG=off\n"])("stay off for an existing .env with %j", text => {
+    env(text);
+    expect(files()).not.toMatch(/gotenberg|pictures/);
+  });
+
+  it("get more memory on a server without swap", () => {
+    env("");
+    const header = "Filename\tType\tSize\tUsed\tPriority\n";
+    expect(memory(header + "/swapfile file 4194300 0 -2\n")).toBe("100m");
+    expect(memory(header)).toBe("400m");
+    expect(memory(header, { RESLOPE_PICTURES_MEMORY: "250m" })).toBe("250m");
+  });
+});
+
 describe("doctor.sh", () => {
   const doctor = () => run("scripts/deploy/doctor.sh");
 
@@ -129,7 +162,7 @@ describe("doctor.sh", () => {
   });
 
   it.each(["RESLOPE_MAX_BYTES=50MB", "RESLOPE_PACKAGE_UPLOAD_CONCURRENCY=17", "RESLOPE_DB_POOL_SIZE=03", "RESLOPE_BASE_PATH=/api", "RESLOPE_DB_DRIVER=sqlite",
-    "RESLOPE_STORAGE_DRIVER=s3", "RESLOPE_CREATE_POLICY=login", "RESLOPE_VIEW_RETENTION_DAYS=6", "RESLOPE_WITH_CADDY=on", "RESLOPE_LINEAR_CLIENT_ID=x"])("refuses %s", line => {
+    "RESLOPE_STORAGE_DRIVER=s3", "RESLOPE_WITH_GOTENBERG=yes", "RESLOPE_PICTURES_MEMORY=100", "RESLOPE_PICTURES_MEMORY=2g", "RESLOPE_CREATE_POLICY=login", "RESLOPE_VIEW_RETENTION_DAYS=6", "RESLOPE_WITH_CADDY=on", "RESLOPE_LINEAR_CLIENT_ID=x"])("refuses %s", line => {
     env(read(".env") + line + "\n");
     expect(doctor().status).toBe(1);
   });

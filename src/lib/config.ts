@@ -164,6 +164,7 @@ export const config = {
   get cspConnectSrc() { return csv("CSP_CONNECT_SRC"); },
   get gotenbergUrl() { return url("GOTENBERG_URL"); },
   get thumbnailsEnabled() { return !!this.gotenbergUrl; },
+  get officePreviews() { return !!this.gotenbergUrl && lower("OFFICE_PREVIEWS") !== "off"; },
   get thumbnailSourceUrl() { return text("THUMBNAIL_SOURCE_URL") ? url("THUMBNAIL_SOURCE_URL") : this.publicUrl; },
   get convertTimeoutMs() { return positive("CONVERT_TIMEOUT_MS", 60000); },
   get convertConcurrency() { return positive("CONVERT_CONCURRENCY", 2); },

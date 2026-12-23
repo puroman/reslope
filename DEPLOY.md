@@ -65,7 +65,9 @@ RESLOPE_OIDC_CLIENT_SECRET=<client secret>
 
 [`.env.example`](.env.example) explains all settings. A change needs a restart. A misspelled name counts as not set, and without `RESLOPE_S3_BUCKET` files go to the local disk, so check the [storage](#4-check) after the first start.
 
-### Office documents
+### Card pictures and office documents
+
+Pictures on library cards and previews of office files both come from Gotenberg. Without it, every card loads the live page, which makes the library slow. For pictures alone, use the `gotenberg/gotenberg:8-chromium` image with the options in [`compose/pictures.yml`](compose/pictures.yml), and set `RESLOPE_OFFICE_PREVIEWS=off`. Give it at least 400 MB if the server has no swap.
 
 For previews of office files, run [Gotenberg](https://gotenberg.dev) where only the API can reach it, and set `RESLOPE_GOTENBERG_URL`. Without it, or when a conversion fails, people get a page to download the file. PDF files do not need it. That page shows the reason:
 

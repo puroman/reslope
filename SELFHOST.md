@@ -49,7 +49,8 @@ Then publish an HTML file in the browser. Open its link in another browser where
 | `RESLOPE_DATABASE_URL` set | Your own PostgreSQL |
 | `RESLOPE_S3_BUCKET` empty | Files in `RESLOPE_DATA_PATH` |
 | `RESLOPE_S3_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID` and `_SECRET_ACCESS_KEY` set | Files in an S3 bucket. See [what the bucket needs](DEPLOY.md#12-object-storage). |
-| `RESLOPE_WITH_GOTENBERG=on` | Previews of office documents |
+| `RESLOPE_WITH_GOTENBERG=pictures` | Pictures on library cards, in 100 MB of memory, or 400 MB on a server without swap. The example settings choose this. |
+| `RESLOPE_WITH_GOTENBERG=on` | Pictures on library cards and previews of office documents, in about 1 GB of memory |
 | `RESLOPE_WITH_CADDY=on` and `RESLOPE_DOMAIN` | HTTPS with automatic certificates, on ports 80 and 443 |
 
 ### External PostgreSQL
