@@ -18,7 +18,7 @@ export interface UploadBrowser {
 }
 
 export interface Upload {
-  /** Pasted HTML, or the files a person chose. */
+  /** The HTML a bookmarklet brought, or the files a person chose. */
   content: string | Picked;
   title?: string;
   official?: boolean;

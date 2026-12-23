@@ -36,7 +36,7 @@ beforeEach(async () => {
 describe("a publication whose outcome is unknown", () => {
   it.each([
     ["a page", () => page(), isPost("/api/sites")],
-    ["pasted HTML", () => "<title>Report</title>", isPost("/api/sites")],
+    ["HTML from the bookmarklet", () => "<title>Report</title>", isPost("/api/sites")],
     ["a large page", big, isPost(COMMIT)],
     ["a folder", folder, isPost(COMMIT)],
     ["an archive", () => archive(), isPost(COMMIT)],

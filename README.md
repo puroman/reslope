@@ -20,7 +20,7 @@ Imagine an agent prepares a weekly sales report. It publishes the HTML privately
 
 | Task | Features |
 | --- | --- |
-| Publish | Paste HTML, upload a site directory or ZIP, or share a PDF, Word document or slide deck. Set `RESLOPE_WITH_GOTENBERG=on` for Office previews. |
+| Publish | Upload an HTML file, a site directory or ZIP, or share a PDF, Word document or slide deck. Set `RESLOPE_WITH_GOTENBERG=on` for Office previews. |
 | Find work | Search titles and extracted text, filter by tag and organize artifacts in folders. |
 | Review | Leave [comments](docs/COMMENTS.md), mention teammates and retrieve feedback from an agent. |
 | Manage revisions | Compare work against earlier versions, roll back or pin an [official version](docs/OFFICIAL-VERSIONS.md). |
