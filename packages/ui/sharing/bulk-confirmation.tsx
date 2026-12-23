@@ -2,7 +2,8 @@ import { useId } from "react";
 import { countText } from "@reslope/contracts/i18n";
 import type { BulkSharingItem } from "@reslope/contracts/bulk-sharing";
 import { useUi } from "../runtime";
-import { Input } from "../design";
+import { Checkbox } from "../design";
+import { hint } from "./classes";
 import Dialog from "./sharing-dialog";
 
 type Props = {
@@ -26,12 +27,12 @@ export default function BulkSharingConfirmation({ items, listInDiscover: choice,
     confirmLabel={t(choice && !all ? "Allow access and list" : "Allow access")}
     title={countText(t, total, "Allow anyone to access this site?", "Allow anyone to access these {n} sites?")}
     description={countText(t, total, "Anyone with the link can access this site without signing in.", "Anyone with a link can access these {n} sites without signing in.")}>
-    <div className="sharing-discovery">
-      <label htmlFor={control} className="bulk-discover-choice"><span>{t("Also list in Discover")}</span>
-        <Input type="checkbox" id={control} aria-describedby={status} checked={choice ?? all} aria-checked={mixed ? "mixed" : choice ?? all}
+    <div className="grid gap-1">
+      <label htmlFor={control} className="bulk-discover-choice flex min-h-11 cursor-pointer items-center justify-between gap-2 font-medium has-disabled:cursor-default has-disabled:text-(--color-text-disabled)"><span>{t("Also list in Discover")}</span>
+        <Checkbox id={control} aria-describedby={status} checked={choice ?? all} aria-checked={mixed ? "mixed" : choice ?? all}
           ref={input => { if (input) input.indeterminate = mixed; }} onChange={({ target }) => onListingChange(target.checked)} />
       </label>
-      <p aria-live="polite" id={status}>{summary}</p>
+      <p className={hint} aria-live="polite" id={status}>{summary}</p>
     </div>
   </Dialog>;
 }
