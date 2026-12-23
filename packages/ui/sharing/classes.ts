@@ -27,5 +27,5 @@ export const disclosure = cn(focusRing,
 
 /** Turns an Input of type radio into the drawn radio of ChoiceItem. */
 export const radio = cn(toggleBase,
-  "inline-grid size-4.5 min-h-0 place-items-center rounded-full border-(--color-border-strong) bg-card p-0 focus:outline-0 focus-visible:outline-2 focus-visible:outline-offset-1 inset-shadow-[0_1px_--theme(--color-black/4%)] sm:size-4 sm:min-h-0 pointer-coarse:min-h-0 dark:bg-card dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
+  "inline-grid size-4.5 min-h-0 place-items-center rounded-full border-(--color-border-field) bg-card p-0 focus:outline-0 focus-visible:outline-2 focus-visible:outline-offset-1 inset-shadow-[0_1px_--theme(--color-black/4%)] sm:size-4 sm:min-h-0 pointer-coarse:min-h-0 dark:bg-card dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
   "checked:border-primary checked:bg-primary dark:checked:bg-primary checked:after:size-1.5 checked:after:rounded-full checked:after:bg-primary-foreground");

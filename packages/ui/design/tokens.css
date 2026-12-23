@@ -49,7 +49,8 @@
   --color-warning-text: var(--warning-foreground);
   --color-danger: var(--destructive);
   --color-bg-active: oklch(92.0% 0.004 286);
-  --color-border-strong: oklch(63.0% 0.015 286);
+  --color-border-strong: oklch(70.5% 0.015 286);
+  --color-border-field: oklch(63.0% 0.015 286);
   --color-text-secondary: oklch(44.2% 0.017 286);
   --color-text-disabled: oklch(55.0% 0.015 286);
   --color-primary-hover: oklch(27.4% 0.006 286);
@@ -129,7 +130,8 @@ html[data-theme="dark"] {
   --color-warning-text: var(--warning-foreground);
   --color-danger: var(--destructive);
   --color-bg-active: oklch(27.4% 0.006 286);
-  --color-border-strong: oklch(56.5% 0.017 286);
+  --color-border-strong: oklch(44.2% 0.017 286);
+  --color-border-field: oklch(56.5% 0.017 286);
   --color-text-secondary: oklch(87.1% 0.006 286);
   --color-text-disabled: oklch(61.5% 0.017 286);
   --color-primary-hover: oklch(87.1% 0.006 286);
@@ -210,7 +212,8 @@ html[data-theme="dark"] {
     --color-warning-text: var(--warning-foreground);
     --color-danger: var(--destructive);
     --color-bg-active: oklch(27.4% 0.006 286);
-    --color-border-strong: oklch(56.5% 0.017 286);
+    --color-border-strong: oklch(44.2% 0.017 286);
+    --color-border-field: oklch(56.5% 0.017 286);
     --color-text-secondary: oklch(87.1% 0.006 286);
     --color-text-disabled: oklch(61.5% 0.017 286);
     --color-primary-hover: oklch(87.1% 0.006 286);

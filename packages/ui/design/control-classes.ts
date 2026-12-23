@@ -14,7 +14,7 @@ export const smallText = "font-sans text-[13px]/[18px] sm:text-xs/4";
 
 /** The frame of Input, Textarea and Select. The halo is an outline, so a wrapper that draws its own can turn it off. */
 export const controlFrame = [
-  "ds-control box-border min-h-9 w-full appearance-none rounded-lg border border-(--color-border-strong) bg-background px-3 py-0 font-sans text-base/6 text-foreground sm:min-h-8 sm:text-sm/5",
+  "ds-control box-border min-h-9 w-full appearance-none rounded-lg border border-(--color-border-field) bg-background px-3 py-0 font-sans text-base/6 text-foreground sm:min-h-8 sm:text-sm/5",
   "inset-shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
   "transition-[border-color] duration-(--duration-instant) ease-linear placeholder:text-muted-foreground placeholder:opacity-100",
   "outline-brand/45 hover:border-foreground/64 focus:border-ring focus:outline-3 focus:outline-offset-0",

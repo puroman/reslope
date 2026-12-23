@@ -219,11 +219,11 @@ const aliases = {
 /** Steps between the shadcn names that only the old names have. */
 const steps = {
   light: {
-    "bg-active": zinc[200], "border-strong": { ...zinc[400], L: .63 }, "text-secondary": zinc[600], "text-disabled": { ...zinc[400], L: .55 },
+    "bg-active": zinc[200], "border-strong": zinc[400], "border-field": { ...zinc[400], L: .63 }, "text-secondary": zinc[600], "text-disabled": { ...zinc[400], L: .55 },
     "primary-hover": zinc[800], "tooltip": zinc[900], "on-tooltip": zinc[50], "success-on-dark": { L: .78, C: .15, H: 150 },
   },
   dark: {
-    "bg-active": zinc[800], "border-strong": { ...zinc[600], L: .565 }, "text-secondary": zinc[300], "text-disabled": { ...zinc[600], L: .615 },
+    "bg-active": zinc[800], "border-strong": zinc[600], "border-field": { ...zinc[600], L: .565 }, "text-secondary": zinc[300], "text-disabled": { ...zinc[600], L: .615 },
     "primary-hover": zinc[300], "tooltip": zinc[800], "on-tooltip": zinc[50], "success-on-dark": { L: .78, C: .15, H: 150 },
   },
 };
@@ -239,9 +239,10 @@ const textPairs = [
   ["text-disabled", "background"], ["text-disabled", "card"], ["text-disabled", "muted"],
 ];
 
-/** [border or focus ring, surface] pairs that must reach 3:1. */
+/** [field outline or focus ring, surface] pairs that must reach 3:1. A field shows where it is only by its outline.
+    A button, tab or chip has a label or an icon for that, so its quieter outline is not checked. */
 const edgePairs = [
-  ["border-strong", "background"], ["border-strong", "card"], ["border-strong", "popover"], ["border-strong", "muted"], ["border-strong", "accent"],
+  ["border-field", "background"], ["border-field", "card"], ["border-field", "popover"], ["border-field", "muted"], ["border-field", "accent"],
   ["ring", "background"], ["ring", "card"], ["ring", "popover"], ["ring", "muted"], ["ring", "accent"], ["sidebar-ring", "sidebar"],
 ];
 

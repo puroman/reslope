@@ -163,7 +163,7 @@ export function ActivityPanel({ children, close, visible, thread }: {
           if (next) setStep(next); else close();
         })}
         // A click without a pointer comes from the keyboard.
-        onClick={event => { if (!event.detail) setStep(toggled(step)); }}><span className="h-1 w-10 rounded-full bg-(--color-border-strong)" /></Pressable>}
+        onClick={event => { if (!event.detail) setStep(toggled(step)); }}><span className="h-1 w-10 rounded-full bg-(--color-border-field)" /></Pressable>}
       <div className={cn("activity-tools absolute right-2 z-2 flex items-center", phone ? "top-6 min-h-10" : "top-2")}>
         {phone && <Tool label={t(full ? "Collapse comments" : "Expand comments")} icon={full ? ChevronDown : ChevronUp} onClick={() => setStep(toggled(step))} />}
         {!phone && <Menu align="end" trigger={<Button variant="ghost" size="sm" iconOnly aria-label={t("Panel position")}>
