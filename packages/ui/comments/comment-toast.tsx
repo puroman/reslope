@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
-import { Button, Pressable } from "../design";
+import { cn } from "../cn";
+import { Button } from "../design";
+import { bodyText } from "./classes";
 import { useT } from "./locale";
 
 type Action = { label: string; run: () => void };
@@ -9,6 +11,10 @@ type Notice = { text: string; success: boolean; action?: Action };
 /** A notice with something to press stays longer. */
 const BRIEF = 3000, WITH_ACTION = 8000;
 type Toast = { notice: Notice; setNotice: (problem: string) => void; showSuccess: (text: string, action?: Action) => void };
+const noticeClass = cn("comment-workspace comment-notice fixed left-1/2 z-(--layer-toast) flex w-max max-w-[calc(100vw-var(--space-8))] -translate-x-1/2 items-center gap-3 rounded-[10px] py-2 ps-3 pe-2", bodyText,
+  "bg-foreground text-background shadow-(--shadow-md) max-sm:top-[calc(var(--space-16)+env(safe-area-inset-top))] sm:bottom-[calc(var(--space-5)+env(safe-area-inset-bottom))]");
+/** The notice is dark on a light page and the other way round, so its buttons take its own color. */
+const noticeButton = "text-inherit hover:bg-background/16 hover:text-inherit";
 const ToastContext = createContext<Toast | null>(null);
 
 /** Keeps the one notice of the discussion screens. A success leaves by itself; a problem stays until it is dismissed. */
@@ -33,9 +39,9 @@ export function useCommentToast() {
 
 export function CommentToast() {
   const t = useT(), { notice: { text, success, action }, setNotice } = useCommentToast();
-  return text && createPortal(<div className="comment-workspace comment-notice" data-success={success} role="status">
+  return text && createPortal(<div className={noticeClass} data-success={success} role="status">
     {success && <Check size={16} />}{text}
-    {action && <Button variant="ghost" size="xs" className="comment-notice-action" onClick={() => { setNotice(""); action.run(); }}>{action.label}</Button>}
-    <Pressable aria-label={t("Dismiss")} onClick={() => setNotice("")}><X size={14} /></Pressable>
+    {action && <Button variant="ghost" size="xs" className={cn("comment-notice-action underline underline-offset-3", noticeButton)} onClick={() => { setNotice(""); action.run(); }}>{action.label}</Button>}
+    <Button variant="ghost" size="xs" iconOnly className={noticeButton} aria-label={t("Dismiss")} onClick={() => setNotice("")}><X size={14} /></Button>
   </div>, document.body);
 }

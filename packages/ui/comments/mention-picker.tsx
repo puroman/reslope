@@ -1,13 +1,18 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { AtSign } from "lucide-react";
 import type { CommentScope } from "@reslope/contracts/discussions/contracts";
 import type { MentionCandidatePage } from "@reslope/contracts/discussions/mention-types";
-import { Input, Pressable } from "../design";
+import { cn } from "../cn";
+import { Button, Input, Pressable } from "../design";
+import { overlaySurface } from "../design/overlay";
+import { bodyText, composerTool, quietText } from "./classes";
 import { commentRequest } from "./comment-client";
 import { typedMention } from "./core/mentions";
 import { scopeQuery } from "./core/view";
 import { useT } from "./locale";
-import "./mention-picker.css";
 
+const menuClass = cn("comment-mention-menu absolute bottom-[calc(100%+var(--space-2))] z-(--layer-overlay) grid max-h-[min(260px,40dvh)] w-[min(280px,70vw)] gap-1 overflow-auto overscroll-contain p-1.5", overlaySurface, bodyText,
+  "data-below:top-[calc(100%+var(--space-2))] data-below:bottom-auto");
 type Person = MentionCandidatePage["items"][number];
 const PAUSE = 180;
 
@@ -73,25 +78,25 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
     else if (people[active]) choose(people[active]);
     event.preventDefault();
   }
-  return <div className="comment-mention-picker">
-    <Pressable disabled={disabled} aria-expanded={open} aria-label={t("Mention someone")} onClick={() => {
+  return <div className="relative">
+    <Button variant="ghost" size="sm" iconOnly className={composerTool} disabled={disabled} aria-expanded={open} aria-label={t("Mention someone")} onClick={() => {
       const { selectionStart: from, selectionEnd: to } = textarea.current!;
       search("");
       setPlace(open ? null : { from, to });
-    }}>@</Pressable>
-    {open && <div className="comment-mention-menu" ref={openToRoom} onKeyDown={press}>
+    }}><AtSign /></Button>
+    {open && <div className={menuClass} ref={openToRoom} onKeyDown={press}>
       <Input autoFocus role="combobox" aria-label={t("Find someone to mention")} aria-controls={list} aria-expanded="true" aria-autocomplete="list"
         aria-activedescendant={people[active] ? list + active : undefined} value={query} placeholder={t("Search by name")}
         onChange={event => search(event.target.value)} />
-      <div id={list} role="listbox" aria-label={t("People in this discussion")}>
-        {people.map((person, index) => <Pressable key={person.userId} id={list + index} ref={index === active ? chosen : undefined} role="option"
+      <div id={list} className="grid" role="listbox" aria-label={t("People in this discussion")}>
+        {people.map((person, index) => <Pressable key={person.userId} className="flex min-h-11 items-center gap-2 overflow-hidden rounded-lg px-2 text-left hover:bg-accent aria-selected:bg-accent sm:min-h-9" id={list + index} ref={index === active ? chosen : undefined} role="option"
           aria-selected={index === active} onClick={() => choose(person)}>
-          <span aria-hidden="true" className="comment-mention-avatar">{[...person.label][0]}</span>
-          <span>{person.label}</span>
+          <span aria-hidden="true" className="grid size-6 flex-none place-items-center rounded-full bg-(--color-bg-active)">{[...person.label][0]}</span>
+          <span className="truncate">{person.label}</span>
         </Pressable>)}
       </div>
-      {status && <small role="status">{t(status)}</small>}
-      <Pressable onClick={cancel}>{t("Cancel")}</Pressable>
+      {status && <small role="status" className={cn("px-2 py-1", quietText)}>{t(status)}</small>}
+      <Button variant="ghost" size="sm" onClick={cancel}>{t("Cancel")}</Button>
     </div>}
   </div>;
 }

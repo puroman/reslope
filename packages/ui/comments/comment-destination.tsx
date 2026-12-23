@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Check, ChevronDown, Info, Link, MessageCircle } from "lucide-react";
+import { cn } from "../cn";
 import { NativePopover, Pressable } from "../design";
+import { overlaySurface, smallText } from "../design/overlay";
+import { bodyText, microText, plainButton } from "./classes";
 import { useLocale, useT } from "./locale";
-import "./comment-destination.css";
 
 export interface DestinationOption { id: string; label: string; createdAt?: number; disabled?: boolean }
 
@@ -66,24 +68,25 @@ export function CommentDestination({ value, options, disabled, onChange }: Props
   function option({ id, label, createdAt, disabled: unavailable }: DestinationOption) {
     const Icon = id === "main" ? MessageCircle : Link, selected = id === value;
     const details = [id !== "main" && id.slice(-6), createdAt && day.format(createdAt)].filter(Boolean).join(" · ");
-    return <Pressable key={id} data-value={id} aria-pressed={selected} disabled={disabled || unavailable}
+    return <Pressable key={id} className="flex min-h-14 w-full min-w-0 items-center gap-2 rounded-lg p-2 text-left hover:bg-accent disabled:opacity-64 aria-pressed:bg-(--color-accent-subtle)" data-value={id} aria-pressed={selected} disabled={disabled || unavailable}
       onClick={() => { onChange(id); close(); }}>
-      <Icon size={16} />
-      <span className="comment-destination-label"><span title={label}>{label}</span>{details && <small>{details}</small>}</span>
-      {selected && <Check size={14} />}
+      <Icon size={16} className="flex-none text-(--color-text-secondary)" />
+      <span className={cn("grid min-w-0 flex-1 gap-0.5", bodyText)}><span className="truncate" title={label}>{label}</span>{details && <small className={cn("truncate text-muted-foreground", smallText)}>{details}</small>}</span>
+      {selected && <Check size={14} className="flex-none" />}
     </Pressable>;
   }
-  return <div className="comment-destination">
-    <span id={id + "name"}>{title}</span>
-    <span className="comment-destination-help">
-      <Pressable aria-label={info}><Info size={14} /></Pressable><span role="tooltip">{info}</span>
+  return <div className={cn("comment-destination flex items-center gap-2 text-muted-foreground", smallText)}>
+    <span id={id + "name"} className="flex-none">{title}</span>
+    <span className="group relative inline-flex">
+      <Pressable className={cn(plainButton, "p-1")} aria-label={info}><Info size={14} /></Pressable>
+      <span role="tooltip" className={cn("absolute -left-13 bottom-[calc(100%+var(--space-2))] z-2 hidden w-62 rounded-lg bg-(--color-tooltip) px-3 py-2 text-(--color-on-tooltip) group-focus-within:block group-hover:block", smallText)}>{info}</span>
     </span>
-    <div className="comment-destination-picker">
-      <Pressable ref={button} data-trigger data-value={value} disabled={disabled} popoverTarget={id} aria-controls={id}
+    <div className={cn("min-w-0 flex-1 text-foreground", bodyText)}>
+      <Pressable ref={button} className={cn(plainButton, "flex min-h-8 w-full justify-start gap-2 px-2 sm:min-h-7")} data-trigger data-value={value} disabled={disabled} popoverTarget={id} aria-controls={id}
         aria-expanded={open} aria-labelledby={`${id}name ${id}value`} onClick={toggle}>
-        <TriggerIcon size={14} /><span id={id + "value"} title={label}>{label}</span><ChevronDown size={14} />
+        <TriggerIcon size={14} className="flex-none" /><span className="truncate" id={id + "value"} title={label}>{label}</span><ChevronDown size={14} className="ms-auto flex-none" />
       </Pressable>
-      <NativePopover ref={popover} id={id} className="comment-destination-options" aria-label={title}
+      <NativePopover ref={popover} id={id} className={cn("comment-destination-options inset-auto m-0 max-h-42 overflow-auto p-1 [&:popover-open]:grid [&:popover-open]:gap-0.5", overlaySurface)} aria-label={title}
         onToggle={event => setOpen(event.newState === "open")} onKeyDown={press}>
         {options.map(option)}
       </NativePopover>

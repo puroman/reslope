@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { cn } from "../cn";
 import { Select } from "../design";
 import { commentRequest } from "./comment-client";
+import { quietText } from "./classes";
 import { useT } from "./locale";
 
 type Version = { id: string; number: number };
@@ -45,12 +47,12 @@ export function CommentResult({ detail: { thread, permissions }, endpoint, token
     catch (cause) { onError(cause); }
     setSaving(false);
   };
-  return <div className="comment-result">
+  return <div className={cn("comment-result grid gap-2 px-2 py-1", quietText)}>
     {linked && <span>{t("Answered in")} {name}{thread.resultAssociation?.actorKind === "agent" && ` · ${t("Agent")}`}</span>}
     {permissions.canAssociateResult && <details onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary>{t("Link the version that answers this")}</summary>
-      <p>{t("The original discussion stays on its version and stays open until someone resolves it.")}</p>
-      <label>{t("Version")}<Select disabled={busy || saving} value={linked ?? ""} onChange={event => void link(event.target.value || null)}>
+      <summary className="cursor-pointer rounded-sm">{t("Link the version that answers this")}</summary>
+      <p className="my-2">{t("The original discussion stays on its version and stays open until someone resolves it.")}</p>
+      <label className="flex items-center gap-2 text-(--color-text-secondary)">{t("Version")}<Select className="min-w-0 flex-1" disabled={busy || saving} value={linked ?? ""} onChange={event => void link(event.target.value || null)}>
         <option value="">{t("No linked version")}</option>
         {linked && !choices.some(({ id }) => id === linked) && <option value={linked}>{name}</option>}
         {choices.map(({ id, number }) => <option key={id} value={id}>v{number}</option>)}
