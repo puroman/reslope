@@ -141,6 +141,8 @@ export function describeRuntime(): RuntimeReport {
   const issuers = config.emaTrustedIssuers.length;
   lines.push("claude auto-connect (jwt-bearer): " + (issuers ? `on, ${issuers} trusted issuer${issuers === 1 ? "" : "s"}` : "off"));
   if (issuers && !config.allowedEmailDomains.length) warnings.push("RESLOPE_EMA_TRUSTED_ISSUERS is set but RESLOPE_ALLOWED_EMAIL_DOMAINS is empty; Claude auto-connect refuses every assertion until the team's e-mail domain is set.");
-  lines.push("document conversion: " + (config.gotenbergUrl ? "gotenberg at " + (locationOf(config.gotenbergUrl)?.host ?? "(unknown host)") : "off (office uploads become download cards)"));
+  const renderer = "gotenberg at " + (locationOf(config.gotenbergUrl)?.host ?? "(unknown host)");
+  lines.push("card pictures: " + (config.thumbnailsEnabled ? renderer : "off (cards load the live page)"));
+  lines.push("document conversion: " + (config.officePreviews ? renderer : "off (office uploads become download cards)"));
   return report;
 }
