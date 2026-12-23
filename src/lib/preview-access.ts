@@ -48,7 +48,7 @@ const no = async () => false, none = async () => null;
 const stranger: AccessFacts = {
   signedIn: false, operator: false, creatorToken: false, creatorCookie: false, creatorRole: "viewer", linkPresented: false,
   tenantActive: async () => true, // checked before the key is read
-  accountRole: none, managementRole: none, mainRole: none, mainOpen: no, openToEveryone: no, isGuest: no, link: none, moderator: no, readsHistory: no,
+  accountRole: none, managementRole: none, mainRole: none, mainOpen: no, openToEveryone: no, isGuest: no, viewerEdit: no, link: none, moderator: no, readsHistory: no,
 };
 
 /** The facts behind a key as they are now. Null when the link or passcode it was opened with no longer works. */

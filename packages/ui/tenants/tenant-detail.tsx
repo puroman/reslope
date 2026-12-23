@@ -4,6 +4,7 @@ import { Button, ButtonLink, Chip, SettingsItem, SettingsPage, SettingsRows, Set
 import { useUi } from "../runtime";
 import DefaultSharingSettings from "../sharing/default-settings";
 import TenantMembers from "./tenant-members";
+import TenantViewerAccess from "./tenant-viewer-access";
 import TenantSettingsDialog from "./tenant-settings-dialog";
 import { manages, systemTenant, type TenantRow } from "./tenant-types";
 import "./tenants.css";
@@ -41,6 +42,7 @@ export function OrganisationPanels({ tenant, account, reading, onSaved }: { tena
       <TabPanel value="settings"><div className="tenant-panel" inert={reading}><div className="tenant-settings-sections">
         <BasicSettings tenant={tenant} edit={edit} />
         <DefaultSharingSettings key={tenantId} tenant tenantId={tenantId} />
+        <TenantViewerAccess key={`${tenantId}-viewers`} tenantId={tenantId} />
       </div></div></TabPanel>
     </Tabs>
     {editing && <TenantSettingsDialog tenant={tenant} mode={editing} onClose={() => edit(undefined)} onSaved={onSaved} />}

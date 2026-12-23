@@ -9,7 +9,7 @@ import { safeEqual } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
 import { SCOPE_WRITE } from "@/lib/delegation/scopes";
 import { isGuestUser } from "@/lib/guest";
-import { mainSharingActive, mainSharingRole } from "@/lib/main-link";
+import { mainSharingActive, mainSharingRole, viewerMayEdit } from "@/lib/main-link";
 import { mainPasscodeRole } from "@/lib/main-passcode";
 import { managementReason } from "@/lib/management-reason";
 import { PERMISSIONS, type Permission } from "@/lib/rbac";
@@ -61,6 +61,7 @@ export function accessFacts(person: Viewer, site: Site): AccessFacts {
     creatorToken: !site.ownerId && site.tenantId === "anonymous" && !!editToken && safeEqual(editToken, site.editToken),
     creatorRole: policy.anonymousSites === "read-only" ? "viewer" : "owner",
     isGuest: async () => session?.guest || isGuestUser(user),
+    viewerEdit: lookup(() => viewerMayEdit(site, user)),
     openToEveryone: lookup(async () => !!await everyoneRole(site.id)),
     mainOpen: () => mainSharingActive(site),
     mainRole: lookup(async () => {

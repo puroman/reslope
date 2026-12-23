@@ -1,6 +1,6 @@
 import { Building2, Copy, Folder, Globe, Info, KeyRound, Lock, User } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { accessAudiences, type SharingPolicy, type SharingState } from "@reslope/contracts/sharing-policy";
+import { accessAudiences, type SharingPolicy, type SharingState, type ViewerAccessChoice, type ViewerAccessState } from "@reslope/contracts/sharing-policy";
 import { Banner, Button, Checkbox, Input, Select, Skeleton, Switch } from "../design";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
@@ -10,6 +10,7 @@ import { accessAudience, changeDiscovery, followsScope, pendingAudience, sharing
 import SharingDialog from "./sharing-dialog";
 import SharingHelp from "./sharing-help";
 import type { DocumentSharingController } from "./use-document-sharing";
+import { viewerAccessHint, viewerAccessOptions, viewersCouldEdit } from "./viewer-access";
 
 const icons = { private: Lock, tenant: Building2, login: User, passcode: KeyRound, anyone: Globe };
 const consequences: Partial<Record<AccessAudience, string>> = {
@@ -32,6 +33,21 @@ function Toggle({ label, hint, checked, disabled, onChange }: {
       <Switch id={id} aria-describedby={`${id}-hint`} checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
     </label>
     <SharingHelp label={label} id={`${id}-hint`}>{hint}</SharingHelp>
+  </div>;
+}
+
+function ViewerAccess({ value, audience, disabled, onChange }: {
+  value: ViewerAccessState; audience: SharingPolicy["audience"]; disabled: boolean; onChange: (choice: ViewerAccessChoice) => void;
+}) {
+  const { t } = useUi(), id = useId(), label = t("People who open this link");
+  return <div className="sharing-option">
+    <div className="sharing-toggle-row"><label htmlFor={id}>{label}</label>
+      <Select id={id} variant="ghost" aria-describedby={`${id}-hint`} value={value.choice} disabled={disabled}
+        onChange={event => onChange(event.target.value as ViewerAccessChoice)}>
+        {viewerAccessOptions(value).map(([choice, text]) => <option key={choice} value={choice}>{t(text)}</option>)}
+      </Select>
+    </div>
+    <SharingHelp label={label} id={`${id}-hint`}>{t(viewerAccessHint(audience, value))}</SharingHelp>
   </div>;
 }
 
@@ -74,7 +90,7 @@ function ActionEffects({ action, data }: { action: SharingAction; data: Document
 }
 
 /** Who can open the main link. An audience is first shown as a draft with its effects, then saved. */
-export default function DocumentSharingSettings({ link, canManage, audience: known, independent, disabled, action, draft, onDraft, onAction, onSaved }: {
+export default function DocumentSharingSettings({ link, canManage, audience: known, independent, disabled, action, draft, onDraft, onAction, onSaved, onViewerAccess }: {
   link: DocumentSharingController;
   canManage: boolean;
   audience?: AccessAudience;
@@ -85,6 +101,7 @@ export default function DocumentSharingSettings({ link, canManage, audience: kno
   onDraft: (policy: SharingPolicy | null) => void;
   onAction: (action: SharingAction | null) => void;
   onSaved: (state: SharingState) => void;
+  onViewerAccess: () => void;
 }) {
   const { t } = useUi(), hintId = useId(), audienceText = useAudienceText();
   const { data, busy, failed, unavailable } = link;
@@ -158,6 +175,8 @@ export default function DocumentSharingSettings({ link, canManage, audience: kno
     </div>}
     {canManage && data && !draft && <>
       {data.policy.audience === "passcode" && <Passcode key={data.revision} value={data.passcode ?? ""} disabled={blocked} onReset={() => onAction("reset-passcode")} />}
+      {data.viewerAccess && viewersCouldEdit(data.policy.audience) && <ViewerAccess value={data.viewerAccess} audience={data.policy.audience} disabled={blocked}
+        onChange={choice => void link.saveViewerAccess(choice).then(saved => { if (saved) onViewerAccess(); }, () => {})} />}
       <Toggle label={t("Allow comments")} checked={data.policy.comments} disabled={blocked}
         onChange={comments => savePolicy({ ...data.policy, comments })}
         hint={t(link.keepsDiscussion ? "This existing artifact keeps its original discussion visibility."

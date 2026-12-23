@@ -54,16 +54,17 @@ async function assertPublication(fixture: any, { slug, title, body, access, vers
   return site.preview.revision;
 }
 
-async function assertReaderAccess(fixture: any, slug: string, versionId: string, body: any) {
+async function assertReaderAccess(fixture: any, slug: string, versionId: string, body: any, file?: string) {
   const { http, actors } = fixture;
   const path = artifactPath(slug);
-  const reader = await readJson(await http(path, { token: actors.team.token }), 200);
+  const source = file ? `${path}?${new URLSearchParams({ file })}` : path;
+  const reader = await readJson(await http(source, { token: actors.team.token }), 200);
   assert.equal(reader.version.id, versionId);
   assert.equal(reader.access, "team");
   assert.equal(reader.description, body.description);
   assert.equal(reader.preview.card.headline, body.preview.headline);
-  assert.equal(reader.sourceAccess, false);
-  assert.equal(reader.content, undefined);
+  assert.equal(reader.sourceAccess, true);
+  assert.equal(reader.content, body.html);
   assert.equal(reader.site.ownerId, undefined);
   await readJson(await http(path, { token: null }), 404);
   await readJson(await http(path, { token: actors.guest.token }), 404);
@@ -230,7 +231,7 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
     assert.equal(await assertPublication(fixture, { ...saved, access: "team" }), savedRevision);
     const info = await reader("get_artifact", { slug });
     assert.equal(info.version.id, partial.versionId);
-    assert.equal(info.sourceAccess, false);
+    assert.equal(info.sourceAccess, true);
     assert.equal(info.access, "team");
     assert.equal(info.description, saved.body.description);
     assert.equal(info.preview.card.headline, saved.body.preview.headline);
@@ -299,7 +300,7 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
     const savedRevision = await assertPublication(fixture, saved);
     const extracted = await readJson(await http(artifactPath(slug) + "?file=attachment.txt"), 200);
     assert.equal(extracted.content, attachment);
-    await assertReaderAccess(fixture, slug, versionId, body);
+    await assertReaderAccess(fixture, slug, versionId, saved.body, saved.file);
     const operation = await readJson(await http("/api/operations/" + key), 200);
     assert.equal(operation.status, "completed");
     assert.equal(operation.result.versionId, versionId);
