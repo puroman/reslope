@@ -11,7 +11,7 @@ export function isAccountRoute(name: string | undefined): name is AccountRoute {
   return accountRoutes.some(route => route === name);
 }
 
-export type PageName = "admin-console" | "editor" | "notification-target" | "publish-from-page" | AccountRoute | "agent-setup" | "agent-reference" | "home" | "explore" | "authorize" | "activate" | "publish" | "collection" | "share" | "artifact" | "not-found";
+export type PageName = "admin-console" | "editor" | "notification-target" | "publish-from-page" | AccountRoute | "agent-setup" | "agent-reference" | "home" | "explore" | "authorize" | "activate" | "collection" | "share" | "artifact" | "not-found";
 
 export type Presentation = {
   pinnedSites?: Pick<FeedSite, "slug" | "title" | "kind" | "updatedAt" | "thumbnailVersion" | "status">[];
@@ -50,7 +50,6 @@ export type ShellPage = {
   | { page: "agent-reference"; account: BrowserAccount; html: string }
   | { page: "authorize"; authorization: Exclude<BrowserAuthorization, { kind: "redirect" }> }
   | { page: "activate"; identity: BrowserIdentity; code: string }
-  | { page: "publish"; signedIn: boolean; signInEnabled: boolean }
   | { page: "collection"; token: string }
   | { page: "share"; share: BrowserShare; token: string; version?: string; readerBinding?: string; unlockError?: "wrong" | "empty" | "slow" }
   | { page: "editor"; editor: Exclude<EditorPage, { mode: "reader" }>; slug: string; account?: BrowserAccount }

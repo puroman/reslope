@@ -200,8 +200,6 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
   const unlocks: any[] = [];
   const shareReads: any[] = [];
   const artifactReads: any[] = [];
-  const publications: any[] = [];
-  const savedPublications = new Map();
   const shareOwner = { id: "synthetic-private-user-id", name: "Sam Kim", email: "sam@example.test", avatarUrl: null };
   const sharePeople = [
     { id: "ana", name: "Ana Ruiz", email: "ana@example.test", avatarUrl: null },
@@ -392,24 +390,6 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         version: { id: requestedVersion ?? "ver-share" }, source: "raw private fixture source",
       } : { kind }));
     }
-    if (url.pathname === apiPath + "/api/v1/publications" && request.method === "POST") {
-      const chunks = [];
-      for await (const chunk of request) chunks.push(chunk);
-      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-      const key = request.headers["idempotency-key"];
-      const origin = request.headers.origin;
-      publications.push({ body, key, origin });
-      if (origin !== `http://${request.headers.host}` || !actor) return response.writeHead(403).end("{}");
-      if (!key || !body.title || !body.html) return response.writeHead(400).end("{}");
-      if (body.title === "Too large") return response.writeHead(413).end("{}");
-      const saved = savedPublications.get(key);
-      if (saved && JSON.stringify(body) !== JSON.stringify(saved.body)) return response.writeHead(409).end("{}");
-      const slug = saved?.slug ?? `web-${savedPublications.size + 1}`;
-      if (!saved) savedPublications.set(key, { body, slug });
-      const result = { slug, title: body.title, versionId: "web-version", kind: "single" };
-      const visibilityError = body.visibility === "team" && !saved ? "Synthetic access failure" : undefined;
-      return response.end(JSON.stringify({ ...result, visibilityError }));
-    }
     if (url.pathname === apiPath + "/api/sites/public-a/official" || url.pathname === apiPath + "/api/sites/public-a/versions"
         || (focusSurfaces && url.pathname === apiPath + "/api/sites/team-a/versions")) {
       const versions = ["ver-current", "ver-prior"].map((id, index) => ({
@@ -598,11 +578,6 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         ip: request.headers["x-real-ip"], purpose: request.headers["sec-purpose"],
         dnt: request.headers.dnt, gpc: request.headers["sec-gpc"], authorization: request.headers.authorization,
       });
-      const published = [...savedPublications.values()].find(site => site.slug === slug);
-      if (published && actor) {
-        return response.end(JSON.stringify({ slug, title: published.body.title, description: published.body.description ?? null,
-          kind: "single", version: { id: "web-version" } }));
-      }
       const site = publicSites.find(site => site.slug === slug) ??
         (actor ? memberSites.find(site => site.slug === slug) : undefined);
       if (!site) return response.writeHead(404).end("{}");
@@ -616,14 +591,6 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
           siteId: "folder", userId: actor === "member" ? "synthetic-private-user-id" : null, oidcEnabled: false, shareId: null, filePath: "index.html", packagePaths: true,
         } }),
       }));
-    }
-    if (actor && url.pathname.startsWith(apiPath + "/api/preview/web-")) {
-      const slug = url.pathname.slice((apiPath + "/api/preview/").length, -1);
-      const publication = [...savedPublications.values()].find(site => site.slug === slug);
-      if (!publication || url.searchParams.get("__artifact_version") !== "web-version") return response.writeHead(404).end("{}");
-      response.setHeader("content-type", "text/html");
-      response.setHeader("content-security-policy", "sandbox allow-scripts");
-      return response.end(publication.body.html);
     }
     if (url.pathname === apiPath + "/api/preview/shared-a/") {
       const token = url.searchParams.get("__artifact_share");
@@ -714,7 +681,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
   await once(server, "listening");
   return {
     apiUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}${apiPath}`,
-    requests, approvals, publications, unlocks, shareReads, artifactReads, shareWrites,
+    requests, approvals, unlocks, shareReads, artifactReads, shareWrites,
     refuseNextShareWrite() { rejectShareWrite = true; },
     routeWeb(origin: string) { webOrigin = origin; },
     addReaderActivity() { readerArrival = Date.now(); },

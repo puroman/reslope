@@ -19,6 +19,7 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Removed
 
 - **“Paste HTML” is gone from the upload menu.** Save the HTML as a file and upload it. The API, the CLI, agents and the “Publish this page” bookmark button work as before. ([#34](https://github.com/puroman/reslope/issues/34))
+- **The `/publish` page with its HTML form is gone.** Upload the file from the library instead. The address now shows “Page not found”. ([#34](https://github.com/puroman/reslope/issues/34))
 
 ## 0.2.2 (2026-12-23)
 
