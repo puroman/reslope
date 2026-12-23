@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **Agents can resolve and reopen comment threads.** Ask your agent to resolve the comments it answered and it uses the new `reslope_comment_status` tool, with the same permissions as in the browser. ([#29](https://github.com/puroman/reslope/issues/29))
+
 ### Faster and smaller
 
 - **Library cards show pictures on new installations.** Before, a server without Gotenberg loaded every page live inside its card. The bundled one now takes pictures in 100 MB of memory instead of about 1 GB, or 400 MB on a server without swap. ([#28](https://github.com/puroman/reslope/pull/28))

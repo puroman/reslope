@@ -85,7 +85,7 @@ The server sends each tool's full description and arguments to the client. In sh
 | Upload files | `upload_start`, `upload_link`, `upload_write`, `upload_status`, `upload_retry`, `upload_cancel`, `operation_status` |
 | Organize | `tags`, `templates`, `folders`, `move`, `set_lifecycle`, `set_official`, `clear_official` |
 | Control access | `get_visibility`, `set_visibility`, `share`, `revoke_share` |
-| Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result` |
+| Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result`, `comment_status` |
 | Use live data | `data_read`, `data_write`, `connector_status`, `connector_run` |
 
 Renamed in 0.3.0: `get_site` is now `get_artifact` and `rollback` is now `restore_version`. Calls with the old names still work until the next minor release, but `tools/list` shows only the new names.

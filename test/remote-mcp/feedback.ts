@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { expect, it, vi } from "vitest";
+import { agentRecovery } from "@reslope/contracts/agent-recovery";
 import { discardCommentAttachment, uploadCommentAttachment } from "@/lib/comments/attachments";
 import { createComment, replyComment } from "@/lib/comments/service";
 import { rbacQuery } from "@/lib/db";
@@ -164,6 +165,42 @@ it("audits one result on the original open thread and rejects stale unlinking", 
   expect((await owner.ok("find")).owned).toHaveLength(1);
   expect((await guest.ok("comments_list", auth)).scope.versionId).toBe(versionId);
   expect((await owner.ok("comment_read", parallel)).thread.resolution.status).toBe("open");
+});
+
+it("resolves and reopens a thread, and a repeated call changes nothing", async () => {
+  const { owner, thread, parallel, result } = await resolution();
+  const linked = await owner.ok("comment_result", result);
+  const resolve = { ...thread, status: "resolved", expected_revision: linked.revision };
+  const resolved = await owner.ok("comment_status", resolve);
+  expect(resolved).toMatchObject({ resolution: { status: "resolved" }, resultVersionId: result.version_id });
+  expect(await owner.ok("comment_status", resolve)).toEqual({ ...resolved, alreadySet: true });
+  expect((await owner.ok("comment_read", parallel)).thread.resolution.status).toBe("open");
+
+  const reopen = { ...thread, status: "open", expected_revision: resolved.revision };
+  const reopened = await owner.ok("comment_status", reopen);
+  expect(reopened.resolution.status).toBe("open");
+  expect(await owner.ok("comment_status", reopen)).toEqual({ ...reopened, alreadySet: true });
+});
+
+it("reports a stale revision as a conflict and leaves the thread open", async () => {
+  const { owner, thread, result } = await resolution();
+  const stale = { ...thread, status: "resolved", expected_revision: result.expected_revision + 5 };
+  expect((await owner.refused("comment_status", stale)).error).toBe("Thread changed; refresh before trying again");
+  const reply = await owner.invoke("comment_status", stale);
+  expect(reply.content).toMatchObject([{}, { text: agentRecovery(origin, 409) }]);
+  expect((await owner.ok("comment_read", thread)).thread.resolution.status).toBe("open");
+});
+
+it("does not let a commenter resolve or reopen someone else's thread", async () => {
+  const { owner, guest, auth, thread, result } = await resolution();
+  const { expected_revision } = result;
+  const reply = await guest.invoke("comment_status", { ...auth, ...thread, status: "resolved", expected_revision });
+  expect(reply).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("Action is not allowed") }, { text: agentRecovery(origin, 403) }] });
+  const resolved = await owner.ok("comment_status", { ...thread, status: "resolved", expected_revision });
+  // The status already matches, but a user without permission still gets the refusal.
+  await guest.refused("comment_status", { ...auth, ...thread, status: "resolved", expected_revision });
+  await guest.refused("comment_status", { ...auth, ...thread, status: "open", expected_revision: resolved.revision });
+  expect((await owner.ok("comment_read", thread)).thread).toMatchObject({ revision: resolved.revision, resolution: { status: "resolved" } });
 });
 
 it.each([{}, { cursor: "following" }])("overrides a trusted label on a discussion page %j", async options => {
