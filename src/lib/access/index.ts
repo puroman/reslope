@@ -3,7 +3,12 @@ import type { ShareRow, Site } from "@/lib/types";
 import { readerVersionAllowed } from "@/lib/version-access";
 
 export type CredentialSource = "account" | "operator" | "management" | "anonymous-cookie" | "anonymous-token" | "share" | "everyone" | "main" | "none";
-export interface Authority { role: ResourceRole | null; source: CredentialSource }
+export interface Authority {
+  role: ResourceRole | null;
+  source: CredentialSource;
+  /** The main link lets this signed-in person edit the content, which their role alone does not. */
+  viewerEdit?: true;
+}
 export type ReadAccess = "public" | "capability" | "share" | "admin";
 export type ShareDenial = "notFound" | "needsLogin" | "notInvited" | "needsPasscode" | "wrongPasscode";
 
@@ -31,6 +36,8 @@ export interface AccessFacts {
   mainOpen(): Promise<boolean>;
   openToEveryone(): Promise<boolean>;
   isGuest(): Promise<boolean>;
+  /** Whether the main link admits this account and its viewers may edit. */
+  viewerEdit(): Promise<boolean>;
   link(): Promise<ShareRow | null>;
   moderator(): Promise<boolean>;
   readsHistory(role: ResourceRole | null): Promise<boolean>;
@@ -84,7 +91,9 @@ export async function decideAuthority(site: Site, facts: AccessFacts): Promise<A
   if (facts.creatorCookie) return { role: facts.creatorRole, source: "anonymous-cookie" };
   const own = await ownAuthority(facts), link = await facts.link();
   const shared = link && linkRole(link, facts.signedIn);
-  return shared && RANK.indexOf(shared) > RANK.indexOf(own.role) ? { role: shared, source: "share" } : own;
+  const base: Authority = shared && RANK.indexOf(shared) > RANK.indexOf(own.role) ? { role: shared, source: "share" } : own;
+  if (!facts.signedIn || RANK.indexOf(base.role) >= RANK.indexOf("editor") || site.takenDownAt) return base;
+  return await facts.viewerEdit() && !await facts.isGuest() ? { ...base, viewerEdit: true } : base;
 }
 
 /** Whether this person may open the artifact at all, and on what ground. */

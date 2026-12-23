@@ -4,8 +4,16 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+## 0.2.1 (2026-12-23)
+
+### Breaking changes
+
+- **People who can open an artifact can now edit it.** This applies to signed-in people whom the main link admits, on existing artifacts too. Each edit is a new version that the owner can roll back. Title, sharing, capabilities and deletion stay with the owner and editors. Guests, passcodes and signed-out visitors never get it. To keep the behavior of 0.2.0, set `RESLOPE_DEFAULT_VIEWER_ACCESS=view` before upgrading. [Details](docs/RBAC.md#editing-by-viewers)
+
 ### Added
 
+- **Choose who edits at every level.** Set a default for the server under Administration → Settings, another for a workspace, and a different one for a single artifact in its Share dialog, with `reslope access <slug> --viewers`, or through your agent.
+- **Comments on new artifacts have a server default.** Set `RESLOPE_DEFAULT_COMMENTS=off` or change it under Administration → Settings.
 - **Agents can resolve and reopen comment threads.** Ask your agent to resolve the comments it answered and it uses the new `reslope_comment_status` tool, with the same permissions as in the browser. ([#29](https://github.com/puroman/reslope/issues/29))
 
 ### Faster and smaller
@@ -18,6 +26,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Upgrade steps
 
+- If anyone may sign in to your server, set `RESLOPE_DEFAULT_VIEWER_ACCESS=view`. Otherwise every account can edit every public and unlisted artifact.
 - An existing `.env` keeps its setting. For pictures without Office previews, set `RESLOPE_WITH_GOTENBERG=pictures` and run `make up`. It downloads about 500 MB once.
 
 ## 0.2.0 (2026-12-23)

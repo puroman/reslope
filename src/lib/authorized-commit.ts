@@ -34,7 +34,7 @@ export async function currentSite(q: RbacQuery, id: string, lock: boolean) {
   return row ? toSite(row) : null;
 }
 
-type Change<T> = (q: RbacQuery, site: Site, session: Session | null) => Promise<T>;
+type Change<T> = (q: RbacQuery, site: Site, session: Session | null, viewerEdit: boolean) => Promise<T>;
 export async function withPermissionCommit<T>(request: Request, id: string, action: Permission,
   change: Change<T>, { lockSite = false } = {}) {
   const session = await resolveSession(request);
@@ -43,8 +43,8 @@ export async function withPermissionCommit<T>(request: Request, id: string, acti
     await assertSessionCurrent(q, session);
     const site = await currentSite(q, id, lockSite);
     if (!site) throw new EditForbiddenError("Site no longer exists");
-    await requirePermission(request, site, action, session, false);
-    return change(q, site, session);
+    const { viewerEdit = false } = await requirePermission(request, site, action, session, false);
+    return change(q, site, session, viewerEdit);
   });
 }
 
@@ -53,10 +53,10 @@ export async function commitAuthorizedVersion(id: string, version: InsertVersion
   const request = audit?.authorizationRequest;
   if (!audit || !request) throw new Error("authorizationRequest is required for an authorized version commit");
   const action = version.official ? "site.version.official.manage" : audit.action === "rollback" ? "site.version.rollback" : "site.content.edit";
-  return withPermissionCommit<VersionCommit>(request, id, action, async (q, site, session) => {
+  return withPermissionCommit<VersionCommit>(request, id, action, async (q, site, session, viewerEdit) => {
     if (expected && expected !== site.currentVersionId) return "stale";
     await audit.authorizeCommit?.(site, session);
-    await writePublicationVersion(q, site, version, { kind: "authorized", request, audit });
+    await writePublicationVersion(q, site, version, { kind: "authorized", request, audit, keepCapabilities: viewerEdit });
     return "applied";
   }, { lockSite: true });
 }

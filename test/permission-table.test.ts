@@ -40,6 +40,9 @@ it("records all grants, including what a temporary editor lacks", async () => {
     expect((await rolePermissions(role)).sort(), role).toEqual([...grants[role]].sort());
   }
   expect((await authorityPermissions({ role: "editor", source: "share" })).sort()).toEqual([...editLink].sort());
+  const mayEdit = ["site.content.edit", "site.source.export"];
+  expect((await authorityPermissions({ role: "commenter", source: "main", viewerEdit: true })).sort()).toEqual([...commenter, ...mayEdit].sort());
+  expect((await authorityPermissions({ role: null, source: "none", viewerEdit: true })).sort()).toEqual(mayEdit);
 });
 
 async function decision(site: Site, session: Session | null, req = request) {
@@ -88,10 +91,11 @@ it("records signed-in and anonymous access for every main audience and share pol
   for (const audience of sharingAudiences) {
     const visibility = audience === "public" ? "public" : audience === "anyone" ? "unlisted" : "private";
     const open = visibility === "private" ? closed : [null, "none", "public", false, false];
+    const signedIn = visibility === "private" ? closed : [null, "none", "public", true, false];
     for (const comments of [0, 1]) {
       await setMainLink(query, site, { audience, comments: !!comments }, { source: "manual", sourceId: null }, creator.userId);
-      const team = [comments ? "commenter" : "viewer", "main", "public", false, false];
-      expect(await decision({ ...site, visibility }, member), audience).toEqual(["tenant", "login"].includes(audience) ? team : open);
+      const team = [comments ? "commenter" : "viewer", "main", "public", true, false];
+      expect(await decision({ ...site, visibility }, member), audience).toEqual(["tenant", "login"].includes(audience) ? team : signedIn);
       expect(await decision({ ...site, visibility }, null), audience).toEqual(open);
     }
   }

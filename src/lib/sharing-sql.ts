@@ -21,4 +21,13 @@ export function teamReadableSql(user: string, joined = false) {
     AND ${joined ? audience : `EXISTS (SELECT 1 FROM site_sharing_state tst WHERE tst.site_id=s.id AND ${audience})`})`;
 }
 
+/** Whether `user` may edit `s` because its main link admits their account. Requests, lists and search all use this rule. */
+export function viewerEditSql(user: string, installation: "edit" | "view") {
+  return `(s.owner_id IS NOT NULL AND s.tenant_id<>'anonymous' AND s.deleted_at IS NULL AND s.taken_down_at IS NULL
+    AND COALESCE((SELECT a.access FROM site_viewer_access a WHERE a.site_id=s.id),
+      (SELECT a.access FROM tenant_viewer_access a WHERE a.tenant_id=s.tenant_id),'${installation === "edit" ? "edit" : "view"}')='edit'
+    AND (${teamReadableSql(user)} OR (COALESCE(s.visibility,'public')<>'private' AND ${mainSharingActiveSql}
+      AND EXISTS (SELECT 1 FROM users vu WHERE vu.id=${user} AND vu.disabled_at IS NULL AND vu.guest_since IS NULL))))`;
+}
+
 export const publicDiscoverySql = `COALESCE(s.visibility, 'public') = 'public' AND s.taken_down_at IS NULL AND ${mainSharingActiveSql}`;

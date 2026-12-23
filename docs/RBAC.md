@@ -35,6 +35,7 @@ live in the database, so a change counts from the next request, on every server.
   Everyone can be a viewer, commenter or editor. Visitors who are not signed in only read.
 - If several roles apply, the strongest one counts.
 - A grant to everyone does not list the artifact on Discover.
+- Viewers and commenters can usually edit too. See [editing by viewers](#editing-by-viewers).
 - Workspace administrators have no special access until they send a reason, and every use is recorded.
   See [management access](#management-access).
 
@@ -61,6 +62,26 @@ with a passcode or anyone, and it can be listed on Discover.
 
 `PATCH /api/sites/<slug>/shares/<id>` accepts `expectedRevision`. A stale number returns 409 with
 `share_revision_conflict`. A revoked link returns 409 with `share_revoked`.
+
+### Editing by viewers
+
+By default, a signed-in person whom the main link admits can also edit the content. The first choice
+that exists counts:
+
+1. the artifact's own, under **Share → People who open this link**
+2. the workspace's, under **Tenant management → Settings → Editing by viewers**
+3. the server's, under **Administration → Settings** or `RESLOPE_DEFAULT_VIEWER_ACCESS` (`edit` or `view`)
+
+Unlike the other defaults, a change here also applies to existing artifacts without a choice of their own.
+
+- They can change files and read the source. They cannot open old versions, roll back, rename, share,
+  delete, run connectors or change the artifact's capabilities, such as its data rules.
+- Every edit is a new version with its author's name, and the owner can roll it back. It counts toward
+  the owner's storage.
+- Guests and people who are not signed in never get this. A passcode does not give it either.
+- A viewer or commenter role on an artifact whose main link does not admit that person stays as it is.
+- Edited code runs in the sandbox for the next reader, with that reader's access to the artifact's data.
+  If strangers can sign in to your server, set the server default to `view`.
 
 ### Where the main link gets its setting
 
@@ -162,7 +183,8 @@ Lists return up to 50 rows and `nextCursor`. Pass it back as `cursor`.
 | `GET, POST /api/authorization/bindings` | List grants of a resource; add `{resource, subject, roleId}` |
 | `PATCH, DELETE /api/authorization/bindings/<id>` | `{roleId, expectedRevision}`; `{expectedRevision}` |
 | `GET /api/authorization/effective` | What you can do with a resource, and why |
-| `GET, PUT /api/sites/<slug>/sharing` | The main link |
+| `GET, PUT /api/sites/<slug>/sharing` | The main link: `{visibility}`, `{viewerAccess}` or both. `viewerAccess` is `inherit`, `edit` or `view`. |
+| `GET, PUT /api/tenants/<id>/viewer-access` | The workspace default: `{viewerAccess}` |
 | `GET, POST /api/sites/<slug>/shares` | Share links |
 | `PATCH, DELETE /api/sites/<slug>/shares/<id>` | Change or revoke one |
 | `POST /api/sites/<slug>/ownership` | Transfer: `{email}` |

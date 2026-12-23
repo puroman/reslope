@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CommentSettings } from "@reslope/contracts/discussions/contracts";
-import type { SharingPolicy, SharingState } from "@reslope/contracts/sharing-policy";
+import type { SharingPolicy, SharingState, ViewerAccessChoice, ViewerAccessState } from "@reslope/contracts/sharing-policy";
 import type { DocumentSharingState, SharingAction } from "./main-sharing-model";
 import { refusedWith, sharingRequest } from "./sharing-request";
 
@@ -49,18 +49,15 @@ export function useDocumentSharing(slug: string, enabled: boolean, request: type
     return () => controller.abort();
   }, [enabled, request, site]);
 
-  async function save(action: SharingAction | "custom", policy?: SharingPolicy) {
+  /** Runs one change at a time and reports what the server refused. */
+  async function write<T>(send: (data: DocumentSharingState) => Promise<T>): Promise<T | null> {
     if (!enabled || !current || !data || writing.current) return null;
     writing.current = true;
     reading.current?.abort();
     setBusy(true);
     setFailed(false);
     try {
-      const saved = await sharingRequest<SharingState & { passcode: string | null }>(request, endpoint, {
-        method: "PUT", body: { action, expectedRevision: data.revision, policy },
-      });
-      setData({ ...data, ...saved, ...(action === "stop" && { links: 0, members: 0 }) });
-      return saved;
+      return await send(data);
     } catch (error) {
       if (refusedWith(error, 401, 403, 404)) setData(null);
       if (refusedWith(error, 401, 403, 404, 409)) setCurrent(false);
@@ -71,6 +68,18 @@ export function useDocumentSharing(slug: string, enabled: boolean, request: type
       setBusy(false);
     }
   }
-  return { data, busy, failed, keepsDiscussion, load, save, unavailable: !enabled || !current, loading: enabled && !current && !failed };
+  const save = (action: SharingAction | "custom", policy?: SharingPolicy) => write(async shown => {
+    const saved = await sharingRequest<SharingState & { passcode: string | null }>(request, endpoint, {
+      method: "PUT", body: { action, expectedRevision: shown.revision, policy },
+    });
+    setData({ ...shown, ...saved, ...(action === "stop" && { links: 0, members: 0 }) });
+    return saved;
+  });
+  const saveViewerAccess = (choice: ViewerAccessChoice) => write(async shown => {
+    const { viewerAccess } = await sharingRequest<{ viewerAccess: ViewerAccessState }>(request, `${site}/sharing`, { method: "PUT", body: { viewerAccess: choice } });
+    setData({ ...shown, viewerAccess });
+    return viewerAccess;
+  });
+  return { data, busy, failed, keepsDiscussion, load, save, saveViewerAccess, unavailable: !enabled || !current, loading: enabled && !current && !failed };
 }
 export type DocumentSharingController = ReturnType<typeof useDocumentSharing>;

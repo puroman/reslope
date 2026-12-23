@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as routes from "@/lib/application/discussions/routes";
 import * as authorization from "@/lib/authz";
 import * as db from "@/lib/db";
@@ -37,6 +37,8 @@ async function topic() {
     service.associateCommentResult(post(actor), b.slug, thread, { versionId, expectedRevision });
   return { ...b, ...message, read, remove, edit, react, linkResult };
 }
+
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("HTTP boundary", () => {
   it("returns a private 201, then a 200 for the same submission", async () => {
@@ -595,6 +597,7 @@ describe("Destination choices", () => {
 
 describe("Linking the publication that answers a thread", () => {
   it("records the actor without moving or closing the conversation", async () => {
+    vi.stubEnv("RESLOPE_DEFAULT_VIEWER_ACCESS", "view");
     const { thread, detail, author, slug, linkResult, versionId, read, reader } = await topic();
     await denied(linkResult(versionId, 1, reader), 403);
     await denied(linkResult((await board()).versionId), 404);

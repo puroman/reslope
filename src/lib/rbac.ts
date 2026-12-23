@@ -19,6 +19,9 @@ export const PERMISSIONS = [
 ] as const;
 export type Permission = typeof PERMISSIONS[number];
 
+// What the main link adds for signed-in viewers when they may edit. Old versions, the title, sharing and deleting stay out.
+export const VIEWER_EDIT_PERMISSIONS: readonly Permission[] = ["site.content.edit", "site.source.export"];
+
 // Only a permanent editor gets these grants. An edit link excludes them.
 export const EDITOR_MANAGEMENT_PERMISSIONS: readonly Permission[] = [
   "site.rename", "site.version.rollback", "site.version.official.manage",

@@ -73,6 +73,8 @@ export const config = {
   get anonymousSites() { return defaults.anonymousSites; },
   get defaultVisibility() { return defaults.defaultVisibility; },
   get defaultVisibilityConfigured() { return !!text("DEFAULT_VISIBILITY"); },
+  get defaultViewerAccess() { return defaults.defaultViewerAccess; },
+  get defaultComments() { return defaults.defaultComments; },
   get anonSiteTtlMs() { return defaults.anonSiteTtlMs; },
   get quota() { return defaults.quota; },
   get oauth() { return defaults.oauth; },

@@ -165,6 +165,9 @@ sharing without discovery) or `public` (also discoverable). Returning to private
 links active. With the publication API, `publish` and content `update` also accept
 `--visibility private|team|unlisted|public`.
 
+Signed-in people who can open an artifact can usually edit it too. Change that for one artifact with
+`reslope access <slug> --viewers view`, `edit` or `inherit`.
+
 ```sh
 reslope update SLUG report.html --expected-version BASELINE \
   --operation-key review-001 --description "Review draft" --visibility unlisted

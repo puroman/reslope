@@ -225,6 +225,11 @@ check_policy() {
   esac
   if [ -n "$oidc" ] && [ -z "$url" ]; then error "Sign-in needs RESLOPE_PUBLIC_URL for the address it returns people to."; fi
   one_of RESLOPE_DEFAULT_VISIBILITY public unlisted private
+  one_of RESLOPE_DEFAULT_COMMENTS on off
+  one_of RESLOPE_DEFAULT_VIEWER_ACCESS edit view
+  if [ -n "$oidc" ] && [ "${RESLOPE_DEFAULT_VIEWER_ACCESS:-edit}" = edit ] && [ -z "${RESLOPE_ALLOWED_EMAIL_DOMAINS:-}" ] && [ "${RESLOPE_SIGN_IN_POLICY:-open}" != restricted ]; then
+    caution "Anyone may sign in here, and every account can edit every public and unlisted artifact. Set RESLOPE_DEFAULT_VIEWER_ACCESS=view, or limit who can sign in."
+  fi
   if [ -n "${RESLOPE_DEFAULT_VISIBILITY:-}" ]; then info "new artifacts are $RESLOPE_DEFAULT_VISIBILITY"
   elif [ -n "$url" ]; then info "New artifacts are private until they are shared. RESLOPE_DEFAULT_VISIBILITY changes this."; fi
 
