@@ -147,7 +147,12 @@ it("does not commit changed bytes after a dropped PUT with a same-size local edi
   await expect(publishPath(c, file, { operationKey: "repeat" })).rejects.toThrow(/different files/);
 });
 
-// A total deadline would fail a large upload that is slow but still moving. Node ends stalled requests itself.
+it.each(["edited!", "a longer edit", ""])("refuses a file changed to %j while the server accepts it", async text => {
+  const c = transport(async () => { await writeFile(file, text); });
+  await expect(publishPath(c, file, { operationKey: "accepted" })).rejects.toThrow(/changed/);
+});
+
+// A total deadline would fail a large upload that is slow but still moving. Bun ends stalled requests itself.
 it("sets no total deadline on an upload", async () => {
   const signals: unknown[] = [];
   const c = new ReslopeClient({ baseUrl, fetch: async (_, init) => {

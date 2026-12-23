@@ -13,6 +13,8 @@ export default defineConfig({
   }],
   test: {
     environment: "node",
+    // Bun resolves the CommonJS build of zod, which has no `z` export for Vitest.
+    server: { deps: { inline: ["zod"] } },
     css: { include: [/\.css\?raw(?:$|&)/] },
     include: ["test/**/*.test.ts"],
     setupFiles: ["./test/setup.ts"],

@@ -1,4 +1,4 @@
-// Runs the deploy scripts with real containers: RESLOPE_DEPLOY_CONTAINERS=1 npx vitest run test/deploy-containers.integration.test.ts
+// Runs the deploy scripts with real containers: RESLOPE_DEPLOY_CONTAINERS=1 bun --bun vitest run test/deploy-containers.integration.test.ts
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";

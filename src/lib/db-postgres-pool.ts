@@ -1,4 +1,4 @@
-import pg from "pg";
+import type pg from "pg";
 import { uploadCount } from "@/lib/upload-timing";
 
 type Query = (sql: string, params?: unknown[]) => Promise<{ rows: pg.QueryResultRow[]; rowCount: number | null }>;
@@ -20,7 +20,7 @@ interface Sql {
 interface BunPool extends Sql {
   reserve(): Promise<Sql & { release(): void }>;
 }
-declare const Bun: { SQL: new (url: string, options: { max: number; bigint: boolean }) => BunPool };
+declare const Bun: { SQL: new (url: string, options: { max: number; bigint: boolean; onconnect: (error: Error | null) => void; onclose: () => void }) => BunPool };
 
 function bunQuery(client: Sql): Query {
   return async (sql, params = []) => {
@@ -31,7 +31,8 @@ function bunQuery(client: Sql): Query {
       for (const row of rows) {
         for (const key in row) if (typeof row[key] === "bigint") row[key] = Number(row[key]);
       }
-      return { rows, rowCount: rows.count ?? null };
+      // Bun adds fields such as count to the array. Callers get plain rows.
+      return { rows: Array.from(rows), rowCount: rows.count ?? null };
     } catch (error) {
       // Conflict handlers use pg's SQLSTATE and constraint fields.
       if (error instanceof Error && "errno" in error && typeof error.errno === "string" && /^[0-9A-Z]{5}$/.test(error.errno)) {
@@ -43,27 +44,33 @@ function bunQuery(client: Sql): Query {
 }
 
 export function createPool(connectionString: string, max: number, label: string): Pool {
-  if (typeof Bun === "undefined") {
-    const pool = new pg.Pool({ connectionString, max });
-    pool.on("error", () => console.warn("[postgres] idle pool connection lost", label));
-    // pg-pool stops listening while a client is checked out, and an unheard "error" ends the process.
-    // The query in flight already rejects, and the pool drops the client on release.
-    pool.on("connect", client => client.on("error", () => {}));
-    return pool;
-  }
   // pg consumes this option locally. Bun forwards it as a PostgreSQL setting.
   const url = new URL(connectionString);
   url.searchParams.delete("uselibpqcompat");
-  const pool = new Bun.SQL(url.href, { max, bigint: true });
+  // Bun also reports a close for connections that never opened and for closes this process asked for.
+  let opened = 0, closing = 0;
+  const close = (client: Sql) => {
+    closing++;
+    return client.close().finally(() => { closing--; });
+  };
+  const pool = new Bun.SQL(url.href, {
+    max, bigint: true,
+    onconnect(error) { if (!error) opened++; },
+    onclose() {
+      if (!opened) return;
+      opened--;
+      if (!closing) console.warn("[postgres] pool connection lost", label);
+    },
+  });
   return {
     query: bunQuery(pool),
-    end: () => pool.close(),
+    end: () => close(pool),
     async connect() {
       const client = await pool.reserve();
       return {
         query: bunQuery(client),
         release(discard) {
-          if (discard) void client.close().catch(() => console.warn("[postgres] failed to discard connection", label));
+          if (discard) void close(client).catch(() => console.warn("[postgres] failed to discard connection", label));
           else client.release();
         },
       };

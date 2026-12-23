@@ -290,7 +290,7 @@ function main(check) {
     const path = new URL(file, design);
     if (check) {
       if (readFileSync(path, "utf8") !== css) {
-        console.error(`${file} has drifted. Run node scripts/design/tokens.mjs.`);
+        console.error(`${file} has drifted. Run bun scripts/design/tokens.mjs.`);
         process.exitCode = 1;
       }
     } else {

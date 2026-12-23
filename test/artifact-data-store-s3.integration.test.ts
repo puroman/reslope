@@ -2,7 +2,7 @@
 // with access key `artifact-data-test` and secret `artifact-data-test-secret`.
 // RESLOPE_DATA_TEST_PG_URL=postgres://t:t@127.0.0.1:<pg-port>/t?sslmode=disable \
 // RESLOPE_DATA_TEST_S3_ENDPOINT=http://127.0.0.1:<s3-port> \
-// npx vitest run test/artifact-data-store-s3.integration.test.ts
+// bun --bun vitest run test/artifact-data-store-s3.integration.test.ts
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

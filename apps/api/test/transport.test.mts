@@ -77,7 +77,7 @@ async function hashFile(path: string) {
 }
 
 test("validates the standalone process configuration before listening", async () => {
-  const run = (env: any) => exec(process.env.RESLOPE_TEST_BUN || process.execPath, [serverEntry], { cwd: root, env: { ...fixtureEnv, ...env } });
+  const run = (env: any) => exec(process.execPath, [serverEntry], { cwd: root, env: { ...fixtureEnv, ...env } });
   await assert.rejects(run({}), (error: any) => error.code === 1 && /RESLOPE_DATABASE_URL/.test(error.stderr) && !error.stdout.includes("listening"));
   await assert.rejects(run({ RESLOPE_API_PORT: "foo" }), (error: any) => error.code === 1 && /RESLOPE_API_PORT/.test(error.stderr));
   await assert.rejects(run({ RESLOPE_DB_DRIVER: "sqlite", VITEST: "1" }), (error: any) => error.code === 1 && /requires PostgreSQL/.test(error.stderr));

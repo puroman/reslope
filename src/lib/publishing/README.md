@@ -16,4 +16,4 @@ the row is completed in the transaction that publishes. An attempt that lost its
 not publish, and a repeated request gets the saved answer.
 
 The module imports nothing outside this directory. Callers in `src/lib/sites.ts` pass in
-storage, the database transaction and the indexer. `npm run check:architecture` checks this.
+storage, the database transaction and the indexer. `bun run check:architecture` checks this.

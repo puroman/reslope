@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
-import pg from "pg";
 import { closeDbForTests, rbacQuery } from "@/lib/db";
 import { upsertUser } from "@/lib/db-accounts";
 import { createId } from "@/lib/metadata-model";
 import { createSite } from "@/lib/sites";
 import { mintSession } from "@/lib/session";
+import * as timing from "@/lib/upload-timing";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { putUserSiteRole } from "./site-role";
 import { readSharePanel } from "@/lib/application/account/share-panel";
@@ -32,11 +32,11 @@ it.skipIf(process.env.RESLOPE_DB_DRIVER !== "postgres")("bounds roster and searc
   }
   await addPeople(2);
   await readSharePanel(request(), site);
-  const queries = vi.spyOn(pg.Client.prototype, "query");
+  const queries = vi.spyOn(timing, "uploadCount");
   async function measure(suffix = "") {
     queries.mockClear();
     const data = await readSharePanel(request(suffix), site);
-    return { data, count: queries.mock.calls.length };
+    return { data, count: queries.mock.calls.filter(([name]) => name === "bunSql").length };
   }
   const smallRoster = await measure(), smallSearch = await measure(`&q=${prefix}`);
   expect((smallRoster.data as SharePanelData).bindings).toHaveLength(2);

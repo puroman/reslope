@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { Pool } from "pg";
 import { PostgresStore } from "@/lib/db-postgres";
 import { createEditToken, createId, SlugConflictError, type InsertSiteInput } from "@/lib/metadata-model";
 import { linkVisitor } from "@/lib/share";
@@ -61,8 +60,6 @@ postgres("Connections and commits", () => {
 
   it("allows a query inside each of 24 competing access transactions", async () => {
     const instance = await replica();
-    const pool = Reflect.get(instance, "pool") as Pool;
-    pool.options.connectionTimeoutMillis = 1000;
     const jobs = Array.from({ length: 24 }, () => instance.rbacTransaction(async q => {
       await q("SELECT pg_sleep(0.025)");
       return instance.rbacQuery("SELECT id FROM sites WHERE id='missing-pool-test-site'");

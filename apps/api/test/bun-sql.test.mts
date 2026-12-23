@@ -1,14 +1,12 @@
 import test from "node:test";
 import { disposableDatabase, exec, root } from "./fixture.mts";
 
-const bun = process.env.RESLOPE_TEST_BUN;
-
-test("Bun SQL preserves metadata types, conflicts and rollback", { skip: !bun }, async t => {
+test("Bun SQL preserves metadata types, conflicts and rollback", async t => {
   const db = await disposableDatabase();
   t.after(() => db.close());
   const url = new URL(db.url);
   url.searchParams.set("uselibpqcompat", "true");
-  await exec(bun!, ["-e", `
+  await exec(process.execPath, ["-e", `
     import assert from "node:assert/strict";
     import { closeDb, rbacTransaction } from "./src/lib/db";
     import { getDeviceGrant, insertDeviceGrant } from "./src/lib/db-accounts";
@@ -35,10 +33,10 @@ test("Bun SQL preserves metadata types, conflicts and rollback", { skip: !bun },
   `], { cwd: root, env: { ...process.env, RESLOPE_DATABASE_URL: url.href } });
 });
 
-test("overlapping Bun API stores stay within the pooled connection budget", { skip: !bun }, async t => {
+test("overlapping API stores stay within the pooled connection budget", async t => {
   const db = await disposableDatabase();
   t.after(() => db.close());
-  await exec(bun!, ["-e", `
+  await exec(process.execPath, ["-e", `
     import assert from "node:assert/strict";
     import { PostgresStore } from "./src/lib/db-postgres";
     const stores = [new PostgresStore(), new PostgresStore()];

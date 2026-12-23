@@ -14,5 +14,5 @@ request, a restart and an upgrade.
 
 `jobs.ts` holds the queue and `archive.ts` decides which entries of an archive become files.
 The callers pass in the database, the time and the archive: `src/lib/package-jobs.ts` runs the
-worker, and `src/lib/package-processing.ts` unpacks and stores. `npm run check:architecture`
+worker, and `src/lib/package-processing.ts` unpacks and stores. `bun run check:architecture`
 checks this.

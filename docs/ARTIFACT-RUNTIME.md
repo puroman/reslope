@@ -157,8 +157,8 @@ data.
 ## Tests
 
 ```sh
-npx vitest run test/artifact-runtime.test.ts test/artifact-runtime-db.test.ts test/artifact-host.test.ts
-npm run build && E2E_CHROME=/path/to/chromium npm run test:runtime:browser
+bun --bun vitest run test/artifact-runtime.test.ts test/artifact-runtime-db.test.ts test/artifact-host.test.ts
+bun run build && E2E_CHROME=/path/to/chromium bun run test:runtime:browser
 ```
 
 The second command needs Docker for its database, or a PostgreSQL 18 server in

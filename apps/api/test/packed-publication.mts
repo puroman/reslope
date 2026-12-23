@@ -16,19 +16,14 @@ const loopback = "127.0.0.1";
 const publishLabel = "Packed CLI recovered publication";
 
 async function installCli(folder: any) {
-  const { stdout } = await exec("npm", ["pack", "--json", "--pack-destination", folder], {
-    cwd: new URL("cli/", root),
-    timeout: 45_000,
-  });
-  const [{ filename }] = JSON.parse(stdout);
+  const archive = join(folder, "reslope.tgz");
+  await exec(process.execPath, ["pm", "pack", "--filename", archive], { cwd: new URL("cli/", root), timeout: 45_000 });
   const installed = join(folder, "installed");
   await mkdir(installed);
-  await exec("npm", [
-    "install", "--prefix", installed, "--omit=dev", "--engine-strict", "--no-audit",
-    "--no-fund", "--ignore-scripts", join(folder, filename),
-  ], { timeout: 45_000 });
+  await writeFile(join(installed, "package.json"), "{}");
+  await exec(process.execPath, ["add", "--ignore-scripts", archive], { cwd: installed, timeout: 45_000 });
   const binary = join(installed, "node_modules", ".bin", "reslope");
-  assert.equal(await realpath(binary), join(installed, "node_modules", "reslope", "bin", "reslope.js"));
+  assert.equal(await realpath(binary), join(await realpath(installed), "node_modules", "reslope", "bin", "reslope.js"));
   return binary;
 }
 

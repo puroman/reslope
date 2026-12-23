@@ -1,4 +1,3 @@
-import { once } from "node:events";
 import { access, mkdir } from "node:fs/promises";
 import { constants } from "node:fs";
 import { closeDb } from "@/lib/db";
@@ -13,29 +12,11 @@ import { backendsInUse } from "@/lib/runtime";
 import { UnsupportedSchemaError } from "@/lib/schema";
 import { refreshSettings } from "@/lib/settings";
 import { listenBun } from "./http/bun";
-import { createHttpServer } from "./http/listener";
 import { listenerConfig, validateRuntimeConfig } from "./runtime-config";
-
-async function listenNode(host: string, port: number, basePath: string) {
-  const { server, drainRequests, stopStreams } = createHttpServer(basePath);
-  await once(server.listen(port, host), "listening");
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Expected a TCP listener");
-  const hostname = address.family === "IPv6" ? `[${address.address}]` : address.address;
-  return {
-    origin: `http://${hostname}:${address.port}`,
-    async close() {
-      const closed = new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      stopStreams();
-      await closed;
-      await drainRequests();
-    },
-  };
-}
 
 function databaseErrorCode(error: unknown) {
   if (!(error instanceof Error)) return "";
-  // Bun puts the PostgreSQL SQLSTATE in errno, pg in code.
+  // Bun SQL puts the PostgreSQL SQLSTATE in errno. The pg event listener puts it in code.
   if ("errno" in error && typeof error.errno === "string" && /^[0-9A-Z]{5}$/.test(error.errno)) return error.errno;
   if ("code" in error && typeof error.code === "string" && /^(?:[0-9A-Z]{5}|E[A-Z0-9_]{2,47})$/.test(error.code)) return error.code;
   return "";
@@ -59,7 +40,7 @@ async function main() {
   validateRuntimeConfig();
   for (const line of backendsInUse()) console.info("[api] " + line);
 
-  const listener = process.versions.bun ? listenBun(host, port, basePath) : await listenNode(host, port, basePath);
+  const listener = listenBun(host, port, basePath);
   const history = config.storageDriver === "s3" && config.s3HistoryEnabled ? startHistoryWorker() : undefined;
   const retention = startDataRetentionWorker();
   const connectors = startConnectorWorker();

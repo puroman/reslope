@@ -1,7 +1,4 @@
-import { once } from "node:events";
 import { updateSiteVisibility } from "./fixtures/stored";
-import type { AddressInfo } from "node:net";
-import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { launch, type Browser } from "puppeteer-core";
 import sharp from "sharp";
@@ -17,6 +14,10 @@ import { flushThumbnailsForTests, readThumbnail, renderThumbnail } from "@/lib/t
 import { testAudit } from "./helpers";
 import { deferred } from "./fixtures/artifact-data-store";
 import { isolatePostgres } from "./fixtures/isolated-postgres";
+
+declare const Bun: {
+  serve(options: { hostname: string; port: number; idleTimeout: number; fetch: Hono["fetch"] }): { url: URL; stop(force: boolean): Promise<void> };
+};
 
 isolatePostgres();
 
@@ -107,11 +108,9 @@ for (const mount of ["", "/migration"]) {
       }
     });
     app.route(mount || "/", previewRoutes(mount));
-    const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
+    const server = Bun.serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0, idleTimeout: 0 });
     try {
-      if (!server.listening) await once(server, "listening");
-      const { port } = server.address() as AddressInfo;
-      const origin = `http://127.0.0.1:${port}`;
+      const { origin } = server.url;
       vi.stubEnv("RESLOPE_BASE_PATH", mount);
       vi.stubEnv("RESLOPE_THUMBNAIL_SOURCE_URL", origin);
       vi.stubEnv("RESLOPE_PUBLIC_URL", "https://public.artifacts.test");
@@ -203,7 +202,7 @@ for (const mount of ["", "/migration"]) {
     } finally {
       await flushThumbnailsForTests();
       await browser?.close();
-      await new Promise<void>(resolve => server.close(() => resolve()));
+      await server.stop(true);
       vi.unstubAllEnvs();
       await closeDbForTests();
     }

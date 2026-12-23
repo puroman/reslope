@@ -12,4 +12,4 @@ touches the disk, the network or the database.
 
 Every refusal is a `BadRequestError` that says what to change, so a background job does not
 retry it. Callers check each path with `safeRelativePath` or `packagePath`.
-`npm run check:architecture` checks the imports.
+`bun run check:architecture` checks the imports.

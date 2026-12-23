@@ -144,5 +144,5 @@ lock_backup_and_restore() {
 # Verify the archived files against that dump, even if a purge ran while tar was reading.
 check_backup() {
   pg_client pg_restore --data-only --table=sites --table=versions --table=site_data -f - < "$1" |
-    node "$ROOT/scripts/deploy/check-backup.mjs" "$2"
+    bun --no-env-file "$ROOT/scripts/deploy/check-backup.mjs" "$2"
 }

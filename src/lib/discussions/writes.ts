@@ -40,7 +40,7 @@ export async function createThread(q: Query, writer: DiscussionWriter, input: Cr
   if (earlier) return { id: String(earlier.thread_id), replayed: true };
   if (!evidence) return fail(409, "Replayed comment is no longer available");
   const id = writer.newId("cth"), now = Date.now();
-  await q("INSERT INTO comment_threads(id,space_id,created_by,anchor,context_snapshot,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$6)",
+  await q("INSERT INTO comment_threads(id,space_id,created_by,anchor,context_snapshot,created_at,updated_at) VALUES($1,$2,$3,$4::text::jsonb,$5::text::jsonb,$6,$6)",
     [id, await writer.spaceFor(input.scope), writer.userId, storable(input.anchor), storable(evidence), now]);
   await addMessage(q, writer, { threadId: id, scope: input.scope, root: true, input, request, now });
   return { id, replayed: false };
@@ -67,7 +67,7 @@ export async function editMessage(q: Query, writer: DiscussionWriter, threadId: 
   }
   const now = Date.now();
   await writer.syncMentions(found.space, messageId, body, mentions, now);
-  const [row] = await q("UPDATE comment_messages SET body=$1,rich_content=$2,edited_at=$3,revision=revision+1 WHERE id=$4 AND revision=$5 RETURNING *",
+  const [row] = await q("UPDATE comment_messages SET body=$1,rich_content=$2::text::jsonb,edited_at=$3,revision=revision+1 WHERE id=$4 AND revision=$5 RETURNING *",
     [plainBody(body), richContent(input), now, messageId, input.expectedRevision]);
   if (!row) fail(409, "Comment changed; refresh before trying again");
   if (attachmentIds) await writer.bindImages(found.space, messageId, attachmentIds);
@@ -88,7 +88,7 @@ export async function deleteMessage(q: Query, writer: DiscussionWriter, threadId
   }
   if (message.isRoot) {
     const anchor = { kind: "document", schemaVersion: 1, filePath: found.thread.anchor.filePath };
-    await q("UPDATE comment_threads SET anchor=$1,context_snapshot=$2 WHERE id=$3", [JSON.stringify(anchor), JSON.stringify(EMPTY_CONTEXT), threadId]);
+    await q("UPDATE comment_threads SET anchor=$1::text::jsonb,context_snapshot=$2::text::jsonb WHERE id=$3", [JSON.stringify(anchor), JSON.stringify(EMPTY_CONTEXT), threadId]);
   }
   await touch(q, threadId, now);
   return withImages(q, row);
@@ -151,7 +151,7 @@ async function addMessage(q: Query, writer: DiscussionWriter, { threadId, scope,
   threadId: string; scope: CommentScope; root: boolean; input: ReplyCommentInput; request: object; now: number;
 }) {
   const id = writer.newId("cmsg");
-  const [row] = await q("INSERT INTO comment_messages(id,thread_id,author_user_id,is_root,body,rich_content,client_request_id,request_fingerprint,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
+  const [row] = await q("INSERT INTO comment_messages(id,thread_id,author_user_id,is_root,body,rich_content,client_request_id,request_fingerprint,created_at) VALUES($1,$2,$3,$4,$5,$6::text::jsonb,$7,$8,$9) RETURNING *",
     [id, threadId, writer.userId, root ? 1 : 0, plainBody(input.body), richContent(input), input.clientRequestId, await writer.fingerprint(request), now]);
   await writer.bindImages(scope, id, input.attachmentIds ?? []);
   await writer.follow(threadId, root ? "create" : "reply", now);
@@ -190,6 +190,7 @@ async function updateThread(
 }
 
 const touch = (q: Query, threadId: string, now: number) => q("UPDATE comment_threads SET updated_at=$1 WHERE id=$2", [now, threadId]);
+// Write these as $n::text::jsonb: for a bare jsonb parameter Bun would encode the string a second time.
 const storable = (value: object) => JSON.stringify(value, (_key, part) => typeof part === "string" ? cut(part) : part);
 const plainBody = (body: string) => body || "[Image attachment]";
 const richContent = ({ body, bodyFormat = "plain", mentions = [] }: Pick<ReplyCommentInput, "body" | "bodyFormat" | "mentions">) =>

@@ -54,8 +54,8 @@ export function describeRemoteError(error: unknown, base: string): string {
     if (error.code === ErrorCode.RequestTimeout) return t("Timed out waiting for {endpoint}. Check the network and try again.", { endpoint });
     if (error.code === ErrorCode.ConnectionClosed) return t("The connection to {endpoint} closed unexpectedly. Try again.", { endpoint });
   }
-  const cause = error instanceof Error ? error.cause as NodeJS.ErrnoException | undefined : undefined;
-  const reason = cause?.code ?? cause?.message ?? (error instanceof Error ? error.message : String(error));
+  const { code, message } = (error instanceof Error ? error.cause ?? error : {}) as NodeJS.ErrnoException;
+  const reason = typeof code === "string" ? code : message ?? String(error);
   return t("Cannot reach {endpoint}: {reason}", { endpoint, reason });
 }
 

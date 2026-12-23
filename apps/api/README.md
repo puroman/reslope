@@ -1,11 +1,11 @@
 # Reslope API
 
-The API handles publishing, permissions, search, artifact data and MCP. For the full application, follow the [installation guide](../../README.md). To run only the API, install dependencies with Node.js 24, configure `RESLOPE_DATABASE_URL` for a development database and run these commands from the repository root.
+The API handles publishing, permissions, search, artifact data and MCP. For the full application, follow the [installation guide](../../README.md). To run only the API, install dependencies with Bun 1.5, configure `RESLOPE_DATABASE_URL` for a development database and run these commands from the repository root.
 
 ```sh
-npm run build:archive
-npm run build -w @reslope/api
-npm run start -w @reslope/api
+bun run build:archive
+bun run --cwd apps/api build
+bun run --cwd apps/api start
 ```
 
 `RESLOPE_DATABASE_URL` is required. The API uses the existing authentication, PostgreSQL, filesystem or S3, and deployment configuration. The listener defaults to `127.0.0.1:4301`. Override the bind with `RESLOPE_API_HOST` and `RESLOPE_API_PORT`. A port of `0` assigns a free port. The API logs its listener and worker status and drains requests and jobs on SIGTERM or SIGINT. Set `RESLOPE_PACKAGE_WORKER=off` on an API serving alongside a predecessor worker.
@@ -55,15 +55,15 @@ npm run start -w @reslope/api
 | POST | `/mcp` | Stateless MCP JSON transport |
 | GET, DELETE | `/mcp` | 405 with `Allow: POST` |
 
-The feed accepts a browser session or user bearer and returns 401 when there is no authenticated account. Configure the gateway to serve the login and callback paths on the same public origin as the web app. SSR forwards the request cookie and the public scheme only for the authenticated feed. Explore, instance settings, and the older `GET /api/sites` are viewer-independent. The OpenAPI contract (generated with `npm run generate:openapi`) describes the versioned routes.
+The feed accepts a browser session or user bearer and returns 401 when there is no authenticated account. Configure the gateway to serve the login and callback paths on the same public origin as the web app. SSR forwards the request cookie and the public scheme only for the authenticated feed. Explore, instance settings, and the older `GET /api/sites` are viewer-independent. The OpenAPI contract (generated with `bun run generate:openapi`) describes the versioned routes.
 
-For an image with the standalone production dependencies, launch `node apps/api/dist/server.mjs` from the project root. Keep `src/content/` and `skills/reslope/` available there for MCP resources and agent documents. Include the generated `public/vendor/pdfjs/` directory for document previews. The default native archive executable is `dist-archive/reader`, built with the system C compiler and libarchive headers. `RESLOPE_ARCHIVE_READER` can point to an installed executable.
+For an image with the standalone production dependencies, launch `bun apps/api/dist/server.mjs` from the project root. Keep `src/content/` and `skills/reslope/` available there for MCP resources and agent documents. Include the generated `public/vendor/pdfjs/` directory for document previews. The default native archive executable is `dist-archive/reader`, built with the system C compiler and libarchive headers. `RESLOPE_ARCHIVE_READER` can point to an installed executable.
 
 ## Publication recovery
 
 Post JSON to `/api/v1/publications` using an authenticated account or operator credential. To create content, supply one of `html`, `files` or a staged `upload_id`. For a replacement, also supply `slug` and the `expected_version` you read before editing. Include `title`, `tags`, `description`, `preview` or `visibility` as needed. A new artifact with an explicit access request starts private until that request succeeds. Omitting visibility uses the configured defaults. For a metadata-only change, send the slug and changed fields.
 
-For a recoverable content write, send an `Idempotency-Key` header. If the connection drops, repeat the same request and key. A stale replacement returns HTTP 409 with `currentVersionId`. If a successful response includes `visibilityError`, the content version is saved. Retry the same keyed request after resolving the error. Completed fields retain their receipts, so a retry preserves any newer changes an owner made to access or preview. Older operation records can recover the content version. For records that predate field receipts, inspect current access and metadata before changing them. The MCP equivalents are `reslope_publish` and `reslope_update`, with the key in `operation_key`. OpenAPI contract (generated with `npm run generate:openapi`).
+For a recoverable content write, send an `Idempotency-Key` header. If the connection drops, repeat the same request and key. A stale replacement returns HTTP 409 with `currentVersionId`. If a successful response includes `visibilityError`, the content version is saved. Retry the same keyed request after resolving the error. Completed fields retain their receipts, so a retry preserves any newer changes an owner made to access or preview. Older operation records can recover the content version. For records that predate field receipts, inspect current access and metadata before changing them. The MCP equivalents are `reslope_publish` and `reslope_update`, with the key in `operation_key`. OpenAPI contract (generated with `bun run generate:openapi`).
 
 ## Native OAuth clients
 
@@ -73,15 +73,15 @@ The web process renders `/oauth/authorize` using the API's validated consent res
 
 ## Socket acceptance
 
-Run `npm run test:transport -w @reslope/api` after building the API and archive reader. The shell upload test requires `curl`. The suite starts just the compiled API, binds all test ports to loopback, and starts a disposable Docker PostgreSQL 18 container. If an isolated PostgreSQL 18 server is already available, set `RESLOPE_TRANSPORT_TEST_DATABASE_URL` to its connection URL with permission to create disposable databases. The suite creates and drops a database of its own, seeds synthetic bearer identities, and uses a temporary local storage directory.
+Run `bun run --cwd apps/api test:transport` after building the API and archive reader. The shell upload test requires `curl`. The suite starts just the compiled API, binds all test ports to loopback, and starts a disposable Docker PostgreSQL 18 container. If an isolated PostgreSQL 18 server is already available, set `RESLOPE_TRANSPORT_TEST_DATABASE_URL` to its connection URL with permission to create disposable databases. The suite creates and drops a database of its own, seeds synthetic bearer identities, and uses a temporary local storage directory.
 
-Run `node --test apps/api/test/identity.test.mts` after building the API to verify OAuth, loopback PKCE, device approval, account authorization and logout with PostgreSQL and a disposable OIDC provider.
+Run `bun test --timeout 120000 ./apps/api/test/identity.test.mts` after building the API to verify OAuth, loopback PKCE, device approval, account authorization and logout with PostgreSQL and a disposable OIDC provider.
 
-Run the feed and OIDC socket checks separately with `npm run test:feed -w @reslope/api` after building the API. They use a local OIDC fixture with signed ID tokens and a disposable PostgreSQL 18 database.
+Run the feed and OIDC socket checks separately with `bun run --cwd apps/api test:feed` after building the API. They use a local OIDC fixture with signed ID tokens and a disposable PostgreSQL 18 database.
 
 To run publication recovery against both protocol clients and the installed CLI, install the CLI build dependencies and run the two acceptance files from the repository root after building the API and native archive reader. The CLI test packs the local CLI tarball, installs it in a temporary directory and executes its published binary.
 
 ```sh
-npm ci --prefix cli
-node --test apps/api/test/publication.test.mts apps/api/test/packed-publication.mts
+bun install --cwd cli
+bun test --timeout 120000 ./apps/api/test/publication.test.mts ./apps/api/test/packed-publication.mts
 ```

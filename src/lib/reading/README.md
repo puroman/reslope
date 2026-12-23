@@ -8,4 +8,4 @@ artifact, page by page, and the headers of a download.
 - The caller checks access before it calls, and passes in a file as `size` and `range`.
 
 `src/lib/application/site-text.ts`, `download.ts` and `export.ts` are the callers.
-`npm run check:architecture` keeps storage, sessions and HTTP out of here.
+`bun run check:architecture` keeps storage, sessions and HTTP out of here.

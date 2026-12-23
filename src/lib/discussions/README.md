@@ -15,4 +15,4 @@ Everything a comment thread may show, accept or change. The web app, CLI, API an
 
 The module imports only its own files, the discussion contracts and the permission rules.
 `src/lib/comments` passes in the database, storage, parsers and session, and
-`npm run check:architecture` checks this.
+`bun run check:architecture` checks this.

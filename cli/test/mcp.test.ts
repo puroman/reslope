@@ -340,7 +340,7 @@ describe("installed executable", () => {
     return { ...Object.fromEntries(inherited), HOME: dir, RESLOPE_CONFIG_DIR: join(dir, "settings"), XDG_CONFIG_HOME: join(dir, ".config") };
   }
   beforeAll(() => {
-    execFileSync("npm", ["run", "build"], { cwd: root, stdio: "ignore" });
+    execFileSync(process.execPath, ["run", "build"], { cwd: root, stdio: "ignore" });
   }, 120_000);
 
   it("preserves the exit code and writes URL errors exclusively to stderr", ({ dir }) => {

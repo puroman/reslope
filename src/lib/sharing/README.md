@@ -19,4 +19,4 @@ open an artifact; this module decides what a manager may set up.
 - `official.ts`: the one official version. Publishing and the official-version routes both use it.
 
 Callers check the permission first and pass in a database query that runs in their transaction.
-`npm run check:architecture` keeps requests, sessions and settings out of this directory.
+`bun run check:architecture` keeps requests, sessions and settings out of this directory.

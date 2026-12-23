@@ -27,7 +27,7 @@ The web app renders pages and gets everything from the API. The API holds no sta
 | `src/content` | Instructions for agents, served at `/for-agents.md` | |
 | `scripts/deploy`, `compose`, `deploy` | Installation on one server | |
 
-`npm run check:architecture` checks these imports. It also guards the modules below: each holds its rules and gets the database, storage and clock from its caller.
+`bun run check:architecture` checks these imports. It also guards the modules below: each holds its rules and gets the database, storage and clock from its caller.
 
 | Module | Decides |
 | --- | --- |

@@ -117,6 +117,20 @@ it("answers a repeated create or reply without a second comment, notification or
   await expect(replyComment(f.request(), f.site.slug, f.threadId, { ...reply, body: "Changed" })).rejects.toMatchObject({ statusCode: 409 });
 });
 
+it.skipIf(process.env.RESLOPE_DB_DRIVER !== "postgres")("stores objects, not encoded strings, in every jsonb column", async () => {
+  const { writes } = await fixture();
+  for (const write of [writes.create, writes.reply, writes.edit]) await write();
+  const { writes: removed } = await fixture();
+  await removed.delete();
+  const columns = await rbacQuery(`SELECT table_name, column_name FROM information_schema.columns
+    WHERE table_schema=current_schema() AND data_type='jsonb'`);
+  expect(columns.length).toBeGreaterThan(0);
+  for (const { table_name: table, column_name: column } of columns) {
+    const kinds = await rbacQuery(`SELECT DISTINCT jsonb_typeof(${column}) AS kind FROM ${table} WHERE ${column} IS NOT NULL`);
+    expect(kinds, `${table}.${column}`).toEqual([{ kind: "object" }]);
+  }
+});
+
 it("never lets a stale revision replace a newer one", async () => {
   const f = await fixture();
   const { edit, resolve, link } = f.writes;

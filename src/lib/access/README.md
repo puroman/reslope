@@ -15,5 +15,5 @@ The permission rules in `permissions.ts` turn grants into actions and explain re
 can grant content editing without the management rights of a permanent editor. The membership
 rules in `membership.ts` rank site grants and list which roles can be assigned.
 
-Callers supply the facts for each decision. `npm run check:architecture` keeps request handling
+Callers supply the facts for each decision. `bun run check:architecture` keeps request handling
 and database queries outside these rules.

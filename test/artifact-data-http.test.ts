@@ -13,7 +13,7 @@ import type { CapabilityDeclaration } from "@reslope/contracts/capabilities";
 import { drainAfterResponseWork } from "@/lib/deferred-work";
 import { readFeed } from "../apps/api/src/directory";
 import { accountRoutes } from "../apps/api/src/http/account-routes";
-import { createHttpServer } from "../apps/api/src/http/listener";
+import { listenBun } from "../apps/api/src/http/bun";
 import { publicationRoutes } from "../apps/api/src/http/publication-routes";
 import { DocumentEngine } from "@/lib/data/engine";
 import { opaqueViewerId } from "@/lib/data/levels";
@@ -614,13 +614,9 @@ it("binds page writes to the served artifact and share and checks both versions'
 });
 
 it("serializes HTTP acquire, renews the winner and replays grant and busy receipts", async () => {
-  const { server, stopStreams, drainRequests } = createHttpServer("");
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
+  const listener = listenBun("127.0.0.1", 0, "");
   try {
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("Expected a loopback HTTP port.");
-    const base = `http://127.0.0.1:${address.port}`;
+    const base = listener.origin;
     const f = await fixture({ db: {} }, base);
     const editor = await account("team.test", base);
     await putUserSiteRole(rbacQuery, f.site.id, editor.user.id, "editor", null);
@@ -666,9 +662,7 @@ it("serializes HTTP acquire, renews the winner and replays grant and busy receip
     expect(await json(await post("write", f.owner.cookie, { action: "acquire", path, if_version: 1 }), 409))
       .toMatchObject({ code: "conflict", current_version: 3 });
   } finally {
-    stopStreams();
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-    await drainRequests();
+    await listener.close();
   }
 });
 
@@ -985,13 +979,9 @@ it("round-trips CLI data through mounted HTTP with guarded imports, receipts and
   const f = await fixture({ db: { rules: [{ path: "docs/old", read: "owner" }] } });
   await f.publish({ db: { rules: [{ path: "docs/new", read: "owner" }] } });
   const temp = mkdtempSync(join(tmpdir(), "data-cli-http-"));
-  const { server, stopStreams } = createHttpServer("/mounted");
+  const listener = listenBun("127.0.0.1", 0, "/mounted");
   try {
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("Expected a TCP listener.");
-    const baseUrl = `http://127.0.0.1:${address.port}/mounted`;
+    const baseUrl = listener.origin + "/mounted";
     vi.stubEnv("RESLOPE_PUBLIC_URL", baseUrl);
     vi.stubEnv("RESLOPE_BASE_PATH", "/mounted");
     vi.stubEnv("RESLOPE_SHARE_TOKEN", "");
@@ -1077,12 +1067,7 @@ it("round-trips CLI data through mounted HTTP with guarded imports, receipts and
     const event = { actor_id: f.owner.user.id, action: "site.data.export", target_id: f.site.id, reason: "Data export" };
     expect(await dataAudits(f.site.id)).toEqual([event, event]);
   } finally {
-    if (server.listening) {
-      const closed = once(server, "close");
-      server.close();
-      stopStreams();
-      await closed;
-    }
+    await listener.close();
     rmSync(temp, { recursive: true, force: true });
   }
 });

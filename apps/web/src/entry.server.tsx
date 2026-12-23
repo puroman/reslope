@@ -3,8 +3,7 @@ import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recov
 import { marked } from "marked";
 import { createHash, randomUUID } from "node:crypto";
 import { parseSkillText } from "@reslope/contracts/skill-text";
-import { createServer, type IncomingHttpHeaders } from "node:http";
-import { pipeline } from "node:stream/promises";
+import type { IncomingHttpHeaders } from "node:http";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
@@ -478,27 +477,4 @@ export function createWebHandler({
       return send(500, "text/plain; charset=utf-8", "Unable to render the web page");
     }
   };
-}
-
-export function createWebServer(options?: WebOptions) {
-  const serve = createWebHandler(options);
-  return createServer(async (request, response) => {
-    const controller = new AbortController();
-    response.once("close", () => controller.abort());
-    try {
-      const result = await serve({
-        method: request.method ?? "",
-        url: request.url ?? "",
-        headers: request.headers,
-        encrypted: "encrypted" in request.socket && request.socket.encrypted === true,
-        signal: controller.signal,
-      });
-      if (response.destroyed) return;
-      response.writeHead(result.status, Object.fromEntries(result.headers));
-      if (result.body) await pipeline(result.body, response);
-      else response.end();
-    } catch (error) {
-      if (!response.destroyed) response.destroy(error as Error);
-    }
-  });
 }

@@ -18,4 +18,4 @@ an owner has no room for. `orphans.ts` is the orphan sweep: it removes stored fi
 version, open upload or restorable site needs.
 
 The module imports only `src/lib/errors.ts`. `src/lib/upload-session.ts`, `src/lib/quota.ts` and
-`src/lib/reconcile.ts` pass in storage and the database, and `npm run check:architecture` checks this.
+`src/lib/reconcile.ts` pass in storage and the database, and `bun run check:architecture` checks this.

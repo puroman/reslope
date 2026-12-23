@@ -11,7 +11,6 @@ const license = read("LICENSE");
 assert.match(license, /^MIT License[\s\S]+Copyright \(c\)/);
 for (const prefix of ["", "cli/"]) {
   assert.equal(json(prefix + "package.json").license, "MIT");
-  assert.equal(json(prefix + "package-lock.json").packages[""].license, "MIT");
   assert.equal(read(prefix + "LICENSE"), license);
   assert.ok(read(prefix + "NOTICE").includes(license.split("\n")[2].replace("(c) ", "")));
 }
@@ -36,8 +35,9 @@ for (const font of ["InterVariable", "InterVariable-Italic"]) {
 
 const temp = mkdtempSync(join(tmpdir(), "reslope-pack-"));
 try {
-  const [pkg] = JSON.parse(execFileSync("npm", ["pack", "--json", "--pack-destination", temp], { cwd: "cli" }));
-  const unpack = file => execFileSync("tar", ["-xOf", join(temp, pkg.filename), "package/" + file], { encoding: "utf8" });
+  execFileSync(process.execPath, ["pm", "pack", "--destination", temp], { cwd: "cli" });
+  const [archive] = readdirSync(temp);
+  const unpack = file => execFileSync("tar", ["-xOf", join(temp, archive), "package/" + file], { encoding: "utf8" });
   assert.equal(unpack("LICENSE"), license);
   assert.equal(unpack("NOTICE"), read("cli/NOTICE"));
   const report = unpack("THIRD-PARTY.txt");

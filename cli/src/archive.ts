@@ -25,11 +25,42 @@ export function safeRelativePath(input: string, packagePaths = false) {
 const excluded = (part: string, packages: boolean) => IGNORED_NAMES.has(part) || part === ".DS_Store" ||
   (!packages && (part.startsWith(".") || REJECTED_DIRS.has(part.toLowerCase())));
 
-// File-backed blobs check for changes before each read, including after a retry.
+const checks = new WeakMap<Blob, () => Promise<void>>();
+/** Rejects with NotReadableError when the file behind this blob has changed since fileBlob opened it. */
+export async function assertUnchanged(source: unknown) {
+  if (source instanceof Blob) await checks.get(source)?.();
+}
+
+// A blob in Bun returns whatever the file holds at that moment, so check around each read.
+function guarded(blob: Blob, check: () => Promise<void>): Blob {
+  const checked = <T>(read: () => Promise<T>) => async () => {
+    await check();
+    const value = await read();
+    await check();
+    return value;
+  };
+  const { size } = blob, slice = blob.slice.bind(blob), stream = blob.stream.bind(blob);
+  Object.defineProperties(blob, Object.fromEntries(Object.entries({
+    size,
+    arrayBuffer: checked(blob.arrayBuffer.bind(blob)),
+    bytes: checked(blob.bytes.bind(blob)),
+    text: checked(blob.text.bind(blob)),
+    slice: (start?: number, end?: number, type?: string) => guarded(slice(start, end, type), check),
+    stream: () => stream().pipeThrough(new TransformStream({ start: check, flush: check })),
+  }).map(([name, value]) => [name, { value }])));
+  checks.set(blob, check);
+  return blob;
+}
+
 export async function fileBlob(file: string, root?: string) {
   if (root && await realpath(file) !== file) throw new Error(t("Unsafe path in {root}", { root }));
-  if (!(await lstat(file)).isFile()) throw new Error(t("Expected a regular file: {file}", { file }));
-  return openAsBlob(file);
+  const opened = await lstat(file, { bigint: true });
+  if (!opened.isFile()) throw new Error(t("Expected a regular file: {file}", { file }));
+  return guarded(await openAsBlob(file), async () => {
+    const now = await lstat(file, { bigint: true }).catch(() => undefined);
+    if (now?.ino !== opened.ino || now.size !== opened.size || now.mtimeNs !== opened.mtimeNs)
+      throw new DOMException("The file changed after it was opened", "NotReadableError");
+  });
 }
 
 export const skippedLastWalk: string[] = [], directoriesLastWalk: string[] = [];

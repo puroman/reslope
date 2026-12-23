@@ -1,10 +1,7 @@
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import { requestBase } from "@/lib/public-base";
-import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
-import { createServer, type ServerResponse } from "node:http";
 import { rbacQuery } from "@/lib/db";
-import { withAfterResponse } from "@/lib/deferred-work";
 import * as mcp from "@/lib/mcp/transport";
 import { PUT as writeChunk } from "@/lib/application/upload-chunk";
 import { POST as commitUpload } from "@/lib/application/upload-commit";
@@ -95,52 +92,4 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   }
   app.route("/", mounted);
   return app;
-}
-
-export function createHttpServer(basePath: string) {
-  const shutdown = new AbortController();
-  const app = routes(basePath, shutdown.signal);
-  const inFlight = new Set<Promise<Response>>();
-  const activeResponses = new Set<ServerResponse>();
-  const listener = getRequestListener((request, { outgoing }) => {
-    function schedule(run: () => void) {
-      if (outgoing.writableFinished || outgoing.destroyed) {
-        run();
-        return;
-      }
-      const done = () => {
-        outgoing.removeListener("finish", done);
-        outgoing.removeListener("close", done);
-        run();
-      };
-      outgoing.once("finish", done);
-      outgoing.once("close", done);
-    }
-    const response = Promise.resolve(withAfterResponse(schedule, () => app.fetch(request)));
-    inFlight.add(response);
-    return response.finally(() => inFlight.delete(response));
-  }, { overrideGlobalObjects: false });
-  const server = createServer((request, response) => {
-    activeResponses.add(response);
-    function finished() {
-      response.off("finish", finished);
-      response.off("close", finished);
-      activeResponses.delete(response);
-      closeDrainedConnections();
-    }
-    response.once("finish", finished);
-    response.once("close", finished);
-    return listener(request, response);
-  });
-  function closeDrainedConnections() {
-    if (shutdown.signal.aborted && activeResponses.size === 0) server.closeAllConnections();
-  }
-  return {
-    server,
-    stopStreams() {
-      shutdown.abort();
-      closeDrainedConnections();
-    },
-    async drainRequests() { await Promise.allSettled(inFlight); },
-  };
 }
