@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Changed
+
+- **Sidebar and top bars in the new look.** The bars are frosted glass, so content shows through as you scroll, and the notification bell is smaller to match the buttons beside it. ([#34](https://github.com/puroman/reslope/issues/34))
+
 ## 0.2.2 (2026-12-23)
 
 Comments happen on the page itself, next to what they are about.

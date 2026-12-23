@@ -1,14 +1,17 @@
-import "./workspace-layout.css";
 import { useEffect, type ReactNode } from "react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { useRevalidator, useLocation } from "react-router";
-import { Tile } from "@reslope/ui/design";
+import { cn } from "@reslope/ui/cn";
+import { ButtonLink, Tile } from "@reslope/ui/design";
 import { notifyAuthChange } from "@reslope/ui/account/session-change";
 import { ThemeToggle } from "@reslope/ui/theme";
 import { useUi } from "@reslope/ui/runtime";
 import AccountButton from "@reslope/ui/account-button";
 import NotificationBell from "@reslope/ui/notifications";
 import { useWorkspaceAccount } from "./use-workspace-account";
+
+/** The bell in a top bar is as tall as the other small buttons there. */
+export const bellSize = "[&_.notification-bell]:size-7 [&_.notification-bell]:min-h-7 [&_.notification-bell_svg]:size-4";
 
 export function WorkspaceAccountButton({ account, hasSessionHint, refreshAuth }: {
   account: BrowserAccount & { loading?: boolean; error?: boolean };
@@ -34,33 +37,45 @@ export function WorkspaceAccountButton({ account, hasSessionHint, refreshAuth }:
           Link={Link} />;
 }
 
-export function WorkspaceLayout({ account, children, section, headerLeft, headerCenter, headerRight, fullBleed, hasSessionHint, refreshAuth }: {
-  account: BrowserAccount & { loading?: boolean; error?: boolean }; section?: "admin"; headerLeft?: ReactNode; headerCenter?: ReactNode; headerRight?: ReactNode; fullBleed?: boolean;
+const column = "mx-auto w-[calc(100%-36px)] sm:w-[calc(100%-48px)] lg:w-[min(1200px,calc(100%-72px))]";
+const quietLink = "px-[7px] text-muted-foreground aria-[current=page]:bg-(--color-bg-active) aria-[current=page]:text-foreground";
+
+export function WorkspaceLayout({ account, children, section, headerCenter, hasSessionHint, refreshAuth }: {
+  account: BrowserAccount & { loading?: boolean; error?: boolean }; section?: "admin"; headerCenter?: ReactNode;
   hasSessionHint?: boolean; refreshAuth?: () => void; children: ReactNode;
 }) {
   const { path, t, siteName } = useUi();
   const location = useLocation();
   const admin = section === "admin";
   const guide = location.pathname.startsWith("/for-agents");
-  return <div className={fullBleed ? "shell-root is-fullbleed" : "shell-root"}>
-    <header className="site-header">
-      <div className="header-left">{headerLeft}<a className="brand" href={path("/")} aria-label={t("{siteName} home", { siteName })}><span className="brand-wordmark"><Tile /><span className="brand-wordmark-text">{siteName}</span></span></a>{admin && <span className="header-section">{t("Administration")}</span>}</div>
-      <div className="header-center">{headerCenter}</div>
-      <div className="header-actions">
-        {!admin && <nav className="shell-quiet-nav" aria-label={t("Navigation")}>
-          <a className={guide ? "active" : undefined} aria-current={guide ? "page" : undefined} href={path("/for-agents")}>{t("Setup")}</a>
-          {account.isAdmin && <a className="nav-admin-desktop" href={path("/admin")}>{t("Admin")}</a>}
+  return <div className="flex min-h-dvh flex-col bg-background text-foreground">
+    <header className={cn(
+      "site-header sticky top-0 z-(--layer-overlay) grid h-(--workspace-header-height) grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5",
+      "border-b border-border bg-(--glass) ps-1.5 pe-2 [backdrop-filter:var(--blur)] sm:gap-3 sm:px-3.5",
+    )}>
+      <div className="flex min-w-0 items-center gap-2">
+        <a className="flex items-center gap-1.5 text-base font-medium tracking-(--tracking-tight) whitespace-nowrap text-foreground no-underline sm:text-sm"
+          href={path("/")} aria-label={t("{siteName} home", { siteName })}><Tile /><span className="max-sm:hidden">{siteName}</span></a>
+        {admin && <span className="header-section border-s border-border ps-2 text-base/6 text-muted-foreground sm:text-sm/5.5">{t("Administration")}</span>}
+      </div>
+      <div className="flex min-w-0 items-center justify-center">{headerCenter}</div>
+      <div className={cn("flex flex-none items-center gap-1", bellSize)}>
+        {!admin && <nav className="shell-quiet-nav me-1 inline-flex items-center gap-0.5" aria-label={t("Navigation")}>
+          <ButtonLink variant="ghost" size="sm" className={quietLink} aria-current={guide ? "page" : undefined} href={path("/for-agents")}>{t("Setup")}</ButtonLink>
+          {account.isAdmin && <ButtonLink variant="ghost" size="sm" className={cn(quietLink, "max-lg:hidden")} href={path("/admin")}>{t("Admin")}</ButtonLink>}
         </nav>}
-        {headerRight}
         <ThemeToggle />
         <NotificationBell key={account.user?.id} signedIn={Boolean(account.user)} />
         <WorkspaceAccountButton account={account} hasSessionHint={hasSessionHint} refreshAuth={refreshAuth} />
       </div>
     </header>
-    <main className={`page-main${admin ? " page-admin" : ""}${fullBleed ? " page-fullbleed" : ""}`} id="main" tabIndex={-1}>
+    <main className={cn(column, "min-h-[60vh] flex-[1_0_auto]", admin && "page-admin [&_h1]:text-3xl")} id="main" tabIndex={-1}>
       {children}
     </main>
-    {!fullBleed && <footer className="page-footer"><span>{siteName}</span><a href={path("/for-agents")}>{t("Help & docs")}</a></footer>}
+    <footer className={cn(column, "page-footer mt-12 mb-6 flex items-center justify-between gap-5 pt-[17px] text-[13px]/[18px] text-muted-foreground sm:text-xs")}>
+      <span>{siteName}</span>
+      <a className="no-underline underline-offset-5 hover:text-foreground hover:underline" href={path("/for-agents")}>{t("Help & docs")}</a>
+    </footer>
   </div>;
 }
 
