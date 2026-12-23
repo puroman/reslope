@@ -20,7 +20,7 @@ function setup(viewer: string | null = "ada") {
   let hidden = false;
   const lost = vi.fn(), identityChanged = vi.fn(), unread = new Set<string>();
   const source = {
-    access: vi.fn(async () => reader), settings: vi.fn(async () => ({ mainPolicy: "login" as const, readerAccess: false })), savePolicy: vi.fn(async () => ({})),
+    access: vi.fn(async () => reader),
     list: vi.fn<DiscussionSource["list"]>(async () => ({ items: [], nextCursor: null })),
     thread: vi.fn<DiscussionSource["thread"]>(async id => row(id)),
     replies: vi.fn<DiscussionSource["replies"]>(async () => ({ items: [], nextCursor: null, permissions: {} })),

@@ -21,6 +21,7 @@ one share link. Two share links never show each other's threads, even for the sa
 
 - An artifact created by an older release can still hide its main discussion from people who are not
   signed in, and from all readers while comments are paused.
+  For such an artifact, and for one limited to members, the Share dialog also has “Who can comment”.
 - Guest accounts do not see the main discussion. They can use a share link that names them.
 - Owners, administrators and permanent editors can list all discussions of an artifact together. For
   an editor that list holds the main discussion and the share discussions the editor can open.

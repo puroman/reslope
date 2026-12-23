@@ -182,7 +182,7 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
             onIndependentLink={canManageSharing ? () => void show("links", true) : undefined} />}
           <DocumentSharingSettings link={link} canManage={canManageSharing} audience={audience} independent={independent?.label}
             disabled={savingPeople || unready} action={action} onAction={setAction} draft={draft} onDraft={setDraft} onSaved={linkSaved}
-            onViewerAccess={() => { setNotice(t("Sharing settings updated")); announceChange(); }} />
+            onSettingSaved={() => { setNotice(t("Sharing settings updated")); announceChange(); }} />
           <div className={cn("flex min-h-8 items-center gap-2 empty:hidden sm:min-h-7", small)} role="status">{link.busy ? t("Updating permissions…") : notice}</div>
         </>}
         {tab === "views" && <ShareViews slug={slug} managedRequest={managedRequest} />}
