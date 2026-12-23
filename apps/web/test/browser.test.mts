@@ -589,17 +589,23 @@ test("the reader dot snaps, persists and reopens activity without resizing the i
   assert.match(await page.$eval(".indicator-peek", node => node.textContent), /Jae Lee liked this/);
   await page.locator(".reader-indicator").click();
   await page.locator('.reader-engagement [aria-label="Comments"]').click();
-  await page.waitForSelector('.activity-panel[data-mode="float"]');
+  await page.locator(".comment-tabs ::-p-text(Activity)").click();
   await page.waitForSelector(".activity-row[data-thread-id]");
+  const place = async (label: string) => {
+    await page.locator('[aria-label="Panel position"]').click();
+    await page.locator(`[role="menuitemradio"] ::-p-text(${label})`).click();
+  };
+  await place("Floating");
+  await page.waitForSelector('.activity-panel[data-mode="float"]');
   const bounds = async () => (await (await page.$(".fs-frame"))!.boundingBox());
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
-  await page.locator('[aria-label="Dock panel"]').click();
+  await place("Left side");
   await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="left"]');
   assert.equal((await bounds())!.x, 380);
-  await page.locator('[aria-label="Switch side"]').click();
+  await place("Right side");
   await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="right"]');
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 900, height: 800 });
-  await page.locator('[aria-label="Float panel"]').click();
+  await place("Floating");
   await page.locator('.activity-panel [aria-label="Close comments"]').click();
   await page.locator(".reader-close").click();
   await page.waitForSelector('.reader-indicator[data-side="left"]');

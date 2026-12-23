@@ -307,6 +307,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
         return;
       }
       await shot("first");
+      await place("Floating");
       await pull(header, -400, -250, free);
       await pull('[data-handle="se"]', 60, 120);
       await shot("second");

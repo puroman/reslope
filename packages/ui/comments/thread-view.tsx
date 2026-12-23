@@ -1,9 +1,12 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronDown, ChevronUp, CircleCheck, Ellipsis, MoreHorizontal, RotateCcw, X } from "lucide-react";
 import type { CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { cn } from "../cn";
 import { Button, Dot, Popover, Pressable } from "../design";
+import { overlaySurface } from "../design/overlay";
 import { relTime } from "../rel-time";
 import { useUi } from "../runtime";
+import { besideAvatar, bodyText, inlineLink, messageTool, quietText } from "./classes";
 import { CommentAuthor } from "./comment-author";
 import { CommentBody } from "./comment-body";
 import { commentRequest } from "./comment-client";
@@ -11,7 +14,14 @@ import { CommentImages } from "./comment-images";
 import { useLocale, useT } from "./locale";
 import { commentAnchorLabel, commentAnchorSource } from "./presentation";
 import { ReactionPicker, Reactions } from "./reactions";
-import "./thread-view.css";
+
+const passageClass = cn("thread-passage m-0 block max-w-full truncate border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-[13px]/[18px] sm:text-xs/4");
+/* They show with the pointer or the keyboard on them, and stay while one of their menus is open. */
+const toolsClass = cn("absolute top-0 right-0 flex rounded-lg bg-card",
+  "[@media(hover:hover)]:[&:not(:hover>*,:focus-within,:has([open],[aria-expanded=true]))]:opacity-0");
+const messageClass = "comment-message relative mt-3 wrap-anywhere";
+const messageMenuClass = cn("absolute top-full right-0 z-(--layer-raised) grid min-w-32 p-1", overlaySurface);
+const messageMenuButton = "justify-start px-2 font-normal max-sm:min-h-11";
 
 export interface ThreadActions {
   edit(message: CommentMessage): void;
@@ -78,17 +88,17 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
 
   return <article className="comment-conversation comment-thread" onKeyDown={closeMenuOnEscape}>
     {thread.anchor.kind !== "document" && actions.locate
-      ? <Pressable className="thread-passage" title={`${t("View location")} · ${commentAnchorSource(thread.anchor, t)}`} onClick={actions.locate}>{passage}</Pressable>
-      : <p className="thread-passage">{passage}</p>}
-    {elsewhere && number !== undefined && <div className="comment-original-version">
+      ? <Pressable className={passageClass} title={`${t("View location")} · ${commentAnchorSource(thread.anchor, t)}`} onClick={actions.locate}>{passage}</Pressable>
+      : <p className={passageClass}>{passage}</p>}
+    {elsewhere && number !== undefined && <div className={cn("comment-original-version mt-1.5", quietText)}>
       {t("Written on version {n}", { n: number })}
-      {actions.openOriginal && <Pressable onClick={actions.openOriginal}>{t("Open version {n}", { n: number })}</Pressable>}
+      {actions.openOriginal && <Pressable className={inlineLink} onClick={actions.openOriginal}>{t("Open version {n}", { n: number })}</Pressable>}
     </div>}
     {notices}
-    {answer && !resolved && <div className="comment-answer">
-      <p><CircleCheck size={16} /><b>{answer.resultVersionNumber ? t("Answered in version {n}", { n: answer.resultVersionNumber }) : t("Answered in a linked version")}</b>
+    {answer && !resolved && <div className="mt-3 grid gap-2 rounded-[10px] bg-(--color-success-subtle) px-3 py-2">
+      <p className="m-0 flex items-center gap-1.5 text-(--color-text-secondary)"><CircleCheck size={16} className="flex-none text-success" /><b className="font-medium text-success">{answer.resultVersionNumber ? t("Answered in version {n}", { n: answer.resultVersionNumber }) : t("Answered in a linked version")}</b>
         {answer.resultAssociation?.actorKind === "agent" && <span>{t("Agent")}</span>}</p>
-      <div>
+      <div className="flex flex-wrap gap-2">
         {actions.compare && <Button variant="secondary" size="xs" onClick={actions.compare}>{t("Before and after")}</Button>}
         {permissions.canResolve && <Button variant="primary" size="xs" {...once(actions.toggleResolved)}>{t("Looks good, resolve")}</Button>}
       </div>
@@ -97,32 +107,32 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
     {messages.items.map(message => {
       const { content } = message, visible = content.state === "visible";
       const allowed = permissions.messages[message.id];
-      if (editing?.messageId === message.id) return <div key={message.id} className="comment-message" data-message-id={message.id}>{editing.form}</div>;
+      if (editing?.messageId === message.id) return <div key={message.id} className={messageClass} data-message-id={message.id}>{editing.form}</div>;
       const react = (emoji: string, reacted: boolean) => actions.react(message, emoji, reacted);
-      return <div key={message.id} className="comment-message" data-message-id={message.id} data-sight={message.id}>
+      return <div key={message.id} className={messageClass} data-message-id={message.id} data-sight={message.id}>
         <CommentAuthor message={message} userId={userId} />
         {visible
-          ? <p className="comment-body"><CommentBody body={content.body} format={content.format} mentions={content.mentions} query={query} /></p>
-          : <p className="comment-deleted">{t("This comment was deleted.")}</p>}
+          ? <p className={cn("comment-body my-0 wrap-anywhere whitespace-pre-wrap", besideAvatar, bodyText)}><CommentBody body={content.body} format={content.format} mentions={content.mentions} query={query} /></p>
+          : <p className={cn("comment-deleted my-1 text-muted-foreground", besideAvatar)}>{t("This comment was deleted.")}</p>}
         {visible && <CommentImages attachments={message.attachments} endpoint={endpoint} shareToken={shareToken} />}
         {visible && <Reactions reactions={message.reactions} canReact={permissions.canReply} busy={busy} onToggle={react} />}
-        <div className="comment-message-tools">
+        <div className={toolsClass}>
           {visible && permissions.canReply && <ReactionPicker reactions={message.reactions} busy={busy} onToggle={react} />}
-          {(allowed?.canEdit || allowed?.canDelete) && <details className="comment-message-menu">
-            <summary aria-label={t("Message actions")}><MoreHorizontal size={16} /></summary>
-            <div>
-              {allowed.canEdit && <Pressable {...once(() => actions.edit(message))}>{t("Edit")}</Pressable>}
-              {allowed.canDelete && <Pressable {...once(() => actions.remove(message))}>{t("Delete")}</Pressable>}
+          {(allowed?.canEdit || allowed?.canDelete) && <details className="comment-message-menu relative">
+            <summary className={cn("list-none [&::-webkit-details-marker]:hidden", messageTool)} aria-label={t("Message actions")}><MoreHorizontal size={16} /></summary>
+            <div className={messageMenuClass}>
+              {allowed.canEdit && <Button variant="ghost" size="sm" className={messageMenuButton} {...once(() => actions.edit(message))}>{t("Edit")}</Button>}
+              {allowed.canDelete && <Button variant="ghost" size="sm" className={messageMenuButton} {...once(() => actions.remove(message))}>{t("Delete")}</Button>}
             </div>
           </details>}
         </div>
       </div>;
     })}
-    {messages.nextCursor && <Pressable className="comment-text-button" {...once(actions.moreReplies)}>
+    {messages.nextCursor && <Button variant="ghost" size="xs" className={cn("comment-text-button mt-2", besideAvatar)} {...once(actions.moreReplies)}>
       {t("Load more replies")}{unreadReplies && <Dot label={t("Unread")} />}
-    </Pressable>}
+    </Button>}
 
-    {resolved && <p className="comment-resolved">
+    {resolved && <p className={cn("comment-resolved mt-3 mb-1 flex flex-wrap items-center gap-1", quietText, "text-(--color-text-secondary)")}>
       <Check size={14} />{t("Resolved by {name}", { name: resolved.resolvedByDisplayName || t("Participant") })}
       {" · "}<time title={new Date(resolved.resolvedAt).toLocaleString(locale)}>{relTime(resolved.resolvedAt, t, locale)}</time>
     </p>}
@@ -139,17 +149,17 @@ export function ThreadHeader({ detail, source, at, count, busy, menu, onStep, on
 }) {
   const t = useT(), { permissions, thread } = detail;
   const resolved = thread.resolution.status === "resolved";
-  return <header className="thread-header">
+  return <header className={cn("flex flex-none items-center gap-0.5 border-b border-border p-1.5", !onClose && "min-h-10 py-0 pe-18")}>
     {onBack && <Button variant="ghost" size="sm" iconOnly aria-label={t("All comments")} onClick={onBack}><ArrowLeft /></Button>}
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Previous comment")} title={`${t("Previous comment")} (P)`} disabled={at < 1} onClick={() => onStep(-1)}><ChevronUp /></Button>
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Next comment")} title={`${t("Next comment")} (N)`} disabled={at < 0 || at >= count - 1} onClick={() => onStep(1)}><ChevronDown /></Button>
-    <span className="thread-count">{at >= 0 && t("{n} of {count}", { n: at + 1, count })}</span>
+    <span className={cn("thread-count flex-1 px-1 whitespace-nowrap max-sm:invisible max-sm:w-0 max-sm:px-0 tabular-nums", quietText)}>{at >= 0 && t("{n} of {count}", { n: at + 1, count })}</span>
     {(resolved ? permissions.canReopen : permissions.canResolve) && <Button variant="ghost" size="sm" aria-disabled={busy || undefined}
       title={resolved ? undefined : `${t("Resolve and open the next comment")} (E)`} onClick={() => { if (!busy) onToggleResolved(); }}>
       {resolved ? <RotateCcw /> : <Check />}{t(resolved ? "Reopen" : "Resolve")}
     </Button>}
     <Popover label={t("Comment options")} align="end" trigger={<Button variant="ghost" size="sm" iconOnly className="thread-options" aria-label={t("Comment options")}><Ellipsis /></Button>}>
-      <div className="comment-workspace thread-menu"><p>{source}</p>{menu}</div>
+      <div className={cn("comment-workspace thread-menu -m-1 grid w-65 gap-1", bodyText)}><p className={cn("m-0 px-2 py-1", quietText)}>{source}</p>{menu}</div>
     </Popover>
     {onClose && <Button variant="ghost" size="sm" iconOnly aria-label={t("Close comment")} onClick={onClose}><X /></Button>}
   </header>;
@@ -165,10 +175,10 @@ export function DeleteConfirm({ busy, onDelete, onCancel }: { busy: boolean; onD
     box.current?.querySelector<HTMLElement>("button:last-child")?.focus();
   }, []);
   const cancel = () => { onCancel(); if (opener.current instanceof HTMLElement) opener.current.focus(); };
-  return <div ref={box} className="comment-delete-confirm" role="alertdialog" aria-labelledby="comment-delete-question"
+  return <div ref={box} className={cn("comment-delete-confirm mt-3 flex flex-wrap items-center gap-2 rounded-[10px] bg-accent p-3", bodyText)} role="alertdialog" aria-labelledby="comment-delete-question"
     onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); } }}>
-    <p id="comment-delete-question">{t("Delete this comment? Replies will be kept.")}</p>
-    <Pressable aria-disabled={busy || undefined} onClick={() => { if (!busy) onDelete(); }}>{t("Delete")}</Pressable>
-    <Pressable onClick={cancel}>{t("Cancel")}</Pressable>
+    <p id="comment-delete-question" className="m-0 basis-full">{t("Delete this comment? Replies will be kept.")}</p>
+    <Button variant="danger" size="sm" aria-disabled={busy || undefined} onClick={() => { if (!busy) onDelete(); }}>{t("Delete")}</Button>
+    <Button variant="ghost" size="sm" onClick={cancel}>{t("Cancel")}</Button>
   </div>;
 }

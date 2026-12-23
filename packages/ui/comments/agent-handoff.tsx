@@ -6,7 +6,6 @@ import { useCommentToast } from "./comment-toast";
 import { agentRequest } from "./core/handoff";
 import { useT } from "./locale";
 import { commentText } from "./presentation";
-import "./agent-handoff.css";
 
 /** Lets the reader pick comments and copies a request that their agent can answer. */
 export function AgentHandoff({ rows, slug, address }: { rows: CommentThreadDetail[]; slug: string; address: string }) {
@@ -28,16 +27,16 @@ export function AgentHandoff({ rows, slug, address }: { rows: CommentThreadDetai
       // An answered comment waits for a person.
       if (next) setLeft(new Set(rows.filter(({ thread }) => thread.resultVersionId).map(({ thread }) => thread.id)));
     }}
-    trigger={<Button variant="secondary" className="agent-handoff"><Bot />{t("Hand comments to your agent")}</Button>}
+    trigger={<Button variant="secondary" className="agent-handoff w-full"><Bot />{t("Hand comments to your agent")}</Button>}
     footer={<Button variant="primary" disabled={!picked.length} onClick={() => void copy()}>{t(picked.length === 1 ? "Copy request for 1 comment" : "Copy request for {n} comments", { n: picked.length })}</Button>}>
-    <div className="agent-handoff-list">
-      {rows.map(({ thread: { id }, messages: { items: [first] } }) => <label key={id}>
+    <div className="agent-handoff-list grid">
+      {rows.map(({ thread: { id }, messages: { items: [first] } }) => <label key={id} className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2 hover:bg-accent [&>input]:mt-0.5">
         <Checkbox checked={!left.has(id)} onChange={() => setLeft(before => {
           const next = new Set(before);
           if (!next.delete(id)) next.add(id);
           return next;
         })} />
-        <span><b>{first?.authorDisplayName || t("Participant")}</b> {commentText(first, t)}</span>
+        <span className="line-clamp-2 min-w-0 wrap-anywhere"><b className="font-medium">{first?.authorDisplayName || t("Participant")}</b> {commentText(first, t)}</span>
       </label>)}
     </div>
   </Dialog>;

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Bell, BellOff } from "lucide-react";
-import { Pressable } from "../design";
+import { cn } from "../cn";
+import { Button } from "../design";
 import { commentRequest } from "./comment-client";
+import { menuButton, quietText } from "./classes";
 import { useT } from "./locale";
 
 // A save can outlive the button. Reopened discussions fetch with their own credentials once it settles.
@@ -37,11 +39,11 @@ export default function FollowDiscussion({ endpoint, shareToken }: { endpoint: s
     setBusy(false);
   };
   const Icon = following ? Bell : BellOff;
-  return <span className="discussion-follow">
-    <Pressable disabled={following === undefined && !failed && !busy} aria-disabled={busy || undefined} aria-pressed={following ?? false} onClick={() => void press()}
+  return <span className="discussion-follow grid">
+    <Button variant="ghost" size="sm" className={menuButton} disabled={following === undefined && !failed && !busy} aria-disabled={busy || undefined} pressed={following ?? false} onClick={() => void press()}
       title={t(following ? "New replies notify you. Unfollow to stop reply notifications; mentions still notify you." : "Notify me about new replies")}>
-      <Icon size={14} /> {t(following ? "Following" : "Follow discussion")}
-    </Pressable>
-    {failed && <small role="alert">{t("Could not update subscription.")}</small>}
+      <Icon size={14} />{t(following ? "Following" : "Follow discussion")}
+    </Button>
+    {failed && <small role="alert" className={cn(quietText, "text-destructive")}>{t("Could not update subscription.")}</small>}
   </span>;
 }
