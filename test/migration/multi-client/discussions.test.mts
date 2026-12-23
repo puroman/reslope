@@ -3,11 +3,13 @@ import test from "node:test";
 import { mountPath, openPage, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
-async function submit(page: Page, path: string, feedback: any) {
-  await page.locator(".quick-comment textarea").fill(feedback);
+const wholePage = ".comment-panel .comment-composer", atPlace = ".place-card .comment-composer";
+
+async function submit(page: Page, path: string, feedback: string, composer: string) {
+  await page.locator(composer + " textarea").fill(feedback);
   const [response] = await Promise.all([
     page.waitForResponse((r: any) => r.request().method() === "POST" && new URL(r.url()).pathname === path),
-    page.locator(".quick-send").click(),
+    page.locator(composer + ' button[type="submit"]').click(),
   ]);
   assert.ok([200, 201].includes(response.status()), `Save returned HTTP ${response.status()}`);
   return response.json();
@@ -36,27 +38,29 @@ for (const mount of mounts) {
     const response = await openPage(page, reader + "/comments");
     assert.equal(new URL(response.url()).pathname, mount + "/s/" + slug);
     assert.equal(new URL(page.url()).searchParams.get("comments"), "all");
-    await page.waitForSelector(".quick-comment [aria-label='Select an element']", { visible: true });
-    assert.equal(await page.$eval(".comment-panel-heading h2 small", el => el.textContent.trim()), "0");
-    await page.click(".quick-comment [aria-label='Select an element']");
+    await page.waitForSelector(".comment-start", { visible: true });
+    await page.waitForFunction(() => document.querySelector('.comment-tabs [aria-pressed="true"] span')?.textContent === "0");
     const frameElement = await page.waitForSelector("iframe.fs-frame");
     assert.doesNotMatch(await frameElement!.evaluate(el => el.sandbox.value), /allow-same-origin/);
     const frame = await page.waitForFrame(candidate =>
       candidate.parentFrame() === page.mainFrame() && candidate.url().startsWith(publicUrl + "/api/preview/"));
+    // A place can be chosen once the page takes part in commenting.
+    await frame.waitForSelector("[data-artifact-comment-overlay]");
+    await page.locator(".comment-start").click();
     await page.waitForSelector(".comment-selection", { visible: true });
     await frame.click("h1", { offset: { x: 12, y: 16 } });
-    await page.waitForFunction(() => document.querySelector(".quick-quote")?.textContent.includes("Release checklist"));
+    await page.waitForFunction(() => document.querySelector(".comment-quote-text")?.textContent.includes("Release checklist"));
     const note = "Please confirm the release checklist.";
-    const detail = await submit(page, endpoint, note);
+    const detail = await submit(page, endpoint, note, atPlace);
     const threadId = detail.thread.id;
     assert.equal(detail.space.versionId, versionId);
     assert.equal(detail.space.entry.kind, "main");
     assert.equal(detail.thread.anchor.kind, "html");
     await openPage(page, reader + "/comments?thread=" + encodeURIComponent(threadId));
     await page.waitForFunction(text => (document.querySelector(".comment-conversation") as HTMLElement)?.innerText.includes(text), {}, note);
-    await page.waitForSelector('.quick-comment textarea[aria-label="Reply"]', { visible: true });
+    await page.waitForSelector(atPlace + ' textarea[aria-label="Reply"]', { visible: true });
     const answer = "Confirmed on the local revision.";
-    await submit(page, endpoint + "/" + threadId + "/messages", answer);
+    await submit(page, endpoint + "/" + threadId + "/messages", answer, atPlace);
     await page.reload();
     await page.waitForFunction(text => (document.querySelector(".comment-conversation") as HTMLElement)?.innerText.includes(text), {}, answer);
     const actual = await page.evaluate(async path => {
@@ -91,29 +95,27 @@ for (const mount of mounts) {
     await Promise.all([member.waitForNavigation(), member.click(team)]);
     const shareUrl = publicUrl + "/v/" + encodeURIComponent(share.token);
     assert.equal((await member.goto(shareUrl + "?comments=all"))!.status(), 200);
-    await member.waitForSelector(".quick-comment [aria-label='Select an element']", { visible: true });
-    assert.match(await member.$eval(".comment-scope-note", el => (el as HTMLElement).innerText), /Independent discussion/);
+    await member.waitForSelector(wholePage, { visible: true });
     assert.ok(!(await member.$eval("aside", el => el.innerText)).includes(note));
     const sharedNote = "Feedback from the shared discussion.";
-    const sharedThread = await submit(member, endpoint, sharedNote);
+    const sharedThread = await submit(member, endpoint, sharedNote, wholePage);
     assert.equal(sharedThread.space.versionId, versionId);
     assert.deepEqual(sharedThread.space.entry, { kind: "share", shareId: share.id });
     assert.equal(sharedThread.thread.anchor.kind, "document");
     // From the private page, address a selection to just this review.
     await openPage(page, reader + "?comments=all");
-    await page.waitForSelector('.quick-comment [aria-label="Select an element"]');
+    await page.waitForSelector(".comment-start");
     const preview = await (await page.waitForSelector("iframe.fs-frame"))!.contentFrame();
     await preview!.waitForSelector("h1");
     await preview!.$eval("h1", title => getSelection()!.selectAllChildren(title));
     await preview!.locator("[data-comment-selection]").click();
-    await page.locator('.quick-comment [aria-label="More"]').click();
     await page.locator(".comment-destination [data-trigger]").click();
     await page.locator(`.comment-destination-options [data-value="${share.id}"]`).click();
     const excerpt = "A question for this review only.";
-    await page.locator(".comment-composer textarea").fill(excerpt);
+    await page.locator(atPlace + " textarea").fill(excerpt);
     const [saved] = await Promise.all([
       page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === endpoint),
-      page.locator('.comment-composer button[type="submit"]').click(),
+      page.locator(atPlace + ' button[type="submit"]').click(),
     ]);
     assert.ok(saved.ok());
     const selected = await saved.json();
@@ -122,8 +124,7 @@ for (const mount of mounts) {
 
     await anonymous.setViewport({ width: 1440, height: 960 });
     await openPage(anonymous, shareUrl + "?comments=all");
-    const guestPreview = await (await anonymous.waitForSelector("iframe.fs-frame"))!.contentFrame();
-    await guestPreview!.locator(`[data-comment-thread="${selected.thread.id}"]`).click();
+    await anonymous.locator(`[data-pin="${selected.thread.id}"]`).click();
     const conversation = (text: string) => anonymous.waitForFunction(body =>
       (document.querySelector(".comment-conversation") as HTMLElement)?.innerText.includes(body), {}, text);
     await conversation(excerpt);
@@ -141,9 +142,8 @@ for (const mount of mounts) {
 
     // A rollback makes a new revision, even when it restores the same content.
     await openPage(page, reader + "?comments=all");
-    await page.locator('.quick-comment [aria-label="More"]').click();
     const draft = "Keep the wording on the original revision.";
-    await page.locator(".comment-composer textarea").fill(draft);
+    await page.locator(wholePage + " textarea").fill(draft);
     await page.waitForFunction(() => (document.querySelector(".comment-composer") as HTMLElement)?.innerText.includes("Draft saved"));
     const restored = await page.evaluate(async ({ url, versionId }) => {
       const reply = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
