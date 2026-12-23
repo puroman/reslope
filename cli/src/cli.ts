@@ -294,16 +294,19 @@ function publishing(s: Session) {
       report(s, steps);
       partial(site, !!flags.visibility, description.descriptionError, shareError);
     });
-  program.command("visibility").description(t("Inspect or change main-link access; independent links are unchanged"))
-    .argument("<slug>").argument("[state]", t("private | team (your organization / company sign-in) | unlisted (link access, not discoverable) | public (discoverable)"))
-    .action(async (slug: string, state?: AccessLevel) => {
+  const states = t("private | team (your organization / company sign-in) | unlisted (link access, not discoverable) | public (discoverable)");
+  program.command("visibility", { hidden: true }).description(t("Compatibility alias: use access"))
+    .argument("<slug>").argument("[state]", states).action(setAccess);
+  program.command("access").description(t("Inspect or change who can open an artifact's main link; manage independent links with access links"))
+    .argument("<slug>").argument("[state]", states).action(setAccess);
+  async function setAccess(slug: string, state?: AccessLevel) {
       if (state && !access.includes(state)) usage("state must be private, team, unlisted or public");
       const c = client();
       emit(state ? await c.setVisibility(slug, state) : await c.getVisibility(slug), r => {
         out((r.access ?? r.visibility) + ": " + c.absolute(r.url) + (r.audienceLabel ? " (" + r.audienceLabel + ")" : ""));
         if (state === "private") out("Independent share links are not revoked.");
       });
-    });
+  }
   program.command("update")
     .option("--operation-key <key>", t("update identity; reuse to recover, change for a new operation"))
     .option("--official", t("designate the uploaded version as the only official version"))
@@ -397,7 +400,7 @@ function linking(s: Session) {
 
 function revisions(s: Session) {
   const { program, emit, out, err, client, source } = s;
-  const official = program.command("official").description(t("Manage the single official designation without changing latest contents"));
+  const official = program.command("official", { hidden: true }).description(t("Compatibility alias: use versions official"));
   async function designate(slug: string, versionId: string | null) {
     const c = client(), { officialRevision } = await c.getOfficial(slug);
     emit(await c.setOfficial(slug, versionId, officialRevision), r => out(versionId === null
@@ -408,6 +411,26 @@ function revisions(s: Session) {
     .action(designate);
   official.command("clear").argument("<slug>")
     .action((slug: string) => designate(slug, null));
+  const versions = program.command("versions").description(t("List, restore and designate versions of an artifact"));
+  versions.command("list", { isDefault: true }).description(t("Show the version history, newest first")).argument("<slug>")
+    .action(async (slug: string) => {
+      const c = client(false), [{ versions: rows, currentVersionId }, { officialVersionId }] = await Promise.all([c.listVersions(slug), c.getOfficial(slug)]);
+      emit({ slug, currentVersionId, officialVersionId, versions: rows }, () => rows.forEach(row => out([row.id, new Date(row.createdAt).toISOString(), row.source ?? "",
+        [row.id === currentVersionId && "current", row.id === officialVersionId && "official"].filter(Boolean).join(",")].join("\t"))));
+    });
+  versions.command("restore").description(t("Restore an earlier version as a new current version")).argument("<slug>").argument("<versionId>")
+    .action(async (slug: string, id: string) => restore(slug, id));
+  versions.command("official").description(t("Designate the single official version, or clear it; latest contents are unchanged"))
+    .argument("<slug>").argument("[versionId]").option("--clear", t("remove the official designation"))
+    .action((slug: string, id: string | undefined, flags: { clear?: boolean }) => {
+      if (!!id === !!flags.clear) usage("Give a version ID or --clear");
+      return designate(slug, id ?? null);
+    });
+  async function restore(slug: string, id: string) {
+    emit(await client().rollback(slug, id), r => out(`Restored ${slug}: new version ${r.versionId}`));
+  }
+  program.command("rollback", { hidden: true }).description(t("Compatibility alias: use versions restore")).argument("<slug>").argument("<versionId>")
+    .action(restore);
   program.command("lifecycle").description(t("Manage artifact lifecycle"))
     .command("set").argument("<slug>").argument("<state>", t("active, retired or superseded"))
     .option("--replacement <slug>", t("Same-workspace replacement"))
@@ -710,7 +733,8 @@ function reading({ program, client, out, err, emit, json }: Session) {
       }
       if (!matched) throw new CliError("");
     });
-  program.command("ls").description(t("Show the extracted text outline of an artifact"))
+  for (const command of [program.command("ls", { hidden: true }).description(t("Compatibility alias: use outline")),
+    program.command("outline").description(t("Show the extracted text outline of an artifact"))]) command
     .argument("<slug>").option("--version-id <id>", t("Read this exact authorized version"))
     .action(async (slug: string, flags: { versionId?: string }) => {
       const { outline = [] } = await client(false).readText(slug, { ...flags, maxChars: 1 });
@@ -764,13 +788,15 @@ const link = (share: { url: string; passcode?: string }) =>
   share.url + (share.passcode ? "  (passcode " + share.passcode + ")" : "");
 
 function sharing({ program, emit, out, client }: Session) {
-  program.command("revoke-share").description(t("Revoke an independent link; main-link access is unchanged")).argument("<slug>").argument("<share-id>")
-    .action(async (slug: string, id: string) => {
-      emit(await client().revokeShare(slug, id), () => out("Independent share revoked."));
-    });
+  const links = program.commands.find(command => command.name() === "access")!
+    .command("links").description(t("Advanced: independent links with their own access and isolated discussion"));
+  const revoke = async (slug: string, id: string) => emit(await client().revokeShare(slug, id), () => out("Independent share revoked."));
+  for (const command of [program.command("revoke-share", { hidden: true }).description(t("Compatibility alias: use access links revoke")),
+    links.command("revoke").description(t("Revoke an independent link; main-link access is unchanged"))])
+    command.argument("<slug>").argument("<share-id>").action(revoke);
   type Share = Parameters<ReslopeClient["createShare"]>[1] & { expires?: number };
-  program.command("share")
-    .description(t("Advanced: create an independent link and isolated discussion; ordinary sharing uses visibility"))
+  for (const command of [program.command("share", { hidden: true }).description(t("Compatibility alias: use access links create")),
+    links.command("create").description(t("Create an independent link and isolated discussion; ordinary sharing uses access"))]) command
     .argument("<slug>")
     .option("-p, --policy <policy>", t("public | login | email | passcode"), (v) => { const p = parsePolicy(v); if (!p) throw new InvalidArgumentError(t("policy is required")); return p; }, "public")
     .option("--mode <mode>", t("view | comment | edit"), (v) => { if (!["view","comment","edit"].includes(v)) throw new InvalidArgumentError(t("invalid share mode")); return v; }, "view")
@@ -945,10 +971,6 @@ export function buildProgram(io: Io = terminal, factory: Factory = (baseUrl, tok
   reading(s);
   sharing(s);
   sharedData(s);
-  program.command("rollback").description(t("Restore an earlier version as the current one")).argument("<slug>").argument("<versionId>")
-    .action(async (slug: string, id: string) => {
-      emit(await client().rollback(slug, id), r => out(`Rolled back ${slug}: new version ${r.versionId}`));
-    });
   program.command("rename", { hidden: true }).description(t("Change a site's title")).argument("<slug>").argument("<title>")
     .action(async (slug: string, title: string) => {
       emit(await client().rename(slug, title), r => out(`Renamed ${slug} to ${r.title}`));
