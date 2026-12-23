@@ -1,10 +1,13 @@
 import { useRef, useState } from "react";
 import { ChevronDown, BadgeCheck } from "lucide-react";
 import { Button, Menu, MenuItem, MenuLinkItem, Dialog } from "../design";
+import { cn } from "../cn";
+import { smallText } from "../design/overlay";
 import { useUi } from "../runtime";
+import { officialLinkClass } from "./artifact-status";
+import { errorClass } from "./classes";
 import { officialLink } from "./core/links";
 import type { SiteAnchor, CardSite } from "./model";
-import "./feed.css";
 
 type Row = { number: number; id: string; official: boolean; current: boolean };
 type Versions = { canManage: boolean; officialRevision: number; officialVersionId: string | null; versions: Row[] };
@@ -13,6 +16,8 @@ type Props = {
   site: Pick<CardSite, "slug" | "title" | "officialVersionNumber" | "officialVersionId" | "versionCount">;
   SiteLink: SiteAnchor; request: typeof fetch; canManage: boolean; token?: string; onMutated?(): void;
 };
+
+const menuNote = cn(smallText, "m-0 p-2 text-muted-foreground");
 
 function useVersions({ request, site, token, onMutated }: Props) {
   const { t } = useUi();
@@ -87,12 +92,12 @@ export default function VersionCell(props: Props) {
   const href = (id: string) => officialLink(site.slug, id);
   const label = number == null ? t("No official version") : t("Official v{n}", { n: number });
   function choices() {
-    if (loading) return <p role="status" className="lib-menu-note">{t("Loading…")}</p>;
+    if (loading) return <p role="status" className={menuNote}>{t("Loading…")}</p>;
     if (!data) return <MenuItem closeOnClick={false} onClick={load} label={t("Retry")} />;
     const link = data.officialVersionId && href(data.officialVersionId);
     return <>
       {link && <MenuLinkItem href={link} render={<SiteLink slug={site.slug} href={link} />} label={t("View official version")} />}
-      {!data.canManage ? <p className="lib-menu-note">{t("Only site managers can change the official version.")}</p> : <>
+      {!data.canManage ? <p className={menuNote}>{t("Only site managers can change the official version.")}</p> : <>
         {data.versions.map(row => <MenuItem key={row.id} disabled={row.official} onClick={() => pick(row)}
           label={t("Version {n}", { n: row.number })}
           description={[row.current && t("Latest version"), row.official && t("Official version")].filter(Boolean).join(" · ") || undefined} />)}
@@ -100,14 +105,14 @@ export default function VersionCell(props: Props) {
       </>}
     </>;
   }
-  const trigger = <Button ref={button} disabled={busy} variant="ghost" className="lib-version-pick" size="xs"
+  const trigger = <Button ref={button} disabled={busy} variant="ghost" className="lib-version-pick -ms-2 [&>svg]:size-3.5" size="xs"
     aria-label={t("Choose official version for {title}", { title: site.title })}>{label}<ChevronDown aria-hidden="true" /></Button>;
-  const current = site.officialVersionId ? <SiteLink className="lib-official" slug={site.slug} href={href(site.officialVersionId)}>
-    <BadgeCheck aria-hidden="true" />{label}</SiteLink> : <span>{label}</span>;
-  return <div className="lib-versions">
+  const current = site.officialVersionId ? <SiteLink className={officialLinkClass} slug={site.slug} href={href(site.officialVersionId)}>
+    <BadgeCheck aria-hidden="true" />{label}</SiteLink> : <span className="text-(--color-text-secondary)">{label}</span>;
+  return <div className="lib-versions flex flex-wrap items-center gap-x-2 gap-y-1">
     {canManage ? <Menu trigger={trigger} onOpenChange={open => { if (open) void load(); }}>{choices()}</Menu> : current}
-    {count != null && <small>{count === 1 ? t("1 version total") : t("{n} versions total", { n: count })}</small>}
-    {error && <small role="alert" className="lib-error">{error}</small>}
+    {count != null && <small className={cn(smallText, "text-muted-foreground")}>{count === 1 ? t("1 version total") : t("{n} versions total", { n: count })}</small>}
+    {error && <small role="alert" className={errorClass}>{error}</small>}
     <Dialog finalFocus={button} open={!!choice} onOpenChange={open => { if (!open && !busy) close(); }}
       title={choice?.target ? t("Set v{n} as official?", { n: choice.target.number }) : t("Remove official designation?")}
       description={choice?.target && choice.previous != null

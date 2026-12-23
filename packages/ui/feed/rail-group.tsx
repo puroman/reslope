@@ -2,7 +2,6 @@ import { Fragment, useState, useSyncExternalStore, type ReactNode } from "react"
 import { ChevronUp, Ellipsis } from "lucide-react";
 import { NavButton, NavGroup } from "../design/nav-item";
 import { useUi } from "../runtime";
-import "./feed.css";
 
 export const RAIL_GROUP_LIMIT = 5;
 const storageKey = (id: string) => `reslope:rail-folded:${id}`;
@@ -41,8 +40,8 @@ export function RailGroup({ id, label, actions, items, limit, footer }: {
   return (
     <NavGroup id={bodyId} heading={label} actions={actions} folded={folded} onToggleFold={toggle}>
       {visible.map((item) => <Fragment key={item.key}>{item.node}</Fragment>)}
-      {hidden > 0 && <NavButton className="lib-more" icon={<Ellipsis />} onClick={() => setExpanded(true)}>{t("Show {count} more", { count: hidden })}</NavButton>}
-      {expanded && limit !== undefined && items.length > limit && <NavButton className="lib-more" icon={<ChevronUp />} onClick={() => setExpanded(false)}>{t("Show less")}</NavButton>}
+      {hidden > 0 && <NavButton className="text-muted-foreground" icon={<Ellipsis />} onClick={() => setExpanded(true)}>{t("Show {count} more", { count: hidden })}</NavButton>}
+      {expanded && limit !== undefined && items.length > limit && <NavButton className="text-muted-foreground" icon={<ChevronUp />} onClick={() => setExpanded(false)}>{t("Show less")}</NavButton>}
       {footer}
     </NavGroup>
   );

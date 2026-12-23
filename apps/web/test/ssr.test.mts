@@ -114,9 +114,9 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(collection.headers.get("x-robots-tag"), "noindex, nofollow");
     assert.equal(collection.headers.get("cache-control"), "private, no-store");
     const collectionHtml = await collection.text();
-    assert.match(collectionHtml, /class="lib-grid"[^>]*aria-busy="true"/);
-    assert.match(collectionHtml, /class="lib-collection"/);
-    assert.match(collectionHtml, /class="app-head lib-collection-bar"/);
+    assert.match(collectionHtml, /class="lib-grid [^>]*aria-busy="true"/);
+    assert.match(collectionHtml, /class="lib-collection /);
+    assert.match(collectionHtml, /class="app-head lib-collection-bar /);
     assert.doesNotMatch(collectionHtml, /class="top-bar/);
     assert.ok(collectionHtml.includes(`aria-label="Sample Workspace home"`));
     assert.doesNotMatch(collectionHtml, /Owned 00|Fixture folder/);

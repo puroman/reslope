@@ -30,6 +30,7 @@ import { PublishPage } from "./publish-page";
 import { ThemeProvider, ThemeToggle } from "@reslope/ui/theme";
 import { cn } from "@reslope/ui/cn";
 import { ButtonLink, ConfirmProvider, FocusCard, LucideProvider, Tile, ToastRegion, TooltipProvider } from "@reslope/ui/design";
+import { scrollClass } from "@reslope/ui/feed/classes";
 import { UiProvider } from "@reslope/ui/runtime";
 import { useViewerNavigation } from "@reslope/ui/reader/viewer-navigation";
 
@@ -115,7 +116,7 @@ export function Shell() {
 
         </> : <>
           <AppHead title={t("Your artifacts")} />
-          <div className="app-scroll"><section className="intro">
+          <div className={scrollClass}><section className="intro">
             <p>{t("A shared home for published pages, reports, and documents.")}</p>
             <div className="intro-actions">
               <Link className="action" to="/explore">{t("Browse public artifacts")}</Link>

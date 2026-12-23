@@ -2,8 +2,10 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { Pin, Share2, X } from "lucide-react";
 import { useRevalidator } from "react-router";
 import { Button, Table, Tooltip } from "@reslope/ui/design";
+import { cn } from "@reslope/ui/cn";
 import ArtifactCard, { kindLabel } from "@reslope/ui/feed/artifact-card";
 import { ArtifactStatusChip, artifactReferenceHref } from "@reslope/ui/feed/artifact-status";
+import { gridClass, pinToggle, streamClass } from "@reslope/ui/feed/classes";
 import Faces from "@reslope/ui/feed/faces";
 import SiteVersionCell from "@reslope/ui/feed/site-version-cell";
 import { useAudienceText } from "@reslope/ui/sharing/audience-text";
@@ -17,6 +19,19 @@ import type { Presentation } from "./presentation";
 
 type Item = Presentation["items"][number];
 const subscribeNever = () => () => {};
+
+/* With a mouse the row's actions show on hover, on keyboard focus, while their menu is open and when marked to stay. */
+const rowActions = cn(
+  "inline-flex items-center justify-end gap-1 [&>*]:transition-opacity [&>*]:duration-(--duration-instant) [&>*]:ease-linear",
+  "[@media(hover:hover)_and_(pointer:fine)]:[&>:not([aria-pressed=true],[data-popup-open],[data-persist])]:opacity-0",
+  "group-hover/row:[&>:not([aria-pressed=true],[data-popup-open],[data-persist])]:opacity-100",
+  "group-focus-within/row:[&>:not([aria-pressed=true],[data-popup-open],[data-persist])]:opacity-100",
+);
+/* The upload button for picking an artifact to update takes the corner of the cover, over the live badge. */
+const itemClass = cn(
+  "lib-item relative min-w-0 data-unavailable:pointer-events-none data-unavailable:opacity-50",
+  "[&>.lib-update-pick]:absolute [&>.lib-update-pick]:start-2 [&>.lib-update-pick]:top-2 [&>.lib-update-pick]:z-(--layer-raised) [&:has(>.lib-update-pick)_.ds-card-leading]:hidden",
+);
 
 export function FeedResults({ view, items, actions, tagGroups, toggleTag, updatePicking, selected, selectionBox, removeRecent, canPin }: {
   view: FeedView; items: Item[]; actions: ReturnType<typeof useFeedItemActions>; tagGroups: string[];
@@ -44,28 +59,30 @@ export function FeedResults({ view, items, actions, tagGroups, toggleTag, update
     const pin = canPin && !unavailable ? () => void actions.togglePin(item) : undefined;
     const isSelected = selected.includes(slug);
     const blocked = updatePicking && !item.permissions?.canEditContent;
-    if (table) return <tr key={slug} data-artifact-id={slug} data-slug={slug} data-selected={isSelected || undefined} data-unavailable={blocked || undefined}>
-      <th scope="row"><span className="lib-site-cell">
+    if (table) return <tr key={slug} className="group/row data-selected:bg-accent data-unavailable:pointer-events-none data-unavailable:opacity-50" data-artifact-id={slug} data-slug={slug} data-selected={isSelected || undefined} data-unavailable={blocked || undefined}>
+      <th scope="row"><span className="flex min-w-0 items-center gap-2">
         {checkbox}
-        <span className="lib-site-title">
-          <FeedLink slug={slug} href={href}>{site.title}</FeedLink>
-          <ArtifactStatusChip status={site.status} />
-          <small>{reason ?? kindLabel(site.kind, t)}{!reason && site.takenDownAt ? " · " + t("Taken down") : ""}</small>
+        <span className="lib-site-title grid min-w-0 py-1">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <FeedLink className="truncate font-medium text-foreground no-underline" slug={slug} href={href}>{site.title}</FeedLink>
+            <ArtifactStatusChip status={site.status} />
+          </span>
+          <small className="text-[13px]/[18px] font-normal text-muted-foreground sm:text-xs/4">{reason ?? kindLabel(site.kind, t)}{!reason && site.takenDownAt ? " · " + t("Taken down") : ""}</small>
         </span>
         {site.tags?.length ? <TagChips tags={site.tags} groups={tagGroups} onSelect={toggleTag} limit={3} quiet /> : null}
       </span></th>
       <td><Faces participants={site.participants} max={4} /></td>
-      <td className="lib-cell-quiet">{tableAccessLabel(item, t, audienceText.label)}</td>
+      <td>{tableAccessLabel(item, t, audienceText.label)}</td>
       <td><SiteVersionCell key={slug} site={site}
         SiteLink={FeedLink} request={request} canManage={Boolean(share)} onMutated={() => { void revalidator.revalidate(); }} /></td>
-      <td className="lib-when" suppressHydrationWarning>{item.updatedAt != null && relTime(item.updatedAt, t, locale)}</td>
-      <td><span className="lib-row-actions">{updatePicking && actions.picker(item)}
+      <td><span className="text-muted-foreground" suppressHydrationWarning>{item.updatedAt != null && relTime(item.updatedAt, t, locale)}</span></td>
+      <td><span className={rowActions}>{updatePicking && actions.picker(item)}
         {share && <Tooltip label={t("Share")}><Button variant="ghost" size="xs" iconOnly aria-label={t("Share")} onClick={event => share(event.currentTarget)}><Share2 aria-hidden="true" /></Button></Tooltip>}
-        {pin && <Tooltip label={t(item.pinned ? "Unpin artifact" : "Pin artifact")}><Button variant="ghost" size="xs" iconOnly className="lib-pin-toggle" pressed={Boolean(item.pinned)}
+        {pin && <Tooltip label={t(item.pinned ? "Unpin artifact" : "Pin artifact")}><Button variant="ghost" size="xs" iconOnly className={pinToggle} pressed={Boolean(item.pinned)}
           aria-label={t(item.pinned ? "Unpin artifact" : "Pin artifact")} onClick={pin}><Pin aria-hidden="true" /></Button></Tooltip>}
         {menu}</span></td>
     </tr>;
-    return <div key={slug} className="lib-item" data-artifact-id={slug} data-slug={slug} data-unavailable={blocked || undefined}>
+    return <div key={slug} className={itemClass} data-artifact-id={slug} data-slug={slug} data-unavailable={blocked || undefined}>
       {updatePicking && actions.picker(item)}
       <ArtifactCard site={site} SiteLink={FeedLink} variant={view === "feed" ? "feed" : "grid"} href={href} preview={preview} unavailable={reason} actions={menu}
         pinned={item.pinned} leading={checkbox} selected={isSelected}
@@ -78,5 +95,5 @@ export function FeedResults({ view, items, actions, tagGroups, toggleTag, update
         <th scope="col">{t("Versions")}</th><th scope="col">{t("Updated")}</th><td aria-hidden="true" /></tr></thead>
       <tbody>{rows}</tbody>
     </Table>
-    : <div className={view === "grid" ? "lib-grid" : "lib-grid lib-stream"}>{rows}</div>}</div>;
+    : <div className={view === "grid" ? gridClass : streamClass}>{rows}</div>}</div>;
 }

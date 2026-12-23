@@ -42,7 +42,7 @@ export function Explore({ listing }: { listing: Presentation }) {
     <ExploreResults resultKey={`${listing.query.q ?? ""}|${listing.query.sort}|${listing.query.page}|${listing.query.pageSize ?? ""}`} q={draft} sort={listing.query.sort} page={listing.query.page} pageSize={listing.query.pageSize} total={listing.total}
       empty={!listing.items.length} pending={pending} onSearch={q => navigation.change("q", q, q ? 250 : 0)}
       onSort={sort => navigation.change("sort", sort)} onPage={page => navigation.change("page", page)}>
-      {listing.items.map(item => <div key={item.id} className="lib-item" data-artifact-id={item.id}>
+      {listing.items.map(item => <div key={item.id} className="min-w-0" data-artifact-id={item.id}>
         <ArtifactCard site={{ ...item, slug: item.id, updatedAt: item.updatedAt ?? 0 }} SiteLink={FeedLink} />
       </div>)}
     </ExploreResults>
