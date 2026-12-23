@@ -56,7 +56,7 @@ export default function AgentConnectionGuide(props: Connection) {
     <div role="tablist" className={cn(segments, "mx-auto mb-6 grid w-fit grid-cols-3 gap-0.5 max-sm:w-full")} aria-label={t("Connection method")}>
       {tabs.map(({ id, title }, i) => <Pressable key={id} role="tab" className={cn(segment, "flex-wrap gap-x-1.5 gap-y-0 px-3 text-center sm:min-h-7 sm:text-sm/5")} id={`tab-${id}`} aria-controls={id} aria-selected={i === active}
         tabIndex={i === active ? 0 : -1} onClick={() => visit(i)} onKeyDown={event => move(event, i)}>
-        {t(title)}{id === "agent" && <small className="text-xs/4 font-normal text-muted-foreground">{t("Recommended")}</small>}
+        {t(title)}{id === "agent" && <small className="text-xs/4 font-normal text-(--color-text-secondary)">{t("Recommended")}</small>}
       </Pressable>)}
     </div>
     {tabs.map(({ id, Page }, i) => <section role="tabpanel" className={cn(focusRing, "scroll-mt-16 rounded-lg [&[hidden]]:hidden")} key={id} id={id} tabIndex={0} hidden={i !== active} aria-labelledby={`tab-${id}`}><Page {...props} /></section>)}

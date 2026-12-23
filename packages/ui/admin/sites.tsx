@@ -5,6 +5,7 @@ import { ExternalLink, MoreHorizontal } from "lucide-react";
 import { code, column, inlineLabel, pager, rowActions, subLine } from "../account/classes";
 import { cn } from "../cn";
 import { Banner, Button, Checkbox, Chip, Count, Label, Menu, MenuItem, SearchField, Segmented, SettingsPage, SettingsRows, SettingsToolbar, Table, TableSkeleton } from "../design";
+import { touchLink } from "../design/control-classes";
 import { useUi } from "../runtime";
 import { formatBytes, formatWhen } from "./format";
 import ReasonDialog from "./reason-dialog";
@@ -89,7 +90,7 @@ export default function AdminSitesPage({ initialAnonymous }: { initialAnonymous:
                     <th scope="row" data-wrap="">
                       <span className="grid min-w-0">
                         <span>
-                          {s.deletedAt ? s.title : <Link href={`/s/${s.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-inherit [&>svg]:flex-none [&>svg]:text-muted-foreground">{s.title}<ExternalLink size={14} aria-hidden="true" /></Link>}
+                          {s.deletedAt ? s.title : <Link href={`/s/${s.slug}`} target="_blank" rel="noreferrer" className={cn(touchLink, "inline-flex items-center gap-1 text-inherit [&>svg]:flex-none [&>svg]:text-muted-foreground")}>{s.title}<ExternalLink size={14} aria-hidden="true" /></Link>}
                           {s.takenDownAt && <> <Chip tone="danger" title={s.takenDownReason ?? undefined}>{t("Taken down")}</Chip></>}
                           {s.deletedAt && <> <Chip tone="danger">{s.purgedAt ? t("Purged") : t("Deleted")}</Chip></>}
                         </span>

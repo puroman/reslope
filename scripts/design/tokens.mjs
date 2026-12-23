@@ -176,15 +176,15 @@ function theme({ accent }) {
       "secondary": zinc[100], "secondary-foreground": zinc[800],
       "muted": { L: .975, C: .001, H: 286 }, "muted-foreground": { ...zinc[500], L: .53 },
       "accent": { L: .95, C: .002, H: 286 }, "accent-foreground": zinc[900],
-      "border": zinc[200], "input": zinc[300], "ring": { ...brand, L: .64 },
+      "border": zinc[200], "input": zinc[300], "ring": { ...brand, L: .615 },
       "sidebar": zinc[50], "sidebar-foreground": zinc[900],
       "sidebar-primary": zinc[900], "sidebar-primary-foreground": zinc[50],
       "sidebar-accent": zinc[100], "sidebar-accent-foreground": zinc[900],
-      "sidebar-border": zinc[200], "sidebar-ring": { ...brand, L: .64 },
+      "sidebar-border": zinc[200], "sidebar-ring": { ...brand, L: .615 },
       "brand": brand,
-      "success": { L: .52, C: .13, H: 150 },
+      "success": { L: .505, C: .13, H: 150 },
       "warning": { L: .58, C: .13, H: 70 }, "warning-foreground": { L: .52, C: .13, H: 70 },
-      "destructive": { L: .55, C: .2, H: 25 }, "destructive-foreground": white,
+      "destructive": { L: .545, C: .2, H: 25 }, "destructive-foreground": white,
     },
     dark: {
       "background": black, "foreground": zinc[100],
@@ -219,11 +219,11 @@ const aliases = {
 /** Steps between the shadcn names that only the old names have. */
 const steps = {
   light: {
-    "bg-active": zinc[200], "border-strong": zinc[400], "text-secondary": zinc[600], "text-disabled": zinc[400],
+    "bg-active": zinc[200], "border-strong": zinc[400], "border-field": { ...zinc[400], L: .63 }, "text-secondary": zinc[600], "text-disabled": { ...zinc[400], L: .55 },
     "primary-hover": zinc[800], "tooltip": zinc[900], "on-tooltip": zinc[50], "success-on-dark": { L: .78, C: .15, H: 150 },
   },
   dark: {
-    "bg-active": zinc[800], "border-strong": zinc[600], "text-secondary": zinc[300], "text-disabled": zinc[600],
+    "bg-active": zinc[800], "border-strong": zinc[600], "border-field": { ...zinc[600], L: .565 }, "text-secondary": zinc[300], "text-disabled": { ...zinc[600], L: .615 },
     "primary-hover": zinc[300], "tooltip": zinc[800], "on-tooltip": zinc[50], "success-on-dark": { L: .78, C: .15, H: 150 },
   },
 };
@@ -236,6 +236,14 @@ const textPairs = [
   ["sidebar-foreground", "sidebar"], ["sidebar-primary-foreground", "sidebar-primary"], ["sidebar-accent-foreground", "sidebar-accent"],
   ["success", "background"], ["warning-foreground", "background"], ["destructive", "background"], ["destructive-foreground", "destructive"],
   ["text-secondary", "background"], ["on-tooltip", "tooltip"],
+  ["text-disabled", "background"], ["text-disabled", "card"], ["text-disabled", "muted"],
+];
+
+/** [field outline or focus ring, surface] pairs that must reach 3:1. A field shows where it is only by its outline.
+    A button, tab or chip has a label or an icon for that, so its quieter outline is not checked. */
+const edgePairs = [
+  ["border-field", "background"], ["border-field", "card"], ["border-field", "popover"], ["border-field", "muted"], ["border-field", "accent"],
+  ["ring", "background"], ["ring", "card"], ["ring", "popover"], ["ring", "muted"], ["ring", "accent"], ["sidebar-ring", "sidebar"],
 ];
 
 export function checkTextContrast(modes) {
@@ -245,9 +253,9 @@ export function checkTextContrast(modes) {
     if (ratio < 4.5) failures.push(`--color-on-avatar on --color-avatar-${tone}: ${ratio.toFixed(2)}:1 (requires 4.5:1)`);
   }
   for (const [mode, colors] of Object.entries(modes)) {
-    for (const [text, surface] of textPairs) {
-      const ratio = contrastRatio(rounded(colors[text]), rounded(colors[surface]));
-      if (ratio < 4.5) failures.push(`${mode} ${text} on ${surface}: ${ratio.toFixed(2)}:1 (requires 4.5:1)`);
+    for (const [pairs, required] of [[textPairs, 4.5], [edgePairs, 3]]) for (const [color, surface] of pairs) {
+      const ratio = contrastRatio(rounded(colors[color]), rounded(colors[surface]));
+      if (ratio < required) failures.push(`${mode} ${color} on ${surface}: ${ratio.toFixed(2)}:1 (requires ${required}:1)`);
     }
   }
   return failures;

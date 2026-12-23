@@ -37,7 +37,8 @@ export function Banner({ title, children, icon, actions, tone = "neutral", annou
 }) {
   return <div className={bannerVariants({ tone })} data-tone={tone}>
     {icon != null && <span className={bannerIconVariants({ tone })} aria-hidden="true">{icon}</span>}
-    <div className="min-w-0 flex-1" role={announce === "assertive" ? "alert" : announce ? "status" : undefined}>
+    {/* When less than 224px would be left beside the button, the button goes under the text. */}
+    <div className="min-w-0 flex-[1_1_14rem]" role={announce === "assertive" ? "alert" : announce ? "status" : undefined}>
       {title != null && <div className="font-medium text-foreground">{title}</div>}
       {children}
     </div>

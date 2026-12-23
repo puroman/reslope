@@ -21,7 +21,7 @@ export function ChoiceItem({ value, title, description, disabled }: {
       {description != null && <span className={cn(smallText, "text-muted-foreground")}>{description}</span>}
     </span>
     <Radio.Root value={value} disabled={disabled} className={cn(focusRing,
-      "box-border inline-grid size-4.5 flex-none cursor-[inherit] place-items-center rounded-full border border-(--color-border-strong) bg-card p-0 inset-shadow-[0_1px_--theme(--color-black/4%)] data-checked:border-primary data-checked:bg-primary sm:size-4 dark:inset-shadow-[0_1px_--theme(--color-white/6%)]")}>
+      "box-border inline-grid size-4.5 flex-none cursor-[inherit] place-items-center rounded-full border border-(--color-border-field) bg-card p-0 inset-shadow-[0_1px_--theme(--color-black/4%)] data-checked:border-primary data-checked:bg-primary sm:size-4 dark:inset-shadow-[0_1px_--theme(--color-white/6%)]")}>
       <Radio.Indicator className="size-1.5 rounded-full bg-primary-foreground data-unchecked:invisible" keepMounted />
     </Radio.Root>
   </label>;

@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { useRevalidator, useLocation } from "react-router";
 import { cn } from "@reslope/ui/cn";
-import { ButtonLink, Tile } from "@reslope/ui/design";
+import { ButtonLink, Tile, touchLink } from "@reslope/ui/design";
 import { notifyAuthChange } from "@reslope/ui/account/session-change";
 import { ThemeToggle } from "@reslope/ui/theme";
 import { useUi } from "@reslope/ui/runtime";
@@ -54,7 +54,7 @@ export function WorkspaceLayout({ account, children, section, headerCenter, hasS
       "border-b border-border bg-(--glass) ps-1.5 pe-2 [backdrop-filter:var(--blur)] sm:gap-3 sm:px-3.5",
     )}>
       <div className="flex min-w-0 items-center gap-2">
-        <a className="flex items-center gap-1.5 text-base font-medium tracking-(--tracking-tight) whitespace-nowrap text-foreground no-underline sm:text-sm"
+        <a className={cn(touchLink, "flex items-center gap-1.5 text-base font-medium tracking-(--tracking-tight) whitespace-nowrap text-foreground no-underline sm:text-sm")}
           href={path("/")} aria-label={t("{siteName} home", { siteName })}><Tile /><span className="max-sm:hidden">{siteName}</span></a>
         {admin && <span className="header-section border-s border-border ps-2 text-base/6 text-muted-foreground sm:text-sm/5.5">{t("Administration")}</span>}
       </div>
@@ -74,7 +74,7 @@ export function WorkspaceLayout({ account, children, section, headerCenter, hasS
     </main>
     <footer className={cn(column, "page-footer mt-12 mb-6 flex items-center justify-between gap-5 pt-[17px] text-[13px]/[18px] text-muted-foreground sm:text-xs")}>
       <span>{siteName}</span>
-      <a className="no-underline underline-offset-5 hover:text-foreground hover:underline" href={path("/for-agents")}>{t("Help & docs")}</a>
+      <a className={cn(touchLink, "no-underline underline-offset-5 hover:text-foreground hover:underline")} href={path("/for-agents")}>{t("Help & docs")}</a>
     </footer>
   </div>;
 }

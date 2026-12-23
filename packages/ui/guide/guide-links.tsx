@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { cn } from "../cn";
-import { focusRing } from "../design/control-classes";
+import { focusRing, touchLink } from "../design/control-classes";
 
-const link = cn(focusRing, "rounded-sm no-underline underline-offset-4 hover:text-foreground hover:underline");
+const link = cn(focusRing, touchLink, "rounded-sm no-underline underline-offset-4 hover:text-foreground hover:underline");
 
 function reveal(id: string) {
   const target = document.getElementById(id);

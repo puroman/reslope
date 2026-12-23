@@ -7,7 +7,7 @@ import { Skeleton } from "./skeleton";
 const tableClass = [
   "ds-table w-full border-collapse text-base sm:text-sm",
   "[&_:is(th,td)]:border-b [&_:is(th,td)]:border-border [&_:is(th,td)]:px-3 [&_:is(th,td)]:py-0 [&_:is(th,td)]:text-start [&_:is(th,td)]:whitespace-nowrap",
-  "[&_td]:h-10 [&_td]:text-(--color-text-secondary)",
+  "[&_td]:h-10 pointer-coarse:[&_td]:h-11 [&_td]:text-(--color-text-secondary)",
   "[&_th]:h-9 [&_th]:text-[13px]/[18px] [&_th]:font-medium [&_th]:text-muted-foreground sm:[&_th]:h-8 sm:[&_th]:text-xs",
   "[&_th[scope=row]]:text-base [&_th[scope=row]]:text-foreground sm:[&_th[scope=row]]:text-sm",
   "[&_:is(th,td):first-child]:ps-[var(--ds-table-inset,24px)] [&_:is(th,td):last-child]:pe-[var(--ds-table-inset,24px)]",
@@ -17,7 +17,7 @@ const tableClass = [
 ];
 
 export function Table({ className, ...props }: ComponentPropsWithRef<"table">) {
-  return <div className="ds-table-scroll overflow-x-auto">
+  return <div className="ds-table-scroll overflow-x-auto overflow-y-hidden scroll-p-1">
     <table {...props} className={cn(tableClass, "not-aria-busy:[&_tbody_tr]:hover:bg-accent", className)} />
   </div>;
 }

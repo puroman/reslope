@@ -24,9 +24,9 @@ export function LoveButton({ likes: { count, liked }, known, saving, onPress }: 
     aria-pressed={liked} aria-disabled={saving || undefined} disabled={known === "not yet"} onClick={() => void press()}>
     {known === "failed" ? <RefreshCw /> : <Heart stroke={liked ? "none" : "currentColor"} fill={liked ? "currentColor" : "none"} />}
     <span className="max-sm:truncate">{count}</span>
-    {cloud && <span className="love-cloud pointer-events-none absolute inset-0 animate-[cloud-end_1.1s_both] text-brand" aria-hidden="true" onAnimationEnd={event => { if (event.target === event.currentTarget) setCloud(false); }}>
+    {cloud && <span className="love-cloud pointer-events-none absolute inset-0 animate-[cloud-end_calc(var(--duration-progress)*1.1)_both] text-brand" aria-hidden="true" onAnimationEnd={event => { if (event.target === event.currentTarget) setCloud(false); }}>
       {hearts.map(([x, y, tilt, width], order) => <Heart key={order} fill="currentColor" stroke="none"
-        className="absolute top-1/4 left-1/4 h-auto w-(--heart-width) opacity-0 motion-safe:animate-[heart-rise_820ms_var(--ease-out)_var(--heart-delay)_both]" style={{
+        className="absolute top-1/4 left-1/4 h-auto w-(--heart-width) opacity-0 motion-safe:animate-[heart-rise_calc(var(--duration-progress)*.82)_var(--ease-out)_var(--heart-delay)_both]" style={{
         "--x": `${x}px`, "--y": `${y}px`, "--tilt": `${tilt}deg`, "--heart-width": `${width}px`, "--heart-delay": `${order * 38}ms`,
       } as CSSProperties} />)}
     </span>}

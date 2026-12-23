@@ -68,7 +68,7 @@ const modeClass = {
     "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(168px,30%)] animate-[panel-rise_var(--duration-slow)_var(--ease-out)]"),
 };
 const behindClass = "fixed inset-x-0 top-(--header-height) bottom-0 z-(--layer-header)";
-const gripClass = "activity-grip absolute z-3 touch-none focus-visible:bg-brand";
+const gripClass = "activity-grip absolute z-3 touch-none focus-visible:bg-ring";
 const upright = "inset-y-2 w-2 cursor-ew-resize", inCorner = "bottom-0 size-4";
 const gripPlace: Record<Edge, string> = {
   e: cn("e right-0", upright), w: cn("w left-0", upright), s: "s inset-x-4 bottom-0 h-2 cursor-ns-resize",
@@ -157,13 +157,13 @@ export function ActivityPanel({ children, close, visible, thread }: {
         const pressed = press.target as Element;
         if (floats && pressed.closest(".comment-panel-header") && !pressed.closest("button, a, input, select, summary, label")) moveBy(press);
       }}>
-      {phone && <Pressable className="activity-grabber grid h-6 w-full flex-none touch-none place-items-center" aria-label={t("Adjust sheet height")}
+      {phone && <Pressable className="activity-grabber grid h-6 w-full flex-none touch-none place-items-center focus-visible:-outline-offset-2" aria-label={t("Adjust sheet height")}
         onPointerDown={press => pull(press, () => {}, by => {
           const next = by ? swiped(step, by.y) : step;
           if (next) setStep(next); else close();
         })}
         // A click without a pointer comes from the keyboard.
-        onClick={event => { if (!event.detail) setStep(toggled(step)); }}><span className="h-1 w-10 rounded-full bg-(--color-border-strong)" /></Pressable>}
+        onClick={event => { if (!event.detail) setStep(toggled(step)); }}><span className="h-1 w-10 rounded-full bg-(--color-border-field)" /></Pressable>}
       <div className={cn("activity-tools absolute right-2 z-2 flex items-center", phone ? "top-6 min-h-10" : "top-2")}>
         {phone && <Tool label={t(full ? "Collapse comments" : "Expand comments")} icon={full ? ChevronDown : ChevronUp} onClick={() => setStep(toggled(step))} />}
         {!phone && <Menu align="end" trigger={<Button variant="ghost" size="sm" iconOnly aria-label={t("Panel position")}>
