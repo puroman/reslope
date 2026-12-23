@@ -21,11 +21,16 @@ export function teamReadableSql(user: string, joined = false) {
     AND ${joined ? audience : `EXISTS (SELECT 1 FROM site_sharing_state tst WHERE tst.site_id=s.id AND ${audience})`})`;
 }
 
-/** Whether `user` may edit `s` because its main link admits their account. Requests, lists and search all use this rule. */
-export function viewerEditSql(user: string, installation: "edit" | "view") {
+/**
+ * Whether `user` may edit `s` because its main link admits their account. Requests, lists and search all use this rule.
+ * It reads the saved installation setting itself, since other servers cache settings for a while. `environment` is what counts without one.
+ */
+export function viewerEditSql(user: string, environment: "edit" | "view") {
   return `(s.owner_id IS NOT NULL AND s.tenant_id<>'anonymous' AND s.deleted_at IS NULL AND s.taken_down_at IS NULL
     AND COALESCE((SELECT a.access FROM site_viewer_access a WHERE a.site_id=s.id),
-      (SELECT a.access FROM tenant_viewer_access a WHERE a.tenant_id=s.tenant_id),'${installation === "edit" ? "edit" : "view"}')='edit'
+      (SELECT a.access FROM tenant_viewer_access a WHERE a.tenant_id=s.tenant_id),
+      (SELECT CASE g.value WHEN '"edit"' THEN 'edit' WHEN '"view"' THEN 'view' END FROM settings g WHERE g.scope='global' AND g.key='defaultViewerAccess'),
+      '${environment === "edit" ? "edit" : "view"}')='edit'
     AND (${teamReadableSql(user)} OR (COALESCE(s.visibility,'public')<>'private' AND ${mainSharingActiveSql}
       AND EXISTS (SELECT 1 FROM users vu WHERE vu.id=${user} AND vu.disabled_at IS NULL AND vu.guest_since IS NULL))))`;
 }

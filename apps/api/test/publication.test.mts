@@ -63,7 +63,7 @@ async function assertReaderAccess(fixture: any, slug: string, versionId: string,
   assert.equal(reader.description, body.description);
   assert.equal(reader.preview.card.headline, body.preview.headline);
   assert.equal(reader.sourceAccess, true);
-  assert.equal(reader.content, undefined);
+  assert.equal(reader.content, body.html);
   assert.equal(reader.site.ownerId, undefined);
   await readJson(await http(path, { token: null }), 404);
   await readJson(await http(path, { token: actors.guest.token }), 404);

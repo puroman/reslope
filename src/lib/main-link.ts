@@ -49,7 +49,7 @@ export const changeMainLink = (q: RbacQuery, site: Site, change: rules.MainLinkC
 /** Checked again for every request and inside every commit, so a changed setting counts at once. */
 export async function viewerMayEdit(site: Site, userId: string | null, q: RbacQuery = rbacQuery): Promise<boolean> {
   if (!userId) return false;
-  return (await q(`SELECT s.id FROM sites s WHERE s.id=$1 AND ${viewerEditSql("$2", settings.defaultViewerAccess)}`, [site.id, userId])).length > 0;
+  return (await q(`SELECT s.id FROM sites s WHERE s.id=$1 AND ${viewerEditSql("$2", config.defaultViewerAccess)}`, [site.id, userId])).length > 0;
 }
 export const siteViewerAccess = (site: Site, q: RbacQuery = rbacQuery) => viewers.readSiteViewerAccess(q, site.id, settings.defaultViewerAccess);
 export const tenantViewerAccess = (tenantId: string, q: RbacQuery = rbacQuery) => viewers.readTenantViewerAccess(q, tenantId, settings.defaultViewerAccess);

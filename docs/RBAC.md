@@ -76,6 +76,7 @@ Unlike the other defaults, a change here also applies to existing artifacts with
 
 - They can change files and read the source. They cannot open old versions, roll back, rename, share,
   delete, run connectors or change the artifact's capabilities, such as its data rules.
+- They cannot link a version to a comment thread as its result.
 - Every edit is a new version with its author's name, and the owner can roll it back. It counts toward
   the owner's storage.
 - Guests and people who are not signed in never get this. A passcode does not give it either.
