@@ -12,7 +12,7 @@ type Edition = { createdAt: number; id: string; source: string; files: Tree };
 type Page = {
   slug: string; title: string; kind: SiteKind; versions: Edition[];
   owner: string | null; visibility: string; deleted?: boolean;
-  description?: string | null; preview?: { source: string; revision: number };
+  description?: string | null; tags?: string[]; preview?: { source: string; revision: number };
   officialRevision: number; officialVersionId: string | null;
 };
 type Link = { policy: string; slug: string; token: string; passcode?: string };
@@ -221,6 +221,9 @@ export class Library {
     }
     if (!canEdit && !["GET description", "GET preview"].includes(command)) fail(403, "forbidden");
     switch (action) {
+      case "tags":
+        if (method === "PUT") page.tags = (await request.json()).tags;
+        return json({ tags: page.tags ?? [], newTags: [] });
       case "description":
         if (method === "PUT") page.description = (await request.json()).description || null;
         return json({ description: page.description ?? null });

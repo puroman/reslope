@@ -55,3 +55,17 @@ it("shows the text outline as outline and keeps ls as a hidden alias", async ({ 
   const { slug } = await json("publish", "-");
   expect(await json("outline", slug)).toEqual(await json("ls", slug));
 });
+
+it("sets title, description and tags in one command and reports a failed field", async ({ server }) => {
+  const { command, json } = connected(server);
+  const { slug } = await json("publish", "-");
+  const changed = await json("set", slug, "--title", "Tide chart", "--description", "Weekly tides", "--tags", "project:coast, type:report");
+  expect(changed).toMatchObject({ title: "Tide chart", description: "Weekly tides", tags: ["project:coast", "type:report"], failures: [] });
+  expect((await json("set", slug, "--tags", "", "--description", "")).tags).toEqual([]);
+  expect(server.state.sites.get(slug)!.description).toBeNull();
+
+  const partial = await command(5, "set", slug, "--title", "Renamed", "--folder", "fld_missing");
+  expect(partial.error).toMatch(/folder: .*The others were saved/s);
+  expect(server.state.sites.get(slug)!.title).toBe("Renamed");
+  expect((await command(2, "set", slug)).error).toMatch(/at least one/);
+});
