@@ -1,6 +1,6 @@
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
-import "./popover.css";
+import { popupPositioner, popupVariants } from "./overlay";
 
 export type PopoverPlacement = Pick<BasePopover.Positioner.Props, "side" | "align" | "sideOffset" | "alignOffset">;
 
@@ -14,9 +14,9 @@ export function Popover({ trigger, children, side = "bottom", align = "start", s
   return <BasePopover.Root {...props}>
     <BasePopover.Trigger render={trigger} openOnHover={openOnHover} />
     <BasePopover.Portal>
-      <BasePopover.Positioner className="ds-popover-positioner" side={side} align={align}
+      <BasePopover.Positioner className={popupPositioner} side={side} align={align}
         sideOffset={sideOffset} alignOffset={alignOffset}>
-        <BasePopover.Popup className="ds-popover ds-popover-content" aria-label={label}>{children}</BasePopover.Popup>
+        <BasePopover.Popup className={popupVariants({ content: "popover" })} aria-label={label}>{children}</BasePopover.Popup>
       </BasePopover.Positioner>
     </BasePopover.Portal>
   </BasePopover.Root>;

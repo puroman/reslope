@@ -4,6 +4,7 @@ import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { createServer, type Server } from "node:http";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { tailwind } from "./fixtures/tailwind";
 
 describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", () => {
   let browser: Browser;
@@ -14,15 +15,16 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
     const output = await build({
       configFile: false,
       logLevel: "silent",
+      plugins: tailwind("test/fixtures/workspace-primitives-browser.tsx"),
       define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env.RESLOPE_BASE_PATH": JSON.stringify("") },
       build: { write: false, minify: false, lib: { entry: path.resolve("test/fixtures/workspace-primitives-browser.tsx"), name: "PrimitivesFixture", formats: ["iife"] } },
     });
-    const bundle = (Array.isArray(output) ? output[0] : output) as { output: { type: string; code?: string }[] };
+    const bundle = (Array.isArray(output) ? output[0] : output) as { output: { type: string; fileName: string; code?: string; source?: string }[] };
     const code = bundle.output.find((item) => item.type === "chunk")!.code!;
-    const css = [
+    const built = bundle.output.filter(item => item.fileName.endsWith(".css")).map(item => item.source).join("\n");
+    const css = built + [
       "packages/ui/design/tokens.css",
       "packages/ui/design/button.css",
-      "packages/ui/design/dialog.css",
       "packages/ui/design/field.css",
       "packages/ui/design/input.css",
       "packages/ui/design/search-field.css",
@@ -36,7 +38,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
       "packages/ui/comments/love-button.css",
       "packages/ui/reader/reader.css",
       "apps/web/src/base.css",
-      "packages/ui/design/tooltip-primitive.css",
     ].map(file => readFileSync(file, "utf8")).join("\n");
     server = createServer((req, res) => {
       if (req.url === "/bundle.js") { res.setHeader("Content-Type", "text/javascript"); res.end(code); }
@@ -178,6 +179,19 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.querySelector('[role="alertdialog"]'));
     expect(await page.$eval("#log", (el) => el.textContent)).toBe("dismissed");
+  });
+
+  it("keeps a phone dialog inside the screen when its title does not wrap", async () => {
+    await page.setViewport({ width: 390, height: 844 });
+    await page.addStyleTag({ content: "h2 { overflow: hidden; white-space: nowrap }" });
+    await page.click("#open");
+    await page.waitForSelector('[role="alertdialog"]');
+    const bounds = await page.$eval('[role="alertdialog"]', dialog => {
+      dialog.querySelector("h2")!.textContent = "A title that is much longer than a phone is wide ".repeat(3);
+      const { left, right } = dialog.getBoundingClientRect();
+      return { left, right };
+    });
+    expect(bounds).toEqual({ left: 0, right: 390 });
   });
 
   it("drops transitions under reduced motion", async () => {
