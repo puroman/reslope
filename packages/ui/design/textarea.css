@@ -1,6 +1,0 @@
-.ds-textarea {
-  min-block-size: calc(var(--space-16) + var(--space-12) + var(--space-2));
-  padding-block: var(--space-2);
-  resize: vertical;
-}
-.ds-textarea[data-code] { font: var(--type-code); }

@@ -83,7 +83,7 @@ export function SettingsRow({ id, label, hint, meta, children, ...props }: Omit<
 
 export function SettingsToolbar({ className, ...props }: ComponentPropsWithRef<"div">) {
   return <div {...props} className={cn(
-    "flex flex-wrap items-center gap-2 [&_.ds-select]:w-auto! [&>.ds-count]:ms-auto [&>.ds-search]:max-w-80 [&>.ds-search]:flex-[1_1_192px]",
+    "flex flex-wrap items-center gap-2 [&_.ds-select]:w-auto [&>.ds-count]:ms-auto [&>.ds-search]:max-w-80 [&>.ds-search]:flex-[1_1_192px]",
     className,
   )} />;
 }
