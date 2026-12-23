@@ -379,6 +379,9 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("keeps the choice of an element going when the page finishes loading meanwhile", async () => {
     previews.slowPicture = true;
     void desk.page().goto(desk.origin()).catch(() => {});
+    // Until the page has answered, a comment is about the whole page and nothing is chosen.
+    await (await frame()).waitForSelector("[data-artifact-comment-overlay]");
+    await desk.painted();
     await desk.page().locator(".comment-start").click();
     await (await frame()).waitForSelector("html[data-artifact-comment-select]");
     previews.finish();

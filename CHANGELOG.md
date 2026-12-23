@@ -11,6 +11,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Sharing in the new look.** The Share dialog, independent links, view history and bulk sharing use the same controls as the rest of the app, and link cards now fit a phone screen. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Reader in the new look.** The bar, menus and side panels stay dark and readable over a white page in the dark theme, and a retired, draft or older version is marked by one flat strip under the bar. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Upload and the editor in the new look.** Upload progress, results and problems each show as one clear card, the version list for editing is shorter, and on a phone the editor's toolbar takes two rows instead of three or four. ([#34](https://github.com/puroman/reslope/issues/34))
+- **Comments in the new look.** Pins, the comment box, threads, the comments panel and notifications use the same controls as the rest of the app, names show again when you mention someone, and a failed image upload is marked in red. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Account, administration, workspaces and the agent guide in the new look.** The account menu is a solid sheet with roomier rows on a phone, setup steps sit on cards, and wide tables on a phone scroll by themselves instead of shrinking the page. ([#34](https://github.com/puroman/reslope/issues/34))
 
 ## 0.2.2 (2026-12-23)

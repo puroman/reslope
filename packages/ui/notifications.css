@@ -1,43 +1,4 @@
-.notification-bell { position: relative; flex: none; }
-.notification-badge { position: absolute; inset-block-start: var(--space-1); inset-inline-end: var(--space-1); }
-
-.notifications-page { inline-size: min(calc(var(--control-lg) * 19), 100%); margin-inline: auto; padding: var(--space-8) var(--space-4); color: var(--color-text); }
-.notifications-page h1 { margin: 0; font: var(--type-title-2); }
-.notifications-page header > p { margin: var(--space-2) 0 var(--space-5); color: var(--color-text-secondary); font: var(--type-body); }
-.notifications-inbox { overflow: clip; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); background: var(--color-bg-raised); }
-
-/* In the drawer only the list scrolls, below the filters. */
-.notification-list-layout { display: flex; flex-direction: column; min-block-size: 0; }
-.notification-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-block-end: 1px solid var(--color-border-subtle); }
-.notification-list { flex: 1; min-block-size: 0; overflow-y: auto; scrollbar-gutter: stable; }
-
-/* A placeholder takes the room of a row, so the list does not jump when it arrives. */
-.notification-row, .notification-placeholder {
-  display: grid;
-  align-items: start;
-  box-sizing: border-box;
-  min-block-size: calc(var(--control-lg) * 3);
-  padding: var(--space-3) var(--space-4);
-  border-block-end: 1px solid var(--color-border-subtle);
-  overflow-wrap: anywhere;
-}
-.notification-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
-.notification-row[data-unread="true"] { background: var(--color-bg-subtle); }
-.notification-row:hover { background: var(--color-bg-hover); }
-.notification-row > a, .notification-placeholder { grid-template-columns: auto minmax(0, 1fr) auto; justify-items: start; gap: var(--space-3); }
-.notification-row > a { display: grid; color: inherit; text-decoration: none; }
-.notification-row strong { font: var(--type-body-strong); }
-.notification-row p { display: -webkit-box; overflow: hidden; margin: var(--space-1) 0; color: var(--color-text-secondary); font: var(--type-body); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.notification-row :is(small, time) { color: var(--color-text-tertiary); font: var(--type-small); }
-.notification-content > :is(small, time) { display: block; }
-.notification-unread-slot { min-inline-size: var(--space-2); padding-block-start: var(--space-1); }
-.notification-read { min-inline-size: calc(var(--control-lg) * 2); text-align: end; }
-.notification-placeholder > div { display: grid; gap: var(--space-2); inline-size: 100%; }
-.notification-empty { display: grid; place-items: center; min-block-size: calc(var(--control-lg) * 9); }
-.notification-more { display: flex; margin: var(--space-4) auto; }
-
-/* A phone has no room for the bell, so the account picture carries the mark. */
+/* A phone has no room for the bell, so the account picture carries the mark. The picture belongs to AccountButton. */
 @media (max-width: 720px) {
-  .site-header:has(:where(.account-trigger .avatar)) .notification-bell { display: none; }
   .site-header:has(:where(.notification-badge)) .account-trigger .avatar { box-shadow: 0 0 0 var(--space-0-5) var(--color-bg), 0 0 0 var(--space-1) var(--color-accent); }
 }

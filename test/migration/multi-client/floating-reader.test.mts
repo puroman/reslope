@@ -42,6 +42,26 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
     });
     await page.screenshot({ path: process.env.READER_SHOTS + (mount ? "migration-" : "root-") + label + ".png" });
   };
+  const wholePage = ".comment-panel .comment-composer", atPlace = ".place-card .comment-composer";
+  const write = async (composer: string, text: string) => {
+    await page.locator(composer + " textarea").fill(text);
+    await page.locator(composer + ' button[type="submit"]').click();
+  };
+  const shows = (selector: string, text: string) => page.waitForFunction((where, wanted) =>
+    document.querySelector<HTMLElement>(where)?.innerText.includes(wanted), {}, selector, text);
+  const place = async (label: string) => {
+    await page.locator('[aria-label="Panel position"]').click();
+    await page.locator(`[role="menuitemradio"] ::-p-text(${label})`).click();
+  };
+  // The bar leaves while the page scrolls down and returns on the way up.
+  const showBar = async () => {
+    const frame = await (await page.$(".fs-frame"))!.contentFrame();
+    await frame!.evaluate(() => { scrollTo(0, 200); });
+    await page.waitForSelector(".reader-header[data-tucked]");
+    await frame!.evaluate(() => { scrollTo(0, 0); });
+    await page.waitForSelector(".reader-header:not([data-tucked])");
+  };
+  const comments = '.reader-header [aria-label="Comments"]';
   const box = (selector: string) => page.$eval(selector, el => el.getBoundingClientRect().toJSON());
   await page.setViewport({width:1440,height:900});
   await openPage(page, reader);
@@ -61,9 +81,9 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
     await page.setViewport({width,height:width === 390 ? 844 : 900,hasTouch:width === 390});
     await capture(width + "-indicator");
     await page.locator(".reader-indicator").click();
-    await page.waitForSelector(width === 390 ? '.reader-header [aria-label="Comments"]' : ".quick-comment textarea", { visible: true });
+    await page.waitForSelector(comments, { visible: true });
     assert.ok(await page.$(".reader-header .quick-love"));
-    assert.equal(await page.$(width === 390 ? ".quick-comment" : ".quick-comment .quick-love"),null);
+    assert.equal(await page.$(".comment-composer"),null);
     await capture(width + "-header");
     if (width === 390) {
       const frame = await (await page.waitForSelector(".fs-frame"))!.contentFrame();
@@ -120,36 +140,39 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
     assert.equal(await page.$(".love-cloud"),null);
   }
   await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
-  const input = ".quick-comment textarea";
-  await page.locator(input).fill("General feedback");
-  await page.locator(".quick-send").click();
-  await page.waitForSelector('[aria-label="Reply"]');
-  await page.locator(input).fill("Thread reply");
-  await page.locator(".quick-send").click();
-  await page.waitForFunction(() => (document.querySelector(".comment-panel") as HTMLElement)?.innerText.includes("Thread reply"));
-  assert.equal(await page.$(".comment-message-menu, .comment-conversation-toolbar, .comment-reactions"),null);
-  await page.locator(".thread-tools").click();
-  await page.waitForSelector(".comment-message-menu");
+  await page.locator(comments).click();
+  await write(wholePage, "General feedback");
+  await page.waitForSelector('.place-card [aria-label="Reply"]');
+  await write(atPlace, "Thread reply");
+  await shows(".place-card .comment-thread", "Thread reply");
+  await page.waitForSelector(".place-card .comment-message-menu");
+  await page.locator('.place-card [aria-label="Close comment"]').click();
   await page.locator('.activity-tools [aria-label="Close comments"]').click();
-  await page.locator('[aria-label="Select an element"]').click();
+  await page.locator(".comment-start").click();
+  await page.waitForSelector(".comment-selection");
   const frame = await (await page.$(".fs-frame"))!.contentFrame();
   await frame!.locator("h2").click();
-  await page.waitForSelector(".quick-quote");
-  await page.locator(input).fill("Review this heading");
+  await page.waitForSelector(".place-card .comment-quote-text");
   const createdThread = page.waitForResponse(response => response.ok()
     && response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/comments"));
-  await page.locator(".quick-send").click();
+  await write(atPlace, "Review this heading");
   const { thread } = await (await createdThread).json();
-  const headingPin = `[data-comment-thread="${thread.id}"]`;
-  await page.waitForFunction(() => (document.querySelector(".comment-panel") as HTMLElement)?.innerText.includes("Review this heading"));
+  const headingPin = `[data-pin="${thread.id}"]`;
+  await shows(".place-card .comment-thread", "Review this heading");
   assert.equal(await page.$(".comment-notice"),null);
-  await page.locator('.activity-tools [aria-label="Close comments"]').click();
-  await frame!.locator(headingPin).click();
-  await page.waitForSelector('.activity-panel[data-mode="float"] .thread-passage');
-  const pin = await frame!.$eval(headingPin, el => el.getBoundingClientRect().toJSON());
-  assert.ok((await box(".activity-panel")).right <= pin.x + 14);
+  await page.locator('.place-card [aria-label="Close comment"]').click();
+  await page.waitForSelector(".place-card", { hidden: true });
+  await page.locator(headingPin).click();
+  await page.waitForSelector(".place-card .thread-passage");
+  const pin = await box(headingPin), card = await box(".place-card");
+  assert.ok(card.right <= pin.left || card.left >= pin.right || card.top >= pin.bottom || card.bottom <= pin.top, "The comment opens beside its pin");
   await capture("1440-pin-thread");
-  await page.locator('.comment-panel-heading [aria-label="All comments"]').click();
+  await page.locator('.place-card [aria-label="Close comment"]').click();
+  await showBar();
+  await page.locator(comments).click();
+  await place("Floating");
+  await page.waitForSelector('.activity-panel[data-mode="float"]');
+  await page.locator(".comment-tabs ::-p-text(Activity)").click();
   await page.waitForSelector(".activity-row");
   assert.equal(await page.$$eval(".activity-row a", links => links.filter(a => a.textContent === "Versions 1–2").length),1);
   await capture("1440-activity");
@@ -190,9 +213,9 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await page.waitForSelector(separator + '[aria-valuenow="490"]');
   await page.waitForFunction(() => Math.round(document.querySelector(".fs-frame")!.getBoundingClientRect().left) === 490);
   await capture("1440-docked-resized");
-  await page.locator('[aria-label="Switch side"]').click();
+  await place("Right side");
   await page.waitForFunction(() => Math.round(document.querySelector(".fs-frame")!.getBoundingClientRect().right) === 950);
-  await page.locator('[aria-label="Float panel"]').click();
+  await place("Floating");
   await page.waitForFunction(() => {
     const { left, width } = document.querySelector(".fs-frame")!.getBoundingClientRect();
     return Math.round(left) === 0 && width === 1440;
@@ -208,9 +231,11 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await page.waitForSelector(".activity-scrim");
   await capture("390-sheet-full");
   await page.locator(".activity-row[data-thread-id]").click();
-  await page.locator(input).fill("Mobile reply");
-  await page.locator(".quick-send").click();
-  await page.waitForFunction(() => (document.querySelector(".comment-panel") as HTMLElement)?.innerText.includes("Mobile reply"));
+  await write('.comment-panel .comment-composer[data-kind="reply"]', "Mobile reply");
+  await shows(".comment-panel .comment-thread", "Mobile reply");
+  // An open thread fills the phone and covers the bar.
+  await page.locator('.activity-tools [aria-label="Close comments"]').click();
+  await showBar();
   await page.locator('#reader-tools [aria-label="Share"]').click();
   const sharing = '.unified-share[role="dialog"]';
   await page.waitForSelector(sharing, { visible: true });
@@ -242,7 +267,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await openPage(visitor,publicUrl + "/v/" + token + "?presentation=1");
   await visitor.waitForNetworkIdle();
   await visitor.tap(".reader-toggle");
-  assert.equal(await visitor.$(".reader-people, .quick-love, .quick-comment textarea"), null);
+  assert.equal(await visitor.$(".reader-people, .quick-love, .comment-composer"), null);
   await visitor.locator('#reader-tools [aria-label="More"]').click();
   assert.equal(await visitor.$eval(".presentation-exit",el=>(el as HTMLAnchorElement).href),publicUrl+"/v/"+token);
   await guest.close();
@@ -258,14 +283,16 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await page.evaluate(() => sessionStorage.setItem("artifact:reader-tools", "full"));
   await openPage(page, reader);
   await page.locator(".reader-toggle").click();
-  await page.locator('.reader-header [aria-label="Comments"]').click();
+  await page.locator(comments).click();
   await page.waitForFunction(() => document.querySelector('.reader-header [aria-label="Comments"] span')?.textContent === "2");
   assert.equal(await page.$eval(".reader-header .quick-love > span", el => el.textContent), "2");
-  await page.select('.activity-filter select', 'Comments');
-  await page.waitForSelector('.comment-search');
-  await page.locator('.comment-toolbar [aria-label="Filters"]').click();
-  await page.waitForSelector('.comment-filter-drawer');
-  await page.select('.activity-filter select', 'All');
+  await page.locator('.comment-panel-heading [aria-label="Search"]').click();
+  await page.waitForSelector(".comment-search");
+  await page.locator('.comment-panel-heading [aria-label="List options"]').click();
+  await page.waitForSelector(".comment-list-menu");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(".comment-list-menu", { hidden: true });
+  await page.locator(".comment-tabs ::-p-text(Activity)").click();
   await page.locator(".activity-row ::-p-text(Review this heading)").click();
   assert.equal(await page.$(".comment-history-banner"), null);
   const canvasVersion = () => page.evaluate(() => new URL((document.querySelector("iframe.fs-frame")! as HTMLIFrameElement).src).searchParams.get("__artifact_version"));

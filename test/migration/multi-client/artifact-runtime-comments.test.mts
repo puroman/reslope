@@ -5,7 +5,7 @@ import type { Frame, Page } from "puppeteer-core";
 
 const html = `<!doctype html><title>Composer fixture</title><main><h1 id="target">Review this heading</h1></main>
 <script>window.comments = window.reslope.use("comments");</script>`;
-const editor = '.quick-comment [aria-label="Comment"]';
+const composer = ".comment-composer[data-active]", editor = composer + ' [aria-label="Comment"]';
 const close = 'button[aria-label="Close composer"]';
 
 for (const mount of ["", "/migration"]) {
@@ -82,14 +82,14 @@ for (const mount of ["", "/migration"]) {
 
     await ownerFrame!.evaluate(async () => (await window.comments).openComposer(window.target));
     await owner.waitForSelector(editor, { visible: true });
-    assert.equal(await owner.$eval(".quick-quote span", node => node.textContent), "Review this heading");
+    assert.equal(await owner.$eval(composer + " .comment-quote-text", node => node.textContent), "Review this heading");
     assert.equal(await owner.$eval(editor, node => (node as HTMLInputElement).value), "");
     assert.deepEqual(writes, []);
     await owner.type(editor, "Posted by the reader");
     const [created] = await Promise.all([
       owner.waitForResponse(response => response.request().method() === "POST" &&
         new URL(response.url()).pathname.endsWith("/comments")),
-      owner.click(".quick-send"),
+      owner.click(composer + ' button[type="submit"]'),
     ]);
     assert.ok(created.ok());
     const [write] = writes.map(body => JSON.parse(body));
@@ -111,7 +111,7 @@ for (const mount of ["", "/migration"]) {
       return [typeof comments.anchorFor, comments.canSendToClaude(), await comments.create().catch((error: any) => error.code)];
     }), ["function", false, "unavailable"]);
     await fullPage.waitForSelector(editor, { visible: true });
-    assert.equal(await fullPage.$(".quick-quote"), null);
+    assert.equal(await fullPage.$(composer + " .comment-quote-text"), null);
     await fullPage.close();
     assert.deepEqual(await pinned!.evaluate(async () => {
       const comments = await window.comments;

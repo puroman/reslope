@@ -1,6 +1,5 @@
 import "@reslope/ui/design/tokens.css";
 import "../../apps/web/src/base.css";
-import "../../packages/ui/comments/comment-workspace.css";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";

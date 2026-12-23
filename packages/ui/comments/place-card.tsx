@@ -1,9 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { cn } from "../cn";
 import type { PreviewPlace } from "@reslope/contracts/discussions/contracts";
 import { cardBox, cardStage, type Box, type CardSide } from "./core/panel";
 import { PIN } from "./core/pins";
+import { bodyText, cardSurface } from "./classes";
 import type { CommentPlaces } from "./use-comment-preview";
-import "./place-card.css";
+import "./motion.css";
+
+/* The script below sets left, top and max-height. */
+const cardClass = cn("place-card fixed top-0 left-0 z-[calc(var(--layer-overlay)+1)] flex w-[min(360px,calc(100vw-var(--space-4)))] flex-col rounded-xl", cardSurface, bodyText,
+  "animate-[place-card-enter_var(--duration-fast)_var(--ease-out)]");
 
 const none: PreviewPlace[] = [];
 const nowhere = { subscribe: () => () => {}, getState: () => none };
@@ -58,5 +64,5 @@ export function PlaceCard({ places, id, position, label, children }: {
     if (page) docked.observe(page, { attributes: true, attributeFilter: ["data-dock", "style"] });
     return () => { listening.abort(); size.disconnect(); docked.disconnect(); };
   }, []);
-  return <section ref={card} className="place-card" aria-label={label}>{children}</section>;
+  return <section ref={card} className={cardClass} aria-label={label}>{children}</section>;
 }

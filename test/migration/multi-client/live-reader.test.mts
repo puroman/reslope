@@ -105,21 +105,20 @@ for (const mount of mounts) {
       assert.equal(await page.$(".version-toast"), null);
 
       await Promise.all([stream(page), openPage(page, reader + "/comments")]);
-      await page.locator(".quick-comment [aria-label='Select an element']").click();
-      await page.waitForSelector(".comment-selection", { visible: true });
       const frame = await page.waitForFrame(candidate =>
         candidate.parentFrame() === page.mainFrame() && candidate.url().startsWith(publicUrl + "/api/preview/"));
+      // A place can be chosen once the page takes part in commenting.
+      await frame.waitForSelector("[data-artifact-comment-overlay]");
+      await page.locator(".comment-start").click();
+      await page.waitForSelector(".comment-selection", { visible: true });
       await frame.click("h1", { offset: { x: 12, y: 14 } });
-      const comment = '.quick-comment textarea[aria-label="Comment"]';
+      const comment = ".place-card .comment-composer textarea";
       await page.waitForSelector(comment, { visible: true });
       await page.type(comment, "Keep this draft at its selected revision.");
       const fifth = await update(5, fourth);
       await page.waitForSelector(refresh, { visible: true });
       await version(page, fourth);
       assert.equal(await page.$eval(comment, el => el.value), "Keep this draft at its selected revision.");
-      await page.locator('.quick-comment [aria-label="More"]').click();
-      await page.waitForSelector(".comment-composer textarea", { visible: true });
-      assert.equal(await page.$eval(".comment-composer textarea", el => el.value), "Keep this draft at its selected revision.");
       await page.locator("button::-p-text(Discard draft)").click();
       await version(page, fifth);
     } finally {

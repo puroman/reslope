@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Bell, Check, Inbox } from "lucide-react";
 import type { NotificationItem, NotificationPage } from "@reslope/contracts/notifications";
+import { cn } from "./cn";
 import { Avatar, Banner, Button, ButtonLink, Dialog, Dot, EmptyState, Segmented, Skeleton, Tooltip } from "./design";
+import { smallText } from "./design/overlay";
 import { relTime } from "./rel-time";
 import { useUi } from "./runtime";
 import "./notifications.css";
+
+/* A placeholder takes the room of a row, so the list does not jump when it arrives. */
+const rowClass = "grid min-h-30 items-start border-b border-border px-4 py-3 wrap-anywhere";
+const columnsClass = "grid-cols-[auto_minmax(0,1fr)_auto] justify-items-start gap-3";
+const detailClass = cn("text-muted-foreground", smallText);
 
 /** Sent on the window whenever something was marked as read, also by the discussion view. */
 const MARKED = "reslope:notifications-read";
@@ -52,10 +59,10 @@ export default function NotificationBell({ signedIn }: { signedIn: boolean }) {
   const all = <ButtonLink variant="ghost" href={path("/notifications")}>{t("View all notifications")} <ArrowRight size={16} aria-hidden="true" /></ButtonLink>;
   return <>
     <Tooltip label={t("Notifications")}>
-      <Button ref={bell} className="notification-bell" variant="ghost" iconOnly aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
+      <Button ref={bell} className="notification-bell relative flex-none max-sm:in-[.site-header:has(.account-trigger_.avatar)]:hidden" variant="ghost" iconOnly aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
         aria-label={t(unread ? "Notifications · unread updates" : "Notifications")}>
         <Bell size={20} aria-hidden="true" />
-        {unread && <span className="notification-badge"><Dot /></span>}
+        {unread && <span className="notification-badge absolute top-1 right-1 flex"><Dot /></span>}
       </Button>
     </Tooltip>
     <Dialog title={t("Notifications")} size="drawer" finalFocus={returnFocus} open={open} onOpenChange={setOpen} footer={all}>{open && <NotificationList />}</Dialog>
@@ -64,9 +71,9 @@ export default function NotificationBell({ signedIn }: { signedIn: boolean }) {
 
 export function NotificationsPage() {
   const { t } = useUi();
-  return <section className="notifications-page">
-    <header><h1>{t("Notification center")}</h1><p>{t("Replies and mentions, all in one place.")}</p></header>
-    <div className="notifications-inbox"><NotificationList /></div>
+  return <section className="mx-auto w-[min(47.5rem,100%)] px-4 py-8 text-foreground">
+    <header><h1 className="m-0 text-lg/6.5 font-semibold">{t("Notification center")}</h1><p className="mt-2 mb-5 text-base/6 text-(--color-text-secondary) sm:text-sm/5">{t("Replies and mentions, all in one place.")}</p></header>
+    <div className="notifications-inbox overflow-clip rounded-xl border border-border bg-card"><NotificationList /></div>
   </section>;
 }
 
@@ -121,29 +128,29 @@ function useInbox() {
 export function NotificationList() {
   const { t } = useUi();
   const { filter, page, busy, mark, choose, more, retry } = useInbox();
-  return <div className="notification-list-layout">
-    <div className="notification-filters">
+  return <div className="flex min-h-0 flex-col">
+    <div className="notification-filters flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
       <Segmented aria-label={t("Filter notifications")} value={filter} onValueChange={value => choose(value as Filter)}
         options={[{ value: "all", label: t("All") }, { value: "unread", label: t("Unread") }]} />
       <Button variant="ghost" disabled={busy || !more && !page?.items.some(item => !item.readAt)} onClick={() => void mark()}>
         <Check size={14} aria-hidden="true" /> {t("Mark all read")}
       </Button>
     </div>
-    <div className="notification-list" aria-busy={busy}>
+    <div className="notification-list min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]" aria-busy={busy}>
       {retry && <Banner tone="danger" announce="assertive" actions={<Button size="sm" onClick={retry}>{t("Retry")}</Button>}>{t("Could not load notifications.")}</Banner>}
       {!page && busy && <div role="status" aria-label={t("Loading…")}>{[0, 1, 2].map(row => <Placeholder key={row} />)}</div>}
-      {page && !page.items.length && !more && <div className="notification-empty">
+      {page && !page.items.length && !more && <div className="notification-empty grid min-h-90 place-items-center">
         <EmptyState heading="h3" icon={<Inbox size={20} />} title={t(filter === "unread" ? "No unread notifications" : "You're all caught up")}>
           {t("Follow a discussion to receive new replies here.")}
         </EmptyState>
       </div>}
-      {page?.items.map(item => <div key={item.id} className="notification-row" data-unread={item.available && !item.readAt}>
-        {item.available ? <Entry item={item} /> : <p>{t("This discussion is no longer available. No content is shown.")}</p>}
-        <div className="notification-read">
+      {page?.items.map(item => <div key={item.id} className={cn("notification-row grid-cols-[minmax(0,1fr)_auto] gap-2 hover:bg-accent data-[unread=true]:bg-muted data-[unread=true]:hover:bg-accent", rowClass)} data-unread={item.available && !item.readAt}>
+        {item.available ? <Entry item={item} /> : <p className="my-1 text-base/6 text-(--color-text-secondary) sm:text-sm/5">{t("This discussion is no longer available. No content is shown.")}</p>}
+        <div className="notification-read min-w-20 text-end">
           {!item.readAt && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void mark(item.id)}>{t("Mark read")}</Button>}
         </div>
       </div>)}
-      {more && <Button className="notification-more" disabled={busy} onClick={more}>{t("Load more")}</Button>}
+      {more && <Button className="mx-auto my-4 flex" disabled={busy} onClick={more}>{t("Load more")}</Button>}
     </div>
   </div>;
 }
@@ -152,21 +159,21 @@ function Entry({ item }: { item: Extract<NotificationItem, { available: true }> 
   const { t, locale, path } = useUi();
   const author = item.author || t("Participant"), place = item.shared ? item.shareLabel || t("Share discussion") : t("Main discussion");
   const query = new URLSearchParams({ message: item.messageId, notification: item.id });
-  return <a href={path(`/notifications/${encodeURIComponent(item.id)}?${query}`)}>
+  return <a className={cn("grid rounded-sm text-inherit no-underline", columnsClass)} href={path(`/notifications/${encodeURIComponent(item.id)}?${query}`)}>
     <Avatar name={author} size="md" decorative />
     <div className="notification-content">
-      <strong>{author} {item.agent && <small>{t("Agent")}</small>} ·{" "}{t(item.mentioned ? "mentioned you in a comment" : "replied to a discussion you follow")}</strong>
-      <p>{item.excerpt || t("Image attachment")}</p>
-      <small className="notification-context">{item.siteTitle} · v{item.versionNumber} ·{" "}{place}</small>
-      <time dateTime={new Date(item.createdAt).toISOString()}>{relTime(item.createdAt, t, locale)}</time>
+      <strong className="text-base/6 font-medium sm:text-sm/5">{author} {item.agent && <small className={detailClass}>{t("Agent")}</small>} ·{" "}{t(item.mentioned ? "mentioned you in a comment" : "replied to a discussion you follow")}</strong>
+      <p className="my-1 line-clamp-2 text-base/6 text-(--color-text-secondary) sm:text-sm/5">{item.excerpt || t("Image attachment")}</p>
+      <small className={cn("block", detailClass)}>{item.siteTitle} · v{item.versionNumber} ·{" "}{place}</small>
+      <time className={cn("block", detailClass)} dateTime={new Date(item.createdAt).toISOString()}>{relTime(item.createdAt, t, locale)}</time>
     </div>
-    <span className="notification-unread-slot">{!item.readAt && <Dot />}</span>
+    <span className="flex min-w-2 pt-2">{!item.readAt && <Dot />}</span>
   </a>;
 }
 
 function Placeholder() {
-  return <div className="notification-placeholder">
+  return <div className={cn(rowClass, columnsClass)}>
     <Skeleton width="var(--control-md)" height="var(--control-md)" />
-    <div>{["80%", "55%", "35%"].map(width => <Skeleton key={width} width={width} />)}</div>
+    <div className="grid w-full gap-2">{["80%", "55%", "35%"].map(width => <Skeleton key={width} width={width} />)}</div>
   </div>;
 }
