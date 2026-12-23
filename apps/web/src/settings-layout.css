@@ -1,4 +1,0 @@
-.settings-notice { margin-block-end: var(--space-4); }
-.session-guard:not([data-state="ready"]) { visibility: hidden; }
-
-.page-admin h1 { font: var(--type-console-title); letter-spacing: var(--tracking-display); }

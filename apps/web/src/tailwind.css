@@ -17,6 +17,10 @@
   }
 }
 
+/* The sidebar's remembered state: a mark on <html> until the page hydrates, then the shell's own attribute. */
+@custom-variant rail-closed (&:where([data-rail="closed"], [data-rail="closed"] *, html[data-rail-pref="closed"] *));
+@custom-variant rail-open (&:where(html:not([data-rail-pref="closed"]) :is([data-rail="open"], [data-rail="open"] *)));
+
 /* Reference only: utilities point at the tokens and no second --color-* or --radius-* reaches the page,
    where the old names mean something else (--color-accent is the brand color there). */
 @theme inline reference {
@@ -24,6 +28,8 @@
   --font-mono: var(--font-mono);
   /* `sm:` starts right above the phone layout, which ends at 720px. */
   --breakpoint-sm: 45.0625rem;
+  /* `lg:` starts right above the drawer layout, which ends at 1024px. */
+  --breakpoint-lg: 64.0625rem;
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: calc(1 / 0.6875);
   --radius-sm: calc(var(--radius) - 4px);
@@ -64,8 +70,10 @@
   --color-destructive-foreground: var(--destructive-foreground);
 }
 
-/* Loops of the design components. They use them behind `motion-safe:`. */
+/* Loops of the design components and the entrance of the app frame. They use them behind `motion-safe:`. */
 @theme {
+  --animate-fade-in: fade-in var(--duration-base) var(--ease-out);
+  @keyframes fade-in { from { opacity: 0; } }
   --animate-skeleton: skeleton 2.4s linear infinite;
   --animate-progress: progress 1.44s var(--ease-in-out) infinite alternate;
   @keyframes skeleton { to { background-position: -200% 0; } }

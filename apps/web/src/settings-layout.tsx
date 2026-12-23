@@ -10,7 +10,6 @@ import type { PackageJobsModel } from "@reslope/ui/account/use-package-jobs";
 import { Banner, Button, ConfirmProvider, Count, LucideProvider, NavItem, SettingsLayout, SettingsNavGroup } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 import { adminNav } from "./admin-routes";
-import "./settings-layout.css";
 
 const ADMIN_ICONS: Record<typeof adminNav[number]["view"], LucideIcon> = {
   overview: LayoutGrid, users: Users, tenants: Building2, sites: File, authorization: KeyRound, settings: SlidersHorizontal, system: Server,
@@ -48,7 +47,7 @@ export function SettingsShell({ account: { user, isAdmin }, packageJobs, claimRe
   const entry = (href: string, label: string, Icon: LucideIcon, { shown = true, trailing }: { shown?: boolean; trailing?: ReactNode } = {}) =>
     (shown || current === href) && <NavItem key={href} href={href} icon={<Icon />} trailing={trailing} aria-current={current === href ? "page" : undefined}>{label}</NavItem>;
   const failure = (key: string, lookup: typeof managed | typeof unclaimed, message: string, retry: string) => user && lookup.status === "error" &&
-    <div className="settings-notice" data-account-lookup={key} role="alert">
+    <div className="mb-4" data-account-lookup={key} role="alert">
       <Banner tone="warning" actions={<Button size="sm" aria-label={retry} onClick={lookup.retry}>{t("Try again")}</Button>}>{message}</Banner>
     </div>;
   const workspace = user && [entry("/tenants", t("Tenant settings"), Building2, { shown: manages }), entry("/authorization", t("Authorization"), Lock, { shown: manages })];

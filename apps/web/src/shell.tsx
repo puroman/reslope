@@ -1,5 +1,4 @@
 import { SITE_NAME } from "@reslope/contracts/brand-card";
-import "./shell.css";
 import { RouterLink } from "./router-link";
 import { FileX, LockKeyhole, Search, Server } from "lucide-react";
 import { useCallback, useContext, useMemo } from "react";
@@ -29,10 +28,15 @@ import { mountedPath } from "./paths";
 import { isAccountRoute, type AccountRoute, type ShellPage } from "./presentation";
 import { PublishPage } from "./publish-page";
 import { ThemeProvider, ThemeToggle } from "@reslope/ui/theme";
-import { ButtonLink, ConfirmProvider, FocusCard, LucideProvider, ToastRegion, TooltipProvider } from "@reslope/ui/design";
+import { cn } from "@reslope/ui/cn";
+import { ButtonLink, ConfirmProvider, FocusCard, LucideProvider, Tile, ToastRegion, TooltipProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
 import { useViewerNavigation } from "@reslope/ui/reader/viewer-navigation";
 
+const topLink = cn(
+  "border-b-2 border-transparent py-2 text-muted-foreground no-underline",
+  "hover:border-primary hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground",
+);
 
 function isAccountPage(data: ShellPage): data is Extract<ShellPage, { page: AccountRoute }> {
   return isAccountRoute(data.page);
@@ -82,24 +86,23 @@ export function Shell() {
       <FolderSync signInEnabled={Boolean(data.instance?.signInEnabled)} />
       {data.instance?.analytics && <BrowserAnalyticsMount analytics={data.instance.analytics} basePath={basePath} signInEnabled={Boolean(data.instance.signInEnabled)} />}
       <WelcomeNotice />
-      {data.page !== "home" && !publicDirectory && data.page !== "editor" && data.page !== "collection" && !activation && !isReader && !workspace && !isFocus && !error && <header className="top-bar">
-        <div className="top-bar-inner">
-          <Link className="wordmark" to="/">
-            <span className="brand-mark" aria-hidden="true" />
-            <span>{name}</span>
+      {data.page !== "home" && !publicDirectory && data.page !== "editor" && data.page !== "collection" && !activation && !isReader && !workspace && !isFocus && !error && <header className="top-bar border-b border-border bg-muted">
+        <div className="mx-auto flex min-h-18 w-[calc(100%-2rem)] flex-wrap items-center gap-x-8 gap-y-3 py-3 sm:w-[min(72rem,100%-3rem)]">
+          <Link className="inline-flex items-center gap-2 font-semibold wrap-anywhere text-foreground no-underline" to="/">
+            <Tile /><span>{name}</span>
           </Link>
-          <nav className="navigation" aria-label={t("Navigation")}>
-            <NavLink to="/" end>{t("Home")}</NavLink>
-            <NavLink to="/explore">{t("Explore")}</NavLink>
-            <NavLink to="/for-agents">{t("Setup")}</NavLink>
+          <nav className="flex items-center gap-4" aria-label={t("Navigation")}>
+            <NavLink className={topLink} to="/" end>{t("Home")}</NavLink>
+            <NavLink className={topLink} to="/explore">{t("Explore")}</NavLink>
+            <NavLink className={topLink} to="/for-agents">{t("Setup")}</NavLink>
           </nav>
-          <div className="settings">
+          <div className="flex items-center sm:ms-auto">
             <ThemeToggle />
           </div>
         </div>
       </header>}
       {data.page === "editor" ? <EditorPage data={data} /> : workspace ? <WorkspaceLayout account={workspace.account} section={adminPage ? "admin" : undefined}
-        headerCenter={adminTitle ? <span className="settings-header-title">{t(adminTitle)}</span> : undefined}>
+        headerCenter={adminTitle ? <span className="truncate text-base font-medium sm:text-sm">{t(adminTitle)}</span> : undefined}>
         {adminPage ? <AdminPage key={adminPage.account.user?.id ?? "operator"} data={adminPage} /> : receiver ? <PageReceiver /> : guide ? <AgentPage data={guide} /> : accountPage && <AccountPage key={accountPage.account.user?.id ?? "guest"} data={accountPage} />}
       </WorkspaceLayout> : activation ? <PublicWorkspace signInEnabled={activation.identity.oidcEnabled} landing={false}>
         <DeviceActivationPage key={activation.code} identity={activation.identity} initialCode={activation.code} basename={base} t={t} />

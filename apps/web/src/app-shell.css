@@ -1,97 +1,16 @@
-/* The app shell: the sidebar sits on the subtle surface and the content lives in one inset panel.
-   Page chrome shared with the shared-folder view (app-head, app-toolbar, app-scroll) is in feed/feed.css. */
-.app-shell {
-  --app-rail-width: 244px;
-  --app-upload-width: calc(var(--control-sm) + var(--control-xs));
-  display: grid;
-  grid-template-columns: var(--app-rail-width) minmax(0, 1fr);
-  block-size: 100dvh;
-  background: var(--color-bg-subtle);
-  color: var(--color-text);
-}
-.app-shell:where([data-rail="closed"]), :where(html[data-rail-pref="closed"]) .app-shell { grid-template-columns: 0 minmax(0, 1fr); }
-.app-shell:where([data-rail="closed"]) .app-side, :where(html[data-rail-pref="closed"]) .app-side { visibility: hidden; }
-.app-side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
-  min-block-size: 0;
-  overflow: auto;
-  padding: var(--space-2) var(--space-2) var(--space-3);
-}
-.app-ws { display: flex; align-items: center; gap: var(--space-1); margin-block-end: var(--space-2); }
-.app-ws .app-brand { flex: 1; min-inline-size: 0; block-size: var(--control-md); padding: 0 var(--space-1-5); border-radius: var(--radius-sm); }
-.app-ws .app-brand:hover { background: var(--color-bg-hover); }
-.app-brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-side-search { margin-block-end: var(--space-2); }
-.app-side-foot { display: grid; gap: var(--space-0-5); margin-block-start: auto; padding-block-start: var(--space-4); }
-.app-panel {
-  grid-column: 2;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  position: relative;
-  min-block-size: 0;
-  margin: var(--space-2) var(--space-2) var(--space-2) 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg);
-  box-shadow: var(--shadow-xs);
-}
-.app-panel > :where(.app-head, .app-toolbar, .app-scroll) { grid-column: 1 / -1; }
-.app-panel > .app-head {
-  grid-row: 1;
-  display: grid;
-  grid-template-columns: subgrid;
-  column-gap: var(--space-2);
-}
-.app-head-start { display: flex; align-items: center; gap: var(--space-2); min-inline-size: 0; }
-.app-head > .app-account { grid-column: 3; }
-.app-panel > .app-toolbar { grid-row: 2; }
-.app-panel > .app-scroll { grid-row: 3; }
-.app-panel:focus-visible { outline: none; }
-.app-shell:where([data-rail="closed"]) .app-panel, :where(html[data-rail-pref="closed"]) .app-panel { margin-inline-start: var(--space-2); }
-.app-scrim { display: none; }
-:where(html[data-view-pref]) .lib-results:where(:not([data-ready])) { visibility: hidden; }
+/* What the app frame still sets on components of other areas. The frame itself is in app-shell.tsx.
+   Move each block into its component when that area moves to Tailwind. */
 
-/* The account controls keep the product's own buttons; their menu is anchored under the avatar. */
-.app-account { display: flex; align-items: center; gap: var(--space-1); flex: none; }
-/* The bell arrives with the account: hold its place so the head never shifts. */
-.app-bell-slot { display: inline-flex; }
-.app-bell-slot:where([data-reserved]) { min-inline-size: var(--control-sm); }
-.app-account .account-trigger { position: relative; }
+/* AccountButton (packages/ui/account): its own unlayered stylesheet outranks any utility set here. */
 .app-account .auth-menu { inset-inline: auto 0; inset-block-start: calc(100% + var(--space-2)); inline-size: min(200px, calc(100vw - var(--space-6))); min-inline-size: 0; }
 .app-account .auth-menu-id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-account .avatar { inline-size: var(--control-xs); block-size: var(--control-xs); font: var(--type-small-strong); }
-.app-account .notification-bell { inline-size: var(--control-sm); block-size: var(--control-sm); border-radius: var(--radius-sm); }
 .app-account .auth-slot { min-block-size: var(--control-sm); min-inline-size: 0; }
 .app-account .auth-slot.is-loading { min-inline-size: var(--control-sm); }
 .app-account .auth-slot.is-user { inline-size: var(--control-sm); min-inline-size: var(--control-sm); }
 .app-account .nav-signin { padding: var(--space-1) var(--space-3); font: var(--type-body-strong); border-radius: var(--radius-sm); }
 
-/* Keep the uploader in the panel across page and rail changes. The header shares its grid track
-   when the rail is closed or a drawer. The other placements take it out of the header's flow. */
-.app-upload-slot {
-  grid-area: 1 / 2;
-  z-index: calc(var(--layer-header) + 1);
-  align-self: center;
-  display: flex;
-  padding-inline: var(--space-1);
-  border-block-end: 1px solid transparent;
-}
-@media (width > 1024px) {
-  :where(html:not([data-rail-pref="closed"])) .app-shell:where([data-rail="open"]):has(.app-upload-slot) .app-ws {
-    padding-inline-end: calc(var(--app-upload-width) + var(--space-1));
-  }
-  :where(html:not([data-rail-pref="closed"])) .app-shell:where([data-rail="open"]) .app-upload-slot {
-    position: fixed;
-    inset-inline-start: calc(var(--app-rail-width) - var(--space-2) - var(--app-upload-width));
-    inset-block-start: calc(var(--space-2) + (var(--control-md) - var(--control-sm)) / 2);
-    padding-inline: 0;
-    border: 0;
-  }
-}
+/* FeedUpload (packages/ui/upload): two small buttons beside the site name or in the head, one floating button on a phone. */
 .app-upload { display: inline-flex; align-items: center; flex: none; }
 .app-upload .home-upload-trigger,
 .app-upload .home-upload-more {
@@ -114,34 +33,7 @@
 .app-upload .home-upload-more:focus-visible { outline: 2px solid var(--color-focus-outline); outline-offset: 1px; }
 .app-upload-text { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .app-upload-fab-icon { display: none; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .app-panel > :where(.app-head, .app-toolbar, .app-scroll) { animation: app-fade var(--duration-base) var(--ease-out); }
-}
-@keyframes app-fade { from { opacity: 0; } }
-
-@media (max-width: 1024px) {
-  .app-shell, .app-shell:where([data-rail="closed"]) { grid-template-columns: 0 minmax(0, 1fr); }
-  .app-side {
-    position: fixed;
-    inset-block: 0;
-    inset-inline-start: 0;
-    z-index: var(--layer-overlay);
-    inline-size: 264px;
-    background: var(--color-bg-subtle);
-    box-shadow: var(--shadow-lg);
-    transform: translateX(-100%);
-    transition-property: transform, visibility;
-    transition-duration: var(--duration-slow);
-    transition-timing-function: var(--ease-out);
-    visibility: hidden;
-  }
-  .app-shell[data-drawer] .app-side { transform: none; visibility: visible; }
-  .app-scrim { display: block; position: fixed; inset: 0; z-index: calc(var(--layer-overlay) - 1); background: var(--color-scrim); }
-  .app-panel, .app-shell:where([data-rail="closed"]) .app-panel { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
-}
 @media (max-width: 720px) {
-  .app-upload-slot { position: absolute; z-index: auto; padding: 0; border: 0; }
   .app-upload .home-upload-more, .app-upload-icon { display: none; }
   .app-upload .app-upload-fab-icon { display: block; }
   /* The upload entry becomes a floating button, as on every phone collection. */
@@ -160,8 +52,4 @@
   .app-upload .home-upload-trigger:hover { background: var(--color-primary-hover); color: var(--color-on-primary); }
   /* While cards are being selected the selection bar owns the bottom edge. */
   .app-shell:has(.lib-selbar) :where(.app-upload .home-upload-trigger) { display: none; }
-  .app-account:has(.is-loading, .avatar) :is(.theme-toggle, .app-bell-slot) { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .app-side { transition: none; }
 }
