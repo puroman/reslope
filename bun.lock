@@ -97,6 +97,10 @@
         "@reslope/contracts": "0.0.0",
       },
     },
+    "packages/connections": {
+      "name": "@reslope/connections",
+      "version": "0.0.0",
+    },
     "packages/contracts": {
       "name": "@reslope/contracts",
       "version": "0.0.0",
@@ -400,6 +404,8 @@
     "@reslope/api": ["@reslope/api@workspace:apps/api"],
 
     "@reslope/client": ["@reslope/client@workspace:packages/client"],
+
+    "@reslope/connections": ["@reslope/connections@workspace:packages/connections"],
 
     "@reslope/contracts": ["@reslope/contracts@workspace:packages/contracts"],
 
