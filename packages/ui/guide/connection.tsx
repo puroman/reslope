@@ -90,7 +90,7 @@ function Cli({ oidcEnabled, base }: Connection) {
     <p className="connection-server">{t("Current server")} <code>{base}</code></p>
     {step(1, t("Install the CLI"), <>
       <p>{t("The CLI provides all operations from your terminal. MCP connects remotely without installing it.")}</p><details className="connection-install"><summary>{t("View installation steps")}</summary>
-        <p>{t("Requires Node 24+ and npm on the machine running your CLI or agent.")}</p>{command(install)}<p>{t("If reslope is not found, check npm's global bin directory is on PATH, then restart your terminal or agent client. If npm reports EACCES, use a user-writable npm prefix; see the CLI README for commands.")}</p>
+        <p>{t("Requires Bun 1.5+ on the machine running your CLI or agent.")}</p>{command(install)}<p>{t("If reslope is not found, add the directory printed by bun pm bin -g to PATH, then restart your terminal or agent client.")}</p>
       </details>
     </>)}
     {step(2, t("Authenticate"), <>
@@ -132,7 +132,7 @@ function Mcp({ base, signedIn, oidcEnabled, dcrEnabled = true }: Connection) {
     <details><summary>{t("Claude, Cursor and other clients")}</summary><p>{t("Add a custom connector or remote MCP server with the address alone, without a token or header. When the client asks you to sign in, approve the connection in the browser window it opens.")}</p></details>
   </div>;
   return <>
-    <p className="connection-note">{t("Connect directly to this server over HTTP. No Node.js, CLI installation or local MCP process is needed.")}</p>
+    <p className="connection-note">{t("Connect directly to this server over HTTP. No Bun, CLI installation or local MCP process is needed.")}</p>
     {step(1, t("MCP server address"), <CommandBlock copyLabel={t("Copy command")} command={endpoint} />)}
     {step(2, t("Authorize your agent"), <>{choices}{authorization}</>)}
     {step(3, t("Copy MCP configuration"), <div>

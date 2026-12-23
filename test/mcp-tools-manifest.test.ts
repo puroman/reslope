@@ -58,7 +58,7 @@ it("ships exactly the catalog a signed-out CLI can use", () => {
   expect(bundle.instructions).toContain("reslope login");
   expect(bytes).not.toMatch(/artifact[-_]site|Sample Library/i);
   if (process.env.UPDATE_MCP_TOOLS) writeFileSync(file, bytes);
-  expect(readFileSync(file, "utf8"), "Refresh the offline catalog with npm run generate:mcp-tools").toBe(bytes);
+  expect(readFileSync(file, "utf8"), "Refresh the offline catalog with bun run generate:mcp-tools").toBe(bytes);
 });
 
 it("makes every safety decision explicit for every command", () => {

@@ -6,7 +6,7 @@ services:
       context: .
       target: api
       args:
-        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+        BUN_IMAGE: ${BUN_IMAGE:-oven/bun:1.5.0-slim}
         NPM_REGISTRY: ${NPM_REGISTRY:-}
     restart: unless-stopped
     stop_grace_period: 35s
@@ -31,7 +31,7 @@ services:
       context: .
       target: web
       args:
-        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+        BUN_IMAGE: ${BUN_IMAGE:-oven/bun:1.5.0-slim}
         NPM_REGISTRY: ${NPM_REGISTRY:-}
     restart: unless-stopped
     environment:

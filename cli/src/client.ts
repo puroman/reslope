@@ -9,7 +9,7 @@ import type {
 } from "./data-contract.js";
 import { t } from "./i18n.js";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileBlob, safeRelativePath } from "./archive.js";
+import { assertUnchanged, fileBlob, safeRelativePath } from "./archive.js";
 
 export interface PackageJob {
   versionId: string; status: "queued" | "processing" | "failed" | "completed";
@@ -259,6 +259,7 @@ export class ReslopeClient {
       let wait = Math.min(8000, 1000 * 2 ** attempt);
       if (this.cookie) headers.set("cookie", this.cookie);
       try {
+        await assertUnchanged(body);
         let destination = url, request = init;
         let res = await send(destination.href, request);
         for (let redirects = 0; [301, 302, 303, 307, 308].includes(res.status); redirects++) {
@@ -276,6 +277,7 @@ export class ReslopeClient {
           }
           res = await send(destination.href, request);
         }
+        await assertUnchanged(body);
         const owner = url.protocol === "https:" ? "__Host-reslope_anon=" : "reslope_anon=";
         for (const line of res.headers.getSetCookie()) if (line.startsWith(owner)) this.cookie = line.split(";")[0];
         if (mcp && decode) return decode(res);

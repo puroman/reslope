@@ -52,15 +52,15 @@ psql: ## Connect to PostgreSQL interactively
 	@. $(DEPLOY)/lib.sh; load_deploy_env; PG_TERMINAL=1 pg_tool psql
 
 dev: ## Start a disposable stack with fixture accounts
-	npm run dev
+	bun run dev
 
 test: ## Run unit tests using SQLite without external services
-	npm test
+	bun run test
 
 test-pg: ## Test with a temporary PostgreSQL container and remove it on exit
 	@set -e; name=reslope-testpg-$$$$; port=$$((20000 + RANDOM % 20000)); \
 	  docker run -d --rm --tmpfs /var/lib/postgresql --name $$name -e POSTGRES_USER=t -e POSTGRES_PASSWORD=t -e POSTGRES_DB=t -p 127.0.0.1:$$port:5432 $$($(DEPLOY)/env-get.sh POSTGRES_IMAGE postgres:18-alpine) >/dev/null; \
 	  trap "docker stop $$name >/dev/null" EXIT; \
 	  for i in $$(seq 1 30); do docker exec $$name pg_isready -U t -d t >/dev/null 2>&1 && break; sleep 1; done; \
-	  RESLOPE_DATABASE_URL=postgres://t:t@127.0.0.1:$$port/t?sslmode=disable npx vitest run test/db-postgres.integration.test.ts test/artifact-data-store.integration.test.ts; \
-	  RESLOPE_DB_DRIVER=postgres RESLOPE_DATABASE_URL=postgres://t:t@127.0.0.1:$$port/t?sslmode=disable npm run test:pg:rbac
+	  RESLOPE_DATABASE_URL=postgres://t:t@127.0.0.1:$$port/t?sslmode=disable bun --bun vitest run test/db-postgres.integration.test.ts test/artifact-data-store.integration.test.ts; \
+	  RESLOPE_DB_DRIVER=postgres RESLOPE_DATABASE_URL=postgres://t:t@127.0.0.1:$$port/t?sslmode=disable bun run test:pg:rbac

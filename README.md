@@ -78,7 +78,7 @@ Open the report and upload a revised version. Use `make ps` to check the service
 
 Set the display name with `RESLOPE_INSTANCE_DISPLAY_NAME`. Use `RESLOPE_DEFAULT_VISIBILITY` for new uploads and `RESLOPE_AGENT_POLICY` for deployment-specific agent instructions. [Slack](docs/SLACK.md) reminders and analytics are optional. See [all settings](.env.example).
 
-To change the mark and colors, edit [identity.json](packages/contracts/src/identity.json). With Inter and the development dependencies installed, run `node scripts/brand-assets.mjs && node scripts/design/tokens.mjs` and rebuild both images.
+To change the mark and colors, edit [identity.json](packages/contracts/src/identity.json). With Inter and the development dependencies installed, run `bun scripts/brand-assets.mjs && bun scripts/design/tokens.mjs` and rebuild both images.
 
 ## Contribute
 

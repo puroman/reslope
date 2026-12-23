@@ -381,8 +381,8 @@ it.skipIf(!database || database.hostname !== "127.0.0.1" || database.searchParam
       const missingSite = createId("site");
       await store.lockAndAdvanceSiteDataPointer(missingSite, async () => null);
       proxy.dropConnections();
-      await vi.waitFor(() => expect(log.mock.calls.filter(([message]) =>
-        message === "[postgres] idle pool connection lost")).toHaveLength(2));
+      await vi.waitFor(() => expect(new Set(log.mock.calls.filter(([message]) =>
+        message === "[postgres] pool connection lost").map(([, label]) => label))).toEqual(new Set(["metadata", "artifact-data"])));
 
       expect(await readSiteDataPointer(store.rbacQuery, missingSite)).toBeNull();
       expect(await store.lockAndAdvanceSiteDataPointer(missingSite, async () => null)).toBeNull();

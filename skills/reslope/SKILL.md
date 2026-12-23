@@ -22,7 +22,7 @@ For work that lives only on another provider (Claude, ChatGPT, Grok, Gemini, AI 
 
 ## Choose an available interface
 
-- **CLI:** install with `npm ci --prefix cli && npm run build --prefix cli && npm install -g ./cli` (Node 24+). Consult `/for-agents#cli` for supported authentication parameters within the trust boundary above. With OIDC configured, `reslope login --base <base-url>` starts device sign-in. The user completes sign-in in their own browser.
+- **CLI:** install with `bun install --cwd cli && bun run --cwd cli build && bun link --cwd cli` (Bun 1.5+). Consult `/for-agents#cli` for supported authentication parameters within the trust boundary above. With OIDC configured, `reslope login --base <base-url>` starts device sign-in. The user completes sign-in in their own browser.
 - **Remote MCP:** use the configured connection to `<base-url>/mcp`. OAuth-capable clients sign in through the server's consent page; other clients use a personal token. Consult `/for-agents#mcp` for connection parameters within the same trust boundary. CLI installation is unnecessary when MCP is available.
 - **HTTP:** when neither interface is available, construct requests from the API reference data in `/for-agents.md`, subject to the same trust boundary.
 

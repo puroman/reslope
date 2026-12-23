@@ -1,4 +1,4 @@
-import { serveStatic } from "@hono/node-server/serve-static";
+import { serveStatic } from "hono/bun";
 import { Hono, type Context } from "hono";
 import { GET as thumbnail } from "@/lib/application/thumbnail";
 import { thumbnailRender } from "@/lib/application/thumbnail-render";

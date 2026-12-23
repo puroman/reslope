@@ -43,7 +43,7 @@ installation, ask for the real one. Keep each connection on its own server.
 
 | Where the work is | How to start |
 | --- | --- |
-| Local disk | With the CLI installed, check `reslope whoami`. Sign in if needed with `reslope login --base "$BASE"`. Build from a checkout with `npm ci --prefix cli && npm run build --prefix cli && npm install -g ./cli`. |
+| Local disk | With the CLI installed, check `reslope whoami`. Sign in if needed with `reslope login --base "$BASE"`. Build from a checkout with `bun install --cwd cli && bun run --cwd cli build && bun link --cwd cli`. |
 | MCP client | Connect to `$BASE/mcp` over Streamable HTTP. Use native OAuth consent where available, otherwise a configured personal or operator Bearer credential. For a stdio-only client, run `reslope mcp` as the relay. Check `reslope_connection` for identity and limits. |
 | Direct API | Check `GET /api/auth/me`. The examples below use Bash and a personal Bearer token. Public reads can omit authentication where permitted. |
 
@@ -805,8 +805,8 @@ and Range requests still retrieve the PDF. Package downloads are whole-version o
 
 Pass `capabilities` as an object in HTTP JSON, as a single JSON string field in multipart, or as an MCP publish,
 update or edit argument. The checkout CLI accepts `--capabilities <file>`. Release 0.6.2 lacks the declaration
-update and connector commands. Use HTTP, MCP or run `npm ci --prefix cli && npm run build --prefix cli` followed
-by `node cli/bin/reslope.js`.
+update and connector commands. Use HTTP, MCP or run `bun install --cwd cli && bun run --cwd cli build` followed
+by `bun cli/bin/reslope.js`.
 
 Omission inherits the declaration at commit (empty on first publish). A supplied object replaces **everything**.
 `{}` clears it. Rollbacks and forks copy the selected version's declaration. Read `capabilityWarnings` for

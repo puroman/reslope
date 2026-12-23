@@ -9,12 +9,11 @@ error()   { fail "$*"; errors=$((errors + 1)); }
 caution() { warn "$*"; warnings=$((warnings + 1)); }
 
 check_web() {
-  command -v node >/dev/null 2>&1 || { fail "The web check needs Node 24 or newer."; return 1; }
-  node --input-type=module - "$ROOT/apps/web/src/config.ts" <<'JS' || return 1
-import { pathToFileURL } from "node:url";
-if (parseInt(process.versions.node) < 24) fail("The web check needs Node 24 or newer.");
+  command -v bun >/dev/null 2>&1 || { fail "The web check needs Bun 1.5 or newer."; return 1; }
+  bun --no-env-file - "$ROOT/apps/web/src/config.ts" <<'JS' || return 1
+if (!Bun.semver.satisfies(Bun.version, ">=1.5.0")) fail("The web check needs Bun 1.5 or newer.");
 else try {
-  const web = await import(pathToFileURL(process.argv[2]).href);
+  const web = await import(process.argv[2]);
   web.readWebApiBaseUrl();
   web.readWebPublicBase();
 } catch ({ message }) { fail(message); }

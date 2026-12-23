@@ -11,7 +11,7 @@ ln -s "$PWD/node_modules" "$scratch/base/node_modules"
 cp test/{oauth,sign-in}-upgrade.test.ts "$scratch/base/test/"
 run() (
   cd "$1"
-  OAUTH_UPGRADE_STEP="$2" node_modules/.bin/vitest run test/{oauth,sign-in}-upgrade.test.ts
+  OAUTH_UPGRADE_STEP="$2" bun --bun vitest run test/{oauth,sign-in}-upgrade.test.ts
 )
 for direction in upgrade rollback; do
   export OAUTH_UPGRADE_DIR="$scratch/$direction"

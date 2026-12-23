@@ -4,7 +4,6 @@ import { once } from "node:events";
 import { createServer, request as forward, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { readFile } from "node:fs/promises";
-import { isAbsolute } from "node:path";
 import type { TestContext } from "node:test";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
@@ -726,9 +725,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
 }
 
 export async function launchWebProcess(apiUrl: string, { basePath = "", publicUrl, indexing, hsts, redirectHosts }: WebOptions = {}) {
-  const runtime = process.env.RESLOPE_TEST_BUN ?? process.execPath;
-  if (!isAbsolute(runtime)) throw new Error("RESLOPE_TEST_BUN must be an absolute path");
-  const child = spawn(runtime, ["server.mjs"], {
+  const child = spawn(process.execPath, ["server.mjs"], {
     cwd: new URL("../", import.meta.url),
     env: {
       RESLOPE_API_BASE_URL: apiUrl,

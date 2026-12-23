@@ -12,5 +12,5 @@ already decided that the reader may see that version. `src/lib/preview-access.ts
 - `keys.ts` seals and opens the access key that travels in a page's address.
 
 Every path goes through `safeRelativePath`, and every response carries the sandbox policy, refusals
-included. The module does no I/O of its own: `npm run check:architecture` rejects the database,
+included. The module does no I/O of its own: `bun run check:architecture` rejects the database,
 storage, sessions, settings, `Request` and `Response` here.

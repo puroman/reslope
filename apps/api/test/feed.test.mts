@@ -86,7 +86,7 @@ test("listening feed preserves the authorized directory and public browse", { ti
     const line = api.log().split("\n").find((entry: any) => entry.includes('"operation":"feed.response"'));
     const timing = JSON.parse(line!.split("[performance] ")[1]);
     assert.ok(timing.rbacQueries > 0);
-    if (process.env.RESLOPE_TEST_BUN) assert.ok(timing.bunSqlQueries >= timing.rbacQueries);
+    assert.ok(timing.bunSqlQueries >= timing.rbacQueries);
     for (const stage of ["auth", "directory", "statuses", "cards", "serialize"]) {
       assert.ok(timing.stagesMs[stage] >= 0);
     }

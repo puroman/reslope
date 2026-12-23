@@ -34,13 +34,13 @@
     "NOTICE"
   ],
   "engines": {
-    "node": ">=24"
+    "bun": ">=1.5.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
-    "prepack": "npm run build && node ../scripts/runtime-notices.mjs cli"
+    "build": "bun --bun tsc -p tsconfig.json",
+    "typecheck": "bun --bun tsc -p tsconfig.json --noEmit",
+    "test": "bun --bun vitest run",
+    "prepack": "bun run build && bun ../scripts/runtime-notices.mjs cli"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

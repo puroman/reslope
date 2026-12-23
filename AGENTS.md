@@ -6,7 +6,7 @@ Keep deployment-specific notes with the operator.
 ## While coding
 
 - Follow `src/lib/retrieval`. Give each new set of product rules a guarded module and
-  thin HTTP and MCP adapters. Add a forbidden import example to `npm run check:architecture`
+  thin HTTP and MCP adapters. Add a forbidden import example to `bun run check:architecture`
   for each module. Never weaken a guard to pass the check.
 - Display uploads only inside the sandboxed preview iframe. Never relax its CSP.
   Check every user path with `safeRelativePath`. For sandbox, path and API limits
@@ -17,12 +17,12 @@ Keep deployment-specific notes with the operator.
 
 ## Before handoff
 
-Run `npm test` without services and `make test-pg` for PostgreSQL. For browser and
-conversion checks use `E2E_CHROME=… npx vitest run test/document-viewer.browser.test.ts`
-and `RESLOPE_GOTENBERG_URL=… npx vitest run test/document-convert.integration.test.ts`.
-Run `npm run check:readme` after editing the README.
+Run `bun run test` without services and `make test-pg` for PostgreSQL. For browser and
+conversion checks use `E2E_CHROME=… bun --bun vitest run test/document-viewer.browser.test.ts`
+and `RESLOPE_GOTENBERG_URL=… bun --bun vitest run test/document-convert.integration.test.ts`.
+Run `bun run check:readme` after editing the README.
 
 Use `git commit -s` every time. CI blocks PRs missing a `Signed-off-by:` trailer on
 any commit. Keep titles in English under 72 characters and bodies brief. Put implementation
 notes, test output and review replies in the PR description. Before merging run
-`npm run check:commit-msg <base>`.
+`bun run check:commit-msg <base>`.

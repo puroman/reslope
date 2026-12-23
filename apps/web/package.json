@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node ../../node_modules/typescript-compiler/bin/tsc --noEmit && vite build && vite build --ssr src/entry.server.tsx && node ../../scripts/web-notices.mjs",
-    "start": "node server.mjs",
-    "test:ssr": "node --test test/ssr.test.mts ../../test/migration/gateway/routes.test.mts",
-    "test:browser": "node --test test/browser.test.mts"
+    "build": "bun ../../node_modules/typescript-compiler/bin/tsc --noEmit && bun --bun vite build && bun --bun vite build --ssr src/entry.server.tsx && bun ../../scripts/web-notices.mjs",
+    "start": "bun server.mjs",
+    "test:ssr": "bun test --timeout 120000 ./test/ssr.test.mts ../../test/migration/gateway/routes.test.mts",
+    "test:browser": "bun test --timeout 120000 ./test/browser.test.mts"
   },
   "dependencies": {
     "@reslope/client": "0.0.0",

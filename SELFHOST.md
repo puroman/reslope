@@ -5,9 +5,9 @@ Docker Compose runs the API, the web app and a Caddy gateway on one machine. For
 ## Requirements
 
 - Linux with Docker 24 or later and the Compose plugin 2.24 or later.
-- Node.js 24 or later on the host. `make doctor` checks the web settings even with prebuilt images.
+- [Bun](https://bun.com/docs/installation) 1.5 or later on the host. `make doctor` checks the web settings even with prebuilt images.
 - For public use, a domain that points at the machine.
-- Access to Docker Hub and npm to build the images, or a registry that already has them.
+- Access to Docker Hub and the npm registry to build the images, or a registry that already has them.
 
 ## First deployment
 
@@ -30,7 +30,7 @@ The example settings are for a trial: only this machine can connect, no account 
 
 `make up` first runs `make doctor`, which checks `.env`, Docker, ports and folders, and prints what will start. When it fills in an empty `POSTGRES_PASSWORD`, it sets `.env` to `0600` so only its owner can read and write it.
 
-To use images from a registry, set `RESLOPE_API_IMAGE` and `RESLOPE_WEB_IMAGE` and run `make pull up` instead. `NODE_IMAGE` and `NPM_REGISTRY` point a build at mirrors.
+To use images from a registry, set `RESLOPE_API_IMAGE` and `RESLOPE_WEB_IMAGE` and run `make pull up` instead. `BUN_IMAGE` and `NPM_REGISTRY` point a build at mirrors.
 
 ### Check it
 

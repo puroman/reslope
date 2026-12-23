@@ -114,7 +114,7 @@ export async function databaseRelay(url: string) {
 
 export async function startApi(env: NodeJS.ProcessEnv) {
   let log = "";
-  const child = spawn(process.env.RESLOPE_TEST_BUN || process.execPath, process.env.RESLOPE_TEST_BUN ? [serverEntry] : ["--enable-source-maps", serverEntry], {
+  const child = spawn(process.execPath, [serverEntry], {
     cwd: root, env, stdio: ["ignore", "pipe", "pipe"],
   });
   child.stderr.on("data", data => { log += data; });

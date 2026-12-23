@@ -173,7 +173,7 @@ async function assertLivePublication(http: any, slug: string, versionId: string)
 }
 
 async function assertRuntime(image: any, files: any) {
-  await docker("run", "--rm", "--entrypoint", "node", image, "-e", `
+  await docker("run", "--rm", "--entrypoint", "bun", image, "-e", `
     const assert = require("node:assert/strict");
     const fs = require("node:fs");
     for (const file of process.argv.slice(1)) assert(fs.statSync(file).size > 0, file);

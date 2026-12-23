@@ -1,14 +1,15 @@
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { relative } from "node:path";
 
 const target = process.argv[2];
 if (!["api", "web", "cli"].includes(target)) throw Error("Expected api, web or cli");
 const read = path => readFileSync(path, "utf8").trim();
 const groups = new Map();
 const missing = [];
-const installed = JSON.parse(read("node_modules/.package-lock.json")).packages;
-for (const dir of Object.keys(installed).sort()) {
-  const item = installed[dir];
-  if (!dir.includes("node_modules/") || item.link || item.dev || !existsSync(dir + "/package.json")) continue;
+const installed = Object.values(JSON.parse(execFileSync(process.execPath, ["pm", "licenses", "--json", "--prod"], { encoding: "utf8" }))).flat();
+for (const dir of installed.flatMap(item => item.paths).map(path => relative(process.cwd(), path)).sort()) {
+  if (!dir.includes("node_modules/")) continue;
   const { name, version, license } = JSON.parse(read(dir + "/package.json"));
   const files = readdirSync(dir, { withFileTypes: true })
     .filter(f => f.isFile() && /^(licen[sc]e|copying|notice|copyright)([._-]|$)/i.test(f.name))

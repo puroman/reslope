@@ -5,17 +5,16 @@ Use `publish` for a new address. To revise work at the same address, get its cur
 
 ## From checkout to first report
 
-Install Node.js 24 or later. At the repository root run
+Install [Bun](https://bun.com/docs/installation) 1.5 or later. At the repository root run
 
 ```sh
-npm ci --prefix cli
-npm run build --prefix cli
-npm install -g ./cli
+bun install --cwd cli
+bun run --cwd cli build
+bun link --cwd cli
 reslope --version
 ```
 
-If you cannot write to the global directory, run `npm install --prefix "$HOME/.local" -g ./cli` and put
-`$HOME/.local/bin` on `PATH`. Optionally set `alias rslp=reslope`.
+If `reslope` is not found, put the directory printed by `bun pm bin -g` on `PATH`. Optionally set `alias rslp=reslope`.
 
 From the folder with your report, connect to a server with OIDC enabled.
 
@@ -277,7 +276,7 @@ reslope data export SLUG -o reviews.sqlite
 ## Connect an MCP client
 
 For [remote MCP](../docs/MCP.md), point an authorization-capable client such as ChatGPT or Claude at
-`/mcp` and approve access. No local Node.js or CLI is needed. The server requires a Bearer token
+`/mcp` and approve access. No local Bun or CLI is needed. The server requires a Bearer token
 from OAuth, a personal token or an operator credential. Find personal tokens and configuration at
 `/for-agents#mcp` and CLI setup at `/for-agents#cli`.
 
@@ -328,13 +327,13 @@ such as `-t`, put all options before `--` as in `reslope --json read -- -YOUR_SL
 Run these from `cli/`.
 
 ```bash
-npm ci
-npm run typecheck
-npm test
-npm run build
+bun install
+bun run typecheck
+bun run test
+bun run build
 ```
 
 The executable loads `dist/`. Keep `test/fake-server.ts` in sync with API responses in
 `/for-agents.md` for unit and contract tests. At the repository root run
-`npm run generate:mcp-tools` to update `cli/src/mcp-tools.json` from server registrations. A test
+`bun run generate:mcp-tools` to update `cli/src/mcp-tools.json` from server registrations. A test
 checks the bundled catalog.

@@ -45,7 +45,7 @@ export class SqliteStore implements Database {
 
   rbacQuery: RbacQuery = (sql, params = []) => this.inTurn(() => {
     const values: (typeof params)[number][] = [];
-    const query = sql.replace(/\$(\d+)/g, (_, n: string) => { values.push(params[Number(n) - 1]); return "?"; });
+    const query = sql.replace(/\$(\d+)(?:::\w+)*/g, (_, n: string) => { values.push(params[Number(n) - 1]); return "?"; });
     return this.db.prepare(query).all(...values) as Row[];
   });
 

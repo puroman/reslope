@@ -8,4 +8,4 @@ applies to the current version, and which files it changes.
 - A single-file site only ever changes its entry file. A document is replaced as a whole.
 
 The caller, `src/lib/sites.ts`, reads and writes the files and publishes the new version through
-`src/lib/publishing`. `npm run check:architecture` keeps storage and the database out of here.
+`src/lib/publishing`. `bun run check:architecture` keeps storage and the database out of here.

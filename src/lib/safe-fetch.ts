@@ -2,7 +2,7 @@ import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import type { IncomingMessage } from "node:http";
 import { request } from "node:https";
-import { BlockList, isIP, SocketAddress, type LookupFunction } from "node:net";
+import { BlockList, isIP, type LookupFunction } from "node:net";
 import { Readable, Writable, type Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
@@ -59,8 +59,9 @@ function publicAddress(address: string): LookupAddress | null {
   const family = isIP(address);
   if (family === 4) return nonPublic.check(address) ? null : { address, family };
   if (family !== 6 || address.includes("%")) return null;
-  const canonical = new SocketAddress({ address, family: "ipv6" }).address;
-  if (canonical.startsWith("::ffff:")) return publicAddress(canonical.slice("::ffff:".length));
+  const canonical = new URL(`http://[${address}]`).hostname.slice(1, -1);
+  const mapped = canonical.match(/^::ffff:([\da-f]+):([\da-f]+)$/);
+  if (mapped) return publicAddress(mapped.slice(1).flatMap(part => [parseInt(part, 16) >> 8, parseInt(part, 16) & 255]).join("."));
   if (!globalUnicast.check(canonical, "ipv6") || nonPublic.check(canonical, "ipv6")) return null;
   return { address: canonical, family };
 }

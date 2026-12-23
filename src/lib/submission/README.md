@@ -6,5 +6,5 @@ folder or a ZIP. It finds the page to open first and the title, and refuses what
 `normalizeUpload` takes everything that arrives in one request. `resolveUploadTarget` takes
 the paths of a finished upload, whose files are already stored.
 
-Limits and the mount path come from `src/lib/upload.ts`. `npm run check:architecture` checks that
+Limits and the mount path come from `src/lib/upload.ts`. `bun run check:architecture` checks that
 this module reads no settings, storage or requests.

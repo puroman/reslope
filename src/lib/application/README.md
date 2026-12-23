@@ -12,7 +12,7 @@ Delegate site, upload, discussion and sharing decisions to their services.
   applied version commit triggers a version event. Only tests may publish
   without a request or override pointers via `test/publication-fixtures.ts`.
 - Keep queries in `db-<area>.ts` and row conversions, IDs and types in
-  `metadata-model.ts`. `npm run check:architecture` prevents `db.ts` from
+  `metadata-model.ts`. `bun run check:architecture` prevents `db.ts` from
   importing or re-exporting areas and other production modules from opening drivers.
 
 `test/application-boundaries.test.ts` checks that libraries stay independent of

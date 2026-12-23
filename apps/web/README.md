@@ -1,11 +1,11 @@
 # Reslope web app
 
-The web app renders the library, reader and account pages. For the full application, follow the [installation guide](../../README.md). To test server rendering in isolation, run the following commands from the repository root with Node.js 24. The test starts a disposable API.
+The web app renders the library, reader and account pages. For the full application, follow the [installation guide](../../README.md). To test server rendering in isolation, run the following commands from the repository root with Bun 1.5. The test starts a disposable API.
 
 ```sh
-npm ci
-npm run build -w @reslope/web
-npm run test:ssr -w @reslope/web
+bun install
+bun run --cwd apps/web build
+bun run --cwd apps/web test:ssr
 ```
 
 ## Start against a running API
@@ -14,7 +14,7 @@ Export `RESLOPE_API_BASE_URL` with the base URL of a reachable server that imple
 
 ```sh
 scripts/deploy/doctor.sh --standalone-web
-PORT=4310 npm run start -w @reslope/web
+PORT=4310 bun run --cwd apps/web start
 ```
 
 | Setting | Web behavior |
@@ -36,7 +36,7 @@ Route `/`, `/explore`, `/me`, `/c/*`, `/for-agents`, `/for-agents/reference`, `/
 ## Browser verification
 
 ```sh
-E2E_CHROME=/usr/bin/chromium npm run test:browser -w @reslope/web
+E2E_CHROME=/usr/bin/chromium bun run --cwd apps/web test:browser
 ```
 
 Use `E2E_CHROME_NO_SANDBOX=1` for a test runner where Chrome cannot start its sandbox. The tests start listening web and fixture API instances on disposable loopback ports. Web receives only its own connection and listener settings.

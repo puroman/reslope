@@ -1,20 +1,18 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, readFile, readdir, realpath } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath, writeFile } from "node:fs/promises";
 import { delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import type { TestContext } from "node:test";
 import { exec, root } from "../../../apps/api/test/fixture.mts";
 
 export async function installCli(directory: string, publicUrl: string, { token }: { token?: string } = {}) {
-  const { stdout } = await exec("npm", ["pack", "--json", "--pack-destination", directory], {
-    cwd: new URL("cli/", root), timeout: 45_000,
-  });
-  const [{ filename }] = JSON.parse(stdout);
+  const archive = join(directory, "reslope.tgz");
+  await exec(process.execPath, ["pm", "pack", "--filename", archive], { cwd: new URL("cli/", root), timeout: 45_000 });
   const installed = join(directory, "installed");
   await mkdir(installed);
-  await exec("npm", ["install", "--prefix", installed, "--omit=dev", "--engine-strict", "--ignore-scripts",
-    "--no-audit", "--no-fund", join(directory, filename)], { timeout: 45_000 });
+  await writeFile(join(installed, "package.json"), "{}");
+  await exec(process.execPath, ["add", "--ignore-scripts", archive], { cwd: installed, timeout: 45_000 });
   const binary = join(installed, "node_modules", ".bin", "reslope");
   assert.equal(await realpath(binary), join(await realpath(installed), "node_modules", "reslope", "bin", "reslope.js"));
   const profile = join(directory, "profile");

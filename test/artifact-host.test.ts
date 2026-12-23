@@ -35,7 +35,12 @@ function fixture({ readOnly, pageWrites = false, commentComposer, confirmDownloa
   commentComposer?: Parameters<typeof bindArtifactHost>[1]["commentComposer"];
   confirmDownload?: Parameters<typeof bindArtifactHost>[1]["confirmDownload"];
 } = {}) {
-  const host = Object.assign(new EventTarget(), { crypto: globalThis.crypto });
+  let receive: ((event: MessageEvent) => void) | undefined;
+  const host = {
+    crypto: globalThis.crypto,
+    addEventListener(_type: "message", listener: typeof receive) { receive = listener; },
+    removeEventListener() { receive = undefined; },
+  };
   const document = Object.assign(new EventTarget(), { hidden: false });
   const frame = Object.assign(new EventTarget(), { contentWindow: { postMessage: vi.fn() }, isConnected: true });
   vi.stubGlobal("window", host);
@@ -83,12 +88,12 @@ function fixture({ readOnly, pageWrites = false, commentComposer, confirmDownloa
       protocol: dataRuntimeProtocol.protocol, schemaVersion: dataRuntimeProtocol.schemaVersion, channelId: channel,
       rpc: { jsonrpc: "2.0", ...rpc },
     };
-    const event = Object.assign(new Event("message"), {
-      data: message, source: sender, origin: "null", ports: rpc.method === "runtime.use" ? [port] : [],
-    });
-    Object.defineProperty(event, "isTrusted", { value: true });
-    if (viaPort) port.onmessage?.(event as unknown as MessageEvent);
-    else host.dispatchEvent(event);
+    // A script cannot create a trusted Event, so pass the fields the listeners read.
+    const event = {
+      isTrusted: true, data: message, source: sender, origin: "null", ports: rpc.method === "runtime.use" ? [port] : [],
+    } as unknown as MessageEvent;
+    if (viaPort) port.onmessage?.(event);
+    else receive?.(event);
   }
 
   const emit = (event: string) => stream.enqueue(new TextEncoder().encode(`event: ${event}\ndata: {}\n\n`));

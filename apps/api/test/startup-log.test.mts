@@ -61,8 +61,7 @@ async function expectDatabaseFailure(url: any, code: string) {
 }
 
 test("an unreachable database reports only the connection error code", async () => {
-  const code = process.env.RESLOPE_TEST_BUN ? "ERR_POSTGRES_CONNECTION_REFUSED" : "ECONNREFUSED";
-  await expectDatabaseFailure(`postgres://me:${secret}%40%2F%3F%23@127.0.0.1:1/exampledb`, code);
+  await expectDatabaseFailure(`postgres://me:${secret}%40%2F%3F%23@127.0.0.1:1/exampledb`, "ERR_POSTGRES_CONNECTION_REFUSED");
 });
 
 test("a wrong password reports only the authentication error code", { timeout: 60_000 }, async t => {
