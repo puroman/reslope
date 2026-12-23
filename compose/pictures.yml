@@ -1,0 +1,30 @@
+# Takes the pictures on library cards; used when RESLOPE_WITH_GOTENBERG=pictures and no
+# RESLOPE_GOTENBERG_URL is given. Chromium starts for a picture and stops when idle, so the
+# container needs about 20 MB at rest. Past the memory limit it uses swap and gets slower.
+services:
+  gotenberg:
+    image: ${GOTENBERG_PICTURES_IMAGE:-gotenberg/gotenberg:8-chromium}
+    container_name: reslope-gotenberg
+    restart: unless-stopped
+    command:
+      - gotenberg
+      - --chromium-auto-start=false
+      - --chromium-idle-shutdown-timeout=20s
+      - --chromium-max-concurrency=1
+      - --chromium-start-timeout=60s
+      - --api-timeout=60s
+      - --api-disable-download-from
+      - --webhook-disable
+    mem_limit: ${RESLOPE_PICTURES_MEMORY:-400m}
+    memswap_limit: 1200m
+    cpu_shares: 128
+    pids_limit: 300
+    # No published ports, so only the compose network can reach it.
+
+  api:
+    depends_on:
+      gotenberg:
+        condition: service_started
+    environment:
+      RESLOPE_GOTENBERG_URL: http://gotenberg:3000
+      RESLOPE_OFFICE_PREVIEWS: 'off'

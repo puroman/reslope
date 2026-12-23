@@ -51,6 +51,16 @@ describe("Adding a printable copy to an upload", () => {
     expect(await applyDocumentConversion(card, null)).toBe(card);
   });
 
+  it("asks a pictures-only service for nothing", async () => {
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
+    vi.stubEnv("RESLOPE_GOTENBERG_URL", "http://pictures.test");
+    vi.stubEnv("RESLOPE_OFFICE_PREVIEWS", "off");
+    const card = upload();
+    expect(await applyDocumentConversion(card)).toBe(card);
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it.each(["PDF", "HTML"])("bypasses the service for %s", async kind => {
     const input = kind === "PDF" ? upload("车站.pdf", print) :
       normalizeUpload({ mode: "paste", html: "<html><head><title>Day</title></head><body>Bay</body></html>" });

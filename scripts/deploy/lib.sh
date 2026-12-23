@@ -67,6 +67,13 @@ pg_image()     { printf '%s\n' "${POSTGRES_IMAGE:-postgres:18-alpine}"; }
 
 bundled_postgres()  { [ -z "${RESLOPE_DATABASE_URL:-}" ]; }
 bundled_gotenberg() { [ "${RESLOPE_WITH_GOTENBERG:-}" = on ] && [ -z "${RESLOPE_GOTENBERG_URL:-}" ]; }
+bundled_pictures()  { [ "${RESLOPE_WITH_GOTENBERG:-}" = pictures ] && [ -z "${RESLOPE_GOTENBERG_URL:-}" ]; }
+# Chromium takes a picture in 100 MB when it can swap. Without swap it needs real memory.
+pictures_memory() {
+  if [ -n "${RESLOPE_PICTURES_MEMORY:-}" ]; then printf '%s\n' "$RESLOPE_PICTURES_MEMORY"
+  elif [ "$(wc -l 2>/dev/null < "${SWAPS_FILE:-/proc/swaps}" || echo 0)" -gt 1 ]; then echo 100m
+  else echo 400m; fi
+}
 bundled_caddy()     { [ "${RESLOPE_WITH_CADDY:-}" = on ]; }
 # The same choice as storageDriver in src/lib/config.ts: a named driver, or else S3 when there is a bucket.
 local_files() {
@@ -81,6 +88,7 @@ compose_files() {
   local files=docker-compose.yml
   if bundled_postgres; then files="$files compose/postgres.yml"; fi
   if bundled_gotenberg; then files="$files compose/gotenberg.yml"; fi
+  if bundled_pictures; then files="$files compose/pictures.yml"; fi
   if bundled_caddy; then files="$files compose/caddy.yml"; fi
   printf '%s\n' "$files"
 }
@@ -88,7 +96,7 @@ compose_files() {
 compose() {
   local file options=(--project-directory "$ROOT")
   for file in $(compose_files); do options+=(-f "$ROOT/$file"); done
-  docker compose "${options[@]}" "$@"
+  RESLOPE_PICTURES_MEMORY="$(pictures_memory)" docker compose "${options[@]}" "$@"
 }
 
 s3_host() {

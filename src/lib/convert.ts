@@ -24,7 +24,7 @@ export const gotenberg = (baseUrl: string): Converter => ({
 
 const queue = createQueue();
 
-export async function applyDocumentConversion(upload: NormalizedUpload, converter = config.gotenbergUrl ? gotenberg(config.gotenbergUrl) : null): Promise<NormalizedUpload> {
+export async function applyDocumentConversion(upload: NormalizedUpload, converter = config.officePreviews ? gotenberg(config.gotenbergUrl) : null): Promise<NormalizedUpload> {
   return converter ? addPreview(upload, converter, {
     mount: appBasePath(), queue, places: config.convertConcurrency, timeoutMs: config.convertTimeoutMs, limits,
     report: (problem, cause = "") => console.error(`[convert] ${problem}`, cause),
