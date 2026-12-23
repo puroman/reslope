@@ -69,7 +69,7 @@ it("returns every open thread with what an edit needs in one call, then records 
   const ca = await connect(owner.token);
   const published = await call(ca, "publish", { html: "<html><body><h1>Quarterly report</h1></body></html>", title: "Q3" });
   const slug = published.data.slug as string;
-  const info = (await call(ca, "get_site", { slug })).data;
+  const info = (await call(ca, "get_artifact", { slug })).data;
   const { made, image } = await threads(owner, slug, info.site.id, info.version.id);
 
   const feedback = await call(ca, "feedback", { slug, format: "checklist" });

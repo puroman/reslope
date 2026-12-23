@@ -63,7 +63,7 @@ for (const mount of mounts) {
     const [cliSource, mcpSource, info] = await Promise.all([
       cli.run("read", "--file", "index.html", "--", slug),
       mcp("read", { slug, file: "index.html" }),
-      mcp("get_site", { slug }),
+      mcp("get_artifact", { slug }),
     ]);
     for (const source of [cliSource, mcpSource]) {
       assert.equal(source.slug, slug);

@@ -55,7 +55,7 @@ export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> =
   }),
   reslope_export: loose({ versionId: text, files: strings, capabilities, capabilityWarnings }),
   reslope_find: loose({ scope: text, query: text, notice: text, omitted: z.fromJSONSchema(findAnswerSchema.properties.omitted).optional(), results: z.array(ranked).nullish(), sites: z.array(listed).nullish().describe("The public catalog (scope public)."), owned: z.array(listed).nullish(), collaborating: z.array(listed).nullish(), nextCursor: text.describe("Listing continuation; pass as cursor."), next: text.describe("Same continuation as nextCursor."), hasMore: flag, total: num.describe("Total listed artifacts across all pages.") }),
-  reslope_get_site: loose({
+  reslope_get_artifact: loose({
     slug: text, url: text, title: text, kind: text, description: text, preview, status, currentVersionId: text, files: strings, file: text,
     version: loose({ id: text, fileCount: num, byteSize: num, createdAt: num, capabilities, capabilityWarnings }).nullish(),
     versions: z.array(loose({ id: text, number: num, current: flag, official: flag, createdAt: num, capabilities })).nullish(),

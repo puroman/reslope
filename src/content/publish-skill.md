@@ -50,7 +50,7 @@ installation, ask for the real one. Keep each connection on its own server.
 Use `reslope://skill` for this reference and `docs/MCP.md` in the repository for the catalog and migration
 notes. Prompt clients can run `publish-to-team`, `share-with-team`, `iterate-on-comments`, `find-template` and
 `tidy-artifact` as slash commands. Otherwise request `reslope_guide` with `topic: "workflows"`. For `find`,
-`get_site`, `publish`, `update`, `get_visibility`, `tags`, `comments_list` and `feedback`, the JSON text and
+`get_artifact`, `publish`, `update`, `get_visibility`, `tags`, `comments_list` and `feedback`, the JSON text and
 `structuredContent` describe the same result. The tools advertise a loose `outputSchema`.
 
 ### Install and refresh
@@ -151,7 +151,7 @@ new grant. Neither outcome authorizes anonymous publication or wider sharing.
 | What have I published? | `reslope_find` without keywords | `reslope find` | `/api/me/sites` |
 | What's public? | `reslope_find {scope:"public"}` | `reslope find --public` | `/api/sites`, even with a token |
 | Where did we discuss this? | `reslope_find` with `query` and/or tags | `reslope find <words…> [-t <tag>…]` | `/api/search?q=…&tag=…` |
-| What's in this artifact? | `reslope_get_site`, `reslope_read` | `reslope info <slug>`, `reslope ls <slug>`, `reslope read <slug>` | `/api/sites/<slug>`, then `/text` under it |
+| What's in this artifact? | `reslope_get_artifact`, `reslope_read` | `reslope info <slug>`, `reslope ls <slug>`, `reslope read <slug>` | `/api/sites/<slug>`, then `/text` under it |
 
 Separate `owned` from `collaborating`. An empty personal page is a valid result. On failure, check the current
 connection, explain the problem and label any fallback public catalog explicitly. Public and personal listing
@@ -604,7 +604,7 @@ creating a copy.
 | One ordinary `folder` file | Same endpoint with `{"path":"assets/app.js","content":"…"}`. Retains other files. CLI `reslope edit <slug> <local-file> --file assets/app.js --expected-version <id>` |
 | Multiple files or a package | Replace once with `reslope_update` or `reslope update <slug> <path> --expected-version <id>`. Include every retained file. Each separate edit would expose an intermediate version. |
 | `document` | POST `/api/sites/<slug>/versions?expected_version=<id>` with `-F mode=file -F 'file=@quarterly-report-v2.pptx'` or stage a PDF. Use Download original for the input. |
-| Roll back | `reslope_rollback` or POST `/api/sites/<slug>/rollback` with `{"versionId":"…"}` |
+| Roll back | `reslope_restore_version` or POST `/api/sites/<slug>/rollback` with `{"versionId":"…"}` |
 | Delete on explicit request | `reslope_delete` or DELETE `/api/sites/<slug>`. Soft deletion allows administrator recovery during retention (default 30 days). |
 
 Keep the same kind. Wrong shapes and document source edits give 400. Don't edit package files or their generated
@@ -1178,7 +1178,7 @@ here have their own discussions.
 
 ## Verify and deliver
 
-Check the result once with `reslope_get_site` or authenticated `GET /api/sites/<slug>`. Verify the intended
+Check the result once with `reslope_get_artifact` or authenticated `GET /api/sites/<slug>`. Verify the intended
 version and actual access. A private URL may give an anonymous 404. Never open access to make a test pass. After
 agreed unlisted or public sharing, test `/s/<slug>` without owner credentials. For independent links confirm the
 correct audience and expected password or login gate.

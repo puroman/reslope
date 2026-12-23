@@ -80,13 +80,15 @@ The server sends each tool's full description and arguments to the client. In sh
 | To | Tools (without the `reslope_` prefix) |
 | --- | --- |
 | Check the connection and get instructions | `connection`, `guide` |
-| Find and read | `find`, `grep`, `get_site`, `read`, `export` |
-| Publish and change | `publish`, `update`, `edit`, `fork`, `rollback`, `delete`, `set_preview` |
+| Find and read | `find`, `grep`, `get_artifact`, `read`, `export` |
+| Publish and change | `publish`, `update`, `edit`, `fork`, `restore_version`, `delete`, `set_preview` |
 | Upload files | `upload_start`, `upload_link`, `upload_write`, `upload_status`, `upload_retry`, `upload_cancel`, `operation_status` |
 | Organize | `tags`, `templates`, `folders`, `move`, `set_lifecycle`, `set_official`, `clear_official` |
 | Control access | `get_visibility`, `set_visibility`, `share`, `revoke_share` |
 | Work with feedback | `feedback`, `comments_list`, `comment_read`, `comment_context`, `comment_image`, `comment_result` |
 | Use live data | `data_read`, `data_write`, `connector_status`, `connector_run` |
+
+Renamed in 0.3.0: `get_site` is now `get_artifact` and `rollback` is now `restore_version`. Calls with the old names still work until the next minor release, but `tools/list` shows only the new names.
 
 Related guides: [comments](COMMENTS.md), [official versions](OFFICIAL-VERSIONS.md), [roles](RBAC.md), [artifact data](ARTIFACT-DATA.md) and [live artifacts](LIVE-ARTIFACTS.md).
 

@@ -60,7 +60,7 @@ it("exports a known revision, rolls back an edit and deletes the fork separately
   expect(Buffer.from(bytes.base64, "base64").toString()).toBe(html);
   await ok("update", { slug, title: "Coastal survey" });
   await ok("edit", { slug, path, content: "<p>Dune grass</p>", expected_version: versionId });
-  await ok("rollback", { slug, version_id: versionId });
+  await ok("restore_version", { slug, version_id: versionId });
   expect((await ok("read", { slug })).text).toContain(title);
   const copy = await ok("fork", { slug });
   expect(copy.slug).not.toBe(slug);
@@ -90,25 +90,25 @@ it("keeps a failed range read in the operator log alone", async () => {
 it("leaves content and optional details intact on a title-only write", async () => {
   const { slug, owner: { ok }, result } = await page({ share: "public" });
   await ok("update", { slug, title: "Shore guide" });
-  const details = await ok("get_site", { slug, include: ["shares", "versions"] });
+  const details = await ok("get_artifact", { slug, include: ["shares", "versions"] });
   expect(details.version.id).toBe(result.versionId);
   expect(details.shares).toHaveLength(1);
   expect(details.versions).toHaveLength(1);
 });
 
 it.each([
-  ["get_site", {}], ["get_site", { include: ["shares"] }], ["delete", {}],
+  ["get_artifact", {}], ["get_artifact", { include: ["shares"] }], ["delete", {}],
   ["tags", { tags: ["relabel"] }], ["set_visibility", { visibility: "unlisted" }],
   ["set_official", { version_id: "" }],
 ] as const)("denies a non-owner %s with %j", async (action, fields) => {
-  const { slug, result } = await page({ share: action === "get_site" ? "public" : false, official: true });
+  const { slug, result } = await page({ share: action === "get_artifact" ? "public" : false, official: true });
   const other = await member("naturalist");
   await other.refused(action, { slug, ...fields, ...(action === "set_official" && { version_id: result.versionId }) });
 });
 
 it("conceals site details before any link exists", async () => {
   const { slug } = await page({ share: false });
-  await (await member("visitor")).refused("get_site", { slug });
+  await (await member("visitor")).refused("get_artifact", { slug });
 });
 
 it("requires the actual share to read a privately listed page", async () => {
@@ -125,7 +125,7 @@ it.each([
   const { owner, result, slug } = await page();
   const guard = action === "edit" ? { expected_version: result.versionId } : {};
   await owner.refused(action, { ...guard, slug, ...fields });
-  expect((await owner.ok("get_site", { slug })).version.id).toBe(result.versionId);
+  expect((await owner.ok("get_artifact", { slug })).version.id).toBe(result.versionId);
 });
 
 it("protects a file edit from an older inline replacement", async () => {
@@ -157,14 +157,14 @@ it("keeps the official pointer independent of the latest version and checks its 
   expect(result.officialVersionId).toBe(result.versionId);
   const next = await ok("update", { slug, html: "<p>Ocean atlas</p>", official: true, expected_version: result.versionId });
   expect(next.officialVersionId).toBe(next.versionId);
-  const info = await ok("get_site", { slug });
+  const info = await ok("get_artifact", { slug });
   expect(info).not.toHaveProperty("versions");
-  expect((await ok("get_site", { slug, include: ["versions"] })).versions).toHaveLength(2);
+  expect((await ok("get_artifact", { slug, include: ["versions"] })).versions).toHaveLength(2);
   const pin = { slug, expected_revision: info.officialRevision };
   expect((await ok("set_official", { ...pin, version_id: result.versionId })).currentVersionId).toBe(next.versionId);
   await refused("set_official", { ...pin, version_id: next.versionId });
   await ok("clear_official", { slug });
-  expect((await ok("get_site", { slug })).officialVersionId).toBeNull();
+  expect((await ok("get_artifact", { slug })).officialVersionId).toBeNull();
 });
 
 it("keeps the retired claim route from transferring either kind of ownership", async () => {

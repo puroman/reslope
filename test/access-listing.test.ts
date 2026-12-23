@@ -86,7 +86,7 @@ it("lists each main link for its publisher and only discoverable pages for other
     if (access === "private" || access === "team") {
       expect(page(results)).toMatchObject(level);
     }
-    expect(await invoke("reslope_get_site", { slug })).toMatchObject({ access });
+    expect(await invoke("reslope_get_artifact", { slug })).toMatchObject({ access });
     expect(page(browser.owned)).toMatchObject({ access });
     if (access === "private" || access === "team") {
       expect(page(matches.results)).toMatchObject({ access });

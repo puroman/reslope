@@ -64,7 +64,7 @@ it("publishes with team access in one call: colleagues read, anonymous visitors 
   const slug = published.data.slug as string;
   expect(await readAs(slug, bob.cookie)).toBe(true);
   expect(await readAs(slug)).toBe(false);
-  const shares = await call(ca, "get_site", { slug, include: ["shares"] });
+  const shares = await call(ca, "get_artifact", { slug, include: ["shares"] });
   expect(shares.data.shares ?? []).toHaveLength(0);
   expect((await call(ca, "get_visibility", { slug })).data).toMatchObject({ access: "team", mainAudience: "login" });
 });

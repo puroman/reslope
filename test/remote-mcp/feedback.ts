@@ -15,7 +15,7 @@ export async function review(fixedSlug?: string) {
   const created = await owner.ok("publish", { html, share: false });
   const slug = fixedSlug ?? created.slug;
   if (fixedSlug) await rbacQuery("UPDATE sites SET slug = $1 WHERE slug = $2", [slug, created.slug]);
-  const info = await owner.ok("get_site", { slug });
+  const info = await owner.ok("get_artifact", { slug });
   const siteId = info.site.id;
   const versionId = info.version.id;
   const share = () => owner.ok("share", { slug, policy: "public", mode: "comment", versionId });

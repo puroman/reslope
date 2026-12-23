@@ -251,7 +251,7 @@ for (const prefix of ["", "/team/artifacts"]) {
     const mcp = await openMcp(t, base, token);
     const cli = await installCli(data, base, { token });
     assert.equal((await cli.run("read", "--file", "index.html", "--", slug)).text, html);
-    assert.equal((await mcp("get_site", { slug })).version.id, versionId);
+    assert.equal((await mcp("get_artifact", { slug })).version.id, versionId);
 
     const latest = await assertLivePublication(http, slug, versionId);
     await remove(web);

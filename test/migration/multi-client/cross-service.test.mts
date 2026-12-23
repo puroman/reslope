@@ -44,7 +44,7 @@ async function assertBrowserArtifact(page: Page, publicUrl: string, slug: string
 
 async function assertMcpArtifact(mcp: any, slug: string, versionId: string, { heading, description }: { heading: string; description: any }) {
   const [info, source] = await Promise.all([
-    mcp("get_site", { slug, include: ["versions"] }),
+    mcp("get_artifact", { slug, include: ["versions"] }),
     mcp("read", { slug, file: "index.html" }),
   ]);
   assert.equal(info.slug, slug);

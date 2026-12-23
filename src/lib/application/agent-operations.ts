@@ -61,7 +61,7 @@ export async function edit(request: Request, { slug, expected_version, ...body }
     safeRelativePath(body.path);
     const site = await callApi(request, "get", { slug });
     if (site.kind === "single") {
-      if (!site.files.includes(body.path)) throw new BadRequestError("path must name the single page shown by get_site");
+      if (!site.files.includes(body.path)) throw new BadRequestError("path must name the single page shown by get_artifact");
       Reflect.deleteProperty(body, "path");
     }
   }

@@ -93,7 +93,7 @@ it("serves actionable data workflow prompts", async () => {
   expect(tools.some(tool => tool.name === "reslope_data_write")).toBe(true);
 
   const live = text(await ca.getPrompt({ name: "make-it-live", arguments: { target: "Churn dashboard" } }));
-  for (const term of ['"Churn dashboard"', "dataLimits", "reslope_get_site", '"db":{}', "expected_version", 'window.reslope.use("db")', "textContent", "static fallback", "signed-in reader", "as_level"]) {
+  for (const term of ['"Churn dashboard"', "dataLimits", "reslope_get_artifact", '"db":{}', "expected_version", 'window.reslope.use("db")', "textContent", "static fallback", "signed-in reader", "as_level"]) {
     expect(live).toContain(term);
   }
 
@@ -151,7 +151,7 @@ it("offers Publish to Reslope, Update an artifact and Find team artifacts, askin
   expect(text(await ca.getPrompt({ name: "publish", arguments: { what: "x", access: "private" } }))).toContain('agree its access: "private"');
 
   const update = text(await ca.getPrompt({ name: "update-artifact", arguments: { target: "https://a.test/s/q3-churn" } }));
-  for (const step of ['Resolve "https://a.test/s/q3-churn"', "reslope_get_site", "reslope_feedback", "SAME slug", "`expected_version`", "never publish a new artifact instead", "reslope_comment_result"]) expect(update).toContain(step);
+  for (const step of ['Resolve "https://a.test/s/q3-churn"', "reslope_get_artifact", "reslope_feedback", "SAME slug", "`expected_version`", "never publish a new artifact instead", "reslope_comment_result"]) expect(update).toContain(step);
 
   const find = text(await ca.getPrompt({ name: "find-artifacts", arguments: { query: "retention" } }));
   expect(find).toContain('`reslope_find` with "retention"');

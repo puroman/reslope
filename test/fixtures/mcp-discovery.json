@@ -82,7 +82,7 @@
         },
         {
           "name": "reslope_publish",
-          "title": "Publish a site",
+          "title": "Publish an artifact",
           "description": "Publish a new artifact and get its address. For each new prototype, report or gallery, finish publishing by supplying one representative feed visual before returning the link. Show the interaction itself, a chart of the finding, or paired frames. A title and row of chips repeat the feed listing. Reuse a suitable visual as root preview.png or static preview.html in a folder, or call reslope_set_preview after publication. Keep automatic capture when the user asks for a quick upload, or when it already clearly shows your chosen subject. Documents use their cover. Use for 'publish this report' or 'give this page a link', or after the user said yes to your offer to keep reusable work here; never publish unasked. Supply inline HTML, a UTF-8/base64 file tree, or a completed upload_id. For a multi-file site or app already on disk, or anything over 2 MiB, use upload_start first: with shell:true if you can run commands (the bytes skip the conversation), otherwise upload_write. Creates a private artifact by default without an independent share link. Giving the user a link does not authorize opening access: pass the visibility the user chose; if this deployment's agent policy sets a default (for example team) follow it, otherwise keep it private until the owner agreed to share, and public only on an explicit ask. To change an existing artifact at the same URL, use update or edit instead. Packages return processing status and upload ID first; poll reslope_upload_status until completed, then return result and URL. Other uploads return the artifact, main URL and actual visibility. Explicit advanced share requests also return their link; retry a failed access/share operation rather than publishing again. Always pass a one-line description: it shows under the title in lists.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
@@ -822,8 +822,8 @@
         },
         {
           "name": "reslope_update",
-          "title": "Update a site",
-          "description": "Update an existing remote artifact while keeping its address, or rename its display title. For 'replace this report with the new version', supply exactly one of html/files/upload_id AND expected_version from get_site/export. This replaces ALL contents; omitted files are removed. To change only capabilities, supply slug, capabilities and expected_version without sending any content, even for a large page. For 'rename this artifact', supply only slug and title: no content version is created. Tags, visibility, description and preview can be changed the same way without a new version. Do not combine a rename-only request with upload fields. Use edit for one text file. A 409 means someone changed the artifact: inspect it before explicitly choosing what to keep; staged bytes remain available. Keep or refresh the preview (preview, reslope_set_preview, or a root preview.html/preview.png) when the purpose changes; see publish.",
+          "title": "Update an artifact",
+          "description": "Update an existing remote artifact while keeping its address, or rename its display title. For 'replace this report with the new version', supply exactly one of html/files/upload_id AND expected_version from get_artifact/export. This replaces ALL contents; omitted files are removed. To change only capabilities, supply slug, capabilities and expected_version without sending any content, even for a large page. For 'rename this artifact', supply only slug and title: no content version is created. Tags, visibility, description and preview can be changed the same way without a new version. Do not combine a rename-only request with upload fields. Use edit for one text file. A 409 means someone changed the artifact: inspect it before explicitly choosing what to keep; staged bytes remain available. Keep or refresh the preview (preview, reslope_set_preview, or a root preview.html/preview.png) when the purpose changes; see publish.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
@@ -1633,7 +1633,7 @@
               },
               "path": {
                 "type": "string",
-                "description": "Relative text filename from get_site, such as index.html."
+                "description": "Relative text filename from get_artifact, such as index.html."
               },
               "content": {
                 "description": "Complete replacement text. Omit when sending edits.",
@@ -3658,8 +3658,8 @@
           }
         },
         {
-          "name": "reslope_get_site",
-          "title": "Get a site",
+          "name": "reslope_get_artifact",
+          "title": "Get an artifact",
           "description": "Inspect a known remote artifact: title, kind, current version with its capability declaration, and file names. Use status.recommended for the exact version of current guidance, and the latest version for the edit guard. Use before editing, to check what files exist, or to review version history and sharing status. Optionally include versions and/or shares; shares require owner permissions and contain summaries and recoverable addresses for new links. Readers get metadata only (sourceAccess false); file names require source access (editor or higher). File contents are returned by read (text) or export (original bytes).",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
@@ -4132,8 +4132,8 @@
         },
         {
           "name": "reslope_read",
-          "title": "Read a site",
-          "description": "Read an existing remote report, page or document to summarize it, answer questions, or reuse earlier work. Find its slug with find if needed. For current guidance use the slug and versionId in status.recommended from find or get_site. Without file, returns extracted plain text; with file, returns the original text of that relative file. Results include versionId and truncation information. Page through long text with at: pass the previous answer's next as at to continue until next is omitted; offset is a character offset for extracted text and, with at or offset, a byte offset with file, so files of any size page the same way. Without at or offset, a file read counts max_chars in characters as before. Use get_site for filenames, edit to change one file, and export for binary files or a complete backup. Respects the artifact's text/AI access policy.",
+          "title": "Read an artifact",
+          "description": "Read an existing remote report, page or document to summarize it, answer questions, or reuse earlier work. Find its slug with find if needed. For current guidance use the slug and versionId in status.recommended from find or get_artifact. Without file, returns extracted plain text; with file, returns the original text of that relative file. Results include versionId and truncation information. Page through long text with at: pass the previous answer's next as at to continue until next is omitted; offset is a character offset for extracted text and, with at or offset, a byte offset with file, so files of any size page the same way. Without at or offset, a file read counts max_chars in characters as before. Use get_artifact for filenames, edit to change one file, and export for binary files or a complete backup. Respects the artifact's text/AI access policy.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
@@ -4732,7 +4732,7 @@
         },
         {
           "name": "reslope_fork",
-          "title": "Fork a site",
+          "title": "Fork an artifact",
           "description": "Make an independent copy of a remote artifact to start from, for example a template from reslope_templates or 'create my own version'. Optionally set the copy's title, tags, folder and main-link access in the same call, so starting from a template is one call; a failed follow-up step is reported (titleError, tagsError, folderError, visibilityError) and the copy is kept, so retry only that step. Returns the new artifact identifier and address; the source is unchanged. Any reader can fork a version they can access, subject to the deployment’s artifact creation policy. A fixed share defaults to its linked version. Use update/edit when the user wants changes at the existing address instead.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
@@ -5127,7 +5127,7 @@
         {
           "name": "reslope_revoke_share",
           "title": "Revoke an independent share",
-          "description": "Revoke one independent link by ID after the user asks to withdraw it. Inspect get_site include:[shares] for IDs. Does not change main-link visibility or delete discussion history.",
+          "description": "Revoke one independent link by ID after the user asks to withdraw it. Inspect get_artifact include:[shares] for IDs. Does not change main-link visibility or delete discussion history.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
@@ -5174,7 +5174,7 @@
         {
           "name": "reslope_share",
           "title": "Create an independent share link",
-          "description": "Advanced sharing: create an independent reader link and isolated discussion only when requested. For ordinary sharing use reslope_set_visibility (team for colleagues, unlisted for anyone with the link) instead. Choose public, signed-in, email-restricted or passcode access explicitly. A public link opens only that share URL; the original artifact visibility stays unchanged. Returns the new link and any generated passcode; passcodes are shown once, while new link addresses can be retrieved later. Requires owner permission. Use get_site include:[shares] to inspect existing sharing records.",
+          "description": "Advanced sharing: create an independent reader link and isolated discussion only when requested. For ordinary sharing use reslope_set_visibility (team for colleagues, unlisted for anyone with the link) instead. Choose public, signed-in, email-restricted or passcode access explicitly. A public link opens only that share URL; the original artifact visibility stays unchanged. Returns the new link and any generated passcode; passcodes are shown once, while new link addresses can be retrieved later. Requires owner permission. Use get_artifact include:[shares] to inspect existing sharing records.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
@@ -5268,7 +5268,7 @@
         {
           "name": "reslope_set_lifecycle",
           "title": "Set artifact lifecycle",
-          "description": "Retire, supersede or restore an artifact. Active can also mark or clear Draft. Use status.revision from get_site. A same-workspace replacement is required for superseded. A conflict returns the current status for review.",
+          "description": "Retire, supersede or restore an artifact. Active can also mark or clear Draft. Use status.revision from get_artifact. A same-workspace replacement is required for superseded. A conflict returns the current status for review.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
@@ -5488,7 +5488,7 @@
         {
           "name": "reslope_set_official",
           "title": "Set official version",
-          "description": "Designate a specific current or historical version as the only official version. Replaces the previous designation; latest and immutable contents do not change. Use expected_revision from get_site to reject stale changes.",
+          "description": "Designate a specific current or historical version as the only official version. Replaces the previous designation; latest and immutable contents do not change. Use expected_revision from get_artifact to reject stale changes.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
@@ -5584,9 +5584,9 @@
           }
         },
         {
-          "name": "reslope_rollback",
-          "title": "Roll back a site",
-          "description": "Restore an earlier remote artifact version as a new current version, keeping the address and history. Use when the user explicitly wants to undo a publication/update. Get version IDs with get_site include:[versions]. This changes current contents; establish the user's intended version before calling. Returns the new version identifier.",
+          "name": "reslope_restore_version",
+          "title": "Restore a version",
+          "description": "Restore an earlier remote artifact version as a new current version, keeping the address and history. Use when the user explicitly wants to undo a publication/update. Get version IDs with get_artifact include:[versions]. This changes current contents; establish the user's intended version before calling. Returns the new version identifier.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
@@ -5601,7 +5601,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200,
-                "description": "Historical version to restore, from get_site with versions included."
+                "description": "Historical version to restore, from get_artifact with versions included."
               },
               "tenant_id": {
                 "description": "Destination tenant for creation; defaults to the account tenant.",
@@ -5633,8 +5633,8 @@
         },
         {
           "name": "reslope_delete",
-          "title": "Delete a site",
-          "description": "Move an existing remote artifact to the trash when the user explicitly asks to delete it. This removes it from normal access; it is not an upload cancellation or a way to hide a share link. Verify the intended artifact using find/get_site when ambiguous. Requires ownership or equivalent authorized privileges; returns deletion confirmation.",
+          "title": "Delete an artifact",
+          "description": "Move an existing remote artifact to the trash when the user explicitly asks to delete it. This removes it from normal access; it is not an upload cancellation or a way to hide a share link. Verify the intended artifact using find/get_artifact when ambiguous. Requires ownership or equivalent authorized privileges; returns deletion confirmation.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
@@ -5674,7 +5674,7 @@
         },
         {
           "name": "reslope_export",
-          "title": "Export a site",
+          "title": "Export an artifact",
           "description": "Download or back up a remote artifact's original files, including binary assets. Without path, returns a manifest with the version capability declaration, versionId and authenticated ZIP download URL. To retrieve everything using MCP alone, call again for each manifest path with version_id and offset; decode base64 and repeat nextOffset until done. No CLI is required. Use version_id to read an authorized historical snapshot; pin all chunks to the manifest version. Read the latest version separately before editing. Readers can export any revision they can view. Never put the Bearer token in a URL.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
