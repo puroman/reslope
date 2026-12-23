@@ -1,6 +1,31 @@
+import { cva } from "class-variance-authority";
 import type { ReactNode } from "react";
 import type { Tone } from "./chip";
-import "./banner.css";
+
+const bannerVariants = cva(
+  "ds-banner flex flex-wrap items-start gap-3 rounded-[calc(var(--radius)+2px)] border border-border px-4 py-3 text-start text-base text-(--color-text-secondary) sm:text-sm",
+  {
+    variants: {
+      tone: {
+        neutral: "bg-muted",
+        success: "bg-success/9 dark:bg-success/16",
+        warning: "bg-warning/12 dark:bg-warning/16",
+        danger: "bg-destructive/8 dark:bg-destructive/16",
+      },
+    },
+  },
+);
+
+const bannerIconVariants = cva("mt-0.5 flex", {
+  variants: {
+    tone: {
+      neutral: "text-muted-foreground",
+      success: "text-success",
+      warning: "text-warning-foreground",
+      danger: "text-destructive",
+    },
+  },
+});
 
 export function Banner({ title, children, icon, actions, tone = "neutral", announce }: {
   title?: ReactNode;
@@ -10,12 +35,12 @@ export function Banner({ title, children, icon, actions, tone = "neutral", annou
   tone?: Tone;
   announce?: "polite" | "assertive";
 }) {
-  return <div className="ds-banner" data-tone={tone}>
-    {icon != null && <span className="ds-banner-icon" aria-hidden="true">{icon}</span>}
-    <div className="ds-banner-copy" role={announce === "assertive" ? "alert" : announce ? "status" : undefined}>
-      {title != null && <div className="ds-banner-title">{title}</div>}
+  return <div className={bannerVariants({ tone })} data-tone={tone}>
+    {icon != null && <span className={bannerIconVariants({ tone })} aria-hidden="true">{icon}</span>}
+    <div className="min-w-0 flex-1" role={announce === "assertive" ? "alert" : announce ? "status" : undefined}>
+      {title != null && <div className="font-medium text-foreground">{title}</div>}
       {children}
     </div>
-    {actions != null && <div className="ds-banner-actions">{actions}</div>}
+    {actions != null && <div className="ms-auto flex gap-2 self-center">{actions}</div>}
   </div>;
 }
