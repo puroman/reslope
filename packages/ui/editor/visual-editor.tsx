@@ -2,7 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import { AlertTriangle, Code2, Eye, Info, Loader2, MousePointerClick, RotateCw } from "lucide-react";
 import { EDITOR_NONCE_HEADER, EDITOR_PROTOCOL, EDITOR_VERSION_HEADER, type EditorMessage, type FrameMessage } from "@reslope/contracts/editor/protocol";
 import type { applyTextPatches } from "@reslope/contracts/editor/text-writeback";
+import { cn } from "../cn";
 import { Button, Pressable } from "../design";
+import { smallText } from "../design/overlay";
 import { useUi } from "../runtime";
 import {
   checkServedVersion, editFrameUrl, FRAME_BLOCKED_MESSAGE, readFrameStats, statsCopy, unmappableNotice, VERSION_DRIFT_MESSAGE,
@@ -58,6 +60,9 @@ interface VisualEditorProps {
   onFallback: (reason: string) => void;
   onState: (state: VisualEditorState | null) => void;
 }
+
+const actions = "mt-1 flex flex-wrap justify-center gap-2";
+const footItem = "inline-flex items-center gap-1.5 [&>svg]:flex-none";
 
 /**
  * Shows the page itself and lets people double-click its text.
@@ -198,50 +203,50 @@ export default function VisualEditor(props: VisualEditorProps) {
   const openSource = () => onFallback(t("Switched to Edit source"));
 
   return (
-    <div className="visual-editor">
-      <div className="visual-editor-stage">
+    <div className="visual-editor flex min-h-0 flex-1 flex-col">
+      <div className="visual-editor-stage relative min-h-0 flex-1 bg-(--color-preview-light)">
         {page && (
-          <iframe key={page.nonce} ref={frame} className="visual-editor-frame" title={t("Visual editing")} srcDoc={page.html}
+          <iframe key={page.nonce} ref={frame} className="visual-editor-frame size-full border-0 bg-(--color-preview-light)" title={t("Visual editing")} srcDoc={page.html}
             sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"
             onLoad={() => { if (phase !== "ready") connect(); }} />
         )}
         {(phase !== "ready" || blocked) && (
-          <div className="ve-loading" role="status" aria-live="polite">
+          <div className="ve-loading absolute inset-0 z-(--layer-raised) grid place-content-center justify-items-center gap-2 bg-background/92 p-6 text-center text-(--color-text-secondary)" role="status" aria-live="polite">
             {phase === "failed" ? <>
               <AlertTriangle size={20} aria-hidden="true" />
-              <p className="ve-loading-error">{error}</p>
-              <div className="ve-loading-actions">
+              <p className="ve-loading-error m-0 max-w-lg text-destructive">{error}</p>
+              <div className={actions}>
                 <Button type="button" variant="ghost" size="sm" onClick={reload}><RotateCw size={14} /> {t("Retry")}</Button>
                 <Button type="button" variant="ghost" size="sm" onClick={openSource}><Code2 size={14} /> {t("Use Edit source instead")}</Button>
               </div>
             </> : blocked ? <>
               <AlertTriangle size={20} aria-hidden="true" />
-              <p>{summary.line}</p>
-              <div className="ve-loading-actions">
+              <p className="m-0 max-w-lg">{summary.line}</p>
+              <div className={actions}>
                 <Button type="button" variant="primary" size="sm" onClick={() => onFallback(t("This page can only be edited with Edit source"))}>
                   <Code2 size={14} /> {t("Edit source")}
                 </Button>
               </div>
             </> : <>
               <Loader2 size={20} className="spin" aria-hidden="true" />
-              <p>{t("Loading visual editing…")}</p>
-              {slow && <p className="ve-loading-slow">
+              <p className="m-0">{t("Loading visual editing…")}</p>
+              {slow && <p className={cn("m-0", smallText)}>
                 {t("Still waiting for this page to be ready. You can also")}{" "}
-                <Pressable type="button" className="ve-link" onClick={openSource}>{t("use Edit source instead")}</Pressable>.
+                <Pressable type="button" className="text-foreground underline underline-offset-2" onClick={openSource}>{t("use Edit source instead")}</Pressable>.
               </p>}
             </>}
           </div>
         )}
       </div>
-      <div className="visual-editor-foot">
-        <span className="visual-editor-hint">
+      <div className={cn("visual-editor-foot flex flex-none flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border-t border-border bg-card px-4 py-2 text-muted-foreground", smallText)}>
+        <span className={footItem}>
           {previewing
             ? <><Eye size={14} aria-hidden="true" /> {t("Previewing: the page has its own interactions back · Switch back to Edit to change text")}</>
             : <><MousePointerClick size={14} aria-hidden="true" /> {t("Double-click any text to rewrite it · Enter to confirm · Esc to cancel")}</>}
         </span>
-        {summary && !blocked && <span className="visual-editor-hint" role="status"><Info size={14} aria-hidden="true" /> {summary.line}</span>}
-        {notice && <span className="ve-warn" role="status"><AlertTriangle size={14} aria-hidden="true" /> {notice}</span>}
-        {error && <span className="visual-editor-error" role="alert">{error}</span>}
+        {summary && !blocked && <span className={footItem} role="status"><Info size={14} aria-hidden="true" /> {summary.line}</span>}
+        {notice && <span className={cn(footItem, "text-warning-foreground")} role="status"><AlertTriangle size={14} aria-hidden="true" /> {notice}</span>}
+        {error && <span className="visual-editor-error font-medium text-destructive" role="alert">{error}</span>}
       </div>
     </div>
   );

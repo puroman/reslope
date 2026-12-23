@@ -73,7 +73,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     return file;
   };
   const press = (name: string, role = "button") => page.locator(`::-p-aria([name="${name}"][role="${role}"])`).click();
-  const confirm = () => page.locator('[role="dialog"][data-open] .ds-dialog-foot button[data-variant="primary"]').click();
+  const confirm = () => page.locator('[role="dialog"][data-open]:not(.paste-panel) .ds-dialog-foot button[data-variant="primary"]').click();
   const says = (text: string) => page.waitForFunction(wanted => document.body.innerText.includes(wanted), {}, text);
   const published = () => page.waitForFunction(() => document.body.dataset.published);
   const submitted = () => page.waitForSelector("[data-job]", { timeout: 15_000 });

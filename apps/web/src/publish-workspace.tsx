@@ -32,7 +32,7 @@ function usePublishActions(): PublishActions {
 }
 
 export function PageReceiver() {
-  return <div className="pfp"><PublishFromPage {...usePublishActions()} /></div>;
+  return <div className="pfp [--focus-height:calc(100dvh-var(--workspace-header-height)-4rem)]"><PublishFromPage {...usePublishActions()} /></div>;
 }
 
 function JobHint({ versionId, userId }: { versionId: string; userId: string | null | undefined }) {
