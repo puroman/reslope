@@ -63,3 +63,11 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
 }
+
+/* Loops of the design components. They use them behind `motion-safe:`. */
+@theme {
+  --animate-skeleton: skeleton 2.4s linear infinite;
+  --animate-progress: progress 1.44s var(--ease-in-out) infinite alternate;
+  @keyframes skeleton { to { background-position: -200% 0; } }
+  @keyframes progress { to { transform: translateX(150%); } }
+}

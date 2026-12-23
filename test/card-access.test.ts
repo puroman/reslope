@@ -63,7 +63,7 @@ it("puts the access icon first, then the collaborators, in the card's caption", 
   const site = { slug: "q3", title: "Q3", kind: "single", visibility: "private", access: "team", updatedAt: Date.now(), createdAt: Date.now(), relationship: "owned",
     participants: [{ id: "u1", name: "Alice", role: "author" }, { id: "u2", name: "Bob", role: "commenter" }] } as unknown as SiteSummary;
   const html = renderToStaticMarkup(createElement(ArtifactCard, { SiteLink, site, variant: "feed" }));
-  const caption = html.slice(html.indexOf('class="ds-card-meta"'));
+  const caption = html.slice(html.indexOf('class="ds-card-meta '));
   expect(caption.indexOf("lib-access is-team")).toBeGreaterThan(-1);
   expect(caption.indexOf("lib-access")).toBeLessThan(caption.indexOf("lib-faces"));
   const alone = renderToStaticMarkup(createElement(ArtifactCard, { SiteLink, site: { ...site, participants: [] } }));

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Card } from "@reslope/ui/design";
 
 it("renders Delete as a native danger button for the confirmation dialog", async () => {
   const { default: SiteDeleteAction } = await import("@reslope/ui/reader/site-delete-action");
@@ -15,9 +16,11 @@ it("renders Delete as a native danger button for the confirmation dialog", async
 });
 
 it("keeps the feed card's ⋯ visible and tappable on phones", () => {
-  const css = readFileSync("packages/ui/design/card.css", "utf8");
-  const hiding = css.slice(css.indexOf("@media (hover: hover) and (pointer: fine)"));
-  expect(hiding).toContain(".ds-card-actions > :not([data-persist], [data-popup-open])");
-  expect(css.slice(0, css.indexOf("@media (hover: hover)"))).not.toMatch(/ds-card-actions[^}]*opacity: 0/);
+  const html = renderToStaticMarkup(createElement(Card, { title: "Q3", cover: null, actions: "⋯" }));
+  const actions = html.match(/class="(ds-card-actions [^"]*)"/)![1].replaceAll("&gt;", ">").replaceAll("&amp;", "&").split(" ");
+  expect(actions.filter(name => name.endsWith(":opacity-0"))).toEqual([
+    "[@media(hover:hover)_and_(pointer:fine)]:[&>:not([data-persist],[data-popup-open])]:opacity-0"]);
+  expect(actions.filter(name => name.includes(":hidden"))).toEqual([
+    "[@media(hover:none)]:[&>:not([data-persist],[data-touch],[data-popup-open])]:hidden!"]);
   expect(readFileSync("packages/ui/design/button.css", "utf8")).toContain("@media (max-width: 720px)");
 });
