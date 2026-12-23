@@ -1,8 +1,16 @@
 import { Pressable } from "@reslope/ui/design";
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { cn } from "@reslope/ui/cn";
 import { useUi } from "@reslope/ui/runtime";
 
 const storageKey = "reslope:reader-indicator";
+/* Kept inside the safe area while it rests on an edge, and under the finger while it is dragged. */
+const dotClass = cn("reader-toggle reader-indicator fixed z-(--layer-popover) grid size-(--dot-hit) cursor-grab touch-none place-items-center",
+  "top-[clamp(max(var(--space-2),env(safe-area-inset-top)),calc(var(--dot-height)-var(--dot-hit)/2),calc(100dvh-var(--dot-hit)-max(var(--dot-edge),env(safe-area-inset-bottom))))]",
+  "data-[side=left]:left-[max(var(--dot-edge),env(safe-area-inset-left))] data-[side=right]:right-[max(var(--dot-edge),env(safe-area-inset-right))]",
+  "sm:in-data-reader-data:data-[side=right]:right-[calc(var(--reader-data-width)+var(--dot-edge))]",
+  "data-dragging:top-[calc(var(--dot-y)-var(--dot-hit)/2)]! data-dragging:right-auto! data-dragging:left-[calc(var(--dot-x)-var(--dot-hit)/2)]! data-dragging:cursor-grabbing",
+  "transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) not-data-placed:invisible not-data-placed:scale-92 not-data-placed:opacity-0");
 type Spot = { side: "left" | "right"; height: number };
 
 export function ReaderIndicator({ toggle, slot, open }: {
@@ -24,7 +32,7 @@ export function ReaderIndicator({ toggle, slot, open }: {
     } catch { /* Device storage is optional. */ }
     setPlaced(true);
   }, []);
-  return <Pressable ref={toggle} className="reader-toggle reader-indicator" data-side={spot.side} data-dragging={drag ? "" : undefined} data-half={spot.height > .5 ? "bottom" : "top"} data-placed={placed || undefined}
+  return <Pressable ref={toggle} className={dotClass} data-side={spot.side} data-dragging={drag ? "" : undefined} data-half={spot.height > .5 ? "bottom" : "top"} data-placed={placed || undefined}
     style={{
       "--dot-height": `${spot.height * 100}dvh`,
       "--dot-x": drag ? `${drag.x}px` : undefined,

@@ -2,10 +2,11 @@ import { useState } from "react";
 import { Eye, History, Loader2, RotateCcw } from "lucide-react";
 import type { ReaderPermissions, ReaderVersion } from "@reslope/contracts/browser";
 import { countText } from "@reslope/contracts/i18n";
+import { cn } from "../cn";
 import { Banner, Button, ButtonLink, Chip, useConfirm } from "../design";
 import { relTime } from "../rel-time";
 import { useUi } from "../runtime";
-import ReaderDrawer from "./drawer";
+import ReaderDrawer, { drawerNote } from "./drawer";
 import { call, changeOfficial, OFFICIAL_CHANGED, useSiteData } from "./site-data";
 import SiteDownload from "./site-download";
 
@@ -55,21 +56,21 @@ function Versions({ slug, collection, permissions, onUpload, onBeforeRollback, o
   const shown = problem || error?.message;
   return <>
     {onUpload && permissions?.canEditContent && <Button onClick={() => { close(); onUpload(); }}>{t("Upload new version")}</Button>}
-    {!data && !error && <p className="reader-drawer-note"><Loader2 size={14} className="spin" /> {t("Loading…")}</p>}
+    {!data && !error && <p className={drawerNote}><Loader2 size={14} className="spin" /> {t("Loading…")}</p>}
     {shown && <Banner tone="danger" announce="assertive">{shown}</Banner>}
-    {data?.versions.map((version, index) => <div key={version.id} className={version.current ? "ver-row is-current" : "ver-row"}>
-      <div className="ver-row-head">
-        <span className="ver-num">v{version.number ?? data.versions.length - index}</span>
+    {data?.versions.map((version, index) => <div key={version.id} className={cn("ver-row flex flex-col gap-2 rounded-xl border border-input bg-background px-4 py-3", version.current && "is-current border-ring shadow-xs")}>
+      <div className="flex items-center gap-2">
+        <span className="ver-num text-[17px]/6 font-semibold tabular-nums sm:text-base/6">v{version.number ?? data.versions.length - index}</span>
         <Chip>{t(SOURCE_LABEL[version.source] ?? version.source)}</Chip>
-        {version.official && <span className="official-pill">{t("Official version")}</span>}
-        {version.current && <span className="ver-current-pill">{t("Current")}</span>}
+        {version.official && <Chip className="bg-(--color-accent-subtle) text-foreground">{t("Official version")}</Chip>}
+        {version.current && <Chip tone="success" className="ms-auto">{t("Current")}</Chip>}
       </div>
-      <div className="ver-row-meta">
+      <div className="flex items-center gap-2 text-muted-foreground">
         <span>{relTime(version.createdAt, t, locale)}</span>
-        <span className="dot" aria-hidden="true" />
+        <span aria-hidden="true">·</span>
         <span>{countText(t, version.fileCount, "{n} file", "{n} files")}</span>
       </div>
-      <div className="ver-row-actions">
+      <div className="ver-row-actions mt-0.5 flex flex-wrap gap-1.5">
         <SiteDownload request={request} slug={slug} versionId={version.id} menuItem={false} />
         {data.canManageOfficial && <Button size="sm" disabled={Boolean(busy)} onClick={() => void designate(version)}>
           {t(version.official ? "Remove official designation" : "Set as official version")}</Button>}
@@ -84,6 +85,6 @@ function Versions({ slug, collection, permissions, onUpload, onBeforeRollback, o
         </span>
       </div>
     </div>)}
-    {data?.versions.length === 0 && <p className="reader-drawer-note">{t("No versions yet.")}</p>}
+    {data?.versions.length === 0 && <p className={drawerNote}>{t("No versions yet.")}</p>}
   </>;
 }

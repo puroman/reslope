@@ -8,7 +8,7 @@ it("renders Delete as a native danger button for the confirmation dialog", async
   const html = renderToStaticMarkup(createElement(SiteDeleteAction, { slug: "q3", title: "Q3", onDeleted: () => {} }));
   expect(html).toMatch(/^<button\b[^>]* type="button"/);
   expect(html).not.toContain('role="menuitem"');
-  expect(html).toMatch(/class="ds-pressable ds-button [^"]* reader-menu-action danger"/);
+  expect(html).toMatch(/class="ds-pressable ds-button [^"]* reader-menu-action text-destructive /);
   expect(html).toContain('aria-haspopup="dialog"');
   expect(html).toContain("Delete");
   expect(html).not.toContain("<dialog");
