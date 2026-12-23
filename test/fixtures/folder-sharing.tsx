@@ -4,7 +4,6 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { LucideProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
-import "../../packages/ui/sharing/sharing-surfaces.css";
 import BulkSharingDialog from "@reslope/ui/sharing/bulk-dialog";
 import DefaultSharingSettings, { PersonalSharingPreferences } from "@reslope/ui/sharing/default-settings";
 import MoveSharingDialog from "@reslope/ui/sharing/move-dialog";

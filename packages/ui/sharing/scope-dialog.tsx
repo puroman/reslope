@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { Check, Copy, Folder, Info, Link2, MoreHorizontal, TriangleAlert } from "lucide-react";
 import type { ScopePreview, ScopeSettings, SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { Banner, Button, Input } from "../design";
+import { cn } from "../cn";
+import { overlaySurface } from "../design/overlay";
 import { UiProvider, useUi } from "../runtime";
+import { disclosure, hint, small, successText } from "./classes";
 import { copyText } from "./copy-text";
 import ImpactPreview from "./impact-preview";
 import PolicyFields from "./policy-fields";
@@ -67,11 +70,11 @@ export default function ScopeSharingDialog({ folderId, deleting = false, onSaved
     await json<ScopeSettings>(url).then(result => { load(result); change(undefined); }, onClose);
   }
 
-  const actions = editing && saved?.enabled && <details className="scope-more">
-    <summary aria-label={t("More sharing options")}><MoreHorizontal size={20} /></summary>
-    <div>
-      <Button onClick={({ currentTarget }) => { reveal(true); currentTarget.closest("details")?.removeAttribute("open"); }}>{t("Show link")}</Button>
-      <Button className="danger" onClick={() => stop(true)}>{t("Stop unified sharing")}</Button>
+  const actions = editing && saved?.enabled && <details className="relative">
+    <summary className={cn(disclosure, "size-11 justify-center p-0 hover:bg-accent sm:size-8")} aria-label={t("More sharing options")}><MoreHorizontal size={16} className="rotate-0!" /></summary>
+    <div className={cn(overlaySurface, "absolute end-0 top-full z-(--layer-popover) mt-1 grid min-w-50 p-1")}>
+      <Button variant="menu" onClick={({ currentTarget }) => { reveal(true); currentTarget.closest("details")?.removeAttribute("open"); }}>{t("Show link")}</Button>
+      <Button variant="menu" className="text-destructive" onClick={() => stop(true)}>{t("Stop unified sharing")}</Button>
     </div>
   </details>;
   const unchanged = t("Independent sharing links and direct grants remain unchanged.");
@@ -80,10 +83,10 @@ export default function ScopeSharingDialog({ folderId, deleting = false, onSaved
     <Dialog onSubmit={submit} onClose={onClose} onBack={review || (stopping && !deleting) ? back : undefined} disabled={disabled}
       title={t(title)} confirmLabel={t(confirm)} danger={deleting} headerActions={actions}>
       {failure && <Banner announce="assertive" tone="danger">{t(failure)}</Banner>}
-      {!failure && !saved && <p role="status">{t("Loading…")}</p>}
+      {!failure && !saved && <p className="m-0" role="status">{t("Loading…")}</p>}
       {saved && policy && <>
-        <p className="scope-object">
-          {folderId && <><Folder aria-hidden="true" size={16} /><strong>{saved.name}</strong></>}
+        <p className={cn("scope-object flex flex-wrap items-center gap-2", hint)}>
+          {folderId && <><Folder aria-hidden="true" size={16} /><strong className="text-base/6 font-medium text-foreground sm:text-sm/5">{saved.name}</strong></>}
           <span>{t("{n} artifacts", { n: saved.eligible })}{saved.enabled && <> · {t("{n} following", { n: saved.following })}</>}</span>
         </p>
         {editing && <PolicyFields includeOrganization={saved.canSelectOrganization} value={policy}
@@ -91,20 +94,22 @@ export default function ScopeSharingDialog({ folderId, deleting = false, onSaved
         {review && <ImpactPreview preview={review} />}
         {stopping && <Banner icon={<TriangleAlert size={16} />} tone="warning">{t("Restoring defaults does not mean private. Some documents may remain accessible.")}</Banner>}
         {!stopping && review && !review.scope.enabled && <Banner icon={<Info size={16} />}>{replacing}</Banner>}
-        {deleting && <p className="scope-muted">{t("Documents will not be deleted. They will move to Unfiled.")}</p>}
-        {!editing ? <p className="scope-muted">{unchanged}</p> : <details className="scope-rules">
-          <summary><span>{t("{n} custom settings", { n: saved.custom })}</span><span>{t("View details")}</span></summary>
-          <p>{saved.enabled ? t("Scope changes do not override documents with custom settings.") : replacing}</p>
-          {saved.excluded > 0 && <p>{t("{n} artifacts are excluded", { n: saved.excluded })}</p>}
-          <p>{t("Folder sharing takes priority over all-sites sharing.")}</p><p>{unchanged}</p>
+        {deleting && <p className={hint}>{t("Documents will not be deleted. They will move to Unfiled.")}</p>}
+        {!editing ? <p className={hint}>{unchanged}</p> : <details className="scope-rules border-t border-border pt-1">
+          <summary className={disclosure}><span>{t("{n} custom settings", { n: saved.custom })}</span><span className={small}>{t("View details")}</span></summary>
+          <div className="grid gap-2 pb-1">
+            <p className={hint}>{saved.enabled ? t("Scope changes do not override documents with custom settings.") : replacing}</p>
+            {saved.excluded > 0 && <p className={hint}>{t("{n} artifacts are excluded", { n: saved.excluded })}</p>}
+            <p className={hint}>{t("Folder sharing takes priority over all-sites sharing.")}</p><p className={hint}>{unchanged}</p>
+          </div>
         </details>}
-        {saved.enabled && editing && <div className="scope-link scope-link-compact">
-          <span><Link2 size={16} />{t("Sharing link")}</span>
+        {saved.enabled && editing && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <span className="flex items-center gap-2"><Link2 size={16} />{t("Sharing link")}</span>
           <Button onClick={() => void copy()} size="sm">{copied ? <Check size={16} /> : <Copy size={16} />} {t(copied ? "Copied" : "Copy link")}</Button>
           {visible && <Input readOnly value={link} aria-label={t("Sharing link")} onFocus={({ currentTarget }) => currentTarget.select()} />}
         </div>}
-        {message && <p role="status" className="scope-success">{message}</p>}
-        {dirty && editing && <p role="status" className="scope-muted">{t("Changes apply after saving.")}</p>}
+        {message && <p role="status" className={successText}>{message}</p>}
+        {dirty && editing && <p role="status" className={hint}>{t("Changes apply after saving.")}</p>}
       </>}
     </Dialog>
   </UiProvider>;

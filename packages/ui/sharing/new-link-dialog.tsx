@@ -2,6 +2,7 @@ import { Link2, Loader2 } from "lucide-react";
 import { useRef } from "react";
 import { Banner, Button, Dialog, Field, Input } from "../design";
 import { useUi } from "../runtime";
+import { hint } from "./classes";
 import { Choice, useLinkChoices } from "./link-settings";
 import PeoplePicker from "./people-picker";
 import { POLICY_HINT, type ShareSettings } from "./share-model";
@@ -35,7 +36,7 @@ export default function NewLinkDialog({ link, versions, busy, error, onChange, o
       options={{ "": t("Follow latest version"), ...Object.fromEntries(versions.map((version, index) => [version.id, versionName(version, index)])) }} />
     <Choice label={t("Who can open this link")} hint={t(POLICY_HINT[link.policy])} value={link.policy} options={policies} onChange={policy => set({ policy })} />
     {link.policy === "people" && <PeoplePicker people={link.people} disabled={busy} onChange={people => set({ people })} />}
-    {link.policy === "passcode" && <p className="share-hint">
+    {link.policy === "passcode" && <p className={hint}>
       {t("A 6-character passcode is generated on creation (without the easily confused 0/O/1/I). The passcode is")} <b>{t("shown only once")}</b>{t("; after that not even you can look it up — only its hash is stored.")}
     </p>}
     <Field label={t("Link name")}>

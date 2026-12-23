@@ -1,7 +1,9 @@
 import { ArrowRight, Loader2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Banner, Button, Dialog } from "../design";
+import { cn } from "../cn";
 import { useUi } from "../runtime";
+import { box, hint, pair } from "./classes";
 
 export type SettingChange = [label: string, before: string, after: string];
 
@@ -21,11 +23,11 @@ export default function ShareSaveDialog({ title, label, changes, notes, confirmL
         {busy ? <><Loader2 size={14} className="spin" aria-hidden="true" />{t("Saving…")}</> : confirmLabel}
       </Button>
     </>}>
-    <dl className="share-confirm-changes">{changes.map(([setting, before, after]) => <div key={setting}>
+    <dl className={cn("share-confirm-changes grid gap-2", box)}>{changes.map(([setting, before, after]) => <div key={setting} className={pair}>
       <dt>{setting}</dt>
-      <dd><span>{before}</span><ArrowRight size={14} aria-hidden="true" /><strong>{after}</strong></dd>
+      <dd className="m-0 flex min-w-0 items-center gap-2 wrap-anywhere"><span>{before}</span><ArrowRight size={14} aria-hidden="true" className="flex-none text-muted-foreground" /><strong className="font-medium">{after}</strong></dd>
     </div>)}</dl>
-    <div className="share-confirm-note">{notes.map(note => <p key={note}>{note}</p>)}</div>
+    <div className="grid gap-2">{notes.map(note => <p key={note} className={hint}>{note}</p>)}</div>
     {error && <Banner tone="danger" announce="assertive">{error}</Banner>}
   </Dialog>;
 }

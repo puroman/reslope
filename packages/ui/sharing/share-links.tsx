@@ -1,8 +1,10 @@
-import { Loader2, Plus, ShieldAlert } from "lucide-react";
+import { ChevronDown, Loader2, Plus, ShieldAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { Visibility } from "@reslope/contracts/shares";
 import { Banner, Button, useConfirm } from "../design";
+import { cn } from "../cn";
 import { useUi } from "../runtime";
+import { disclosure, hint, list as listClass, stack } from "./classes";
 import { useLinkChoices } from "./link-settings";
 import NewLinkDialog, { NEW_LINK, type NewLink, type Version } from "./new-link-dialog";
 import ShareLinkCard, { useLinkName } from "./share-link-card";
@@ -156,27 +158,27 @@ export default function ShareLinks({ slug, visibility, managedRequest: request, 
     onDiscard={() => forgetDraft(share.id)} onSave={() => startReview(share, false)} onRevoke={() => startReview(share, true)} />;
   const active = shares.filter(share => share.status === "live"), ended = shares.filter(share => share.status !== "live");
 
-  return <section className="share-sec">
+  return <section className={cn("share-sec gap-3 wrap-anywhere", stack)}>
     {review && reviewDialog(review)}
-    <p className="share-intro">{t("Create a separate link for each audience, with its own permissions and expiry.")}</p>
-    {needsPrivateNudge(visibility, shares) && <div className="share-nudge" role="status">
-      <ShieldAlert size={16} aria-hidden="true" />
-      <details>
-        <summary>{t("The site address is still public")}</summary>
-        <p>{t("This site can still be opened directly at /s/{slug} — anyone with the site address bypasses the share policies below. Set visibility to \"Private\", otherwise these restricted shares are only decorative.", { slug })}</p>
+    <p className={hint}>{t("Create a separate link for each audience, with its own permissions and expiry.")}</p>
+    {needsPrivateNudge(visibility, shares) && <div className="flex items-start gap-3" role="status">
+      <ShieldAlert size={16} aria-hidden="true" className="mt-2.5 flex-none text-warning-foreground sm:mt-2" />
+      <details className="min-w-0 flex-1">
+        <summary className={disclosure}>{t("The site address is still public")}<ChevronDown size={14} aria-hidden="true" /></summary>
+        <p className={cn(hint, "mb-2")}>{t("This site can still be opened directly at /s/{slug} — anyone with the site address bypasses the share policies below. Set visibility to \"Private\", otherwise these restricted shares are only decorative.", { slug })}</p>
         <Button size="sm" onClick={onRequestPrivate}>{t("Review site visibility")}</Button>
       </details>
     </div>}
     {error && !newLink && <Banner tone="danger" announce="assertive">{error}</Banner>}
-    <Button size="sm" className="share-new-trigger" disabled={newLink !== null} onClick={() => { setError(null); setNewLink(NEW_LINK); }}><Plus size={16} /> {t("New share link")}</Button>
+    <Button size="sm" className="justify-self-start" disabled={newLink !== null} onClick={() => { setError(null); setNewLink(NEW_LINK); }}><Plus size={16} /> {t("New share link")}</Button>
     {newLink && <NewLinkDialog link={newLink} versions={versions} busy={busy} error={error} onChange={setNewLink}
       onCreate={() => void create(newLink)} onClose={() => void cancelNew()} />}
-    {!list ? !error && <p className="share-hint" role="status"><Loader2 size={14} className="spin" aria-hidden="true" /> {t("Loading…")}</p>
-      : shares.length === 0 ? <p className="share-hint">{t("No share links yet.")}</p> : <>
-        <ul className="share-links">{active.map(card)}</ul>
-        {ended.length > 0 && <details className="share-history">
-          <summary>{t("Expired and revoked links")} ({ended.length})</summary>
-          <ul className="share-links">{ended.map(card)}</ul>
+    {!list ? !error && <p className={cn(hint, "flex items-center gap-2")} role="status"><Loader2 size={14} className="spin" aria-hidden="true" />{t("Loading…")}</p>
+      : shares.length === 0 ? <p className={hint}>{t("No share links yet.")}</p> : <>
+        <ul className={cn("share-links", listClass)}>{active.map(card)}</ul>
+        {ended.length > 0 && <details className="share-history min-w-0">
+          <summary className={disclosure}><span>{t("Expired and revoked links")} ({ended.length})</span><ChevronDown size={14} aria-hidden="true" /></summary>
+          <ul className={cn("share-links", listClass)}>{ended.map(card)}</ul>
         </details>}
       </>}
   </section>;
