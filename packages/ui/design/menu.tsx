@@ -1,10 +1,24 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
+import { cva } from "class-variance-authority";
 import { Check, ChevronRight } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Kbd } from "./kbd";
+import { cn } from "../cn";
+import { popupPositioner, popupVariants, smallText } from "./overlay";
 import type { PopoverPlacement } from "./popover";
-import "./popover.css";
-import "./menu.css";
+
+// The global focus ring and link color are unlayered, so the outline and the danger color need `!`.
+// The highlight tints the glass instead of using the opaque accent, which disappears over a bright page in dark.
+const itemVariants = cva(["box-border flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-base/6 no-underline sm:min-h-7.5 sm:text-sm/5",
+  "outline-none! data-highlighted:bg-foreground/8 data-popup-open:bg-foreground/8 data-disabled:cursor-not-allowed data-disabled:opacity-45",
+  "forced-colors:data-highlighted:outline-1! forced-colors:data-highlighted:-outline-offset-1! forced-colors:data-highlighted:outline-solid!",
+], {
+  variants: {
+    tone: { danger: "text-destructive!" },
+    rich: { true: "items-start py-2" },
+  },
+});
+const trailing = "ms-auto inline-flex shrink-0 text-muted-foreground data-unchecked:invisible";
 
 export function Menu({ trigger, children, side = "bottom", align = "start", sideOffset = 6, alignOffset, ...props }:
   Pick<BaseMenu.Root.Props, "open" | "defaultOpen" | "onOpenChange" | "modal"> &
@@ -12,9 +26,9 @@ export function Menu({ trigger, children, side = "bottom", align = "start", side
   return <BaseMenu.Root {...props}>
     <BaseMenu.Trigger render={trigger} />
     <BaseMenu.Portal>
-      <BaseMenu.Positioner className="ds-popover-positioner" side={side} align={align}
+      <BaseMenu.Positioner className={popupPositioner} side={side} align={align}
         sideOffset={sideOffset} alignOffset={alignOffset}>
-        <BaseMenu.Popup className="ds-popover">{children}</BaseMenu.Popup>
+        <BaseMenu.Popup className={popupVariants({ content: "menu" })}>{children}</BaseMenu.Popup>
       </BaseMenu.Positioner>
     </BaseMenu.Portal>
   </BaseMenu.Root>;
@@ -28,11 +42,11 @@ type ItemContent = {
   tone?: "danger";
 };
 
-function MenuItemContent({ label, description, icon, shortcut }: ItemContent) {
+function MenuItemContent({ label, description, icon, shortcut, tone }: ItemContent) {
   return <>
-    {icon != null && <span aria-hidden="true" className="ds-menu-icon">{icon}</span>}
-    <span className="ds-menu-copy">{label}
-      {description != null && <span className="ds-menu-description">{description}</span>}
+    {icon != null && <span aria-hidden="true" className={cn("inline-flex shrink-0", tone !== "danger" && "text-muted-foreground")}>{icon}</span>}
+    <span className="grid flex-1 gap-0.5">{label}
+      {description != null && <span className={cn(smallText, "text-muted-foreground")}>{description}</span>}
     </span>
     {shortcut != null && <Kbd aria-hidden="true">{shortcut}</Kbd>}
   </>;
@@ -40,29 +54,27 @@ function MenuItemContent({ label, description, icon, shortcut }: ItemContent) {
 
 export function MenuItem({ label, description, icon, shortcut, tone, ...props }:
   Pick<BaseMenu.Item.Props, "disabled" | "onClick" | "closeOnClick"> & ItemContent) {
-  return <BaseMenu.Item {...props} className="ds-menu-item" label={label} data-tone={tone}
-    data-rich={description != null || undefined}>
-    <MenuItemContent {...{ label, description, icon, shortcut }} />
+  return <BaseMenu.Item {...props} className={itemVariants({ tone, rich: description != null })} label={label}>
+    <MenuItemContent {...{ label, description, icon, shortcut, tone }} />
   </BaseMenu.Item>;
 }
 
 export function MenuLinkItem({ label, description, icon, shortcut, tone, render, ...props }:
   Pick<BaseMenu.LinkItem.Props, "href" | "onClick" | "closeOnClick"> & ItemContent & { render?: ReactElement }) {
-  return <BaseMenu.LinkItem {...props} render={render} className="ds-menu-item" label={label} data-tone={tone}
-    data-rich={description != null || undefined}>
-    <MenuItemContent {...{ label, description, icon, shortcut }} />
+  return <BaseMenu.LinkItem {...props} render={render} className={itemVariants({ tone, rich: description != null })} label={label}>
+    <MenuItemContent {...{ label, description, icon, shortcut, tone }} />
   </BaseMenu.LinkItem>;
 }
 
 export function MenuSubmenu({ label, icon, children }: { label: string; icon?: ReactNode; children: ReactNode }) {
   return <BaseMenu.SubmenuRoot>
-    <BaseMenu.SubmenuTrigger className="ds-menu-item" label={label}>
+    <BaseMenu.SubmenuTrigger className={itemVariants()} label={label}>
       <MenuItemContent label={label} icon={icon} />
-      <ChevronRight aria-hidden="true" className="ds-menu-check" />
+      <ChevronRight aria-hidden="true" className={trailing} />
     </BaseMenu.SubmenuTrigger>
     <BaseMenu.Portal>
-      <BaseMenu.Positioner className="ds-popover-positioner" side="right" align="start" sideOffset={4}>
-        <BaseMenu.Popup className="ds-popover">{children}</BaseMenu.Popup>
+      <BaseMenu.Positioner className={popupPositioner} side="right" align="start" sideOffset={4}>
+        <BaseMenu.Popup className={popupVariants({ content: "menu" })}>{children}</BaseMenu.Popup>
       </BaseMenu.Positioner>
     </BaseMenu.Portal>
   </BaseMenu.SubmenuRoot>;
@@ -70,7 +82,7 @@ export function MenuSubmenu({ label, icon, children }: { label: string; icon?: R
 
 export function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
   return <BaseMenu.Group>
-    <BaseMenu.GroupLabel className="ds-menu-group-label">{label}</BaseMenu.GroupLabel>
+    <BaseMenu.GroupLabel className={cn(smallText, "px-2 pt-2 pb-1 text-(--color-text-secondary)")}>{label}</BaseMenu.GroupLabel>
     {children}
   </BaseMenu.Group>;
 }
@@ -79,15 +91,14 @@ export const MenuRadioGroup = BaseMenu.RadioGroup;
 
 export function MenuRadioItem({ label, description, icon, shortcut, tone, ...props }:
   Pick<BaseMenu.RadioItem.Props, "disabled" | "value" | "closeOnClick"> & ItemContent) {
-  return <BaseMenu.RadioItem {...props} className="ds-menu-item" label={label} data-tone={tone}
-    data-rich={description != null || undefined}>
-    <MenuItemContent {...{ label, description, icon, shortcut }} />
-    <BaseMenu.RadioItemIndicator className="ds-menu-check" keepMounted>
+  return <BaseMenu.RadioItem {...props} className={itemVariants({ tone, rich: description != null })} label={label}>
+    <MenuItemContent {...{ label, description, icon, shortcut, tone }} />
+    <BaseMenu.RadioItemIndicator className={trailing} keepMounted>
       <Check size={14} aria-hidden="true" />
     </BaseMenu.RadioItemIndicator>
   </BaseMenu.RadioItem>;
 }
 
 export function Separator() {
-  return <BaseMenu.Separator className="ds-separator" />;
+  return <BaseMenu.Separator className="-mx-1 my-1 h-px bg-border" />;
 }
