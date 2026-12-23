@@ -94,7 +94,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(exploreResponse.headers.get("content-language"), "en");
     assert.doesNotMatch(exploreResponse.headers.get("set-cookie") ?? "", /reslope_locale_url=/);
     const explore = await exploreResponse.text();
-    assert.match(explore, /<h1 class="app-heading" tabindex="-1">Explore<\/h1>/);
+    assert.match(explore, /<h1 class="app-heading [^"]*" tabindex="-1">Explore<\/h1>/);
     assert.match(explore, /<title>Explore — Sample Workspace<\/title>/);
     assert.ok(explore.includes(`href="https://example.test${basePath}/explore"`));
 
@@ -117,7 +117,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(collectionHtml, /class="lib-grid"[^>]*aria-busy="true"/);
     assert.match(collectionHtml, /class="lib-collection"/);
     assert.match(collectionHtml, /class="app-head lib-collection-bar"/);
-    assert.doesNotMatch(collectionHtml, /class="top-bar"/);
+    assert.doesNotMatch(collectionHtml, /class="top-bar/);
     assert.ok(collectionHtml.includes(`aria-label="Sample Workspace home"`));
     assert.doesNotMatch(collectionHtml, /Owned 00|Fixture folder/);
 

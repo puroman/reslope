@@ -1,20 +1,15 @@
-// @ts-expect-error jsdom ships without TypeScript declarations.
-import { JSDOM } from "jsdom";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, it } from "vitest";
+import { UiProvider } from "@reslope/ui/runtime";
+import { WorkspaceLayout } from "../apps/web/src/workspace-layout";
 
 it("pins the workspace header at the overlay layer for its menus", () => {
-  const layout = resolve("apps/web/src/workspace-layout.css");
-  const { CSSStyleSheet } = new JSDOM().window;
-  const sheet: CSSStyleSheet = new CSSStyleSheet();
-  sheet.replaceSync(readFileSync(layout, "utf8"));
-
-  const header = Array.from(sheet.cssRules)
-    .filter((rule): rule is CSSStyleRule => "selectorText" in rule && rule.selectorText === ".site-header")
-    .at(-1);
-  expect(header?.style.getPropertyValue("position")).toBe("sticky");
-  expect(header?.style.getPropertyValue("top")).toBe("0px");
-  expect(header?.style.getPropertyValue("z-index")).toBe("var(--layer-overlay)");
-  for (const key of ["position", "z-index"]) expect(header?.style.getPropertyPriority(key)).toBe("");
+  const account = { oidcEnabled: false, isAdmin: false, user: null };
+  const router = createMemoryRouter([{ path: "*", element: createElement(WorkspaceLayout, { account, children: "page" }) }]);
+  const html = renderToStaticMarkup(createElement(UiProvider, { t: text => text, path: url => url, children:
+    createElement(RouterProvider, { router }) }));
+  const header = html.match(/<header class="([^"]*)"/)?.[1].split(" ");
+  expect(header).toEqual(expect.arrayContaining(["site-header", "sticky", "top-0", "z-(--layer-overlay)"]));
 });

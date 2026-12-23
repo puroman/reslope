@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation, useRevalidator } from "react-router";
+import { cn } from "@reslope/ui/cn";
 import { AUTH_CHANGE_KEY } from "@reslope/ui/account/session-change";
 import { PersonalSharingPreferences } from "@reslope/ui/sharing/default-settings";
 import AuthorizationConsole from "@reslope/ui/sharing/authorization-console";
@@ -76,7 +77,7 @@ export function SessionGuard({ userId, feedIdentityDigest, requireAdmin = false,
       {t("Could not check which account is signed in.")}</Banner>}
     {state === "checking" && <p role="status" className="sr-only">{t("Loading…")}</p>}
     {/* Hidden without collapsing, so a re-check does not make the page jump. */}
-    {feed ? state === "ready" && children : <div className="session-guard" data-state={state} inert={state !== "ready"}>{children}</div>}
+    {feed ? state === "ready" && children : <div className={cn("session-guard", state !== "ready" && "invisible")} data-state={state} inert={state !== "ready"}>{children}</div>}
   </>;
 }
 

@@ -40,7 +40,7 @@ for (const mount of ["", "/migration"]) {
     assert.match(authenticatedShell.headers.get("cache-control")!, /private, no-store/);
     assert.match(authenticatedShell.headers.get("vary")!, /Authorization/i);
     const html = await authenticatedShell.text();
-    assert.ok(html.includes('class="header-section">Administration</span>'));
+    assert.match(html, /class="header-section [^"]*">Administration<\/span>/);
     const backLink = html.match(/<a\b[^>]*\btitle="Back to sites"[^>]*>/)?.[0];
     assert.ok(backLink?.includes(`href="${mount}/"`));
     assert.ok(!html.includes(operatorToken!));

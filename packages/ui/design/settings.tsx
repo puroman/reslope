@@ -37,7 +37,7 @@ export function SettingsPage({ title, description, actions, wide, children }: {
     <header className="ds-settings-head flex items-start gap-4">
       <div className="min-w-0 flex-1">
         <h1 className="ds-settings-title m-0 text-2xl font-semibold tracking-(--tracking-display)">{title}</h1>
-        {description != null && <p className="mx-0 mt-1! mb-0 text-(--color-text-secondary) sm:text-sm/5.5">{description}</p>}
+        {description != null && <p className="mx-0 mt-1 mb-0 text-(--color-text-secondary) sm:text-sm/5.5">{description}</p>}
       </div>
       {actions != null && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -57,7 +57,7 @@ export function SettingsSection({ title, description, action, heading: Heading =
       <Heading className="m-0 flex-1 text-[17px]/6 font-semibold sm:text-base">{title}</Heading>
       {action != null && <div className="flex items-center gap-2">{action}</div>}
     </div>
-    {description != null && <p className="mx-0 -mt-2! mb-0 text-muted-foreground">{description}</p>}
+    {description != null && <p className="mx-0 -mt-2 mb-0 text-muted-foreground">{description}</p>}
     {children}
   </section>;
 }

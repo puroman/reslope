@@ -1,5 +1,6 @@
-/* Page chrome and the library of cards, rows and controls on the collection pages. Tokens only. */
-.app-head {
+/* The library of cards, rows and controls on the collection pages, and the bar of a shared folder. Tokens only.
+   The app frame styles its own head in apps/web/src/app-shell.tsx. */
+.lib-collection-bar {
   position: relative;
   z-index: var(--layer-header);
   display: flex;
@@ -10,13 +11,13 @@
   padding: 0 var(--space-3) 0 var(--space-4);
   border-block-end: 1px solid var(--color-border-subtle);
 }
-.app-title { display: flex; align-items: center; gap: var(--space-1-5); min-inline-size: 0; font: var(--type-body-strong); }
-.app-heading { margin: 0; overflow: hidden; font: var(--type-body-strong); text-overflow: ellipsis; white-space: nowrap; }
-.app-heading:focus-visible { outline: none; }
-.app-crumb { color: var(--color-text-tertiary); font: var(--type-body); white-space: nowrap; }
-.app-sep { color: var(--color-text-disabled); }
+.lib-collection-bar .app-title { display: flex; align-items: center; gap: var(--space-1-5); min-inline-size: 0; font: var(--type-body-strong); }
+.lib-collection-bar .app-heading { margin: 0; overflow: hidden; font: var(--type-body-strong); text-overflow: ellipsis; white-space: nowrap; }
+.lib-collection-bar .app-heading:focus-visible { outline: none; }
+.lib-collection-bar .app-crumb { color: var(--color-text-tertiary); font: var(--type-body); white-space: nowrap; }
+.lib-collection-bar .app-sep { color: var(--color-text-disabled); }
 .app-spacer { flex: 1; }
-.app-brand { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text); font: var(--type-body-strong); text-decoration: none; }
+.lib-collection-bar .app-brand { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text); font: var(--type-body-strong); text-decoration: none; }
 .app-toolbar {
   display: flex;
   align-items: center;
@@ -240,17 +241,15 @@
   .lib-lede { display: none; }
 }
 @media (max-width: 720px) {
-  .app-head { padding-inline-start: var(--space-3); }
-  .app-title { flex: 0 1 auto; overflow: hidden; }
-  .app-crumb, .app-sep { display: none; }
+  .lib-collection-bar :is(.app-crumb, .app-sep) { display: none; }
   .app-toolbar { overflow-x: auto; scrollbar-width: none; }
   .app-toolbar::-webkit-scrollbar { display: none; }
   .lib-search { max-inline-size: none; }
   .lib-sort { inline-size: 178px; }
   /* Two rows: name and account, then the search. */
-  .lib-collection-bar { flex-wrap: wrap; padding-block: var(--space-1-5); }
+  .lib-collection-bar { flex-wrap: wrap; padding: var(--space-1-5) var(--space-3); }
   .lib-collection-bar .app-spacer { display: none; }
-  .lib-collection-bar .app-title { flex: 1; }
+  .lib-collection-bar .app-title { flex: 1; overflow: hidden; }
   .lib-collection-bar .app-heading + * { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lib-collection-bar .lib-search { flex: 1 0 100%; order: 1; }
   /* Icon-only on a phone; the words stay as the buttons' accessible names. */
