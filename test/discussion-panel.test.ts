@@ -1,29 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { dockWidth, floatingBox, parseSize, resized, sideAt, swiped, usualSize, type Edge } from "@reslope/ui/comments/core/panel";
+import { cardBox, cardStage, dockWidth, floatingBox, parseSide, parseSize, resized, sideAt, swiped, usualSize, type Edge } from "@reslope/ui/comments/core/panel";
 
 const room = { width: 1280, height: 800 };
-const place = (change: Partial<Parameters<typeof floatingBox>[0]> = {}) => floatingBox({ size: usualSize, contents: 300, put: null, pin: null, room, ...change });
+const place = (change: Partial<Parameters<typeof floatingBox>[0]> = {}) => floatingBox({ size: usualSize, contents: 300, put: null, room, ...change });
 
 describe("where the floating panel stands", () => {
   it("starts in the lower right corner and follows its contents up to a limit", () => {
-    expect(place()).toEqual({ left: 880, top: 416, width: 380, height: 300, mostHeight: 656 });
-    expect(place({ contents: 5000 })).toMatchObject({ top: 60, height: 656 });
-  });
-
-  it("opens beside a pin, on the side with room, without covering it", () => {
-    expect(place({ pin: { x: 900, y: 400 } })).toMatchObject({ left: 504, top: 250 });
-    expect(place({ pin: { x: 200, y: 400 } })).toMatchObject({ left: 216, top: 250 });
-    expect(place({ pin: { x: 900, y: 790 } })).toMatchObject({ top: 416 });
+    expect(place()).toEqual({ left: 880, top: 492, width: 380, height: 300, mostHeight: 732 });
+    expect(place({ contents: 5000 })).toMatchObject({ top: 60, height: 732 });
   });
 
   it("stays where the reader put it, but inside the window", () => {
-    expect(place({ put: { x: 100, y: 100 }, pin: { x: 900, y: 400 } })).toMatchObject({ left: 100, top: 100 });
+    expect(place({ put: { x: 100, y: 100 } })).toMatchObject({ left: 100, top: 100 });
     expect(place({ put: { x: -500, y: -500 } })).toMatchObject({ left: 8, top: 60 });
-    expect(place({ put: { x: 5000, y: 5000 } })).toMatchObject({ left: 892, top: 416 });
+    expect(place({ put: { x: 5000, y: 5000 } })).toMatchObject({ left: 892, top: 492 });
   });
 
   it("keeps a usable size in a small window", () => {
-    expect(place({ size: { ...usualSize, width: 900, height: 900 }, room: { width: 500, height: 300 } })).toMatchObject({ left: 8, top: 60, width: 484, height: 200 });
+    expect(place({ size: { ...usualSize, width: 900, height: 900 }, room: { width: 500, height: 300 } })).toMatchObject({ left: 8, top: 60, width: 484, height: 232 });
   });
 });
 
@@ -39,7 +33,7 @@ describe("resizing", () => {
   it("stops at the smallest size and at the window", () => {
     expect(drag("sw", 900, -900)).toEqual({ size: { width: 300, height: 200, dock: 380 }, put: { x: 580, y: 200 } });
     expect(drag("w", -900, 0)).toMatchObject({ size: { width: 872 }, put: { x: 8 } });
-    expect(drag("se", 9000, 9000).size).toMatchObject({ width: 772, height: 524 });
+    expect(drag("se", 9000, 9000).size).toMatchObject({ width: 772, height: 592 });
   });
 });
 
@@ -47,6 +41,42 @@ it("docks near a side, no wider than three fifths of the window", () => {
   expect([63, 64, 1216, 1217].map(x => sideAt(x, room))).toEqual(["left", null, null, "right"]);
   expect([100, 500, 5000].map(width => dockWidth(width, room))).toEqual([300, 500, 720]);
   expect(dockWidth(5000, { width: 1000, height: 800 })).toBe(600);
+});
+
+it("starts docked at the right unless the window is narrow or the reader chose otherwise", () => {
+  const narrow = { width: 999, height: 800 };
+  expect([null, "left", "right", "float", "top"].map(text => parseSide(text, room))).toEqual(["right", "left", "right", null, "right"]);
+  expect([null, "left", "float"].map(text => parseSide(text, narrow))).toEqual([null, "left", null]);
+});
+
+describe("where a card stands", () => {
+  const stage = cardStage(room, { side: "right", width: 380 }), size = { width: 340, height: 300 };
+  const spot = (left: number, top: number, kept?: "left" | "below") => cardBox({ stage, size, kept, place: { left, top, width: 28, height: 28 } });
+
+  it("keeps to the part of the window that the header and a docked panel leave free", () => {
+    expect(stage).toEqual({ left: 8, top: 68, width: 884, height: 724 });
+    expect(cardStage(room, { side: "left", width: 380 })).toMatchObject({ left: 388, width: 884 });
+    expect(cardStage(room, null)).toMatchObject({ left: 8, width: 1264 });
+  });
+
+  it("stands beside its place without covering it", () => {
+    expect(spot(200, 200)).toEqual({ x: 238, y: 200, side: "right" });
+    expect(spot(200, 700)).toEqual({ x: 238, y: 492, side: "right" });
+    expect(spot(700, 200)).toEqual({ x: 388, y: 238, side: "below" });
+    expect(spot(700, 700)).toEqual({ x: 388, y: 390, side: "above" });
+  });
+
+  it("keeps its side while that has room, so it does not jump", () => {
+    expect(spot(500, 200, "left")).toMatchObject({ side: "left", x: 150 });
+    expect(spot(200, 200, "left")).toMatchObject({ side: "right" });
+  });
+
+  it("stands in the far corner without a place or without room beside it", () => {
+    expect(cardBox({ stage, size, place: null })).toEqual({ x: 552, y: 68, side: null });
+    const wide = { left: 20, top: 100, width: 860, height: 500 };
+    expect(cardBox({ stage, size, place: wide })).toEqual({ x: 552, y: 492, side: null });
+    expect(cardBox({ stage, size, place: { ...wide, top: 280 } })).toEqual({ x: 552, y: 68, side: null });
+  });
 });
 
 it("moves the sheet by the length of the swipe", () => {

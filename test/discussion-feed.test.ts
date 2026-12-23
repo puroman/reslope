@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { createDiscussionFeed, retryDelay, type DiscussionSource } from "@reslope/ui/comments/core/feed";
-import { hidesSome, listRequest, noFilters, opensHere, stillListed, type ReaderAccess } from "@reslope/ui/comments/core/view";
+import { alongPage, hidesSome, listRequest, noFilters, opensHere, stillListed, type ReaderAccess } from "@reslope/ui/comments/core/view";
 
 const main: CommentScope = { siteId: "site", versionId: "v2", entry: { kind: "main" } };
 const share: CommentScope = { ...main, entry: { kind: "share", shareId: "link" } };
@@ -64,11 +64,14 @@ describe("which discussions belong on a page", () => {
     expect(listRequest(share, noFilters, manager)).toEqual({ everyDiscussion: false, query: { versionId: "v2", shareId: "link" } });
   });
   it("sends each filter, and personal ones only for a signed-in reader", () => {
-    const filters = { ...noFilters, search: "budget", status: "open", version: "current", share: "link", author: "ben", sort: "oldest", tab: "mine" } as const;
+    const filters = { ...noFilters, search: "budget", status: "open", version: "current", share: "link", author: "ben", sort: "oldest", mine: true } as const;
     expect(listRequest(main, filters, manager).query).toEqual({ versionId: "v2", shareId: "link", authorUserId: "ben", sort: "oldest", q: "budget", status: "open", participated: "true" });
     expect(listRequest(main, { ...filters, mainOnly: true, tab: "unread" }, { ...manager, userId: null }).query)
       .toEqual({ versionId: "v2", entry: "main", authorUserId: "ben", sort: "oldest", q: "budget", status: "open" });
-    expect(hidesSome({ ...noFilters, sort: "oldest" })).toBe(false);
+    expect(listRequest(main, { ...noFilters, tab: "mentions" }, reader).query).toMatchObject({ mentioned: "true" });
+    expect(listRequest(main, { ...noFilters, tab: "mentions" }, { ...reader, userId: null }).query).not.toHaveProperty("mentioned");
+    expect(listRequest(main, { ...noFilters, tab: "answered" }, { ...reader, userId: null }).query).toMatchObject({ answered: "true" });
+    expect(hidesSome({ ...noFilters, sort: "oldest", status: "open" })).toBe(false);
     expect(hidesSome({ ...noFilters, tab: "unread" })).toBe(true);
   });
   it("opens linked discussions without crossing artifacts or leaking a share", () => {
@@ -86,6 +89,12 @@ describe("which discussions belong on a page", () => {
     }
     expect(stillListed(row("a", { scope: share }), main, { ...noFilters, mainOnly: true }, true)).toBe(false);
   });
+});
+
+it("follows the page: whole files first, then places from the top, then what the page does not show", () => {
+  const on = (id: string, kind: string) => { const item = row(id); return { ...item, thread: { ...item.thread, anchor: { kind } } } as CommentThreadDetail; };
+  const rows = [on("elsewhere", "html"), on("low", "html"), on("file", "document"), on("high", "html"), on("gone", "html")];
+  expect(alongPage(rows, ["high", "low"]).map(item => item.thread.id)).toEqual(["file", "high", "low", "elsewhere", "gone"]);
 });
 
 describe("polling", () => {
@@ -194,6 +203,15 @@ describe("the list", () => {
     await feed.refresh();
     expect(ids()).toEqual(["c", "b", "a"]);
     expect(feed.getState().arrived).toBe(0);
+  });
+  it("knows how many of each status there are until the filters change the answer", async () => {
+    const all = setup();
+    all.source.list.mockResolvedValue({ items: [row("a")], nextCursor: null, total: 1, counts: { open: 1, resolved: 4 } } as never);
+    all.feed.show(main, noFilters);
+    expect(all.feed.getState().counts).toBeNull();
+    all.start();
+    await tick();
+    expect(all.feed.getState()).toMatchObject({ total: 1, counts: { open: 1, resolved: 4 } });
   });
   it("draws the list when the first successful read is an automatic one", async () => {
     const all = setup();
@@ -333,7 +351,9 @@ describe("changes", () => {
     feed.select(open);
     await Promise.all([feed.setEnded(open, true), feed.setEnded(open, true)]);
     expect(source.setStatus).toHaveBeenCalledTimes(1);
-    expect(feed.getState()).toMatchObject({ undo: "a", selected: { thread: { resolution: { status: "resolved" } } } });
+    expect(feed.getState()).toMatchObject({ undo: { thread: { id: "a", resolution: { status: "resolved" } } }, selected: { thread: { resolution: { status: "resolved" } } } });
+    feed.select(null);
+    expect(feed.getState().undo).not.toBeNull();
     await feed.setEnded(open, false);
     expect(feed.getState().undo).toBeNull();
   });

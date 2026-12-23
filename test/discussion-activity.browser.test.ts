@@ -9,7 +9,7 @@ const asksVersions = ({ path }: Request) => path.endsWith("/versions");
 const heart = ".quick-love";
 
 describe.skipIf(!process.env.E2E_CHROME)("Activity of an artifact in the browser", () => {
-  const { api, page: current, visit, arrive, comeBack, focused, painted, hurried, photograph } = discussionBrowser();
+  const { api, page: current, visit, show, arrive, comeBack, focused, painted, hurried, photograph } = discussionBrowser();
   let page: Page;
   beforeEach(async () => {
     page = current();
@@ -42,23 +42,25 @@ describe.skipIf(!process.env.E2E_CHROME)("Activity of an artifact in the browser
   it("lists news first, joins neighbours and keeps the news in place once they were seen", async () => {
     busyHour();
     await visit("&dot");
+    await show("Activity");
     await page.waitForSelector(".activity-row[data-new]");
     // The like and the versions were on screen in the list; the message was not opened.
     await badge("1");
     expect(await lines()).toEqual([
-      ["New", "Ben#1 Release checklist5mLead with the result, then the method.Version 2", "Cleo liked this", "Versions 3–4"],
+      ["New", "BenRelease checklist5mLead with the result, then the method.Version 2", "Cleo liked this", "Versions 3–4"],
       ["Earlier", "Ben1hThe chart needs a legend.Version 2 · 1 reply", "Ben liked this", "Versions 1–2"]]);
     await page.locator('section:first-child ::-p-text(Compare)').click();
     expect(await page.evaluate(() => document.documentElement.dataset.compared)).toBe("v3,v4");
     await page.locator('[aria-label="Close comments"]').click();
     await page.locator('[aria-label="Comments"]').click();
     await page.waitForSelector(".activity-row");
-    expect((await lines())[0]).toEqual(["New", "Ben#1 Release checklist5mLead with the result, then the method.Version 2"]);
+    expect((await lines())[0]).toEqual(["New", "BenRelease checklist5mLead with the result, then the method.Version 2"]);
   });
 
   it("opens a discussion from its line", async () => {
     const id = busyHour();
     await visit();
+    await show("Activity");
     await page.locator(`.activity-row[data-thread-id="${id}"]`).click();
     await page.waitForSelector(".comment-conversation");
   });
@@ -66,6 +68,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Activity of an artifact in the browser
   it("keeps the versions in the list when a later check fails", async () => {
     api.publish("u-ben", 25);
     await visit();
+    await show("Activity");
     await page.waitForSelector(".activity-row a");
     api.refuse(503, asksVersions);
     const before = api.count(asksVersions);
@@ -144,12 +147,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Activity of an artifact in the browser
       await shot("dot");
       api.lookedAt(60);
       await visit();
+      await show("Activity");
       await page.waitForSelector(".activity-row[data-new]");
       await shot("activity");
-      for (const filter of ["Likes", "Versions"]) {
-        await page.select(".activity-filter select", filter);
-        await shot(filter.toLowerCase());
-      }
       await page.waitForSelector(heart + ":enabled");
       await page.click(heart);
       await page.waitForSelector(heart + '[aria-pressed="true"]');

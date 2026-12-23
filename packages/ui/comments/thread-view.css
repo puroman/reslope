@@ -1,48 +1,59 @@
-/* Align the message body with the author’s name. */
-.comment-conversation { padding: var(--space-3) 0 var(--space-4); animation: comment-thread-enter var(--duration-fast) var(--ease-out); }
-@keyframes comment-thread-enter { from { opacity: .4; transform: translateX(5px); } }
-.comment-conversation-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); color: var(--color-text-tertiary); font: var(--type-small); }
-.comment-original-version { margin: 0 0 var(--space-1-5); color: var(--color-text-secondary); font: var(--type-small); }
-.comment-original-version button { text-decoration: underline; text-underline-offset: 2px; }
+/* The bar above a conversation. */
+.thread-header { display: flex; flex: none; align-items: center; padding: var(--space-1) var(--space-1-5); border-bottom: 1px solid var(--color-border-subtle); }
+.thread-count { flex: 1; padding-inline: var(--space-1); color: var(--color-text-tertiary); font: var(--type-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.thread-menu { display: grid; gap: var(--space-1); width: 260px; }
+.thread-menu > p { margin: 0; color: var(--color-text-tertiary); font: var(--type-small); }
+.thread-menu > button[data-variant] { justify-content: flex-start; margin-inline: calc(-1 * var(--space-2)); }
+
+@media (max-width: 720px) { .thread-count { visibility: hidden; width: 0; padding: 0; } }
+
+/* The conversation scrolls between the bar and the reply box. */
+.thread-scroll { flex: 1 1 auto; min-height: 0; padding: var(--space-3) var(--space-3) var(--space-1); overflow: auto; overscroll-behavior: contain; }
+.thread-scroll:focus-visible { outline: none; }
+.thread-scroll + .comment-composer { flex: none; padding: var(--space-2) var(--space-2) var(--space-2); }
+.thread-scroll ~ .comment-login { margin: 0; padding: var(--space-3); border-top: 1px solid var(--color-border-subtle); }
+.comment-workspace .thread-passage {
+  display: block; min-height: 0; max-width: 100%; margin: 0; padding: 0 var(--space-2); border-left: 2px solid var(--color-focus-outline); border-radius: 0;
+  overflow: hidden; color: var(--color-text-secondary); font: var(--type-small); text-align: left; text-overflow: ellipsis; white-space: nowrap;
+}
+.comment-original-version { margin-top: var(--space-1-5); color: var(--color-text-tertiary); font: var(--type-small); }
+.comment-original-version button { margin-left: var(--space-1); color: var(--color-text); text-decoration: underline; text-underline-offset: 2px; }
+.comment-answer { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-success-subtle); }
+.comment-answer p { display: flex; align-items: center; gap: var(--space-1-5); margin: 0; color: var(--color-text-secondary); }
+.comment-answer :is(b, svg) { color: var(--color-success); font: var(--type-body-strong); }
+.comment-answer > div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .discussion-follow { flex: none; }
 .discussion-follow button { padding: var(--space-1-5) var(--space-2); font: var(--type-body); }
 .discussion-follow button[aria-pressed="true"] { color: var(--color-focus-outline); background: var(--color-bg-active); }
 .discussion-follow small { display: block; color: var(--color-danger); }
 
-/* Thread and message menus. */
-:is(.comment-overflow, .comment-message-menu) summary { list-style: none; cursor: pointer; }
-:is(.comment-overflow, .comment-message-menu) summary::-webkit-details-marker { display: none; }
-.comment-overflow summary { padding: var(--space-2); }
-.comment-overflow[open] { flex: 1; }
-.comment-overflow > div { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
-.comment-message-menu { position: absolute; z-index: var(--layer-raised); top: 0; right: 0; color: var(--color-text-tertiary); font: var(--type-micro); }
-.comment-message-menu summary { display: flex; align-items: center; justify-content: center; width: 28px; height: 30px; }
-.comment-message-menu[open] { padding: 0 var(--space-1-5) var(--space-1-5); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg); box-shadow: var(--shadow-md); }
-.comment-message-menu button { display: block; width: 100%; padding: var(--space-1-5); text-align: left; }
+/* What can be done with one message. */
+.comment-message { position: relative; margin-top: var(--space-3); overflow-wrap: anywhere; }
+.comment-message .comment-author { padding-right: var(--space-16); }
+.comment-message-tools { position: absolute; top: 0; right: 0; display: flex; border-radius: var(--radius-sm); background: var(--color-bg-raised); color: var(--color-text-tertiary); }
+.comment-message-tools > button, .comment-message-menu summary { display: flex; align-items: center; justify-content: center; width: var(--control-sm); height: var(--control-sm); padding: 0; border-radius: var(--radius-sm); }
+.comment-message-menu { position: relative; }
+.comment-message-menu summary { list-style: none; cursor: pointer; }
+.comment-message-menu summary:hover { background: var(--color-bg-hover); }
+.comment-message-menu summary::-webkit-details-marker { display: none; }
+.comment-message-menu > div { position: absolute; z-index: var(--layer-raised); top: 100%; right: 0; min-width: 96px; padding: var(--space-1); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-sm); background: var(--color-bg-raised); box-shadow: var(--shadow-md); }
+.comment-message-menu > div button { display: block; width: 100%; padding: var(--space-1-5) var(--space-2); color: var(--color-text); text-align: left; }
+@media (hover: hover) {
+  .comment-message-tools:not(:hover > *, :focus-within, :has([open], [aria-expanded="true"])) { opacity: 0; }
+}
 .comment-original-context { margin: var(--space-2) 0; }
 .comment-original-context p { margin: var(--space-1-5) 0; }
 .comment-original-context blockquote { margin: var(--space-2) 0; padding: var(--space-2); border-left: 2px solid var(--color-border); overflow-wrap: anywhere; white-space: pre-wrap; }
 
-.comment-message { position: relative; margin-top: var(--space-5); overflow-wrap: anywhere; }
-.comment-message .comment-author { padding-right: var(--space-6); }
-.comment-body { margin: var(--space-2) 0 var(--space-2) var(--space-10); font: var(--type-base); overflow-wrap: anywhere; white-space: pre-wrap; }
-.comment-body code { padding: 0 var(--space-1); border-radius: var(--radius-xs); background: var(--color-bg-subtle); font: var(--type-title-3); }
-.comment-body a { color: var(--color-accent); text-underline-offset: 3px; }
-.comment-mention { padding-inline: var(--space-0-5); border-radius: var(--radius-xs); background: var(--color-bg-active); font: var(--type-body-strong); }
-.comment-deleted { margin: var(--space-1) 0 var(--space-1) var(--space-10); color: var(--color-text-tertiary); white-space: pre-wrap; }
-.comment-message > .comment-location {
-  justify-content: flex-start; max-width: calc(100% - 38px); margin-left: var(--space-10); padding: var(--space-2);
-  color: var(--color-text-tertiary); font: var(--type-small); text-align: left;
-}
-p.comment-location { background: var(--color-bg-hover); }
-.comment-location > span { min-width: 0; }
-.comment-location small { display: block; opacity: .85; font: var(--type-micro); }
+.comment-body { margin: 0 0 0 calc(var(--control-sm) + var(--space-2)); font: var(--type-body); overflow-wrap: anywhere; white-space: pre-wrap; }
+.comment-body code { padding: 0 var(--space-1); border-radius: var(--radius-xs); background: var(--color-bg-subtle); font: var(--type-small); }
+.comment-body a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.comment-mention { color: color-mix(in oklch, var(--color-focus-outline) 60%, var(--color-text)); font: var(--type-body-strong); }
+.comment-deleted { margin: var(--space-1) 0 var(--space-1) calc(var(--control-sm) + var(--space-2)); color: var(--color-text-tertiary); white-space: pre-wrap; }
 button.comment-text-button { padding: var(--space-0-5) 0; font: var(--type-small); }
 
-.comment-resolved { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-0-5); margin: var(--space-4) 0 0 var(--space-10); color: var(--color-focus); font: var(--type-micro); }
-.comment-thread-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-6) 0 var(--space-2) var(--space-10); }
-.comment-thread-actions button { padding-block: var(--space-0-5); font: var(--type-small); }
+.comment-resolved { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-0-5); margin: var(--space-3) 0 var(--space-1) calc(var(--control-sm) + var(--space-2)); color: var(--color-text-tertiary); font: var(--type-small); }
 .comment-delete-confirm { padding: var(--space-2); border-radius: var(--radius-sm); background: var(--color-bg-hover); }
 .comment-delete-confirm p { margin-bottom: var(--space-2); }
 .comment-delete-confirm button + button { margin-left: var(--space-3); }
@@ -54,6 +65,5 @@ button.comment-text-button { padding: var(--space-0-5) 0; font: var(--type-small
 .comment-result select { flex: 1; min-width: 0; }
 
 @media (max-width: 720px) {
-  .comment-conversation-toolbar { flex-wrap: wrap; }
   .discussion-follow button { min-height: 44px; }
 }

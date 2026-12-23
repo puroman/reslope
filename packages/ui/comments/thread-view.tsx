@@ -1,27 +1,31 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Check, MapPin, MoreHorizontal } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronUp, CircleCheck, Ellipsis, MoreHorizontal, RotateCcw, X } from "lucide-react";
 import type { CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
-import { Button, Dot, Pressable } from "../design";
+import { Button, Dot, Popover, Pressable } from "../design";
+import { relTime } from "../rel-time";
 import { useUi } from "../runtime";
 import { CommentAuthor } from "./comment-author";
 import { CommentBody } from "./comment-body";
 import { commentRequest } from "./comment-client";
 import { CommentImages } from "./comment-images";
-import FollowDiscussion from "./follow-discussion";
 import { useLocale, useT } from "./locale";
 import { commentAnchorLabel, commentAnchorSource } from "./presentation";
-import { Reactions } from "./reactions";
+import { ReactionPicker, Reactions } from "./reactions";
 import "./thread-view.css";
 
 export interface ThreadActions {
-  reply(): void;
   edit(message: CommentMessage): void;
   remove(message: CommentMessage): void;
-  toggleEnded(): void;
+  /** Resolves the comment, or reopens it. */
+  toggleResolved(): void;
   moreReplies(): void;
   react(message: CommentMessage, emoji: string, reacted: boolean): void;
-  /** Shows the commented place, opening the version it belongs to. */
+  /** Shows the commented place. */
   locate?(): void;
+  /** Opens the version the comment was written on. */
+  openOriginal?(): void;
+  /** Shows the page before and after the answer. */
+  compare?(): void;
 }
 export type OpenedNotification = { notificationId: string; messageId: string };
 
@@ -51,81 +55,104 @@ function closeMenuOnEscape(event: KeyboardEvent) {
   menu.querySelector("summary")?.focus();
 }
 
-export function ThreadView({ detail, unreadReplies, source, compact, historical, userId, busy, endpoint, shareToken, query, actions, menu, notification }: {
-  detail: CommentThreadDetail; unreadReplies?: boolean; source: string;
-  /** Only the conversation; replying happens in the box under the artifact. */
-  compact?: boolean;
-  /** The artifact on screen is another version than the one discussed. */
-  historical?: boolean;
+/** The conversation of one comment. */
+export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, endpoint, shareToken, query, actions, notification, editing, notices }: {
+  detail: CommentThreadDetail; unreadReplies?: boolean;
+  /** The comment was written on another version than the one on screen. */
+  elsewhere?: boolean;
   userId?: string; busy: boolean; endpoint: string; shareToken?: string; query?: string;
-  actions: ThreadActions; menu?: ReactNode; notification?: OpenedNotification;
+  actions: ThreadActions; notification?: OpenedNotification;
+  /** The form that takes the place of the message being edited. */
+  editing?: { messageId: string; form: ReactNode };
+  /** What the page says about the place. */
+  notices?: ReactNode;
 }) {
   const t = useT(), locale = useLocale();
   const { thread, messages, permissions } = detail;
   useOpenedNotification(detail, busy, actions.moreReplies, notification);
-  const passage = commentAnchorLabel(thread.anchor, thread.context.excerpt, t);
-  const showPlace = historical ? undefined : actions.locate;
+  const passage = commentAnchorLabel(thread.anchor, thread.context.excerpt, t, 120);
   const number = detail.originalVersion?.number;
-  const ended = thread.resolution.status === "resolved" ? thread.resolution : null;
+  const resolved = thread.resolution.status === "resolved" ? thread.resolution : null;
+  const answer = thread.resultVersionId ? thread : null;
   const once = (run: () => void) => ({ "aria-disabled": busy || undefined, onClick: () => { if (!busy) run(); } });
 
   return <article className="comment-conversation comment-thread" onKeyDown={closeMenuOnEscape}>
-    {number !== undefined && (compact || historical) && <div className="comment-original-version">
-      {historical && actions.locate
-        ? <Pressable onClick={actions.locate}>{t("Open version {n}", { n: number })}</Pressable> : t("Version {n}", { n: number })}
+    {thread.anchor.kind !== "document" && actions.locate
+      ? <Pressable className="thread-passage" title={`${t("View location")} · ${commentAnchorSource(thread.anchor, t)}`} onClick={actions.locate}>{passage}</Pressable>
+      : <p className="thread-passage">{passage}</p>}
+    {elsewhere && number !== undefined && <div className="comment-original-version">
+      {t("Written on version {n}", { n: number })}
+      {actions.openOriginal && <Pressable onClick={actions.openOriginal}>{t("Open version {n}", { n: number })}</Pressable>}
     </div>}
-    {compact ? thread.anchor.kind !== "document" && (showPlace
-      ? <Pressable className="thread-passage" title={t("View location")} onClick={showPlace}>{passage}</Pressable>
-      : <p className="thread-passage">{passage}</p>)
-      : <div className="comment-conversation-toolbar">
-        <span>{source}</span>
-        {userId && <FollowDiscussion key={thread.id} endpoint={`${endpoint}/${thread.id}`} shareToken={shareToken} />}
-        <details className="comment-overflow">
-          <summary aria-label={t("Discussion actions")}><MoreHorizontal size={16} /></summary>
-          <div>{menu}</div>
-        </details>
-      </div>}
+    {notices}
+    {answer && !resolved && <div className="comment-answer">
+      <p><CircleCheck size={16} /><b>{answer.resultVersionNumber ? t("Answered in version {n}", { n: answer.resultVersionNumber }) : t("Answered in a linked version")}</b>
+        {answer.resultAssociation?.actorKind === "agent" && <span>{t("Agent")}</span>}</p>
+      <div>
+        {actions.compare && <Button variant="secondary" size="xs" onClick={actions.compare}>{t("Before and after")}</Button>}
+        {permissions.canResolve && <Button variant="primary" size="xs" {...once(actions.toggleResolved)}>{t("Looks good, resolve")}</Button>}
+      </div>
+    </div>}
 
     {messages.items.map(message => {
       const { content } = message, visible = content.state === "visible";
       const allowed = permissions.messages[message.id];
+      if (editing?.messageId === message.id) return <div key={message.id} className="comment-message" data-message-id={message.id}>{editing.form}</div>;
+      const react = (emoji: string, reacted: boolean) => actions.react(message, emoji, reacted);
       return <div key={message.id} className="comment-message" data-message-id={message.id} data-sight={message.id}>
-        <CommentAuthor message={message} userId={compact ? undefined : userId} />
+        <CommentAuthor message={message} userId={userId} />
         {visible
           ? <p className="comment-body"><CommentBody body={content.body} format={content.format} mentions={content.mentions} query={query} /></p>
           : <p className="comment-deleted">{t("This comment was deleted.")}</p>}
         {visible && <CommentImages attachments={message.attachments} endpoint={endpoint} shareToken={shareToken} />}
-        {!compact && <>
-          {visible && <Reactions reactions={message.reactions} canReact={permissions.canReply} busy={busy}
-            onToggle={(emoji, reacted) => actions.react(message, emoji, reacted)} />}
-          {message.isRoot && (showPlace
-            ? <Pressable className="comment-location" title={`${t("View location")} · ${commentAnchorSource(thread.anchor, t)}`} onClick={showPlace}>
-              <MapPin size={14} /><span>{passage}<small>{commentAnchorSource(thread.anchor, t)}</small></span>
-            </Pressable>
-            : <p className="comment-location">{passage}</p>)}
+        {visible && <Reactions reactions={message.reactions} canReact={permissions.canReply} busy={busy} onToggle={react} />}
+        <div className="comment-message-tools">
+          {visible && permissions.canReply && <ReactionPicker reactions={message.reactions} busy={busy} onToggle={react} />}
           {(allowed?.canEdit || allowed?.canDelete) && <details className="comment-message-menu">
             <summary aria-label={t("Message actions")}><MoreHorizontal size={16} /></summary>
-            {allowed.canEdit && <Pressable {...once(() => actions.edit(message))}>{t("Edit")}</Pressable>}
-            {allowed.canDelete && <Pressable {...once(() => actions.remove(message))}>{t("Delete")}</Pressable>}
+            <div>
+              {allowed.canEdit && <Pressable {...once(() => actions.edit(message))}>{t("Edit")}</Pressable>}
+              {allowed.canDelete && <Pressable {...once(() => actions.remove(message))}>{t("Delete")}</Pressable>}
+            </div>
           </details>}
-        </>}
+        </div>
       </div>;
     })}
     {messages.nextCursor && <Pressable className="comment-text-button" {...once(actions.moreReplies)}>
       {t("Load more replies")}{unreadReplies && <Dot label={t("Unread")} />}
     </Pressable>}
 
-    {ended && <p className="comment-resolved">
-      <Check size={14} />{t("Discussion ended by {name}", { name: ended.resolvedByDisplayName || t("Participant") })}
-      {" · "}{new Date(ended.resolvedAt).toLocaleString(locale)}
+    {resolved && <p className="comment-resolved">
+      <Check size={14} />{t("Resolved by {name}", { name: resolved.resolvedByDisplayName || t("Participant") })}
+      {" · "}<time title={new Date(resolved.resolvedAt).toLocaleString(locale)}>{relTime(resolved.resolvedAt, t, locale)}</time>
     </p>}
-    <div className="comment-thread-actions">
-      {!compact && permissions.canReply && <Button size="sm" {...once(actions.reply)}>{t("Reply")}</Button>}
-      {(ended ? permissions.canReopen : permissions.canResolve) && <Button variant="ghost" size="sm" {...once(actions.toggleEnded)}>
-        {!compact && <Check size={14} />}{t(ended ? "Reopen discussion" : compact ? "Resolve thread" : "End discussion")}
-      </Button>}
-    </div>
   </article>;
+}
+
+/** What stands above a conversation: where it is among the others, and what can be done with it. */
+export function ThreadHeader({ detail, source, at, count, busy, menu, onStep, onBack, onToggleResolved, onClose }: {
+  detail: CommentThreadDetail; source: string;
+  /** Its place in the list, from 0, or -1 when the list does not hold it. */
+  at: number; count: number;
+  busy: boolean; menu: ReactNode;
+  onStep: (by: 1 | -1) => void; onBack?: () => void; onToggleResolved: () => void; onClose?: () => void;
+}) {
+  const t = useT(), { permissions, thread } = detail;
+  const resolved = thread.resolution.status === "resolved";
+  return <header className="thread-header">
+    {onBack && <Button variant="ghost" size="sm" iconOnly aria-label={t("All comments")} onClick={onBack}><ArrowLeft /></Button>}
+    <Button variant="ghost" size="sm" iconOnly aria-label={t("Previous comment")} title={`${t("Previous comment")} (P)`} disabled={at < 1} onClick={() => onStep(-1)}><ChevronUp /></Button>
+    <Button variant="ghost" size="sm" iconOnly aria-label={t("Next comment")} title={`${t("Next comment")} (N)`} disabled={at < 0 || at >= count - 1} onClick={() => onStep(1)}><ChevronDown /></Button>
+    <span className="thread-count">{at >= 0 && t("{n} of {count}", { n: at + 1, count })}</span>
+    {(resolved ? permissions.canReopen : permissions.canResolve) && <Button variant="ghost" size="sm" aria-disabled={busy || undefined}
+      title={resolved ? undefined : `${t("Resolve and open the next comment")} (E)`} onClick={() => { if (!busy) onToggleResolved(); }}>
+      {resolved ? <RotateCcw /> : <Check />}{t(resolved ? "Reopen" : "Resolve")}
+    </Button>}
+    <Popover label={t("Comment options")} align="end" trigger={<Button variant="ghost" size="sm" iconOnly className="thread-options" aria-label={t("Comment options")}><Ellipsis /></Button>}>
+      <div className="comment-workspace thread-menu"><p>{source}</p>{menu}</div>
+    </Popover>
+    {onClose && <Button variant="ghost" size="sm" iconOnly aria-label={t("Close comment")} onClick={onClose}><X /></Button>}
+  </header>;
 }
 
 /** Asks before a comment is deleted. The keyboard moves here and returns to where it was. */
