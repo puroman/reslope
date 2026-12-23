@@ -7,13 +7,9 @@ body { margin: 0;
   background: var(--color-bg);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased; }
-a { color: inherit; text-underline-offset: .2em; }
-button, input, textarea, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
 img, svg, canvas, iframe { display: block; max-width: 100%; }
 h1, h2, h3, p, blockquote, figure { margin-top: 0; }
 ::selection { background: var(--color-accent-subtle); }
-:focus-visible { outline: 1.5px solid var(--color-focus-outline); outline-offset: 2px; }
 .spin { animation: spin var(--duration-progress) linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -37,11 +33,19 @@ h1, h2, h3, p, blockquote, figure { margin-top: 0; }
   html { scroll-behavior: auto; }
 }
 
-/* Inputs on the workspace surface use the quiet field treatment. Specific controls
-   such as the search box and reader composer supply their own background and border. */
-html:root:where(:not(:has(.fs-viewer))) :where(select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file])) {
-  border-radius: var(--radius-sm);
-  border-color: var(--color-border);
-  background-color: var(--color-bg-subtle);
+/* Element defaults share the layer that Tailwind's utilities override, so a component's classes win over them. */
+@layer base {
+  a { color: inherit; text-underline-offset: .2em; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 1.5px solid var(--color-focus-outline); outline-offset: 2px; }
+
+  /* Inputs on the workspace surface use the quiet field treatment. Specific controls
+     such as the search box and reader composer supply their own background and border. */
+  html:root:where(:not(:has(.fs-viewer))) :where(select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file])) {
+    border-radius: var(--radius-sm);
+    border-color: var(--color-border);
+    background-color: var(--color-bg-subtle);
+  }
+  html:root:where(:not(:has(.fs-viewer))) :where(input[type=checkbox], input[type=radio]) { accent-color: var(--color-text); }
 }
-html:root:where(:not(:has(.fs-viewer))) :where(input[type=checkbox], input[type=radio]) { accent-color: var(--color-text); }

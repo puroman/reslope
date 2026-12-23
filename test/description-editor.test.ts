@@ -15,7 +15,7 @@ it("shows readers the description as text, and nothing when there is none", () =
 });
 
 it("gives editors a button to change it, or to add one", () => {
-  expect(render("Q3 churn review", true)).toMatch(/<button[^>]*class="ds-pressable viewer-description as-description"[^>]*>.*Q3 churn review/);
+  expect(render("Q3 churn review", true)).toMatch(/<button[^>]*class="ds-pressable [^"]*viewer-description as-description"[^>]*>.*Q3 churn review/);
   expect(render(null, true)).toContain("Add description");
 });
 

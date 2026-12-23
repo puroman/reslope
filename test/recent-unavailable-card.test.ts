@@ -36,7 +36,7 @@ it.each([false, true])("keeps only the checkbox over the preview in selection mo
     leading: createElement("label", { className: "lib-pick" }, createElement(Checkbox, { "aria-label": "Select Test artifact", checked: selected, onChange: () => {} })),
     onTogglePin: () => {}, onShare: () => {}, actions: createElement("button", { type: "button" }, "More"),
   }));
-  expect(html).toContain('class="ds-checkbox"');
+  expect(html).toContain('class="ds-checkbox ');
   expect(html).toContain('aria-label="Select Test artifact"');
   expect(html).not.toContain("lib-data-freshness");
   expect(html).not.toContain("ds-card-actions");

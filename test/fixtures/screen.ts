@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import path from "node:path";
 import puppeteer from "puppeteer-core";
 import { build } from "vite";
+import { tailwindStyles } from "./tailwind";
 
 const html = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Fixture</title><link rel="stylesheet" href="/style.css"><div id="root"></div><script src="/bundle.js"></script></html>';
 
@@ -12,7 +13,7 @@ export async function openScreen(entry: string, api: (request: IncomingMessage, 
     build: { write: false, minify: false, lib: { entry: path.resolve(entry), name: "Fixture", formats: ["iife"], cssFileName: "style" } } });
   const { output: files } = (Array.isArray(output) ? output[0] : output) as { output: { type: string; fileName: string; code?: string; source?: string }[] };
   const script = files.find(file => file.type === "chunk")!.code!;
-  const style = files.filter(file => file.fileName.endsWith(".css")).map(file => file.source).join("\n");
+  const style = [await tailwindStyles(), ...files.filter(file => file.fileName.endsWith(".css")).map(file => file.source)].join("\n");
   const server = createServer((request, response) => {
     if (request.url!.startsWith("/api/")) { void api(request, response); return; }
     const [type, body] = request.url === "/bundle.js" ? ["text/javascript", script] : request.url === "/style.css" ? ["text/css", style] : ["text/html", html];
