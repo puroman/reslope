@@ -1,8 +1,9 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { dialogForm } from "../account/classes";
+import { cn } from "../cn";
 import { Banner, Button, Dialog } from "../design";
 import { useUi } from "../runtime";
 import { failureText } from "../sharing/sharing-request";
-import "./tenants.css";
 
 type Props = {
   title: string; confirmLabel: string; danger?: boolean; disabled?: boolean; children: ReactNode;
@@ -32,8 +33,8 @@ export default function TenantFormDialog({ title, confirmLabel, danger, disabled
     <Button type="submit" form={form} variant={danger ? "danger" : "primary"} disabled={saving || disabled}>{saving ? t("Saving…") : confirmLabel}</Button>
   </>;
   return <Dialog open title={title} footer={buttons} disablePointerDismissal onOpenChange={open => { if (!open && !saving) onClose(); }}>
-    <form id={form} className="tenant-form" onSubmit={submit}>
-      <fieldset className="tenant-fields" disabled={saving}>{children}</fieldset>
+    <form id={form} className={cn("tenant-form", dialogForm)} onSubmit={submit}>
+      <fieldset className={cn(dialogForm, "m-0 border-0 p-0 [&_p]:m-0 [&_p]:text-(--color-text-secondary)")} disabled={saving}>{children}</fieldset>
       {refusal && <Banner tone="danger" announce="assertive">{t(refusal)}</Banner>}
     </form>
   </Dialog>;

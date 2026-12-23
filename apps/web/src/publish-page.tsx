@@ -3,6 +3,8 @@ import { Button, ButtonLink, Field, FocusCard, Input, Select, Textarea } from "@
 import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { SignInLinks } from "./browser-pages";
+import { cn } from "@reslope/ui/cn";
+import { focusActions, focusFeedback, focusStack } from "./focus-classes";
 import type { translator } from "./i18n";
 import { mountedPath } from "./paths";
 
@@ -106,8 +108,8 @@ export function PublishPage({ signedIn, signInEnabled, guestSignInEnabled, basen
     <FocusCard title={t("Publish HTML")} size={signedIn ? "form" : "compact"}>
       {!signedIn ? (
         <>
-          <p>{t(signInEnabled ? "Sign in to publish an artifact." : "Sign-in is not configured")}</p>
-          {signInEnabled && <div className="focus-page-stack">
+          <p className="m-0">{t(signInEnabled ? "Sign in to publish an artifact." : "Sign-in is not configured")}</p>
+          {signInEnabled && <div className={focusStack}>
             <SignInLinks returnTo="/publish" guest={guestSignInEnabled} t={t} />
           </div>}
         </>
@@ -116,10 +118,10 @@ export function PublishPage({ signedIn, signInEnabled, guestSignInEnabled, basen
           {saved ? (
             <div data-publication-saved>
               <div role="status">
-                <p>{t("The HTML was published.")}</p>
-                <ul className="focus-permissions">{saved.issues.map(issue => <li key={issue}>{t(issue)}</li>)}</ul>
+                <p className="m-0">{t("The HTML was published.")}</p>
+                <ul className="mt-2 mb-4 grid gap-1 ps-5 text-start text-(--color-text-secondary)">{saved.issues.map(issue => <li key={issue}>{t(issue)}</li>)}</ul>
               </div>
-              <div className="focus-page-actions">
+              <div className={focusActions}>
                 <ButtonLink variant="primary" component={RouterLink} href={`/s/${saved.slug}`}>{t("Open artifact")}</ButtonLink>
                 <Button type="button" disabled={busy} onClick={() => {
                   if (submission.current) void submit(submission.current);
@@ -127,8 +129,8 @@ export function PublishPage({ signedIn, signInEnabled, guestSignInEnabled, basen
               </div>
             </div>
           ) : (
-            <form method="post" className="publish-html-form" onSubmit={publish}>
-              <fieldset disabled={busy}>
+            <form method="post" className="publish-html-form box-border w-full rounded-xl border border-border bg-card p-4 text-start shadow-(--shadow-xs)" onSubmit={publish}>
+              <fieldset className="m-0 grid min-w-0 gap-4 border-0 p-0" disabled={busy}>
                 <Field label={t("Title")}>
                   <Input name="title" required maxLength={500} />
                 </Field>
@@ -146,13 +148,13 @@ export function PublishPage({ signedIn, signInEnabled, guestSignInEnabled, basen
                     <option value="public">{t("Public")}</option>
                   </Select>
                 </Field>
-                <div className="focus-page-actions">
+                <div className={cn(focusActions, "justify-end [&>*]:flex-none")}>
                   <Button type="submit" variant="primary">{t(busy ? "Publishing…" : "Publish")}</Button>
                 </div>
               </fieldset>
             </form>
           )}
-          <div className="focus-page-feedback">{error && <span role="alert">{error}</span>}</div>
+          <div className={focusFeedback}>{error && <span role="alert">{error}</span>}</div>
         </>
       )}
     </FocusCard>

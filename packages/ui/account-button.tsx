@@ -1,7 +1,11 @@
-import "./account/account-button.css";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { Bell, ChevronDown, LayoutGrid, LogIn, LogOut, ShieldCheck, User2, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { errorText } from "./account/classes";
+import { cn } from "./cn";
+import { Button, ButtonLink } from "./design/button";
+import { touchArea } from "./design/control-classes";
+import { overlaySurface, smallText } from "./design/overlay";
 import { Pressable } from "./design/pressable";
 import { useUi, type UiLink } from "./runtime";
 import { ThemeMenuChoices } from "./theme";
@@ -19,6 +23,17 @@ type Props = {
   logoutAuth(): Promise<void>;
   refreshAuth(): void;
 };
+
+/* The slot of the account picture. The loading state has the same size, so the bar never shifts. */
+const slot = "auth-slot relative inline-flex min-h-8 flex-none items-center justify-end sm:min-h-7";
+const pictureSlot = "min-w-8 sm:min-w-7";
+const picture = "size-7 rounded-full sm:size-6";
+
+/* The menu opens over a glass bar, where a second blur does nothing, so its surface is solid. */
+const menu = cn("auth-menu", overlaySurface,
+  "absolute end-0 top-[calc(100%+8px)] z-(--layer-popover) w-[min(15rem,calc(100vw-1.5rem))] bg-popover p-1 text-start [backdrop-filter:none] sm:w-[min(12.5rem,calc(100vw-1.5rem))]",
+  "transition-[opacity,translate] duration-(--duration-fast) ease-(--ease-out) starting:translate-y-2 starting:opacity-0");
+const menuRow = "[&>svg]:text-muted-foreground";
 
 function useAccountMenu() {
   const [open, setOpen] = useState(false);
@@ -54,21 +69,23 @@ export default function AccountButton({ account, variant, configured, path, hasS
 
   function signIn() {
     const label = t("Sign in / Sign up");
-    const link = <span className="account-trigger auth-signin">
-      <a href={loginHref()} className={avatar ? "primary nav-signin" : "account-button"} aria-label={label}>
-        <LogIn aria-hidden="true" size={16} /> <span className="auth-signin-label">{label}</span>
-      </a>
+    const link = <span className="account-trigger inline-flex items-center">
+      <ButtonLink href={loginHref()} variant={avatar ? "primary" : "secondary"} size={avatar ? "sm" : "md"} aria-label={label}>
+        <LogIn aria-hidden="true" size={16} /> <span className={cn(avatar && "max-sm:in-[.site-header]:hidden")}>{label}</span>
+      </ButtonLink>
     </span>;
-    return avatar ? <span className="auth-slot is-ready is-signed-out">{link}</span> : link;
+    return avatar ? <span className={slot}>{link}</span> : link;
   }
 
   if (loading) {
     if (!avatar) return null;
     if (configured && path === "/" && !hasSessionHint) return signIn();
-    return <span role="status" aria-label={t("Checking account")} className="auth-slot is-loading"><span className="auth-placeholder" /></span>;
+    return <span role="status" aria-label={t("Checking account")} className={cn(slot, pictureSlot, "is-loading")}>
+      <span className={cn(picture, "bg-(--color-bg-active) motion-safe:animate-pulse")} />
+    </span>;
   }
-  if (!user && error) return <Pressable className="account-button" onClick={() => refreshAuth()}>{t("Retry account check")}</Pressable>;
-  if (!configured && !oidcEnabled) return avatar ? <span aria-hidden="true" className="auth-slot is-empty" /> : null;
+  if (!user && error) return <Button size="sm" onClick={() => refreshAuth()}>{t("Retry account check")}</Button>;
+  if (!configured && !oidcEnabled) return avatar ? <span aria-hidden="true" className="auth-slot" /> : null;
   if (!user) return signIn();
 
   async function leave(switchAccount: boolean) {
@@ -84,30 +101,33 @@ export default function AccountButton({ account, variant, configured, path, hasS
 
   const name = user.displayName || user.email || t("Me");
   const item = (href: string, Icon: LucideIcon, label: string) =>
-    <Link role="menuitem" href={href} onClick={close} className="auth-menu-item"><Icon size={14} /> {label}</Link>;
+    <ButtonLink variant="menu" component={Link} role="menuitem" href={href} onClick={close} className={menuRow}><Icon size={14} /> {label}</ButtonLink>;
   const action = (switchAccount: boolean, Icon: LucideIcon, label: string) =>
-    <Pressable role="menuitem" className="auth-menu-item" disabled={exit === "pending"} onClick={() => void leave(switchAccount)}>
+    <Button variant="menu" role="menuitem" className={menuRow} disabled={exit === "pending"} onClick={() => void leave(switchAccount)}>
       <Icon size={14} /> {label}
-    </Pressable>;
+    </Button>;
+  const triggerProps = { ref: trigger, onClick: toggle, title: user.email ?? undefined, "aria-expanded": open, "aria-haspopup": "menu" } as const;
 
-  const control = <div ref={container} className="account-trigger">
-    <Pressable ref={trigger} className={avatar ? "avatar" : "account-button"} onClick={toggle}
-      title={user.email ?? undefined} aria-expanded={open} aria-haspopup="menu" aria-label={avatar ? name : undefined}>
-      {avatar ? <UserAvatar src={user.avatarUrl} name={name} /> : <><User2 size={14} /> {name} <ChevronDown aria-hidden="true" size={14} /></>}
-    </Pressable>
-    {open && <div role="menu" className="auth-menu">
-      {user.email && <p title={user.email} className="auth-menu-id">{user.email}</p>}
+  const control = <div ref={container} className="account-trigger relative inline-flex items-center">
+    {avatar
+      ? <Pressable {...triggerProps} aria-label={name}
+        className={cn("avatar", touchArea, picture, "relative grid place-items-center bg-(--color-bg-active) text-[13px]/[18px] font-medium text-foreground sm:text-xs/4")}>
+        <UserAvatar src={user.avatarUrl} name={name} />
+      </Pressable>
+      : <Button {...triggerProps}><User2 size={14} /> {name} <ChevronDown aria-hidden="true" size={14} /></Button>}
+    {open && <div role="menu" className={menu}>
+      {user.email && <p title={user.email} className={cn(smallText, "m-0 truncate px-2 py-1.5 text-(--color-text-secondary)")}>{user.email}</p>}
       {item("/?scope=owned", LayoutGrid, t("My sites"))}
       {item("/account", User2, t("Account"))}
       {item("/me/sharing", User2, t("Sharing preferences"))}
       {item("/notifications", Bell, t("Notification center"))}
       {isAdmin && item("/admin", ShieldCheck, t("Admin"))}
-      <div className="auth-theme-row"><ThemeMenuChoices /></div>
-      <hr className="hairline" />
+      <div className="p-1"><ThemeMenuChoices /></div>
+      <hr className="-mx-1 my-1 h-px border-0 bg-border" />
       {action(true, User2, t("Switch account"))}
-      {exit === "failed" && <p role="alert">{t("Could not sign out. Please try again.")}</p>}
+      {exit === "failed" && <p role="alert" className={cn(errorText, "px-2 py-1")}>{t("Could not sign out. Please try again.")}</p>}
       {action(false, LogOut, t("Sign out"))}
     </div>}
   </div>;
-  return avatar ? <span className="auth-slot is-ready is-user">{control}</span> : control;
+  return avatar ? <span className={cn(slot, pictureSlot)}>{control}</span> : control;
 }

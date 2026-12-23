@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable } from "../design/pressable";
+import { code } from "../account/classes";
+import { cn } from "../cn";
+import { Button } from "../design/button";
 import { useUi } from "../runtime";
 
 export function useCopy(value: string) {
@@ -23,8 +25,8 @@ type Props = { command: string; size?: "normal" | "large"; copyLabel?: string; d
 export default function CommandBlock({ command, size, copyLabel, disabled }: Props) {
   const { t } = useUi();
   const { copy, copied } = useCopy(command);
-  return <div className={size === "large" ? "command command-large" : "command"}>
-    <code>{command}</code>
-    <Pressable type="button" disabled={disabled} aria-label={copyLabel ?? t("Copy the publish prompt")} onClick={copy}>{copied ? t("Copied") : t("Copy")}</Pressable>
+  return <div className={cn("command flex min-w-0 items-start gap-3 rounded-[calc(var(--radius)+2px)] border border-border bg-muted py-1.5 ps-3 pe-1.5 text-start text-foreground", size === "large" && "p-4 sm:gap-5 sm:p-5")}>
+    <code className={cn(code, "min-w-0 flex-1 py-1.5 whitespace-pre-wrap sm:py-[5px]", size === "large" && "sm:text-[13px]/4.5")}>{command}</code>
+    <Button size="sm" disabled={disabled} aria-label={copyLabel ?? t("Copy the publish prompt")} onClick={copy}>{copied ? t("Copied") : t("Copy")}</Button>
   </div>;
 }

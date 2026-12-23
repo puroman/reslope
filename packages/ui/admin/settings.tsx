@@ -5,7 +5,6 @@ import { useAdminData } from "./use-admin-data";
 import { formatWhen, formatBytes } from "./format";
 import { TagGroupSettings } from "./tag-group-settings";
 import { PreviewKeySettings } from "./preview-key-settings";
-import "./admin.css";
 
 type Setting = {
   key: string; value: string | number; kind: "enum" | "list" | "int"; options?: string[];
@@ -84,7 +83,7 @@ export default function AdminSettingsPage() {
         title={t("Remove the console value; the environment ({env}) decides again: {value}", { env, value: String(envValue) })}>{t("Use environment")}</Button>}
     </>;
     const hint = help || updatedAt ? <>{help && t(help)}
-      {!!updatedAt && <span className="admin-hint-line">{t("Changed {when}", { when: formatWhen(updatedAt, locale) })}</span>}
+      {!!updatedAt && <span className="block">{t("Changed {when}", { when: formatWhen(updatedAt, locale) })}</span>}
     </> : undefined;
     return <SettingsRow label={t(label)} id={"set-" + key} key={key} meta={meta} hint={hint}>{control(row)}</SettingsRow>;
   }
@@ -100,16 +99,16 @@ export default function AdminSettingsPage() {
       </SettingsRow>)));
   const extra = data?.settings.filter(row => !allKeys.has(row.key));
   return <SettingsPage title={title} description={t("Values set here override the environment variables and take effect without a rebuild. Everything else (database, storage, the identity provider, company domains, the public address, the administrator list) stays in the environment.")}>
-    {data ? <form onSubmit={event => { event.preventDefault(); void apply(changes); }} className="admin-sections">
+    {data ? <form onSubmit={event => { event.preventDefault(); void apply(changes); }} className="grid gap-10">
       {sections}
       {extra && section(Object.keys(groups).at(-1)!, extra.map(row => field(row)), "other")}
       <PreviewKeySettings /><TagGroupSettings />
-      <div className="admin-save">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {message && <Banner announce="assertive" tone="danger">{message}</Banner>}
         {!message && !saving && data.changed && <Banner announce="polite" tone="success">{data.changed.length ? t("Saved. Other replicas follow within half a minute.") : t("Nothing changed.")}</Banner>}
         {dirty && <Button variant="ghost" disabled={saving} onClick={() => setChanges({})}>{t("Discard")}</Button>}
         <Button type="submit" disabled={!dirty || saving} variant="primary">{t("Save changes")}</Button>
       </div>
-    </form> : <div aria-busy="true" className="admin-sections">{sections}</div>}
+    </form> : <div aria-busy="true" className="grid gap-10">{sections}</div>}
   </SettingsPage>;
 }

@@ -26,7 +26,7 @@ export function ReaderAccessDenied({ signedIn, label, loginEnabled, home, viewin
   if (signedIn) reason = t("Your current account does not have access to this site. Contact the site owner or the person who sent you the link, then retry once access is granted.");
   if (viewing) reason = t("You do not have permission to edit this site. Contact the site owner or the person who sent you the link to request edit access.");
   if (!signedIn && loginEnabled) reason = t("You are not signed in. Sign in, then try opening this link again.");
-  return <main id="main" className="focus-main">
+  return <main id="main">
     <FocusCard title={t("Access denied")} description={reason} glyph={<LockKeyhole size={20} />}>
       {marker}
       <CurrentAccount label={label} t={t} />
@@ -40,7 +40,7 @@ export function ReaderAccessDenied({ signedIn, label, loginEnabled, home, viewin
 }
 
 export function ReaderVersionMissing({ current, home, t }: { current: string; home: string; t: Translator }) {
-  return <main id="main" className="focus-main">
+  return <main id="main">
     <FocusCard title={t("Version not found")} glyph={<History size={20} />}
       description={t("The version this link points to does not exist or has been deleted. Try opening the current version of the site.")}>
       <div className={recoveryActions}>

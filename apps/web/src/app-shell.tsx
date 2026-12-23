@@ -9,7 +9,6 @@ import { useUi } from "@reslope/ui/runtime";
 import NotificationBell from "@reslope/ui/notifications";
 import type { useFeedRail } from "@reslope/ui/feed/rail-header";
 import { bellSize, WorkspaceAccountButton } from "./workspace-layout";
-import "./app-shell.css";
 
 type Rail = ReturnType<typeof useFeedRail>;
 type Shell = {
