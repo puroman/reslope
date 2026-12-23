@@ -1,0 +1,22 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "base-mira",
+  "rsc": false,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "../../apps/web/src/tailwind.css",
+    "baseColor": "zinc",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "lucide",
+  "rtl": false,
+  "aliases": {
+    "components": "@reslope/ui/design",
+    "utils": "@reslope/ui/cn",
+    "ui": "@reslope/ui/design",
+    "lib": "@reslope/ui/design",
+    "hooks": "@reslope/ui/design"
+  }
+}

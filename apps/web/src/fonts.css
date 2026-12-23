@@ -1,4 +1,4 @@
-/* Inter loads with font-display: swap. Until it arrives, text sets in Arial scaled to Inter's metrics,
+/* The system font comes first, so Inter sets the text where -apple-system is unknown. Until it arrives, text sets in Arial scaled to Inter's metrics,
    so the swap does not move anything. The token stack is repeated here with the fallback inserted. */
 @font-face {
   font-family: "Inter Fallback";
@@ -9,7 +9,7 @@
   line-gap-override: 0%;
 }
 :root {
-  --font-ui: "InterVariable", "Inter", "Inter Fallback", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "InterVariable", "Inter", "Inter Fallback", "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
 }
 
 /* InterVariable, self-hosted. The document preloads the upright face; "optional" means text never

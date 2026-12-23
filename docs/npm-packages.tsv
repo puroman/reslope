@@ -51,7 +51,9 @@ Package	Version	Declared license	Lockfile
 @csstools/media-query-list-parser	5.0.3	MIT	workspace
 @csstools/selector-resolve-nested	4.0.2	MIT-0	workspace
 @csstools/selector-specificity	6.0.1	MIT-0	workspace
+@emnapi/core	1.11.3	MIT	workspace
 @emnapi/runtime	1.11.3	MIT	workspace
+@emnapi/wasi-threads	1.2.3	MIT	workspace
 @eslint-community/eslint-utils	4.9.1	MIT	workspace
 @eslint-community/regexpp	4.12.2	MIT	workspace
 @eslint/config-array	0.21.2	Apache-2.0	workspace
@@ -107,6 +109,7 @@ Package	Version	Declared license	Lockfile
 @jridgewell/resolve-uri	3.1.3	MIT	workspace
 @jridgewell/sourcemap-codec	1.5.5	MIT	workspace
 @jridgewell/sourcemap-codec	1.6.0	MIT	cli
+@jridgewell/sourcemap-codec	1.6.0	MIT	workspace
 @jridgewell/trace-mapping	0.3.31	MIT	cli
 @jridgewell/trace-mapping	0.3.31	MIT	workspace
 @keyv/bigmap	1.3.1	MIT	workspace
@@ -127,6 +130,7 @@ Package	Version	Declared license	Lockfile
 @napi-rs/canvas-linux-x64-musl	1.0.6	MIT	workspace
 @napi-rs/canvas-win32-arm64-msvc	1.0.6	MIT	workspace
 @napi-rs/canvas-win32-x64-msvc	1.0.6	MIT	workspace
+@napi-rs/wasm-runtime	1.3.1	MIT	workspace
 @nodelib/fs.scandir	2.1.5	MIT	workspace
 @nodelib/fs.stat	2.0.5	MIT	workspace
 @nodelib/fs.walk	1.2.8	MIT	workspace
@@ -179,6 +183,23 @@ Package	Version	Declared license	Lockfile
 @smithy/signature-v4	5.7.3	Apache-2.0	workspace
 @smithy/types	4.18.0	Apache-2.0	workspace
 @standard-schema/spec	1.1.0	MIT	workspace
+@tailwindcss/node	4.3.5	MIT	workspace
+@tailwindcss/oxide	4.3.5	MIT	workspace
+@tailwindcss/oxide-android-arm64	4.3.5	MIT	workspace
+@tailwindcss/oxide-darwin-arm64	4.3.5	MIT	workspace
+@tailwindcss/oxide-darwin-x64	4.3.5	MIT	workspace
+@tailwindcss/oxide-freebsd-x64	4.3.5	MIT	workspace
+@tailwindcss/oxide-linux-arm-gnueabihf	4.3.5	MIT	workspace
+@tailwindcss/oxide-linux-arm64-gnu	4.3.5	MIT	workspace
+@tailwindcss/oxide-linux-arm64-musl	4.3.5	MIT	workspace
+@tailwindcss/oxide-linux-x64-gnu	4.3.5	MIT	workspace
+@tailwindcss/oxide-linux-x64-musl	4.3.5	MIT	workspace
+@tailwindcss/oxide-wasm32-wasi	4.3.5	MIT	workspace
+@tailwindcss/oxide-win32-arm64-msvc	4.3.5	MIT	workspace
+@tailwindcss/oxide-win32-x64-msvc	4.3.5	MIT	workspace
+@tailwindcss/vite	4.3.5	MIT	workspace
+@tybys/wasm-util	0.10.5	MIT	workspace
+@tybys/wasm-util	0.11.3	MIT	workspace
 @types/chai	5.2.3	MIT	cli
 @types/chai	5.2.3	MIT	workspace
 @types/deep-eql	4.0.2	MIT	cli
@@ -299,7 +320,9 @@ chai	6.3.0	MIT	cli
 chai	6.3.0	MIT	workspace
 chalk	4.1.2	MIT	workspace
 chromium-bidi	157.0.8090-0	Apache-2.0	workspace
+class-variance-authority	0.7.1	Apache-2.0	workspace
 cliui	9.0.1	ISC	workspace
+clsx	2.1.1	MIT	workspace
 color-convert	2.0.1	MIT	workspace
 color-name	1.1.4	MIT	workspace
 colord	2.14.1	MIT	workspace
@@ -353,6 +376,7 @@ emoji-regex	11.0.0	MIT	workspace
 emoji-regex	8.0.0	MIT	workspace
 encodeurl	2.0.0	MIT	cli
 encodeurl	2.0.0	MIT	workspace
+enhanced-resolve	5.27.3	MIT	workspace
 entities	9.0.0	BSD-2-Clause	workspace
 env-paths	2.2.1	MIT	workspace
 error-ex	1.3.4	MIT	workspace
@@ -451,6 +475,7 @@ globby	16.2.4	MIT	workspace
 globjoin	0.1.4	MIT	workspace
 gopd	1.2.0	MIT	cli
 gopd	1.2.0	MIT	workspace
+graceful-fs	4.2.12	BlueOak-1.0.0	workspace
 graphql	16.15.0	MIT	workspace
 has-bigints	1.1.0	MIT	workspace
 has-flag	4.0.0	MIT	workspace
@@ -523,6 +548,7 @@ is-weakset	2.0.4	MIT	workspace
 isarray	2.0.5	MIT	workspace
 isexe	2.0.0	ISC	cli
 isexe	2.0.0	ISC	workspace
+jiti	2.7.0	MIT	workspace
 jose	6.2.12	MIT	cli
 jose	6.2.12	MIT	workspace
 js-tokens	4.0.0	MIT	workspace
@@ -574,6 +600,7 @@ lru-cache	5.1.1	ISC	workspace
 lucide-react	1.42.0	ISC	workspace
 magic-string	0.30.21	MIT	workspace
 magic-string	1.4.5	MIT	cli
+magic-string	1.5.3	MIT	workspace
 marked	18.0.12	MIT	workspace
 math-intrinsics	1.1.0	MIT	cli
 math-intrinsics	1.1.0	MIT	workspace
@@ -753,6 +780,9 @@ supports-color	7.2.0	MIT	workspace
 supports-hyperlinks	4.6.0	MIT	workspace
 svg-tags	1.0.0		workspace
 table	6.10.2	BSD-3-Clause	workspace
+tailwind-merge	3.7.3	MIT	workspace
+tailwindcss	4.3.5	MIT	workspace
+tapable	2.3.6	MIT	workspace
 tinybench	2.9.0	MIT	workspace
 tinybench	6.2.5	MIT	cli
 tinyexec	1.2.4	MIT	workspace

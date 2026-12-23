@@ -246,6 +246,7 @@
   .app-toolbar { overflow-x: auto; scrollbar-width: none; }
   .app-toolbar::-webkit-scrollbar { display: none; }
   .lib-search { max-inline-size: none; }
+  .lib-sort { inline-size: 178px; }
   /* Two rows: name and account, then the search. */
   .lib-collection-bar { flex-wrap: wrap; padding-block: var(--space-1-5); }
   .lib-collection-bar .app-spacer { display: none; }
