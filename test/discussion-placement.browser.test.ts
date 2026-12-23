@@ -39,7 +39,13 @@ function servePreview(request: IncomingMessage, response: ServerResponse) {
 describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview", () => {
   const desk = discussionBrowser("test/fixtures/placement-screen.tsx", servePreview);
   const { api } = desk;
-  beforeEach(() => { previews.asked.length = 0; previews.release(); previews.slowPicture = false; });
+  beforeEach(async () => {
+    previews.asked.length = 0; previews.release(); previews.slowPicture = false;
+    // The outline is gone after a moment, so every frame remembers that it started.
+    await desk.page().evaluateOnNewDocument(() => document.addEventListener("animationstart", event => {
+      if (event.animationName === "artifact-comment-locate") Object.assign(window, { pointed: true });
+    }, true));
+  });
 
   /** A comment on a heading, on the whole file, or on a region of page 2. */
   function comment(body: string, { file = "index.html", version = "v2", at = "heading", available = true, quote }: {
@@ -60,10 +66,12 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const frame = async () => (await (await desk.page().waitForSelector("iframe.fs-frame"))!.contentFrame())!;
   const heading = async () => (await frame()).$eval("h1", node => node.textContent).catch(() => "");
   const shows = (title: string) => expect.poll(heading, { timeout: 5000 }).toBe(title);
-  /** The outline that flashes at the place of a comment. */
-  const pointed = () => expect.poll(async () => (await frame()).evaluate(() =>
-    document.querySelector<HTMLElement>("[data-artifact-comment-overlay] > div")?.style.animationName).catch(() => ""),
-  { timeout: 5000, interval: 30 }).toBe("artifact-comment-locate");
+  /** Waits for the outline that flashes at the place of a comment, once per flash. */
+  const pointed = () => expect.poll(async () => (await frame()).evaluate(() => {
+    const seen = "pointed" in window;
+    Reflect.deleteProperty(window, "pointed");
+    return seen;
+  }).catch(() => false), { timeout: 5000, interval: 30 }).toBe(true);
   const notices = () => desk.page().$$eval(".comment-error, .comment-inline-notice", nodes => nodes.map(node => node.firstChild!.textContent));
   /** Goes to a link without waiting for the frame, which a test may hold. */
   async function link(id: string) {
