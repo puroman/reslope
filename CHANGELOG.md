@@ -7,6 +7,7 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Changed
 
 - **A new look, first step.** Neutral grays, a black dark theme, rounder controls and larger text on every screen, set in your system's own font. The accent color of your installation stays. ([#34](https://github.com/puroman/reslope/issues/34))
+- **Redrawn controls.** Buttons, text fields, drop-down lists, checkboxes and switches share one new style in light and dark. On phones buttons look smaller but keep a full-size touch area. ([#34](https://github.com/puroman/reslope/issues/34))
 
 ## 0.2.1 (2026-12-23)
 

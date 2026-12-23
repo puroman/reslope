@@ -4,6 +4,10 @@ import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { createServer, type Server } from "node:http";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { controlFrame } from "../packages/ui/design/control-classes";
+import { tailwindStyles } from "./fixtures/tailwind";
+
+const control = controlFrame.join(" ");
 
 describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", () => {
   let browser: Browser;
@@ -19,13 +23,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
     });
     const bundle = (Array.isArray(output) ? output[0] : output) as { output: { type: string; code?: string }[] };
     const code = bundle.output.find((item) => item.type === "chunk")!.code!;
-    const css = [
+    const css = [await tailwindStyles(), ...[
       "packages/ui/design/tokens.css",
-      "packages/ui/design/button.css",
       "packages/ui/design/dialog.css",
-      "packages/ui/design/field.css",
-      "packages/ui/design/input.css",
-      "packages/ui/design/search-field.css",
       "apps/web/src/floating-reader.css",
       "packages/ui/sharing/sharing-surfaces.css",
       "packages/ui/comments/comment-workspace.css",
@@ -37,7 +37,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
       "packages/ui/reader/reader.css",
       "apps/web/src/base.css",
       "packages/ui/design/tooltip-primitive.css",
-    ].map(file => readFileSync(file, "utf8")).join("\n");
+    ].map(file => readFileSync(file, "utf8"))].join("\n");
     server = createServer((req, res) => {
       if (req.url === "/bundle.js") { res.setHeader("Content-Type", "text/javascript"); res.end(code); }
       else if (req.url === "/style.css") { res.setHeader("Content-Type", "text/css"); res.end(css); }
@@ -80,42 +80,39 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
 
   it("shows one focus outline per field, including compound searches", async () => {
     for (const wrapper of ["ds-search", "share-pick-input", "field"]) {
-      const styles = await page.evaluate(className => {
+      const styles = await page.evaluate((className, control) => {
         const field = document.createElement("div");
         field.className = className;
         const input = document.createElement("input");
         input.type = "search";
-        if (className === "ds-search") input.className = "ds-control ds-input";
+        if (className === "ds-search") input.className = control;
         field.append(input);
         document.body.append(field);
+        const shadows = () => [field, input].map(element => getComputedStyle(element).boxShadow).join();
+        const before = shadows();
         input.focus();
-        const focus = [field, input].map(element => {
-          const { outlineStyle, boxShadow } = getComputedStyle(element);
-          return [outlineStyle, boxShadow];
-        });
+        const focus = { outlines: [field, input].map(element => getComputedStyle(element).outlineStyle), shadowChanged: shadows() !== before };
         field.remove();
         return focus;
-      }, wrapper);
-      expect(styles, wrapper).toEqual(wrapper !== "share-pick-input"
-        ? [["none", "none"], ["solid", "none"]]
-        : [["solid", "none"], ["none", "none"]]);
+      }, wrapper, control);
+      expect(styles, wrapper).toEqual({ outlines: wrapper !== "share-pick-input" ? ["none", "solid"] : ["solid", "none"], shadowChanged: false });
     }
   });
 
   it("outlines the reader composer pill while typing and the button when tabbing", async () => {
-    await page.evaluate(() => {
+    await page.evaluate(control => {
       const host = document.createElement("div");
       host.className = "fs-viewer";
       host.dataset.floating = "";
       host.innerHTML = `
         <div class="comment-workspace">
           <div class="quick-comment">
-            <textarea class="ds-control ds-textarea quick-comment-input" aria-label="Comment"></textarea>
+            <textarea class="${control} quick-comment-input" aria-label="Comment"></textarea>
             <button aria-label="Comments"></button>
           </div>
         </div>`;
       document.body.append(host);
-    });
+    }, control);
     const outlines = () => page.$$eval(".quick-comment, .quick-comment > *",
       elements => elements.map(element => getComputedStyle(element).outlineStyle));
     await page.focus(".quick-comment textarea");
