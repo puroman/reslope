@@ -3,8 +3,8 @@ import type { ReaderVersion } from "@reslope/contracts/browser";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { Avatar, Button, Pressable } from "../design";
 import { useUi } from "../runtime";
-import { activityLines, type Activity, type ActivityFilter, type ActivityLine } from "./core/activity";
-import { commentAnchorLabel } from "./presentation";
+import { activityLines, type Activity, type ActivityLine } from "./core/activity";
+import { commentAnchorLabel, repliesOf } from "./presentation";
 import type { ActivityVersion } from "./use-activity";
 import "./activity-feed.css";
 
@@ -20,12 +20,12 @@ function When({ at }: { at: number }) {
   return <time dateTime={date.toISOString()} title={date.toLocaleString(locale)}>{age(at, t("now"))}</time>;
 }
 
-function DiscussionLine({ detail, pin, fresh, onChoose }: { detail: CommentThreadDetail; pin: number; fresh: boolean; onChoose: () => void }) {
+function DiscussionLine({ detail, fresh, onChoose }: { detail: CommentThreadDetail; fresh: boolean; onChoose: () => void }) {
   const { t } = useUi();
-  const { thread, messages, originalVersion } = detail, first = messages.items[0], replies = (messages.total ?? messages.items.length) - 1;
+  const { thread, messages, originalVersion } = detail, first = messages.items[0];
   const notes = [
     originalVersion && t("Version {n}", { n: originalVersion.number }),
-    replies > 0 && t(replies === 1 ? "1 reply" : "{n} replies", { n: replies }),
+    (messages.items.length > 1 || (messages.total ?? 1) > 1) && repliesOf(detail, t),
     thread.resolution.status === "resolved" && t("Resolved"),
   ];
   return <Pressable className="activity-row" data-new={fresh || undefined} data-thread-id={thread.id} onClick={onChoose}>
@@ -33,7 +33,7 @@ function DiscussionLine({ detail, pin, fresh, onChoose }: { detail: CommentThrea
     <span className="activity-copy">
       <span className="activity-line">
         <b>{first?.authorDisplayName || t("Participant")}</b>
-        {thread.anchor.kind !== "document" && <small>#{pin} {commentAnchorLabel(thread.anchor, thread.context.excerpt, t)}</small>}
+        {thread.anchor.kind !== "document" && <small>{commentAnchorLabel(thread.anchor, thread.context.excerpt, t)}</small>}
         <When at={thread.updatedAt} />
       </span>
       <span>{first?.content.state === "visible" ? first.content.body : t("Deleted message")}</span>
@@ -62,17 +62,17 @@ function VersionsLine({ newest, oldest, before, slug, onCompare }: ActivityLine<
 }
 
 /** What happened to the artifact: news first, then the rest. */
-export function ActivityFeed({ items, filter, slug, onChoose, onCompare }: {
-  items: Activity<ActivityVersion>[]; filter: ActivityFilter; slug: string;
+export function ActivityFeed({ items, slug, onChoose, onCompare }: {
+  items: Activity<ActivityVersion>[]; slug: string;
   onChoose: (detail: CommentThreadDetail) => void; onCompare?: (versions: ReaderVersion[]) => void;
 }) {
   const { t } = useUi();
   const section = (title: string, fresh: boolean) => {
-    const lines = activityLines(items.filter(item => item.fresh === fresh), filter);
+    const lines = activityLines(items.filter(item => item.fresh === fresh));
     return lines.length > 0 && <section>
       <h3>{t(title)}</h3>
       {lines.map(line => line.kind === "Comments"
-        ? <DiscussionLine key={line.id} detail={line.detail} pin={line.pin} fresh={fresh} onChoose={() => onChoose(line.detail)} />
+        ? <DiscussionLine key={line.id} detail={line.detail} fresh={fresh} onChoose={() => onChoose(line.detail)} />
         : <div key={line.id} className="activity-row" data-new={fresh || undefined} data-sight={fresh ? line.ids.join(" ") : undefined}>
           {line.kind === "Likes" ? <LikesLine {...line} /> : <VersionsLine {...line} slug={slug} onCompare={onCompare} />}
           <When at={line.at} />

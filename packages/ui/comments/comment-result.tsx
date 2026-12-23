@@ -46,11 +46,11 @@ export function CommentResult({ detail: { thread, permissions }, endpoint, token
     setSaving(false);
   };
   return <div className="comment-result">
-    {linked && <span>{t("Addressed in")} {name}{thread.resultAssociation?.actorKind === "agent" && ` · ${t("Agent")}`}</span>}
+    {linked && <span>{t("Answered in")} {name}{thread.resultAssociation?.actorKind === "agent" && ` · ${t("Agent")}`}</span>}
     {permissions.canAssociateResult && <details onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary>{t("Link an adjusted version")}</summary>
-      <p>{t("The original discussion stays on its version and remains open until explicitly ended.")}</p>
-      <label>{t("Adjusted version")}<Select disabled={busy || saving} value={linked ?? ""} onChange={event => void link(event.target.value || null)}>
+      <summary>{t("Link the version that answers this")}</summary>
+      <p>{t("The original discussion stays on its version and stays open until someone resolves it.")}</p>
+      <label>{t("Version")}<Select disabled={busy || saving} value={linked ?? ""} onChange={event => void link(event.target.value || null)}>
         <option value="">{t("No linked version")}</option>
         {linked && !choices.some(({ id }) => id === linked) && <option value={linked}>{name}</option>}
         {choices.map(({ id, number }) => <option key={id} value={id}>v{number}</option>)}

@@ -1,5 +1,6 @@
 import {
-  COMMENT_LOCATION_FLASH_MS, previewCommentEventSchema, type CommentAnchor, type CommentScope, type PreviewCommentCommand, type PreviewCommentEvent,
+  COMMENT_LOCATION_FLASH_MS, PREVIEW_MARKERS, previewCommentEventSchema, type CommentAnchor, type CommentScope, type PreviewCommentCommand,
+  type PreviewCommentEvent, type PreviewKey, type PreviewPlace,
 } from "@reslope/contracts/discussions/contracts";
 import { sameCommentScope } from "@reslope/contracts/discussions/permissions";
 import type { FeedClock } from "./feed";
@@ -15,6 +16,8 @@ export interface PreviewFrame {
   canonical(path: string): string | null;
   /** Turns a point in the page into one in the window. */
   inWindow(point: Point): Point;
+  /** A shortcut was pressed in the page. */
+  pressed(key: PreviewKey): void;
 }
 export interface PreviewStatus {
   /** The scope this status is about. */
@@ -23,8 +26,8 @@ export interface PreviewStatus {
   ready: boolean; filePath: string | null;
   /** The page has loaded and does not answer. */
   unavailable: boolean;
-  /** The reader is choosing a position, or has chosen one, or has pressed the pin of a discussion. */
-  selecting: boolean; selected: CommentAnchor | null; pressed: string | undefined;
+  /** The reader is choosing a position, or has chosen one. */
+  selecting: boolean; selected: CommentAnchor | null;
   /** Where in the window that happened. */
   position: Point | null;
   /** Whether the page found the place of the comment that it was told to point at. */
@@ -33,10 +36,10 @@ export interface PreviewStatus {
 
 interface Pointing { marker: CommentMarker; path: string | null; at: number; answered: boolean }
 
-const LARGEST_EVENT = 64 * 1024, MOST_MARKERS = 100;
+const LARGEST_EVENT = 64 * 1024;
 /** A page that is still loading may not listen yet, so it is asked again: quickly at first, and only this often once it has loaded. */
 const ASKS = 8, SOON = 300, LATER = 1000;
-const atRest = { ready: false, filePath: null, unavailable: false, selecting: false, selected: null, pressed: undefined, outcome: null } satisfies Partial<PreviewStatus>;
+const atRest = { ready: false, filePath: null, unavailable: false, selecting: false, selected: null, outcome: null } satisfies Partial<PreviewStatus>;
 
 function parseEvent(data: unknown): PreviewCommentEvent | null {
   try { if (JSON.stringify(data).length > LARGEST_EVENT) return null; } catch { return null; }
@@ -46,6 +49,8 @@ function parseEvent(data: unknown): PreviewCommentEvent | null {
 /** Talks to the page in the preview. Each load gets a new channel, so nothing from an earlier page counts. */
 export function createPreview(clock: Pick<FeedClock, "now" | "after">, newChannel: () => string) {
   const state = followed<PreviewStatus>({ scope: null, position: null, ...atRest });
+  /** Where the comments are in the page. It changes with every scroll, so it is followed on its own. */
+  const places = followed<PreviewPlace[]>([]);
   const update = (change: Partial<PreviewStatus>) => state.set({ ...state.getState(), ...change });
   let frame: PreviewFrame | null = null, channel: string | null = null;
   let stopAsking = () => {};
@@ -62,7 +67,7 @@ export function createPreview(clock: Pick<FeedClock, "now" | "after">, newChanne
   function send(command: PreviewCommentCommand["command"]) {
     if (frame && channel) frame.post({ protocol: "artifact-comments", schemaVersion: 1, channelId: channel, scope: frame.scope, command });
   }
-  function hangUp() { stopAsking(); awaited = null; channel = null; }
+  function hangUp() { stopAsking(); awaited = null; channel = null; if (places.getState().length) places.set([]); }
 
   function connect(path: string | null, loaded: boolean) {
     if (!frame) return;
@@ -100,12 +105,11 @@ export function createPreview(clock: Pick<FeedClock, "now" | "after">, newChanne
     if (selecting) send({ type: "select" });
     if (samePage && before.pointing && (markers.visible || isFlashing(before.pointing.at))) pointAt(before.pointing);
   }
-  /** Whether the page can know this pin. */
-  const isShown = (threadId: string) => (markers.visible && markers.markers.some(marker => marker.threadId === threadId))
-    || (pointing?.marker.threadId === threadId && isFlashing(pointing.at));
+  /** Whether the page was told about this comment. */
+  const isKnown = ({ threadId }: PreviewPlace) => markers.markers.some(marker => marker.threadId === threadId) || pointing?.marker.threadId === threadId;
 
   return {
-    ...state,
+    ...state, places: { getState: places.getState, subscribe: places.subscribe },
     /** Follows a frame until the result is called. Nothing is asked before `load` or `navigate`. */
     open(next: PreviewFrame) {
       frame = next;
@@ -138,7 +142,8 @@ export function createPreview(clock: Pick<FeedClock, "now" | "after">, newChanne
         case "cancelled": if (selecting) update({ selecting: false }); break;
         case "selected": if (selecting) update({ selecting: false, selected: event.anchor, position }); break;
         case "text-selected": if (offer.enabled) update({ selecting: false, selected: event.anchor, position }); break;
-        case "activated": if (isShown(event.threadId)) update({ pressed: event.threadId, position }); break;
+        case "places": places.set(event.places.filter(isKnown)); break;
+        case "key": frame.pressed(event.key); break;
         case "located":
           if (pointing?.answered !== false || pointing.marker.threadId !== event.threadId) break;
           pointing.answered = true;
@@ -147,8 +152,6 @@ export function createPreview(clock: Pick<FeedClock, "now" | "after">, newChanne
     },
     select() { update({ selecting: true, outcome: null }); send({ type: "select" }); },
     cancel() { update({ selecting: false, selected: null, outcome: null }); send({ type: "cancel" }); },
-    /** The discussion of the pressed pin was closed. */
-    release() { update({ pressed: undefined }); },
     locate(marker: CommentMarker) {
       update({ outcome: null });
       pointAt({ marker, path: state.getState().filePath, at: clock.now(), answered: false });
@@ -156,7 +159,7 @@ export function createPreview(clock: Pick<FeedClock, "now" | "after">, newChanne
     /** Offers a comment on the words that the reader selects in the page. */
     offerWords(enabled: boolean, label: string) { offer = { enabled, label }; send({ type: "text-selection", ...offer }); },
     showMarkers(all: CommentMarker[], visible: boolean) {
-      const next = { markers: all.slice(0, MOST_MARKERS), visible };
+      const next = { markers: all.slice(0, PREVIEW_MARKERS), visible };
       if (JSON.stringify(next) === JSON.stringify(markers)) return;
       if (markers.visible && !visible) { pointing = null; if (interrupted) interrupted.pointing = null; update({ outcome: null }); }
       markers = next;

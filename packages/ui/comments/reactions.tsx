@@ -16,19 +16,18 @@ export function Reactions({ reactions = [], canReact, busy, onToggle }: {
   reactions?: CommentReaction[]; canReact: boolean; busy: boolean; onToggle: Toggle;
 }) {
   const t = useT();
-  return <div className="comment-reactions" role="group" aria-label={t("Reactions")}>
+  return reactions.length > 0 && <div className="comment-reactions" role="group" aria-label={t("Reactions")}>
     {reactions.map(({ emoji, count, reacted }) => (
       <Pressable key={emoji} disabled={!canReact} aria-disabled={busy} aria-pressed={reacted}
         aria-label={t("{emoji}: {count} reactions", { emoji, count })} onClick={() => { if (!busy) onToggle(emoji, !reacted); }}>
         {emoji} <span>{count}</span>
       </Pressable>
     ))}
-    {canReact && <ReactionPicker mine={reactions.filter(item => item.reacted).map(item => item.emoji)} busy={busy} onToggle={onToggle} />}
   </div>;
 }
 
-function ReactionPicker({ mine, busy, onToggle }: { mine: string[]; busy: boolean; onToggle: Toggle }) {
-  const t = useT(), id = useId();
+export function ReactionPicker({ reactions = [], busy, onToggle }: { reactions?: CommentReaction[]; busy: boolean; onToggle: Toggle }) {
+  const t = useT(), id = useId(), mine = reactions.filter(item => item.reacted).map(item => item.emoji);
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const close = (returnFocus: boolean) => { setOpen(false); if (returnFocus) trigger.current?.focus(); };

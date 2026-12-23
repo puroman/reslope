@@ -1,0 +1,44 @@
+import { useState } from "react";
+import { Bot } from "lucide-react";
+import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { Button, Checkbox, Dialog } from "../design";
+import { useCommentToast } from "./comment-toast";
+import { agentRequest } from "./core/handoff";
+import { useT } from "./locale";
+import { commentText } from "./presentation";
+import "./agent-handoff.css";
+
+/** Lets the reader pick comments and copies a request that their agent can answer. */
+export function AgentHandoff({ rows, slug, address }: { rows: CommentThreadDetail[]; slug: string; address: string }) {
+  const t = useT(), toast = useCommentToast();
+  const [open, setOpen] = useState(false);
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  const picked = rows.filter(({ thread }) => !left.has(thread.id)).map(({ thread }) => thread.id);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(agentRequest({ address, slug, threadIds: picked }));
+      toast.showSuccess(t("Copied. Paste it to your agent."));
+      setOpen(false);
+    } catch { toast.setNotice(t("Could not copy the request. Allow access to the clipboard and try again.")); }
+  };
+  return <Dialog open={open} title={t("Hand comments to your agent")}
+    description={t("Your agent reads these comments with its own access, publishes a new version and links it here. You check the result and resolve.")}
+    onOpenChange={next => {
+      setOpen(next);
+      // An answered comment waits for a person.
+      if (next) setLeft(new Set(rows.filter(({ thread }) => thread.resultVersionId).map(({ thread }) => thread.id)));
+    }}
+    trigger={<Button variant="secondary" className="agent-handoff"><Bot />{t("Hand comments to your agent")}</Button>}
+    footer={<Button variant="primary" disabled={!picked.length} onClick={() => void copy()}>{t(picked.length === 1 ? "Copy request for 1 comment" : "Copy request for {n} comments", { n: picked.length })}</Button>}>
+    <div className="agent-handoff-list">
+      {rows.map(({ thread: { id }, messages: { items: [first] } }) => <label key={id}>
+        <Checkbox checked={!left.has(id)} onChange={() => setLeft(before => {
+          const next = new Set(before);
+          if (!next.delete(id)) next.add(id);
+          return next;
+        })} />
+        <span><b>{first?.authorDisplayName || t("Participant")}</b> {commentText(first, t)}</span>
+      </label>)}
+    </div>
+  </Dialog>;
+}

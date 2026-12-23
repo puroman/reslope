@@ -33,11 +33,12 @@ export async function listThreads(q: Query, viewer: DiscussionViewer, filter: Co
   const { access, where: spaces } = await visibleSpaces(q, viewer, bind, scope, aggregate ? "aggregate" : history ? "history" : "version");
 
   // The SQL and the cursor use the same normalized filters. Existing cursors depend on field order.
-  const { kind, status = null, q: search = null, participated, unread, cursor, limit = 30 } = filter;
+  const { kind, status = null, q: search = null, participated, unread, mentioned, answered, cursor, limit = 30 } = filter;
   const key = {
     kind, siteId: site.id, versionId: aggregate ? filter.versionId ?? null : history ? null : scope.versionId,
     entry: aggregate ? filter.entry ?? null : scope.entry, status, q: search,
     participated: participated ? userId : null, ...(unread && { unread: true }),
+    ...(mentioned && { mentioned: userId }), ...(answered && { answered: true }),
     authorUserId: aggregate ? filter.authorUserId ?? null : null,
     sort: aggregate ? filter.sort ?? "activity" : "activity",
   };
@@ -56,12 +57,20 @@ export async function listThreads(q: Query, viewer: DiscussionViewer, filter: Co
     if (!userId) return fail(401, "Sign in to filter participated comments");
     conditions.push(hasMessage(`m.author_user_id=${bind(userId)}`));
   }
-  if (status) conditions.push(`t.status=${bind(status)}`);
+  if (mentioned) {
+    if (!userId) return fail(401, "Sign in to filter comments that mention you");
+    conditions.push(hasMessage(`m.deleted_at IS NULL AND EXISTS (SELECT 1 FROM comment_mentions cm
+      WHERE cm.message_id=m.id AND cm.removed_at IS NULL AND cm.mentioned_user_id=${bind(userId)})`));
+  }
+  if (answered) conditions.push("t.result_version_id IS NOT NULL");
   if (authorUserId) conditions.push(`t.created_by=${bind(authorUserId)}`);
 
   const after = cursorDecode(cursor, key);
-  const [count] = cursor || unread ? []
-    : await q(`SELECT COUNT(*) AS total FROM comment_threads t JOIN comment_spaces s ON s.id=t.space_id WHERE ${conditions.join(" AND ")}`, params);
+  const found = cursor || unread ? null
+    : await q(`SELECT t.status,COUNT(*) AS total FROM comment_threads t JOIN comment_spaces s ON s.id=t.space_id WHERE ${conditions.join(" AND ")} GROUP BY t.status`, params);
+  const countOf = (wanted: string) => Number(found?.find(row => row.status === wanted)?.total ?? 0);
+  const counts = found && { open: countOf("open"), resolved: countOf("resolved") };
+  if (status) conditions.push(`t.status=${bind(status)}`);
   const time = sort === "activity" ? "updated_at" : "created_at";
   const [direction, beyond] = sort === "oldest" ? ["ASC", ">"] : ["DESC", "<"];
   if (after) {
@@ -74,7 +83,7 @@ export async function listThreads(q: Query, viewer: DiscussionViewer, filter: Co
   if (search) await attachSearchMatches(q, items, search);
   return {
     items,
-    ...(count ? { total: Number(count.total) } : {}),
+    ...(counts && { total: status ? counts[status] : counts.open + counts.resolved, counts }),
     nextCursor: rows.length > limit && last
       ? cursorEncode(key, sort === "activity" ? last.updatedAt : last.createdAt, last.id) : null,
     permissions: { ...describeCommentPermissions(access), isAuthenticated: Boolean(userId) },

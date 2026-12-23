@@ -1,20 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as PointerPress, type ReactNode } from "react";
-import { ArrowLeftRight, ChevronDown, ChevronUp, PanelLeft, PictureInPicture2, X, type LucideIcon } from "lucide-react";
-import { Button, Pressable } from "../design";
+import { ChevronDown, ChevronUp, PanelLeft, PanelRight, PictureInPicture2, X, type LucideIcon } from "lucide-react";
+import { Button, Menu, MenuRadioGroup, MenuRadioItem, Pressable } from "../design";
 import { usePhone } from "../use-phone";
 import {
-  dockLimits, dockWidth, floatingBox, parseSize, resized, sideAt, swiped, toggled, usualSize, type Edge, type Point, type SheetStep, type Side,
+  dockLimits, dockWidth, floatingBox, parseSide, parseSize, resized, sideAt, swiped, toggled, usualSize, type Edge, type Point, type SheetStep, type Side,
 } from "./core/panel";
 import { useT } from "./locale";
 import "./activity-panel.css";
 
-// Browsers hold the size under this name.
-const SIZE_KEY = "reslope:activity-size";
+// Browsers hold the size and the side under these names.
+const SIZE_KEY = "reslope:activity-size", SIDE_KEY = "reslope:activity-side";
 const EDGES: Edge[] = ["e", "w", "s", "sw", "se"];
 const KEY_STEP = 16;
 
 function storedSize() {
   try { return parseSize(localStorage.getItem(SIZE_KEY)); } catch { return usualSize; }
+}
+function storedSide() {
+  let text: string | null = null;
+  try { text = localStorage.getItem(SIDE_KEY); } catch { /* The usual side will do. */ }
+  return parseSide(text, roomNow());
 }
 
 function subscribeRoom(changed: () => void) {
@@ -49,17 +54,16 @@ function Tool({ label, icon: Icon, onClick }: { label: string; icon: LucideIcon;
   return <Button variant="ghost" size="sm" iconOnly aria-label={label} onClick={onClick}><Icon /></Button>;
 }
 
-/** Holds the discussions: floating or docked to a side on a wide screen, and a sheet at the bottom of a phone. */
-export function ActivityPanel({ children, anchor, close, visible, thread }: {
-  children: ReactNode;
-  /** The pin of the open discussion, in the window. */
-  anchor?: Point | null;
-  close: () => void; visible: boolean; thread: string | null;
+/** Holds the discussions: docked to a side or floating on a wide screen, and a sheet at the bottom of a phone. */
+export function ActivityPanel({ children, close, visible, thread }: {
+  children: ReactNode; close: () => void; visible: boolean;
+  /** The discussion open inside, which only happens on a phone. */
+  thread: string | null;
 }) {
   const t = useT(), phone = usePhone(), room = useRoom();
   const root = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(storedSize);
-  const [side, setSide] = useState<Side | null>(null);
+  const [side, setSide] = useState<Side | null>(storedSide);
   const [put, setPut] = useState<Point | null>(null);
   const [step, setStep] = useState<SheetStep>("peek");
   /** The side where the panel would dock if it were dropped now. */
@@ -68,12 +72,17 @@ export function ActivityPanel({ children, anchor, close, visible, thread }: {
   const [shownThread, setShownThread] = useState(thread);
   if (thread !== shownThread) {
     setShownThread(thread);
-    // A discussion opens beside its pin, and high enough to read.
-    if (thread) { setPut(null); if (step === "mini") setStep("peek"); }
+    // A discussion opens high enough to read.
+    if (thread && step === "mini") setStep("peek");
   }
   useEffect(() => {
     try { localStorage.setItem(SIZE_KEY, JSON.stringify(size)); } catch { /* The panel keeps its size while the page is open. */ }
   }, [size]);
+  /** Moves the panel where the reader wants it, and keeps it there the next time. */
+  function moveTo(next: Side | null) {
+    setSide(next);
+    try { localStorage.setItem(SIDE_KEY, next ?? "float"); } catch { /* The panel stays there while the page is open. */ }
+  }
   useLayoutEffect(() => {
     const watching = new ResizeObserver(() => setContents(root.current?.offsetHeight ?? 0));
     watching.observe(root.current!);
@@ -101,7 +110,7 @@ export function ActivityPanel({ children, anchor, close, visible, thread }: {
     const { left, top } = root.current!.getBoundingClientRect();
     let near: Side | null = null;
     pull(press, (by, x) => { setPut({ x: left + by.x, y: top + by.y }); setTarget(near = sideAt(x, roomNow())); },
-      by => { setTarget(null); if (by && near) setSide(near); });
+      by => { setTarget(null); if (by && near) moveTo(near); });
   }
   function resizeAt(edge: Edge, press: PointerPress<HTMLElement>) {
     const from = root.current!.getBoundingClientRect();
@@ -109,7 +118,7 @@ export function ActivityPanel({ children, anchor, close, visible, thread }: {
   }
   const setDock = (width: number) => setSize(before => ({ ...before, dock: dockWidth(width, roomNow()) }));
 
-  const box = floatingBox({ size, contents, put, pin: thread && anchor ? anchor : null, room });
+  const box = floatingBox({ size, contents, put, room });
   const floats = !phone && !side, full = step === "full";
   return <>
     {phone && full && <div className="activity-scrim" onClick={() => setStep("peek")} />}
@@ -135,11 +144,14 @@ export function ActivityPanel({ children, anchor, close, visible, thread }: {
         onClick={event => { if (!event.detail) setStep(toggled(step)); }}><span /></Pressable>}
       <div className="activity-tools">
         {phone && <Tool label={t(full ? "Collapse comments" : "Expand comments")} icon={full ? ChevronDown : ChevronUp} onClick={() => setStep(toggled(step))} />}
-        {!phone && side && <>
-          <Tool label={t("Switch side")} icon={ArrowLeftRight} onClick={() => setSide(side === "left" ? "right" : "left")} />
-          <Tool label={t("Float panel")} icon={PictureInPicture2} onClick={() => setSide(null)} />
-        </>}
-        {floats && <Tool label={t("Dock panel")} icon={PanelLeft} onClick={() => setSide("left")} />}
+        {!phone && <Menu align="end" trigger={<Button variant="ghost" size="sm" iconOnly aria-label={t("Panel position")}>
+          {side === "left" ? <PanelLeft /> : side ? <PanelRight /> : <PictureInPicture2 />}</Button>}>
+          <MenuRadioGroup value={side ?? "float"} onValueChange={next => moveTo(next === "float" ? null : next)}>
+            <MenuRadioItem value="right" closeOnClick label={t("Right side")} />
+            <MenuRadioItem value="left" closeOnClick label={t("Left side")} />
+            <MenuRadioItem value="float" closeOnClick label={t("Floating")} />
+          </MenuRadioGroup>
+        </Menu>}
         <Tool label={t("Close comments")} icon={X} onClick={close} />
       </div>
       {children}

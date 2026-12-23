@@ -542,14 +542,9 @@ describe("the timeline", () => {
   });
 
   it("shares a line between neighbours", () => {
-    expect(activityLines(all, "All")).toMatchObject([
-      { kind: "Likes", id: "l3", others: 1 }, { kind: "Versions", newest: { number: 3 }, oldest: { number: 2 } }, { kind: "Comments", id: "t1", pin: 1 },
-      { kind: "Likes", id: "l1", others: 0 }, { kind: "Versions", newest: { number: 1 }, oldest: { number: 1 }, before: undefined }, { kind: "Comments", id: "t2", pin: 2 }]);
-  });
-
-  it("gives every version a line of its own when only versions show", () => {
-    expect(activityLines(all, "Versions")).toMatchObject([{ id: "v3", before: { number: 2 } }, { id: "v2", before: { number: 1 } }, { id: "v1" }]);
-    expect(activityLines(all, "Likes")).toMatchObject([{ id: "l3", others: 2 }]);
+    expect(activityLines(all)).toMatchObject([
+      { kind: "Likes", id: "l3", others: 1 }, { kind: "Versions", newest: { number: 3 }, oldest: { number: 2 } }, { kind: "Comments", id: "t1" },
+      { kind: "Likes", id: "l1", others: 0 }, { kind: "Versions", newest: { number: 1 }, oldest: { number: 1 }, before: undefined }, { kind: "Comments", id: "t2" }]);
   });
 
   it("shows two different people", () => {

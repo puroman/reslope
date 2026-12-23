@@ -11,6 +11,10 @@ import "./mention-picker.css";
 type Person = MentionCandidatePage["items"][number];
 const PAUSE = 180;
 
+/** The menu opens over the text, and under it where a card stands near the top of the window. */
+const ROOM = 330;
+const openToRoom = (menu: HTMLElement | null) => { menu?.toggleAttribute("data-below", menu.parentElement!.getBoundingClientRect().top < ROOM); };
+
 /** Finds a person for the text. It opens with its button, or as soon as a name is started in the text. */
 export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled, onInsert }: {
   endpoint: string; scope: CommentScope; shareToken?: string; textarea: RefObject<HTMLTextAreaElement | null>; disabled: boolean;
@@ -75,7 +79,7 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
       search("");
       setPlace(open ? null : { from, to });
     }}>@</Pressable>
-    {open && <div className="comment-mention-menu" onKeyDown={press}>
+    {open && <div className="comment-mention-menu" ref={openToRoom} onKeyDown={press}>
       <Input autoFocus role="combobox" aria-label={t("Find someone to mention")} aria-controls={list} aria-expanded="true" aria-autocomplete="list"
         aria-activedescendant={people[active] ? list + active : undefined} value={query} placeholder={t("Search by name")}
         onChange={event => search(event.target.value)} />

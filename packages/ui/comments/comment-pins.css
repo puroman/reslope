@@ -1,0 +1,32 @@
+/* Pins over the frame of the page. The layer clips them, so the page cannot put one over the controls around it. */
+.comment-pins { position: absolute; z-index: var(--layer-raised); top: var(--pin-top); left: 0; width: 100%; height: var(--pin-height); overflow: hidden; pointer-events: none; font: var(--type-body); }
+.comment-pin-place { position: absolute; left: var(--pin-left); top: var(--pin-top); width: var(--pin-width); height: var(--pin-height); border-bottom: 2px solid var(--color-focus-outline); border-radius: var(--radius-xs) var(--radius-xs) 0 0; background: var(--color-accent-subtle); }
+.comment-pin { position: absolute; left: 0; top: 0; transform: translate(var(--pin-left), var(--pin-top)); }
+.comment-pin:is(:hover, :focus-within, [data-active]) { z-index: var(--layer-raised); }
+.comment-pins .comment-pin > :is(button, .comment-pin-new) {
+  position: relative; display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border-radius: var(--radius-full); border-end-start-radius: var(--radius-xs); background: var(--color-bg-raised); box-shadow: var(--shadow-md); pointer-events: auto;
+  transition: scale var(--duration-fast) var(--ease-out);
+}
+.comment-pin > button:hover { scale: 1.1; }
+.comment-pins[data-passive] :where(.comment-pin) > button { pointer-events: none; }
+.comment-pin[data-active] > :is(button, .comment-pin-new) { outline: 2px solid var(--color-focus-outline); outline-offset: 0; }
+.comment-pin[data-resolved] > :not([aria-expanded="true"]) { opacity: .6; }
+.comment-pin-news { position: absolute; top: -3px; right: -3px; display: flex; padding: var(--space-0-5); border-radius: var(--radius-full); background: var(--color-bg-raised); }
+:is(.comment-pin-count, .comment-pin-version) {
+  position: absolute; right: -4px; bottom: -4px; min-width: 16px; padding: 0 var(--space-0-5); border-radius: var(--radius-full);
+  color: var(--color-on-primary); background: var(--color-primary); font: var(--type-micro); text-align: center;
+}
+.comment-pin-version { color: var(--color-text-secondary); background: var(--color-bg-active); }
+
+.comment-pin-preview {
+  position: absolute; left: calc(100% + var(--space-2)); top: 0; display: grid; gap: var(--space-0-5); width: 240px; padding: var(--space-2) var(--space-3);
+  color: var(--color-text); background: var(--color-bg-raised); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+  opacity: 0; visibility: hidden; transition: opacity var(--duration-fast);
+}
+.comment-pin-preview[data-left] { left: auto; right: calc(100% + var(--space-2)); }
+.comment-pin > :is(:hover, :focus-visible) + .comment-pin-preview { opacity: 1; visibility: visible; }
+.comment-pin-preview :is(span:first-child, small) { color: var(--color-text-tertiary); font: var(--type-small); }
+.comment-pin-preview b { color: var(--color-text); font: var(--type-body-strong); }
+.comment-pin-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+@media (hover: none) { .comment-pin-preview { display: none; } }

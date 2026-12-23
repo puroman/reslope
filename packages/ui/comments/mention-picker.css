@@ -4,6 +4,7 @@
   width: min(280px, 70vw); max-height: min(260px, 40dvh); padding: var(--space-2); overflow: auto; overscroll-behavior: contain;
   border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg); box-shadow: var(--shadow-md);
 }
+.comment-mention-menu[data-below] { top: calc(100% + 8px); bottom: auto; }
 .comment-mention-menu input { min-width: 0; padding: var(--space-2); }
 .comment-mention-menu small { padding: var(--space-2); }
 .comment-mention-menu [role="listbox"] { display: grid; }

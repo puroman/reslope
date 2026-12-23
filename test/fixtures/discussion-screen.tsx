@@ -8,6 +8,7 @@ import { createRoot } from "react-dom/client";
 import { CommentWorkspace } from "@reslope/ui/comments/comment-workspace";
 import { CommentSession } from "@reslope/ui/comments/session";
 import { CommentToastProvider } from "@reslope/ui/comments/comment-toast";
+import { LucideProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
 import { ReaderIndicator } from "../../apps/web/src/reader-indicator";
 
@@ -50,10 +51,10 @@ function Site() {
   return here && <Screen />;
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode>
+createRoot(document.getElementById("root")!).render(<StrictMode><LucideProvider>
   <UiProvider t={words} path={path => path}>
     <CommentSession.Provider value={session}>
       <CommentToastProvider><Site /></CommentToastProvider>
     </CommentSession.Provider>
   </UiProvider>
-</StrictMode>);
+</LucideProvider></StrictMode>);

@@ -57,10 +57,20 @@ export type CommentAnchor = z.infer<typeof commentAnchorSchema>;
 const position = xy(z.number().finite()).optional();
 const previewEvent = <T extends string>(type: T) => z.strictObject({ type: z.literal(type) });
 const selection = { anchor: commentAnchorSchema, position };
+/** A reader shows and asks for at most this many comments in one page. */
+export const PREVIEW_MARKERS = 101;
+/** Shortcuts pressed inside the page. It can imitate every one, so none of them may change anything on the server. */
+export const PREVIEW_KEYS = ["comment", "next", "previous", "reply", "pins", "close"] as const;
+export type PreviewKey = typeof PREVIEW_KEYS[number];
+const pixels = z.number().finite().min(-1e7).max(1e7), length = z.number().finite().min(0).max(1e7);
+/** Where a comment lies in the window of the page, and the right edge of the block around it. `seen`: some of it is in view. */
+const place = z.strictObject({ threadId: id, x: pixels, y: pixels, width: length, height: length, edge: pixels, seen: z.boolean() });
+export type PreviewPlace = z.infer<typeof place>;
 const event = z.discriminatedUnion("type", [
   previewEvent("ready").extend({ filePath: filePath.optional() }),
   previewEvent("selected").extend(selection), previewEvent("text-selected").extend(selection), previewEvent("cancelled"),
-  previewEvent("activated").extend({ threadId: id, position }),
+  previewEvent("places").extend({ places: z.array(place).max(PREVIEW_MARKERS) }),
+  previewEvent("key").extend({ key: z.enum(PREVIEW_KEYS) }),
   previewEvent("located").extend({ threadId: id, outcome: z.enum(["exact", "approximate", "missing"]) }),
 ]);
 export const previewCommentEventSchema = z.strictObject({
@@ -109,7 +119,7 @@ export const commentPaginationSchema = z.strictObject({ cursor: required(2048).o
 const flag = z.literal("true").transform(() => true).optional();
 const filters = commentPaginationSchema.extend({
   shareId: id.optional(), status: status.optional(), q: z.string().trim().min(1).max(200).optional(),
-  participated: flag, unread: flag,
+  participated: flag, unread: flag, mentioned: flag, answered: flag,
 });
 export const commentListQuerySchema = filters.extend({ versionId: id });
 export const commentHistoryQuerySchema = commentListQuerySchema.extend({ history: flag })
@@ -155,7 +165,8 @@ export interface CommentThread extends Revision, LinkedResult {
   anchor: CommentAnchor; context: CommentContext;
   resolution: Resolution;
 }
-export interface CommentPage<T> { total?: number; items: T[]; nextCursor: string | null }
+/** `counts` holds the threads of each status that match the other filters. */
+export interface CommentPage<T> { total?: number; counts?: { open: number; resolved: number }; items: T[]; nextCursor: string | null }
 interface ThreadPermissions {
   canReply: boolean; canAssociateResult?: boolean; canResolve: boolean; canReopen: boolean;
   messages: Record<string, { canEdit: boolean; canDelete: boolean }>;
