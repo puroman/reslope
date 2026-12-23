@@ -1,26 +1,35 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from "react";
-import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
-import { goalOf, nextStep, type Goal, type OlderVersion } from "./core/placement";
+import type { CommentScope, CommentThreadDetail, PreviewKey } from "@reslope/contracts/discussions/contracts";
+import { carries, goalOf, nextStep, type Goal, type OlderVersion } from "./core/placement";
 import { useCommentPreview } from "./use-comment-preview";
 
 const SLOW = 5000;
 /** The version that replaced another one in the preview; null is the current one. `back`: the page to return to. */
 interface Visit { older: OlderVersion | null; back: string }
 
-/** Shows the page of a comment in the preview, in the version it was written on, and points at its place. */
-export function usePlacement({ frameRef, scope: current, filePath, packagePaths, generation, address }: {
+/**
+ * Shows the page of a comment in the preview and points at its place. A comment on another version is looked up in the one
+ * on screen; the reader opens the original on request.
+ */
+export function usePlacement({ frameRef, scope: current, filePath, packagePaths, generation, address, exists, onKey }: {
   frameRef: RefObject<HTMLIFrameElement | null>; scope: CommentScope; filePath: string; packagePaths?: boolean;
   /** Changes when the host replaces or reloads the frame. */
   generation?: number | string;
   address: (versionId: string, path: string) => string;
+  /** Whether the preview has a file at this address. */
+  exists: (address: string) => Promise<boolean>;
+  onKey?: (key: PreviewKey) => void;
 }) {
   const [visit, setVisit] = useState<Visit | null>(null);
   const older = visit?.older ?? null, shown = older?.versionId ?? current.versionId;
   const scope = useMemo(() => ({ ...current, versionId: shown }), [current, shown]);
-  const bridge = useCommentPreview({ frameRef, scope, generation, packagePaths: older ? older.packagePaths : packagePaths });
+  const bridge = useCommentPreview({ frameRef, scope, generation, packagePaths: older ? older.packagePaths : packagePaths, onKey });
   const { ready, unavailable, navigate, locate } = bridge;
   const entry = older?.entry ?? filePath;
   const [notice, setNotice] = useState<"slow" | "lost" | null>(null);
+  /** The comment is from another version than the one on screen. */
+  const [carried, setCarried] = useState(false);
+  const latest = useRef(0);
   /** The latest goal. It stays after its arrival, because the frame of an older version may load again. */
   const goal = useRef<Goal | null>(null);
   const underway = useRef(false);
@@ -45,6 +54,8 @@ export function usePlacement({ frameRef, scope: current, filePath, packagePaths,
     if (step === "open") navigate(address(shown, next.path), next.path);
     if (step === "arrived" && next.marker) locate(next.marker);
   }
+  const approachNow = useRef(approach);
+  useEffect(() => { approachNow.current = approach; });
   const answered = useEffectEvent(() => { if (underway.current) approach(goal.current!); });
   useEffect(() => { if (ready || unavailable) answered(); }, [ready, unavailable]);
 
@@ -58,26 +69,55 @@ export function usePlacement({ frameRef, scope: current, filePath, packagePaths,
   const reload = older && `${generation} ${address(shown, "")}`;
   useEffect(() => { if (visit) enter(); }, [visit, reload]);
 
+  /** Forgets the last goal, so that a frame that loads again does not go back to it. */
+  function stay() { pursue({ path: whereabouts() ?? entry, marker: null, opened: true }, false); }
+  /** Looks for a comment on another version in the page on screen, or in its own page when this version has one. */
+  async function carry(detail: CommentThreadDetail) {
+    const next = goalOf(detail, entry), turn = latest.current;
+    setNotice(null);
+    if (!next.marker) { stay(); return; }
+    if (!carries(next.marker.anchor)) { stay(); setNotice("lost"); return; }
+    const found = next.path === whereabouts() || await exists(address(shown, next.path));
+    if (turn !== latest.current) return;
+    if (found) approachNow.current(next); else { stay(); setNotice("lost"); }
+  }
+
   return {
-    bridge, older, shown, notice,
+    bridge, older, shown, notice, carried,
     dismissNotice: () => setNotice(null),
     show(detail: CommentThreadDetail) {
-      const { versionId } = detail.space;
-      if (versionId === shown) { approach(goalOf(detail, entry)); return; }
-      const returns = versionId === current.versionId, preview = detail.originalVersion?.preview;
-      // A share shows one version, and an older one may no longer be available.
-      if (current.entry.kind !== "main" || (!returns && !preview)) return;
-      const next = returns ? null : { ...preview!, versionId };
-      const back = older ? visit!.back : whereabouts() ?? filePath;
+      const { versionId } = detail.space, other = versionId !== (older ? current.versionId : shown);
+      latest.current++;
+      setCarried(versionId !== shown && other);
+      if (versionId === shown) approach(goalOf(detail, entry));
+      // A share shows one version.
+      else if (current.entry.kind !== "main") return;
+      else if (!older) void carry(detail);
+      else {
+        const next = goalOf(detail, filePath), here = !other || (next.path === visit!.back && next.marker !== null && carries(next.marker.anchor));
+        goal.current = here ? next : { path: visit!.back, marker: null, opened: false };
+        setNotice(here || detail.thread.anchor.kind === "document" ? null : "lost");
+        setVisit({ ...visit!, older: null });
+      }
+    },
+    /** Opens the version that a comment was written on. */
+    showOriginal(detail: CommentThreadDetail) {
+      const preview = detail.originalVersion?.preview, { versionId } = detail.space;
+      // An older version may no longer be available.
+      if (versionId === shown || current.entry.kind !== "main" || !preview) return;
+      latest.current++;
+      const next = versionId === current.versionId ? null : { ...preview, versionId };
       goal.current = goalOf(detail, next?.entry ?? filePath);
+      setCarried(false);
       setNotice(null);
-      setVisit({ older: next, back });
+      setVisit({ older: next, back: older ? visit!.back : whereabouts() ?? filePath });
     },
     /** Returns to the current version and the page that was open there. */
     restore() {
       if (!older) return;
       goal.current = { path: visit!.back, marker: null, opened: false };
       setNotice(null);
+      setCarried(false);
       setVisit({ ...visit!, older: null });
     },
   };

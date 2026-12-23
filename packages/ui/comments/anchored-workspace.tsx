@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentProps, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { Copy } from "lucide-react";
 import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
 import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
@@ -6,13 +6,14 @@ import { Button, Pressable } from "../design";
 import { useUi } from "../runtime";
 import { commentRequest } from "./comment-client";
 import { CommentToastProvider, useCommentToast } from "./comment-toast";
-import { CommentWorkspace, type CommentWorkspaceProps } from "./comment-workspace";
-import { commentLink, linkedComment } from "./core/placement";
+import { CommentWorkspace, type CommentWorkspaceProps, type ShortcutsRef } from "./comment-workspace";
+import { carries, commentLink, linkedComment } from "./core/placement";
 import { useT } from "./locale";
 import { commentAnchorSource } from "./presentation";
 import { usePlacement } from "./use-placement";
 
 const LOST = "The original position could not be found. Read the saved context; no new position was guessed.";
+const GONE = "The commented part is not in this version.";
 const SLOW = "The preview is still loading. Comment positioning will continue when it is ready.";
 
 export type AnchoredWorkspaceProps = Pick<CommentWorkspaceProps,
@@ -39,12 +40,9 @@ export function previewTarget(slug: string, versionId: string, filePath: string,
   return `/api/preview/${path}?${new URLSearchParams(settings)}`;
 }
 
-/** The discussion to open: the one the host names, else the one in the address, until the reader presses a pin in the page. */
-function useOpenedComment(given: string | undefined, pressed: string | undefined) {
+/** The discussion to open: the one the host names, else the one in the address. */
+function useOpenedComment(given: string | undefined) {
   const [opened, setOpened] = useState(given);
-  // Not while rendering: React then repeats the dismissal of the comment before and drops this one.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { if (pressed) setOpened(pressed); }, [pressed]);
   useEffect(() => {
     if (given) return;
     const read = () => setOpened(linkedComment(window.location.hash, window.location.search));
@@ -57,36 +55,41 @@ function useOpenedComment(given: string | undefined, pressed: string | undefined
 
 /** The discussions of an artifact, tied to their places in its preview. */
 export default function AnchoredWorkspace(props: AnchoredWorkspaceProps) {
-  const t = useT();
+  const t = useT(), { path: appPath } = useUi();
+  const shortcuts: ShortcutsRef = useRef(null);
   const { slug, filePath, shareToken, readerBinding, frameRef, packagePaths, onPreviewVersionChange } = props;
   // The host passes a new object each time.
   const place = JSON.stringify(props.scope), scope = useMemo(() => JSON.parse(place) as CommentScope, [place]);
-  const { bridge, older, shown, notice, dismissNotice, show, restore } = usePlacement({
+  const { bridge, older, shown, notice, carried, dismissNotice, show, showOriginal, restore } = usePlacement({
     frameRef, scope, filePath, packagePaths, generation: props.previewGeneration,
     address: (versionId, path) => previewTarget(slug, versionId, path, shareToken, readerBinding),
+    exists: address => fetch(appPath(address), { method: "HEAD" }).then(({ ok }) => ok, () => false),
+    onKey: key => shortcuts.current?.(key),
   });
-  const [opened, dismiss] = useOpenedComment(props.initialThreadId, bridge.activeThreadId);
+  const [opened, dismiss] = useOpenedComment(props.initialThreadId);
   const olderId = older?.versionId ?? null, { setMarkers } = bridge;
   useEffect(() => {
     onPreviewVersionChange?.(olderId);
     return () => onPreviewVersionChange?.(null);
   }, [olderId, onPreviewVersionChange]);
   const markersChanged = useCallback<NonNullable<CommentWorkspaceProps["onMarkersChange"]>>((markers, visible) =>
-    setMarkers(markers.filter(({ versionId }) => !versionId || versionId === shown), visible), [setMarkers, shown]);
+    // A comment on another version shows on the current one when its words are still there.
+    setMarkers(markers.filter(({ versionId, anchor }) => !versionId || versionId === shown || (olderId === null && carries(anchor)))
+      .map(({ threadId, anchor }) => ({ threadId, anchor })), visible), [setMarkers, shown, olderId]);
 
   return <CommentToastProvider>
     <CommentWorkspace {...props} scope={scope} filePath={bridge.currentFilePath ?? filePath}
       runtimeFilePath={bridge.ready ? bridge.currentFilePath : null}
       previewVersionId={shown} historical={older !== null} onRestoreCurrent={restore}
       initialThreadId={opened} notification={opened === props.initialThreadId ? props.notification : undefined}
-      onDismissInitialThread={() => { dismiss(); bridge.clearActiveThread(); }}
+      onDismissInitialThread={dismiss}
       onStartSelection={bridge.ready ? bridge.select : undefined} onCancelSelection={bridge.cancel} selectionActive={bridge.isSelecting}
       selectedAnchor={bridge.selectedAnchor} selectionPosition={bridge.selectionPosition} onTextSelectionChange={bridge.setTextSelection}
-      onLocateThread={show} onMarkersChange={markersChanged}
+      onLocateThread={show} onOpenOriginal={showOriginal} places={bridge.places} shortcuts={shortcuts} onMarkersChange={markersChanged}
       locationNotice={<>
-        {bridge.locationResult === "missing" && <p className="comment-error" role="status">{t(LOST)}</p>}
+        {bridge.locationResult === "missing" && <p className="comment-inline-notice" role="status">{t(carried ? GONE : LOST)}</p>}
         {notice && <p className="comment-inline-notice" role="status">
-          {t(notice === "lost" ? LOST : SLOW)}<Pressable onClick={dismissNotice}>{t("Dismiss")}</Pressable>
+          {t(notice === "slow" ? SLOW : carried ? GONE : LOST)}<Pressable onClick={dismissNotice}>{t("Dismiss")}</Pressable>
         </p>}
       </>}
       renderThreadContext={detail => <OriginalContext detail={detail} />}

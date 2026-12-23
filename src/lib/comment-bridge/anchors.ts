@@ -121,6 +121,13 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
     }
     return seen;
   }
+  /** The right edge of the block of text around a place, where a pin covers no words. */
+  function edge(place: Place) {
+    let block = place.element;
+    while (block.parentElement && block.parentElement !== document.documentElement && /^(inline|table-|ruby|contents)/.test(getComputedStyle(block).display)) block = block.parentElement;
+    const { right } = block.getBoundingClientRect(), { left, width } = place.box();
+    return Math.max(right, left + width);
+  }
   function reveal(place: Place) {
     const bring = (scroller: Element | Window, frame: Box, always = false) => {
       const box = place.box();
@@ -132,6 +139,6 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
     bring(window, view(), true);
   }
 
-  return { view, bounds, shown, measured, capture, captureText, locate, area, reveal, changed: () => found.clear(),
+  return { view, bounds, shown, measured, capture, captureText, locate, area, edge, reveal, changed: () => found.clear(),
     describe: (element: Element) => options.documentMode || !document.body?.contains(element) || element.closest(text.excluded) ? null : describe(element) };
 }

@@ -5,6 +5,7 @@ import { createPreview, type CommentMarker } from "@reslope/ui/comments/core/pre
 const scope: CommentScope = { siteId: "site", versionId: "v2", entry: { kind: "main" } };
 const marker = (threadId: string): CommentMarker => ({ threadId, anchor: { kind: "document", schemaVersion: 1, filePath: "a.html" } });
 const anchor = marker("").anchor;
+const place = (threadId: string) => ({ threadId, x: 10, y: 20, width: 300, height: 40, edge: 310, seen: true });
 const clock = { now: () => Date.now(), after(ms: number, run: () => void) { const timer = setTimeout(run, ms); return () => clearTimeout(timer); } };
 const wait = (ms: number) => { vi.advanceTimersByTime(ms); };
 beforeEach(() => { vi.useFakeTimers({ now: 1000 }); });
@@ -12,12 +13,12 @@ afterEach(() => { vi.useRealTimers(); });
 
 /** A preview with a frame. `answer` is an event from the page on the latest channel. */
 function connected({ loaded = false } = {}) {
-  const sent: PreviewCommentCommand[] = [];
+  const sent: PreviewCommentCommand[] = [], pressed = vi.fn();
   const preview = createPreview(clock, () => crypto.randomUUID());
-  const close = preview.open({ scope, post: message => { sent.push(message); }, canonical: path => path.startsWith("..") ? null : path, inWindow: ({ x, y }) => ({ x: x + 10, y: y + 60 }) });
+  const close = preview.open({ scope, post: message => { sent.push(message); }, canonical: path => path.startsWith("..") ? null : path, inWindow: ({ x, y }) => ({ x: x + 10, y: y + 60 }), pressed });
   const say = (event: object, change: object = {}) => { preview.receive({ protocol: "artifact-comments", schemaVersion: 1, channelId: sent.at(-1)!.channelId, scope, event, ...change }); };
   preview.load(loaded);
-  return { preview, close, sent, say, now: preview.getState,
+  return { preview, close, sent, say, pressed, now: preview.getState,
     ready: (filePath?: string) => { say({ type: "ready", filePath }); },
     commands: () => sent.map(({ command }) => command.type) };
 }
@@ -134,34 +135,41 @@ describe("events from an untrusted page", () => {
     expect(now()).toMatchObject({ selecting: false, selected: null });
   });
 
-  it("open only a discussion whose pin is in the page", () => {
-    const { preview, say, ready, now } = connected();
-    const press = (threadId: string) => { say({ type: "activated", threadId }); return now().pressed; };
+  it("place only comments that the page was told about", () => {
+    const { preview, say, ready } = connected();
+    const placed = (...ids: string[]) => { say({ type: "places", places: ids.map(place) }); return preview.places.getState().map(({ threadId }) => threadId); };
     preview.showMarkers([marker("t1")], true);
     ready("a.html");
-    expect([press("t2"), press("t1")]).toEqual([undefined, "t1"]);
-    preview.release();
-    preview.showMarkers([marker("t1")], false);
-    expect(press("t1")).toBeUndefined();
-    preview.locate(marker("t1"));
-    expect(press("t1")).toBe("t1");
-    preview.release();
-    wait(3000);
-    expect(press("t1")).toBeUndefined();
+    expect(placed("t2", "t1")).toEqual(["t1"]);
+    preview.locate(marker("t2"));
+    expect(placed("t2", "t1", "t3")).toEqual(["t2", "t1"]);
+    preview.load(true);
+    expect(preview.places.getState()).toEqual([]);
+  });
+
+  it("pass on only the known shortcuts", () => {
+    const { say, ready, pressed } = connected();
+    say({ type: "key", key: "comment" });
+    ready("a.html");
+    say({ type: "key", key: "Enter" });
+    expect(pressed).not.toHaveBeenCalled();
+    say({ type: "key", key: "comment" });
+    expect(pressed.mock.calls).toEqual([["comment"]]);
   });
 
   it("do not count from the page that is being left", () => {
-    const { preview, say, ready, now } = connected();
+    const { preview, say, ready, pressed, now } = connected();
     preview.showMarkers([marker("t1")], true);
     preview.offerWords(true, "Add comment");
     ready("a.html");
     preview.navigate("b.html");
-    say({ type: "activated", threadId: "t1" });
+    say({ type: "places", places: [place("t1")] });
+    say({ type: "key", key: "comment" });
     say({ ...chosen, type: "text-selected" });
-    expect(now()).toMatchObject({ pressed: undefined, selected: null });
+    expect([now().selected, preview.places.getState(), pressed.mock.calls]).toEqual([null, [], []]);
     ready("b.html");
-    say({ type: "activated", threadId: "t1" });
-    expect(now().pressed).toBe("t1");
+    say({ type: "places", places: [place("t1")] });
+    expect(preview.places.getState()).toEqual([place("t1")]);
   });
 
   it("report a place once, and only the one that was asked for", () => {
@@ -220,11 +228,11 @@ describe("a page that finishes loading after it answered", () => {
   });
 });
 
-it("sends the first hundred pins, and only when they change", () => {
+it("sends the first hundred pins and the draft, and only when they change", () => {
   const { preview, sent, ready } = connected();
   ready("a.html");
-  const before = sent.length, many = Array.from({ length: 101 }, (_, n) => marker("t" + n));
+  const before = sent.length, many = Array.from({ length: 102 }, (_, n) => marker("t" + n));
   preview.showMarkers(many, true);
   preview.showMarkers([...many], true);
-  expect(sent.slice(before).map(({ command }) => command)).toEqual([{ type: "markers", markers: many.slice(0, 100), visible: true }]);
+  expect(sent.slice(before).map(({ command }) => command)).toEqual([{ type: "markers", markers: many.slice(0, 101), visible: true }]);
 });

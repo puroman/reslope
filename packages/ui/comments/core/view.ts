@@ -14,15 +14,20 @@ export interface ListFilters {
   mainOnly: boolean;
   share: string;
   author: string;
-  sort: "activity" | "newest" | "oldest";
-  tab: "all" | "unread" | "mine";
+  /** "page" follows the page from top to bottom; the server lists by activity then. */
+  sort: "page" | "activity" | "newest" | "oldest";
+  tab: "all" | "unread" | "mentions" | "answered";
+  /** Only discussions the reader wrote in. */
+  mine: boolean;
 }
 export const noFilters: ListFilters = {
-  search: "", status: "", version: "all", mainOnly: false, share: "", author: "", sort: "activity", tab: "all",
+  search: "", status: "", version: "all", mainOnly: false, share: "", author: "", sort: "page", tab: "all", mine: false,
 };
-/** Whether some discussions may be left out; the sort order never hides any. */
+/** What the list shows first: everything that is still open. */
+export const openOnes: ListFilters = { ...noFilters, status: "open" };
+/** Whether some discussions of a status may be left out; the sort order never hides any. */
 export const hidesSome = (filters: ListFilters) =>
-  (Object.keys(noFilters) as (keyof ListFilters)[]).some(name => name !== "sort" && filters[name] !== noFilters[name]);
+  (Object.keys(noFilters) as (keyof ListFilters)[]).some(name => name !== "sort" && name !== "status" && filters[name] !== noFilters[name]);
 
 export const isMain = (scope: CommentScope) => scope.entry.kind === "main";
 /** On the artifact's own page a manager sees the discussions of every share as well. */
@@ -50,14 +55,16 @@ export function listRequest(scope: CommentScope, filters: ListFilters, access: R
     if (filters.mainOnly) query.entry = "main";
     else if (filters.share) query.shareId = filters.share;
     if (filters.author) query.authorUserId = filters.author;
-    query.sort = filters.sort;
+    query.sort = filters.sort === "page" ? "activity" : filters.sort;
   } else {
     Object.assign(query, scopeQuery(scope));
     if (isMain(scope)) query.history = "true";
   }
   if (filters.search) query.q = filters.search;
   if (filters.status) query.status = filters.status;
-  if (access.userId && filters.tab === "mine") query.participated = "true";
+  if (filters.tab === "answered") query.answered = "true";
+  if (access.userId && filters.tab === "mentions") query.mentioned = "true";
+  if (access.userId && filters.mine) query.participated = "true";
   if (access.userId && filters.tab === "unread") query.unread = "true";
   return { everyDiscussion, query };
 }
@@ -71,4 +78,11 @@ export function stillListed(row: CommentThreadDetail, scope: CommentScope, filte
     && (filters.version === "all" || versionId === (filters.version === "current" ? scope.versionId : filters.version))
     && (!filters.mainOnly || entry.kind === "main")
     && (!filters.share || (entry.kind === "share" && entry.shareId === filters.share));
+}
+
+/** The rows from the top of the page to its end: first what is about a whole file, last what has no place on the page. */
+export function alongPage(rows: CommentThreadDetail[], placed: readonly string[]): CommentThreadDetail[] {
+  const order = new Map(placed.map((id, index) => [id, index]));
+  const rank = ({ thread: { id, anchor } }: CommentThreadDetail) => order.get(id) ?? (anchor.kind === "document" ? -1 : placed.length);
+  return rows.map(row => ({ row, at: rank(row) })).sort((a, b) => a.at - b.at).map(({ row }) => row);
 }

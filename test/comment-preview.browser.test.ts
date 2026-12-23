@@ -1,14 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import puppeteer, { type Browser, type Frame, type Page } from "puppeteer-core";
-import type { CommentAnchor, PreviewCommentCommand, PreviewCommentEvent } from "@reslope/contracts/discussions/contracts";
+import type { CommentAnchor, PreviewCommentCommand, PreviewCommentEvent, PreviewPlace } from "@reslope/contracts/discussions/contracts";
 import { commentPreviewBootstrap } from "@/lib/comment-bridge";
 
 const origin = "https://atlas.example";
 const layer = "[data-artifact-comment-overlay]";
 const action = "[data-comment-selection]";
-const cluster = "[data-comment-cluster]";
-const marker = layer + " button";
 const link = {
   schemaVersion: 1, kind: "html", selector: "#route", filePath: "index.html", viewport: { width: 800, height: 600 },
 } as const;
@@ -69,6 +67,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Comments inside the sandbox", () => {
       return index < 0 ? false : inbox.splice(index, 1)[0].event;
     }, {}, type, channelId);
     return await answer.jsonValue() as Extract<Reply, { type: T }>;
+  }
+  /** Waits until the page reports places like these. */
+  async function placed(wanted: (places: PreviewPlace[]) => boolean) {
+    for (;;) { const { places } = await receive("places"); if (wanted(places)) return places; }
   }
   const pins = (markers: Pin[], visible = true) => post({ type: "markers", visible, markers });
   async function connect() {
@@ -247,7 +249,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Comments inside the sandbox", () => {
     await locate(anchor);
     await frame.$eval("canvas", node => { node.style.width = "200px"; });
     await pins([{ threadId: "stop", anchor }]);
-    await frame.waitForSelector(marker);
+    await placed(([place]) => place?.threadId === "stop" && place.edge > 0);
   });
   it("measures a dragged rectangle against the image inside the letterbox", async () => {
     const { x, y } = await surface("img");
@@ -274,55 +276,15 @@ describe.skipIf(!process.env.E2E_CHROME)("Comments inside the sandbox", () => {
     await locate(anchor);
   });
 
-  describe("Overlapping discussions", () => {
-    async function stack(count: number) {
-      const group = Array.from({ length: count }, (_, i) => ({ anchor: link, threadId: "trail-" + i }));
-      await pins(group);
-      await frame.waitForSelector(marker);
-      expect(await frame.$eval(marker, pin => pin.textContent)).toBe(String(count));
-      await frame.click(marker);
-      await frame.waitForSelector(cluster);
-      return group;
-    }
-    async function choose(index: number) {
-      await frame.click(`${cluster} button:nth-child(${index + 1})`);
-      expect(await receive("activated")).toMatchObject({
-        threadId: "trail-" + index, position: { x: expect.any(Number), y: expect.any(Number) },
-      });
-    }
-    it("opens either discussion at the same location", async () => {
-      await stack(2);
-      await choose(0);
-      await frame.click(marker);
-      await choose(1);
-    });
-    it("preserves all eight choices through menu scroll, page mutation and marker refresh", async () => {
-      const group = await stack(8);
-      await frame.$eval(cluster, menu => {
-        menu.scrollTop = menu.scrollHeight;
-        menu.dispatchEvent(new Event("scroll", { bubbles: true }));
-        document.body.dataset.tick = "1";
-      });
-      await pins(group);
-      await frame.waitForFunction(() => document.querySelectorAll("[data-comment-cluster] button").length === 8);
-      await choose(7);
-    });
-    it("tracks viewport movement and closes off-screen or when selection starts", async () => {
-      await stack(8);
-      await frame.evaluate(() => scrollTo(0, 20));
-      await frame.waitForFunction(() => document.querySelector<HTMLElement>("[data-comment-cluster]")?.style.top === "20px");
-      await frame.evaluate(() => scrollTo(0, 300));
-      await removed(cluster);
-      await frame.evaluate(() => scrollTo(0, 0));
-      await frame.waitForSelector(marker);
-      await frame.click(marker);
-      await frame.waitForSelector(cluster);
-      await select();
-      expect(await frame.$(cluster)).toBeNull();
-      await post({ type: "cancel" });
-    });
+  it("reports every discussion at one place and follows the page as it moves", async () => {
+    await pins(Array.from({ length: 8 }, (_, i) => ({ anchor: link, threadId: "trail-" + i })));
+    const reported = await placed(places => places.length === 8);
+    expect(new Set(reported.map(({ x, y }) => `${x},${y}`))).toEqual(new Set(["40,40"]));
+    await frame.evaluate(() => scrollTo(0, 20));
+    await placed(places => places.every(({ y, seen }) => y === 20 && seen));
+    await frame.evaluate(() => scrollTo(0, 300));
+    await placed(places => places.length === 8 && places.every(({ seen }) => !seen));
   });
-
 
   it("reuses positional matches on scroll but checks the text again after an edit", async () => {
     await frame.evaluate(() => {
@@ -334,7 +296,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Comments inside the sandbox", () => {
     const scanCount = () => frame.evaluate(() => Reflect.get(window, "scans") as number);
     const anchor = { ...link, selector: "html>body:nth-of-type(1)>a:nth-of-type(1)", quote: { exact: "Original" } };
     await pins([{ threadId: "pass", anchor }]);
-    await frame.waitForSelector(marker);
+    await placed(places => places.length === 1);
     const first = await scanCount();
     expect(first).toBeGreaterThan(0);
     await frame.evaluate(async () => {
@@ -346,7 +308,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Comments inside the sandbox", () => {
     });
     expect(await scanCount()).toBe(first);
     await frame.$eval("a", node => { node.firstChild!.textContent = "Changed target"; });
-    await removed(marker);
+    await placed(places => !places.length);
     expect(await scanCount()).toBeGreaterThan(first);
   });
   it("rechecks a custom selector after its attribute changes", async () => {
@@ -355,9 +317,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Comments inside the sandbox", () => {
     await rename("one");
     const anchor = { ...link, selector: 'a[data-review="one"]', quote: { exact: "Changed target" } };
     await pins([{ threadId: "custom", anchor }]);
-    await frame.waitForSelector(marker);
+    await placed(places => places.length === 1);
     await rename("two");
-    await removed(marker);
+    await placed(places => !places.length);
   });
   it("still accepts a pick after hiding all pins", async () => {
     await pins([]);
@@ -367,22 +329,20 @@ describe.skipIf(!process.env.E2E_CHROME)("Comments inside the sandbox", () => {
     await frame.click("a");
     expect((await receive("selected")).anchor.kind).toBe("html");
   });
-  it("hides the current marker immediately and fades a later one-off location", async () => {
-    const pin = { threadId: "stop", anchor: link };
-    const shown = '[data-comment-thread="stop"]';
+  it("withdraws hidden places at once and outlines a later one-off location for a moment", async () => {
+    const pin = { threadId: "stop", anchor: link }, box = layer + " > div";
     await pins([pin]);
     await locate(link);
-    await frame.waitForSelector(shown);
+    await placed(places => places.length === 1);
     await pins([pin], false);
-    await removed("[data-comment-thread]", 1000);
+    await placed(places => !places.length);
     await locate(link);
-    await frame.waitForSelector(shown);
+    await placed(places => places.length === 1);
     await frame.waitForFunction(selector => {
-      const dot = document.querySelector(selector);
-      const opacity = dot && Number(getComputedStyle(dot).opacity);
-      return opacity && opacity < .8;
-    }, {}, shown);
-    await removed("[data-comment-thread]");
-    expect(await frame.$eval(layer + " > div", box => (box as HTMLElement).style.display)).toBe("none");
+      const { display, opacity } = getComputedStyle(document.querySelector(selector)!);
+      return display === "block" && Number(opacity) < .8;
+    }, {}, box);
+    await placed(places => !places.length);
+    await frame.waitForFunction(selector => document.querySelector<HTMLElement>(selector)!.style.display === "none", {}, box);
   });
 });

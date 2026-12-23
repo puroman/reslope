@@ -96,15 +96,19 @@ export function discussionApi(now: number) {
       return [201, image];
     }
     if (id === "aggregate" || (!id && method === "GET")) {
-      const wanted = threads.filter(({ detail, messages }) =>
-        (!query.get("status") || detail.thread.resolution.status === query.get("status")) &&
+      const matching = threads.filter(({ detail, messages }) =>
+        (!query.get("answered") || Boolean(detail.thread.resultVersionId)) &&
+        (!query.get("mentioned") || messages.some(m => m.content.state === "visible" && m.content.body.includes("@" + PEOPLE[viewer]))) &&
         (!query.get("unread") || messages.some(m => m.authorUserId !== viewer && m.createdAt > (readThrough.get(viewer) ?? now) && !receipts.has(m.id))) &&
         (!query.get("versionId") || detail.space.versionId === query.get("versionId")) &&
         (!query.get("authorUserId") || detail.thread.createdBy === query.get("authorUserId")) &&
         (!query.get("q") || messages.some(m => m.content.state === "visible" && m.content.body.toLowerCase().includes(query.get("q")!.toLowerCase()))))
         .sort((a, b) => b.detail.thread.updatedAt - a.detail.thread.updatedAt);
+      const statusOf = (row: typeof threads[number]) => row.detail.thread.resolution.status;
+      const wanted = matching.filter(row => !query.get("status") || statusOf(row) === query.get("status"));
+      const counts = { open: matching.filter(row => statusOf(row) === "open").length, resolved: matching.filter(row => statusOf(row) === "resolved").length };
       const from = Number(query.get("cursor") ?? 0);
-      return [200, { items: wanted.slice(from, from + PAGE).map(view), nextCursor: wanted.length > from + PAGE ? String(from + PAGE) : null, total: wanted.length }];
+      return [200, { items: wanted.slice(from, from + PAGE).map(view), nextCursor: wanted.length > from + PAGE ? String(from + PAGE) : null, total: wanted.length, counts }];
     }
     const attached = () => ((body.attachmentIds ?? []) as string[]).flatMap(key => images.get(key) ?? []);
     const once = (make: () => unknown): [number, unknown] => {

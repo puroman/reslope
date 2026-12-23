@@ -42,9 +42,12 @@ export function discussionBrowser(entry = "test/fixtures/discussion-screen.tsx",
     arrive: (query = "") => page.goto(screen.origin + "/?" + query),
     async open(query = "") {
       await visit(query);
-      await page.waitForSelector(".activity-filter select");
-      await page.select(".activity-filter select", "Comments");
+      await page.waitForSelector(".comment-tabs");
     },
+    /** Shows one of the views of the panel. */
+    show: (view: "Open" | "Resolved" | "Activity") => page.locator(`.comment-tabs ::-p-text(${view})`).click(),
+    /** Sends the text of the box in use. */
+    send: () => page.locator('.comment-composer[data-active] button[type="submit"]').click(),
     /** What the page does every minute happens every second in this test. */
     hurried: () => page.evaluateOnNewDocument(() => {
       for (const name of ["setTimeout", "setInterval"] as const) {

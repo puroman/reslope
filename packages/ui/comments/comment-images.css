@@ -1,5 +1,5 @@
 :is(.comment-images, .comment-upload-list) { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0; }
-.comment-images { margin-left: var(--space-10); }
+.comment-images { margin-left: calc(var(--control-sm) + var(--space-2)); }
 .comment-image-slot { display: inline-block; min-width: 58px; vertical-align: top; }
 .comment-image-slot > .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .comment-image-loading { display: flex; align-items: center; }
@@ -7,7 +7,7 @@
 .comment-image-preview { display: block; overflow: hidden; }
 .comment-image-preview img { width: 56px; height: 40px; object-fit: cover; }
 
-.comment-image-dialog { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: var(--space-10) var(--space-3) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); }
+.comment-image-dialog { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: calc(var(--control-sm) + var(--space-2)) var(--space-3) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); }
 .comment-image-dialog::backdrop { background: var(--color-scrim); }
 .comment-image-dialog > button { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; }
 .comment-image-dialog > img { max-height: calc(100dvh - 90px); object-fit: contain; }

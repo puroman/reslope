@@ -155,7 +155,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Following, linked versions and notices
     it("names the linked version, also in the choice while the others load", async () => {
       await visit("linked");
       await page.waitForSelector(".comment-result summary");
-      expect(await text(".comment-result > span")).toBe("Addressed in v3 · Agent");
+      expect(await text(".comment-result > span")).toBe("Answered in v3 · Agent");
       const release = [held(VERSIONS), held(VERSIONS)];
       await page.click(".comment-result summary");
       await expect.poll(() => count(VERSIONS)).toBeGreaterThan(0);

@@ -43,6 +43,8 @@ export interface FeedState {
   settings: DiscussionSettings | null;
   rows: CommentThreadDetail[];
   total: number;
+  /** How many discussions of each status match the other filters, once the server has told. */
+  counts: { open: number; resolved: number } | null;
   hasMore: boolean;
   /** The rows belong to the current filters. False while the first page for new filters is on its way. */
   drawn: boolean;
@@ -50,14 +52,14 @@ export interface FeedState {
   /** Discussions that arrived since the list was last drawn. */
   arrived: number;
   selected: CommentThreadDetail | null;
-  /** The discussion the reader ended a moment ago and may reopen. */
-  undo: string | null;
+  /** The discussion the reader resolved a moment ago and may reopen. */
+  undo: CommentThreadDetail | null;
   /** A change is on its way to the server. */
   busy: boolean;
   problem: { cause: unknown; from: "read" | "change" } | null;
 }
 
-const empty = { rows: [] as CommentThreadDetail[], total: 0, hasMore: false, drawn: false, arrived: 0, selected: null };
+const empty = { rows: [] as CommentThreadDetail[], total: 0, counts: null, hasMore: false, drawn: false, arrived: 0, selected: null };
 const IDLE = 10_000;
 const LONGEST_IDLE = 30_000;
 const LONGEST_RETRY = 120_000;
@@ -186,10 +188,11 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     const request = listRequest(scope, filters, access);
     const pages = drawAnew ? wanted : shown;
     const found = new Map<string, CommentThreadDetail>();
-    let cursor: string | null = null, total = state.total;
+    let cursor: string | null = null, { total, counts } = state;
     for (let number = 0; number < pages; number++) {
       const answer: CommentPage<CommentThreadDetail> = await need(source.list(request, cursor ?? undefined));
       if (number === 0 && answer.total !== undefined) total = answer.total;
+      if (number === 0 && answer.counts) counts = answer.counts;
       for (const row of answer.items) {
         if (filters.tab !== "unread" || access.userId || page?.unreadByGuest(row.thread.id)) found.set(row.thread.id, row);
       }
@@ -250,7 +253,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     const open = state.selected && (fresh.get(state.selected.thread.id) ?? separate.get(state.selected.thread.id) ?? state.selected);
     const gone = lost !== undefined && open?.thread.id === openId;
     shown = wanted = pages;
-    update({ settings, total, hasMore: cursor !== null, drawn: true,
+    update({ settings, total, counts, hasMore: cursor !== null, drawn: true,
       rows: drawAnew ? [...found.values()] : state.rows.flatMap(row => fresh.get(row.thread.id) ?? []),
       arrived: drawAnew ? 0 : [...found.keys()].filter(id => !before.has(id)).length,
       selected: gone ? null : open,
@@ -360,7 +363,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
       wanted = shown + 1;
       return read(true);
     },
-    select(row: CommentThreadDetail | null) { update({ selected: row, undo: null }); },
+    select(row: CommentThreadDetail | null) { update({ selected: row }); },
     clearProblem() { if (state.problem) update({ problem: null }); },
 
     loadReplies: () => occupy(async () => {
@@ -381,7 +384,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     setEnded: (row: CommentThreadDetail, ended: boolean) => change(async () => {
       const thread = await source.setStatus(row, ended ? "resolved" : "open");
       patchRow(row.thread.id, current => ({ ...current, thread }));
-      update({ undo: ended ? thread.id : null });
+      update({ undo: ended ? { ...row, thread } : null });
       waiting = "asked";
     }),
     remove: (row: CommentThreadDetail, message: CommentMessage) => change(async () => {

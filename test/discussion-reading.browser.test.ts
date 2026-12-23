@@ -15,6 +15,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     page = current();
     await hurried();
   });
+  const options = () => page.locator('[aria-label="List options"]').click();
   const badge = (count: string) => page.waitForFunction(wanted => (document.querySelector(".indicator-badge")?.textContent ?? "") === wanted, {}, count);
   const marks = () => api.log.filter(marksRead);
   /** One discussion of Ben with this many replies by Cleo, all of them new. */
@@ -28,16 +29,14 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     await visit("&dot");
     await badge("2");
     await rest(2500);
-    await page.select(".activity-filter select", "Comments");
-    await rest(2500);
     expect(marks()).toEqual([]);
-    expect(await page.$(".comment-summary .comment-unread-dot")).not.toBeNull();
+    expect(await page.$(".comment-row[data-unread]")).not.toBeNull();
   }, 15_000);
 
   it("marks the messages of an opened discussion in one request, and never again", async () => {
     const id = talk(3);
     await visit("&dot");
-    await page.locator(`[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await badge("");
     await comeBack();
     await rest(2000);
@@ -47,24 +46,23 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
   it("leaves a message unread that is out of sight, until the reader scrolls to it", async () => {
     const id = talk(1, "A long story. ".repeat(400));
     await visit("&dot");
-    await page.locator(`[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await badge("1");
     await rest(1500);
     expect(marks().flatMap(marked)).toHaveLength(1);
-    await page.$eval(".comment-panel-content", box => { box.scrollTop = box.scrollHeight; });
+    await page.$eval(".thread-scroll", box => { box.scrollTop = box.scrollHeight; });
     await badge("");
   }, 15_000);
 
   it("keeps an unseen older message unread when a newer one was seen", async () => {
     const older = talk(0), newer = api.add("u-cleo", "One more thing", { minutesAgo: 5 });
     await visit("&dot");
-    await page.locator(`[data-thread-id="${newer}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${newer}"]`).click();
     await badge("1");
-    await page.locator('[aria-label="All comments"]').click();
-    await page.select(".activity-filter select", "Comments");
-    await page.waitForSelector(".comment-summary .comment-unread-dot");
-    expect(await page.$$eval(".comment-summary:has(.comment-unread-dot)", rows => rows.map(row => row.getAttribute("data-thread-id")))).toEqual([older]);
-    await page.locator('.comment-tabs ::-p-text(Unread)').click();
+    await page.locator('[aria-label="Close comment"]').click();
+    await page.waitForSelector(".comment-row[data-unread]");
+    expect(await page.$$eval(".comment-row[data-unread] > .comment-summary", rows => rows.map(row => row.getAttribute("data-thread-id")))).toEqual([older]);
+    await page.locator('.comment-chips ::-p-text(Unread)').click();
     await page.waitForFunction(() => document.querySelectorAll(".comment-summary").length === 1);
     expect(await page.$eval(".comment-summary", row => row.getAttribute("data-thread-id"))).toBe(older);
   }, 15_000);
@@ -75,7 +73,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     talk(0, "Another unread discussion");
     await visit("&dot");
     await badge("7");
-    await page.locator(`[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     const more = ".comment-conversation .comment-text-button";
     await page.waitForSelector(more);
     expect(await page.$(`${more} .ds-dot[aria-label="Unread"]`)).not.toBeNull();
@@ -88,20 +86,19 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
   it("keeps a discussion under Unread while replies wait behind Load more replies", async () => {
     const id = talk(6);
     await visit("&dot");
-    await page.locator(`[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     // The first page holds the comment and four replies.
-    await page.$eval(".comment-panel-content", box => { box.scrollTop = box.scrollHeight; });
+    await page.$eval(".thread-scroll", box => { box.scrollTop = box.scrollHeight; });
     await rest(1500);
-    await page.$eval(".comment-panel-content", box => { box.scrollTop = 0; });
+    await page.$eval(".thread-scroll", box => { box.scrollTop = 0; });
     await badge("2");
-    await page.locator('[aria-label="All comments"]').click();
-    await page.select(".activity-filter select", "Comments");
-    await page.locator('.comment-tabs ::-p-text(Unread)').click();
-    await page.waitForFunction(() => document.querySelectorAll(".comment-summary .comment-unread-dot").length === 1);
+    await page.locator('[aria-label="Close comment"]').click();
+    await page.locator('.comment-chips ::-p-text(Unread)').click();
+    await page.waitForFunction(() => document.querySelectorAll(".comment-row[data-unread]").length === 1);
     await page.locator(".comment-summary").click();
     await page.locator("::-p-text(Load more replies)").click();
     await page.waitForFunction(() => document.querySelectorAll(".comment-message").length === 7);
-    await page.$eval(".comment-panel-content", box => { box.scrollTop = box.scrollHeight; });
+    await page.$eval(".thread-scroll", box => { box.scrollTop = box.scrollHeight; });
     await badge("");
   }, 20_000);
 
@@ -122,7 +119,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     api.illustrate(id, 4);
     const pictures = () => api.count(({ path }) => path.includes("/attachments/"));
     await visit();
-    await page.locator(`[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await page.waitForSelector(".comment-image-preview");
     expect(pictures()).toBe(1);
     await page.$$eval(".comment-image-slot", slots => slots.at(-1)!.scrollIntoView());
@@ -141,7 +138,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     const id = api.add("u-ada", "See the chart", { minutesAgo: 5 });
     api.illustrate(id);
     await visit("&dot");
-    await page.locator(`[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await page.locator(".comment-image-preview").click();
     await page.waitForSelector(".comment-image-dialog[open]");
     api.reply(id, "u-ben", "Looks good");
@@ -158,9 +155,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     api.lookedAt(60);
     const id = api.add("u-ada", "Mine", { minutesAgo: 5 });
     await visit("&dot");
-    await page.locator(`[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await page.waitForSelector(".comment-conversation");
-    await page.locator(".quick-comment-input").fill("One\nTwo\nThree\nFour\nFive");
+    await page.locator('.comment-composer[data-kind="reply"] textarea').fill("One\nTwo\nThree\nFour\nFive");
     await rest(600);
     const { x, y } = await page.$eval(".activity-grabber", node => node.getBoundingClientRect().toJSON());
     await page.mouse.move(x + 90, y + 10);
@@ -180,11 +177,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
   it("marks a discussion that was read and left before the first answer about unread messages", async () => {
     const id = talk(0), first = api.hold(({ path, method }) => method === "GET" && path.endsWith("/unread"));
     await visit("&dot");
-    await page.locator(`[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await page.waitForSelector(".comment-conversation");
     await rest(1200);
-    await page.locator('[aria-label="All comments"]').click();
-    await page.waitForSelector(".activity-row");
+    await page.locator('[aria-label="Close comment"]').click();
+    await page.waitForSelector(".comment-summary");
     first.release();
     await expect.poll(() => marks().map(exchange => marked(exchange).length), { timeout: 4000 }).toEqual([1]);
     await badge("");
@@ -193,9 +190,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
   it("marks nothing in a tab in the background", async () => {
     const id = talk(0);
     await visit("&dot");
-    await page.waitForSelector(".activity-row[data-new]");
+    await page.waitForSelector(".comment-row[data-unread]");
     await page.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, get: () => true }); });
-    await page.locator(`[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await rest(2500);
     expect(marks()).toEqual([]);
     await page.evaluate(() => { Reflect.deleteProperty(document, "hidden"); document.dispatchEvent(new Event("visibilitychange")); });
@@ -205,8 +202,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
   it("names its account in a mark, so another one that signed in meanwhile does not get it", async () => {
     const id = talk(0);
     await visit("&dot");
-    await page.waitForSelector(".activity-row[data-new]");
-    await page.locator(`[data-thread-id="${id}"]`).click();
+    await page.waitForSelector(".comment-row[data-unread]");
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await page.waitForSelector(".comment-conversation");
     api.become("u-cleo");
     await expect.poll(() => marks().length, { timeout: 5000 }).toBeGreaterThan(0);
@@ -216,9 +213,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
   it("tries a mark that failed again only with a later check", async () => {
     const id = talk(0);
     await visit("&dot");
-    await page.waitForSelector(".activity-row[data-new]");
+    await page.waitForSelector(".comment-row[data-unread]");
     api.refuse(503, marksRead);
-    await page.locator(`[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await expect.poll(() => marks().length, { timeout: 5000 }).toBe(1);
     await rest(2500);
     expect(marks()).toHaveLength(1);
@@ -232,7 +229,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     talk(6);
     api.like("u-cleo", 40);
     await visit("&dot");
-    await page.select(".activity-filter select", "Comments");
+    await options();
     await page.locator("::-p-text(Mark all read)").click();
     await badge("");
     expect(marks()).toHaveLength(1);
@@ -244,7 +241,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     const newer = api.add("u-ben", "Newer", { minutesAgo: 5 });
     await page.evaluateOnNewDocument((key, since) => { localStorage.getItem(key) ?? localStorage.setItem(key, JSON.stringify({ version: 1, since, seen: [] })); }, guestKey, now - 3_600_000);
     await visit("&guest&dot");
-    await page.locator(`[data-thread-id="${newer}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${newer}"]`).click();
     await badge("1");
     await visit("&guest&dot");
     await badge("1");
@@ -254,7 +251,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
   it("marks a message once when another server's clock is ahead", async () => {
     const id = api.add("u-ben", "From the near future", { minutesAgo: -5 });
     await visit("&dot");
-    await page.locator(`.activity-row[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await badge("");
     await rest(2000);
     expect(marks()).toHaveLength(1);
@@ -263,11 +260,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
   it("marks nothing twice with 1200 replies from the future that the discussion does not show yet", async () => {
     const id = talk(0);
     await visit("&dot");
-    await page.waitForSelector(".activity-row[data-new]");
+    await page.waitForSelector(".comment-row[data-unread]");
     api.replyAhead(id, "u-cleo", 1200);
     await comeBack();
     await badge("9+");
-    await page.locator(`.activity-row[data-thread-id="${id}"]`).click();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await rest(3000);
     const ids = marks().flatMap(marked);
     expect(ids.length).toBe(new Set(ids).size);
@@ -295,21 +292,20 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
       const long = api.add("u-ben", "Please check the numbers.", { minutesAgo: 30, replies: Array.from({ length: 6 }, (_, n) => ["u-cleo", `Reply ${n + 1}`] as [string, string]) });
       const newer = api.add("u-cleo", "One more thing", { minutesAgo: 5 });
       await visit("&dot");
-      await page.waitForSelector(".activity-row[data-new]");
+      await page.waitForSelector(".comment-row[data-unread]");
       await rest(2500);
       await shot("activity");
-      await page.locator(`[data-thread-id="${newer}"]`).click();
+      await page.locator(`.comment-summary[data-thread-id="${newer}"]`).click();
       await rest(2500);
-      await page.locator('[aria-label="All comments"]').click();
-      await page.select(".activity-filter select", "Comments");
-      await page.locator(".comment-tabs ::-p-text(Unread)").click();
+      await page.locator('[aria-label="Close comment"]').click();
+      await page.locator(".comment-chips ::-p-text(Unread)").click();
       await rest(500);
       await shot("unread");
       await page.goto("about:blank");
       await visit("&dot");
-      await page.locator(`[data-thread-id="${long}"]`).click();
+      await page.locator(`.comment-summary[data-thread-id="${long}"]`).click();
       await rest(500);
-      await page.$eval(".comment-panel-content", box => { box.scrollTop = box.scrollHeight; });
+      await page.$eval(".thread-scroll", box => { box.scrollTop = box.scrollHeight; });
       await rest(2500);
       await shot("discussion");
     });

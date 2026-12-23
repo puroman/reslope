@@ -1,5 +1,6 @@
 /* The panel around the discussions. data-mode says how it stands: "float", "dock" (at data-side) or "sheet" (at data-detent). */
 .activity-panel {
+  --tool: var(--control-sm);
   position: fixed; z-index: var(--layer-overlay); display: flex; flex-direction: column; overflow: hidden;
   width: var(--panel-width, 100%);
   color: var(--color-text); font: var(--type-body);
@@ -60,18 +61,14 @@
 .activity-grip.se { cursor: nwse-resize; }
 
 /* The discussions inside. */
-.activity-panel .comment-panel-header { padding: var(--space-2) var(--space-3) 0; touch-action: none; }
+.activity-panel .comment-panel-header { padding: 0 var(--space-3); touch-action: none; }
 .activity-panel[data-mode="float"] .comment-panel-header { cursor: grab; }
-.activity-panel[data-mode="sheet"] .comment-panel-header { padding-top: var(--space-0-5); }
-.activity-panel .comment-panel-header:has(.comment-toolbar) { max-height: 55%; overflow-y: auto; touch-action: pan-y; }
-/* The tools lie over the end of the heading: two buttons, or three when docked. */
-.activity-panel .comment-panel-heading { --tools: 2; margin: 0; min-height: var(--control-lg); padding-right: calc(var(--control-sm) * var(--tools) + var(--space-3)); }
-.activity-panel[data-mode="dock"] .comment-panel-heading { --tools: 3; }
-.activity-panel .comment-panel-heading h2 { color: inherit; font: var(--type-base); }
-.activity-panel :is(.comment-panel-heading h2 small, .comment-scope-note, .comment-panel-footer:empty) { display: none; }
-.activity-filter { display: inline-flex; align-items: center; margin-inline-start: calc(-1 * var(--space-1-5)); }
-.activity-panel .comment-panel-content { padding: 0 var(--space-3) var(--space-2); }
-/* Docked and on a phone the reply box floats over the end of the contents. */
-.activity-panel:is([data-mode="dock"], [data-mode="sheet"]) .comment-panel-content {
-  padding-bottom: calc(var(--space-16) + var(--space-5)); scroll-padding-bottom: calc(var(--space-16) + var(--space-6));
+/* The tools lie over the end of the heading. */
+.activity-panel .comment-panel-heading { min-height: var(--control-lg); padding-right: calc(2 * var(--tool) + var(--space-0-5)); }
+[data-mode="sheet"] .thread-header { padding-block: var(--space-0-5); }
+.activity-panel .thread-header { padding-right: calc(2 * var(--tool) + var(--space-2)); }
+@media (max-width: 720px) {
+  .activity-panel { --tool: calc(var(--control-lg) + var(--space-1)); }
+  .activity-tools { align-items: center; min-height: var(--control-lg); }
 }
+.activity-panel .comment-panel-content { padding: 0 var(--space-3) var(--space-2); }
