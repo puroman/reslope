@@ -15,6 +15,10 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Account, administration, workspaces and the agent guide in the new look.** The account menu is a solid sheet with roomier rows on a phone, setup steps sit on cards, and wide tables on a phone scroll by themselves instead of shrinking the page. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Who can comment is set in the Share dialog.** On artifacts that offer this choice, it moved there from the comments list options, next to “Allow comments”. Who can read and write comments stays the same. ([#34](https://github.com/puroman/reslope/issues/34))
 
+### Removed
+
+- **“Paste HTML” is gone from the upload menu.** Save the HTML as a file and upload it. The API, the CLI, agents and the “Publish this page” bookmark button work as before. ([#34](https://github.com/puroman/reslope/issues/34))
+
 ## 0.2.2 (2026-12-23)
 
 Comments happen on the page itself, next to what they are about.

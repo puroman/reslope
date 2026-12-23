@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ClipboardPaste, FileArchive, FileCode2, FileUp, FolderUp, Loader2, Plus, type LucideIcon } from "lucide-react";
+import { ChevronDown, FileArchive, FileCode2, FileUp, FolderUp, Loader2, Plus, type LucideIcon } from "lucide-react";
 import { cn } from "../cn";
 import ConfirmDialog from "../confirm-dialog";
 import { Button, ButtonLink, Dialog, Progress } from "../design";
@@ -11,11 +11,9 @@ import { usePhone } from "../use-phone";
 import BookmarkletLink from "./bookmarklet-link";
 import { browserUploads } from "./browser-uploads";
 import { droppedFiles, isEmpty, packageFor, type Picked } from "./core/files";
-import { UploadProblem } from "./core/problem";
-import type { Upload } from "./core/publish";
+import type { UploadProblem } from "./core/problem";
 import { ARCHIVES, DOCUMENTS, PAGES, useFilePicker } from "./file-picker";
 import { PageDrop } from "./page-drop";
-import { PasteDialog } from "./paste-dialog";
 import { problemFrom, ProblemNotice, quotaTitle } from "./problem-notice";
 import type { PublishActions } from "./publish-actions";
 import { UploadConfirmation, type UploadChoice } from "./upload-confirmation";
@@ -34,39 +32,31 @@ const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(1rem+e
   // A problem alone is its own card.
   "has-[>.ds-banner:only-child]:border-0 has-[>.ds-banner:only-child]:p-0", overlaySurface);
 
-type NewPage = Pick<Upload, "content" | "title">;
-
 /** The upload button of the feed: every way to publish a new page, and what happens to it afterwards. */
 export function FeedUpload({ write, published, renderJob }: PublishActions & { renderJob: (versionId: string) => ReactNode }) {
   const { t, path, Link } = useUi(), phone = usePhone();
   const [uploads] = useState(() => browserUploads(write, t, path("/")));
-  const [asking, setAsking] = useState<NewPage | null>(null);
+  const [asking, setAsking] = useState<Picked | null>(null);
   const [sending, setSending] = useState<{ resumable: boolean; done: number; total: number } | null>(null);
   const [previous, setPrevious] = useState<{ answer: (show: boolean | null) => void } | null>(null);
   const [problem, setProblem] = useState<UploadProblem | null>(null);
   const [job, setJob] = useState<string | null>(null);
-  const [pasting, setPasting] = useState(false), [pasted, setPasted] = useState({ title: "", html: "" });
   const busy = sending !== null;
   const leave = useUploadLeaveGuard(busy, Boolean(sending?.resumable), t);
   const { picker, browseFiles, browseFolder } = useFilePicker(ask);
 
-  function ask(files: Picked) { if (!isEmpty(files)) setAsking({ content: files }); }
+  function ask(files: Picked) { if (!isEmpty(files)) setAsking(files); }
   async function drop(transfer: DataTransfer) {
     try { ask(await droppedFiles(transfer, t)); } catch (error) { setProblem(problemFrom(error, t("Upload failed"))); }
   }
-  function paste(open: boolean) { setPasting(open); setProblem(null); }
-  function publishPasted() {
-    if (pasted.html.trim()) setAsking({ content: pasted.html, title: pasted.title.trim() });
-    else setProblem(new UploadProblem("refused", t("Paste some HTML first")));
-  }
 
-  async function send(page: NewPage, choice: UploadChoice) {
-    const resumable = typeof page.content !== "string" && packageFor(page.content)?.source === "archive";
+  async function send(content: Picked, choice: UploadChoice) {
+    const resumable = packageFor(content)?.source === "archive";
     setJob(null);
     setProblem(null);
     setSending({ resumable, done: 0, total: 0 });
     try {
-      const result = await uploads.publish({ ...page, ...choice }, {
+      const result = await uploads.publish({ content, ...choice }, {
         progress: (done, total) => setSending({ resumable, done, total }),
         confirmPrevious: () => new Promise(answer => setPrevious({ answer })),
       });
@@ -87,7 +77,6 @@ export function FeedUpload({ write, published, renderJob }: PublishActions & { r
     {way(FileCode2, t("A file (HTML, PDF, Office, zip)"), browseAny, "upload")}
     {way(FolderUp, t("A folder"), browseFolder, "upload")}
     {way(FileArchive, t("An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)"), () => browseFiles(ARCHIVES), "upload")}
-    {way(ClipboardPaste, t("Paste HTML"), () => paste(true))}
     <ButtonLink component={Link} role="menuitem" variant="menu" href="/?scope=owned&intent=update"><FileUp size={16} aria-hidden="true" /> {t("Update an existing artifact →")}</ButtonLink>
     <BookmarkletLink />
   </>;
@@ -105,10 +94,7 @@ export function FeedUpload({ write, published, renderJob }: PublishActions & { r
     {picker}
     <PageDrop busy={busy} dropped={files => void drop(files)} />
 
-    {pasting ? <PasteDialog page={pasted} change={setPasted} busy={busy} publish={publishPasted} close={() => paste(false)}>
-      {leave.hint}
-      {problem && <ProblemNotice problem={problem} />}
-    </PasteDialog> : problem?.quota ? <Dialog open size="wide" title={t(quotaTitle(problem.quota))} onOpenChange={open => { if (!open) setProblem(null); }}
+    {problem?.quota ? <Dialog open size="wide" title={t(quotaTitle(problem.quota))} onOpenChange={open => { if (!open) setProblem(null); }}
       footer={<Button onClick={() => setProblem(null)}>{t("Close")}</Button>}>
       <ProblemNotice problem={problem} titled={false} />
     </Dialog> : (sending || job || problem) && createPortal(<aside className={feedbackClass}>

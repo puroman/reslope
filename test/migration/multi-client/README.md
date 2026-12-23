@@ -31,7 +31,7 @@ Run `bun test --timeout 120000 ./test/migration/multi-client/feed-actions.test.m
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/feed-rail.test.mts` to check desktop and phone filter navigation, ordered pins, unpinning, clearing title search, grouped tags and folder creation at both mounts.
 
-Run `bun test --timeout 120000 ./test/migration/multi-client/feed-views.test.mts ./test/migration/multi-client/feed-upload.test.mts` to check the desktop and phone layouts, official revisions, a conflicting official change and all six upload-menu entries at both mounts.
+Run `bun test --timeout 120000 ./test/migration/multi-client/feed-views.test.mts ./test/migration/multi-client/feed-upload.test.mts` to check the desktop and phone layouts, official revisions, a conflicting official change and all five upload-menu entries at both mounts.
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/feed-recent.test.mts` to check browser-local history, direct historical revisions, fixed-version shares, passcode gates, revocation, deleted and closed artifacts, and clearing history at root and under `/migration`.
 
