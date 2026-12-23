@@ -1,5 +1,7 @@
 import { Inbox } from "lucide-react";
 import { Banner, Button, Checkbox, EmptyState, useConfirm, useToast } from "@reslope/ui/design";
+import { cn } from "@reslope/ui/cn";
+import { noticeClass, scrollClass, toolbarClass } from "@reslope/ui/feed/classes";
 import { SharingFilters } from "@reslope/ui/feed/filter-fields";
 import { PinnedStrip } from "@reslope/ui/feed/pinned-strip";
 import { EmptySearchResults } from "@reslope/ui/feed/empty-search-results";
@@ -24,6 +26,11 @@ import { DIRECTORY_PAGE_SIZE } from "@reslope/contracts/directory";
 import { useRevalidator, useSearchParams } from "react-router";
 import type { translator } from "./i18n";
 import type { Presentation } from "./presentation";
+
+const optionClass = "inline-flex cursor-pointer items-center gap-2 text-base whitespace-nowrap sm:text-sm";
+const pickClass = "lib-pick relative inline-grid cursor-pointer place-items-center";
+/* The box sits on a small plate, so it shows on a dark cover as well as on a light one. */
+const cardPick = "-m-2 size-11 before:absolute before:inset-2.5 before:rounded-md before:border before:border-input before:bg-(--glass-strong)";
 
 export function Directory({ listing, t, recent }: { listing: Presentation; recent?: RecentShelf; t: ReturnType<typeof translator> }) {
   const [params, setParams] = useSearchParams();
@@ -96,7 +103,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   }
 
   function selectionBox(item: Presentation["items"][number]) {
-    return canSelect && selecting && <label className="lib-pick"><Checkbox aria-label={t("Select {title}", { title: item.title })} checked={checked.includes(item.id)}
+    return canSelect && selecting && <label className={cn(pickClass, view === "list" ? "-m-1.5 size-7" : cardPick)}><Checkbox aria-label={t("Select {title}", { title: item.title })} checked={checked.includes(item.id)}
       onChange={event => setChecked(event.target.checked ? [...checked, item.id] : checked.filter(id => id !== item.id))} /></label>;
   }
 
@@ -152,16 +159,16 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
           <DisplayMenu view={view} setView={setView} sort={query.sort} setSort={sort => change("sort", sort)}
             pageSize={pageSize} setPageSize={size => change("pageSize", size)} />
         </>} />
-      {"sharing" in query && query.scope === "owned" && listing.sharingCounts && <div className="app-toolbar"><SharingFilters counts={listing.sharingCounts}
+      {"sharing" in query && query.scope === "owned" && listing.sharingCounts && <div className={toolbarClass}><SharingFilters counts={listing.sharingCounts}
         value={query.sharing} select={value => change("sharing", value === "all" ? "" : value)} /></div>}
-      {!recent && !listing.anonymous && (query.scope === "feed" || query.scope === "collab" || query.scope === "public") && <div className="app-toolbar">
-        <label><Checkbox checked={Boolean(query.includeDrafts)} onChange={event => change("include_drafts", event.target.checked ? "1" : "")} /> {t("Include drafts")}</label>
-        {!query.q && !query.tags.length && <label><Checkbox checked={Boolean(query.includeRetired)} onChange={event => change("include_retired", event.target.checked ? "1" : "")} /> {t("Include retired")}</label>}
+      {!recent && !listing.anonymous && (query.scope === "feed" || query.scope === "collab" || query.scope === "public") && <div className={toolbarClass}>
+        <label className={optionClass}><Checkbox checked={Boolean(query.includeDrafts)} onChange={event => change("include_drafts", event.target.checked ? "1" : "")} />{t("Include drafts")}</label>
+        {!query.q && !query.tags.length && <label className={optionClass}><Checkbox checked={Boolean(query.includeRetired)} onChange={event => change("include_retired", event.target.checked ? "1" : "")} />{t("Include retired")}</label>}
       </div>}
-      <div className="app-scroll" ref={scroller}>
+      <div className={scrollClass} ref={scroller}>
         {showPins && listing.pinnedSites && <PinnedStrip items={listing.pinnedSites} SiteLink={FeedLink}
           onUnpin={site => void itemActions.togglePin({ id: site.slug, pinned: true })} />}
-        {updatePicking && <div className="lib-notice"><Banner announce="polite" actions={<Button size="sm" onClick={() => change("intent", "")}>{t("Cancel")}</Button>}>
+        {updatePicking && <div className={noticeClass}><Banner announce="polite" actions={<Button size="sm" onClick={() => change("intent", "")}>{t("Cancel")}</Button>}>
           {t("Choose the artifact to update. Its new version keeps the same link.")}</Banner></div>}
         {recent && !recent.ready ? <ResultsSkeleton /> : items.length > 0 ? <FeedResults view={view} items={items} selected={slugs} actions={itemActions}
           tagGroups={listing.tagGroups?.map(({ name }) => name) ?? []} toggleTag={tag => change("tag", query.tags.includes(tag) ? query.tags.filter(t => t !== tag) : [...query.tags, tag])}

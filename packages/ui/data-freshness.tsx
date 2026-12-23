@@ -19,7 +19,7 @@ export function DataFreshness({ updatedAt, className, card = false }: {
     const label = `${t("Live data")} · ${t("Beta")} · ${detail}`;
     return <Tooltip label={label}>
       <Chip className={className} tabIndex={0} role="img" aria-label={label} suppressHydrationWarning>
-        <span className={labelClass} aria-hidden="true">{t("Live")}</span>
+        <span aria-hidden="true" className="inline-flex items-center gap-1 before:size-1.5 before:flex-none before:rounded-full before:bg-current">{t("Live")}</span>
       </Chip>
     </Tooltip>;
   }
