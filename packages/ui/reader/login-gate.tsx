@@ -13,10 +13,10 @@ export type GateAction = keyof typeof REASONS;
 export function LockedAction({ label, icon, onOpen }: { label: string; icon: ReactNode; onOpen: () => void }) {
   const { t } = useUi();
   const hint = t("Sign in required");
-  return <Button role="menuitem" variant="menu" className="reader-menu-action locked" onClick={onOpen} aria-label={`${label} (${hint})`}>
-    <span className="locked-icon" aria-hidden="true">{icon}</span>
+  return <Button role="menuitem" variant="menu" className="reader-menu-action" onClick={onOpen} aria-label={`${label} (${hint})`}>
+    <span className="flex-none text-(--color-text-secondary)" aria-hidden="true">{icon}</span>
     {label}
-    <span className="locked-hint"><Lock size={14} aria-hidden="true" /> {hint}</span>
+    <span className="ms-auto inline-flex flex-none items-center gap-1 text-[13px]/[18px] text-(--color-text-secondary) sm:text-xs/4"><Lock size={14} aria-hidden="true" /> {hint}</span>
   </Button>;
 }
 

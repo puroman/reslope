@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import type { ArtifactDataRestore, ArtifactDataSnapshots } from "@reslope/contracts/artifact-data-http";
-import { Button, Dialog, Field, Input, Select } from "@reslope/ui/design";
+import { Button, ChoiceGroup, ChoiceItem, Dialog, Field, Select } from "@reslope/ui/design";
 import { downloadBlobFile } from "@reslope/ui/reader/download";
 import { useUi } from "@reslope/ui/runtime";
 import { askData, DataPending, useData } from "./data-request";
@@ -27,7 +27,7 @@ function useTransfer() {
 
 export function DataExport({ scope, collection, enabled, onRefused }: { scope: DataScope; collection?: string; enabled: boolean; onRefused: () => void }) {
   const { request, t } = useUi();
-  const name = useId();
+  const formatId = useId();
   const usual = collection ? "json" : "sqlite";
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<"sqlite" | "json">(usual);
@@ -51,10 +51,6 @@ export function DataExport({ scope, collection, enabled, onRefused }: { scope: D
     downloadBlobFile(file.slice(0, file.size, "application/octet-stream"), `${scope.slug}-data.${format}`);
     change(false);
   });
-  const choice = (value: typeof format, label: string, note: string) => <label>
-    <Input name={name} type="radio" value={value} checked={format === value} onChange={() => setFormat(value)} />
-    <span>{label}<small>{note}</small></span>
-  </label>;
   return <Dialog open={open} onOpenChange={change} title={t("Export data")} description={t("Download the documents you can access.")}
     trigger={<Button size="sm" disabled={!enabled}><Download size={16} aria-hidden="true" />{t("Export data")}</Button>}
     footer={<>
@@ -63,12 +59,14 @@ export function DataExport({ scope, collection, enabled, onRefused }: { scope: D
         <Download size={16} aria-hidden="true" />{t(pending ? "Preparing download…" : "Download")}
       </Button>
     </>}>
-    <fieldset className="reader-data-formats" disabled={pending}>
-      <legend>{t("Format")}</legend>
-      {collection && choice("json", t("{collection} · JSON", { collection }), t("Export this collection."))}
-      {choice("sqlite", t("All accessible collections · SQLite"), t("Download a database file."))}
+    <fieldset className="m-0 min-w-0 border-0 p-0 [&_[role=radio]]:-order-1" disabled={pending}>
+      <legend id={formatId} className="mb-2 p-0 font-medium">{t("Format")}</legend>
+      <ChoiceGroup aria-labelledby={formatId} value={format} onValueChange={value => setFormat(value === "json" ? "json" : "sqlite")}>
+        {collection && <ChoiceItem value="json" disabled={pending} title={t("{collection} · JSON", { collection })} description={t("Export this collection.")} />}
+        <ChoiceItem value="sqlite" disabled={pending} title={t("All accessible collections · SQLite")} description={t("Download a database file.")} />
+      </ChoiceGroup>
     </fieldset>
-    {failed && <p role="alert">{t("Could not export artifact data. Try again.")}</p>}
+    {failed && <p className="m-0 text-destructive" role="alert">{t("Could not export artifact data. Try again.")}</p>}
   </Dialog>;
 }
 
@@ -111,7 +109,7 @@ export function DataRestore({ root, query, onRefused, onRestored }: { root: stri
   });
   const time = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   return <Dialog open={open} onOpenChange={change} alert initialFocus={cancel} title={t("Restore data")} description={t("Replace the live data with an earlier snapshot.")}
-    trigger={<Button size="sm">{t("Restore data")}</Button>}
+    trigger={<Button variant="ghost" size="sm">{t("Restore data")}</Button>}
     footer={<>
       <Button ref={cancel} disabled={pending} onClick={() => change(false)}>{t("Cancel")}</Button>
       <Button variant="danger" disabled={!ready || pending} onClick={() => void restore()}>{t(pending ? "Restoring data…" : "Restore data")}</Button>
@@ -123,6 +121,6 @@ export function DataRestore({ root, query, onRefused, onRestored }: { root: stri
           {earlier.map(({ generation, updated_at }) => <option key={generation} value={generation}>{t("Generation {generation} · {time}", { generation, time: time.format(updated_at) })}</option>)}
         </Select>
       </Field>}
-    {problem && <p role="alert">{t(PROBLEMS[problem])}</p>}
+    {problem && <p className="m-0 text-destructive" role="alert">{t(PROBLEMS[problem])}</p>}
   </Dialog>;
 }

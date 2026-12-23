@@ -3,11 +3,19 @@ import { createPortal } from "react-dom";
 import { Download, Loader2 } from "lucide-react";
 import type { ReaderVersion } from "@reslope/contracts/browser";
 import { managementReasonHeaders } from "@reslope/contracts/management-reason";
+import { cn } from "../cn";
 import { Button, NativeDialog, Select, Textarea } from "../design";
 import { relTime } from "../rel-time";
 import { useUi } from "../runtime";
 import { downloadSite } from "./download";
 import { call } from "./site-data";
+
+/* The look of the design dialog. This one stays native: it opens above a side panel and has to stay on top of it. */
+const dialogClass = cn("m-auto w-[min(27.5rem,calc(100vw-2rem))] rounded-2xl border border-border bg-popover p-0 text-base/6 text-popover-foreground backdrop:bg-(--color-scrim) sm:text-sm/5",
+  "shadow-[0_32px_72px_-24px_--theme(--color-black/42%),0_4px_14px_-4px_--theme(--color-black/10%)]",
+  "dark:shadow-[0_32px_72px_-24px_--theme(--color-black/100%),0_4px_14px_-4px_--theme(--color-black/60%)]");
+const labelClass = "grid gap-1.5 text-[13px]/[18px] font-medium text-(--color-text-secondary) sm:text-xs/4";
+const noteClass = "m-0 text-(--color-text-secondary)";
 
 type Props = { request: typeof fetch; slug: string; editToken?: string | null; versionId?: string; management?: boolean };
 
@@ -54,18 +62,18 @@ function DownloadDialog({ request, slug, editToken, versionId, management, onClo
     } catch (failure) { setState({ error: (failure as Error).message || t("Failed to download") }); }
   }
 
-  return <NativeDialog ref={dialog} className="admin-dialog" aria-labelledby={titleId} onClose={onClose} onCancel={event => { if (busy) event.preventDefault(); }}>
-    <form onSubmit={event => void download(event)}>
-      <h2 id={titleId}>{t("Download")}</h2>
-      <p>{t("Uploaded archives keep their original format. Folders and other artifacts download as ZIP; documents include the original file in original/. Unsaved edits are not included.")}</p>
+  return <NativeDialog ref={dialog} className={dialogClass} aria-labelledby={titleId} onClose={onClose} onCancel={event => { if (busy) event.preventDefault(); }}>
+    <form className="grid gap-4 px-5 pt-4 pb-4" onSubmit={event => void download(event)}>
+      <h2 id={titleId} className="m-0 text-[17px]/6 font-semibold sm:text-[15px]/[22px]">{t("Download")}</h2>
+      <p className={noteClass}>{t("Uploaded archives keep their original format. Folders and other artifacts download as ZIP; documents include the original file in original/. Unsaved edits are not included.")}</p>
       {management && <>
-        <label><span>{t("Reason (required)")}</span>
+        <label className={labelClass}><span>{t("Reason (required)")}</span>
           <Textarea required maxLength={500} rows={3} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} />
         </label>
-        <p>{t("Administrative downloads are recorded in the audit log.")}</p>
+        <p className={noteClass}>{t("Administrative downloads are recorded in the audit log.")}</p>
       </>}
-      {versionId ? <p>{t("Downloads the saved version selected here.")}</p> : <>
-        <label><span>{t("Version")}</span>
+      {versionId ? <p className={noteClass}>{t("Downloads the saved version selected here.")}</p> : <>
+        <label className={labelClass}><span>{t("Version")}</span>
           <Select value={selected} disabled={busy} onChange={event => { setSelected(event.target.value); setState({ error }); }}>
             <option value="">{t("Current version")}</option>
             {versions?.map((version, index) => <option key={version.id} value={version.id}>
@@ -73,11 +81,11 @@ function DownloadDialog({ request, slug, editToken, versionId, management, onClo
             </option>)}
           </Select>
         </label>
-        {!versions && <Button variant="ghost" size="sm" disabled={!ready} onClick={() => void loadVersions()}>{t("Choose a historical version")}</Button>}
+        {!versions && <Button className="justify-self-start" variant="ghost" size="sm" disabled={!ready} onClick={() => void loadVersions()}>{t("Choose a historical version")}</Button>}
       </>}
-      {error && <p className="reader-error" role="alert">{error}</p>}
-      {done && <p role="status">{t("Download started")}</p>}
-      <div className="admin-dialog-actions">
+      {error && <p className="m-0 text-destructive" role="alert">{error}</p>}
+      {done && <p className={noteClass} role="status">{t("Download started")}</p>}
+      <div className="flex flex-wrap justify-end gap-2">
         <Button variant="secondary" size="md" disabled={busy} onClick={onClose}>{t("Close")}</Button>
         <Button type="submit" variant="primary" size="md" disabled={!ready}>
           {busy ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}{t("Download")}
