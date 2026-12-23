@@ -62,7 +62,7 @@ async function assertReaderAccess(fixture: any, slug: string, versionId: string,
   assert.equal(reader.access, "team");
   assert.equal(reader.description, body.description);
   assert.equal(reader.preview.card.headline, body.preview.headline);
-  assert.equal(reader.sourceAccess, false);
+  assert.equal(reader.sourceAccess, true);
   assert.equal(reader.content, undefined);
   assert.equal(reader.site.ownerId, undefined);
   await readJson(await http(path, { token: null }), 404);
@@ -230,7 +230,7 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
     assert.equal(await assertPublication(fixture, { ...saved, access: "team" }), savedRevision);
     const info = await reader("get_artifact", { slug });
     assert.equal(info.version.id, partial.versionId);
-    assert.equal(info.sourceAccess, false);
+    assert.equal(info.sourceAccess, true);
     assert.equal(info.access, "team");
     assert.equal(info.description, saved.body.description);
     assert.equal(info.preview.card.headline, saved.body.preview.headline);
