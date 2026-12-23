@@ -6,8 +6,8 @@
   "scripts": {
     "build": "node ../../node_modules/typescript-compiler/bin/tsc --noEmit && vite build && vite build --ssr src/entry.server.tsx && node ../../scripts/web-notices.mjs",
     "start": "node server.mjs",
-    "test:ssr": "node --test test/ssr.test.mjs ../../test/migration/gateway/routes.test.mjs",
-    "test:browser": "node --test test/browser.test.mjs"
+    "test:ssr": "node --test test/ssr.test.mts ../../test/migration/gateway/routes.test.mts",
+    "test:browser": "node --test test/browser.test.mts"
   },
   "dependencies": {
     "@reslope/client": "0.0.0",

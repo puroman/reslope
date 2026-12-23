@@ -95,7 +95,7 @@ Set `E2E_CHROME` to the Chrome executable for browser and image checks.
 ```sh
 docker build --target api -t reslope-api:ci .
 docker build --target web -t reslope-web:ci .
-node --test test/migration/images/standalone.test.mjs
+node --test test/migration/images/standalone.test.mts
 ```
 
 ### Optional Bun runtime

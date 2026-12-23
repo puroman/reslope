@@ -1,9 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { disposableDatabase, startApi } from "../../apps/api/test/fixture.mjs";
-import { startFeedOidcFixture } from "../../apps/api/test/feed-fixture.mjs";
-import { launchWebProcess } from "../../apps/web/test/fixtures.mjs";
+import { disposableDatabase, startApi } from "../../apps/api/test/fixture.mts";
+import { startFeedOidcFixture } from "../../apps/api/test/feed-fixture.mts";
+import { launchWebProcess } from "../../apps/web/test/fixtures.mts";
 import { startLocalGateway } from "./local-gateway.mjs";
 
 const basePath = process.env.RESLOPE_BASE_PATH || "";
