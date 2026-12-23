@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { createSite, replaceSiteContent } from "@/lib/sites";
 import { folderFiles, testAudit } from "./helpers";
+import { tailwind } from "./fixtures/tailwind";
 import { isPost, isPut, uploadApi } from "./fixtures/upload-api";
 
 const COMMIT = /^\/api\/uploads\/[^/]+\/commit$/, FILES = /^\/api\/uploads\/[^/]+\/files\//, CHUNKS = /^\/api\/uploads\/[^/]+\/chunks$/;
@@ -30,7 +31,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
   }
   beforeAll(async () => {
     directory = await mkdtemp(path.join(tmpdir(), "upload-screen-"));
-    const output = await build({ configFile: false, logLevel: "silent",
+    const output = await build({ configFile: false, logLevel: "silent", plugins: tailwind("test/fixtures/upload-screen.tsx"),
       define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env.RESLOPE_BASE_PATH": JSON.stringify("") },
       build: { write: false, minify: false, lib: { entry: path.resolve("test/fixtures/upload-screen.tsx"), name: "UploadScreen", formats: ["iife"], cssFileName: "style" } } });
     const files = (Array.isArray(output) ? output[0] : output) as { output: { type: string; fileName: string; code?: string; source?: string }[] };
