@@ -1,6 +1,6 @@
 import { memo, useEffect, useState, type ReactNode } from "react";
 import { Check, CircleCheck, ListFilter, MessageCircle, Search, X } from "lucide-react";
-import type { CommentThreadDetail, MainCommentPolicy } from "@reslope/contracts/discussions/contracts";
+import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { Translator } from "@reslope/contracts/i18n";
 import { cn } from "../cn";
 import { Avatar, Button, Checkbox, Dot, Input, Popover, Pressable, Select } from "../design";
@@ -8,7 +8,7 @@ import { smallText } from "../design/overlay";
 import { relTime } from "../rel-time";
 import { bodyText, headingText, inlineLink, quietText } from "./classes";
 import { CommentHighlight } from "./comment-highlight";
-import type { DiscussionFeed, DiscussionSettings, FeedState } from "./core/feed";
+import type { DiscussionFeed, FeedState } from "./core/feed";
 import { hidesSome, openOnes, type ListFilters } from "./core/view";
 import { useLocale, useT } from "./locale";
 import { commentAnchorLabel, commentQuote, commentText, repliesOf } from "./presentation";
@@ -58,29 +58,14 @@ function hiddenFilters({ author, share, version, mainOnly, mine }: ListFilters, 
   ].filter(text => typeof text === "string" && text !== "") as string[];
 }
 
-function MainLinkPolicy({ settings, busy, save }: { settings: DiscussionSettings; busy: boolean; save: (policy: MainCommentPolicy) => void }) {
-  const t = useT();
-  return <label className={optionClass}>{t("Who can comment on the main link?")}
-    <Select value={settings.mainPolicy} disabled={busy} onChange={event => save(event.target.value as MainCommentPolicy)}>
-      <option value="login">{t("Signed-in readers")}</option>
-      {!settings.readerAccess && <option value="members">{t("Site members")}</option>}
-      <option value="off">{t(settings.readerAccess ? "Pause new comments" : "Off")}</option>
-    </Select>
-  </label>;
-}
-
 /** Everything that is needed now and then: order, rare filters, pins and reading marks. */
-export function ListMenu({ feed, state, view, filters, change, options, everyDiscussion, pins, setPins, locked, unread }: {
+export function ListMenu({ feed, state, view, filters, change, options, everyDiscussion, pins, setPins, unread }: {
   feed: DiscussionFeed; state: FeedState; view: ListView; filters: ListFilters; change: Change; options: ListOptions; everyDiscussion: boolean;
   pins: boolean; setPins: (shown: boolean) => void;
-  /** An image is still uploading, so nothing may replace the draft. */
-  locked: boolean;
   unread: { any: boolean; markAllRead: () => void };
 }) {
   const t = useT(), locale = useLocale();
-  const { access, settings } = state;
-  // The Share dialog decides who may comment, except on artifacts that still have the older setting.
-  const ownPolicy = access?.canManageSettings && settings && (!settings.readerAccess || settings.mainPolicy === "members") ? settings : null;
+  const { access } = state;
   return <Popover label={t("List options")} align="end" trigger={<Button variant="ghost" size="sm" iconOnly aria-label={t("List options")}><ListFilter /></Button>}>
     <div className="comment-workspace comment-list-menu grid w-62 gap-2">
       {view !== "activity" && <>
@@ -121,7 +106,6 @@ export function ListMenu({ feed, state, view, filters, change, options, everyDis
         {access?.userId && <label className={checkClass}><Checkbox checked={filters.mine} onChange={event => change({ mine: event.target.checked })} />{t("Comments I wrote in")}</label>}
       </>}
       <label className={checkClass} title={t("Shift + C")}><Checkbox checked={pins} onChange={event => setPins(event.target.checked)} />{t("Show pins on the page")}</label>
-      {ownPolicy && <MainLinkPolicy settings={ownPolicy} busy={state.busy} save={policy => { if (!locked) void feed.savePolicy(policy); }} />}
       <div className="-mx-3 -mb-2 flex justify-between border-t border-border px-1 pt-1">
         <Button variant="ghost" size="sm" aria-disabled={state.loading || undefined} onClick={() => { if (!state.loading) void feed.refresh(); }}>{t("Refresh")}</Button>
         {unread.any && <Button variant="ghost" size="sm" onClick={unread.markAllRead}>{t("Mark all read")}</Button>}

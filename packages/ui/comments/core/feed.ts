@@ -1,17 +1,12 @@
-import type {
-  CommentMessage, CommentPage, CommentReaction, CommentScope, CommentThread, CommentThreadDetail, MainCommentPolicy,
-} from "@reslope/contracts/discussions/contracts";
+import type { CommentMessage, CommentPage, CommentReaction, CommentScope, CommentThread, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { listRequest, stillListed, type ListFilters, type ListRequest, type ReaderAccess } from "./view";
 
 type MessageGrants = CommentThreadDetail["permissions"]["messages"];
 export type ReplyPage = CommentPage<CommentMessage> & { permissions: MessageGrants };
-export interface DiscussionSettings { mainPolicy: MainCommentPolicy; readerAccess: boolean }
 
 /** The server, as the feed sees it. A refused request rejects with an error that carries its HTTP status. */
 export interface DiscussionSource {
   access(scope: CommentScope): Promise<ReaderAccess>;
-  settings(): Promise<DiscussionSettings>;
-  savePolicy(policy: MainCommentPolicy): Promise<unknown>;
   list(request: ListRequest, cursor?: string): Promise<CommentPage<CommentThreadDetail>>;
   thread(id: string): Promise<CommentThreadDetail>;
   replies(id: string, cursor: string): Promise<ReplyPage>;
@@ -40,7 +35,6 @@ export interface FeedState {
   access: ReaderAccess | null;
   /** The server refused this reader; the reason may pass, so the feed keeps asking. */
   denied: boolean;
-  settings: DiscussionSettings | null;
   rows: CommentThreadDetail[];
   total: number;
   /** How many discussions of each status match the other filters, once the server has told. */
@@ -90,7 +84,7 @@ function withReplies(row: CommentThreadDetail, page: ReplyPage): CommentThreadDe
  */
 export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock, viewerId: string | null) {
   const listeners = new Set<() => void>();
-  let state: FeedState = { access: null, denied: false, settings: null, ...empty, loading: false, undo: null, busy: false, problem: null };
+  let state: FeedState = { access: null, denied: false, ...empty, loading: false, undo: null, busy: false, problem: null };
   let view: { scope: CommentScope; filters: ListFilters; key: string } | null = null;
   /** Present while the feed runs. */
   let page: FeedPage | null = null;
@@ -163,14 +157,13 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
       if (access.userId !== viewerId) { const around = page; stop(); around?.identityChanged(access.userId); return; }
       admitted = true;
       update({ access, denied: false });
-      const settings = access.canManageSettings ? await need(source.settings()) : null;
       if (!access.canRead) {
-        update({ settings, ...empty, problem: remaining(awaited) });
+        update({ ...empty, problem: remaining(awaited) });
         untried = false;
       } else if (clock.visible() || asked) {
-        await readList(view, access, settings, { awaited, drawAnew }, need);
+        await readList(view, access, { awaited, drawAnew }, need);
         untried = false;
-      } else update({ settings });
+      }
       failures = retryAt = 0;
     } catch (cause) {
       if (own.live) { untried = false; await readFailed(cause, awaited, admitted, own); }
@@ -182,7 +175,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
   }
 
   async function readList(
-    { scope, filters, key }: NonNullable<typeof view>, access: ReaderAccess, settings: DiscussionSettings | null,
+    { scope, filters, key }: NonNullable<typeof view>, access: ReaderAccess,
     { awaited, drawAnew }: { awaited: boolean; drawAnew: boolean }, need: <T>(answer: Promise<T>) => Promise<T>,
   ) {
     const request = listRequest(scope, filters, access);
@@ -253,7 +246,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     const open = state.selected && (fresh.get(state.selected.thread.id) ?? separate.get(state.selected.thread.id) ?? state.selected);
     const gone = lost !== undefined && open?.thread.id === openId;
     shown = wanted = pages;
-    update({ settings, total, counts, hasMore: cursor !== null, drawn: true,
+    update({ total, counts, hasMore: cursor !== null, drawn: true,
       rows: drawAnew ? [...found.values()] : state.rows.flatMap(row => fresh.get(row.thread.id) ?? []),
       arrived: drawAnew ? 0 : [...found.keys()].filter(id => !before.has(id)).length,
       selected: gone ? null : open,
@@ -389,11 +382,6 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
     }),
     remove: (row: CommentThreadDetail, message: CommentMessage) => change(async () => {
       await source.remove(row, message);
-      waiting = "asked";
-    }),
-    savePolicy: (mainPolicy: MainCommentPolicy) => change(async () => {
-      await source.savePolicy(mainPolicy);
-      if (state.settings) update({ settings: { ...state.settings, mainPolicy } });
       waiting = "asked";
     }),
   };

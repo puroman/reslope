@@ -1,5 +1,5 @@
 import type { ShareAccess, ShareBinding, SharePanelData, SharePerson, ShareRole } from "@reslope/contracts/share-panel";
-import type { DocumentSharingState } from "@reslope/ui/sharing/main-sharing-model";
+import type { DocumentSharingState, MainDiscussion } from "@reslope/ui/sharing/main-sharing-model";
 import type { ShareListItem } from "@reslope/ui/sharing/share-model";
 import { recordedApi, type Call } from "./recorded-api";
 
@@ -15,7 +15,7 @@ export const shareLink = (id: string, change: Partial<ShareListItem> = {}): Shar
 
 /** An in-memory sharing API for one artifact owned by Ada. Tests can hold, refuse and inspect its calls. */
 export function sharingApi() {
-  let panel: SharePanelData, main: DocumentSharingState, comments: { mainPolicy: string; readerAccess: boolean };
+  let panel: SharePanelData, main: DocumentSharingState, comments: MainDiscussion;
   let links: ShareListItem[], views: object[];
   function reset() {
     links = [shareLink("client", { label: "Client review", mode: "comment", expiresAt: NOW + 7 * DAY })];
@@ -48,7 +48,13 @@ export function sharingApi() {
     if (path === "/api/users/search") return [200, { users: PEOPLE.filter(row => row.name!.toLowerCase().includes(query.get("q")!.toLowerCase()))
       .map(({ id, name, email }) => ({ id, displayName: name, email })) }];
     const resource = path.split("/")[4];
-    if (resource === "comment-settings") return [200, comments];
+    if (resource === "comment-settings") {
+      if (method === "PATCH") {
+        comments = { ...comments, ...body };
+        main = { ...main, policy: { ...main.policy, comments: comments.mainPolicy !== "off" }, source: "manual", revision: main.revision + 1 };
+      }
+      return [200, comments];
+    }
     if (resource === "main-sharing") {
       if (!allowed) return [403, { error: "Reason required" }];
       if (method === "GET") return [200, main];
@@ -58,6 +64,7 @@ export function sharingApi() {
           : body!.action === "follow" ? main.follow!.policy : main.policy;
       main = { ...main, policy, revision: main.revision + 1, passcode: policy.audience === "passcode" ? `code-${main.revision}` : null };
       panel.audience = policy.audience;
+      if (policy.comments !== (comments.mainPolicy !== "off")) comments = { ...comments, mainPolicy: policy.comments ? "login" : "off" };
       return [200, { policy, source: main.source, sourceId: null, sourceName: null, revision: main.revision, pending: false, passcode: main.passcode }];
     }
     if (resource === "sharing") {
@@ -106,7 +113,7 @@ export function sharingApi() {
   const { calls, writes, refuse, hold, handle, reset: start } = recordedApi(answer, reset);
   return {
     calls, writes, refuse, hold, handle, reset: start,
-    setup(change: { panel?: Partial<SharePanelData>; main?: Partial<DocumentSharingState>; comments?: Partial<typeof comments>; links?: ShareListItem[]; views?: object[] }) {
+    setup(change: { panel?: Partial<SharePanelData>; main?: Partial<DocumentSharingState>; comments?: Partial<MainDiscussion>; links?: ShareListItem[]; views?: object[] }) {
       Object.assign(panel, change.panel);
       Object.assign(main, change.main);
       Object.assign(comments, change.comments);

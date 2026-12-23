@@ -64,7 +64,6 @@ export function discussionApi(now: number) {
     }
     if (resource === "versions") return [200, { versions: versions.map(({ id, number, at, who }, index) =>
       ({ id, number, createdAt: at, current: index === 0, fileCount: 1, source: "edit", actor: { id: who, name: PEOPLE[who], own: who === viewer } })) }];
-    if (resource === "comment-settings") return [200, { mainPolicy: "login", readerAccess: false }];
     if (resource !== "comments") return [404, {}];
     if (id === "permissions") return [200, { userId: viewer || null, isAuthenticated: Boolean(viewer), needsLogin: false, canRead: true, canCreate: true, canReply: true,
       canAggregate: true, canManageSettings: true, canModerate: true, canResolveAny: true, canReadVersions: true }];
