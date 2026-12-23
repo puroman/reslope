@@ -4,8 +4,10 @@ import type { ShareBinding } from "@reslope/contracts/share-panel";
 import type { Visibility } from "@reslope/contracts/shares";
 import type { SharingPolicy, SharingState } from "@reslope/contracts/sharing-policy";
 import { Banner, Button, Dialog, Input, ToastProvider, ToastViewport, useConfirm, useToast } from "../design";
+import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
+import { fieldset, hint, small, stack } from "./classes";
 import { copyText } from "./copy-text";
 import DocumentSharingSettings from "./document-settings";
 import { accessAudience, pendingAudience, type SharingAction } from "./main-sharing-model";
@@ -18,8 +20,6 @@ import { rosterAfterChange, shareClipboardText } from "./unified-share-model";
 import { useDocumentSharing } from "./use-document-sharing";
 import { useSharePanelData } from "./use-share-panel";
 import { ExpandButton } from "./view-history";
-import "./sharing-surfaces.css";
-import "./unified-share.css";
 
 type Tab = "main" | "links" | "views";
 const wideScreen = () => window.matchMedia("(min-width: 721px)").matches;
@@ -138,7 +138,7 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
   const main = tab === "main";
   const unready = access.loading || !reasonReady;
   return <ToastProvider>
-    <Dialog open={open} placement="top" size={main ? "default" : expanded ? "expanded" : "wide"} className={main ? "unified-share" : undefined} closeDisabled={busy}
+    <Dialog open={open} placement="top" size={main ? "default" : expanded ? "expanded" : "wide"} className={main ? "unified-share sm:w-[min(30rem,100%)] [&_.ds-dialog-title]:truncate" : undefined} closeDisabled={busy}
       title={main ? t("Share “{title}”", { title: artifactTitle }) : t(tab === "views" ? "View history" : "Independent sharing links")}
       onOpenChange={next => { if (!next) void leave().then(left => { if (left) setOpen(false); }); }}
       onOpenChangeComplete={next => { if (next) pageToast.close(discardNotice); else onClose(); }}
@@ -149,28 +149,28 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
           disabled={busy || unready || (canManageSharing && link.unavailable)} onAction={startAction}
           onLinks={canManageSharing ? () => void show("links") : undefined} onViews={panel?.canReadAudit ? () => void show("views") : undefined} />}
       footer={main && <>
-        <div className="unified-footer">
-          <div className="unified-footer-status" role="status">
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <div className={cn("unified-footer-status min-w-0 flex-1 wrap-anywhere max-sm:basis-full [&>span]:block", small)} role="status">
             {copied !== null && <span>{t(!copied ? "Automatic copy failed. Select and copy the address below." : passcode ? "Link and passcode copied." : "Link copied")}</span>}
             <span>{independent?.label ?? (audience && audienceText.hint(audience))}</span>
             {draft && <span>{t("Your unsaved link change isn't applied.")}</span>}
           </div>
-          <Button className="sharing-copy-button" variant="primary" disabled={link.busy || !(independent || panel) || (canManageSharing && link.unavailable)}
+          <Button className="sharing-copy-button max-sm:grow" variant="primary" disabled={link.busy || !(independent || panel) || (canManageSharing && link.unavailable)}
             onClick={() => void copyText(linkText()).then(setCopied)}>
             <Link2 size={16} />{t(passcode ? "Copy link and passcode" : "Copy link")}
           </Button>
           {copied === false && <Input aria-label={t("Artifact link")} value={linkText()} readOnly onFocus={event => event.currentTarget.select()} />}
         </div>
-        <ToastViewport className="unified-share-toasts" />
+        <ToastViewport className="unified-share-toasts max-sm:top-[max(1rem,env(safe-area-inset-top,0px))] max-sm:bottom-auto" />
       </>}>
-      <div className="share-panel-body" data-tab={tab}>
-        {!main && <Button className="share-panel-back" variant="ghost" size="sm" onClick={() => void show("main")}><ArrowLeft size={14} />{t("Back to sharing")}</Button>}
+      <div className={cn(stack, main ? "gap-4" : "gap-3")} data-tab={tab}>
+        {!main && <Button className="-ms-2 justify-self-start" variant="ghost" size="sm" onClick={() => void show("main")}><ArrowLeft size={14} />{t("Back to sharing")}</Button>}
         {main && <>
           {access.failed && <Banner tone="danger" announce="assertive" actions={<Button size="sm" onClick={() => void access.load()}>{t("Try again")}</Button>}>
             {t("Could not refresh access. Retry before changing settings.")}
           </Banner>}
           {panel?.requiresManagementReason && <Banner title={t("Managing as workspace administrator")} icon={<ShieldCheck />}>
-            <form className="unified-reason" onSubmit={event => { event.preventDefault(); setReason(reasonDraft.trim()); }}>
+            <form className="flex items-center gap-2" onSubmit={event => { event.preventDefault(); setReason(reasonDraft.trim()); }}>
               <Input value={reasonDraft} maxLength={500} disabled={busy} onChange={event => setReasonDraft(event.target.value)}
                 aria-label={t("Reason for this change")} placeholder={t("Reason, recorded with each change")} />
               <Button type="submit" size="sm" disabled={busy || !reasonDraft.trim() || reasonDraft.trim() === reason}>{t("Use reason")}</Button>
@@ -183,15 +183,15 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
           <DocumentSharingSettings link={link} canManage={canManageSharing} audience={audience} independent={independent?.label}
             disabled={savingPeople || unready} action={action} onAction={setAction} draft={draft} onDraft={setDraft} onSaved={linkSaved}
             onViewerAccess={() => { setNotice(t("Sharing settings updated")); announceChange(); }} />
-          <div className="sharing-status" role="status">{link.busy ? t("Updating permissions…") : notice}</div>
+          <div className={cn("flex min-h-8 items-center gap-2 empty:hidden sm:min-h-7", small)} role="status">{link.busy ? t("Updating permissions…") : notice}</div>
         </>}
         {tab === "views" && <ShareViews slug={slug} managedRequest={managedRequest} />}
-        {tab === "links" && <fieldset className="sharing-subpanel" disabled={!canManageSharing}>
-          <p className="sharing-description">{t("Each link has its own access and comment settings. Main link settings do not override them.")}</p>
+        {tab === "links" && <fieldset className={cn(fieldset, "gap-4")} disabled={!canManageSharing}>
+          <p className={hint}>{t("Each link has its own access and comment settings. Main link settings do not override them.")}</p>
           <ShareLinks slug={slug} visibility={visibility} managedRequest={managedRequest} initialCreating={creatingLink}
             onDirtyChange={dirty => { linksDirty.current = dirty; }}
             onRequestPrivate={async () => { if (await show("main") && link.data) setDraft(pendingAudience(link.data.policy, "private")); }} />
-          {link.data && <p className="sharing-description"><Link2 size={16} /> {t("Main link access")}: {audienceText.label(accessAudience(link.data.policy))}</p>}
+          {link.data && <p className={cn(hint, "flex items-center gap-2")}><Link2 size={16} aria-hidden="true" className="flex-none" /><span>{t("Main link access")}: {audienceText.label(accessAudience(link.data.policy))}</span></p>}
         </fieldset>}
       </div>
     </Dialog>

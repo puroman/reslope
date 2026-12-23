@@ -1,9 +1,10 @@
-import "./default-settings.css";
 import { CheckCircle2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { Banner, Button, ChoiceGroup, ChoiceItem, SettingsItem, SettingsItemSkeleton, SettingsPage, SettingsRows, SettingsSection, Skeleton } from "../design";
+import { cn } from "../cn";
 import { useUi } from "../runtime";
+import { hint } from "./classes";
 import PolicyFields, { PolicySummary } from "./policy-fields";
 import { failureText } from "./sharing-request";
 
@@ -46,11 +47,11 @@ export default function DefaultSharingSettings({ tenantId, tenant = false }: { t
       setBusy(false);
     }
   }
-  return <div className="sharing-defaults">
+  return <div>
     <SettingsSection title={t(tenant ? "Default sharing settings" : "Sharing settings")} description={t("Only new documents use these defaults. Existing documents remain unchanged.")}>
       {error && <Banner tone="danger" announce="assertive">{t(error)}</Banner>}
       {!data && !error && <SettingsRows aria-busy="true"><SettingsItemSkeleton /><SettingsItemSkeleton /></SettingsRows>}
-      {data && draft && <form className="sharing-defaults-form" onSubmit={event => void save(event)}>
+      {data && draft && <form className="sharing-defaults-form grid min-w-0 gap-4" onSubmit={event => void save(event)}>
         {!tenant && <ChoiceGroup aria-label={t("Default sharing settings")} name="sharing-inheritance" disabled={busy}
           value={inherit ? "inherit" : "custom"} onValueChange={value => edit({ inherited: value === "inherit" })}>
           <ChoiceItem value="inherit" title={t("Inherit tenant settings")} description={t("Use the tenant's default sharing settings.")} />
@@ -60,8 +61,8 @@ export default function DefaultSharingSettings({ tenantId, tenant = false }: { t
         <Banner tone="success" icon={<CheckCircle2 />} title={<>{t("Effective settings")}: <PolicySummary policy={inherit ? data.tenantPolicy : draft.policy} /></>}>
           {t(inherit ? "Source: tenant defaults" : "Applies to newly created documents")}
         </Banner>
-        <p className="sharing-defaults-note">{t("Leaving a sharing scope restores the defaults effective at that time.")}</p>
-        <div className="sharing-defaults-actions">
+        <p className={cn(hint, "text-muted-foreground")}>{t("Leaving a sharing scope restores the defaults effective at that time.")}</p>
+        <div className="sharing-defaults-actions flex flex-wrap justify-end gap-2">
           {!tenant && !inherit && <Button variant="ghost" onClick={() => edit({ inherited: true })}>{t("Restore inheritance")}</Button>}
           <Button type="submit" variant="primary" disabled={busy}>{t(busy ? "Saving…" : "Save settings")}</Button>
         </div>
