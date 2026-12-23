@@ -82,6 +82,21 @@ account. `move <slug> --folder <id>` or `move <slug> --unfiled` changes only you
 content and access stay intact. Missing or inaccessible targets fail. If either folder is shared,
 review the change in the app (409). After a successful publish retry only the failed move.
 
+## Work from a folder
+
+`push` and `pull` link a local folder to one artifact through a `.reslope.json` file in that folder.
+The link file is hidden, so it is never uploaded.
+
+```bash
+reslope push dist/ --title "Q3 dashboard"   # first push creates the artifact and links dist/
+reslope push dist/                          # later pushes add a new version at the same address
+reslope pull YOUR_SLUG q3/                  # download into a new folder and link it
+```
+
+`push` sends the version it last saw, so it never overwrites someone else's newer version. If the
+artifact has moved on, it exits with code 4: pull into a new folder, merge your changes and push from
+there. A linked folder only pushes to the server it was linked on.
+
 ## Read and revise
 
 - `info <slug>` shows kind, files, version history and official status. `--shares` requests

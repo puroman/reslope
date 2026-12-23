@@ -11,6 +11,7 @@ import { clearToken, readToken, resolveBaseUrl } from "./config.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
 import { t } from "./i18n.js";
+import { pushTarget, readLink, unpack, writeLink } from "./link.js";
 import { loginStart, loginWait } from "./login.js";
 import { mb, publishHtml, publishPath, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit } from "./retrieval-contract.js";
@@ -113,7 +114,8 @@ Common tasks:
   reslope folders list                      # my folder IDs and names
   reslope move YOUR_SLUG --folder FOLDER_ID   # file an existing artifact
   reslope read YOUR_SLUG                     # read a report
-  reslope publish dist/ --share none         # upload a new artifact
+  reslope push dist/                         # publish a folder; push again for a new version
+  reslope pull YOUR_SLUG                     # download into a linked folder
   reslope update YOUR_SLUG --title "Report"  # rename only
   reslope comments list YOUR_SLUG --json     # read feedback before revising
   reslope info YOUR_SLUG                     # version and file names
@@ -348,6 +350,48 @@ function publishing(s: Session) {
       });
       report(s, steps);
       partial(site, !!visibility, described.descriptionError, undefined, true);
+    });
+}
+
+function linking(s: Session) {
+  const { program, emit, client, base, out, err, json } = s;
+  program.command("push")
+    .description(t("Publish a folder. The first push creates an artifact and links the folder to it in .reslope.json; later pushes add a new version."))
+    .argument("[dir]", t("folder to publish"), ".")
+    .option("-t, --title <title>", t("title for a new artifact"))
+    .option("--description <text>", t("one-line description, up to 200 characters"))
+    .option("--visibility <state>", t("request main-link access (private, team, unlisted or public)"), parseVisibility)
+    .action(async (dir: string, flags: { title?: string; description?: string; visibility?: AccessLevel }) => {
+      const link = await readLink(dir), c = client(), onProgress = json() ? undefined : err;
+      if (link && link.base !== base()) usage(`${dir} is linked to ${link.base}. Pass --base ${link.base} or pull into a new folder.`);
+      if (link && flags.title !== undefined) usage("--title only names a new artifact. Rename with reslope update <slug> --title.");
+      const site = link
+        ? await updateFromPath(c, link.slug, await pushTarget(dir, link.kind), { expectedVersion: link.versionId, visibility: flags.visibility, onProgress })
+          .catch((error: unknown) => {
+            if (error instanceof ApiError && error.status === 409)
+              throw new CliError(t("{slug} has a newer version {id} than this folder. Pull it into a new folder, merge your changes there, then push.", { slug: link.slug, id: error.currentVersionId ?? "" }), 4);
+            throw error;
+          })
+        : (await publishPath(c, dir, { title: flags.title, visibility: flags.visibility, onProgress })).site;
+      const described = await details(c, site, flags);
+      const versionId = site.versionId ?? (await c.getSite(site.slug)).version.id;
+      await writeLink(dir, { base: base(), slug: site.slug, versionId, kind: site.kind });
+      emit({ ...described, slug: site.slug, kind: site.kind, versionId, created: !link, siteUrl: c.absolute(site.url) }, r => {
+        out(`${r.created ? "Published" : "Updated"} ${r.slug}: version ${r.versionId}`);
+        out("  site:  " + r.siteUrl);
+      });
+      partial(site, !!flags.visibility, described.descriptionError, undefined, !!link);
+    });
+  program.command("pull")
+    .description(t("Download an artifact into a new folder and link the folder, so reslope push publishes your changes as its next version"))
+    .argument("<slug>").argument("[dir]", t("new or empty folder (default: the slug)"))
+    .action(async (slug: string, dir?: string) => {
+      const c = client(false), target = dir ?? slug;
+      const [{ versionId, zip }, info] = await Promise.all([c.export(slug), c.getSite(slug)]);
+      if (!versionId) throw new CliError("The server did not report the exported version");
+      const files = await unpack(zip, target);
+      await writeLink(target, { base: base(), slug, versionId, kind: info.kind });
+      emit({ slug, versionId, dir: target, files }, r => out(`Pulled ${slug} version ${r.versionId} into ${r.dir} (${r.files} files)`));
     });
 }
 
@@ -895,6 +939,7 @@ export function buildProgram(io: Io = terminal, factory: Factory = (baseUrl, tok
   const { program, client, emit, out } = s;
   identity(s);
   publishing(s);
+  linking(s);
   revisions(s);
   library(s);
   reading(s);

@@ -22,6 +22,8 @@ Commands:
   publish [options] <path>                Publish a file (.html / pdf / pptx / docx / .zip), a directory, or HTML from stdin (\`-\`) as a new site. For prototypes, reports and galleries, include a key visual as root preview.png or static preview.html, or set it with reslope preview after publishing.
   visibility <slug> [state]               Inspect or change main-link access; independent links are unchanged
   update [options] <slug> [path]          Replace an artifact's contents, edit its capabilities, or rename it
+  push [options] [dir]                    Publish a folder. The first push creates an artifact and links the folder to it in .reslope.json; later pushes add a new version.
+  pull <slug> [dir]                       Download an artifact into a new folder and link the folder, so reslope push publishes your changes as its next version
   official                                Manage the single official designation without changing latest contents
   lifecycle                               Manage artifact lifecycle
   edit [options] <slug> <path>            Edit one remote text file using exact replacements or a complete local file
@@ -56,7 +58,8 @@ Common tasks:
   reslope folders list                      # my folder IDs and names
   reslope move YOUR_SLUG --folder FOLDER_ID   # file an existing artifact
   reslope read YOUR_SLUG                     # read a report
-  reslope publish dist/ --share none         # upload a new artifact
+  reslope push dist/                         # publish a folder; push again for a new version
+  reslope pull YOUR_SLUG                     # download into a linked folder
   reslope update YOUR_SLUG --title "Report"  # rename only
   reslope comments list YOUR_SLUG --json     # read feedback before revising
   reslope info YOUR_SLUG                     # version and file names
@@ -513,6 +516,31 @@ Options:
                          passcode, or none (default); creates an independent
                          discussion (default: false)
   -h, --help             display help for command",
+  "reslope pull": "Usage: reslope pull [options] <slug> [dir]
+
+Download an artifact into a new folder and link the folder, so reslope push
+publishes your changes as its next version
+
+Arguments:
+  slug
+  dir         new or empty folder (default: the slug)
+
+Options:
+  -h, --help  display help for command",
+  "reslope push": "Usage: reslope push [options] [dir]
+
+Publish a folder. The first push creates an artifact and links the folder to it
+in .reslope.json; later pushes add a new version.
+
+Arguments:
+  dir                   folder to publish (default: ".")
+
+Options:
+  -t, --title <title>   title for a new artifact
+  --description <text>  one-line description, up to 200 characters
+  --visibility <state>  request main-link access (private, team, unlisted or
+                        public)
+  -h, --help            display help for command",
   "reslope read": "Usage: reslope read [options] <slug>
 
 Read a remote report/document for summarizing or reuse; --file reads one
