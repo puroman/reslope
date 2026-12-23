@@ -33,8 +33,8 @@ Full reference: `https://reslope.example.com/for-agents.md`. Over MCP: `reslope_
 | `public` | Everyone; listed and searchable | Only on an explicit ask |
 
 - `reslope_set_visibility` keeps the URL and main discussion. Report `access`, `mainAudience` and `audienceLabel`.
-- `reslope_get_visibility` reads the current access. `viewerAccess.effective` is `edit` when signed-in people who can open the artifact may also edit it. The owner can change that with `viewer_access` (`edit`, `view` or `inherit`) on `reslope_set_visibility`.
-- You may be able to edit a colleague's artifact. Do it only when the user asks to change that one; otherwise fork it.
+- `reslope_get_visibility` reads the current access. `viewerAccess.effective: edit` means signed-in viewers may edit. Owners change it with `viewer_access` (`edit`, `view`, `inherit`) on `reslope_set_visibility`.
+- Edit someone else's artifact only when the user asks to change that one; otherwise fork it.
 - `reslope_share` makes an advanced independent link (its own audience, expiry, passcode and discussion) only on request; `reslope_revoke_share` withdraws one. Setting `private` does not revoke independent links.
 - If access fails after creation, retry the access call on the same artifact.
 - Guest artifacts stay private. Guests may share by email with `policy: people`.
