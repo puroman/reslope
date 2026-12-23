@@ -1,10 +1,11 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import platformAssets from "./src/platform-assets.json" with { type: "json" };
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig(({ isSsrBuild }) => ({
   base: "./",
-  plugins: isSsrBuild ? [] : [{
+  plugins: isSsrBuild ? [] : [tailwindcss(), {
     name: "platform-assets",
     closeBundle() {
       const root = new URL("../../", import.meta.url);

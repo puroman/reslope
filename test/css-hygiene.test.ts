@@ -13,10 +13,10 @@ const retiredStylesheets = [
   "packages/ui/collection.css",
 ];
 const retiredTokens = [
-  "bg", "surface", "raised", "ink", "ink-2", "ink-soft", "muted", "faint", "line", "line-strong",
+  "bg", "surface", "raised", "ink", "ink-2", "ink-soft", "faint", "line", "line-strong",
   "hairline", "hover", "active", "field", "focus", "selected",
-  "green", "paper", "paper-raised", "paper-deep", "accent", "accent-2", "accent-soft", "positive",
-  "warning", "critical", "shadow", "ring", "ring-focus", "font-display", "radius", "ease", "t-fast",
+  "green", "paper", "paper-raised", "paper-deep", "accent-2", "accent-soft", "positive",
+  "critical", "shadow", "ring-focus", "font-display", "ease", "t-fast",
   "t", "t-slow", "canvas", "text", "solid", "on-solid", "float-ease", "float-bg", "float-shadow",
   "reader-glass", "reader-glass-strong", "reader-blur", "glass-shadow", "spring", "sheet-shadow",
   "comment-rail-layer", "comment-panel-layer", "comment-compose-layer", "artifact-canvas",

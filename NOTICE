@@ -11,6 +11,10 @@ Web
 - Base UI (@base-ui/react, Material-UI SAS), MIT. The dialog and tooltip
   adaptations use shadcn/ui recipes, Copyright 2023 shadcn, MIT.
   See licenses/shadcn-ui.txt and https://github.com/shadcn-ui/ui.
+- The theme's palette, corner and type scales, components.json and the class name
+  helper follow T3 Code, Copyright 2026 T3 Tools Inc., MIT.
+  See licenses/t3code.txt and https://github.com/pingdotgg/t3code.
+- Tailwind CSS, Copyright Tailwind Labs, Inc., MIT. Its notice stays in the built stylesheet.
 - Inter Variable and Inter Variable Italic from inter-ui, SIL OFL 1.1.
 - Lucide React, ISC, including the Feather-derived icons under MIT.
 - Emoji Picker React, MIT. PostHog JS includes Apache-2.0 and MIT notices.
