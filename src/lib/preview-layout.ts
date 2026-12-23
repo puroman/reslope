@@ -1,7 +1,7 @@
 import { config } from "@/lib/config";
 import { PREVIEW_HTML_CSP, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from "@/lib/thumbnails";
 
-const CHECK_TIMEOUT_MS = 8_000;
+const CHECK_TIMEOUT_MS = 20_000; // Chromium may first have to start.
 const MAX_PROBLEMS = 8;
 const MIN_TEXT_PX = 24;
 const HERO_TEXT_PX = 64;

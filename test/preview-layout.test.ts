@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { checkPreviewLayout, pdfTitle } from "@/lib/preview-layout";
 
 let server: Server;
@@ -43,6 +43,14 @@ it("renders the preview at 1280x800 with a nonce-only check script and returns i
   expect(call.html.startsWith("<!doctype html><meta http-equiv=\"Content-Security-Policy\"")).toBe(true);
   expect(call.html).toContain(`<script nonce="${nonce}">`);
   expect(call.html.match(/nonce="/g)).toHaveLength(1);
+});
+
+it("waits long enough for a browser that starts on demand", async () => {
+  const limit = vi.spyOn(AbortSignal, "timeout");
+  try {
+    await checkPreviewLayout("<p>x</p>");
+    expect(limit).toHaveBeenCalledWith(20_000);
+  } finally { limit.mockRestore(); }
 });
 
 it("reports a skipped check instead of failing", async () => {

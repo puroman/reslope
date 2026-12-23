@@ -6,7 +6,11 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Faster and smaller
 
-- **Library cards show pictures on new installations.** Before, a server without Gotenberg loaded every page live inside its card. The bundled one now takes pictures in 100 MB of memory instead of about 1 GB, or 400 MB on a server without swap.
+- **Library cards show pictures on new installations.** Before, a server without Gotenberg loaded every page live inside its card. The bundled one now takes pictures in 100 MB of memory instead of about 1 GB, or 400 MB on a server without swap. ([#28](https://github.com/puroman/reslope/pull/28))
+
+### Fixed
+
+- **The layout check for card previews waits up to 20 seconds instead of 8.** It could time out when the browser had to start first.
 
 ### Upgrade steps
 
