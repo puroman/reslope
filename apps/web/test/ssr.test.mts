@@ -623,7 +623,7 @@ for (const basePath of ["", "/migration"]) {
     assert.match(account, /<h1 class="ds-settings-title [^"]*">[A-Za-z][^<]*<\/h1>/);
     assert.ok(account.includes(basePath + "/?scope=owned"));
     const notifications = await (await fetch(base + "/notifications", signedIn)).text();
-    assert.match(notifications, /<h1>Notification center<\/h1>/);
+    assert.match(notifications, /<h1 class="[^"]*">Notification center<\/h1>/);
     assert.match(notifications, /aria-label="Filter notifications"/);
 
     const openApi = await startFixtureApi(t, { signInEnabled: false });

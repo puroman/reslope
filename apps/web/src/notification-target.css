@@ -1,2 +1,0 @@
-.notification-viewer-header { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-5); }
-.notification-viewer-header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

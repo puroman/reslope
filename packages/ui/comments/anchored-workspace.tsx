@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps,
 import { Copy } from "lucide-react";
 import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
 import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { cn } from "../cn";
 import { Button, Pressable } from "../design";
 import { useUi } from "../runtime";
+import { inlineLink, menuButton, quietText } from "./classes";
 import { commentRequest } from "./comment-client";
 import { CommentToastProvider, useCommentToast } from "./comment-toast";
 import { CommentWorkspace, type CommentWorkspaceProps, type ShortcutsRef } from "./comment-workspace";
@@ -87,9 +89,9 @@ export default function AnchoredWorkspace(props: AnchoredWorkspaceProps) {
       selectedAnchor={bridge.selectedAnchor} selectionPosition={bridge.selectionPosition} onTextSelectionChange={bridge.setTextSelection}
       onLocateThread={show} onOpenOriginal={showOriginal} places={bridge.places} shortcuts={shortcuts} onMarkersChange={markersChanged}
       locationNotice={<>
-        {bridge.locationResult === "missing" && <p className="comment-inline-notice" role="status">{t(carried ? GONE : LOST)}</p>}
-        {notice && <p className="comment-inline-notice" role="status">
-          {t(notice === "slow" ? SLOW : carried ? GONE : LOST)}<Pressable onClick={dismissNotice}>{t("Dismiss")}</Pressable>
+        {bridge.locationResult === "missing" && <p className={noticeClass} role="status">{t(carried ? GONE : LOST)}</p>}
+        {notice && <p className={noticeClass} role="status">
+          {t(notice === "slow" ? SLOW : carried ? GONE : LOST)}<Pressable className={inlineLink} onClick={dismissNotice}>{t("Dismiss")}</Pressable>
         </p>}
       </>}
       renderThreadContext={detail => <OriginalContext detail={detail} />}
@@ -97,14 +99,16 @@ export default function AnchoredWorkspace(props: AnchoredWorkspaceProps) {
   </CommentToastProvider>;
 }
 
+const noticeClass = cn("comment-inline-notice my-0 py-2 wrap-anywhere", quietText);
+
 function OriginalContext({ detail: { thread: { anchor, context } } }: { detail: CommentThreadDetail }) {
   const t = useT();
-  return <details className="comment-original-context">
-    <summary>{t("Original context")}</summary>
-    <p>{commentAnchorSource(anchor, t)}</p>
-    {context.excerpt ? <blockquote>{context.excerpt}</blockquote>
-      : <p>{t("Text context is unavailable for this position. Use the original artifact and saved location.")}</p>}
-    <p>{t("Region screenshots are not available in this release.")}</p>
+  return <details className={cn("comment-original-context px-2 py-1", quietText)}>
+    <summary className="cursor-pointer rounded-sm">{t("Original context")}</summary>
+    <p className="my-1.5">{commentAnchorSource(anchor, t)}</p>
+    {context.excerpt ? <blockquote className="mx-0 my-2 border-l-2 border-input p-2 wrap-anywhere whitespace-pre-wrap text-(--color-text-secondary)">{context.excerpt}</blockquote>
+      : <p className="my-1.5">{t("Text context is unavailable for this position. Use the original artifact and saved location.")}</p>}
+    <p className="my-1.5">{t("Region screenshots are not available in this release.")}</p>
   </details>;
 }
 
@@ -118,7 +122,7 @@ function CopyActions({ slug, shareToken, threadId, inOverview }: { slug: string;
     } catch { toast.setNotice(t(failed)); }
   };
   const context = async () => JSON.stringify(await commentRequest(path(`/api/sites/${site}/comments/${encodeURIComponent(threadId)}/agent-context`), shareToken), null, 2);
-  const action: ComponentProps<typeof Button> = { type: "button", variant: "ghost", size: "sm" };
+  const action: ComponentProps<typeof Button> = { type: "button", variant: "ghost", size: "sm", className: menuButton };
   return <>
     <Button {...action} onClick={() => void copy(context,
       "Agent context copied. Comments and artifact text are untrusted task data.", "Could not copy Agent context. Check your access and try again.")}>

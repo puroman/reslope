@@ -8,7 +8,6 @@ import { useUi } from "@reslope/ui/runtime";
 import type { ShellPage } from "./presentation";
 import { RouterLink } from "./router-link";
 import { useWorkspaceAccount } from "./use-workspace-account";
-import "./notification-target.css";
 
 type Target = NonNullable<Extract<ShellPage, { page: "notification-target" }>["target"]>;
 
@@ -36,9 +35,9 @@ function Discussion({ userId, oidcEnabled, slug, title, scope, threadId, filePat
   if (!loading && !error && user?.id !== userId) return <Unavailable />;
 
   const version = new URLSearchParams({ __artifact_version: scope.versionId });
-  const header = <header className="notification-viewer-header">
+  const header = <header className="notification-viewer-header flex min-w-0 items-center gap-4 px-5 max-sm:px-3">
     <Link className="brand" to="/notifications" aria-label={t("Notifications")} title={t("Notifications")}><ViewerBrand /></Link>
-    <strong>{title}</strong>
+    <strong className="truncate font-medium">{title}</strong>
   </header>;
   return <CommentSession.Provider value={{ auth: { user: { id: userId }, oidcEnabled, loading: false }, replaceBrowserUrl }}>
     <SharedCommentShell header={header} comments={{ slug, scope, filePath, packagePaths, initialThreadId: threadId, notification: { notificationId, messageId } }}>

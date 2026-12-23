@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as PointerPress, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, PanelLeft, PanelRight, PictureInPicture2, X, type LucideIcon } from "lucide-react";
+import { cn } from "../cn";
 import { Button, Menu, MenuRadioGroup, MenuRadioItem, Pressable } from "../design";
 import { usePhone } from "../use-phone";
+import { bodyText, cardSurface, sheetPlace } from "./classes";
 import {
   dockLimits, dockWidth, floatingBox, parseSide, parseSize, resized, sideAt, swiped, toggled, usualSize, type Edge, type Point, type SheetStep, type Side,
 } from "./core/panel";
 import { useT } from "./locale";
-import "./activity-panel.css";
+import "./motion.css";
 
 // Browsers hold the size and the side under these names.
 const SIZE_KEY = "reslope:activity-size", SIDE_KEY = "reslope:activity-side";
@@ -53,6 +55,25 @@ function follow(press: PointerPress<HTMLElement>, moved: (by: Point, x: number) 
 function Tool({ label, icon: Icon, onClick }: { label: string; icon: LucideIcon; onClick: () => void }) {
   return <Button variant="ghost" size="sm" iconOnly aria-label={label} onClick={onClick}><Icon /></Button>;
 }
+
+/* Floating and docked, the panel starts from one corner under the header. Only `translate` moves it, so nothing shifts the layout. */
+const corner = "top-(--header-height) left-0";
+const modeClass = {
+  float: cn(corner, cardSurface, "h-[var(--panel-height,auto)] max-h-[var(--panel-max-height,none)] rounded-xl",
+    "[translate:var(--panel-left)_calc(max(calc(var(--header-height)+var(--space-1-5)),var(--panel-top))-var(--header-height))] animate-[panel-enter_var(--duration-base)_var(--ease-out)]"),
+  dock: cn(corner, "bottom-0 border-border bg-card text-foreground animate-[panel-dock_var(--duration-base)_var(--ease-out)]",
+    "data-[side=left]:border-r data-[side=left]:[--dock-from:calc(-1*var(--space-6))] data-[side=right]:border-l data-[side=right]:[--dock-from:var(--space-6)] data-[side=right]:[translate:calc(100vw-100%)_0]"),
+  /* Fully open it takes everything under the header, whose buttons stay in reach. */
+  sheet: cn(cardSurface, sheetPlace, "h-[48%] max-h-(--sheet-most) [--sheet-most:calc(var(--comment-viewport-height,100dvh)-var(--header-height))]",
+    "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(168px,30%)] animate-[panel-rise_var(--duration-slow)_var(--ease-out)]"),
+};
+const behindClass = "fixed inset-x-0 top-(--header-height) bottom-0 z-(--layer-header)";
+const gripClass = "activity-grip absolute z-3 touch-none focus-visible:bg-brand";
+const upright = "inset-y-2 w-2 cursor-ew-resize", inCorner = "bottom-0 size-4";
+const gripPlace: Record<Edge, string> = {
+  e: cn("e right-0", upright), w: cn("w left-0", upright), s: "s inset-x-4 bottom-0 h-2 cursor-ns-resize",
+  sw: cn("sw left-0 cursor-nesw-resize", inCorner), se: cn("se right-0 cursor-nwse-resize", inCorner),
+};
 
 /** Holds the discussions: docked to a side or floating on a wide screen, and a sheet at the bottom of a phone. */
 export function ActivityPanel({ children, close, visible, thread }: {
@@ -119,11 +140,12 @@ export function ActivityPanel({ children, close, visible, thread }: {
   const setDock = (width: number) => setSize(before => ({ ...before, dock: dockWidth(width, roomNow()) }));
 
   const box = floatingBox({ size, contents, put, room });
+  const mode = phone ? "sheet" : side ? "dock" : "float";
   const floats = !phone && !side, full = step === "full";
   return <>
-    {phone && full && <div className="activity-scrim" onClick={() => setStep("peek")} />}
-    {target && <div className="activity-dock-guide" data-side={target} />}
-    <div ref={root} className="activity-panel" data-mode={phone ? "sheet" : side ? "dock" : "float"} data-side={side} data-detent={step}
+    {phone && full && <div className={cn("activity-scrim bg-(--color-scrim)", behindClass)} onClick={() => setStep("peek")} />}
+    {target && <div className={cn("activity-dock-guide pointer-events-none w-95 bg-(--color-accent-subtle) data-[side=left]:right-auto data-[side=right]:left-auto", behindClass)} data-side={target} />}
+    <div ref={root} className={cn("activity-panel fixed z-(--layer-overlay) flex w-[var(--panel-width,100%)] flex-col overflow-hidden", bodyText, modeClass[mode])} data-mode={mode} data-side={side} data-detent={step}
       style={{
         "--panel-width": phone ? undefined : `${side ? docked : box.width}px`,
         "--panel-left": floats ? `${box.left}px` : undefined,
@@ -135,14 +157,14 @@ export function ActivityPanel({ children, close, visible, thread }: {
         const pressed = press.target as Element;
         if (floats && pressed.closest(".comment-panel-header") && !pressed.closest("button, a, input, select, summary, label")) moveBy(press);
       }}>
-      {phone && <Pressable className="activity-grabber" aria-label={t("Adjust sheet height")}
+      {phone && <Pressable className="activity-grabber grid h-6 w-full flex-none touch-none place-items-center" aria-label={t("Adjust sheet height")}
         onPointerDown={press => pull(press, () => {}, by => {
           const next = by ? swiped(step, by.y) : step;
           if (next) setStep(next); else close();
         })}
         // A click without a pointer comes from the keyboard.
-        onClick={event => { if (!event.detail) setStep(toggled(step)); }}><span /></Pressable>}
-      <div className="activity-tools">
+        onClick={event => { if (!event.detail) setStep(toggled(step)); }}><span className="h-1 w-10 rounded-full bg-(--color-border-strong)" /></Pressable>}
+      <div className={cn("activity-tools absolute right-2 z-2 flex items-center", phone ? "top-6 min-h-10" : "top-2")}>
         {phone && <Tool label={t(full ? "Collapse comments" : "Expand comments")} icon={full ? ChevronDown : ChevronUp} onClick={() => setStep(toggled(step))} />}
         {!phone && <Menu align="end" trigger={<Button variant="ghost" size="sm" iconOnly aria-label={t("Panel position")}>
           {side === "left" ? <PanelLeft /> : side ? <PanelRight /> : <PictureInPicture2 />}</Button>}>
@@ -155,7 +177,7 @@ export function ActivityPanel({ children, close, visible, thread }: {
         <Tool label={t("Close comments")} icon={X} onClick={close} />
       </div>
       {children}
-      {!phone && side && <div role="separator" tabIndex={0} className={`activity-grip ${side === "left" ? "e" : "w"}`}
+      {!phone && side && <div role="separator" tabIndex={0} className={cn(gripClass, gripPlace[side === "left" ? "e" : "w"])}
         aria-orientation="vertical" aria-label={t("Resize sidebar")}
         aria-valuenow={Math.round(docked)} aria-valuemin={limits.least} aria-valuemax={Math.round(limits.most)}
         onPointerDown={press => pull(press, (_, x) => setDock(side === "left" ? x : roomNow().width - x))}
@@ -166,7 +188,7 @@ export function ActivityPanel({ children, close, visible, thread }: {
           event.preventDefault();
           setDock(docked + (right === (side === "left") ? KEY_STEP : -KEY_STEP));
         }} />}
-      {floats && EDGES.map(edge => <span key={edge} className={`activity-grip ${edge}`} data-handle={edge}
+      {floats && EDGES.map(edge => <span key={edge} className={cn(gripClass, gripPlace[edge])} data-handle={edge}
         onPointerDown={press => resizeAt(edge, press)}
         onDoubleClick={() => { setSize({ ...usualSize, dock: size.dock }); setPut(null); }} />)}
     </div>

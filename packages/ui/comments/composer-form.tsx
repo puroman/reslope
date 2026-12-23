@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ArrowUp, Code, Eye, X } from "lucide-react";
 import { COMMENT_LIMITS } from "@reslope/contracts/discussions/contracts";
-import { Button, Pressable, Textarea } from "../design";
+import { cn } from "../cn";
+import { Button, Textarea } from "../design";
+import { bodyText, composerTool, microText, quietText } from "./classes";
 import { CommentBody } from "./comment-body";
 import { scopeOf, type Composer, type ComposerState, type Target } from "./core/composer";
 import { hasContent } from "./core/drafts";
@@ -9,9 +11,16 @@ import { ImageUploads } from "./image-uploads";
 import { useT } from "./locale";
 import { MentionPicker } from "./mention-picker";
 import { commentAnchorLabel, commentAnchorSource } from "./presentation";
-import "./composer-form.css";
 
 const TALLEST = 240;
+
+/* The box looks like one field: the frame shows the focus, not the text area inside. */
+const fieldClass = cn("comment-field flex flex-wrap items-end rounded-[10px] border border-input bg-background p-1 inset-shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
+  "outline-brand/45 has-[>textarea:focus]:border-ring has-[>textarea:focus]:outline-3");
+const textClass = "max-h-60 min-h-7 w-auto min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-2 py-1 inset-shadow-none focus:outline-0 sm:min-h-7 dark:bg-transparent dark:inset-shadow-none";
+/** Nothing to send yet: the button waits in the background instead of standing out. */
+const sendClass = "disabled:bg-(--color-bg-active) disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none";
+const draftButton = "text-muted-foreground pointer-coarse:min-h-11";
 
 export interface ComposerFormProps {
   composer: Composer; writing: ComposerState; kind: Target["kind"];
@@ -49,15 +58,15 @@ export function ComposerForm({ composer, writing, kind, target, busy, waiting, e
   };
   const place = target?.kind === "create" && target.anchor.kind !== "document" ? target.anchor : null;
 
-  return <form className="comment-composer" data-kind={kind} data-active={target !== null || undefined} onSubmit={event => { event.preventDefault(); onSend(); }}>
-    {place && <div className="comment-selection-summary">
-      <span className="comment-quote-text">{commentAnchorLabel(place, "quote" in place ? place.quote?.exact : null, t, 120)}</span>
-      {onReposition && <Pressable title={commentAnchorSource(place, t)} aria-label={t("Choose another position")} disabled={locked} onClick={onReposition}>{t("Reselect")}</Pressable>}
+  return <form className={cn("comment-composer grid gap-2 [.place-card>&]:p-2", kind === "reply" && "flex-none p-2")} data-kind={kind} data-active={target !== null || undefined} onSubmit={event => { event.preventDefault(); onSend(); }}>
+    {place && <div className={cn("flex items-center gap-1", quietText)}>
+      <span className="comment-quote-text min-w-0 flex-1 truncate border-l-2 border-ring ps-2 text-(--color-text-secondary)">{commentAnchorLabel(place, "quote" in place ? place.quote?.exact : null, t, 120)}</span>
+      {onReposition && <Button variant="ghost" size="xs" title={commentAnchorSource(place, t)} aria-label={t("Choose another position")} disabled={locked} onClick={onReposition}>{t("Reselect")}</Button>}
       <Button variant="ghost" size="xs" iconOnly aria-label={t("Close composer")} disabled={locked} onClick={onClose}><X /></Button>
     </div>}
     {target && destination}
-    <div className="comment-field">
-      <Textarea hidden={previewed} ref={field} rows={1} aria-label={t(kind === "reply" ? "Reply" : "Comment")} placeholder={placeholder} maxLength={COMMENT_LIMITS.body}
+    <div className={fieldClass}>
+      <Textarea className={cn(textClass, target && "flex-[1_0_100%]")} hidden={previewed} ref={field} rows={1} aria-label={t(kind === "reply" ? "Reply" : "Comment")} placeholder={placeholder} maxLength={COMMENT_LIMITS.body}
         value={body} disabled={(sending && target !== null) || waiting}
         onFocus={() => { if (!target) onStart?.(); }}
         onChange={event => { if (!target) onStart?.(); composer.type(event.target.value); }}
@@ -72,32 +81,32 @@ export function ComposerForm({ composer, writing, kind, target, busy, waiting, e
           event.preventDefault();
           onSend();
         }} />
-      {previewed && <div className="comment-body comment-body-preview">
+      {previewed && <div className={cn("comment-body comment-body-preview max-h-60 flex-[1_0_100%] overflow-auto px-2 py-1 wrap-anywhere whitespace-pre-wrap", bodyText)}>
         <CommentBody body={body || placeholder} mentions={text.mentions} format={text.format} />
       </div>}
       {target && <ImageUploads composer={composer} writing={writing} endpoint={endpoint} shareToken={shareToken} disabled={busy}>
         <MentionPicker key={JSON.stringify(scopeOf(target))} endpoint={endpoint} shareToken={shareToken} textarea={field} scope={scopeOf(target)} disabled={busy || preview}
           onInsert={(person, from, to) => { const end = composer.mention(person, from, to); if (end !== null) caret(end); }} />
-        <Pressable disabled={busy || preview} title={t("Code format: for field names, filenames or code snippets.")} aria-label={t("Code format")}
-          onClick={markCode}><Code size={16} /></Pressable>
-        <Pressable disabled={busy} aria-pressed={preview} aria-label={preview ? t("Back to editing") : t("Preview comment style")}
-          title={preview ? t("Back to editing") : t("Preview comment style")} onClick={composer.togglePreview}><Eye size={16} /></Pressable>
+        <Button variant="ghost" size="sm" iconOnly className={composerTool} disabled={busy || preview} title={t("Code format: for field names, filenames or code snippets.")} aria-label={t("Code format")}
+          onClick={markCode}><Code /></Button>
+        <Button variant="ghost" size="sm" iconOnly className={composerTool} disabled={busy} pressed={preview} aria-label={preview ? t("Back to editing") : t("Preview comment style")}
+          title={preview ? t("Back to editing") : t("Preview comment style")} onClick={composer.togglePreview}><Eye /></Button>
       </ImageUploads>}
-      <div className="comment-compose-footer">
-        {written && <span title={t("Draft saved in this tab")}>{saved && t("Draft saved")}</span>}
-        {written && kind !== "edit" && <Pressable disabled={locked} onClick={onDiscard}>{t("Discard draft")}</Pressable>}
+      <div className="comment-compose-footer ms-auto flex items-center gap-2">
+        {written && <span className={cn("text-muted-foreground max-sm:hidden", microText)} title={t("Draft saved in this tab")}>{saved && t("Draft saved")}</span>}
+        {written && kind !== "edit" && <Button variant="ghost" size="xs" className={cn(draftButton, microText, "sm:text-2xs/4")} disabled={locked} onClick={onDiscard}>{t("Discard draft")}</Button>}
         {kind === "edit" ? <>
           <Button variant="ghost" size="sm" disabled={locked} onClick={onDiscard}>{t("Cancel")}</Button>
-          <Button variant="primary" size="sm" type="submit" disabled={locked || !written || conflict !== null}>{t("Save")}</Button>
-        </> : <Button variant="primary" size="sm" iconOnly type="submit" aria-label={t("Send")} title={t("Send (Ctrl or ⌘ + Enter)")}
+          <Button variant="primary" size="sm" type="submit" className={sendClass} disabled={locked || !written || conflict !== null}>{t("Save")}</Button>
+        </> : <Button variant="primary" size="sm" iconOnly type="submit" className={sendClass} aria-label={t("Send")} title={t("Send (Ctrl or ⌘ + Enter)")}
           disabled={locked || !written || conflict !== null}><ArrowUp /></Button>}
       </div>
     </div>
-    {body.length >= COMMENT_LIMITS.body * 0.9 && <small className="comment-character-count">{body.length} / {COMMENT_LIMITS.body}</small>}
+    {body.length >= COMMENT_LIMITS.body * 0.9 && <small className={cn("text-right text-muted-foreground", microText)}>{body.length} / {COMMENT_LIMITS.body}</small>}
     {target && notices}
-    {target && conflict && <div className="comment-conflict">
-      <p>{t("Latest saved comment:")}</p>
-      <blockquote>{conflict.content.state === "visible" ? conflict.content.body : t("This comment was deleted.")}</blockquote>
+    {target && conflict && <div className={cn("comment-conflict grid justify-items-start gap-2 rounded-lg bg-accent p-2", quietText, "text-foreground")}>
+      <p className="m-0">{t("Latest saved comment:")}</p>
+      <blockquote className="m-0 max-h-30 overflow-auto wrap-anywhere whitespace-pre-wrap">{conflict.content.state === "visible" ? conflict.content.body : t("This comment was deleted.")}</blockquote>
       {conflict.content.state === "visible" && <Button type="button" variant="secondary" size="sm" onClick={onAcceptConflict}>
         {t("Keep my draft and use this revision")}
       </Button>}

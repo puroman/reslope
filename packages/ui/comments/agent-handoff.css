@@ -1,5 +1,0 @@
-.agent-handoff { width: 100%; }
-.agent-handoff-list { display: grid; margin-top: var(--space-3); }
-.agent-handoff-list label { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) 0; cursor: pointer; }
-.agent-handoff-list label > input { flex: none; margin-top: var(--space-0-5); }
-.agent-handoff-list span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; overflow-wrap: anywhere; }
