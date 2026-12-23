@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import {
-  accessAudience, canStopSharing, changeDiscovery, pendingAudience, sharingChangeEffects, type DocumentSharingState,
+  accessAudience, canStopSharing, changeDiscovery, keepsDiscussion, pendingAudience, sharingChangeEffects, type DocumentSharingState,
 } from "@reslope/ui/sharing/main-sharing-model";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 
@@ -18,6 +18,12 @@ it("lists only artifacts that anyone can open", () => {
   expect(changeDiscovery(policy("public", false), false)).toEqual(policy("anyone", false));
   for (const closed of ["private", "tenant", "login", "passcode"] as const)
     expect(changeDiscovery(policy(closed), true)).toEqual(policy(closed));
+});
+
+it("offers a choice of commenters unless every reader may read the discussion", () => {
+  const offered = (readerAccess: boolean) => (["login", "members", "off"] as const).filter(mainPolicy => keepsDiscussion({ mainPolicy, readerAccess }));
+  expect(offered(false)).toEqual(["login", "members", "off"]);
+  expect(offered(true)).toEqual(["members"]);
 });
 
 it("warns when access opens to anyone and when a listing is lost", () => {

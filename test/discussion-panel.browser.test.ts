@@ -286,10 +286,12 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
     expect((await stored()).dock).toBe(400);
   });
 
-  it("keeps the comment permissions among the list options", async () => {
+  it("leaves the choice of who can comment to the Share dialog", async () => {
     await open();
     await page.locator('[aria-label="List options"]').click();
-    await page.waitForSelector("::-p-text(Who can comment on the main link?)");
+    await page.waitForSelector("::-p-text(Show pins on the page)");
+    expect(await page.$eval(".comment-list-menu", menu => menu.textContent)).not.toMatch(/who can comment|site members/i);
+    expect(await page.$(".comment-list-menu option[value=login]")).toBeNull();
   });
 
   it.runIf(process.env.PANEL_SHOTS)("saves screenshots", async () => {
