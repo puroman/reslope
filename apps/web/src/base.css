@@ -8,7 +8,6 @@ body { margin: 0;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased; }
 img, svg, canvas, iframe { display: block; max-width: 100%; }
-h1, h2, h3, p, blockquote, figure { margin-top: 0; }
 ::selection { background: var(--color-accent-subtle); }
 .spin { animation: spin var(--duration-progress) linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -35,6 +34,7 @@ h1, h2, h3, p, blockquote, figure { margin-top: 0; }
 
 /* Element defaults share the layer that Tailwind's utilities override, so a component's classes win over them. */
 @layer base {
+  h1, h2, h3, p, blockquote, figure { margin-top: 0; }
   a { color: inherit; text-underline-offset: .2em; }
   button, input, textarea, select { font: inherit; color: inherit; }
   button { cursor: pointer; }

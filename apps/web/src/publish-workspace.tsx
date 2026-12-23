@@ -115,7 +115,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
     upload={<FeedUpload {...actions} renderJob={versionId =>
       <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />} />}
     side={<FeedFilters listing={navigationListing} createLocalFolder={anonymous ? name => { const id = newFolderId(); const result = createFolder(localFolders, name, id, Date.now()); return result !== localFolders && writeLocal(FOLDERS_KEY, serializeFolders(result)) ? id : null; } : undefined} recent={recent} recentCount={shelf.items.length} close={closeRail}
-      search={searchable && <div className="app-side-search"><RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} /></div>}
+      search={searchable && <div className="mb-2"><RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} /></div>}
       change={patch => { clearTimeout(timer.current); change({ q: draft.trim() || null, ...patch }); }} />}>
     {content}
   </AppShell>;
