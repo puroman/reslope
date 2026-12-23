@@ -5,7 +5,6 @@ import { openMcp } from "../../../apps/api/test/publication-fixture.mts";
 import { installCli } from "./cli.mts";
 import { approveDevice, assertPreviewFrame, mountPath, openPage, startClientHarness } from "./fixture.mts";
 import { assertShareFlow } from "./share-flow.mts";
-import type { ElementHandle } from "puppeteer-core";
 
 const description = "Created in Chromium and read by both external clients";
 const heading = "Published from the standalone browser form";
@@ -24,11 +23,9 @@ for (const mount of mounts) {
     await page.waitForSelector("main#main");
     assert.equal(await page.$eval(".skip-link", link => link.getAttribute("href")), "#main");
     await page.click(".home-upload-more");
-    const paste = await page.waitForFunction(() => [...document.querySelectorAll('[role=menuitem]')]
-      .find(item => item.checkVisibility() && item.textContent.trim() === "Paste HTML"));
-    await (paste.asElement() as ElementHandle<Element>).click();
-    await paste.dispose();
-    await page.waitForSelector("#paste-html", { visible: true });
+    const chooser = page.waitForFileChooser();
+    await page.locator('::-p-aria([name="A file (HTML, PDF, Office, zip)"][role="menuitem"])').click();
+    await (await chooser).cancel();
     await openPage(page, publicUrl + "/publish");
     const form = "main form.publish-html-form";
     await page.waitForSelector(form);
