@@ -17,7 +17,7 @@ it("draws an unavailable entry as its metadata cover with the reason, and no liv
   expect(html).not.toContain("progressive-preview");
   expect(html).toContain("No longer available");
   expect(html).not.toContain("Pin artifact");
-  expect(html).toContain("data-persist");
+  expect(html).toContain('data-persist=');
 });
 
 it("a live card still gets the preview and its hover-only actions", () => {
@@ -26,8 +26,8 @@ it("a live card still gets the preview and its hover-only actions", () => {
   }));
   expect(html).toContain("progressive-preview");
   expect(html).toContain("Pin artifact");
-  expect(html).toContain('class="ds-card-actions"');
-  expect(html).not.toContain("data-persist");
+  expect(html).toContain('class="ds-card-actions ');
+  expect(html).not.toContain('data-persist=');
 });
 
 it.each([false, true])("keeps only the checkbox over the preview in selection mode (selected=%s)", selected => {
@@ -36,7 +36,7 @@ it.each([false, true])("keeps only the checkbox over the preview in selection mo
     leading: createElement("label", { className: "lib-pick" }, createElement(Checkbox, { "aria-label": "Select Test artifact", checked: selected, onChange: () => {} })),
     onTogglePin: () => {}, onShare: () => {}, actions: createElement("button", { type: "button" }, "More"),
   }));
-  expect(html).toContain('class="ds-checkbox"');
+  expect(html).toContain('class="ds-checkbox ');
   expect(html).toContain('aria-label="Select Test artifact"');
   expect(html).not.toContain("lib-data-freshness");
   expect(html).not.toContain("ds-card-actions");

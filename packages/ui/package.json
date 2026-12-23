@@ -23,6 +23,7 @@
     "./sharing/share-views": "./sharing/share-views.tsx",
     "./sharing/share-panel": "./sharing/share-panel.tsx",
     "./sharing/view-history": "./sharing/view-history.tsx",
+    "./cn": "./cn.ts",
     "./design": "./design/index.ts",
     "./design/tokens.css": "./design/tokens.css",
     "./primitives/tooltip": "./design/tooltip-primitive.tsx",
@@ -107,11 +108,13 @@
     "./comments/core/activity": "./comments/core/activity.ts",
     "./comments/core/composer": "./comments/core/composer.ts",
     "./comments/core/drafts": "./comments/core/drafts.ts",
+    "./comments/core/handoff": "./comments/core/handoff.ts",
     "./comments/core/images": "./comments/core/images.ts",
     "./comments/core/mentions": "./comments/core/mentions.ts",
     "./comments/core/feed": "./comments/core/feed.ts",
     "./comments/core/likes": "./comments/core/likes.ts",
     "./comments/core/panel": "./comments/core/panel.ts",
+    "./comments/core/pins": "./comments/core/pins.ts",
     "./comments/core/placement": "./comments/core/placement.ts",
     "./comments/core/preview": "./comments/core/preview.ts",
     "./comments/core/unread": "./comments/core/unread.ts",
@@ -189,12 +192,14 @@
     "./feed/use-feed-view": "./feed/use-feed-view.ts"
   },
   "dependencies": {
-    "@reslope/contracts": "0.0.0",
     "@base-ui/react": "1.9.0",
+    "@reslope/contracts": "0.0.0",
+    "class-variance-authority": "0.7.1",
     "emoji-picker-react": "^4.22.2",
     "lucide-react": "1.42.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "tailwind-merge": "3.7.3",
     "zod": "4.6.7"
   }
 }

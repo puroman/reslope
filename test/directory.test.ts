@@ -241,7 +241,7 @@ it("the feed, shared tab and readable pins count each relationship once", async 
   expect(page.feedRelationships?.[member]).toBe("shared");
   expect(page.sites.find(item => item.slug === member)?.access).toBe("team");
   expect(page.sites.find(item => item.slug === signedIn)?.access).toBe("signed_in");
-  expect(page.permissions[member].canEditContent).toBe(false);
+  expect(page.permissions[member]).toMatchObject({ canEditContent: true, canRename: false, canManageSharing: false });
   expect(page.permissions[direct].canEditContent).toBe(true);
   expect(slugs(await read("feed"))).toEqual([member, signedIn, direct, mine].sort());
   expect((await read("pinned")).sites.map(site => site.slug)).toEqual([member]);

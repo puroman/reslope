@@ -2,6 +2,17 @@ export const sharingAudiences = ["private", "tenant", "login", "anyone", "public
 type Audience = typeof sharingAudiences[number];
 type Tenant = string | null | undefined;
 export type SharingPolicy = { audience: Audience; comments: boolean };
+/** What a signed-in person whom the main link admits may do with the content. */
+export type ViewerAccess = "edit" | "view";
+export const viewerAccessChoices = ["inherit", "edit", "view"] as const;
+export type ViewerAccessChoice = typeof viewerAccessChoices[number];
+export interface ViewerAccessState {
+  choice: ViewerAccessChoice;
+  effective: ViewerAccess;
+  /** What "inherit" gives. */
+  inherited: ViewerAccess;
+  source: "artifact" | "organization" | "installation";
+}
 export type SharingSource = "default" | "manual" | "folder" | "all";
 
 export const AUDIENCE_LABELS: Record<Audience, string> = {

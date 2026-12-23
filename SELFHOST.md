@@ -49,7 +49,8 @@ Then publish an HTML file in the browser. Open its link in another browser where
 | `RESLOPE_DATABASE_URL` set | Your own PostgreSQL |
 | `RESLOPE_S3_BUCKET` empty | Files in `RESLOPE_DATA_PATH` |
 | `RESLOPE_S3_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID` and `_SECRET_ACCESS_KEY` set | Files in an S3 bucket. See [what the bucket needs](DEPLOY.md#12-object-storage). |
-| `RESLOPE_WITH_GOTENBERG=on` | Previews of office documents |
+| `RESLOPE_WITH_GOTENBERG=pictures` | Pictures on library cards, in 100 MB of memory, or 400 MB on a server without swap. The example settings choose this. |
+| `RESLOPE_WITH_GOTENBERG=on` | Pictures on library cards and previews of office documents, in about 1 GB of memory |
 | `RESLOPE_WITH_CADDY=on` and `RESLOPE_DOMAIN` | HTTPS with automatic certificates, on ports 80 and 443 |
 
 ### External PostgreSQL
@@ -125,6 +126,8 @@ For accounts, [configure OIDC](DEPLOY.md#13-register-the-oidc-application-at-the
 Guest lists alone leave sign-in open by default and everyone joins as a member. Sharing an artifact does not grant sign-in. See [access and permissions](docs/RBAC.md).
 
 For workspace-only sharing by default, set `RESLOPE_DEFAULT_AUDIENCE=tenant` in a dedicated workspace. Personal and workspace defaults take precedence. In the built-in shared workspace, `tenant` falls back to `login`. That admits signed-in non-guests even if they belong to no workspace. Use `private` there and share explicitly.
+
+Signed-in people who can open an artifact can also edit its content, unless its owner or workspace chose otherwise. Set `RESLOPE_DEFAULT_VIEWER_ACCESS=view` for a server where anyone may sign in. `RESLOPE_DEFAULT_COMMENTS=off` starts new artifacts without comments. See [editing by viewers](docs/RBAC.md#editing-by-viewers).
 
 Visitors who already have a session at the provider are signed in automatically. That stops for a browser once its user signs out. Signing out of Reslope does not sign you out of the provider.
 

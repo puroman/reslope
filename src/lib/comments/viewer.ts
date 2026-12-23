@@ -48,6 +48,7 @@ export function discussionViewer(request: Request, site: Site, session: Session 
       siteId, versionId, entry: entry.kind === "share" ? { kind: entry.kind, shareId: entry.shareId } : { kind: entry.kind },
     })),
     canEdit: memo(() => requirePermission(request, site, "site.content.edit", session, false).then(() => true, () => false)),
+    isEditor: memo(() => requirePermission(request, site, "site.content.edit", session, false).then(({ viewerEdit }) => !viewerEdit, () => false)),
     // The same answer as canReadVersion, with the artifact-wide part resolved once.
     canReadVersion: memo(async id => await publicationPolicy.allowsRequestVersion(request, site, id) && (
       (await readable())(id) || (!shareTokenFromRequest(request) && Boolean(await sessionReceiptShare(site, id, session))))),

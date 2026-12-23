@@ -1,7 +1,7 @@
 import { linkPermissions } from "@/lib/access/permissions";
 import { rbacQuery } from "@/lib/db";
 import { createId } from "@/lib/metadata-model";
-import type { Permission, ResourceRole } from "@/lib/rbac";
+import { VIEWER_EDIT_PERMISSIONS, type Permission, type ResourceRole } from "@/lib/rbac";
 import type { RbacQuery } from "@/lib/rbac-store";
 
 export async function rolePermissions(role: ResourceRole | null): Promise<Permission[]> {
@@ -10,9 +10,9 @@ export async function rolePermissions(role: ResourceRole | null): Promise<Permis
   return rows.map(({ permission_code }) => permission_code as Permission);
 }
 
-export async function authorityPermissions({ role, source }: { role: ResourceRole | null; source?: string }) {
-  const grants = await rolePermissions(role);
-  return source === "share" ? linkPermissions(grants) : grants;
+export async function authorityPermissions({ role, source, viewerEdit }: { role: ResourceRole | null; source?: string; viewerEdit?: boolean }) {
+  const all = await rolePermissions(role), grants = source === "share" ? linkPermissions(all) : all;
+  return viewerEdit ? [...new Set([...grants, ...VIEWER_EDIT_PERMISSIONS])] : grants;
 }
 
 export async function databaseRoleAllows(role: ResourceRole | null, action: Permission) {

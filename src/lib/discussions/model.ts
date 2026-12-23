@@ -13,6 +13,8 @@ export interface DiscussionViewer {
   access(scope: CommentScope): Promise<CommentAccessFacts>;
   canReadVersion(versionId: string): Promise<boolean>;
   canEdit(): Promise<boolean>;
+  /** Holds an editing role here, rather than editing only because the main link lets viewers edit. */
+  isEditor(): Promise<boolean>;
   versions(): Promise<Map<string, { number: number; createdAt: number; entry: string; packagePaths: boolean }>>;
 }
 

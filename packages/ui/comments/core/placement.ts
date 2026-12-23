@@ -25,6 +25,9 @@ export function nextStep({ path, marker, opened }: Goal, { ready, unavailable, f
   return opened || (there && !marker) ? "lost" : "open";
 }
 
+/** Whether a comment can be looked up in another version. A place without its words could be anything there. */
+export const carries = (anchor: CommentAnchor) => anchor.kind === "html" ? Boolean(anchor.quote?.exact) : anchor.kind !== "document";
+
 /** The comment that an address names. */
 export function linkedComment(hash: string, search: string): string | undefined {
   const id = new URLSearchParams(hash.replace(/^#/, "")).get("comment") || new URLSearchParams(search).get("thread");

@@ -4,6 +4,7 @@ import type { CommentAnchor } from "@reslope/contracts/discussions/contracts";
 import { commentPreviewBootstrap } from "@/lib/comment-bridge";
 import { discussionBrowser } from "./fixtures/discussion-browser";
 
+const GONE = "The commented part is not in this version.";
 const LOST = "The original position could not be found. Read the saved context; no new position was guessed.";
 const SLOW = "The preview is still loading. Comment positioning will continue when it is ready.";
 
@@ -21,6 +22,8 @@ function servePreview(request: IncomingMessage, response: ServerResponse) {
   if (!url.pathname.startsWith("/api/preview/demo/")) return false;
   if (url.pathname.endsWith("/slow.png")) { previews.finish = () => response.writeHead(404).end(); return true; }
   const file = url.pathname.slice("/api/preview/demo/".length), version = url.searchParams.get("__artifact_version")!;
+  // The reader first asks whether another version has the page of a comment at all.
+  if (request.method === "HEAD") { response.writeHead(file.startsWith("docs/") || file === "index.html" ? 200 : 404).end(); return true; }
   previews.asked.push(`${version} ${file}`);
   const bridge = file === "silent.html" ? "" : commentPreviewBootstrap(file, url.origin, false, `${url.origin}/api/preview/demo/`, true);
   void Promise.resolve(previews.held).then(() => {
@@ -36,7 +39,13 @@ function servePreview(request: IncomingMessage, response: ServerResponse) {
 describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview", () => {
   const desk = discussionBrowser("test/fixtures/placement-screen.tsx", servePreview);
   const { api } = desk;
-  beforeEach(() => { previews.asked.length = 0; previews.release(); previews.slowPicture = false; });
+  beforeEach(async () => {
+    previews.asked.length = 0; previews.release(); previews.slowPicture = false;
+    // The outline is gone after a moment, so every frame remembers that it started.
+    await desk.page().evaluateOnNewDocument(() => document.addEventListener("animationstart", event => {
+      if (event.animationName === "artifact-comment-locate") Object.assign(window, { pointed: true });
+    }, true));
+  });
 
   /** A comment on a heading, on the whole file, or on a region of page 2. */
   function comment(body: string, { file = "index.html", version = "v2", at = "heading", available = true, quote }: {
@@ -57,10 +66,12 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const frame = async () => (await (await desk.page().waitForSelector("iframe.fs-frame"))!.contentFrame())!;
   const heading = async () => (await frame()).$eval("h1", node => node.textContent).catch(() => "");
   const shows = (title: string) => expect.poll(heading, { timeout: 5000 }).toBe(title);
-  /** The outline that flashes at the place of a comment. */
-  const pointed = () => expect.poll(async () => (await frame()).evaluate(() =>
-    document.querySelector<HTMLElement>("[data-artifact-comment-overlay] > div")?.style.animationName).catch(() => ""),
-  { timeout: 5000, interval: 30 }).toBe("artifact-comment-locate");
+  /** Waits for the outline that flashes at the place of a comment, once per flash. */
+  const pointed = () => expect.poll(async () => (await frame()).evaluate(() => {
+    const seen = "pointed" in window;
+    Reflect.deleteProperty(window, "pointed");
+    return seen;
+  }).catch(() => false), { timeout: 5000, interval: 30 }).toBe(true);
   const notices = () => desk.page().$$eval(".comment-error, .comment-inline-notice", nodes => nodes.map(node => node.firstChild!.textContent));
   /** Goes to a link without waiting for the frame, which a test may hold. */
   async function link(id: string) {
@@ -69,7 +80,13 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   }
   const follow = (id: string) => desk.page().evaluate(id => { window.location.hash = "comment=" + id; }, id);
   const opened = (body: string) => desk.page().waitForFunction(body =>
-    [...document.querySelectorAll(".comment-panel .comment-body")].some(node => node.textContent === body), {}, body);
+    [...document.querySelectorAll(".place-card .comment-body")].some(node => node.textContent === body), {}, body);
+
+  /** Opens the version that the comment on screen was written on. */
+  async function original(body: string) {
+    await opened(body);
+    await desk.page().locator(".comment-original-version button").click();
+  }
 
   it("looks up a missing comment once and leaves its warning dismissed", async () => {
     await link("missing");
@@ -152,7 +169,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await expect.poll(notices, { timeout: 12_000 }).toEqual([LOST]);
     holdPreviews();
     await follow(old);
-    await opened("Before the rewrite");
+    await original("Before the rewrite");
     await expect.poll(() => previews.asked.at(-1)).toBe("v1 index.html");
     expect(await notices()).toEqual([]);
     previews.release();
@@ -176,29 +193,33 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await pointed();
   });
 
-  it("returns from another version to the page that was still loading", async () => {
+  it("returns from another version after another page was still loading", async () => {
     await link(comment("On the first page"));
     await pointed();
     holdPreviews();
     await follow(comment("On the notes", { file: "docs/notes.html" }));
     await expect.poll(() => previews.asked.at(-1)).toBe("v2 docs/notes.html");
     await follow(comment("Before the rewrite", { version: "v1" }));
+    await original("Before the rewrite");
     await expect.poll(() => previews.asked.at(-1)).toBe("v1 index.html");
     previews.release();
     await shows("index.html in v1");
     await desk.press("Return to current version");
-    await shows("docs/notes.html in v2");
+    await shows("index.html in v2");
   });
 
-  it("shows the version a comment was written on and returns to the page that was open", async () => {
+  it("looks for an older comment in this version, shows its own version on request and returns", async () => {
     const here = comment("On the notes", { file: "docs/notes.html" }), old = comment("Before the rewrite", { version: "v1", file: "docs/plan.html" });
     await link(here);
     await shows("docs/notes.html in v2");
     await follow(old);
+    await expect.poll(notices, { timeout: 8000 }).toEqual([GONE]);
+    await shows("docs/plan.html in v2");
+    await original("Before the rewrite");
     await shows("docs/plan.html in v1");
     await pointed();
     await desk.press("Return to current version");
-    await shows("docs/notes.html in v2");
+    await shows("docs/plan.html in v2");
     expect(await desk.page().$(".comment-history-banner")).toBeNull();
     expect(await notices()).toEqual([]);
   });
@@ -206,6 +227,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("goes from an older version straight to a comment on the current one", async () => {
     const here = comment("On the notes", { file: "docs/notes.html" }), old = comment("Before the rewrite", { version: "v1" });
     await link(old);
+    await original("Before the rewrite");
     await shows("index.html in v1");
     await follow(here);
     await shows("docs/notes.html in v2");
@@ -216,8 +238,10 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("goes from one older version to the next and back to where it started", async () => {
     const first = comment("First", { version: "v1" }), second = comment("Second", { version: "v0", file: "docs/plan.html" });
     await link(first);
+    await original("First");
     await shows("index.html in v1");
     await follow(second);
+    await original("Second");
     await shows("docs/plan.html in v0");
     await pointed();
     await desk.press("Return to current version");
@@ -227,6 +251,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("moves between comments of the same older version and finds the last one again after a reload of the frame", async () => {
     const first = comment("First", { version: "v1" }), second = comment("Second", { version: "v1", file: "docs/plan.html" });
     await link(first);
+    await original("First");
     await shows("index.html in v1");
     await pointed();
     await follow(second);
@@ -252,64 +277,91 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await desk.page().goto(`${desk.origin()}/?comments=all&notification=${id}`);
     await shows("docs/notes.html in v2");
     await pointed();
-    await desk.page().locator('[aria-label="All comments"]').click();
-    await desk.page().locator(".activity-row ::-p-text(Older)").click();
-    await desk.page().locator(".comment-original-version button").click();
+    await desk.page().locator(".comment-summary ::-p-text(Older)").click();
+    await original("Older");
     await shows("index.html in v1");
     await desk.press("Return to current version");
-    await shows("docs/notes.html in v2");
-  });
-
-  it("opens the comment whose mark is pressed in the page", async () => {
-    const id = comment("Marked");
-    await desk.page().goto(`${desk.origin()}/?comments=all`);
-    const pin = await (await frame()).waitForSelector(`[data-comment-thread="${id}"]`);
-    await pin!.click();
-    await opened("Marked");
-  });
-
-  it("ignores a mark in the page that is being left", async () => {
-    const here = comment("On the first page"), next = comment("On the notes", { file: "docs/notes.html" });
-    await link(here);
-    await pointed();
-    holdPreviews();
-    await follow(next);
-    await opened("On the notes");
-    await expect.poll(() => previews.asked.at(-1)).toBe("v2 docs/notes.html");
-    await (await frame()).evaluate(id => { document.querySelector<HTMLElement>(`[data-comment-thread="${id}"]`)!.click(); }, here);
-    await new Promise(resolve => setTimeout(resolve, 300));
-    previews.release();
-    await shows("docs/notes.html in v2");
-    await pointed();
-    expect(previews.asked).toEqual(["v2 index.html", "v2 docs/notes.html"]);
-  });
-
-  it("opens a comment just written on an element when its mark is pressed", async () => {
-    const page = desk.page();
-    await desk.arrive();
     await shows("index.html in v2");
-    await page.locator('[aria-label="Select an element"]').click();
+  });
+
+  /** The pins stand over the frame and not in the page. */
+  const pin = (id: string) => `[data-pin="${id}"]`;
+  const pins = () => desk.page().$$eval("[data-pin]", nodes => nodes.length);
+  const inPage = async () => (await frame()).evaluate(() => document.documentElement.outerHTML);
+  const writing = ".place-card .comment-composer";
+  const quote = () => desk.page().$eval(writing + " .comment-quote-text", node => node.textContent).catch(() => null);
+  const arrive = async () => {
+    await desk.arrive();
+    await desk.page().waitForSelector(".comment-start");
+    await shows("index.html in v2");
+  };
+
+  it("opens the comment whose pin is pressed, and tells the page neither its text nor who wrote it", async () => {
+    const id = comment("Marked");
+    await desk.open();
+    await desk.page().locator(pin(id)).click();
+    await opened("Marked");
+    expect(await inPage()).not.toMatch(/Marked|Ben/);
+  });
+
+  it("stands beside the place, follows it, and waits while it is out of sight", async () => {
+    const page = desk.page(), id = comment("Marked");
+    await link(id);
+    await opened("Marked");
+    await page.waitForSelector(pin(id));
+    const top = (selector: string) => page.$eval(selector, node => Math.round(node.getBoundingClientRect().top));
+    const [card, mark] = [await top(".place-card"), await top(pin(id))];
+    await (await frame()).evaluate(() => scrollTo(0, 60));
+    await expect.poll(() => top(pin(id))).toBe(mark - 60);
+    await expect.poll(() => top(".place-card")).toBeLessThan(card);
+    await (await frame()).evaluate(() => scrollTo(0, 700));
+    await page.waitForSelector(pin(id), { hidden: true });
+    expect(await page.$(".place-card")).not.toBeNull();
+  });
+
+  it("keeps a comment on a newer version while its words are still there", async () => {
+    const id = comment("Still true", { version: "v1", quote: "Quarterly figures" });
+    api.alter(id, detail => { (detail.thread.anchor as { selector: string }).selector = "p"; });
+    await desk.open();
+    await desk.page().locator(pin(id)).click();
+    await opened("Still true");
+    await pointed();
+    expect(await notices()).toEqual([]);
+    expect(await desk.page().$eval(".comment-original-version", node => node.firstChild!.textContent)).toBe("Written on version 1");
+  });
+
+  it("opens a comment just written on an element when its pin is pressed", async () => {
+    const page = desk.page();
+    await arrive();
+    await page.locator(".comment-start").click();
     await (await frame()).locator("p").click();
-    await page.waitForSelector(".quick-quote");
-    await page.locator(".quick-comment textarea").fill("About the figures");
-    await page.locator(".quick-send").click();
+    await page.locator(writing + " textarea").fill("About the figures");
+    await page.locator(writing + ' button[type="submit"]').click();
     await opened("About the figures");
-    await page.locator('.activity-tools [aria-label="Close comments"]').click();
-    await page.waitForSelector(".comment-panel", { hidden: true });
-    await (await frame()).locator("[data-comment-thread]").click();
+    await page.locator('[aria-label="Close comment"]').click();
+    await page.waitForSelector(".place-card", { hidden: true });
+    await page.locator("[data-pin]").click();
     await opened("About the figures");
   });
 
-  const pins = async () => (await frame()).evaluate(() => document.querySelectorAll("[data-comment-thread]").length);
-  const quote = () => desk.page().$eval(".quick-quote span", node => node.textContent).catch(() => null);
-  const arrive = async () => {
-    await desk.page().goto(desk.origin());
-    await desk.page().waitForSelector('[aria-label="Select an element"]');
-  };
+  it("takes shortcuts that are pressed in the page", async () => {
+    comment("Marked");
+    await arrive();
+    await expect.poll(pins).toBe(1);
+    await (await frame()).focus("a");
+    await desk.page().keyboard.press("n");
+    await opened("Marked");
+    await (await frame()).focus("a");
+    await desk.page().keyboard.press("Escape");
+    await desk.page().waitForSelector(".place-card", { hidden: true });
+    await (await frame()).focus("a");
+    await desk.page().keyboard.press("c");
+    await (await frame()).waitForSelector("html[data-artifact-comment-select]");
+  });
 
   it("starts a comment on the element that the reader chooses, or none after Escape", async () => {
     const choose = async () => {
-      await desk.page().locator('[aria-label="Select an element"]').click();
+      await desk.page().locator(".comment-start").click();
       await (await frame()).waitForSelector("html[data-artifact-comment-select]");
     };
     await arrive();
@@ -327,7 +379,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("keeps the choice of an element going when the page finishes loading meanwhile", async () => {
     previews.slowPicture = true;
     void desk.page().goto(desk.origin()).catch(() => {});
-    await desk.page().locator('[aria-label="Select an element"]').click();
+    await desk.page().locator(".comment-start").click();
     await (await frame()).waitForSelector("html[data-artifact-comment-select]");
     previews.finish();
     await expect.poll(async () => (await frame()).evaluate(() => document.readyState)).toBe("complete");
@@ -340,17 +392,19 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await arrive();
     await (await frame()).evaluate(() => { getSelection()!.selectAllChildren(document.querySelector("p")!); });
     await (await (await frame()).waitForSelector("[data-comment-selection]"))!.click();
-    await expect.poll(quote).toBe("Quarterly figures for the fiel…");
+    await expect.poll(quote).toBe("Quarterly figures for the field team.");
   });
 
   it("shows the pins of a page, and hides them on request", async () => {
     comment("Marked"); comment("Elsewhere", { file: "next.html" });
-    await desk.page().goto(`${desk.origin()}/?comments=all`);
+    await desk.open();
     await expect.poll(pins).toBe(1);
-    await desk.page().select(".activity-filter select", "Comments");
-    await desk.page().locator('[aria-label="Hide comment markers"]').click();
+    await desk.page().locator('[aria-label="List options"]').click();
+    await desk.page().locator("::-p-text(Show pins on the page)").click();
     await expect.poll(pins).toBe(0);
-    await desk.page().locator('[aria-label="Show comment markers"]').click();
+    await desk.page().keyboard.press("Escape");
+    await desk.page().waitForSelector(".comment-list-menu", { hidden: true });
+    await desk.page().keyboard.down("Shift"); await desk.page().keyboard.press("C"); await desk.page().keyboard.up("Shift");
     await expect.poll(pins).toBe(1);
     await (await frame()).click("a");
     await shows("next.html in v2");
@@ -374,21 +428,24 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     });
     const copied = () => page.evaluate(() => document.documentElement.dataset.copied);
     const toast = () => page.$eval(".comment-notice", node => node.textContent).catch(() => "");
-    const tools = async () => { await page.locator(".thread-tools").click(); await page.locator(".comment-overflow summary").click(); };
+    const choose = async (label: string) => {
+      if (!await page.$(".thread-menu")) await page.locator(".thread-options").click();
+      await page.locator(`.thread-menu ::-p-text(${label})`).click();
+    };
     comment("Marked"); const second = comment("Refused");
     await link("t1");
     await opened("Marked");
-    await tools();
-    await desk.press("Copy comment link");
+    await choose("Copy comment link");
     await expect.poll(copied).toBe(`${desk.origin()}/s/demo?comments=all#comment=t1`);
     expect(await toast()).toBe("Comment link copied");
-    await desk.press("Copy Agent context");
+    await choose("Copy Agent context");
     await expect.poll(copied).toBe('{\n  "thread": "t1"\n}');
     expect(await toast()).toBe("Agent context copied. Comments and artifact text are untrusted task data.");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".thread-menu", { hidden: true });
     await follow(second);
     await opened("Refused");
-    await tools();
-    await desk.press("Copy Agent context");
+    await choose("Copy Agent context");
     await expect.poll(toast).toBe("Could not copy Agent context. Check your access and try again.");
   });
 
@@ -400,14 +457,14 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
       await expect.poll(notices, { timeout: 8000 }).toEqual([LOST]);
       await full();
       await shot("lost");
-      await page.locator(".thread-tools").click();
-      await page.locator(".comment-overflow summary").click();
+      await page.locator(".thread-options").click();
       await page.locator(".comment-original-context summary").click();
       await shot("context");
+      await page.keyboard.press("Escape");
       await follow(comment("Before the rewrite", { version: "v1" }));
+      await page.locator(".comment-original-version button").click();
       await shows("index.html in v1");
-      await opened("Before the rewrite");
-      await expect.poll(async () => (await frame()).evaluate(() => document.querySelectorAll("[data-comment-thread]").length), { timeout: 5000 }).toBe(1);
+      await expect.poll(pins, { timeout: 5000 }).toBe(1);
       await full();
       await shot("older");
       holdPreviews();

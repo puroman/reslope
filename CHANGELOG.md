@@ -4,7 +4,55 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
-Nothing yet.
+## 0.2.2 (2026-12-23)
+
+Comments happen on the page itself, next to what they are about.
+
+### Changed
+
+- **Comments open next to the place they are about.** Pins with the author's face show where people commented. A press on one opens the conversation beside it, with the reply box inside. Before, comments opened in a separate panel and the reply box was at the bottom of the page. ([#38](https://github.com/puroman/reslope/pull/38))
+- **The comment list is shorter and says what is left to do.** It starts with the open comments in the order of the page, with tabs for resolved comments and activity. Rare filters moved into one menu.
+- **Resolve is one word and one step.** It opens the next comment, and you can undo it. Before, the same action was called End, Resolve and Ended.
+- **Comments follow their text into new versions.** The reader stays on the current version and offers to open the original one. Before, it switched versions by itself.
+- **A new look, first step.** Neutral grays, a black dark theme, rounder controls and larger text on every screen, set in your system's own font. The accent color of your installation stays. ([#34](https://github.com/puroman/reslope/issues/34))
+- **Redrawn controls.** Buttons, text fields, drop-down lists, checkboxes and switches share one new style in light and dark. On phones buttons look smaller but keep a full-size touch area. ([#34](https://github.com/puroman/reslope/issues/34))
+- **Dialogs, menus, tooltips and messages in the new look.** Softer shadows and rounder corners, and tooltips and messages are light in the light theme. ([#34](https://github.com/puroman/reslope/issues/34))
+- **Navigation, cards, lists, tables and settings in the new look.** The current page stands out as a white card in the light theme, and lists sit on a raised surface with rounder corners. ([#34](https://github.com/puroman/reslope/issues/34))
+
+### Added
+
+- **Shortcuts for comments:** `C` to comment, `N` and `P` to move, `R` to reply, `E` to resolve. ([all of them](docs/COMMENTS.md#keyboard-shortcuts))
+- **Hand comments to your agent.** Pick open comments and copy a request that tells your agent what to answer and how to link the new version.
+- **Filters for comments that mention you and comments that a version answers.** The API has them as `mentioned` and `answered`.
+
+### Fixed
+
+- **On a phone, the Share dialog and its messages fit the screen.** A long title pushed the close button past the edge. ([#34](https://github.com/puroman/reslope/issues/34))
+
+## 0.2.1 (2026-12-23)
+
+### Breaking changes
+
+- **People who can open an artifact can now edit it.** This applies to signed-in people whom the main link admits, on existing artifacts too. Each edit is a new version that the owner can roll back. Title, sharing, capabilities and deletion stay with the owner and editors. Guests, passcodes and signed-out visitors never get it. To keep the behavior of 0.2.0, set `RESLOPE_DEFAULT_VIEWER_ACCESS=view` before upgrading. [Details](docs/RBAC.md#editing-by-viewers)
+
+### Added
+
+- **Choose who edits at every level.** Set a default for the server under Administration → Settings, another for a workspace, and a different one for a single artifact in its Share dialog, with `reslope access <slug> --viewers`, or through your agent.
+- **Comments on new artifacts have a server default.** Set `RESLOPE_DEFAULT_COMMENTS=off` or change it under Administration → Settings.
+- **Agents can resolve and reopen comment threads.** Ask your agent to resolve the comments it answered and it uses the new `reslope_comment_status` tool, with the same permissions as in the browser. ([#29](https://github.com/puroman/reslope/issues/29))
+
+### Faster and smaller
+
+- **Library cards show pictures on new installations.** Before, a server without Gotenberg loaded every page live inside its card. The bundled one now takes pictures in 100 MB of memory instead of about 1 GB, or 400 MB on a server without swap. ([#28](https://github.com/puroman/reslope/pull/28))
+
+### Fixed
+
+- **The layout check for card previews waits up to 20 seconds instead of 8.** It could time out when the browser had to start first.
+
+### Upgrade steps
+
+- If anyone may sign in to your server, set `RESLOPE_DEFAULT_VIEWER_ACCESS=view`. Otherwise every account can edit every public and unlisted artifact.
+- An existing `.env` keeps its setting. For pictures without Office previews, set `RESLOPE_WITH_GOTENBERG=pictures` and run `make up`. It downloads about 500 MB once.
 
 ## 0.2.0 (2026-12-23)
 

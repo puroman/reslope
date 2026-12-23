@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ImagePlus, X } from "lucide-react";
 import { Input, Pressable } from "../design";
@@ -15,8 +15,10 @@ const problems = {
 };
 
 /** The images of the text being written: the button that adds them, those that are there, and those on their way. */
-export function ImageUploads({ composer, writing, endpoint, shareToken, disabled }: {
+export function ImageUploads({ composer, writing, endpoint, shareToken, disabled, children }: {
   composer: Composer; writing: ComposerState; endpoint: string; shareToken?: string; disabled: boolean;
+  /** The other tools for the text. */
+  children?: ReactNode;
 }) {
   const t = useT();
   const picker = useRef<HTMLInputElement>(null), add = useRef<HTMLButtonElement>(null);
@@ -25,12 +27,6 @@ export function ImageUploads({ composer, writing, endpoint, shareToken, disabled
   const take = (away: () => void) => { flushSync(away); add.current?.focus(); };
   const progress = ({ percent, problem }: Upload) => problem ? t(problems[problem]) : percent === 100 ? t("Processing image…") : t("Uploading {percent}%", { percent });
   return <>
-    <div className="comment-image-tools">
-      <Input ref={picker} type="file" accept={IMAGE_TYPES.join()} multiple hidden aria-label={t("Attach images")}
-        onChange={event => { composer.addImages([...event.target.files ?? []]); event.target.value = ""; }} />
-      <Pressable ref={add} disabled={disabled || images.length + uploads.length >= MOST_IMAGES} aria-label={t("Attach images")}
-        title={t("Paste a screenshot or attach an image")} onClick={() => picker.current?.click()}><ImagePlus size={16} /><span>{t("Image")}</span></Pressable>
-    </div>
     {imageRefusal && <p role="alert" className="comment-error">{t(refusals[imageRefusal])}</p>}
     {images.length + uploads.length > 0 && <div className="comment-upload-list">
       {images.map(image => <div key={image.id} className="comment-upload-item">
@@ -46,5 +42,12 @@ export function ImageUploads({ composer, writing, endpoint, shareToken, disabled
         <Pressable aria-label={t("Remove image")} onClick={() => take(() => composer.cancelUpload(upload.id))}><X size={14} /></Pressable>
       </div>)}
     </div>}
+    <div className="comment-image-tools">
+      {children}
+      <Input ref={picker} type="file" accept={IMAGE_TYPES.join()} multiple hidden aria-label={t("Attach images")}
+        onChange={event => { composer.addImages([...event.target.files ?? []]); event.target.value = ""; }} />
+      <Pressable ref={add} disabled={disabled || images.length + uploads.length >= MOST_IMAGES} aria-label={t("Attach images")}
+        title={t("Paste a screenshot or attach an image")} onClick={() => picker.current?.click()}><ImagePlus size={16} /></Pressable>
+    </div>
   </>;
 }

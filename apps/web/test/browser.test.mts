@@ -157,7 +157,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.evaluate(() => { window.webDocument = "original"; });
     await page.click('button[aria-label="Switch to dark theme"]');
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
-    assert.equal(await page.$eval('meta[name="theme-color"]', meta => meta.content), "#110f0d");
+    assert.equal(await page.$eval('meta[name="theme-color"]', meta => meta.content), "#000000");
     assert.equal(await page.$eval("html", html => getComputedStyle(html).colorScheme), "dark");
 
     const beforeExplore = api.requests.length;

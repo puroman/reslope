@@ -1,3 +1,4 @@
+import "./tailwind.css";
 import "@reslope/ui/design/tokens.css";
 import { consumeLoginChange, loginChangeMarker } from "@reslope/ui/account/session-change";
 import { canStartAutomaticLogin, tryAutomaticLogin } from "@reslope/ui/account/automatic-login";

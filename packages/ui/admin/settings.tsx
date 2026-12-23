@@ -22,6 +22,8 @@ const groups: Record<string, Record<string, [label: string, help: string]>> = {
   "Publishing": {
     createPolicy: ["Who can create sites", "open: anyone who can reach the service. login: signed-in accounts only. token: only scripts holding the API token."],
     defaultVisibility: ["New sites are", "public: listed and open to anyone. unlisted: open to anyone with the address. private: owner and collaborators only, until shared."],
+    defaultViewerAccess: ["People who can open an artifact", "Can edit: signed-in people whom the main link admits can change the content, and each change is a new version. Can view: only the owner and people added as editors can. Guests never can. Workspaces and single artifacts can choose differently. Applies to existing artifacts too."],
+    defaultComments: ["Comments on new artifacts", "The default for new artifacts, unless their owner or workspace chose one."],
     anonymousSites: ["Sites created without an account", "full: the creating browser owns the site (edit, share, delete). read-only: the browser can only open it; every other action asks for a sign-in, after which the site belongs to that account. Needs ownership enforcement."],
     anonSiteTtlDays: ["Unclaimed anonymous sites are removed after (days)", "0 = never. Counted from the last change; removal is an ordinary delete an administrator can undo within the retention window."],
   },
@@ -40,7 +42,7 @@ const groups: Record<string, Record<string, [label: string, help: string]>> = {
   },
 };
 const allKeys = new Set(Object.values(groups).flatMap(fields => Object.keys(fields)));
-const options: Record<string, string> = { open: "Anyone", login: "Signed-in accounts", token: "API token only", full: "Owned by the creating browser", "read-only": "Read-only until signed in", public: "Public", unlisted: "Unlisted", private: "Private", on: "On", off: "Off", restricted: "Allowed domains and e-mails only" };
+const options: Record<string, string> = { open: "Anyone", login: "Signed-in accounts", token: "API token only", full: "Owned by the creating browser", "read-only": "Read-only until signed in", public: "Public", unlisted: "Unlisted", private: "Private", edit: "Can edit", view: "Can view", on: "On", off: "Off", restricted: "Allowed domains and e-mails only" };
 
 export default function AdminSettingsPage() {
   const { t, json, locale } = useUi();

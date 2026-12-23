@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { publicationPlan } from "@/lib/application/publication-plan";
+import { EditForbiddenError } from "@/lib/auth";
 import { isGuestUser } from "@/lib/guest";
 import { startMainLink } from "@/lib/main-link";
 import {
@@ -18,7 +19,7 @@ import { assertUploadClaim } from "@/lib/upload-session";
 
 /** `fixture` lets tests publish without a request, so it is refused everywhere else. */
 type PublicationContext =
-  | { kind: "authorized"; request: Request; audit: InsertAuditInput }
+  | { kind: "authorized"; request: Request; audit: InsertAuditInput; keepCapabilities?: boolean }
   | { kind: "fixture"; audit?: InsertAuditInput };
 
 export function assertPublicationFixture(): void {
@@ -113,6 +114,9 @@ export async function writePublicationVersion(q: RbacQuery, site: Site, version:
   await assertQuotaRoom(quotaOwnerFor(site), { bytes: version.byteSize }, q);
   const now = Date.now();
   const { before, after, changed } = await insertVersion(q, site.id, version, now, site.currentVersionId);
+  if (changed && authorized && context.keepCapabilities) {
+    throw new EditForbiddenError("Only the owner and editors can change this artifact's capabilities. Leave them out to update the content.");
+  }
   for (const key of changed ? await reconcileSiteConnectors(q, site.id, before, after) : []) {
     await recordRbacAudit(q, site.tenantId, context.audit?.actorUserId ?? null, "site.connector.key.discarded", site.id,
       JSON.stringify({ ...key, versionId: version.id }));

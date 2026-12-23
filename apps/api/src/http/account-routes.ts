@@ -22,6 +22,7 @@ import * as sharingSummary from "@/lib/application/account/sharing-summary";
 import * as notifications from "@/lib/application/account/notifications";
 import * as organisations from "@/lib/application/account/organisations";
 import * as tenantSharingDefaults from "@/lib/application/account/tenant-sharing-defaults";
+import * as tenantViewerAccess from "@/lib/application/account/tenant-viewer-access";
 import * as folders from "@/lib/application/account/filing";
 import * as sites from "@/lib/application/account/inventory";
 
@@ -63,6 +64,7 @@ export function accountRoutes() {
     "/api/tenants/:tenantId": { PATCH: withParam("tenantId", organisations.edit), GET: withParam("tenantId", organisations.details) },
     "/api/tenants/:tenantId/members": { GET: withParam("tenantId", organisations.members), PUT: withParam("tenantId", organisations.changeMember) },
     "/api/tenants/:tenantId/sharing-defaults": { GET: withParam("tenantId", tenantSharingDefaults.GET), PUT: withParam("tenantId", tenantSharingDefaults.PUT) },
+    "/api/tenants/:tenantId/viewer-access": { GET: withParam("tenantId", tenantViewerAccess.GET), PUT: withParam("tenantId", tenantViewerAccess.PUT) },
     "/api/me/folders": { GET: withRequest(folders.GET), POST: withRequest(folders.POST) },
     "/api/me/sites": { GET: withRequest(sites.GET) },
   });

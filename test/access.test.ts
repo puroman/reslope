@@ -113,7 +113,7 @@ function facts(input: Partial<AccessFacts> = {}): AccessFacts {
   const no = async () => false, none = async () => null;
   return {
     signedIn: true, operator: false, creatorToken: false, creatorCookie: false, creatorRole: "owner", linkPresented: false,
-    tenantActive: async () => true, accountRole: none, managementRole: none, mainRole: none, mainOpen: no, openToEveryone: no,
+    tenantActive: async () => true, accountRole: none, managementRole: none, mainRole: none, mainOpen: no, openToEveryone: no, viewerEdit: no,
     isGuest: no, link: none, moderator: no, readsHistory: async role => role === "owner" || role === "editor", ...input,
   };
 }

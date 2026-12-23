@@ -1,0 +1,33 @@
+import { viewerAccessChoices } from "@reslope/contracts/sharing-policy";
+import { z } from "zod";
+import { errorResponse, privateJson } from "@/lib/api-http";
+import { commitSharing, sharingSession } from "@/lib/application/sharing-input";
+import { setTenantViewerAccess, tenantViewerAccess } from "@/lib/main-link";
+import { requireTenantManager } from "@/lib/rbac-access";
+
+type Context = { params: Promise<{ tenantId: string }> };
+const changeSchema = z.object({ viewerAccess: z.enum(viewerAccessChoices) }).strict();
+
+export async function GET(request: Request, context: Context): Promise<Response> {
+  try {
+    const { tenantId } = await context.params;
+    await sharingSession(request);
+    await requireTenantManager(request, tenantId);
+    return privateJson(await tenantViewerAccess(tenantId));
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function PUT(request: Request, context: Context): Promise<Response> {
+  try {
+    const { tenantId } = await context.params;
+    const { viewerAccess } = changeSchema.parse(await request.json());
+    return privateJson(await commitSharing(request, async (q, session) => {
+      await requireTenantManager(request, tenantId, session);
+      return setTenantViewerAccess(q, tenantId, viewerAccess, session.userId);
+    }));
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
