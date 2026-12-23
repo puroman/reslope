@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cn } from "../cn";
 import { Banner, Button, ButtonLink, SettingsItem, SettingsPage, SettingsRows } from "../design";
 import { useUi } from "../runtime";
 import { useAccountLookup } from "./account-lookup";
+import { bannerFrame } from "./classes";
 import { AUTH_CHANGE_KEY } from "./session-change";
 
 type Props = { accountId: string | null; onClaimed: () => void };
@@ -12,7 +14,7 @@ type Outcome = "saving" | "changed" | { added: number } | { error: string };
 export default function ClaimArtifacts(props: Props) {
   const { t } = useUi();
   return <SettingsPage title={t("Add browser-created artifacts to my account")}>
-    <div className="claim-artifacts grid gap-3"><Transfer key={props.accountId} {...props} /></div>
+    <div className={cn("claim-artifacts grid gap-3", bannerFrame)}><Transfer key={props.accountId} {...props} /></div>
   </SettingsPage>;
 }
 
