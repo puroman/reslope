@@ -4,7 +4,13 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
-Nothing yet.
+### Faster and smaller
+
+- **Library cards show pictures on new installations.** Before, a server without Gotenberg loaded every page live inside its card. The bundled one now takes pictures in 100 MB of memory instead of about 1 GB, or 400 MB on a server without swap.
+
+### Upgrade steps
+
+- An existing `.env` keeps its setting. For pictures without Office previews, set `RESLOPE_WITH_GOTENBERG=pictures` and run `make up`. It downloads about 500 MB once.
 
 ## 0.2.0 (2026-12-23)
 

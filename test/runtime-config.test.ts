@@ -214,4 +214,13 @@ describe("startup diagnostics", () => {
     expect(lines).toContain("gotenberg at convert.test:3000");
     expect(lines).not.toContain("secret");
   });
+
+  it("reports card pictures apart from Office conversion", () => {
+    const conversion = () => describeRuntime().lines.find(line => line.startsWith("document conversion:"));
+    production({ RESLOPE_DATABASE_URL: database, RESLOPE_GOTENBERG_URL: "http://pictures.test:3000", RESLOPE_OFFICE_PREVIEWS: "off" });
+    expect(describeRuntime().lines).toContain("card pictures: gotenberg at pictures.test:3000");
+    expect(conversion()).toBe("document conversion: off (office uploads become download cards)");
+    vi.stubEnv("RESLOPE_GOTENBERG_URL", undefined);
+    expect(describeRuntime().lines).toContain("card pictures: off (cards load the live page)");
+  });
 });

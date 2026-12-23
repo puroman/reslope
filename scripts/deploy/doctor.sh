@@ -248,9 +248,17 @@ own_port() { docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -E '^
 
 check_services() {
   local port ports="${RESLOPE_PORT:-4300}"
-  if bundled_gotenberg; then ok "document conversion: bundled (${GOTENBERG_IMAGE:-gotenberg/gotenberg:8})"
-  elif [ -n "${RESLOPE_GOTENBERG_URL:-}" ]; then ok "document conversion: external"
-  else info "document conversion: off, so Office files can only be downloaded. RESLOPE_WITH_GOTENBERG=on turns it on."; fi
+  local memory number
+  case "${RESLOPE_WITH_GOTENBERG:-}" in ''|on|off|pictures) ;; *) error "RESLOPE_WITH_GOTENBERG must be pictures, on or off." ;; esac
+  memory="$(pictures_memory)" number="${memory%m}"
+  if ! [[ "$memory" =~ ^[1-9][0-9]{1,3}m$ ]] || [ "$number" -lt 64 ] || [ "$number" -gt 1200 ]; then
+    error "RESLOPE_PICTURES_MEMORY must be from 64m to 1200m."; fi
+  if bundled_gotenberg; then ok "card pictures and document conversion: bundled (${GOTENBERG_IMAGE:-gotenberg/gotenberg:8})"
+  elif bundled_pictures; then ok "card pictures: bundled (${GOTENBERG_PICTURES_IMAGE:-gotenberg/gotenberg:8-chromium}), with up to $memory of memory"
+    info "document conversion: off, so Office files can only be downloaded. RESLOPE_WITH_GOTENBERG=on turns it on."
+  elif [ -n "${RESLOPE_GOTENBERG_URL:-}" ]; then ok "card pictures: external"
+  else info "card pictures: off, so the library loads every page live. RESLOPE_WITH_GOTENBERG=pictures turns them on."
+    info "document conversion: off, so Office files can only be downloaded. RESLOPE_WITH_GOTENBERG=on turns it on."; fi
   if ! bundled_caddy; then info "proxy: your own, to ${RESLOPE_BIND:-127.0.0.1}:$ports"
   elif [ -z "${RESLOPE_DOMAIN:-}" ]; then error "RESLOPE_WITH_CADDY=on needs RESLOPE_DOMAIN."
   else
