@@ -1,0 +1,30 @@
+/* Inter loads with font-display: swap. Until it arrives, text sets in Arial scaled to Inter's metrics,
+   so the swap does not move anything. The token stack is repeated here with the fallback inserted. */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("Helvetica Neue"), local("Liberation Sans");
+  size-adjust: 107.4%;
+  ascent-override: 90.2%;
+  descent-override: 22.5%;
+  line-gap-override: 0%;
+}
+:root {
+  --font-ui: "InterVariable", "Inter", "Inter Fallback", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
+/* InterVariable, self-hosted. The document preloads the upright face; "optional" means text never
+   reflows: if the font is not ready by first paint, this visit keeps the fallback and the next one uses Inter. */
+@font-face {
+  font-family: InterVariable;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: optional;
+  src: url("../../../node_modules/inter-ui/variable/InterVariable.woff2") format("woff2");
+}
+@font-face {
+  font-family: InterVariable;
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: optional;
+  src: url("../../../node_modules/inter-ui/variable/InterVariable-Italic.woff2") format("woff2");
+}

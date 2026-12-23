@@ -1,0 +1,75 @@
+/* The Live panel shares the Data panel's frame (.reader-data-panel); these rules cover its content. */
+.reader-live-panel h2 { flex: none; }
+
+.reader-live-artifact {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: end;
+  color: var(--color-text-secondary);
+  font: var(--type-small);
+}
+
+.reader-live-connector + .reader-live-connector {
+  margin-block-start: var(--space-6);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+
+.reader-live-connector h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-0-5);
+  font: var(--type-body-strong);
+}
+
+.reader-live-dot {
+  flex: none;
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-text-tertiary);
+}
+
+.reader-live-dot[data-state="live"] { background: var(--color-success); }
+.reader-live-dot[data-state="testing"], .reader-live-dot[data-state="needs_approval"] { background: var(--color-warning); }
+.reader-live-dot[data-state="stopped"] { background: var(--color-danger); }
+
+.reader-data-body .reader-live-host { margin-block-end: var(--space-3); font: var(--type-small); }
+
+.reader-live-rows { margin: 0 0 var(--space-3); }
+.reader-live-rows > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+  border-block-end: 1px dashed var(--color-border-subtle);
+}
+
+.reader-live-rows > div:last-child { border-block-end: 0; }
+.reader-live-rows dt { overflow-wrap: anywhere; }
+.reader-live-rows dd {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font: var(--type-small);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.reader-live-detail dd { white-space: pre-wrap; }
+
+.reader-live-key { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-3) var(--space-2); }
+.reader-data-body .reader-live-key input { flex: 1 1 calc(var(--space-16) * 3); width: auto; min-width: 0; margin: 0; }
+.reader-data-body .reader-live-note { font: var(--type-small); }
+.reader-live-confirm { display: flex; align-items: baseline; gap: var(--space-2); font: var(--type-small); }
+.reader-live-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-3); }
+.reader-live-notice { margin-block-start: var(--space-3); }
+
+@media (forced-colors: active) {
+  .reader-live-dot { background: currentColor; forced-color-adjust: none; }
+}

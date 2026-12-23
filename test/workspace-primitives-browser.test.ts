@@ -1,0 +1,192 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { build } from "vite";
+import puppeteer, { type Browser, type Page } from "puppeteer-core";
+import { createServer, type Server } from "node:http";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", () => {
+  let browser: Browser;
+  let server: Server;
+  let page: Page;
+
+  beforeAll(async () => {
+    const output = await build({
+      configFile: false,
+      logLevel: "silent",
+      define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env.RESLOPE_BASE_PATH": JSON.stringify("") },
+      build: { write: false, minify: false, lib: { entry: path.resolve("test/fixtures/workspace-primitives-browser.tsx"), name: "PrimitivesFixture", formats: ["iife"] } },
+    });
+    const bundle = (Array.isArray(output) ? output[0] : output) as { output: { type: string; code?: string }[] };
+    const code = bundle.output.find((item) => item.type === "chunk")!.code!;
+    const css = [
+      "packages/ui/design/tokens.css",
+      "packages/ui/design/button.css",
+      "packages/ui/design/dialog.css",
+      "packages/ui/design/field.css",
+      "packages/ui/design/input.css",
+      "packages/ui/design/search-field.css",
+      "apps/web/src/floating-reader.css",
+      "packages/ui/sharing/sharing-surfaces.css",
+      "packages/ui/comments/comment-workspace.css",
+      "packages/ui/comments/simple-thread.css",
+      "packages/ui/comments/activity-feed.css",
+      "packages/ui/comments/activity-panel.css",
+      "packages/ui/comments/quick-comment.css",
+      "packages/ui/comments/love-button.css",
+      "packages/ui/reader/reader.css",
+      "apps/web/src/base.css",
+      "packages/ui/design/tooltip-primitive.css",
+    ].map(file => readFileSync(file, "utf8")).join("\n");
+    server = createServer((req, res) => {
+      if (req.url === "/bundle.js") { res.setHeader("Content-Type", "text/javascript"); res.end(code); }
+      else if (req.url === "/style.css") { res.setHeader("Content-Type", "text/css"); res.end(css); }
+      else { res.setHeader("Content-Type", "text/html"); res.end('<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/style.css"><div id="root"></div><script src="/bundle.js"></script>'); }
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    browser = await puppeteer.launch({ executablePath: process.env.E2E_CHROME, headless: true, args: process.env.CI ? ["--no-sandbox"] : [] });
+    page = await browser.newPage();
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+    page.on("pageerror", (error) => console.error(error));
+  }, 60_000);
+
+  beforeEach(async () => {
+    await page.setViewport({ width: 1024, height: 700 });
+    const address = server.address() as { port: number };
+    await page.goto(`http://127.0.0.1:${address.port}`);
+    await page.waitForSelector(".segmented");
+  });
+
+  afterAll(async () => {
+    await browser?.close();
+    if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it("leaves reader button styling intact in both layouts", async () => {
+    await page.addStyleTag({ content: ".fs-viewer .reader-home { border-radius: 37px }" });
+    for (const mode of ["", "data-floating"]) {
+      expect(await page.evaluate(attribute => {
+        const host = document.createElement("div");
+        host.className = "fs-viewer";
+        if (attribute) host.setAttribute(attribute, "");
+        host.innerHTML = '<a class="btn sm reader-home" href="/">Home</a>';
+        document.body.append(host);
+        const radius = getComputedStyle(host.firstElementChild!).borderRadius;
+        host.remove();
+        return radius;
+      }, mode)).toBe("37px");
+    }
+  });
+
+  it("shows one focus outline per field, including compound searches", async () => {
+    for (const wrapper of ["ds-search", "share-pick-input", "field"]) {
+      const styles = await page.evaluate(className => {
+        const field = document.createElement("div");
+        field.className = className;
+        const input = document.createElement("input");
+        input.type = "search";
+        if (className === "ds-search") input.className = "ds-control ds-input";
+        field.append(input);
+        document.body.append(field);
+        input.focus();
+        const focus = [field, input].map(element => {
+          const { outlineStyle, boxShadow } = getComputedStyle(element);
+          return [outlineStyle, boxShadow];
+        });
+        field.remove();
+        return focus;
+      }, wrapper);
+      expect(styles, wrapper).toEqual(wrapper !== "share-pick-input"
+        ? [["none", "none"], ["solid", "none"]]
+        : [["solid", "none"], ["none", "none"]]);
+    }
+  });
+
+  it("outlines the reader composer pill while typing and the button when tabbing", async () => {
+    await page.evaluate(() => {
+      const host = document.createElement("div");
+      host.className = "fs-viewer";
+      host.dataset.floating = "";
+      host.innerHTML = `
+        <div class="comment-workspace">
+          <div class="quick-comment">
+            <textarea class="ds-control ds-textarea quick-comment-input" aria-label="Comment"></textarea>
+            <button aria-label="Comments"></button>
+          </div>
+        </div>`;
+      document.body.append(host);
+    });
+    const outlines = () => page.$$eval(".quick-comment, .quick-comment > *",
+      elements => elements.map(element => getComputedStyle(element).outlineStyle));
+    await page.focus(".quick-comment textarea");
+    expect(await outlines()).toEqual(["solid", "none", "none"]);
+    await page.keyboard.press("Tab");
+    expect(await outlines()).toEqual(["none", "none", "solid"]);
+  });
+
+  const tooltip = () => page.evaluate(() => document.querySelector(".ds-legacy-tooltip")?.textContent ?? null);
+
+  it("shows a tooltip on keyboard focus without a native title, and Escape hides it", async () => {
+    await page.focus("#start");
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(() => document.querySelector(".ds-legacy-tooltip")?.textContent === "Grid view");
+    expect(await page.$$eval(".segmented button[title]", (els) => els.length)).toBe(0);
+    const { ring, expected } = await page.evaluate(() => {
+      const sample = document.createElement("span");
+      sample.style.color = "var(--color-focus-outline)";
+      document.body.append(sample);
+      const expected = getComputedStyle(sample).color;
+      sample.remove();
+      return { ring: getComputedStyle(document.activeElement!).outlineColor, expected };
+    });
+    expect(ring).toBe(expected);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector(".ds-legacy-tooltip"));
+    const before = await page.$eval(".segmented button:nth-child(2)", (el) => JSON.stringify(el.getBoundingClientRect()));
+    await page.keyboard.press("Tab");
+    await page.waitForFunction(() => document.querySelector(".ds-legacy-tooltip")?.textContent === "Feed view");
+    expect(await page.$eval(".segmented button:nth-child(2)", (el) => JSON.stringify(el.getBoundingClientRect()))).toBe(before);
+  });
+
+  it("opens the tooltip on hover after a delay and closes it on pointer leave", async () => {
+    await page.hover(".segmented button:nth-child(3)");
+    expect(await tooltip()).toBeNull();
+    await page.waitForFunction(() => document.querySelector(".ds-legacy-tooltip")?.textContent === "List view", { timeout: 3000 });
+    await page.mouse.move(900, 600);
+    await page.waitForFunction(() => !document.querySelector(".ds-legacy-tooltip"), { timeout: 3000 });
+  });
+
+  it("keeps a failed confirmation open and retryable, then closes on success", async () => {
+    await page.click("#open");
+    await page.waitForSelector('[role="alertdialog"][data-open]');
+    // The focus moves just after the dialog appears.
+    await page.waitForFunction(() => document.activeElement?.textContent === "Cancel");
+    await page.click('[role="alertdialog"] button[type="submit"]');
+    await page.waitForFunction(() => document.querySelector('[role="alertdialog"] [role="alert"]')?.textContent === "Network down");
+    await page.click('[role="alertdialog"] button[type="submit"]');
+    await page.waitForFunction(() => !document.querySelector('[role="alertdialog"]'));
+    expect(await page.$eval("#log", (el) => el.textContent)).toBe("confirmed,closed");
+  });
+
+  it("dismisses on Escape and keeps Tab inside the dialog", async () => {
+    await page.click("#open");
+    await page.waitForSelector('[role="alertdialog"][data-open]');
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press("Tab");
+      await page.waitForFunction(() => Boolean(document.activeElement?.closest('[role="alertdialog"]')), { timeout: 1000 });
+    }
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector('[role="alertdialog"]'));
+    expect(await page.$eval("#log", (el) => el.textContent)).toBe("dismissed");
+  });
+
+  it("drops transitions under reduced motion", async () => {
+    const longestTransition = () => page.$eval("#open", el =>
+      Math.max(...getComputedStyle(el).transitionDuration.split(",").map(value => parseFloat(value))));
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+    const reduced = await longestTransition();
+    expect(reduced).toBeLessThanOrEqual(0.00001);
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+    expect(await longestTransition()).toBeGreaterThanOrEqual(0.1);
+  });
+});

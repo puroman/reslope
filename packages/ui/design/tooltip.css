@@ -1,0 +1,28 @@
+.ds-tooltip-positioner { z-index: var(--layer-tooltip); }
+.ds-tooltip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: var(--available-width);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-tooltip);
+  color: var(--color-on-tooltip);
+  font: var(--type-small);
+  pointer-events: none;
+  transition-property: opacity, transform;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out);
+}
+.ds-tooltip[data-starting-style], .ds-tooltip[data-ending-style] {
+  opacity: 0;
+  transform: translateY(var(--space-0-5));
+}
+.ds-tooltip .ds-kbd {
+  background: transparent;
+  border-color: color-mix(in oklch, var(--color-on-tooltip) 25%, transparent);
+  color: inherit;
+}
+@media (pointer: coarse) {
+  .ds-tooltip .ds-kbd { display: none; }
+}

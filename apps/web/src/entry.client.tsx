@@ -1,0 +1,49 @@
+import "@reslope/ui/design/tokens.css";
+import { consumeLoginChange, loginChangeMarker } from "@reslope/ui/account/session-change";
+import { canStartAutomaticLogin, tryAutomaticLogin } from "@reslope/ui/account/automatic-login";
+import { mountedPath } from "./paths";
+import { hydrateRoot } from "react-dom/client";
+import { createBrowserRouter, redirectDocument } from "react-router";
+import { RouterProvider } from "react-router/dom";
+import { DocumentContext, type DocumentState } from "./document";
+import { localeFor } from "./i18n";
+import { READER_NAVIGATION_HEADER, SHELL_MEDIA_TYPE, type ShellPage } from "./presentation";
+import { routes } from "./routes";
+import "./base.css";
+import "./fonts.css";
+
+const state = JSON.parse(document.getElementById("web-state")!.textContent!) as DocumentState;
+const marker = loginChangeMarker();
+const basePath = state.basename === "/" ? "" : state.basename;
+const initial = Object.values(state.hydration.loaderData ?? {})[0] as ShellPage | undefined;
+const canSignIn = initial?.instance?.signInEnabled || (initial && "identity" in initial && initial.identity.oidcEnabled);
+const mayStartLogin = canSignIn && canStartAutomaticLogin(basePath);
+if (marker || mayStartLogin) {
+  void fetch(mountedPath(state.basename, "/api/auth/me"), { cache: "no-store", signal: AbortSignal.timeout(10_000) }).then(async response => {
+    if (response.ok) {
+      const { user, oidcEnabled, autoLogin } = await response.json();
+      if (user === null || typeof user?.id === "string") consumeLoginChange(Boolean(user), marker, state.basename || "/");
+      if (mayStartLogin && user === null && oidcEnabled === true && autoLogin === true) tryAutomaticLogin(basePath);
+    }
+  }).catch(() => { /* Another tab can detect the change on focus. */ });
+}
+const standaloneDocument = ["share", "editor"].some(page => Object.hasOwn(state.hydration.loaderData ?? {}, page));
+const router = createBrowserRouter(routes(async (request, page) => {
+  if (standaloneDocument || page === "editor" || page === "share" || page === "authorize" || page === "activate") return redirectDocument(request.url);
+  try {
+    const headers = new Headers({ accept: SHELL_MEDIA_TYPE });
+    if (page === "artifact") headers.set(READER_NAVIGATION_HEADER, "1");
+    const response = await fetch(request.url, { headers, signal: request.signal });
+    if (response.headers.get("content-type") !== SHELL_MEDIA_TYPE) throw new Error("Missing web route data");
+    return await response.json() as ShellPage;
+  } catch (error) {
+    if (request.signal.aborted) throw error;
+    return { page: "unavailable", locale: localeFor(document.documentElement.lang) ?? "en" } satisfies ShellPage;
+  }
+}), { basename: state.basename, hydrationData: state.hydration });
+
+hydrateRoot(document, (
+  <DocumentContext.Provider value={state}>
+    <RouterProvider router={router} />
+  </DocumentContext.Provider>
+));

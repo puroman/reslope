@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import test from "node:test";
+import { installCli } from "./cli.mts";
+import { approveDevice, openPage, openReaderMore, revealReader, startClientHarness } from "./fixture.mts";
+import type { ElementHandle } from "puppeteer-core";
+
+for (const mount of ["", "/migration"]) {
+  test(`Sign-in acknowledgement is session-gated and shown once at ${mount || "/"}`, { timeout: 90_000 }, async t => {
+    const { browser, oidc, publicUrl } = await startClientHarness(t, mount);
+    const guest = await browser.createBrowserContext();
+    try {
+      const page = await guest.newPage();
+      page.setDefaultTimeout(10_000);
+      await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+      const path = mount + "/explore";
+      const callback = await page.goto(publicUrl + "/api/auth/login?" + new URLSearchParams({ return_to: path + "?q=acknowledge#results" }));
+      assert.equal(callback!.status(), 200);
+      const account = "button[name='account'][value='owner']";
+      await page.waitForSelector(account);
+      const [response] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === mount + "/api/auth/callback"),
+        page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+        page.click(account),
+      ]);
+      const redirect = new URL(response.headers().location);
+      assert.equal(redirect.pathname, path);
+      assert.equal(redirect.searchParams.get("welcome"), "0");
+      assert.equal(oidc.exchanges, 1);
+
+      const notice = ".toast[data-notice=welcome][role=status]";
+      await page.waitForSelector(notice, { visible: true, timeout: 6000 });
+      assert.equal(await page.$eval(notice + " span", element => element.textContent), "Signed in");
+      assert.equal(page.url(), publicUrl + "/explore?q=acknowledge#results");
+      await page.waitForSelector(notice, { hidden: true });
+      await page.reload();
+      assert.equal(await page.$(notice), null);
+
+      const signedOut = await browser.newPage();
+      await openPage(signedOut, publicUrl + "/explore?welcome=8&test=keep#results");
+      await signedOut.waitForFunction(() => !new URL(location.href).searchParams.has("welcome"));
+      assert.equal(signedOut.url(), publicUrl + "/explore?test=keep#results");
+      assert.equal(await signedOut.$(notice), null, "A URL hint does not authorize an acknowledgement");
+    } finally {
+      await guest.close();
+    }
+  });
+
+  test(`Reader Back retains exact history entries through navigation at ${mount || "/"}`, { timeout: 120_000 }, async t => {
+    const { browser, directory, oidc, publicUrl } = await startClientHarness(t, mount);
+    const owner = await browser.newPage();
+    owner.setDefaultTimeout(10_000);
+    const cli = await installCli(directory, publicUrl);
+    await approveDevice(t, owner, cli, publicUrl, oidc);
+    const file = join(directory, "navigation.html");
+    await writeFile(file, "<!doctype html><h1>Navigation history fixture</h1>");
+    const { slug, versionId } = await cli.run("publish", file, "--title", "Navigation history fixture",
+      "--visibility", "private", "--operation-key", randomUUID());
+    assert.ok(versionId, "The installed publisher returns the actual snapshot ID");
+    const listing = publicUrl + "/?q=Navigation&scope=owned&view=list#results";
+    const reader = publicUrl + "/s/" + slug;
+    const back = ".reader-header [data-viewer-return]";
+    const expectBack = async (url: any) => {
+      await revealReader(owner);
+      try {
+        await owner.waitForFunction((selector, result) => (document.querySelector(selector) as HTMLAnchorElement)?.href === result,
+          { timeout: 7000 }, back, url);
+      } catch (error) {
+        const actual = await owner.evaluate(selector => ({ url: location.href, back: (document.querySelector(selector) as HTMLAnchorElement)?.href,
+          returnState: history.state?.artifactViewerReturn }), back);
+        throw new Error("Expected Back to " + url + ", observed " + JSON.stringify(actual), { cause: error });
+      }
+    };
+    const native = async (url: any) => {
+      await owner.evaluate(href => {
+        const a = document.createElement("a");
+        a.href = href;
+        a.textContent = "Open mounted reader";
+        a.id = "reader-navigation-fixture";
+        a.style.cssText = "position:fixed;z-index:5000;top:150px;left:100px";
+        document.body.appendChild(a);
+      }, url);
+      await Promise.all([owner.waitForNavigation({ waitUntil: "domcontentloaded" }), owner.click("#reader-navigation-fixture")]);
+    };
+
+    await openPage(owner, listing);
+    await owner.waitForNetworkIdle({ idleTime: 400 });
+    await native(reader);
+    await expectBack(listing);
+    const pinned = reader + "?version=" + versionId + "#preview";
+    await native(pinned);
+    await expectBack(listing);
+    await owner.reload();
+    await expectBack(listing);
+
+    await openReaderMore(owner);
+    const save = await owner.waitForFunction(() => [...document.querySelectorAll(".reader-card .reader-menu-action")].find(e =>
+      e.checkVisibility() && e.textContent.trim().startsWith("Save as new site")));
+    await (save.asElement() as ElementHandle<Element>).click();
+    await owner.waitForFunction(path => location.pathname.startsWith(path.slice(0, path.lastIndexOf("/") + 1))
+      && location.pathname !== path, {}, new URL(reader).pathname);
+    const fork = owner.url();
+    assert.notEqual(fork, reader);
+    await expectBack(pinned);
+    await owner.goBack({ waitUntil: "domcontentloaded" });
+    assert.equal(owner.url(), pinned);
+    await expectBack(listing);
+    await owner.goForward({ waitUntil: "domcontentloaded" });
+    assert.equal(owner.url(), fork);
+    await expectBack(pinned);
+    const followBack = async (target: any) => {
+      await owner.evaluate(selector => (document.querySelector(selector)! as HTMLElement).click(), back);
+      await owner.waitForFunction(url => location.href === url, {}, target);
+    };
+    await followBack(pinned);
+    await expectBack(listing);
+    await followBack(listing);
+
+    const direct = await browser.newPage();
+    await openPage(direct, reader);
+    await revealReader(direct);
+    await direct.waitForSelector(back);
+    assert.equal(await direct.$eval(back, element => (element as HTMLAnchorElement).href), publicUrl + "/");
+  });
+}

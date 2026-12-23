@@ -1,0 +1,119 @@
+import { useEffect, useId, useState } from "react";
+import { Building2, Globe, LockKeyhole, Minus, UserRoundCheck } from "lucide-react";
+import { bulkSharingEffects, type BulkSharingChanges as Changes, type BulkSharingPreview as Preview } from "@reslope/contracts/bulk-sharing";
+import { accessAudiences } from "@reslope/contracts/sharing-policy";
+import { countText } from "@reslope/contracts/i18n";
+import { Button, Field, Input, Select } from "../design";
+import { useUi } from "../runtime";
+import { useAudienceText } from "./audience-text";
+import Confirmation from "./bulk-confirmation";
+import { accessAudience } from "./main-sharing-model";
+import Dialog from "./sharing-dialog";
+import { refusedWith } from "./sharing-request";
+
+type Props = { slugs: string[]; onSaved(result: Preview): void; onClose(): void };
+type Load = { current?: Preview; loading: boolean; error?: string };
+const denied = "You cannot manage sharing for every selected site. Close this dialog and update your selection.";
+const icons = { keep: Minus, private: LockKeyhole, tenant: Building2, login: UserRoundCheck, anyone: Globe };
+const endpoint = "/api/me/sharing/batch";
+
+function problem(error: unknown, applying: boolean) {
+  if (refusedWith(error, 403, 404)) return denied;
+  if (refusedWith(error, 409)) return "Sharing settings changed. Refresh before applying your changes.";
+  if (applying && ((error as { status?: number }).status ?? 500) >= 500)
+    return "Could not confirm whether sharing was updated. Refresh current settings before trying again.";
+  return "Sharing was not updated. Refresh current settings to try again.";
+}
+
+export default function BulkSharingDialog({ slugs, onSaved, onClose }: Props) {
+  const { json, t } = useUi(), labels = useAudienceText(), group = useId();
+  const [{ loading, current, error }, setLoad] = useState<Load>({ loading: true });
+  const [reload, retry] = useState(0);
+  const [draft, update] = useState<Changes>({});
+  const [review, show] = useState<Preview | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    json<Preview>(endpoint, { method: "POST", body: { slugs, changes: {} } }).then(
+      result => { if (live) setLoad({ current: result, loading: false }); },
+      cause => {
+        const error = refusedWith(cause, 403, 404) ? denied : "Could not load sharing settings. Refresh to try again.";
+        if (live) setLoad(old => ({ ...old, error, loading: false }));
+      });
+    return () => { live = false; };
+  }, [json, slugs, reload]);
+
+  async function submit(confirmed: boolean) {
+    const body = { slugs, changes: draft, expectedSnapshot: current?.snapshot };
+    const send = (confirmation?: string) => json<Preview>(endpoint, { method: "POST", body: { ...body, confirmation } });
+    let applying = false;
+    try {
+      const proposal = await send();
+      if (!confirmed && draft.audience === "anyone") return show(proposal);
+      applying = true;
+      onSaved(await send(proposal.confirmation));
+    } catch (cause) {
+      show(null);
+      setLoad({ current, loading: false, error: problem(cause, applying) });
+    }
+  }
+
+  const locked = loading || !!error, keep = t("Keep current settings");
+  const items = current?.items ?? [], policies = items.map(row => row.requestedPolicy ?? row.policy);
+  const common = <T,>(values: T[], label: (value: T) => string) =>
+    new Set(values).size === 1 ? label(values[0]) : t("Settings differ across selected sites");
+  const { anyone, detach, unlist } = bulkSharingEffects(items, draft);
+  function option(value: keyof typeof icons) {
+    const Icon = icons[value], id = group + "-" + value, selected = value === (draft.audience ?? "keep");
+    const hint = value === "keep" ? common(policies.map(accessAudience), labels.label)
+      : value === "tenant" ? t("Sign in with an account in each site’s organization.") : labels.hint(value);
+    return <div className={selected ? "sharing-audience-card is-selected" : "sharing-audience-card"} key={value}>
+      <label htmlFor={id} className="sharing-audience-label">
+        <Icon aria-hidden="true" size={20} />
+        <span className="sharing-audience-text">
+          <span className="sharing-audience-title">{value === "keep" ? keep : labels.label(value)}</span>
+          <span id={id + "-hint"} className="sharing-audience-hint">{hint}</span>
+        </span>
+        <Input type="radio" name={group + "-audience"} id={id} checked={selected} value={value} aria-describedby={id + "-hint"}
+          onChange={() => update(old => ({ comments: old.comments, audience: value === "keep" ? undefined : value }))} />
+      </label>
+    </div>;
+  }
+  function refresh() { setLoad(old => ({ ...old, loading: true })); retry(n => n + 1); }
+  const unchanged = draft.comments === undefined && draft.audience === undefined;
+  return <>
+    <Dialog onClose={onClose} disabled={locked || unchanged} onSubmit={() => submit(false)}
+      title={countText(t, slugs.length, "Share {n} site", "Share {n} sites")} description={t("Your changes will apply to all selected sites.")}
+      confirmLabel={countText(t, slugs.length, "Apply to {n} site", "Apply to {n} sites")}>
+      {error && <div role="alert" className="sharing-policy-error"><p>{t(error)}</p>
+        <Button disabled={loading} size="sm" onClick={error === denied ? onClose : refresh}>{t(error === denied ? "Close and update selection" : "Refresh current settings")}</Button>
+      </div>}
+      {loading && <p role="status">{t("Loading sharing settings")}</p>}
+      {current && <section className="sharing-section">
+        <details className="bulk-sharing-selection"><summary>{t("View selected sites")}</summary>
+          <ul>{items.map(item => <li key={item.slug}><span>{item.title}</span><small>{labels.label(accessAudience(item.policy))}</small></li>)}</ul>
+        </details>
+        <fieldset disabled={locked} className="sharing-audiences">
+          <legend>{t("Who can access through each site's link")}</legend>
+          <div className="sharing-audience-list">{option("keep")}{accessAudiences(current.canSelectOrganization).map(key => key !== "passcode" && option(key))}</div>
+        </fieldset>
+        <Field label={t("Allow comments")}>
+          <Select disabled={locked} value={String(draft.comments ?? "keep")} onChange={({ target: { value } }) =>
+            update(old => ({ ...old, comments: value === "keep" ? undefined : value === "true" }))}>
+            <option value="keep">{keep} — {common(policies.map(p => p.comments), enabled => t(enabled ? "On" : "Off"))}</option>
+            <option value="true">{t("On")}</option><option value="false">{t("Off")}</option>
+          </Select>
+        </Field>
+        <div aria-live="polite" className="bulk-sharing-effects">
+          {anyone > 0 && <p>{countText(t, anyone, "Anyone with the link can access this site without signing in.", "Anyone with a link can access these {n} sites without signing in.")}</p>}
+          {detach > 0 && <p>{countText(t, detach, "One site will use custom settings and stop following folder or all-sites sharing settings.", "{n} sites will use custom settings and stop following folder or all-sites sharing settings.")}</p>}
+          {unlist > 0 && <p>{countText(t, unlist, "One site will also be removed from Discover.", "{n} sites will also be removed from Discover.")}</p>}
+          {draft.audience === "private" && <p>{t("Existing members and independent sharing links keep their access.")}</p>}
+          {draft.audience === "anyone" && <p className="scope-muted">{t("You will confirm access and choose whether to list sites in Discover in the next step.")}</p>}
+        </div>
+      </section>}
+    </Dialog>
+    {review && <Confirmation items={review.items} onClose={() => show(null)} onSubmit={() => submit(true)}
+      listInDiscover={draft.listInDiscover} onListingChange={listInDiscover => update(old => ({ ...old, listInDiscover }))} />}
+  </>;
+}

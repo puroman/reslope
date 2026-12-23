@@ -1,0 +1,20 @@
+.quick-love { position: relative; }
+.quick-love[aria-pressed="true"] { color: var(--color-accent); }
+.quick-love[aria-disabled="true"] { opacity: .45; }
+
+/* The hearts that fly up after a new like. Each brings its own way, lean, size and start; the cloud ends after the last one. */
+.love-cloud {
+  --cloud-life: 1.1s; --heart-flight: 820ms;
+  position: absolute; inset: 0; color: var(--color-accent); pointer-events: none;
+  animation: cloud-end var(--cloud-life) both;
+}
+.love-cloud svg { position: absolute; top: 25%; left: 25%; width: var(--heart-width); height: auto; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .love-cloud svg { animation: heart-rise var(--heart-flight) var(--ease-out) var(--heart-delay) both; }
+}
+@keyframes cloud-end { to { visibility: hidden; } }
+@keyframes heart-rise {
+  from { opacity: 0; transform: scale(.4); }
+  22%, 55% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--tilt)) scale(.8); }
+}

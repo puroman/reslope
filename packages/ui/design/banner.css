@@ -1,0 +1,23 @@
+.ds-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+  font: var(--type-body);
+  text-align: start;
+}
+.ds-banner-copy { flex: 1; min-inline-size: 0; }
+.ds-banner-title { color: var(--color-text); font: var(--type-body-strong); }
+.ds-banner-icon { display: flex; margin-block-start: var(--space-0-5); color: var(--color-text-tertiary); }
+.ds-banner-actions { display: flex; gap: var(--space-2); align-self: center; margin-inline-start: auto; }
+.ds-banner[data-tone="danger"] { background: var(--color-danger-subtle); }
+.ds-banner[data-tone="warning"] { background: var(--color-warning-subtle); }
+.ds-banner[data-tone="success"] { background: var(--color-success-subtle); }
+.ds-banner[data-tone="danger"] .ds-banner-icon { color: var(--color-danger); }
+.ds-banner[data-tone="warning"] .ds-banner-icon { color: var(--color-warning-text); }
+.ds-banner[data-tone="success"] .ds-banner-icon { color: var(--color-success); }

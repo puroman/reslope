@@ -1,0 +1,49 @@
+import type { ReactNode } from "react";
+import { installCommands } from "@reslope/contracts/install-commands";
+import { guideAddress } from "./agent-prompt";
+import GuideLinks from "./guide-links";
+import CommandBlock from "./command-block";
+import { useUi } from "../runtime";
+import "./connection.css";
+
+function Downloads({ base }: { base: string }) {
+  const { t } = useUi();
+  const commands = installCommands(base);
+  const download = (name: keyof typeof commands, file: string, label: string) => <>
+    <p><a href={`${base}/for-agents/${file}`}>{label}</a></p>
+    <CommandBlock copyLabel={t("Copy command")} command={commands[name]} />
+  </>;
+  return <details id="install-skill">
+    <summary>{t("Install the skill or rules")}</summary><p>{t("Each file is generated for this deployment and includes its agent policy and skill_version; download it again when the version changes.")}</p>
+    {download("claude", "skill.zip", t("Claude Code skill"))}
+    {download("codex", "skill.zip", t("Codex skill (~/.agents/skills)"))}
+    {download("agents", "AGENTS.md", t("AGENTS.md block (add to a repository)"))}
+    {download("cursor", "cursor-rule.mdc", t("Cursor rule"))}
+    <p>{t("MCP clients that support skills load it from the server as skill://reslope/SKILL.md.")}</p>
+  </details>;
+}
+
+export default function SetupGuide({ children, base }: { children: ReactNode; base: string }) {
+  const { path, t } = useUi();
+  const destinations = [
+    { id: "connection-help", label: t("Authentication and troubleshooting ↓") }, { id: "install-skill", label: t("Install the skill or rules ↓") },
+    { id: "full-guide", label: t("Full publishing guide ↓") }, { id: "file-limits", label: t("Supported files and limits ↓") },
+  ];
+  return <div className="guide">
+    <h1>{t("Let agents publish, find and update work")}</h1><p className="intro">{t("Choose one way to connect the tools you already use.")}</p>
+    {children}
+    <GuideLinks links={destinations} external={{ label: t("Machine-readable guide ↗"), href: guideAddress(base) }} />
+    <details id="connection-help">
+      <summary>{t("Authentication and troubleshooting")}</summary>
+      {[
+        t("CLI and remote MCP use the same Bearer credentials and account permissions. Configure each client separately. Operator tokens have broad privileges; remote MCP requires authentication for every request."),
+        t("In CLI, an environment token overrides a saved token. Check the server address and stale RESLOPE_TOKEN when authentication fails. CLI logout removes local credentials; revoke a personal token on your Account page to stop its use by every client."),
+        t("A cloud agent cannot reach localhost on your computer. Use a server address reachable from the agent. The browser cannot detect whether the CLI is installed or connected on another machine."),
+        t("CLI and MCP create private artifacts by default. To share the main link, explicitly enable link access. Independent links are an advanced option; existing access rules stay unchanged."),
+      ].map(text => <p key={text}>{text}</p>)}
+    </details>
+    <Downloads base={base} />
+    <details id="file-limits"><summary>{t("Supported files and limits")}</summary><p>{t("HTML, folders, ZIP, PDF and Office documents. Sizes, formats and what a hosted page may do at runtime are set out in the full guide below.")}</p></details>
+    <p id="full-guide"><a href={path("/for-agents/reference")}>{t("Full publishing guide")} →</a></p>
+  </div>;
+}

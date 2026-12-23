@@ -1,0 +1,23 @@
+import identity from "./identity.json";
+
+export const SITE_NAME = identity.name;
+export const BRAND_MARK = identity.mark;
+export const BRAND_CARD_PATH = "/brand/social.png";
+export const BRAND_CARD_SIZE = { width: 1200, height: 630 } as const;
+export const CARD_IMAGE_SEGMENT = "og-image.png";
+
+export function instanceBrand(displayName = SITE_NAME) {
+  const bundled = displayName === SITE_NAME;
+  return {
+    displayName,
+    shortName: bundled ? identity.shortName : displayName,
+    socialImage: bundled ? BRAND_CARD_PATH : "/icon.png",
+    socialSize: bundled ? BRAND_CARD_SIZE : { width: 256, height: 256 },
+  };
+}
+
+const LINK_PREVIEW_BOT = /Slackbot-LinkExpanding|Slack-ImgProxy|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|TelegramBot|WhatsApp\/|Discordbot|SkypeUriPreview|Notion|redditbot|Pinterestbot|Embedly|Iframely|vkShare|Mastodon|Bluesky|Cardyb|Google-PageRenderer|Mattermost|RocketChat|Zoom(?:Bot)?\s?Embed|MicrosoftPreview/i;
+
+export function isLinkPreviewBot(userAgent: string | null | undefined): boolean {
+  return Boolean(userAgent && LINK_PREVIEW_BOT.test(userAgent));
+}

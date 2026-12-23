@@ -1,0 +1,12 @@
+.ds-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: var(--icon-lg);
+  min-block-size: var(--icon-lg);
+  padding-inline: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs);
+  color: var(--color-text-tertiary);
+  background: var(--color-bg);
+  font: var(--type-micro);
+}

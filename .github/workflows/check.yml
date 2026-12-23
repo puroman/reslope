@@ -1,0 +1,29 @@
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Reads the version from packageManager in package.json.
+      - uses: oven-sh/setup-bun@v2
+      - if: github.event_name == 'pull_request'
+        run: bun run check:commit-msg "${{ github.event.pull_request.base.sha }}"
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --cwd cli
+      - run: bun audit --prod && bun audit --prod --cwd cli
+      - run: sh scripts/check-cli-install.sh
+      - run: bun run check:readme && bun run check:tokens && bun run generate:openapi && bun run check:architecture
+      - run: bun run typecheck && bun run lint
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-dev
+      - run: bun run build:archive && bun run build
+      - run: bun run check:licenses
+      - run: bun run --cwd apps/api test:transport
+      - run: bun run test
+      - run: bun run --cwd cli test
+      - run: bun run --cwd apps/web test:ssr
+      - run: make test-pg

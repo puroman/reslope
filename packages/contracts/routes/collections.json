@@ -1,0 +1,169 @@
+{
+  "paths": {
+    "/api/collections/{token}": {
+      "get": {
+        "operationId": "readSharedCollection",
+        "summary": "Read the documents accessible to the current viewer through a collection link",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Access decision or the accessible subset of the collection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionReader"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The collection could not be read."
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "CollectionReader": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "items"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "unavailable",
+                "login",
+                "empty"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "name",
+            "owner",
+            "folders",
+            "items"
+          ],
+          "properties": {
+            "state": {
+              "const": "ready"
+            },
+            "name": {
+              "type": "string"
+            },
+            "owner": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "folders": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "count"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "slug",
+                  "folderId",
+                  "title",
+                  "tenantName",
+                  "updatedAt",
+                  "comments"
+                ],
+                "properties": {
+                  "slug": {
+                    "type": "string"
+                  },
+                  "folderId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "tenantName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "updatedAt": {
+                    "type": "integer"
+                  },
+                  "comments": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

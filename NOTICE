@@ -1,0 +1,50 @@
+Reslope
+
+artifact-site
+Copyright 2025-2026 LexMount
+This product includes software developed at LexMount (https://github.com/lexmount).
+Used under the MIT license. See LICENSE.
+
+Third-party works retain their own terms.
+
+Web
+- Base UI (@base-ui/react, Material-UI SAS), MIT. The dialog and tooltip
+  adaptations use shadcn/ui recipes, Copyright 2023 shadcn, MIT.
+  See licenses/shadcn-ui.txt and https://github.com/shadcn-ui/ui.
+- Inter Variable and Inter Variable Italic from inter-ui, SIL OFL 1.1.
+- Lucide React, ISC, including the Feather-derived icons under MIT.
+- Emoji Picker React, MIT. PostHog JS includes Apache-2.0 and MIT notices.
+- Google G is a trademark of Google LLC, used for Google sign-in.
+  Source https://www.gstatic.com/images/branding/productlogos/googleg/v6/24px.svg
+  https://developers.google.com/identity/branding-guidelines
+- The web build serves the bundled dependency licenses and font terms at
+  <base path>/_web/THIRD-PARTY.txt and includes them in apps/web/dist/client.
+
+API
+- Mozilla PDF.js (pdfjs-dist), Apache-2.0. License files in public/vendor/pdfjs/
+  travel with the runtime and the resources they cover.
+  LICENSE                                  PDF.js
+  cmaps/LICENSE                            Adobe CMaps
+  standard_fonts/LICENSE_FOXIT             PDFium / Foxit fonts
+  standard_fonts/LICENSE_LIBERATION        Red Hat Liberation fonts, GPLv2 with exceptions
+  iccs/LICENSE                             ICC profile, CC0 1.0
+  wasm/LICENSE_JBIG2, LICENSE_PDFJS_JBIG2   JBIG2 decoder and wrapper
+  wasm/LICENSE_OPENJPEG, LICENSE_PDFJS_OPENJPEG   OpenJPEG decoder and wrapper
+  wasm/LICENSE_QCMS, LICENSE_PDFJS_QCMS    qcms and wrapper
+- @napi-rs/canvas uses Google Skia. See licenses/skia.txt for its BSD terms.
+  https://github.com/google/skia/blob/7219df0fb0ff64f26adad448f94e8c001b964e6a/LICENSE
+- PostHog Node includes Apache-2.0 and MIT notices.
+- sharp uses libvips and native libraries under separate licenses. The installed
+  @img/sharp-libvips-* and @img/sharp-wasm32 README and versions.json describe the platform build.
+  Linux glibc source archives and patches are indexed by SHA-256 in
+  licenses/sharp-libvips-1.3.4.txt. Build scripts and platform settings are at
+  https://github.com/lovell/sharp-libvips/tree/v1.3.4
+- The archive reader dynamically links libarchive. Debian package copyright
+  files live under /usr/share/doc in the runtime image.
+
+Source and packaging
+- The RAR fixtures are from libarchive v3.8.2. See test/fixtures/archives/LICENSE
+  and test/fixtures/archives/README.md.
+- CODE_OF_CONDUCT.md adapts Contributor Covenant 2.1, CC BY-SA 4.0.
+- Runtime images include RUNTIME-NOTICES.txt for installed npm packages.
+  The CLI has its own NOTICE and dependency report.

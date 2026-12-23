@@ -1,0 +1,26 @@
+import { managementReasonHeaders } from "@reslope/contracts/management-reason";
+
+type Call = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; signal?: AbortSignal };
+
+/** Calls a sharing endpoint without caching. A refusal is thrown with its HTTP status and code. */
+export async function sharingRequest<T>(request: typeof fetch, path: string, { method = "GET", body, signal }: Call = {}): Promise<T> {
+  const response = await request(path, {
+    method, signal, cache: "no-store",
+    ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+  });
+  const answer = await response.json().catch(() => null);
+  if (!response.ok) throw Object.assign(new Error(answer?.error || "Request failed"), { status: response.status, code: answer?.code });
+  return answer;
+}
+
+export const failureText = (error: unknown) => error instanceof Error ? error.message : "Request failed";
+export function refusedWith(error: unknown, ...statuses: number[]) {
+  return statuses.includes((error as { status?: number }).status ?? 0);
+}
+
+/** Sends the reason for a management action along with every request. */
+export const withReason = (request: typeof fetch, reason: string): typeof fetch => (input, init) => {
+  const headers = new Headers(init?.headers);
+  for (const [name, value] of Object.entries(managementReasonHeaders(reason))) headers.set(name, value);
+  return request(input, { ...init, headers });
+};

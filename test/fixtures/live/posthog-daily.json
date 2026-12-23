@@ -1,0 +1,7 @@
+{
+  "columns": ["date", "visitors", "conversion_rate"],
+  "results": [
+    ["2026-12-05", 142, 0.12],
+    ["2026-12-06", 158, null]
+  ]
+}

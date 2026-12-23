@@ -1,0 +1,203 @@
+import { Fragment, useId, useState, type FormEvent } from "react";
+import { isShortConnectorInterval, LIVE_MODEL_DAILY_LIMITS } from "@reslope/contracts/capabilities";
+import { Banner, Button, Checkbox, Input, useConfirm } from "@reslope/ui/design";
+import { relTime } from "@reslope/ui/rel-time";
+import { useUi } from "@reslope/ui/runtime";
+import { authorizationPage, hostQuestion, intervalLabel, keyAdvice, oauthFor, requestRows, runProblem, runsModel, serviceName, wordsFor, type LiveConnector, type Note } from "./live-view";
+import type { useConnectors } from "./use-connectors";
+
+const RUN_CHECKS = 15, RUN_CHECK_MS = 2000;
+export type Action = "save" | "run" | "remove" | "approve" | "connect";
+export type Busy = { name: string; action: Action };
+
+/** One connector: what it runs and for whom, and what its owner can do about it. Only one action runs at a time in the panel. */
+export function Connector({ connector, declarationHash, viewerId, busy, setBusy, load, send, onConnect, onLater }: {
+  connector: LiveConnector;
+  declarationHash: string;
+  viewerId: string | null;
+  busy?: Busy;
+  setBusy: (busy?: Busy) => void;
+  onConnect: () => void;
+  onLater: () => void;
+} & Pick<ReturnType<typeof useConnectors>, "load" | "send">) {
+  const { t, locale } = useUi();
+  const { confirm } = useConfirm();
+  const titleId = useId();
+  const [note, setNote] = useState<Note>();
+  const [testing, setTesting] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const [confirmed, setConfirmed] = useState<string>();
+  const { name, declaration, host, addedAt, lastRunAt, lastResult } = connector;
+  const state = testing ? "testing" : connector.state;
+  const service = serviceName(connector), words = wordsFor(declaration), oauth = oauthFor(declaration), model = runsModel(declaration);
+  const question = hostQuestion(connector, declarationHash), hostConfirmed = !question || confirmed === question;
+  const terms = { declarationHash, ...(question && { confirmedHost: host }) };
+  const pending = busy?.name === name ? busy.action : undefined;
+
+  async function act(action: Action, work: () => Promise<Note | undefined>) {
+    if (busy) return;
+    setBusy({ name, action });
+    setNote(undefined);
+    try { setNote(await work()); }
+    catch { setNote({ tone: "danger", text: t("Could not reach the server. Try again.") }); }
+    finally { setBusy(undefined); }
+  }
+  /** Reads the connector again after a change. */
+  async function reread(): Promise<{ now?: LiveConnector; unread?: Note }> {
+    const status = await load();
+    return status ? { now: status.connectors.find(item => item.name === name) } : { unread: { tone: "danger", text: t("Could not load the Live status.") } };
+  }
+  async function refusal({ status }: Response, otherwise: string): Promise<Note | undefined> {
+    if (status === 409 || status === 404) await load();
+    if (status === 404) return;
+    if (status === 409) return { tone: "warning", text: t("This connector changed while the panel was open. Check it and try again.") };
+    return { tone: "danger", text: status === 401 || status === 403 ? t("Only the owner, signed in with a browser, can do this.") : t(otherwise) };
+  }
+  async function run(test: boolean): Promise<Note | undefined> {
+    const response = await send(name, "run", "POST");
+    const problem = runProblem(response.status, response.headers.get("retry-after"), connector, test, t);
+    if (problem?.tone === "danger" || !problem) {
+      let status = await load();
+      // An accepted run is still going: wait until its result is recorded.
+      for (let check = 0; response.status === 202 && check < RUN_CHECKS && status?.connectors.find(item => item.name === name)?.lastRunAt === lastRunAt; check++) {
+        await new Promise(resolve => setTimeout(resolve, RUN_CHECK_MS));
+        status = await load();
+      }
+    }
+    return problem;
+  }
+  const saveKey = (key: string) => act("save", async () => {
+    const response = await send(name, "secret", "PUT", { key, ...terms });
+    if (response.status === 400) return { tone: "danger", text: t("The key needs at least 16 characters and no line breaks. Paste it again.") };
+    if (response.status === 503) return { tone: "danger", text: t("This server cannot store keys yet. Ask an operator to set up key storage.") };
+    if (!response.ok) return refusal(response, "Could not save the key. Paste it again.");
+    setReplacing(false);
+    setConfirmed(undefined);
+    setTesting(!model);
+    try {
+      const { now, unread } = await reread();
+      return !model && now?.state === "live" ? await run(true) : unread;
+    } finally { setTesting(false); }
+  });
+  const end = () => act("remove", async () => {
+    if (!await confirm({ title: t(words.endTitle, { service }), description: t(words.endDetail), confirmLabel: t(words.end), danger: true })) return;
+    const response = await send(name, "secret", "DELETE");
+    if (!response.ok) return refusal(response, words.endFailed);
+    setReplacing(false);
+    await load();
+    return { tone: "neutral", text: t(words.ended) };
+  });
+  const connect = ({ provider, failed, unavailable }: NonNullable<typeof oauth>) => {
+    onConnect();
+    return act("connect", async () => {
+      const response = await send(name, provider, "POST", { declarationHash });
+      if (!response.ok) return refusal(response, response.status === 503 ? unavailable : failed);
+      const page = authorizationPage((await response.json()).authorizationUrl, provider);
+      if (!page) return { tone: "danger", text: t(failed) };
+      window.location.assign(page);
+    });
+  };
+  const approve = () => act("approve", async () => {
+    const response = await send(name, "approve", "POST", terms);
+    if (!response.ok) return refusal(response, "Could not approve the change. Try again.");
+    setConfirmed(undefined);
+    const { now, unread } = await reread();
+    return now?.state === "live" && !model ? run(false) : unread;
+  });
+
+  const approving = state === "needs_approval", settled = state === "live" || state === "stopped";
+  const asksKey = !oauth && (state === "needs_key" || (replacing && settled)), reviewing = asksKey || approving;
+  const date = (options: Intl.DateTimeFormatOptions, value: number) => new Intl.DateTimeFormat(locale, options).format(value);
+  const stoppedAt = lastRunAt === null ? null : date({ hour: "numeric", minute: "2-digit" }, lastRunAt);
+  const banners: Record<typeof state, Note> = {
+    needs_key: { tone: "warning", text: t(words.needed) },
+    testing: { tone: "neutral", text: t("Key sealed. Running each request once…") },
+    live: { tone: "success", text: t("Live. This artifact updates itself.") },
+    needs_approval: { tone: "warning", text: t(words.changed) },
+    stopped: { tone: "danger", text: stoppedAt ? t("Stopped at {time}. The page shows the data it already has.", { time: stoppedAt }) : t("Stopped. The page shows the data it already has.") },
+  };
+  const added = addedAt !== null && t(connector.addedBy && connector.addedBy === viewerId ? "added {date} by you" : "added {date}", { date: date({ day: "numeric", month: "short" }, addedAt) });
+  const destination = oauth ? host : state === "needs_key" ? t("The key will be sent only to {host}.", { host }) : approving ? t("Sent only to {host}.", { host })
+    : [connector.hint && t("Key •••• {hint}", { hint: connector.hint }), added, state === "live" && t("sent only to {host}", { host })].filter(Boolean).join(" · ");
+  const lastRun = lastRunAt === null ? t("Not run yet")
+    : [relTime(lastRunAt, t, locale), lastResult === "budget_paused" ? t("Daily limit reached. Runs resume after midnight UTC.") : lastResult].filter(Boolean).join(" · ");
+  const fact = (label: string, value: string, detail = false) => <div className={detail ? "reader-live-detail" : undefined}><dt>{t(label)}</dt><dd>{value}</dd></div>;
+  const endButton = <Button disabled={Boolean(busy)} onClick={() => void end()}>{t(words.end)}</Button>;
+
+  return <section className="reader-live-connector" data-state={state} aria-labelledby={titleId}>
+    <Banner tone={banners[state].tone} announce="polite">{banners[state].text}</Banner>
+    <h3 id={titleId}><span className="reader-live-dot" data-state={state} aria-hidden="true" />{name === declaration.type ? service : `${service} · ${name}`}</h3>
+    {destination && <p className="reader-live-host">{destination}</p>}
+    {approving && <p>{t("It will now run:")}</p>}
+    <dl className="reader-live-rows">
+      {reviewing && declaration.type === "posthog" && fact("PostHog project", declaration.project)}
+      {reviewing && declaration.type === "http" && declaration.auth && <>
+        {fact("Key header", declaration.auth.header)}
+        {declaration.auth.prefix && fact("Key prefix", declaration.auth.prefix, true)}
+      </>}
+      {requestRows(declaration, t).map(({ name: request, label, into, details }, index) => <Fragment key={request}>
+        <div>
+          <dt>{label}</dt>
+          <dd>
+            {testing ? t("running…") : t("{every} → {into}", { every: intervalLabel(declaration.every, t), into })}
+            {index === 0 && isShortConnectorInterval(declaration.every) &&
+              <p className="reader-live-note">{t("Use 10 minutes or longer when possible. Refresh on demand when you need newer data. Frequent runs add load to the provider and the server.")}</p>}
+          </dd>
+        </div>
+        {(reviewing || oauth) && details.map(([detail, value]) => <div key={detail} className="reader-live-detail"><dt>{detail}</dt><dd>{value}</dd></div>)}
+      </Fragment>)}
+      {settled && fact("Last run", lastRun)}
+      {model && fact("Daily model budget", t("{calls} calls and {tokens} tokens", LIVE_MODEL_DAILY_LIMITS))}
+      {state === "stopped" && fact("Reason", oauth && lastResult === "key_refused" ? t(oauth.expired) : connector.stoppedReason ?? t("Not recorded"))}
+      {!testing && fact(state === "needs_key" ? "Who will see the results" : "Who sees the results", t("Everyone who can open this artifact"))}
+    </dl>
+    {approving && <p className="reader-live-note">{t("The page keeps showing the data it already has. Nothing runs until you decide.")}</p>}
+    {reviewing && question && <>
+      <p className="reader-live-note">{t("{host} receives your key and supplies the data your readers see.", { host })}</p>
+      <label className="reader-live-confirm">
+        <Checkbox checked={hostConfirmed} onChange={event => setConfirmed(event.target.checked ? question : undefined)} />
+        {t("I confirm that {host} issued this key.", { host })}
+      </label>
+    </>}
+    {asksKey && <>
+      <KeyForm name={name} service={service} saving={pending === "save"} locked={Boolean(pending)} ready={!busy && hostConfirmed}
+        saveLabel={t(model ? "Save key" : "Save and test")} onSave={saveKey} onCancel={state === "needs_key" ? undefined : () => setReplacing(false)} />
+      <p className="reader-live-note">{t(keyAdvice(declaration))} {t("After saving, nobody can read the key back, you included.")}</p>
+    </>}
+    {oauth && !approving && <p className="reader-live-note">{t(oauth.scope)}</p>}
+    {note && <div className="reader-live-notice"><Banner tone={note.tone} announce={note.tone === "danger" ? "assertive" : "polite"}>{note.text}</Banner></div>}
+    {(oauth ? !approving : settled && !asksKey) && <div className="reader-live-actions">
+      {state === "live" && <Button disabled={Boolean(busy)} onClick={() => void act("run", () => run(false))}>{t(pending === "run" ? "Running…" : "Run now")}</Button>}
+      <Button variant={state === "live" ? undefined : "primary"} disabled={Boolean(busy)} onClick={() => { if (oauth) void connect(oauth); else setReplacing(true); }}>
+        {t(!oauth ? "Replace key" : pending === "connect" ? "Connecting…" : state === "needs_key" ? oauth.connect : oauth.reconnect)}</Button>
+      {(!oauth || addedAt !== null) && endButton}
+    </div>}
+    {approving && <div className="reader-live-actions">
+      <Button variant="primary" disabled={Boolean(busy) || !hostConfirmed} onClick={() => void approve()}>
+        {t(pending === "approve" ? "Approving…" : addedAt !== null && !model ? "Approve and run" : "Approve")}</Button>
+      {oauth && addedAt !== null && endButton}
+      <Button disabled={Boolean(busy)} onClick={onLater}>{t("Not now")}</Button>
+    </div>}
+  </section>;
+}
+
+/** Holds a key only while it is being typed: saving and cancelling both forget it. */
+function KeyForm({ name, service, saving, locked, ready, saveLabel, onSave, onCancel }: {
+  name: string; service: string; saving: boolean; locked: boolean; ready: boolean; saveLabel: string; onSave: (key: string) => Promise<void>; onCancel?: () => void;
+}) {
+  const { t } = useUi();
+  const [key, setKey] = useState("");
+  const label = t("{service} key", { service });
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!key.trim() || !ready) return;
+    setKey("");
+    void onSave(key);
+  }
+  return <form className="reader-live-key" onSubmit={submit}>
+    <Input type="password" name={`live-key-${name}`} autoComplete="off" spellCheck={false} aria-label={label} placeholder={label} value={key} disabled={locked}
+      onChange={event => setKey(event.target.value)} />
+    <Button type="submit" variant="primary" disabled={!ready || !key.trim()}>{saving ? t("Saving…") : saveLabel}</Button>
+    {onCancel && <Button onClick={onCancel}>{t("Cancel")}</Button>}
+  </form>;
+}

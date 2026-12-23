@@ -1,0 +1,13 @@
+diff --git a/lib/third_party/parsel-js/parsel-js.js b/lib/third_party/parsel-js/parsel-js.js
+index 42c7bc715adbc5ac428e5eb68b5a5937483ad3e8..38dd57fb78d9751163d44f9fdf4a79c68da4028b 100644
+--- a/lib/third_party/parsel-js/parsel-js.js
++++ b/lib/third_party/parsel-js/parsel-js.js
+@@ -40,7 +40,7 @@ var getArgumentPatternByType = (type) => {
+   switch (type) {
+     case "pseudo-element":
+     case "pseudo-class":
+-      return new RegExp(TOKENS[type].source.replace("(?<argument>\xB6*)", "(?<argument>.*)"), "gu");
++      return new RegExp(TOKENS[type].source.replace(/\(\?<argument>[^)]*\)/, "(?<argument>.*)"), "gu");
+     default:
+       return TOKENS[type];
+   }

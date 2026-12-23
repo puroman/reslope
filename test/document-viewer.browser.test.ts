@@ -1,0 +1,113 @@
+import { readFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import path from "node:path";
+import puppeteer, { type Browser, type Page } from "puppeteer-core";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { buildDocumentWrapperFiles } from "@/lib/documents/pages";
+import { buildCommentPdf } from "./fixtures/comment-pdf";
+
+const PAGES = 60;
+
+describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
+  let browser: Browser, server: Server, origin: string, page: Page, stuck: boolean;
+
+  beforeAll(async () => {
+    const pdf = buildCommentPdf(PAGES);
+    const [viewer] = buildDocumentWrapperFiles("", { format: "pdf", originalName: "Report.pdf", originalRelpath: "original/Report.pdf" }, pdf.length, null);
+    server = createServer(async (request, response) => {
+      const { pathname } = new URL(request.url!, "http://local");
+      response.setHeader("Access-Control-Allow-Origin", "*"); // the page has no origin of its own in the sandbox
+      if (pathname === "/embed") {
+        response.setHeader("Content-Type", "text/html");
+        response.end('<iframe sandbox="allow-scripts allow-downloads" style="width:0;height:600px;border:0" src="/doc/"></iframe>');
+      } else if (pathname === "/doc/") {
+        response.setHeader("Content-Type", "text/html");
+        response.end(viewer.bytes);
+      } else if (pathname === "/doc/original/Report.pdf") response.end(pdf);
+      else if (pathname.startsWith("/vendor/pdfjs/")) {
+        if (stuck) return;
+        response.setHeader("Content-Type", "text/javascript");
+        const bytes = await readFile(path.join("public", pathname)).catch(() => null);
+        response.writeHead(bytes ? 200 : 404).end(bytes);
+      } else response.writeHead(404).end();
+    });
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    browser = await puppeteer.launch({ executablePath: process.env.E2E_CHROME, headless: true, args: process.env.CI ? ["--no-sandbox"] : [] });
+  });
+  afterAll(async () => {
+    await browser?.close();
+    server?.closeAllConnections();
+    server?.close();
+  });
+  beforeEach(async () => {
+    stuck = false;
+    page = await browser.newPage();
+    page.setDefaultTimeout(15_000);
+    await page.setViewport({ width: 1280, height: 800 });
+  });
+  afterEach(() => page.close());
+
+  /** The pages that hold a drawing. The others only keep their place. */
+  const drawn = () => page.$$eval("#stage canvas", found => (found as HTMLCanvasElement[])
+    .filter(canvas => canvas.width > 0 && canvas.nextElementSibling?.className === "textLayer").map(canvas => Number(canvas.dataset.page)));
+  const open = async () => { await page.goto(origin + "/doc/"); await expect.poll(drawn, { timeout: 15_000 }).toContain(1); };
+  const slide = (text: string) => page.waitForFunction(wanted => document.getElementById("shpg")!.textContent === wanted, {}, text);
+
+  it("draws only the pages near the screen and lets go of the ones left behind", async () => {
+    await open();
+    expect(await page.$$eval("#stage canvas", found => found.length)).toBe(PAGES);
+    expect(await page.$eval("#pages", label => label.textContent)).toBe(`${PAGES} pages`);
+    await expect.poll(() => page.$eval(".textLayer", layer => layer.textContent)).toBe(`Page 1 of ${PAGES}`);
+    expect((await drawn()).length).toBeLessThanOrEqual(4);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect.poll(drawn, { timeout: 15_000 }).toContain(PAGES);
+    const kept = await drawn();
+    expect(kept).not.toContain(1);
+    expect(kept.length).toBeLessThanOrEqual(4);
+    expect(await page.$eval("#stage canvas", canvas => (canvas as HTMLCanvasElement).width)).toBe(0);
+  });
+
+  it("offers the original when the viewer does not start", async () => {
+    stuck = true;
+    // The viewer waits 20 seconds before it says so.
+    await page.evaluateOnNewDocument(() => {
+      const wait = window.setTimeout;
+      window.setTimeout = ((run: () => void, ms: number) => wait(run, ms === 20_000 ? 50 : ms)) as typeof setTimeout;
+    });
+    await page.goto(origin + "/doc/", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("#err", { visible: true });
+    expect(await page.$eval("#errtitle", title => title.textContent)).toBe("Still loading");
+    expect(await page.$eval("#err a", link => link.getAttribute("href"))).toBe("original/Report.pdf?__artifact_download=1");
+  });
+
+  it("shows one page at a time in the presentation and returns with Escape or Exit", async () => {
+    await open();
+    await page.click("#play");
+    await slide(`1 / ${PAGES}`);
+    expect(await page.$eval("#slide", canvas => (canvas as HTMLCanvasElement).getContext("2d")!
+      .getImageData(0, 0, 1, 1).data[3])).toBe(255);
+    await page.keyboard.press("ArrowRight");
+    await slide(`2 / ${PAGES}`);
+    await page.keyboard.press("End");
+    await slide(`${PAGES} / ${PAGES}`);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.getElementById("show")!.hidden);
+    await page.click("#play");
+    await slide(`1 / ${PAGES}`);
+    await page.focus("#shx");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.getElementById("show")!.hidden);
+  });
+
+  it("waits in a sandboxed frame without a width, and draws once it has one", async () => {
+    await page.goto(origin + "/embed");
+    const frame = (await (await page.waitForSelector("iframe"))!.contentFrame())!;
+    await frame.waitForFunction(count => document.getElementById("pages")!.textContent === `${count} pages`, {}, PAGES);
+    expect(await frame.$$eval(".textLayer", layers => layers.length)).toBe(0);
+    await page.$eval("iframe", element => { element.style.width = "900px"; });
+    await frame.waitForSelector(".textLayer");
+    expect(await frame.$eval("#stage canvas", canvas => (canvas as HTMLCanvasElement).clientWidth)).toBeLessThanOrEqual(900);
+    expect(await frame.$eval("#err", notice => getComputedStyle(notice).display)).toBe("none");
+  });
+});

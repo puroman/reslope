@@ -1,0 +1,87 @@
+/* The news inside the reader's dot. Empty, the slot is the plain dot; with news it holds avatars, a count and a preview. */
+.indicator-content {
+  --dot-press: 90ms; --dot-count: 360ms; --dot-arrival: 700ms; --dot-ring-news: 1.2s; --dot-ring-idle: 3.2s;
+  position: relative; display: grid; place-items: center; pointer-events: none;
+}
+.indicator-content:empty {
+  width: 18px; height: 18px; border-radius: var(--radius-full);
+  background: var(--color-accent); outline: 3px solid var(--color-accent-subtle); box-shadow: var(--shadow-sm);
+}
+.reader-indicator .indicator-content > .activity-avatar { border: 2px solid var(--color-bg); outline: 2px solid var(--color-accent); box-shadow: var(--shadow-md); }
+.reader-indicator .indicator-content > .second {
+  position: absolute; left: calc(-1 * var(--space-1)); bottom: calc(-1 * var(--space-1));
+  outline: 0; box-shadow: var(--shadow-sm);
+}
+.indicator-badge {
+  position: absolute; right: calc(-1 * var(--space-1)); top: calc(-1 * var(--space-1));
+  min-width: var(--space-4); padding: 0 var(--space-1); border: 2px solid var(--color-bg); border-radius: var(--radius-full);
+  color: var(--color-on-avatar); background: var(--color-accent);
+  font: var(--type-micro); font-variant-numeric: tabular-nums; text-align: center;
+}
+/* A ring that spreads from the dot; it stays invisible unless an animation below shows it. */
+.indicator-content::after {
+  content: ""; position: absolute; inset: 0; z-index: calc(-1 * var(--layer-raised));
+  border-radius: var(--radius-full); background: var(--color-accent); opacity: 0; pointer-events: none;
+}
+
+/* The dot answers the pointer: it grows, gives way and lifts. The spring makes it overshoot and settle. */
+.indicator-content:empty, .indicator-content > .activity-avatar:first-child {
+  transition: scale var(--duration-spring) var(--ease-spring), filter var(--duration-base) var(--ease-out);
+}
+@media (hover: hover) {
+  .reader-indicator:hover :where(.indicator-content:empty, .indicator-content > .activity-avatar:first-child) { scale: 1.22; }
+}
+.reader-indicator:active :where(.indicator-content:empty, .indicator-content > .activity-avatar:first-child) {
+  scale: .82; transition-duration: var(--dot-press); transition-timing-function: var(--ease-out);
+}
+.reader-indicator[data-dragging] :where(.indicator-content:empty, .indicator-content > .activity-avatar:first-child) {
+  scale: 1.24; filter: drop-shadow(0 var(--space-2) var(--space-4) var(--color-scrim));
+}
+
+/* The preview opens away from the nearer edges of the screen: on hover or focus, and by itself when something arrives. */
+.indicator-peek {
+  position: absolute; top: 0; display: grid; gap: var(--space-2); width: max-content; max-width: min(290px, 72vw);
+  padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg);
+  color: var(--color-text); background: var(--glass); backdrop-filter: var(--blur); box-shadow: var(--shadow-md);
+  font: var(--type-body-strong); text-align: left;
+  opacity: 0; visibility: hidden; scale: .94;
+  transition: opacity var(--duration-base) var(--ease-out), scale var(--duration-base) var(--ease-out), visibility 0s linear var(--duration-base);
+}
+.reader-indicator[data-side="left"] .indicator-peek { left: calc(100% + var(--space-2)); transform-origin: left center; }
+.reader-indicator[data-side="right"] .indicator-peek { right: calc(100% + var(--space-2)); transform-origin: right center; }
+.reader-indicator[data-half="bottom"] .indicator-peek { top: auto; bottom: 0; }
+.indicator-peek[data-show] { opacity: 1; visibility: visible; scale: 1; transition-delay: initial; }
+@media (hover: hover) {
+  .reader-indicator:is(:hover, :focus-visible) .indicator-peek { opacity: 1; visibility: visible; scale: 1; transition-delay: initial; }
+}
+.reader-indicator[data-dragging] .indicator-peek { opacity: 0; visibility: hidden; }
+
+.peek-row { display: grid; grid-template-columns: var(--control-xs) minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); font: var(--type-body); }
+.peek-copy { display: grid; gap: 0; min-width: 0; }
+.peek-copy b { font: var(--type-title-3); }
+.peek-copy small { overflow: hidden; color: var(--color-text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.peek-row svg { margin-top: var(--space-0-5); color: var(--color-text-secondary); }
+.peek-row[data-kind="Likes"] svg { color: var(--color-accent); fill: var(--color-accent); }
+.peek-more, .peek-hint { color: var(--color-text-tertiary); font: var(--type-small-strong); }
+.peek-hint { padding-top: var(--space-1-5); border-top: 1px solid var(--color-border-subtle); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .indicator-content:empty::after { animation: dot-ring var(--dot-ring-idle) var(--ease-out) infinite; }
+  .reader-indicator:where(:has(.indicator-peek[data-show])) .indicator-content::after { animation: dot-ring var(--dot-ring-news) var(--ease-out) 3; }
+  .indicator-content > .activity-avatar:first-child { animation: dot-arrive var(--dot-arrival) var(--ease-out); }
+  .indicator-badge { animation: badge-pop var(--dot-count) var(--ease-out); }
+  .peek-row { animation: peek-row-enter var(--duration-base) var(--ease-out) both; }
+  .peek-row:nth-child(2) { animation-delay: calc(var(--duration-instant) * .75); }
+  .peek-row:nth-child(3) { animation-delay: var(--duration-fast); }
+  @keyframes dot-ring { from { opacity: .5; scale: 1; } 70%, to { opacity: 0; scale: 2.4; } }
+  @keyframes dot-arrive { from { opacity: 0; scale: .3; } 45% { opacity: 1; scale: 1.18; } 65% { scale: .94; } 82% { scale: 1.04; } to { scale: 1; } }
+  @keyframes badge-pop { from { scale: .4; } 60% { scale: 1.2; } to { scale: 1; } }
+  @keyframes peek-row-enter { from { opacity: 0; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .indicator-content:empty, .indicator-content > .activity-avatar:first-child { transition: none; }
+}
+@media (forced-colors: active) {
+  .indicator-content:empty { --forced-dot: Highlight; background: var(--forced-dot); forced-color-adjust: none; }
+  .indicator-peek { backdrop-filter: none; }
+}

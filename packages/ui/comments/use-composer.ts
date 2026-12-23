@@ -1,0 +1,54 @@
+import { useEffect, useEffectEvent, useMemo, useSyncExternalStore } from "react";
+import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import { browserRandomId } from "../browser-random-id";
+import { commentRequest } from "./comment-client";
+import { browserDrafts } from "./comment-drafts";
+import { createComposer, type Outbox } from "./core/composer";
+import type { DiscussionSource } from "./core/feed";
+import { uploadImage } from "./upload-image";
+import { browserClock } from "./use-discussion-feed";
+
+function outbox(comments: string, source: DiscussionSource, shareToken?: string): Outbox {
+  const post = <T>(path: string, method: string, body?: object) =>
+    commentRequest<T>(comments + path, shareToken, { method, ...(body && { body: JSON.stringify(body) }) });
+  return {
+    async send(target, { body, format, mentions, images }, clientRequestId) {
+      const text = { body, bodyFormat: format, mentions, attachmentIds: images.map(image => image.id) };
+      if (target.kind === "create") {
+        return post<CommentThreadDetail>("", "POST", { ...text, scope: target.scope, anchor: target.anchor, clientRequestId });
+      }
+      const messages = `/${target.thread.thread.id}/messages`;
+      if (target.kind === "reply") await post(messages, "POST", { ...text, clientRequestId });
+      else await post(`${messages}/${target.message.id}`, "PATCH", { ...text, expectedRevision: target.message.revision });
+      return null;
+    },
+    latest: async ({ thread, message }) => (await source.thread(thread.thread.id)).messages.items.find(item => item.id === message.id),
+    upload({ siteId, versionId, entry }, file, progress) {
+      const form = new FormData();
+      form.set("scope", JSON.stringify({ siteId, versionId, entry }));
+      form.set("file", file);
+      return uploadImage(`${comments}/attachments`, form, shareToken, progress);
+    },
+    forget: image => { void post(`/attachments/${image.id}`, "DELETE").catch(() => {}); },
+  };
+}
+
+/** Runs the composer while the screen is mounted. Leaving the page stores the drafts, or asks first when that fails. */
+export function useComposer({ comments, source, shareToken, viewerId, scope, refused }: {
+  comments: string; source: DiscussionSource; shareToken?: string; viewerId: string | null; scope: CommentScope; refused: () => void;
+}) {
+  const { siteId } = scope;
+  const composer = useMemo(() => createComposer({
+    store: viewerId ? browserDrafts(() => sessionStorage, viewerId, siteId) : null,
+    outbox: outbox(comments, source, shareToken), clock: browserClock, newId: browserRandomId,
+  }), [comments, source, shareToken, viewerId, siteId]);
+  const onRefused = useEffectEvent(refused);
+  useEffect(() => {
+    const page = new AbortController(), { signal } = page;
+    window.addEventListener("pagehide", () => { composer.store(); }, { signal });
+    window.addEventListener("beforeunload", event => { if (!composer.store()) { event.preventDefault(); event.returnValue = ""; } }, { signal });
+    composer.start(() => onRefused());
+    return () => { page.abort(); composer.stop(); };
+  }, [composer]);
+  return { composer, writing: useSyncExternalStore(composer.subscribe, composer.getState, composer.getState) };
+}

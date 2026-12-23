@@ -1,0 +1,32 @@
+# Added by `make up` only when .env has no RESLOPE_DATABASE_URL.
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:18-alpine}
+    container_name: reslope-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: reslope
+      POSTGRES_DB: reslope
+      # No `:?` guard, so `make down / ps / logs` work on a half-set-up stack; `make doctor` reports it.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    ports:
+      # Bound to loopback: for host tools only.
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      # postgres:18 stores data in a per-major-version subdirectory, so mount the parent; a later
+      # in-place major upgrade depends on it.
+      - ${POSTGRES_DATA_PATH:-./pgdata}:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reslope -d reslope"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 10s
+
+  api:
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Takes the place of the blank value in .env. No TLS: traffic stays on the compose network.
+      RESLOPE_DATABASE_URL: postgres://reslope:${POSTGRES_PASSWORD}@postgres:5432/reslope?sslmode=disable

@@ -1,0 +1,269 @@
+import { createHash } from "node:crypto";
+import { zipSync } from "fflate";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { rbacQuery } from "@/lib/db";
+import { limits } from "@/lib/config";
+import { translatorFor } from "@reslope/contracts/i18n";
+import { pickedFiles, pickedFolder, type Picked } from "@reslope/ui/upload/core/files";
+import { createUploads, type UploadBrowser } from "@reslope/ui/upload/core/publish";
+import { UploadProblem } from "@reslope/ui/upload/core/problem";
+import { uploadBrowser } from "@reslope/ui/upload/browser-uploads";
+import { isPost, isPut, uploadApi } from "./fixtures/upload-api";
+
+const COMMIT = /^\/api\/uploads\/[^/]+\/commit$/, FILES = /^\/api\/uploads\/[^/]+\/files\//, CHUNKS = /^\/api\/uploads\/[^/]+\/chunks$/;
+const MiB = 1024 * 1024;
+const api = uploadApi();
+const saved = new Map<string, string>();
+let request: typeof fetch;
+/** One open page. A second screen of the same visitor stands for the page after a reload. */
+const screen = (changes: Partial<UploadBrowser> = {}, fetcher = request) => createUploads({
+  ...uploadBrowser(fetcher), wait: async () => {},
+  saved: { get: key => saved.get(key) ?? null, set: (key, value) => { saved.set(key, value); }, delete: key => { saved.delete(key); } }, ...changes,
+}, translatorFor("en"));
+
+const page = (name = "report.html", body = "<title>Report</title>") => pickedFiles([new File([body], name, { lastModified: 1 })]);
+const folder = (): Picked => pickedFolder(["index.html", "style.css", "logo.svg"].map(name => ({ path: `site/${name}`, file: new File([name], name, { lastModified: 1 }) })));
+const archive = (body: string | Uint8Array<ArrayBuffer> = zipSync({ "index.html": Buffer.from("<h1>Hi</h1>") }) as Uint8Array<ArrayBuffer>) => pickedFiles([new File([body], "site.zip", { lastModified: 1 })]);
+const problem = (kind: UploadProblem["kind"]) => expect.objectContaining({ kind });
+const big = () => page("large.html", "<title>Large</title>" + " ".repeat(21 * MiB));
+
+beforeEach(async () => {
+  api.reset(); saved.clear(); request = api.visitor();
+  for (const table of ["package_jobs", "upload_sessions", "publish_operations"]) await rbacQuery(`DELETE FROM ${table}`);
+  await rbacQuery("UPDATE sites SET deleted_at=1 WHERE deleted_at IS NULL");
+});
+
+describe("a publication whose outcome is unknown", () => {
+  it.each([
+    ["a page", () => page(), isPost("/api/sites")],
+    ["pasted HTML", () => "<title>Report</title>", isPost("/api/sites")],
+    ["a large page", big, isPost(COMMIT)],
+    ["a folder", folder, isPost(COMMIT)],
+    ["an archive", () => archive(), isPost(COMMIT)],
+  ])("publishes %s once", async (_name, content, lost) => {
+    const uploads = screen();
+    api.loseAnswer(lost);
+    await expect(uploads.publish({ content: content() })).rejects.toEqual(problem("unknown"));
+    expect(await uploads.publish({ content: content() })).toBeTruthy();
+    expect(await api.publishedTitles()).toHaveLength(1);
+  });
+
+  it("does not confuse a changed file with the lost one", async () => {
+    const uploads = screen();
+    api.loseAnswer(isPost("/api/sites"));
+    await expect(uploads.publish({ content: page() })).rejects.toThrow("Retry to check the result");
+    await uploads.publish({ content: page("report.html", "<title>Another</title>") });
+    expect(await api.publishedTitles()).toEqual(["Report", "Another"]);
+  });
+
+  it("publishes the same file twice when the person asked for it twice", async () => {
+    const uploads = screen();
+    await uploads.publish({ content: page() });
+    await uploads.publish({ content: page() });
+    expect(await api.publishedTitles()).toEqual(["Report", "Report"]);
+  });
+
+  it("gives a first-time guest the token to edit the page, also after a lost answer", async () => {
+    const uploads = screen();
+    api.loseAnswer(isPost("/api/sites"), 1);
+    await uploads.publish({ content: page() }).catch(() => {});
+    expect(await uploads.publish({ content: page() })).toMatchObject({ slug: expect.any(String), editToken: expect.any(String) });
+  });
+});
+
+describe("an interrupted transfer", () => {
+  it("repeats a cut file and goes on", async () => {
+    api.loseRequest(isPut(FILES), 2);
+    const progress: number[] = [];
+    expect(await screen().publish({ content: folder(), title: "Folder" }, { progress: done => progress.push(done) })).toEqual({ job: expect.any(String) });
+    expect(progress).toEqual([0, 10, 19, 27]);
+    expect(await api.publishedTitles()).toEqual(["Folder"]);
+  });
+
+  it("sends only the missing files when the person tries again", async () => {
+    const uploads = screen();
+    api.loseRequest(({ method, path }) => method === "PUT" && path.endsWith("logo.svg"), 4);
+    await expect(uploads.publish({ content: folder() })).rejects.toThrow("Upload interrupted");
+    api.log.length = 0;
+    await uploads.publish({ content: folder() });
+    expect(api.count(isPut(FILES))).toBe(1);
+    expect(await api.publishedTitles()).toEqual(["site"]);
+  });
+
+  it("starts over when the server has forgotten the upload", async () => {
+    const uploads = screen();
+    api.loseAnswer(isPut(FILES), 4);
+    await expect(uploads.publish({ content: folder() })).rejects.toEqual(problem("unknown"));
+    await rbacQuery("DELETE FROM upload_sessions");
+    await uploads.publish({ content: folder() });
+    expect(await api.publishedTitles()).toHaveLength(1);
+  });
+
+  it("does not repeat a file that the server refuses", async () => {
+    api.refuse(isPut(FILES), 400, { error: "File is too large" });
+    await expect(screen().publish({ content: folder() })).rejects.toEqual(new UploadProblem("refused", "File is too large"));
+    expect(api.count(isPut(FILES))).toBe(1);
+  });
+
+  it("refuses unsafe paths before it sends anything", async () => {
+    for (const path of ["../index.html", "a/../index.html", "a\\index.html"]) {
+      await expect(screen().publish({ content: { files: [{ path, file: new File(["x"], "index.html") }] } })).rejects.toEqual(problem("refused"));
+    }
+    expect(api.log).toEqual([]);
+  });
+});
+
+describe("an archive", () => {
+  const noise = () => { const bytes = new Uint8Array(4 * MiB + 1); for (let i = 0; i < bytes.length; i += 4096) bytes[i] = i / 4096; return bytes; };
+
+  it("is sent in parts of 4 MiB and continues after a reload", async () => {
+    api.loseRequest(isPut(CHUNKS), 0);
+    api.loseRequest(({ method, path }) => method === "PUT" && CHUNKS.test(path) && api.count(isPut(CHUNKS)) > 1, 4);
+    await expect(screen().publish({ content: archive(noise()) })).rejects.toThrow("Select the same file again to resume");
+    const before = api.count(isPut(CHUNKS)), progress: number[] = [];
+    expect(await screen().publish({ content: archive(noise()) }, { progress: done => progress.push(done) })).toEqual({ job: expect.any(String) });
+    expect(api.count(isPut(CHUNKS)) - before).toBe(1);
+    expect(progress).toEqual([0, 4 * MiB, 4 * MiB + 1]);
+    expect(saved.size).toBe(0);
+  });
+
+  it("shows the earlier upload when it was submitted before the reload", async () => {
+    api.loseAnswer(isPost(COMMIT));
+    await expect(screen().publish({ content: archive() })).rejects.toEqual(problem("unknown"));
+    const [session] = saved.values();
+    expect(await screen().publish({ content: archive() })).toEqual({ job: session });
+    expect(await api.publishedTitles()).toHaveLength(1);
+  });
+
+  it("recognises contents and choices, not only names", async () => {
+    api.refuse(isPost(COMMIT), 503, {}, 3);
+    const uploads = screen();
+    for (const upload of [{ content: archive("one") }, { content: archive("two") }, { content: archive("one"), draft: true }]) await uploads.publish(upload).catch(() => {});
+    expect(new Set(saved.keys()).size).toBe(3);
+    const content = createHash("sha256").update("one").digest("hex");
+    const whole = createHash("sha256").update(JSON.stringify([3, [content]])).digest("hex");
+    expect([...saved.keys()][0]).toBe(`anonymous:${whole}:["",false,"site.zip"]`);
+  });
+
+  describe("without a digest", () => {
+    const plain = { digest: async () => null };
+    it("lets the server compare the parts it holds", async () => {
+      api.refuse(isPost(COMMIT), 503);
+      await screen(plain).publish({ content: archive() }).catch(() => {});
+      await screen(plain).publish({ content: archive() });
+      expect(await api.publishedTitles()).toHaveLength(1);
+      expect(api.count(isPost("/api/uploads"))).toBe(1);
+    });
+    it("starts over for a different archive of the same size", async () => {
+      api.refuse(isPost(COMMIT), 503);
+      await screen(plain).publish({ content: archive("one") }).catch(() => {});
+      expect(await screen(plain).publish({ content: archive("two") })).toEqual({ job: expect.any(String) });
+      expect(api.count(isPost("/api/uploads"))).toBe(2);
+    });
+    it.each([[true, 1], [false, 2], [null, 1]])("asks whether a submitted archive is the same one (%s)", async (answer, opened) => {
+      api.loseAnswer(isPost(COMMIT));
+      await screen(plain).publish({ content: archive() }).catch(() => {});
+      const [earlier] = saved.values();
+      const result = await screen(plain).publish({ content: archive() }, { confirmPrevious: async () => answer });
+      expect(result).toEqual(answer === null ? null : { job: answer ? earlier : expect.not.stringMatching(earlier) });
+      expect(api.count(isPost("/api/uploads"))).toBe(opened);
+      expect(saved.size).toBe(answer === null ? 1 : 0);
+    });
+  });
+
+  it("is refused above the server's limit, and accepted at it", async () => {
+    const limit = vi.spyOn(limits, "archiveMaxBytes", "get").mockReturnValue(3);
+    try {
+      await expect(screen().publish({ content: archive("four") })).rejects.toThrow("Archive exceeds the server upload limit.");
+      expect(api.count(isPost("/api/uploads"))).toBe(0);
+      expect(await screen().publish({ content: archive("one") })).toEqual({ job: expect.any(String) });
+    } finally { limit.mockRestore(); }
+  });
+});
+
+describe("a new version", () => {
+  const versions = async (slug: string) => Number((await rbacQuery("SELECT COUNT(*) AS n FROM versions v JOIN sites s ON s.id=v.site_id WHERE s.slug=$1", [slug]))[0].n);
+  async function existing(content: Picked) {
+    await screen().publish({ content });
+    await api.publishedTitles();
+    const [site] = await rbacQuery("SELECT slug,current_version_id FROM sites WHERE deleted_at IS NULL");
+    api.log.length = 0;
+    return { slug: String(site.slug), expected: String(site.current_version_id) };
+  }
+
+  it.each([["a page", () => page(), isPost(/\/versions$/)], ["a folder", folder, isPost(COMMIT)], ["an archive", () => archive(), isPost(COMMIT)]])("from %s is published once", async (_name, content, lost) => {
+    const version = await existing(content());
+    const uploads = screen(), next = { content: content(), version, official: false };
+    api.loseAnswer(lost);
+    await expect(uploads.publish(next)).rejects.toEqual(problem("unknown"));
+    expect(await uploads.publish(next)).toMatchObject({ slug: version.slug, versionId: expect.any(String) });
+    expect(await versions(version.slug)).toBe(2);
+  });
+
+  it.each([["a page", () => page()], ["a folder", folder]])("from %s never replaces one that someone else published", async (_name, content) => {
+    const version = await existing(content());
+    await screen().publish({ content: content(), version });
+    await expect(screen().publish({ content: content(), version })).rejects.toEqual(problem("conflict"));
+    expect(await versions(version.slug)).toBe(2);
+  });
+
+  it("reports the server's progress and waits through passing failures", async () => {
+    const version = await existing(folder());
+    const processing = vi.fn();
+    const polling = ({ method, path }: { method: string; path: string }) => method === "GET" && path.startsWith("/api/uploads/ver_");
+    api.refuse(polling, 429); api.refuse(polling, 502); api.loseAnswer(polling);
+    await screen().publish({ content: folder(), version }, { processing });
+    expect(processing).toHaveBeenLastCalledWith(expect.objectContaining({ status: "completed" }));
+  });
+
+  it("asks the server to try again instead of sending the archive again", async () => {
+    const version = await existing(archive());
+    const uploads = screen(), next = { content: archive(), version };
+    api.loseAnswer(isPost(COMMIT));
+    await uploads.publish(next).catch(() => {});
+    await rbacQuery("UPDATE package_jobs SET state='failed',retryable=1");
+    api.log.length = 0;
+    expect(await uploads.publish(next)).toMatchObject({ slug: version.slug });
+    expect(api.count(isPost(/\/retry$/))).toBe(1);
+    expect(api.count(({ method }) => method === "PUT")).toBe(0);
+  });
+
+  it("explains an archive that the server cannot open, and lets the person choose another", async () => {
+    const version = await existing(folder());
+    const uploads = screen();
+    await expect(uploads.publish({ content: archive("not a zip"), version })).rejects.toEqual(problem("refused"));
+    expect(await uploads.publish({ content: archive(), version })).toMatchObject({ slug: version.slug });
+  });
+
+  it("does not take a failed question about an earlier upload for a refusal", async () => {
+    const version = await existing(folder());
+    const uploads = screen(), next = { content: folder(), version };
+    api.loseAnswer(isPost(COMMIT));
+    await uploads.publish(next).catch(() => {});
+    api.refuse(({ method }) => method === "GET", 400, { error: "Lookup failed" });
+    await expect(uploads.publish(next)).rejects.toEqual(new UploadProblem("unknown", "Lookup failed"));
+    await uploads.publish(next);
+    expect(await versions(version.slug)).toBe(2);
+  });
+});
+
+describe("a refusal", () => {
+  const details = { kind: "bytes", limit: 1024, used: 900, requested: 200 };
+  const answer = async (status: number, body: object) => {
+    api.refuse(isPost("/api/sites"), status, body);
+    return await screen().publish({ content: page() }).catch(error => error) as UploadProblem;
+  };
+  it("carries checked quota numbers", async () => {
+    expect(await answer(403, { error: "Storage limit reached", code: "quota_exceeded", details })).toMatchObject({ kind: "quota", quota: details, message: "Storage limit reached" });
+    expect((await answer(403, { code: "forbidden", details })).quota).toBeUndefined();
+    expect((await answer(403, { code: "quota_exceeded", details: { ...details, limit: -1 } })).quota).toBeUndefined();
+    expect((await answer(403, { code: "quota_exceeded" })).quota).toBeUndefined();
+  });
+  it.each([[400, "refused"], [401, "refused"], [413, "refused"], [422, "refused"], [408, "unknown"], [429, "unknown"], [500, "unknown"], [503, "unknown"]] as const)("tells %i apart (%s)", async (status, kind) => {
+    expect(await answer(status, { error: "Reason" })).toMatchObject({ kind, message: "Reason" });
+  });
+  it("replaces an internal error with advice and names a wordless status", async () => {
+    expect((await answer(500, { error: "internal error" })).message).toContain("The server could not process this upload.");
+    expect((await answer(413, {})).message).toBe("Publish failed (413)");
+  });
+});

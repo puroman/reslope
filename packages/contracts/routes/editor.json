@@ -1,0 +1,165 @@
+{
+  "paths": {
+    "/api/sites/{slug}/editor": {
+      "get": {
+        "operationId": "readEditorPage",
+        "summary": "Resolve the permitted editor, revision picker, access notice or reader redirect",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pick",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resolve the permitted editor, revision picker, access notice or reader redirect."
+          },
+          "404": {
+            "description": "Artifact or revision unavailable."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/edit-frame": {
+      "get": {
+        "operationId": "readEditFrame",
+        "summary": "Read a sandboxed visual editing document for a permitted revision",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read a sandboxed visual editing document for a permitted revision."
+          },
+          "404": {
+            "description": "Artifact or revision unavailable."
+          },
+          "403": {
+            "description": "Content editing is unavailable to this visitor."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/permissions": {
+      "get": {
+        "operationId": "readEditorPermissions",
+        "summary": "Read effective artifact permissions",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read effective artifact permissions."
+          },
+          "404": {
+            "description": "Artifact or revision unavailable."
+          }
+        }
+      },
+      "post": {
+        "operationId": "exchangeEditorReceipt",
+        "summary": "Resolve permissions and exchange an anonymous management receipt for its site cookie",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resolve permissions and exchange an anonymous management receipt for its site cookie."
+          },
+          "404": {
+            "description": "Artifact or revision unavailable."
+          }
+        }
+      }
+    }
+  }
+}

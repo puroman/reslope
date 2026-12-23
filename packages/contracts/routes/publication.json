@@ -1,0 +1,1027 @@
+{
+  "paths": {
+    "/api/v1/publications": {
+      "post": {
+        "operationId": "publishArtifact",
+        "summary": "Publish an artifact or update an existing artifact",
+        "description": "Supply one content source to create a version. To replace content, include the slug and expected_version. To edit only the capability declaration, supply slug, capabilities and expected_version. To change only metadata or access, supply the slug and changed fields. Keep the same Idempotency-Key and inputs to recover a saved content operation after losing the response. A saved version can include dataNextSteps with advisory guidance and per-field errors if requested changes need a retry.",
+        "security": [
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
+          },
+          {
+            "SessionCookie": []
+          },
+          {
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A caller-scoped recovery key for content writes. Keys expire after seven days.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{8,128}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Content or metadata saved. Check for individual follow-up errors.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationResult"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Package accepted for processing. Poll the upload status by version ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationProcessing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid publication input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid credential is required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The identity lacks permission or the request origin is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The artifact or staged upload is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The expected version, operation input or current operation state conflicts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The recovery window has expired.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The inline body exceeds the accepted size.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The configured rate limit was reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/uploads/jobs": {
+      "get": {
+        "operationId": "listUploadJobs",
+        "summary": "List recent package processing tasks visible to this browser or account",
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current caller’s unexpired package tasks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "jobs"
+                  ],
+                  "properties": {
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PackageJobStatus"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The presented credential is no longer valid."
+          }
+        }
+      }
+    },
+    "/api/sites/{slug}/export": {
+      "get": {
+        "operationId": "exportArtifactVersion",
+        "summary": "Download an authorized version's original files or read its export manifest",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version_id",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact version. Omit for the current or fixed-share version."
+          },
+          {
+            "in": "query",
+            "name": "manifest",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Return JSON containing the version, file list and capability declaration."
+          },
+          {
+            "in": "query",
+            "name": "include_data",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Include a fresh, rule-filtered SQLite export at .artifact-data/snapshot.sqlite. Requires source-export permission, data-manager access and a db declaration. Cannot be combined with manifest=1."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Source ZIP, optionally including live data, or the JSON version manifest.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionExportManifest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ZIP options are incompatible or the source cannot be bundled with data."
+          },
+          "403": {
+            "description": "The caller lacks source export access or data-manager access for an opt-in data export."
+          },
+          "404": {
+            "description": "The artifact or version is unavailable to the caller, or artifact data is disabled for an opt-in data export."
+          },
+          "410": {
+            "description": "The artifact has been taken down."
+          },
+          "503": {
+            "description": "Live data is unavailable or data access changed during preparation."
+          }
+        }
+      }
+    }
+  },
+  "securitySchemes": {
+    "OperatorBearer": {
+      "type": "http",
+      "scheme": "bearer",
+      "description": "Configured operator token for administrative API requests."
+    }
+  },
+  "schemas": {
+    "PublicationFile": {
+      "type": "object",
+      "required": [
+        "path",
+        "content"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "content": {
+          "type": "string"
+        },
+        "encoding": {
+          "type": "string",
+          "enum": [
+            "utf8",
+            "base64"
+          ],
+          "default": "utf8"
+        }
+      }
+    },
+    "PublicationCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "headline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 90
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 48
+          },
+          "maxItems": 4
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "image": {
+          "type": "string",
+          "description": "Base64 PNG or JPEG, up to 512 KiB decoded."
+        }
+      }
+    },
+    "PublicationInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "expected_version": {
+          "type": "string",
+          "description": "Current version ID read before replacing content.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "html": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/PublicationFile"
+          },
+          "minItems": 1
+        },
+        "upload_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "maxItems": 20
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "preview": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "auto",
+                "page"
+              ]
+            },
+            {
+              "$ref": "#/components/schemas/PublicationCard"
+            }
+          ]
+        },
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "private",
+            "team",
+            "unlisted",
+            "public"
+          ],
+          "description": "Main-link access to apply. A new artifact with an explicit request starts private. Omitting the field uses existing defaults on creation and preserves access on updates."
+        },
+        "official": {
+          "type": "boolean"
+        },
+        "capabilities": {
+          "$ref": "#/components/schemas/CapabilityDeclaration"
+        },
+        "draft": {
+          "type": "boolean",
+          "description": "Mark a new artifact as Draft. Main-link access is governed by sharing."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "html"
+          ]
+        },
+        {
+          "required": [
+            "files"
+          ]
+        },
+        {
+          "required": [
+            "upload_id"
+          ]
+        },
+        {
+          "required": [
+            "slug"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "html"
+                ]
+              },
+              {
+                "required": [
+                  "files"
+                ]
+              },
+              {
+                "required": [
+                  "upload_id"
+                ]
+              },
+              {
+                "required": [
+                  "expected_version"
+                ]
+              },
+              {
+                "required": [
+                  "official"
+                ]
+              },
+              {
+                "required": [
+                  "capabilities"
+                ]
+              }
+            ]
+          },
+          "anyOf": [
+            {
+              "required": [
+                "title"
+              ]
+            },
+            {
+              "required": [
+                "tags"
+              ]
+            },
+            {
+              "required": [
+                "description"
+              ]
+            },
+            {
+              "required": [
+                "preview"
+              ]
+            },
+            {
+              "required": [
+                "visibility"
+              ]
+            }
+          ]
+        },
+        {
+          "required": [
+            "slug",
+            "expected_version",
+            "capabilities"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "html"
+                ]
+              },
+              {
+                "required": [
+                  "files"
+                ]
+              },
+              {
+                "required": [
+                  "upload_id"
+                ]
+              },
+              {
+                "required": [
+                  "title"
+                ]
+              },
+              {
+                "required": [
+                  "tags"
+                ]
+              },
+              {
+                "required": [
+                  "description"
+                ]
+              },
+              {
+                "required": [
+                  "preview"
+                ]
+              },
+              {
+                "required": [
+                  "visibility"
+                ]
+              },
+              {
+                "required": [
+                  "official"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "slug"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "html"
+                ]
+              },
+              {
+                "required": [
+                  "files"
+                ]
+              },
+              {
+                "required": [
+                  "upload_id"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "expected_version"
+            ]
+          }
+        }
+      ],
+      "dependentRequired": {
+        "expected_version": [
+          "slug"
+        ]
+      }
+    },
+    "PublicationResult": {
+      "type": "object",
+      "required": [
+        "slug"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string"
+        },
+        "versionId": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "access": {
+          "type": "string"
+        },
+        "preview": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer"
+            }
+          }
+        },
+        "tagsError": {
+          "type": "string"
+        },
+        "descriptionError": {
+          "type": "string"
+        },
+        "previewError": {
+          "type": "string"
+        },
+        "visibilityError": {
+          "type": "string"
+        },
+        "capabilities": {
+          "$ref": "#/components/schemas/CapabilityDeclaration"
+        },
+        "dataNextSteps": {
+          "type": "array",
+          "description": "Optional advisory guidance for the saved version. Each entry names an MCP tool and the arguments to use.",
+          "items": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "tool",
+              "arguments"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              },
+              "arguments": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "liveNextSteps": {
+          "type": "object",
+          "description": "Present when the saved version declares connectors. It carries the setup link to give the owner and the connectors still missing a key or an approval. It never carries a key.",
+          "required": [
+            "code",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "live_setup"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "setupUrl": {
+              "type": "string",
+              "description": "The reader address with ?panel=live, which opens the Live setup panel."
+            },
+            "connectors": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "host",
+                  "state"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "host": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "needs_key",
+                      "needs_approval"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "capabilityWarnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/CapabilityWarning"
+          }
+        }
+      }
+    },
+    "PublicationProcessing": {
+      "type": "object",
+      "required": [
+        "status",
+        "versionId"
+      ],
+      "properties": {
+        "versionId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "processing"
+          ]
+        }
+      }
+    },
+    "PublicationError": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "currentVersionId": {
+          "type": "string",
+          "description": "Current content version on a version conflict."
+        }
+      }
+    },
+    "PackageJobStatus": {
+      "type": "object",
+      "required": [
+        "versionId",
+        "title",
+        "targetSlug",
+        "status",
+        "stage",
+        "processedFiles",
+        "totalFiles",
+        "attempts",
+        "retryable",
+        "expiresAt"
+      ],
+      "properties": {
+        "versionId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "targetSlug": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "processing",
+            "failed",
+            "completed"
+          ]
+        },
+        "stage": {
+          "type": "string"
+        },
+        "processedFiles": {
+          "type": "integer"
+        },
+        "totalFiles": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "attempts": {
+          "type": "integer"
+        },
+        "generation": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "failure": {
+          "type": "object"
+        },
+        "result": {
+          "$ref": "#/components/schemas/PublicationResult"
+        },
+        "expiresAt": {
+          "type": "integer"
+        }
+      }
+    },
+    "CapabilityDeclaration": {
+      "type": "object",
+      "description": "An immutable version declaration. Omit on a content write to inherit from the current version at commit time or start empty. An empty object clears the declaration. A supplied object replaces it in full. Known options are validated and inert JSON is preserved.",
+      "additionalProperties": true,
+      "properties": {
+        "connectors": {
+          "$ref": "#/components/schemas/ConnectorDeclaration"
+        },
+        "db": {
+          "type": "object",
+          "properties": {
+            "rules": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "$ref": "#/components/schemas/CapabilityRule"
+              }
+            }
+          }
+        },
+        "user": {
+          "type": "object",
+          "properties": {
+            "scopes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "profile",
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "artifact": {
+          "type": "object",
+          "properties": {
+            "publish": {
+              "type": "boolean"
+            }
+          }
+        },
+        "self": {
+          "type": "object",
+          "properties": {
+            "publish": {
+              "type": "boolean"
+            }
+          }
+        },
+        "assets": {
+          "type": "object",
+          "properties": {
+            "upload": {
+              "type": "string",
+              "enum": [
+                "interact",
+                "admin"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "CapabilityRule": {
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "A logical prefix, empty for the root, with up to 16 segments and an optional terminal {self} selector. Selectors must be unique."
+        },
+        "read": {
+          "type": "string",
+          "enum": [
+            "view",
+            "interact",
+            "admin",
+            "owner",
+            "self"
+          ],
+          "description": "The self level requires a terminal {self} selector. An explicit parent rule beside a {self} selector must set both actions."
+        },
+        "write": {
+          "type": "string",
+          "enum": [
+            "view",
+            "interact",
+            "admin",
+            "owner",
+            "self"
+          ],
+          "description": "The self level requires a terminal {self} selector. An explicit parent rule beside a {self} selector must set both actions."
+        }
+      }
+    },
+    "CapabilityWarning": {
+      "type": "object",
+      "required": [
+        "capability",
+        "code"
+      ],
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "inert_capability",
+            "inert_option",
+            "unrecognized_topics",
+            "connector_interval_short"
+          ]
+        },
+        "option": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "description": "Advisory guidance when available."
+        }
+      }
+    },
+    "VersionExportManifest": {
+      "type": "object",
+      "required": [
+        "slug",
+        "versionId",
+        "files",
+        "capabilities"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string"
+        },
+        "versionId": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "capabilities": {
+          "$ref": "#/components/schemas/CapabilityDeclaration"
+        },
+        "capabilityWarnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/CapabilityWarning"
+          }
+        }
+      }
+    }
+  }
+}

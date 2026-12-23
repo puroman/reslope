@@ -1,0 +1,120 @@
+import { backgroundSession, backgroundPasscode, backgroundShare, bindBackgroundSession, bindBackgroundPasscode, bindBackgroundShare } from "@/lib/background-session";
+import { requestBase } from "@/lib/public-base";
+import { ANALYTICS_CLIENT_HEADER } from "@/lib/product-analytics";
+
+type Arguments = {
+  slug?: string; versionId?: string; file?: string; shareId?: string; threadId?: string; key?: string; name?: string;
+  query?: Record<string, string | string[]>; raw?: BodyInit; body?: unknown;
+};
+export type DispatchOptions = { http?: boolean; observe?: (response: Response) => void };
+export type Operation = keyof ReturnType<typeof routes>;
+
+function routes({ slug, versionId, file, threadId, shareId, key, name }: Required<Omit<Arguments, "query" | "raw" | "body">>) {
+  const item = "/api/sites/" + encodeURIComponent(slug);
+  const thread = item + "/comments/" + encodeURIComponent(threadId);
+  return {
+    share_revoke: async () => ["DELETE", `${item}/shares/${encodeURIComponent(shareId)}`, (await import("./share-item")).DELETE] as const,
+    visibility: async () => ["GET", `${item}/sharing`, (await import("./sharing")).GET] as const,
+    visibility_set: async () => ["PUT", `${item}/sharing`, (await import("./sharing")).PUT] as const,
+    public_list: async () => ["GET", "/api/sites", (await import("./site-collection")).GET] as const,
+    folders: async () => ["GET", "/api/me/folders", (await import("./account/filing")).GET] as const,
+    move: async () => ["PUT", "/api/me/folders/assignments", (await import("./account/filing")).PUT] as const,
+    comments_list: async () => ["GET", `${item}/comments/agent-list`, (await import("./discussions/routes")).agentList.GET] as const,
+    comment_read: async () => ["GET", thread, (await import("./discussions/routes")).thread.GET] as const,
+    comment_messages: async () => ["GET", `${thread}/messages`, (await import("./discussions/routes")).messages.GET] as const,
+    comment_result: async () => ["PATCH", `${thread}/result`, (await import("./comment-result")).PATCH] as const,
+    comment_reply: async () => ["POST", `${thread}/messages`, (await import("./discussions/routes")).messages.POST] as const,
+    comment_context: async () => ["GET", `${thread}/agent-context`, (await import("./discussions/routes")).context.GET] as const,
+    operation_status: async () => ["GET", `/api/operations/${encodeURIComponent(key)}`, (await import("./operation-status")).GET] as const,
+    upload_retry: async () => ["POST", `/api/uploads/${encodeURIComponent(versionId)}/retry`, (await import("./upload-retry")).POST] as const,
+    upload_status: async () => ["GET", `/api/uploads/${encodeURIComponent(versionId)}`, (await import("./upload-status")).GET] as const,
+    official: async () => ["GET", `${item}/official`, (await import("./official")).GET] as const,
+    official_set: async () => ["PUT", `${item}/official`, (await import("./official")).PUT] as const,
+    official_clear: async () => ["DELETE", `${item}/official`, (await import("./official")).DELETE] as const,
+    lifecycle_set: async () => ["PUT", `${item}/lifecycle`, (await import("./artifact-lifecycle")).PUT] as const,
+    publish: async () => ["POST", "/api/sites", (await import("./site-collection")).POST] as const,
+    get: async () => ["GET", item, (await import("./site")).GET] as const,
+    rename: async () => ["PATCH", item, (await import("./site")).PATCH] as const,
+    delete: async () => ["DELETE", item, (await import("./site")).DELETE] as const,
+    versions: async () => ["GET", `${item}/versions`, (await import("./versions")).GET] as const,
+    update: async () => ["POST", `${item}/versions`, (await import("./versions")).POST] as const,
+    edit: async () => ["POST", `${item}/edit`, (await import("./edit")).POST] as const,
+    fork: async () => ["POST", `${item}/fork`, (await import("./fork")).POST] as const,
+    rollback: async () => ["POST", `${item}/rollback`, (await import("./rollback")).POST] as const,
+    share: async () => ["POST", `${item}/shares`, (await import("./shares")).POST] as const,
+    shares: async () => ["GET", `${item}/shares`, (await import("./shares")).GET] as const,
+    tags: async () => ["GET", "/api/tags", (await import("./tags")).GET] as const,
+    site_tags: async () => ["GET", `${item}/tags`, (await import("./labels")).GET] as const,
+    tags_set: async () => ["PUT", `${item}/tags`, (await import("./labels")).PUT] as const,
+    description_get: async () => ["GET", `${item}/description`, (await import("./site-description")).GET] as const,
+    description_set: async () => ["PUT", `${item}/description`, (await import("./site-description")).PUT] as const,
+    preview_get: async () => ["GET", `${item}/preview`, (await import("./site-preview")).GET] as const,
+    preview_set: async () => ["PUT", `${item}/preview`, (await import("./site-preview")).PUT] as const,
+    preview_clear: async () => ["DELETE", `${item}/preview`, (await import("./site-preview")).DELETE] as const,
+    search: async () => ["GET", "/api/search", (await import("./find")).GET] as const,
+    read: async () => ["GET", `${item}/text`, (await import("./site-text")).GET] as const,
+    list: async () => ["GET", "/api/me/sites", (await import("./account/inventory")).GET] as const,
+    whoami: async () => ["GET", "/api/auth/me", (await import("./identity")).GET] as const,
+    grep: async () => ["GET", `${item}/grep`, (await import("./find-in-files")).GET] as const,
+    connector_status: async () => ["GET", `${item}/connectors?view=status`, async (request: Request) => (await import("./site-connectors")).status(request, slug)] as const,
+    connector_run: async () => ["POST", `${item}/connectors/${encodeURIComponent(name)}/run`, async (request: Request) => (await import("./site-connectors")).runNow(request, slug, name)] as const,
+    data_describe: async () => ["GET", `${item}/data`, (await import("./artifact-data")).describe] as const,
+    data_read: async () => ["POST", `${item}/data/read`, (await import("./artifact-data")).read] as const,
+    data_write: async () => ["POST", `${item}/data/write`, (await import("./artifact-data")).write] as const,
+    upload_start: async () => ["POST", "/api/uploads", (await import("./uploads")).POST] as const,
+    upload_commit: async () => ["POST", `/api/uploads/${encodeURIComponent(versionId)}/commit`, (await import("./upload-commit")).POST] as const,
+    upload_file: async () => ["PUT", `/api/uploads/${encodeURIComponent(versionId)}/files/${file.split("/").map(encodeURIComponent).join("/")}`, (await import("./upload-file")).PUT] as const,
+    upload_handoff: async () => ["POST", `/api/uploads/${encodeURIComponent(versionId)}/handoff`, (await import("./upload-handoff")).POST] as const,
+  } as const;
+}
+
+export class ApplicationResponseError extends Error {
+  constructor(readonly statusCode: number, readonly data: { error?: string; code?: string; effect?: string; message?: string }) {
+    super(data.error ?? data.message ?? "Operation failed");
+  }
+}
+
+export function copyRequestContext(from: Request, to: Request) {
+  const session = backgroundSession(from), passcode = backgroundPasscode(from), share = backgroundShare(from);
+  if (session) bindBackgroundSession(to, session.session);
+  if (share) bindBackgroundShare(to, share);
+  if (passcode) bindBackgroundPasscode(to, passcode);
+  return to;
+}
+
+const common = ["authorization", "host", "x-forwarded-proto", "x-real-ip", "x-forwarded-for", "x-artifact-share", "x-artifact-tenant", "idempotency-key", "x-artifact-operation-input"];
+const browser = [...common, "origin", "cookie", "x-edit-token", "x-management-reason", "x-management-reason-encoding", "user-agent", "accept-language", ANALYTICS_CLIENT_HEADER];
+
+export function apiRequest(source: Request, route: string, method = "GET", body?: BodyInit, { http }: DispatchOptions = {}) {
+  const url = new URL(requestBase(source) + route);
+  const headers = new Headers();
+  for (const name of http ? browser : common) if (source.headers.has(name)) headers.set(name, source.headers.get(name)!);
+  if (http) {
+    const query = new URL(source.url).searchParams;
+    for (const name of ["t", "share"]) if (query.has(name)) url.searchParams.set(name, query.get(name)!);
+  } else {
+    headers.set(ANALYTICS_CLIENT_HEADER, "mcp");
+    headers.set("origin", url.origin);
+  }
+  if (typeof body === "string") headers.set("content-type", "application/json");
+  const init = { method, headers, body, signal: source.signal, duplex: "half" };
+  return copyRequestContext(source, new Request(url, init));
+}
+
+export async function callApi(source: Request, op: Operation, args: Arguments = {}, options?: DispatchOptions) {
+  const { slug = "", versionId = "", file = "", threadId = "", shareId = "", name = "", key = "" } = args;
+  const params = { slug, versionId, threadId, shareId, key };
+  const [method, path, handle] = await routes({ ...params, name, file })[op]();
+  const query = new URLSearchParams();
+  for (const [field, values] of Object.entries(args.query ?? {})) for (const value of [values].flat()) query.append(field, value);
+  const route = query.size ? path + (path.includes("?") ? "&" : "?") + query : path;
+  const payload = args.raw ?? (args.body instanceof FormData ? args.body : JSON.stringify(args.body));
+  const body = payload instanceof FormData ? await new Response(payload).blob() : payload;
+  const request = apiRequest(source, route, method, body, options);
+  if (payload instanceof FormData && body instanceof Blob) request.headers.set("content-length", String(body.size));
+  const response = await handle(request, { params: Promise.resolve({ ...params, relpath: file.split("/") }) });
+  const result = await response.json();
+  if (!response.ok) throw new ApplicationResponseError(response.status, result);
+  options?.observe?.(response);
+  return result;
+}

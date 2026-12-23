@@ -1,0 +1,22 @@
+node_modules/
+test-results/
+playwright-report/
+coverage/
+.data/
+.env
+.env.local
+*.log
+.DS_Store
+tsconfig.tsbuildinfo
+
+/public/vendor/
+
+# Local deployment state: it holds user data, so keep it out of git.
+/data/
+/pgdata/
+/caddy/
+/backups/
+/dist/
+
+/dist-archive/
+/packages/contracts/openapi.json

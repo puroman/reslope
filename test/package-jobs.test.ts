@@ -1,0 +1,522 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acknowledgeJobs, jobNotice, readJobReceipts } from "@reslope/ui/account/job-notices";
+import { setSharingPreference } from "@/lib/application/account/sharing-preferences";
+import { POST as publish } from "@/lib/application/publication";
+import * as effects from "@/lib/application/publication-effects";
+import * as sharing from "@/lib/application/sharing";
+import { POST as commit } from "@/lib/application/upload-commit";
+import { PUT as upload } from "@/lib/application/upload-file";
+import { POST as retry } from "@/lib/application/upload-retry";
+import { GET as status } from "@/lib/application/upload-status";
+import { POST as begin } from "@/lib/application/uploads";
+import * as db from "@/lib/db";
+import { upsertUser } from "@/lib/db-accounts";
+import { createShare, getShare } from "@/lib/db-shares";
+import { getSiteBySlug, getVersion } from "@/lib/db-sites";
+import { getUploadSessionRow } from "@/lib/db-uploads";
+import { getSiteSharing } from "@/lib/main-link";
+import { createId } from "@/lib/metadata-model";
+import { runNextPackageJob } from "@/lib/package-jobs";
+import { mintSession } from "@/lib/session";
+import { buildPasscodeCookie, hashPasscode, hashToken } from "@/lib/share";
+import { createSite, replaceSiteContent } from "@/lib/sites";
+import { getPublisher } from "@/lib/storage";
+import { committed, folderFiles, testAudit } from "./helpers";
+
+const origin = "http://localhost";
+const credential = "recipe-publisher";
+const operator = { authorization: "Bearer " + credential, "content-type": "application/json" };
+const page = "<h1>Daily specials</h1>";
+type Auth = Record<string, string>;
+type Target = { slug: string; currentVersionId: string };
+
+beforeEach(async () => {
+  vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", credential);
+  await db.rbacQuery("DELETE FROM package_jobs");
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+// Session writes come from a browser. The standalone client sends no Origin.
+function writeHeaders(auth: Auth) {
+  return auth.cookie ? { ...auth, origin, "content-type": "application/json" } : auth;
+}
+
+function post(path: string, headers: Auth, body: object = {}) {
+  return new Request(origin + path, {
+    method: "POST", headers: writeHeaders(headers), body: JSON.stringify(body),
+  });
+}
+
+const params = (versionId: string) => ({ params: Promise.resolve({ versionId }) });
+const poll = (versionId: string, headers: Auth) =>
+  status(new Request(origin + "/api/uploads/" + versionId, { headers }), params(versionId));
+
+async function prepare(auth: Auth = operator, target?: Target) {
+  const opened = await begin(post("/api/uploads", auth, {
+    package: { source: "folder" }, title: "Lunch menu", slug: target?.slug,
+  }));
+  expect(opened.status).toBe(201);
+  const { versionId: id }: { versionId: string } = await opened.json();
+  const path = "/api/uploads/" + id;
+  const file = target ? "specials.txt" : "index.html";
+  const key = { ...auth, "idempotency-key": "lunch-" + id };
+  const write = (body: string) => upload(new Request(origin + path + "/files/" + file, {
+    method: "PUT", headers: writeHeaders(auth), body,
+  }), { params: Promise.resolve({ versionId: id, relpath: [file] }) });
+  expect((await write(target ? "Lunch" : page)).status).toBe(200);
+  const expected = target ? "&expected_version=" + target.currentVersionId : "";
+  const submit = (body = {}, headers: Auth = auth) =>
+    commit(post(path + "/commit?async=1" + expected, headers, body), params(id));
+  return {
+    id, write, submit,
+    keyed: () => submit({}, key),
+    sync: () => commit(post(path + "/commit", auth), params(id)),
+    publish: (settings: object) => publish(post("/api/v1/publications", key, { upload_id: id, ...settings })),
+    retry: (headers = auth) => retry(post(path + "/retry", headers), params(id)),
+    async state() {
+      const response = await poll(id, auth);
+      expect(response.status).toBe(200);
+      return response.json();
+    },
+    row: async () => (await db.rbacQuery("SELECT * FROM package_jobs WHERE version_id=$1", [id]))[0],
+    versions: () => db.rbacQuery("SELECT id FROM versions WHERE id=$1", [id]),
+    async runAvailable() {
+      await db.rbacQuery("UPDATE package_jobs SET available_at=0 WHERE version_id=$1", [id]);
+      expect(await runNextPackageJob()).toBe(true);
+    },
+  };
+}
+
+async function queued(auth?: Auth, target?: Target) {
+  const job = await prepare(auth, target);
+  expect((await job.submit()).status).toBe(202);
+  return job;
+}
+
+describe("Submitting the same menu more than once", () => {
+  it("publishes bytes and capabilities together and keeps the answer after upload cleanup", async () => {
+    const job = await prepare();
+    const capabilities = { room: { topics: { orders: "interact" } }, db: {} };
+    const send = () => job.submit({ capabilities });
+    expect((await send()).status).toBe(202);
+    expect(await (await send()).json()).toMatchObject({ status: "queued" });
+    expect(await job.versions()).toHaveLength(0);
+
+    expect(await runNextPackageJob()).toBe(true);
+    const done = await job.state();
+    expect(done).toMatchObject({ status: "completed", result: {
+      versionId: job.id, capabilities, capabilityWarnings: [{ code: "inert_capability", capability: "room" }],
+    } });
+    const version = (await getVersion(job.id))!;
+    expect(version.capabilities).toEqual(capabilities);
+    const bytes = await getPublisher("package").read(version.siteId, job.id, "index.html");
+    expect(Buffer.from(bytes).toString()).toBe(page);
+    expect(await getUploadSessionRow(job.id)).toBeNull();
+    const replay = await send();
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toMatchObject({ result: done.result });
+    expect(await job.versions()).toHaveLength(1);
+  });
+
+  it("hides the finished result from another caller", async () => {
+    const job = await queued();
+    await runNextPackageJob();
+    expect((await job.state()).status).toBe("completed");
+    expect((await poll(job.id, {})).status).toBe(404);
+  });
+
+  it("stops returning the completed answer after it expires", async () => {
+    const job = await queued();
+    await runNextPackageJob();
+    expect((await job.state()).status).toBe("completed");
+    await db.rbacQuery("UPDATE package_jobs SET expires_at=0 WHERE version_id=$1", [job.id]);
+    expect((await poll(job.id, operator)).status).toBe(404);
+  });
+
+  it("refuses edits after the job enters the queue", async () => {
+    const job = await queued();
+    expect((await job.write("Sold out")).status).toBe(409);
+  });
+
+  it("publishes synchronously for a bearer client sending no Origin", async () => {
+    const job = await prepare();
+    const answer = await job.sync();
+    expect(answer.status).toBe(201);
+    expect((await answer.json()).slug).toBeTruthy();
+    expect(await job.row()).toBeUndefined();
+  });
+
+  it("abandons the queue insert if reserving the publication fails", async () => {
+    const job = await prepare();
+    const transaction = db.rbacTransaction;
+    const fault = vi.spyOn(db, "rbacTransaction").mockImplementation(work => transaction(query => work((sql, args) => {
+      if (sql.startsWith("UPDATE publish_operations SET lease_until=$1")) throw new Error("reservation interrupted");
+      return query(sql, args);
+    })));
+    expect((await job.keyed()).status).toBe(500);
+    fault.mockRestore();
+    expect(await job.row()).toBeUndefined();
+    expect((await job.keyed()).status).toBe(202);
+    await runNextPackageJob();
+    expect((await job.state()).status).toBe("completed");
+  });
+
+  it("refuses a duplicate after losing the first response, then replays the committed answer", async () => {
+    const job = await prepare();
+    const query = db.rbacQuery;
+    const fault = vi.spyOn(db, "rbacQuery").mockImplementation(async (sql, args) => {
+      if (sql.startsWith("SELECT * FROM publish_operations WHERE id=$1")) throw new Error("reply interrupted");
+      return query(sql, args);
+    });
+    expect((await job.keyed()).status).toBe(500);
+    fault.mockRestore();
+    expect((await job.keyed()).status).toBe(409);
+    await runNextPackageJob();
+    expect((await job.keyed()).status).toBe(201);
+    expect(await job.versions()).toHaveLength(1);
+  });
+});
+
+describe("Which worker may publish", () => {
+  it("allows one attempt when two workers start together", async () => {
+    const job = await queued();
+    await Promise.all([runNextPackageJob(), runNextPackageJob()]);
+    expect(await job.versions()).toHaveLength(1);
+    expect(await job.state()).toMatchObject({ status: "completed", attempts: 1 });
+  });
+
+  async function abandoned() {
+    const job = await queued();
+    await db.rbacQuery("UPDATE package_jobs SET state='processing',lease='former',lease_until=0 WHERE version_id=$1", [job.id]);
+    return job;
+  }
+
+  it("reclaims work left by a stopped worker", async () => {
+    const job = await abandoned();
+    expect(await runNextPackageJob()).toBe(true);
+    expect((await job.state()).status).toBe("completed");
+  });
+
+  it("cannot take over while the former worker holds storage", async () => {
+    const job = await abandoned();
+    await db.rbacQuery("UPDATE upload_sessions SET package_lease='former',package_lease_until=$2 WHERE version_id=$1",
+      [job.id, Date.now() + 60_000]);
+    expect(await runNextPackageJob()).toBe(false);
+    await db.rbacQuery("UPDATE upload_sessions SET package_lease_until=0 WHERE version_id=$1", [job.id]);
+    expect(await runNextPackageJob()).toBe(true);
+    expect((await job.state()).status).toBe("completed");
+  });
+
+  it("rolls back a worker's version when its lease changes during publication", async () => {
+    const job = await queued();
+    const store = getPublisher("package");
+    const measure = store.measureVersion.bind(store);
+    vi.spyOn(store, "measureVersion").mockImplementationOnce(async (...args) => {
+      await db.rbacQuery("UPDATE package_jobs SET lease='successor' WHERE version_id=$1", [job.id]);
+      return measure(...args);
+    });
+    await runNextPackageJob();
+    expect(await job.versions()).toHaveLength(0);
+    expect((await job.row()).state).toBe("processing");
+  });
+});
+
+describe("Retrying a failed upload", () => {
+  async function interrupted() {
+    const job = await queued();
+    await db.rbacQuery("UPDATE package_jobs SET state='failed',retryable=1,error='offline' WHERE version_id=$1", [job.id]);
+    return job;
+  }
+
+  it("hides the retry endpoint from someone without the upload credentials", async () => {
+    const job = await interrupted();
+    const anonymous = new Request(origin + "/api/uploads/" + job.id + "/retry", { method: "POST" });
+    expect((await retry(anonymous, params(job.id))).status).toBe(404);
+    expect((await job.row()).state).toBe("failed");
+  });
+
+  it("denies a signed-in user a retry of another publisher's job", async () => {
+    const job = await interrupted();
+    const stranger = await member();
+    expect((await job.retry(stranger.auth)).status).toBe(404);
+    expect((await job.row()).state).toBe("failed");
+  });
+
+  it("lets the uploader resume the same session after a plain-text worker error", async () => {
+    const job = await interrupted();
+    expect(await job.state()).toMatchObject({ error: "offline", retryable: true });
+    expect((await job.retry()).status).toBe(202);
+    await runNextPackageJob();
+    expect(await job.state()).toMatchObject({ status: "completed", versionId: job.id });
+  });
+
+  it("waits to retry a storage outage without exposing a partial version", async () => {
+    const job = await queued();
+    vi.spyOn(getPublisher("package"), "sizeOf").mockRejectedValueOnce(new Error("storage offline"));
+    await runNextPackageJob();
+    expect(await job.state()).toMatchObject({ status: "queued", attempts: 1 });
+    expect(await job.versions()).toHaveLength(0);
+    expect(await runNextPackageJob()).toBe(false);
+    await job.runAvailable();
+    expect(await job.state()).toMatchObject({ status: "completed", attempts: 2, retryable: false });
+  });
+
+  it("announces a second exhausted retry budget even after the first failure was read", async () => {
+    const job = await queued();
+    vi.spyOn(getPublisher("package"), "sizeOf").mockRejectedValue(new Error("storage offline"));
+    async function exhaust() {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await job.runAvailable();
+        expect(await job.state()).toMatchObject({ status: attempt === 3 ? "failed" : "queued", attempts: attempt });
+      }
+      return job.state();
+    }
+    const first = await exhaust();
+    expect(first.generation).toEqual(expect.any(String));
+    const receipts = readJobReceipts(JSON.stringify(acknowledgeJobs([first], {})));
+    expect(jobNotice([first], receipts)).toBeNull();
+    const payload = async () => JSON.parse(String((await job.row()).payload));
+    const before = await payload();
+    const again = await (await job.retry()).json();
+    expect(again).toMatchObject({ status: "queued", attempts: 0, generation: expect.any(String) });
+    expect(again.generation).not.toBe(first.generation);
+    expect(await payload()).toEqual({ ...before, generation: again.generation });
+    expect((await (await job.retry()).json()).generation).toBe(again.generation);
+
+    const second = await exhaust();
+    expect(second.generation).toBe(again.generation);
+    expect(jobNotice([second], receipts)).toBe("failed");
+    const refreshed = await job.state();
+    expect(jobNotice([refreshed], receipts)).toBe("failed");
+    expect(jobNotice([refreshed], acknowledgeJobs([second], receipts))).toBeNull();
+  });
+});
+
+async function member() {
+  const subject = createId("cook");
+  const { id } = await upsertUser({
+    authProvider: "kitchen", providerSubject: subject, email: subject + "@example.test", emailVerified: true,
+  });
+  const { cookie } = await mintSession(new Request(origin), id);
+  return { id, auth: { cookie: cookie.split(";")[0] } };
+}
+
+async function menu() {
+  const owner = await member();
+  const { site } = await createSite({ mode: "folder", files: folderFiles({ "index.html": "Breakfast", "coffee.txt": "Espresso" }) }, { ownerId: owner.id });
+  return { owner, site };
+}
+
+describe("Authority at the time the worker runs", () => {
+  it("fails permanently after rotation without saving the operator credential", async () => {
+    const job = await queued();
+    vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "replacement");
+    await runNextPackageJob();
+    const row = await job.row();
+    expect(row.state).toBe("failed");
+    expect(Number(row.retryable)).toBe(0);
+    expect(String(row.payload)).not.toContain(credential);
+    expect(await job.versions()).toHaveLength(0);
+  });
+
+  it("honours the signed-in owner's session despite an obsolete edit token", async () => {
+    const { owner, site } = await menu();
+    await db.rbacQuery("UPDATE sites SET edit_token='' WHERE id=$1", [site.id]);
+    const job = await queued({ ...owner.auth, "x-edit-token": "superseded" }, site);
+    await runNextPackageJob();
+    expect((await job.row()).state).toBe("completed");
+  });
+
+  async function admitted() {
+    const { site, owner } = await menu();
+    const editor = await member();
+    const token = createId("invitation");
+    const { id } = await createShare({
+      id: createId("shr"), siteId: site.id, mode: "edit", policy: "passcode", tokenHash: hashToken(token),
+      passcodeHash: hashPasscode("morning"), expiresAt: null, label: null, createdBy: owner.id, createdAnonId: null,
+    });
+    const admission = await buildPasscodeCookie(new Request(origin), (await getShare(id))!);
+    const cookie = [editor.auth.cookie, admission.split(";")[0]].join("; ");
+    return { id, job: await queued({ cookie, "x-artifact-share": token }, site) };
+  }
+
+  it("accepts an editor whose passcode admission still holds", async () => {
+    const { job } = await admitted();
+    await runNextPackageJob();
+    expect((await job.row()).state).toBe("completed");
+  });
+
+  it("refuses an editor after the share passcode changes", async () => {
+    const { id, job } = await admitted();
+    await db.rbacQuery("UPDATE site_shares SET passcode_hash=$1 WHERE id=$2", [hashPasscode("afternoon"), id]);
+    await runNextPackageJob();
+    expect((await job.row()).state).toBe("failed");
+    expect(await job.versions()).toHaveLength(0);
+  });
+
+  it("refuses an editor whose admission expired in the queue", async () => {
+    const { job } = await admitted();
+    const saved = JSON.parse(String((await job.row()).payload));
+    saved.passcode.expiresAt = 0;
+    await db.rbacQuery("UPDATE package_jobs SET payload=$1 WHERE version_id=$2", [JSON.stringify(saved), job.id]);
+    await runNextPackageJob();
+    expect((await job.row()).state).toBe("failed");
+    expect(await job.versions()).toHaveLength(0);
+  });
+
+  async function conflict() {
+    const { owner, site } = await menu();
+    const job = await queued(owner.auth, site);
+    const { version } = committed(await replaceSiteContent(site.slug, {
+      mode: "folder", files: folderFiles({ "index.html": "Dinner" }),
+    }, testAudit({ actor: { kind: "user", userId: owner.id, anonId: null } })));
+    await runNextPackageJob();
+    expect(await job.state()).toMatchObject({
+      status: "failed", retryable: false, failure: {
+        status: 409, body: { currentVersionId: version.id, code: "version_conflict" },
+      },
+    });
+    return job;
+  }
+
+  it("reports the winning version to the owner after a concurrent update", async () => {
+    expect(await (await conflict()).versions()).toHaveLength(0);
+  });
+
+  it("refuses a manual retry against a superseded version", async () => {
+    const job = await conflict();
+    expect((await job.retry()).status).toBe(400);
+    expect(await job.versions()).toHaveLength(0);
+  });
+});
+
+describe("Publishing content and settings as one request", () => {
+  const changes = { description: "Weekday specials", visibility: "unlisted" };
+
+  it("includes all settings on the first poll and returns them unchanged on replay", async () => {
+    const job = await prepare();
+    const fields = { ...changes, title: "Tuesday", tags: ["lunch"] };
+    const send = () => job.publish({ ...fields, preview: "page" });
+    expect((await send()).status).toBe(202);
+    expect((await send()).status).toBe(202);
+    expect(await runNextPackageJob()).toBe(true);
+    const result = { ...fields, versionId: job.id, preview: { source: "page", revision: 1 } };
+    expect(JSON.parse(String((await job.row()).result))).toMatchObject(result);
+    const done = await job.state();
+    expect(done).toMatchObject({ status: "completed", result });
+    const replay = await send();
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual(done.result);
+    expect(await job.versions()).toHaveLength(1);
+  });
+
+  it("resumes at settings after the content is durable", async () => {
+    const job = await prepare();
+    expect((await job.publish(changes)).status).toBe(202);
+    vi.spyOn(effects, "applyPublicationEffects").mockRejectedValueOnce(new Error("interrupted"));
+    expect(await runNextPackageJob()).toBe(true);
+    const row = await job.row();
+    expect(row.state).toBe("queued");
+    expect(JSON.parse(String(row.result)).versionId).toBe(job.id);
+    expect((await job.publish(changes)).status).toBe(202);
+    await job.runAvailable();
+    expect(await job.state()).toMatchObject({ status: "completed", result: { ...changes, versionId: job.id } });
+    expect(await job.versions()).toHaveLength(1);
+  });
+
+  async function failedSettings(statusCode: number, attempts: number) {
+    const job = await prepare();
+    expect((await job.publish(changes)).status).toBe(202);
+    const reason = Object.assign(new Error("Settings refused"), { statusCode });
+    const fault = vi.spyOn(effects, "applyPublicationEffects").mockRejectedValue(reason);
+    for (let n = 0; n < attempts; n++) await job.runAvailable();
+    fault.mockRestore();
+    return job;
+  }
+
+  it("requeues the saved work on replay after a prolonged outage", async () => {
+    const job = await failedSettings(503, 3);
+    expect(await job.state()).toMatchObject({ status: "failed", retryable: true });
+    expect((await job.publish(changes)).status).toBe(202);
+    expect(await job.state()).toMatchObject({ status: "queued", versionId: job.id });
+    expect(await runNextPackageJob()).toBe(true);
+    expect(await job.state()).toMatchObject({ status: "completed", result: { ...changes, versionId: job.id } });
+    expect(await job.versions()).toHaveLength(1);
+  });
+
+  it("replays a permanent refusal without scheduling another attempt", async () => {
+    const job = await failedSettings(403, 1);
+    const failure = { status: "failed", retryable: false };
+    expect(await job.state()).toMatchObject(failure);
+    const response = await job.publish(changes);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Settings refused" });
+    expect(await job.state()).toMatchObject(failure);
+    expect(await job.versions()).toHaveLength(1);
+  });
+
+  it("repairs the polling result when replay restores access", async () => {
+    const job = await prepare();
+    const send = () => job.publish({ visibility: "unlisted" });
+    expect((await send()).status).toBe(202);
+    vi.spyOn(sharing, "PUT").mockResolvedValueOnce(Response.json({ error: "Offline" }, { status: 503 }));
+    expect(await runNextPackageJob()).toBe(true);
+    expect(await job.state()).toMatchObject({
+      status: "completed", result: { versionId: job.id, visibilityError: expect.any(String) },
+    });
+    const response = await send();
+    expect(response.status).toBe(200);
+    const repaired = await response.json();
+    expect(repaired).toMatchObject({ versionId: job.id, access: "unlisted" });
+    expect(repaired.visibilityError).toBeUndefined();
+    expect((await job.state()).result).toEqual(repaired);
+    expect(await job.versions()).toHaveLength(1);
+  });
+});
+
+describe("A publisher whose default audience is public", () => {
+  const audience = async (slug: string) => (await getSiteSharing((await getSiteBySlug(slug))!)).policy.audience;
+
+  async function publisher() {
+    vi.stubEnv("RESLOPE_CREATE_POLICY", "open");
+    vi.stubEnv("RESLOPE_DEFAULT_VISIBILITY", "public");
+    const { auth } = await member();
+    await setSharingPreference(new Request(origin, { method: "POST", headers: { origin, ...auth } }), "init", { audience: "public", comments: true });
+    const send = (body: object) => publish(post("/api/v1/publications", auth, body));
+    const ordinary = await send({ html: page });
+    expect(ordinary.status).toBe(200);
+    expect(await audience((await ordinary.json()).slug)).toBe("public");
+    return { send, auth };
+  }
+
+  it.each([
+    { visibility: "private", content: { html: "<h1>Draft</h1>" }, statusCode: 200 },
+    { visibility: "team", content: { files: [
+      { path: "index.html", content: page }, { path: "specials.txt", content: "Soup" },
+    ] }, statusCode: 202 },
+  ])("keeps a $visibility request private before and after a failed access change", async ({ content, visibility, statusCode }) => {
+    const { auth, send } = await publisher();
+    const seen: string[] = [];
+    vi.spyOn(sharing, "PUT").mockImplementation(async (_, context) => {
+      seen.push(await audience((await context.params).slug));
+      return Response.json({ error: "Denied" }, { status: 403 });
+    });
+    const response = await send({ ...content, visibility });
+    expect(response.status).toBe(statusCode);
+    let result = await response.json();
+    if (statusCode === 202) {
+      expect(await runNextPackageJob()).toBe(true);
+      const done = await (await poll(result.versionId, auth)).json();
+      expect(done).toMatchObject({ status: "completed", result: { versionId: result.versionId } });
+      result = done.result;
+    }
+    expect(seen).toEqual(["private"]);
+    expect(result).toMatchObject({ visibility: "private", visibilityError: expect.stringContaining("content was saved") });
+    expect((await getSiteBySlug(result.slug))?.visibility).toBe("private");
+    expect(await audience(result.slug)).toBe("private");
+  });
+});

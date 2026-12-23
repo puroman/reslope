@@ -1,0 +1,7 @@
+{$RESLOPE_DOMAIN} {
+	encode zstd gzip
+	route {
+		request_header X-Real-IP {http.vars.client_ip}
+		import /etc/caddy/routes.caddy
+	}
+}

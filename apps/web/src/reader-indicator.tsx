@@ -1,0 +1,57 @@
+import { Pressable } from "@reslope/ui/design";
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useUi } from "@reslope/ui/runtime";
+
+const storageKey = "reslope:reader-indicator";
+type Spot = { side: "left" | "right"; height: number };
+
+export function ReaderIndicator({ toggle, slot, open }: {
+  toggle: RefObject<HTMLButtonElement | null>; slot: (element: HTMLSpanElement | null) => void; open: () => void;
+}) {
+  const { t } = useUi();
+  const [spot, setSpot] = useState<Spot>({ side: "right", height: 0 });
+  const [placed, setPlaced] = useState(false);
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const start = useRef<{ x: number; y: number; pointer: number } | null>(null);
+  const moved = useRef(false);
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+      if (["left", "right"].includes(stored?.side) && Number.isFinite(stored.height)) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setSpot(stored);
+      }
+    } catch { /* Device storage is optional. */ }
+    setPlaced(true);
+  }, []);
+  return <Pressable ref={toggle} className="reader-toggle reader-indicator" data-side={spot.side} data-dragging={drag ? "" : undefined} data-half={spot.height > .5 ? "bottom" : "top"} data-placed={placed || undefined}
+    style={{
+      "--dot-height": `${spot.height * 100}dvh`,
+      "--dot-x": drag ? `${drag.x}px` : undefined,
+      "--dot-y": drag ? `${drag.y}px` : undefined,
+    } as CSSProperties}
+    aria-expanded={false} aria-label={t("Show artifact actions")} aria-controls="reader-tools"
+    onPointerDown={e => {
+      if (e.button !== 0 || start.current) return;
+      start.current = { x: e.clientX, y: e.clientY, pointer: e.pointerId }; moved.current = false;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }}
+    onPointerMove={e => {
+      if (start.current?.pointer !== e.pointerId ||
+          (!moved.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) < 5)) return;
+      moved.current = true; setDrag({ x: e.clientX, y: e.clientY });
+    }}
+    onPointerUp={e => {
+      if (start.current?.pointer !== e.pointerId) return;
+      if (moved.current) {
+        const next: Spot = { side: e.clientX < innerWidth / 2 ? "left" : "right", height: Math.min(1, Math.max(0, e.clientY / innerHeight)) };
+        setSpot(next);
+        try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* optional */ }
+      }
+      start.current = null; setDrag(null);
+    }}
+    onLostPointerCapture={e => { if (start.current?.pointer === e.pointerId) { start.current = null; setDrag(null); } }}
+    onClick={e => { if (!e.detail || !moved.current) open(); moved.current = false; }}>
+    <span className="indicator-content" ref={slot} />
+  </Pressable>;
+}

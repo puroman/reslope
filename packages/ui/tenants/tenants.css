@@ -1,0 +1,49 @@
+.tenant-form,
+.tenant-fields,
+.tenant-members { display: grid; gap: var(--space-3); }
+.tenant-fields { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.tenant-fields p { margin: 0; color: var(--color-text-secondary); }
+
+.tenant-settings,
+.tenant-panel,
+.tenant-settings-sections { display: grid; gap: var(--space-8); }
+.tenant-panel { padding-block-start: var(--space-4); }
+.tenant-detail-state { display: inline-flex; gap: var(--space-2); align-items: center; }
+
+.tenant-member-add { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-3) var(--space-4); }
+.tenant-member-add > select { inline-size: auto; max-inline-size: 100%; }
+.tenant-member-email { flex: 1 1 calc(var(--space-16) * 3); }
+.tenant-note { color: var(--color-text-tertiary); }
+.tenant-sub,
+.tenant-block-reason { display: block; color: var(--color-text-tertiary); font: var(--type-small); }
+.tenant-block-reason { margin-block-start: var(--space-1); white-space: normal; }
+
+.tenant-member-list :is(th, td) { padding-block: var(--space-3); }
+.tenant-member-list th[scope="row"] { white-space: normal; overflow-wrap: anywhere; }
+.tenant-member-list th .tenant-sub { min-inline-size: calc(var(--space-16) * 2 + var(--space-2)); }
+.tenant-member-list select { inline-size: max-content; }
+
+@media (max-width: 720px) {
+  .tenant-member-list select { inline-size: 100%; }
+  .tenant-member-list,
+  .tenant-member-list tbody { display: block; }
+  .tenant-member-list thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tenant-member-list tr {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    --ds-table-inset: 0;
+  }
+  .tenant-member-list tr + tr { border-block-start: 1px solid var(--color-border-subtle); }
+  .tenant-member-list tr > :is(th, td) {
+    block-size: auto;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tenant-member-list th,
+  .tenant-member-list [colspan] { grid-column: 1 / -1; }
+}

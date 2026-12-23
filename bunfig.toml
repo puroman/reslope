@@ -1,0 +1,6 @@
+# A deployment .env may sit next to this file. Tests and scripts must not read it.
+env = false
+
+[install]
+# Scripts and the image build read packages from the top of node_modules.
+linker = "hoisted"

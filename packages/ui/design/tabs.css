@@ -1,0 +1,30 @@
+.ds-tabs { display: flex; flex-wrap: wrap; gap: var(--space-0-5); }
+.ds-tabs[data-orientation="vertical"] { flex-direction: column; }
+.ds-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-block-size: var(--control-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: var(--type-body-strong);
+  cursor: pointer;
+}
+.ds-tab:hover { background: var(--color-bg-hover); color: var(--color-text); }
+.ds-tab[aria-selected="true"] {
+  background: var(--color-bg-raised);
+  border-color: var(--color-border-subtle);
+  color: var(--color-text);
+  box-shadow: var(--shadow-xs);
+}
+.ds-tab:disabled { color: var(--color-text-disabled); cursor: not-allowed; }
+.ds-tab:focus-visible, .ds-tab-panel:focus-visible {
+  outline: 2px solid var(--color-focus-outline);
+  outline-offset: 1px;
+}
+@media (forced-colors: active) {
+  .ds-tab[aria-selected="true"] { text-decoration: underline; }
+}

@@ -1,0 +1,24 @@
+/** A follower that missed a change to its folder is closed until it catches up, so it never keeps an older, wider policy. */
+const sameTerms = (state: string, scope: string) => `${scope}.audience=${state}.audience AND ${scope}.comments=${state}.comments`;
+
+export const mainSharingActiveSql = `NOT EXISTS (
+  SELECT 1 FROM site_sharing_state scoped
+  WHERE scoped.site_id=s.id AND scoped.source IN ('folder','all') AND (
+    scoped.owner_id IS NULL OR scoped.owner_id<>s.owner_id OR s.owner_id IS NULL OR
+    NOT EXISTS (SELECT 1 FROM sharing_scopes scope WHERE scope.id=scoped.source_id AND scope.enabled=1 AND scope.owner_id=scoped.owner_id AND ${sameTerms("scoped", "scope")})
+  )
+)`;
+
+export const sharingJoin = `LEFT JOIN site_sharing_state state ON state.site_id=s.id LEFT JOIN sharing_scopes active_scope ON active_scope.id=state.source_id AND active_scope.enabled=1 AND active_scope.owner_id=state.owner_id AND ${sameTerms("state", "active_scope")}`;
+export const joinedSharingActive = "(state.source IS NULL OR state.source NOT IN ('folder','all') OR (state.owner_id=s.owner_id AND active_scope.id IS NOT NULL))";
+
+export function teamReadableSql(user: string, joined = false) {
+  const alias = joined ? "state" : "tst";
+  const audience = `(${alias}.audience='login' OR (${alias}.audience='tenant'
+    AND EXISTS (SELECT 1 FROM tenant_members ttm WHERE ttm.tenant_id=s.tenant_id AND ttm.user_id=${user})))`;
+  return `(s.taken_down_at IS NULL AND ${joined ? joinedSharingActive : mainSharingActiveSql}
+    AND EXISTS (SELECT 1 FROM users tu WHERE tu.id=${user} AND tu.disabled_at IS NULL AND tu.guest_since IS NULL)
+    AND ${joined ? audience : `EXISTS (SELECT 1 FROM site_sharing_state tst WHERE tst.site_id=s.id AND ${audience})`})`;
+}
+
+export const publicDiscoverySql = `COALESCE(s.visibility, 'public') = 'public' AND s.taken_down_at IS NULL AND ${mainSharingActiveSql}`;

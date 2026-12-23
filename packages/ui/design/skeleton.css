@@ -1,0 +1,15 @@
+.ds-skeleton {
+  inline-size: var(--ds-skeleton-width);
+  block-size: var(--ds-skeleton-height);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--color-bg-hover), var(--color-bg-active), var(--color-bg-hover));
+  background-size: 200% 100%;
+  animation-name: ds-shimmer;
+  animation-duration: calc(var(--duration-slow) * 6);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes ds-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ds-skeleton { animation-name: none; }
+}

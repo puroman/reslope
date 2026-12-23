@@ -1,0 +1,144 @@
+import { tagChoices, totals, type Plan } from "./catalog/browse";
+import { config } from "./config";
+import { clockSql, rbacQuery } from "./db";
+import { discoveryStatusSql, lifecycleRankSql } from "./discovery-status";
+import type { Row } from "./metadata-model";
+import { listedSharingSql } from "./sharing/listing";
+import { sharingJoin, teamReadableSql, publicDiscoverySql } from "./sharing-sql";
+import { listPinnedSlugs } from "./user-pins";
+
+const live = `s.current_version_id IS NOT NULL AND s.deleted_at IS NULL AND
+  EXISTS (SELECT 1 FROM tenants t WHERE t.disabled_at IS NULL AND t.id=s.tenant_id)`;
+const owner = `(s.owner_id=$1 AND EXISTS (SELECT 1 FROM users u JOIN authorization_tenant_members m ON u.id=m.user_id
+  WHERE u.disabled_at IS NULL AND u.id=$1 AND m.tenant_id=s.tenant_id))`;
+const collaborator = (joined = false) => `(s.owner_id IS DISTINCT FROM $1 AND
+  (${teamReadableSql("$1", joined)} OR EXISTS (SELECT 1 FROM authorization_site_members a
+    WHERE a.user_id=$1 AND a.site_id=s.id AND a.subject_type<>'everyone')))`;
+const member = `(${owner} OR ${collaborator()})`;
+const accessiblePin = `(${member} OR (${publicDiscoverySql}))`;
+const pinned = "EXISTS (SELECT 1 FROM user_site_pins p WHERE p.user_id=$1 AND p.site_id=s.id)";
+const scopes = {
+  owned: owner, public: publicDiscoverySql, collab: collaborator(),
+  pinned: `${pinned} AND ${accessiblePin}`, feed: `${owner} OR ${collaborator(true)}`,
+};
+
+const flag = (test: string) => `CASE WHEN ${test} THEN 1 ELSE 0 END`;
+const summary = `s.*, v.entry, u.email AS owner_email, u.display_name AS owner_display_name,
+  (SELECT COUNT(*) FROM versions WHERE site_id=s.id) AS version_count,
+  (SELECT description FROM site_details WHERE site_id=s.id) AS description,
+  (SELECT version_id || CASE WHEN preview_revision>0 THEN '.p' || CAST(preview_revision AS TEXT) ELSE '' END
+    FROM site_thumbnails WHERE status='ready' AND site_id=s.id) AS thumbnail_version`;
+const authors = "LEFT JOIN users u ON u.id=s.owner_id LEFT JOIN versions v ON v.id=s.current_version_id";
+const views = `(SELECT COUNT(*) FROM site_views WHERE site_id=s.id) + (SELECT COUNT(*) FROM share_views WHERE site_id=s.id)
+  + COALESCE((SELECT opens FROM archived_view_counts WHERE site_id=s.id),0)`;
+
+export async function sidebar(user: string, plan: Plan, matched: number, owned: number, readable: boolean, relationships: boolean) {
+  if (!plan.feed) {
+    const [row] = await rbacQuery(`SELECT COUNT(*) AS n, SUM(${flag("s.owner_id=$1")}) AS mine FROM sites s
+      WHERE ${live} AND ${member}${discoveryStatusSql(owner, plan.history)}`, [user], "directory.scopes");
+    matched = Number(row.n);
+    owned = Number(row.mine ?? 0);
+  }
+  // Checking for pins is cheap. Planning the query below is not.
+  const slugs = await listPinnedSlugs(user);
+  const pins = !slugs.length ? [] : await rbacQuery(`SELECT ${summary}, ${flag(owner)} AS is_owner,
+    ${relationships ? flag(collaborator()) + " AS is_shared," : ""}
+    ${readable ? "COUNT(*) OVER ()" : "NULL"} AS readable_pins
+    FROM sites s JOIN user_site_pins pins ON pins.site_id=s.id ${authors}
+    WHERE pins.user_id=$1 AND ${live} AND ${accessiblePin} ORDER BY pins.pinned_at DESC,s.slug LIMIT 12`, [user], "directory.pins");
+  const count = readable ? Number(pins[0]?.readable_pins ?? 0) : slugs.length;
+  return { pins, pinnedSlugs: readable ? undefined : slugs, scopeCounts: { all: matched, owned, shared: matched - owned, pinned: count } };
+}
+
+type Sharing = ReturnType<typeof listedSharingSql>;
+function hydrate(plan: Plan, policy: Sharing, snapshots: boolean, relationships: boolean) {
+  const outside = ["pinned", "public"].includes(plan.query.scope);
+  const mine = outside ? owner : "s.owner_id=$1";
+  const shared = outside ? collaborator() : "s.owner_id IS DISTINCT FROM $1";
+  const seq = config.dbDriver === "sqlite" ? "rowid" : "seq";
+  const columns = [
+    summary, flag(mine) + " AS is_owner", flag(pinned) + " AS is_pinned",
+    relationships && flag(shared) + " AS is_shared",
+    snapshots && "(SELECT updated_at FROM site_data WHERE site_id=s.id) AS snapshot_time, v.created_at AS published_time",
+    plan.query.scope !== "public" && `(${policy.audience}) AS sharing_audience`,
+    plan.details && `${flag(policy.members)} AS sharing_members, ${flag(policy.links)} AS sharing_links,
+      CASE WHEN ${mine} THEN ${views} END AS total_views`,
+    `(SELECT COUNT(*) FROM versions x WHERE x.site_id=s.id AND x.${seq} <=
+      (SELECT ${seq} FROM versions WHERE id=s.official_version_id)) AS official_version_number`,
+    `CASE WHEN ${mine} THEN 'owner' ELSE CASE page_roles.rank WHEN 3 THEN 'site-admin' WHEN 2 THEN 'editor' WHEN 1 THEN 'commenter' ELSE 'viewer' END END AS resolved_role`,
+  ];
+  // PostgreSQL plans this query on every request. Roles joined once plan faster than a subquery in the column list.
+  return `page_roles AS (SELECT a.site_id, MAX(CASE a.role WHEN 'admin' THEN 3 WHEN 'editor' THEN 2 WHEN 'commenter' THEN 1 ELSE 0 END) AS rank
+      FROM authorization_site_members a JOIN selected s ON s.id=a.site_id WHERE a.user_id=$1 GROUP BY a.site_id),
+    cards AS (SELECT ${columns.filter(Boolean).join(", ")} FROM selected s ${authors} ${sharingJoin} LEFT JOIN page_roles ON page_roles.site_id=s.id)`;
+}
+
+function bindings(user: string | null) {
+  const args: (string | number | null)[] = [user];
+  const bind = (value: string | number) => "$" + args.push(value);
+  const tags = (sets: string[][]) => sets.map(set =>
+    ` AND EXISTS (SELECT 1 FROM site_tags t WHERE t.site_id=s.id AND t.tag IN (${set.map(bind).join(",")}))`).join("");
+  return { args, bind, tags };
+}
+
+const topTags = "GROUP BY t.tag ORDER BY COUNT(*) DESC,t.tag LIMIT 500";
+const quantity = (row: Row) => ({ tag: String(row.tag), count: Number(row.n) });
+
+export async function catalogRows(user: string | null, plan: Plan, groups: string[], snapshots: boolean, relationships: boolean) {
+  const { query, combined, searching, details, destination, sharing } = plan;
+  const { scope, q, kind, pageSize } = query;
+  const policy = listedSharingSql(clockSql(), true);
+  const base = `FROM sites s ${sharingJoin} LEFT JOIN folder_assignments f ON f.user_id=$1 AND f.site_id=s.id
+    WHERE ${live} AND (${scopes[scope]})${discoveryStatusSql(owner, plan.status)}`;
+  const [inventory] = scope === "owned" && searching
+    ? await rbacQuery("SELECT COUNT(*) AS n " + base, [user], "directory.owned") : [];
+  const restriction = sharing === "all" ? "" : " AND " + (sharing === "private" ? "NOT " : "") + policy.shared;
+  const choices = tagChoices(query.tags ?? [], groups);
+  function filtered(tags: string[][]) {
+    const params = bindings(user);
+    const title = q ? ` AND LOWER(s.title) LIKE LOWER(${params.bind("%" + q.replace(/[\\%_]/g, "\\$&") + "%")}) ESCAPE '\\'` : "";
+    return { ...params, sql: base + title + params.tags(tags) };
+  }
+  const tagCounts = combined || scope === "public" ? [] : await choices.counts(async sets => {
+    const { args, sql } = filtered(sets);
+    const result = await rbacQuery(`SELECT t.tag, COUNT(*) AS n FROM site_tags t
+      WHERE t.site_id IN (SELECT s.id ${sql}${restriction}) ${topTags}`, args, "directory.tags");
+    return result.map(quantity);
+  });
+  const { args, bind, sql } = filtered(choices.filters);
+  const aggregate = `SELECT s.kind, f.folder_id, COUNT(*) AS n
+    ${details ? ", SUM(" + flag(policy.shared) + ") AS shared" : ""}
+    ${plan.feed ? ", SUM(" + flag("s.owner_id=$1") + ") AS owned" : ""} ${sql} GROUP BY s.kind,f.folder_id`;
+  const buckets = combined ? [] : await rbacQuery(aggregate, args, "directory.facets");
+  const separate = combined ? undefined : totals(plan, buckets);
+  const order = (searching ? lifecycleRankSql + "," : "") + (query.sort === "title" ? "LOWER(s.title)" : "s.updated_at DESC") + ",s.slug";
+  const column = combined ? "s.folder_id" : "f.folder_id";
+  let filters = kind && kind !== "all" ? " AND s.kind=" + bind(kind) : "";
+  if (destination !== "all") filters += " AND " + column + (destination === "unfiled" ? " IS NULL" : "=" + bind(destination));
+  const limit = bind(pageSize), start = bind((separate?.query.page ?? query.page) * pageSize);
+  const cards = hydrate(plan, policy, snapshots, relationships);
+  // On the home feed, reuse one set of visible ids for the counts and the page.
+  const statement = combined ? `WITH visible AS MATERIALIZED (
+      SELECT s.id,s.title,s.slug,s.updated_at,s.kind,f.folder_id,${flag(policy.shared)} AS shared,${flag("s.owner_id=$1")} AS mine ${sql}),
+    popular AS (SELECT t.tag,COUNT(*) AS n FROM site_tags t JOIN visible x ON x.id=t.site_id ${topTags}),
+    facets AS (SELECT kind AS facet_kind, folder_id AS facet_folder, SUM(shared) AS shared, SUM(mine) AS owned, COUNT(*) AS n, NULL AS tag
+      FROM visible GROUP BY kind,folder_id UNION ALL SELECT NULL,NULL,NULL,NULL,n,tag FROM popular),
+    eligible AS MATERIALIZED (SELECT * FROM visible s WHERE 1=1 ${filters}),
+    page_ids AS (SELECT id,folder_id FROM eligible s ORDER BY ${order} LIMIT ${limit}
+      OFFSET (SELECT CASE WHEN COUNT(*)=0 THEN 0 WHEN COUNT(*)<=${start} THEN ((COUNT(*)-1)/${limit})*${limit} ELSE ${start} END FROM eligible)),
+    selected AS (SELECT s.*,p.folder_id FROM sites s JOIN page_ids p ON p.id=s.id), ${cards}
+    SELECT s.*,f.* FROM (SELECT 1 AS side UNION ALL SELECT 2) x
+    LEFT JOIN cards s ON x.side=1 LEFT JOIN facets f ON x.side=2`
+    : `WITH selected AS (SELECT s.*,f.folder_id ${sql}${restriction}${filters} ORDER BY ${order} LIMIT ${limit} OFFSET ${start}),
+       ${cards} SELECT * FROM cards s`;
+  const rows: Row[] = [];
+  for (const row of await rbacQuery(statement + " ORDER BY " + order, args, "directory.page")) {
+    if (row.id != null) rows.push(row);
+    else if (row.tag != null) tagCounts.push(quantity(row));
+    else if (row.n != null) buckets.push({ ...row, kind: row.facet_kind, folder_id: row.facet_folder });
+  }
+  tagCounts.sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  const counts = separate ?? totals(plan, buckets);
+  const ownedTotal = scope === "owned" ? Number(inventory?.n ?? counts.matched) : undefined;
+  return { ...counts, tagCounts, rows, ownedTotal };
+}

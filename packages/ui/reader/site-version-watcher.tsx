@@ -1,0 +1,64 @@
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
+import { X } from "lucide-react";
+import { PREVIEW_INTERACTION_EVENT } from "@reslope/contracts/browser";
+import { Button, Pressable } from "../design";
+import { useUi } from "../runtime";
+import { REFRESH_APPLIED_EVENT, requestArtifactRefresh } from "./artifact-refresh";
+import { useFrameMessage } from "./frame-message";
+import { followVersions, type NewVersion } from "./version-feed";
+
+export const AUTO_NOTE_MS = 6_000;
+
+/** Tells the reader about a new version. Those who edit the artifact get it at once, others when they ask. */
+export default function SiteVersionWatcher({ slug, versionId, frameRef, autoRefresh = false }: {
+  slug: string;
+  versionId: string;
+  frameRef: RefObject<HTMLIFrameElement | null>;
+  autoRefresh?: boolean;
+}) {
+  const { t, request, path } = useUi();
+  const [fresh, setFresh] = useState<NewVersion & { applied: boolean }>();
+  const notice = useRef<HTMLDivElement>(null);
+  const dismiss = () => setFresh(undefined);
+  const announce = useEffectEvent((version: NewVersion) => setFresh({ ...version, applied: autoRefresh && requestArtifactRefresh(version.id, true) }));
+  const follow = useEffectEvent(() => followVersions({
+    stream: path(`/api/sites/${slug}/events?${new URLSearchParams({ version: versionId })}`), shown: versionId, report: version => announce(version),
+    latest: async () => {
+      const answer = await request(`/api/sites/${slug}/versions`, { cache: "no-store" }).catch(() => null);
+      const body = answer?.ok ? await answer.json().catch(() => null) : null;
+      return { id: body?.currentVersionId, ended: [401, 403, 404].includes(answer?.status ?? 0) };
+    },
+  }));
+  useEffect(() => follow(), [slug, versionId]);
+  useEffect(() => {
+    window.addEventListener(REFRESH_APPLIED_EVENT, dismiss);
+    return () => window.removeEventListener(REFRESH_APPLIED_EVENT, dismiss);
+  }, []);
+
+  useFrameMessage(frameRef, data => { if (fresh && data.type === PREVIEW_INTERACTION_EVENT) dismiss(); });
+  useEffect(() => {
+    if (!fresh) return;
+    const expiry = fresh.applied ? setTimeout(dismiss, AUTO_NOTE_MS) : undefined;
+    const onPointer = (event: PointerEvent) => { if (event.target instanceof Node && !notice.current?.contains(event.target)) dismiss(); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") dismiss(); };
+    // Working in the artifact dismisses the notice. Going to another window does not: it may not have been read yet.
+    const onBlur = () => { if (document.activeElement === frameRef.current) dismiss(); };
+    document.addEventListener("pointerdown", onPointer, true);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      clearTimeout(expiry);
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [fresh, frameRef]);
+
+  if (!fresh) return null;
+  const label = fresh.number ? t("Artifact updated to v{n}", { n: fresh.number }) : t("Artifact updated");
+  return <div ref={notice} className="version-toast" role="status">
+    <span>{fresh.applied ? t("{label}, refreshed for you", { label }) : label}</span>
+    {!fresh.applied && <Button variant="primary" size="sm" onClick={() => { if (requestArtifactRefresh(fresh.id)) dismiss(); }}>{t("Refresh to view")}</Button>}
+    <Pressable className="version-toast-dismiss" aria-label={t("Dismiss")} onClick={dismiss}><X size={16} aria-hidden="true" /></Pressable>
+  </div>;
+}

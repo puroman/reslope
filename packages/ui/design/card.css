@@ -1,0 +1,55 @@
+/* One shrinkable column: a long caption truncates instead of widening the card past its grid cell. */
+.ds-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-inline-size: 0; align-content: start; }
+.ds-card-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); text-decoration: none; color: var(--color-text); }
+/* Keyboard focus rings the cover, at the cover's own radius, not a square around cover and title. */
+.ds-card .ds-card-summary:focus-visible { outline: none; }
+.ds-card-summary:focus-visible .ds-card-cover { outline: 2px solid var(--color-focus-outline); outline-offset: 2px; }
+.ds-card-cover {
+  position: relative;
+  /* Keep preview overlays below the card controls. */
+  isolation: isolate;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--color-bg-subtle);
+}
+.ds-card-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: inherit;
+  pointer-events: none;
+  transition-property: border-color;
+  transition-duration: var(--duration-instant);
+  transition-timing-function: linear;
+}
+.ds-card:where(:hover) .ds-card-cover::after { border-color: var(--color-border); }
+.ds-card-cover > :is(img, svg) { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.ds-card-title { font: var(--type-body-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  margin-block-start: calc(var(--space-1) * -1);
+  color: var(--color-text-tertiary);
+  font: var(--type-small);
+}
+.ds-card-actions, .ds-card-leading { position: absolute; inset-block-start: var(--space-2); display: flex; gap: var(--space-1); }
+.ds-card-actions { inset-inline-end: var(--space-2); }
+.ds-card-leading { inset-inline-start: var(--space-2); }
+.ds-card:where([data-selected]) .ds-card-cover::after { border: 2px solid var(--color-text); }
+@media (hover: hover) and (pointer: fine) {
+  .ds-card-actions > :not([data-persist], [data-popup-open]) {
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: var(--duration-instant);
+    transition-timing-function: linear;
+  }
+  .ds-card:hover .ds-card-actions > *, .ds-card:focus-within .ds-card-actions > * { opacity: 1; }
+}
+@media (hover: none) {
+  .ds-card-actions { gap: var(--space-2); }
+  .ds-card-actions > :not([data-persist], [data-touch], [data-popup-open]) { display: none; }
+}

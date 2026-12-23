@@ -1,0 +1,93 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import type { CommentScope } from "@reslope/contracts/discussions/contracts";
+import type { MentionCandidatePage } from "@reslope/contracts/discussions/mention-types";
+import { Input, Pressable } from "../design";
+import { commentRequest } from "./comment-client";
+import { typedMention } from "./core/mentions";
+import { scopeQuery } from "./core/view";
+import { useT } from "./locale";
+import "./mention-picker.css";
+
+type Person = MentionCandidatePage["items"][number];
+const PAUSE = 180;
+
+/** Finds a person for the text. It opens with its button, or as soon as a name is started in the text. */
+export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled, onInsert }: {
+  endpoint: string; scope: CommentScope; shareToken?: string; textarea: RefObject<HTMLTextAreaElement | null>; disabled: boolean;
+  onInsert: (person: Person, from: number, to: number) => void;
+}) {
+  const t = useT(), list = useId();
+  /** The part of the text that the chosen name replaces. */
+  const [place, setPlace] = useState<{ from: number; to: number } | null>(null);
+  const [query, setQuery] = useState(""), [active, setActive] = useState(0);
+  const [last, setLast] = useState<{ to: string; answer: MentionCandidatePage | "failed" } | null>(null);
+  const chosen = useRef<HTMLButtonElement>(null);
+  const open = place !== null, address = `${endpoint}/mentions?${new URLSearchParams({ ...scopeQuery(scope), q: query })}`;
+  const answer = last?.to === address ? last.answer : null;
+  const people = answer && answer !== "failed" ? answer.items : [];
+  const status = !answer ? "Finding people…" : answer === "failed" ? "Could not load people. Try again."
+    : answer.truncated ? "Keep typing to narrow the list." : people.length ? "" : "No eligible people in this discussion.";
+  function search(next: string) {
+    setActive(0);
+    setQuery(next);
+  }
+  useEffect(() => {
+    const field = textarea.current, mounted = new AbortController();
+    const typed = (event: Event) => {
+      if (event instanceof InputEvent && event.isComposing) return;
+      const to = field!.selectionStart, name = typedMention(field!.value, to);
+      if (name) search(name.query);
+      setPlace(name && { from: name.from, to });
+    };
+    for (const change of ["input", "compositionend"]) field?.addEventListener(change, typed, { signal: mounted.signal });
+    return () => mounted.abort();
+  }, [textarea]);
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    const show = (answer: MentionCandidatePage | "failed") => { if (current) setLast({ to: address, answer }); };
+    const timer = setTimeout(() => void commentRequest<MentionCandidatePage>(address, shareToken).then(show, () => show("failed")), PAUSE);
+    return () => { current = false; clearTimeout(timer); };
+  }, [open, address, shareToken]);
+  useEffect(() => { chosen.current?.scrollIntoView({ block: "nearest" }); }, [active]);
+
+  function cancel() {
+    setPlace(null);
+    textarea.current?.focus();
+  }
+  function choose(person: Person) {
+    setPlace(null);
+    onInsert(person, place!.from, place!.to);
+  }
+  function press(event: KeyboardEvent) {
+    // While a word is being composed, these keys belong to the input method.
+    if (event.nativeEvent.isComposing) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) setActive(Math.max(0, Math.min(people.length - 1, active + step)));
+    else if (event.key === "Escape") { event.stopPropagation(); cancel(); }
+    else if (event.key !== "Enter") return;
+    else if (people[active]) choose(people[active]);
+    event.preventDefault();
+  }
+  return <div className="comment-mention-picker">
+    <Pressable disabled={disabled} aria-expanded={open} aria-label={t("Mention someone")} onClick={() => {
+      const { selectionStart: from, selectionEnd: to } = textarea.current!;
+      search("");
+      setPlace(open ? null : { from, to });
+    }}>@</Pressable>
+    {open && <div className="comment-mention-menu" onKeyDown={press}>
+      <Input autoFocus role="combobox" aria-label={t("Find someone to mention")} aria-controls={list} aria-expanded="true" aria-autocomplete="list"
+        aria-activedescendant={people[active] ? list + active : undefined} value={query} placeholder={t("Search by name")}
+        onChange={event => search(event.target.value)} />
+      <div id={list} role="listbox" aria-label={t("People in this discussion")}>
+        {people.map((person, index) => <Pressable key={person.userId} id={list + index} ref={index === active ? chosen : undefined} role="option"
+          aria-selected={index === active} onClick={() => choose(person)}>
+          <span aria-hidden="true" className="comment-mention-avatar">{[...person.label][0]}</span>
+          <span>{person.label}</span>
+        </Pressable>)}
+      </div>
+      {status && <small role="status">{t(status)}</small>}
+      <Pressable onClick={cancel}>{t("Cancel")}</Pressable>
+    </div>}
+  </div>;
+}
