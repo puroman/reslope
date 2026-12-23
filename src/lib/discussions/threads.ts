@@ -89,7 +89,7 @@ export async function visibleThread(thread: CommentThread, viewer: DiscussionVie
 }
 
 export async function canAssociateResult(viewer: DiscussionViewer, access: CommentAccessFacts) {
-  return Boolean(access.userId && access.canWriteArtifactDiscussion) && await viewer.canEdit();
+  return Boolean(access.userId && access.canWriteArtifactDiscussion) && await viewer.isEditor();
 }
 
 /** The versions this viewer may link as the result, newest first. */

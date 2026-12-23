@@ -90,6 +90,11 @@ it("prefers the artifact's choice, then the workspace's, then the installation's
   expect(await may()).toBe(true);
   await updateSettings({ defaultViewerAccess: "view" }, null);
   expect(await may()).toBe(false);
+  // Another server that still caches the old setting must refuse as well.
+  await sql("UPDATE settings SET value=$1 WHERE key='defaultViewerAccess'", [JSON.stringify("edit")]);
+  expect(await may()).toBe(true);
+  await sql("UPDATE settings SET value=$1 WHERE key='defaultViewerAccess'", [JSON.stringify("view")]);
+  expect(await may()).toBe(false);
   await setTenantViewerAccess(sql, site.tenantId, "edit", null);
   expect(await may()).toBe(true);
   await setSiteViewerAccess(sql, site, "view", owner.id);
