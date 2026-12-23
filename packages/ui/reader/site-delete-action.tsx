@@ -12,7 +12,7 @@ export default function SiteDeleteAction({ slug, title, onDeleted }: {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" variant="menu" className="reader-menu-action danger" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <Button type="button" variant="menu" className="reader-menu-action text-destructive [&>svg]:text-destructive" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Trash2 size={14} aria-hidden="true" /> {t("Delete")}
       </Button>
       {open && <ConfirmDialog

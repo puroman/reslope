@@ -1,9 +1,15 @@
 import { useId, useRef, useState } from "react";
 import { Tag, X } from "lucide-react";
 import { MAX_TAGS_PER_SITE, normalizeTag, orderTags, splitTag } from "@reslope/contracts/tag-format";
+import { cn } from "../cn";
 import { Chip, Input, NativePopover, Pressable } from "../design";
 import { useUi } from "../runtime";
 import { call } from "./site-data";
+
+const triggerClass = cn("tag-trigger inline-flex items-center gap-1 rounded-md bg-accent px-2 py-1 [font:var(--type-small-strong)] whitespace-nowrap text-muted-foreground",
+  "hover:text-foreground max-sm:min-h-8");
+const panelClass = "tag-panel fixed inset-auto m-0 rounded-xl border border-border bg-(--glass-strong) p-3 text-foreground shadow-(--shadow-md) [backdrop-filter:var(--blur)]";
+const noteClass = "m-0 text-[13px]/[18px] text-muted-foreground sm:text-xs/4";
 
 type Group = { name: string; label: string };
 const WIDTH = 320, MARGIN = 12, GAP = 8;
@@ -58,28 +64,28 @@ export function TagEditor({ slug, initialTags, groups: knownGroups, canEdit, onS
 
   const suggestions = [...names.map(name => `${name}:`), ...(catalog?.tags ?? []).map(item => item.tag).filter(tag => !tags.includes(tag))];
   return <>
-    <Pressable ref={trigger} className="vis-chip tag-trigger" aria-controls={panelId} aria-haspopup="dialog" onClick={toggle}>
+    <Pressable ref={trigger} className={triggerClass} aria-controls={panelId} aria-haspopup="dialog" onClick={toggle}>
       <Tag size={14} aria-hidden="true" />
       <span>{tags.length ? t("Tags {count}", { count: tags.length }) : t("Add tags")}</span>
     </Pressable>
-    <NativePopover ref={panel} id={panelId} role="dialog" aria-label={t("Tags")} className="tag-panel">
-      {tags.length ? <div className="tag-panel-list">{orderTags([...tags], names).map(tag => {
+    <NativePopover ref={panel} id={panelId} role="dialog" aria-label={t("Tags")} className={panelClass}>
+      {tags.length ? <div className="flex flex-wrap gap-1">{orderTags([...tags], names).map(tag => {
         const { group, value } = splitTag(tag, names);
         const label = groups.find(({ name }) => name === group)?.label;
         return <Chip key={tag} className="reader-tag">
-          <Link href={`/?tag=${encodeURIComponent(tag)}`} title={t("Show artifacts tagged {tag}", { tag })}>
-            {label ? <span className="tag-chip-group">{t(label)}</span> : "#"}{value}
+          <Link className="text-inherit no-underline hover:text-foreground" href={`/?tag=${encodeURIComponent(tag)}`} title={t("Show artifacts tagged {tag}", { tag })}>
+            {label ? <span className="me-1 text-muted-foreground">{t(label)}</span> : "#"}{value}
           </Link>
-          {canEdit && <Pressable className="tag-chip-remove" disabled={busy} aria-label={t("Remove tag {tag}", { tag })} onClick={() => void save(tags.filter(other => other !== tag))}>
+          {canEdit && <Pressable className="-me-0.5 inline-grid size-4 flex-none place-items-center rounded-sm text-muted-foreground hover:bg-(--color-bg-active) hover:text-foreground" disabled={busy} aria-label={t("Remove tag {tag}", { tag })} onClick={() => void save(tags.filter(other => other !== tag))}>
             <X size={14} aria-hidden="true" />
           </Pressable>}
         </Chip>;
-      })}</div> : <p className="tag-panel-note">{t("No tags yet.")}</p>}
-      {canEdit && <form className="tag-add-form" onSubmit={event => { event.preventDefault(); add(); }}>
+      })}</div> : <p className={noteClass}>{t("No tags yet.")}</p>}
+      {canEdit && <form className="mt-2 grid gap-2" onSubmit={event => { event.preventDefault(); add(); }}>
         <Input className="tag-add-input" disabled={busy} value={draft} list={listId} maxLength={60} aria-label={t("Add a tag")}
           placeholder={names.length ? t("{example} or a tag", { example: `${names[0]}:…` }) : t("Add a tag")} onChange={event => setDraft(event.target.value)} />
         <datalist id={listId}>{suggestions.map(tag => <option key={tag} value={tag} />)}</datalist>
-        <p className="tag-panel-note">{t("Use group:value for a group ({groups}), or any word. Press Enter to add.", { groups: names.join(", ") })}</p>
+        <p className={noteClass}>{t("Use group:value for a group ({groups}), or any word. Press Enter to add.", { groups: names.join(", ") })}</p>
       </form>}
     </NativePopover>
   </>;
