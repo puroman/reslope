@@ -91,8 +91,8 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
         onMove={id => void fileIn(item, id)} onNewFolder={name => void fileIn(item, null, name)} />;
   }
   function picker(item: Item) {
-    return item.permissions?.canEditContent && <Button size="sm" className="lib-update-pick" data-persist onClick={() => setUpload(item)}
-      aria-label={t("Upload a new version of {title}", { title: item.title })}><FileUp size={14} aria-hidden="true" />{t("Upload new version")}</Button>;
+    return item.permissions?.canEditContent && <Button size="sm" className="lib-update-pick dark:bg-card dark:hover:bg-accent" data-persist onClick={() => setUpload(item)}
+      aria-label={t("Upload a new version of {title}", { title: item.title })}><FileUp size={14} aria-hidden="true" /><span className="in-[.lib-item]:max-sm:sr-only">{t("Upload new version")}</span></Button>;
   }
   const dialogs = <>
     {lifecycle && <ArtifactLifecycleDialog key={lifecycle.item.id} slug={lifecycle.item.id} title={lifecycle.item.title}

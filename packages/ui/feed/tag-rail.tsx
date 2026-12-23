@@ -1,12 +1,13 @@
 import { Hash } from "lucide-react";
+import { cn } from "../cn";
 import { Chip } from "../design/chip";
 import { Count } from "../design/count";
 import { NavButton } from "../design/nav-item";
+import { smallText } from "../design/overlay";
 import { Pressable } from "../design/pressable";
 import { useUi } from "../runtime";
 import { RAIL_GROUP_LIMIT, RailGroup } from "./rail-group";
 import { orderTags, splitTag } from "@reslope/contracts/tag-format";
-import "./feed.css";
 
 export function TagRail({ groups, counts, active, onToggle }: {
   groups: readonly { name: string; label: string }[];
@@ -36,6 +37,8 @@ export function TagRail({ groups, counts, active, onToggle }: {
   ))}</>;
 }
 
+const quietTag = cn(smallText, "flex-none rounded-sm whitespace-nowrap text-muted-foreground");
+
 export function TagChips({ tags, groups, onSelect, limit = 4, quiet = false }: {
   tags: readonly string[];
   groups: readonly string[];
@@ -46,19 +49,19 @@ export function TagChips({ tags, groups, onSelect, limit = 4, quiet = false }: {
   if (!tags.length) return null;
   const shown = orderTags(tags, groups).slice(0, limit);
   if (quiet) return (
-    <span className="lib-tags" data-quiet>
+    <span className="flex min-w-0 gap-2 overflow-hidden">
       {shown.map((tag) => {
         const { group, value } = splitTag(tag, groups);
         const text = group ? value : `#${value}`;
         return onSelect
-          ? <Pressable key={tag} className="lib-tag" title={tag} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onSelect(tag); }}>{text}</Pressable>
-          : <span key={tag} className="lib-tag" title={tag}>{text}</span>;
+          ? <Pressable key={tag} className={cn(quietTag, "hover:text-foreground focus-visible:-outline-offset-2")} title={tag} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onSelect(tag); }}>{text}</Pressable>
+          : <span key={tag} className={quietTag} title={tag}>{text}</span>;
       })}
-      {tags.length > shown.length && <span className="lib-tag">+{tags.length - shown.length}</span>}
+      {tags.length > shown.length && <span className={quietTag}>+{tags.length - shown.length}</span>}
     </span>
   );
   return (
-    <span className="lib-tags">
+    <span className="flex flex-wrap gap-1">
       {shown.map((tag) => {
         const { group, value } = splitTag(tag, groups);
         const text = group ? value : `#${value}`;
