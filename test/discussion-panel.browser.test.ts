@@ -2,12 +2,12 @@ import type { Page } from "puppeteer-core";
 import { beforeEach, describe, expect, it } from "vitest";
 import { discussionBrowser } from "./fixtures/discussion-browser";
 
-const panel = ".activity-panel", separator = '[role="separator"]', grabber = ".activity-grabber", sizeKey = "reslope:activity-size";
+const panel = ".activity-panel", separator = '[role="separator"]', grabber = ".activity-grabber", sizeKey = "reslope:activity-size", sideKey = "reslope:activity-side";
 
 describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", () => {
   const { api, page: current, visit, painted, focused, photograph } = discussionBrowser();
-  let page: Page;
-  beforeEach(async () => { page = current(); await remember(null); });
+  let page: Page, held: { identifier: string } | undefined;
+  beforeEach(async () => { page = current(); held = undefined; await remember(null, "float"); });
 
   /** Opens the panel and waits until it stands still. */
   async function open({ width = 1280, height = 800, query = "" } = {}) {
@@ -15,7 +15,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
     await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
     if (!api.log.length) api.add("u-ben", "Please check the numbers.", { minutesAgo: 5 });
     await visit(query);
-    await page.waitForSelector(".activity-row");
+    await page.waitForSelector(".comment-summary");
     await still();
   }
   async function still() {
@@ -39,23 +39,33 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
   }
   const header = ".comment-panel-header", free = { at: { x: 200, y: 16 } };
   const mode = () => page.$eval(panel, node => { const { mode, side, detent } = (node as HTMLElement).dataset; return mode === "sheet" ? detent : side ?? mode; });
+  const place = async (label: string) => {
+    await page.locator('[aria-label="Panel position"]').click();
+    await page.locator(`[role="menuitemradio"] ::-p-text(${label})`).click();
+    await page.waitForSelector('[role="menu"]', { hidden: true });
+    await still();
+  };
   const press = (label: string) => page.locator(`[aria-label="${label}"]`).click().then(still);
   /** What the rest of the reader knows about the docked panel. */
   const reserved = () => page.$eval("[data-floating]", node => [(node as HTMLElement).dataset.dock ?? null, (node as HTMLElement).style.getPropertyValue("--activity-dock")]);
   const stored = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)!), sizeKey);
   /** What the browser holds when the test starts. A reload keeps what the panel saved since. */
-  const remember = (value: string | null) => page.evaluateOnNewDocument((key, value) => {
-    if (sessionStorage.getItem("started") === String(value)) return;
-    sessionStorage.setItem("started", String(value));
-    if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
-  }, sizeKey, value);
+  async function remember(value: string | null, side: string | null = null) {
+    if (held) await page.removeScriptToEvaluateOnNewDocument(held.identifier);
+    held = await page.evaluateOnNewDocument((key, value, sideKey, side) => {
+      if (sessionStorage.getItem("started")) return;
+      sessionStorage.setItem("started", "yes");
+      if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
+      if (side === null) localStorage.removeItem(sideKey); else localStorage.setItem(sideKey, side);
+    }, sizeKey, value, sideKey, side);
+  }
 
   describe("floating", () => {
     it("starts in the lower right corner, as high as its contents", async () => {
       await open();
       const { x, y, width, height } = await box();
-      expect([x + width, y + height, width]).toEqual([1260, 716, 380]);
-      expect(height).toBeLessThan(200);
+      expect([x + width, y + height, width]).toEqual([1260, 792, 380]);
+      expect(height).toBeLessThan(500);
     });
 
     it("follows the header and stays inside the window", async () => {
@@ -74,7 +84,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
     it("does not move when a control in the header is dragged", async () => {
       await open();
       const start = await box();
-      await pull(".activity-filter select", -100, -100);
+      await pull(".comment-tabs button", -100, -100);
       expect(await box()).toEqual(start);
     });
 
@@ -119,6 +129,22 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
   });
 
   describe("docked", () => {
+    it("starts at the right side, and stays where the reader put it through a reload", async () => {
+      await remember(null);
+      await open();
+      expect(await mode()).toBe("right");
+      expect(await reserved()).toEqual(["right", "380px"]);
+      await place("Left side");
+      await open();
+      expect(await mode()).toBe("left");
+    });
+
+    it("floats at first where a docked panel would leave the page no room", async () => {
+      await remember(null);
+      await open({ width: 900 });
+      expect(await mode()).toBe("float");
+    });
+
     it("docks where the header is dropped at an edge, and shows where before", async () => {
       await open();
       await pull(header, -1100, 0, { ...free, release: false });
@@ -133,22 +159,22 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
 
     it("changes sides, floats again and frees the space", async () => {
       await open();
-      await press("Dock panel");
+      await place("Left side");
       expect(await box()).toMatchObject({ x: 0, width: 380 });
-      await press("Switch side");
+      await place("Right side");
       expect(await box()).toMatchObject({ x: 900, width: 380 });
       expect(await reserved()).toEqual(["right", "380px"]);
-      await press("Float panel");
+      await place("Floating");
       expect(await mode()).toBe("float");
       expect(await reserved()).toEqual([null, ""]);
-      await press("Dock panel");
+      await place("Left side");
       await press("Close comments");
       expect(await reserved()).toEqual([null, ""]);
     });
 
     it("is resized with the pointer, the arrow keys and a double click", async () => {
       await open();
-      await press("Dock panel");
+      await place("Left side");
       await pull(separator, 100, 0);
       const wide = (await box()).width;
       expect(Math.abs(wide - 480)).toBeLessThanOrEqual(8);
@@ -156,7 +182,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       await page.focus(separator);
       await page.keyboard.press("ArrowRight");
       expect(await width()).toBe(wide + 16);
-      await press("Switch side");
+      await place("Right side");
       await page.focus(separator);
       await page.keyboard.press("ArrowRight");
       expect(await width()).toBe(wide);
@@ -221,7 +247,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       await open(phone);
       await pull(grabber, 0, 90);
       expect(await mode()).toBe("mini");
-      await page.$eval(".activity-row[data-thread-id]", node => { (node as HTMLElement).click(); });
+      await page.$eval(".comment-summary", node => { (node as HTMLElement).click(); });
       await page.waitForSelector(".comment-conversation");
       expect(await mode()).toBe("peek");
     });
@@ -230,7 +256,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
   it("lets go of the panel when the window crosses the width of a phone", async () => {
     const phone = { width: 390, height: 844 }, desk = { width: 1280, height: 800 };
     await open();
-    await press("Dock panel");
+    await place("Left side");
     await pull(separator, 40, 0, { release: false });
     await page.setViewport(phone);
     await still();
@@ -249,8 +275,8 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
 
   it("measures from the edge of the window as it is, also when that moves during a resize", async () => {
     await open();
-    await press("Dock panel");
-    await press("Switch side");
+    await place("Left side");
+    await place("Right side");
     await pull(separator, -20, 0, { release: false });
     await page.setViewport({ width: 1000, height: 800 });
     await still();
@@ -260,13 +286,10 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
     expect((await stored()).dock).toBe(400);
   });
 
-  it("opens the comment permissions from the header of the floating panel", async () => {
+  it("keeps the comment permissions among the list options", async () => {
     await open();
-    await page.select(".activity-filter select", "Comments");
-    await page.waitForSelector(".comment-settings summary");
-    await still();
-    await page.click(".comment-settings summary");
-    expect(await page.$eval(".comment-settings", node => (node as HTMLDetailsElement).open)).toBe(true);
+    await page.locator('[aria-label="List options"]').click();
+    await page.waitForSelector("::-p-text(Who can comment on the main link?)");
   });
 
   it.runIf(process.env.PANEL_SHOTS)("saves screenshots", async () => {
@@ -274,7 +297,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       api.add("u-ben", "The chart needs a legend.", { minutesAgo: 90, replies: [["u-cleo", "I will add one."]] });
       api.add("u-ben", "Please check the numbers.", { minutesAgo: 5, quote: "Release checklist" });
       await visit();
-      await page.waitForSelector(".activity-row");
+      await page.waitForSelector(".comment-summary");
       if (width === 390) {
         await shot("first");
         await pull(grabber, 0, 90);
@@ -287,8 +310,7 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       await pull(header, -400, -250, free);
       await pull('[data-handle="se"]', 60, 120);
       await shot("second");
-      await press("Dock panel");
-      await press("Switch side");
+      await place("Right side");
       await shot("third");
     });
   }, 120_000);

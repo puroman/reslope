@@ -1,11 +1,11 @@
-.comment-reactions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); margin: var(--space-3) 0 0 var(--space-10); }
-.comment-reactions > button { gap: var(--space-1); min-height: 30px; padding: var(--space-1) var(--space-2); }
-.comment-reactions > button[aria-pressed="true"] { color: var(--color-focus); background: var(--color-success-subtle); }
+.comment-reactions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); margin: var(--space-1-5) 0 0 calc(var(--control-sm) + var(--space-2)); }
+.comment-reactions > button { gap: var(--space-1); min-height: 24px; padding: 0 var(--space-2); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-full); font: var(--type-small); }
+.comment-reactions > button[aria-pressed="true"] { border-color: var(--color-focus-outline); background: var(--color-accent-subtle); }
 .comment-reactions > button:disabled { opacity: 1; }
-.comment-reactions > .comment-reaction-picker { position: relative; width: 32px; height: 32px; padding: var(--space-1-5); }
-/* Show the tooltip on the right to avoid clipping at the panel edge. */
+.comment-reaction-picker { position: relative; }
+/* The button stands at the right edge, so its tooltip goes to the left. */
 .comment-reaction-picker::after {
-  content: attr(aria-label); position: absolute; z-index: var(--layer-sticky); top: 50%; left: calc(100% + 10px); transform: translateY(-50%);
+  content: attr(aria-label); position: absolute; z-index: var(--layer-sticky); top: 50%; right: calc(100% + 6px); transform: translateY(-50%);
   padding: var(--space-1-5) var(--space-2); border-radius: var(--radius-xs); color: var(--color-bg); background: var(--color-text);
   font: var(--type-small); white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity var(--duration-fast);
 }

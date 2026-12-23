@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
-import type { CommentScope } from "@reslope/contracts/discussions/contracts";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import type { CommentScope, PreviewKey, PreviewPlace } from "@reslope/contracts/discussions/contracts";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { browserRandomId } from "../browser-random-id";
 import { useUi } from "../runtime";
@@ -7,15 +7,26 @@ import { createPreview } from "./core/preview";
 import { previewAlreadyLoaded, resetPreviewLoad } from "./preview-load";
 import { browserClock } from "./use-discussion-feed";
 
+/** The places of the comments in the page that the frame shows. */
+export interface CommentPlaces {
+  subscribe(listener: () => void): () => void;
+  getState(): PreviewPlace[];
+  /** The frame that shows the page. */
+  frame(): HTMLIFrameElement | null;
+}
+
 /** Connects the comments to the page in the preview frame. `scope` keeps its identity while it means the same. */
-export function useCommentPreview({ frameRef, scope, generation = 0, packagePaths = false }: {
+export function useCommentPreview({ frameRef, scope, generation = 0, packagePaths = false, onKey }: {
   frameRef: RefObject<HTMLIFrameElement | null>; scope: CommentScope;
   /** Changes when the host replaces or reloads the frame. */
   generation?: number | string; packagePaths?: boolean;
+  /** A shortcut was pressed in the page. It can imitate one, so nothing on the server may change because of it. */
+  onKey?: (key: PreviewKey) => void;
 }) {
   const { path: appPath } = useUi();
   const [preview] = useState(() => createPreview(browserClock, browserRandomId));
   const status = useSyncExternalStore(preview.subscribe, preview.getState, preview.getState);
+  const pressed = useEffectEvent((key: PreviewKey) => onKey?.(key));
   const lastScope = useRef(scope);
   useEffect(() => {
     const frame = frameRef.current;
@@ -25,6 +36,7 @@ export function useCommentPreview({ frameRef, scope, generation = 0, packagePath
       // The page is sandboxed, so its origin has no name.
       post: message => frame.contentWindow?.postMessage(message, "*"),
       canonical: path => canonicalPreviewPath(path, packagePaths),
+      pressed: key => pressed(key),
       inWindow({ x, y }) {
         const { left, top, width, height } = frame.getBoundingClientRect(), { clientWidth, clientHeight } = frame;
         const inside = (at: number, shown: number, own: number) => Math.max(0, Math.min(shown, at * shown / (own || shown)));
@@ -47,12 +59,13 @@ export function useCommentPreview({ frameRef, scope, generation = 0, packagePath
     resetPreviewLoad(frame);
     frame.src = appPath(url);
   }, [preview, frameRef, appPath]);
+  const places = useMemo((): CommentPlaces => ({ ...preview.places, frame: () => frameRef.current }), [preview, frameRef]);
   const current = status.scope === scope;
   return {
     ready: status.ready && current, unavailable: status.unavailable && current, currentFilePath: status.filePath,
     isSelecting: status.selecting, selectedAnchor: status.selected, selectionPosition: status.position,
-    activeThreadId: status.pressed, locationResult: status.outcome,
-    navigate, select: preview.select, cancel: preview.cancel, clearActiveThread: preview.release,
+    locationResult: status.outcome, places,
+    navigate, select: preview.select, cancel: preview.cancel,
     locate: preview.locate, setMarkers: preview.showMarkers, setTextSelection: preview.offerWords,
   };
 }

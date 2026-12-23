@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import AnchoredWorkspace, { previewTarget } from "@reslope/ui/comments/anchored-workspace";
 import { CommentSession } from "@reslope/ui/comments/session";
 import SharedCommentShell from "@reslope/ui/comments/shared-comment-shell";
+import { LucideProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
 
 const comments = { slug: "demo", filePath: "index.html", packagePaths: true, scope: { siteId: "site", versionId: "v2", entry: { kind: "main" as const } } };
@@ -46,8 +47,8 @@ function Notification({ id }: { id: string }) {
 }
 
 const target = new URLSearchParams(window.location.search).get("notification");
-createRoot(document.getElementById("root")!).render(<StrictMode>
+createRoot(document.getElementById("root")!).render(<StrictMode><LucideProvider>
   <UiProvider t={words} path={path => path}>
     <CommentSession.Provider value={session}>{target ? <Notification id={target} /> : <Reader />}</CommentSession.Provider>
   </UiProvider>
-</StrictMode>);
+</LucideProvider></StrictMode>);

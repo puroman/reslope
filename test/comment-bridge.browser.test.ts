@@ -89,13 +89,14 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
     }
     await send({ type: "markers", markers: [], visible: false });
     await next("ready");
-    const pins = () => frame.$$eval("[data-artifact-comment-overlay] button[data-comment-thread]", items => items.map(item => {
-      const { left, top, width, height } = item.getBoundingClientRect();
-      return { left, top, width, height };
-    }));
+    /** The comments in view, as the page reported them last. */
+    const places = async () => {
+      const last = await page.evaluate(() => (window as unknown as { sent: PreviewCommentEvent[] }).sent.filter(item => item.event?.type === "places").at(-1));
+      return (previewCommentEventSchema.parse(last).event as Extract<Sent, { type: "places" }>).places.filter(place => place.seen);
+    };
     const settle = () => frame.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const api = {
-      page, frame, send, next, pins, settle,
+      page, frame, send, next, places, settle,
       async pick(selector: string, at?: { x: number; y: number }) {
         await send({ type: "select" });
         await frame.waitForFunction(() => document.documentElement.hasAttribute("data-artifact-comment-select"));
@@ -138,12 +139,12 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       const anchor = await page.pick("#title");
       expect(anchor).toMatchObject({ viewport: { width: 800, height: 600 } });
       await page.show(anchor);
-      expect(await page.pins()).toMatchObject([{ left: 700 }]);
+      expect(await page.places()).toMatchObject([{ x: 0, width: 700, edge: 700 }]);
     });
-    it("keeps pins at the element when the page styles every button", async () => {
+    it("reports the place of the element when the page styles every button", async () => {
       const page = await reader('<style>button{width:100%;margin:40px 0 0;transform:scale(2)}</style><h1 id="title" style="width:300px;margin:100px 0">Title</h1>');
       await page.show(await page.pick("#title"));
-      expect(await page.pins()).toMatchObject([{ left: 300, top: 100, height: 26 }]);
+      expect(await page.places()).toMatchObject([{ edge: 300, y: 100 }]);
     });
     it("offers a comment on text that the page shows in capitals", async () => {
       const page = await reader('<h2 id="caps" style="text-transform:uppercase">Quarterly plan</h2>');
@@ -167,14 +168,14 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       const page = await reader('<div id="tab" style="margin:100px"><p id="target">Tab text</p></div>');
       const anchor = await page.pick("#target");
       await page.show(anchor);
-      expect(await page.pins()).toHaveLength(1);
+      expect(await page.places()).toHaveLength(1);
       await page.frame.$eval("#tab", element => { (element as HTMLElement).style.display = "none"; });
       await page.settle();
-      expect(await page.pins()).toEqual([]);
+      expect(await page.places()).toEqual([]);
       expect(await page.locate(anchor)).toBe("missing");
       await page.frame.$eval("#tab", element => { (element as HTMLElement).style.display = "block"; });
       await page.settle();
-      expect(await page.pins()).toMatchObject([{ top: expect.closeTo(await page.top("#target"), 0) }]);
+      expect(await page.places()).toMatchObject([{ y: expect.closeTo(await page.top("#target"), 0) }]);
     });
     it("follows a target that moves without a DOM change", async () => {
       const page = await reader('<img><p id="target">Below the image</p>');
@@ -185,7 +186,7 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       await page.frame.waitForFunction(() => document.images[0].naturalWidth > 0);
       await page.settle();
       expect(await page.top("#target")).toBeGreaterThan(before);
-      expect(await page.pins()).toMatchObject([{ top: expect.closeTo(await page.top("#target"), 0) }]);
+      expect(await page.places()).toMatchObject([{ y: expect.closeTo(await page.top("#target"), 0) }]);
     });
     it("waits for a target that the page renders after loading", async () => {
       const page = await reader('<main id="app" style="padding-top:2000px"></main>');
@@ -194,33 +195,52 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       expect(await page.locate(anchor)).toBe("exact");
       expect(await page.top("#app p")).toBeLessThan(600);
     });
-    it("keeps pins when the page replaces its whole document", async () => {
+    it("keeps reporting when the page replaces its whole document", async () => {
       const page = await reader('<p id="target">Hydrated</p>');
       const anchor = await page.pick("#target");
       await page.show(anchor);
       await page.frame.evaluate(() => { const copy = document.body.cloneNode(true); document.documentElement.replaceChildren(document.head, copy); });
       await page.settle();
-      expect(await page.pins()).toHaveLength(1);
+      expect(await page.places()).toHaveLength(1);
     });
-    it("keeps pins clickable while the page animates", async () => {
+    it("draws no pin in the page and names nobody there", async () => {
+      const page = await reader('<p id="target" style="margin:100px">Text</p>');
+      await page.show(await page.pick("#target"));
+      expect(await page.places()).toHaveLength(1);
+      expect(await page.frame.$$eval("[data-artifact-comment-overlay] button", items => items.length)).toBe(0);
+    });
+    it("stays quiet while the page animates something else", async () => {
       const page = await reader('<p id="target" style="margin:100px">Clock</p><div id="tick"></div><script>setInterval(()=>{document.querySelector("#tick").style.opacity=Math.random()},10)</script>');
       await page.show(await page.pick("#target"));
-      const [pin] = await page.pins();
-      await page.page.mouse.move(pin.left + 13, pin.top + 13);
-      await page.page.mouse.down(); await new Promise(resolve => setTimeout(resolve, 100)); await page.page.mouse.up();
-      expect(await page.next("activated")).toMatchObject({ threadId: "thread" });
+      const reports = () => page.page.evaluate(() => (window as unknown as { sent: PreviewCommentEvent[] }).sent.filter(item => item.event?.type === "places").length);
+      const before = await reports();
+      await new Promise(resolve => setTimeout(resolve, 200));
+      expect(await reports()).toBe(before);
     });
   });
 
-  it("keeps a visible pin in place while its comment is located", async () => {
+  it("reports a comment once while it is located", async () => {
     const page = await reader('<p id="target" style="margin:100px">Text</p>');
     const anchor = await page.pick("#target");
     await page.show(anchor);
-    await page.frame.$eval("[data-comment-thread]", pin => { (window as unknown as { pin: Element }).pin = pin; });
     expect(await page.locate(anchor)).toBe("exact");
-    expect(await page.frame.evaluate(() => (window as unknown as { pin: Element }).pin.isConnected)).toBe(true);
     await page.settle();
-    expect(await page.frame.evaluate(() => (window as unknown as { pin: Element }).pin.isConnected)).toBe(true);
+    expect(await page.places()).toHaveLength(1);
+  });
+
+  it("passes on shortcuts, but neither typing nor keys that the page uses or invents", async () => {
+    const page = await reader('<p id="text" tabindex="0">Text</p><input id="field"><script>addEventListener("keydown",event=>{if(event.key==="n")event.preventDefault()},true)</script>');
+    const keys = () => page.page.evaluate(() => (window as unknown as { sent: PreviewCommentEvent[] }).sent.flatMap(({ event }) => event?.type === "key" ? [event.key] : []));
+    await page.frame.focus("#field");
+    await page.page.keyboard.type("crn");
+    await page.frame.focus("#text");
+    await page.page.keyboard.press("n");
+    await page.page.keyboard.press("x");
+    await page.frame.evaluate(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true })); });
+    await page.page.keyboard.down("Control"); await page.page.keyboard.press("p"); await page.page.keyboard.up("Control");
+    await page.page.keyboard.press("r");
+    await page.page.keyboard.press("c");
+    await expect.poll(keys).toEqual(["reply", "comment"]);
   });
 
   describe("scrolling containers", () => {
@@ -232,14 +252,14 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       const top = await page.top("#target");
       expect(top).toBeGreaterThanOrEqual(100); expect(top).toBeLessThan(400);
     });
-    it("hides a pin whose target is scrolled out of its container", async () => {
+    it("reports as unseen a comment whose target is scrolled out of its container", async () => {
       const page = await reader(app);
       await page.frame.$eval("#main", element => { element.scrollTop = 1400; });
       await page.show(anchor);
-      expect(await page.pins()).toHaveLength(1);
+      expect(await page.places()).toHaveLength(1);
       await page.frame.$eval("#main", element => { element.scrollTop = 1550; });
       await page.settle();
-      expect(await page.pins()).toEqual([]);
+      expect(await page.places()).toEqual([]);
     });
   });
 
@@ -251,7 +271,7 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       expect(anchor).toMatchObject({ kind: "image", region: { kind: "point", point: { x: .375, y: .25 } } });
       await page.frame.$eval("#photo", element => { (element as HTMLElement).style.width = "400px"; });
       await page.show(anchor);
-      expect(await page.pins()).toMatchObject([{ left: 150, top: 50 }]);
+      expect(await page.places()).toMatchObject([{ x: 150, y: 50 }]);
     });
     it("excludes the padding and border of an image", async () => {
       const page = await reader('<img id="photo" src="/pixel.svg" style="width:200px;height:100px;padding:30px;border:10px solid">');

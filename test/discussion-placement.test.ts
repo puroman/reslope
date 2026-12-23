@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CommentAnchor, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { previewTarget } from "@reslope/ui/comments/anchored-workspace";
-import { commentLink, goalOf, linkedComment, nextStep } from "@reslope/ui/comments/core/placement";
+import { carries, commentLink, goalOf, linkedComment, nextStep } from "@reslope/ui/comments/core/placement";
 
 const on = (anchor: object) => goalOf({ thread: { id: "t1", anchor: { schemaVersion: 1, filePath: "docs/a.html", ...anchor } as CommentAnchor } } as CommentThreadDetail, "index.html");
 const heading = on({ kind: "html" }), wholeFile = on({ kind: "document" });
@@ -26,6 +26,13 @@ describe("the way to a comment", () => {
     ["leaves a silent page alone when there is nothing to point at", wholeFile, silent("docs/a.html"), "lost"],
     ["leaves another silent page for a whole file", wholeFile, silent("index.html"), "open"],
   ] as const)("%s", (_, goal, preview, step) => { expect(nextStep(goal, preview)).toBe(step); });
+});
+
+it("looks for a comment in another version only by its words or its own page", () => {
+  const of = (anchor: object) => carries({ schemaVersion: 1, filePath: "a.html", ...anchor } as CommentAnchor);
+  expect(of({ kind: "html", selector: "p", quote: { exact: "Total" } })).toBe(true);
+  expect(of({ kind: "html", selector: "p" })).toBe(false);
+  expect([of({ kind: "document" }), of({ kind: "pdf" }), of({ kind: "image" })]).toEqual([false, true, true]);
 });
 
 describe("the address of a comment", () => {

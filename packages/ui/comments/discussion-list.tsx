@@ -1,15 +1,14 @@
-import { memo, useEffect, useState } from "react";
-import { Check, Eye, EyeOff, MessageCircle, RefreshCw, SlidersHorizontal, X } from "lucide-react";
-import type { CommentScope, CommentThreadDetail, MainCommentPolicy } from "@reslope/contracts/discussions/contracts";
+import { memo, useEffect, useState, type ReactNode } from "react";
+import { Check, CircleCheck, ListFilter, MessageCircle, Search, X } from "lucide-react";
+import type { CommentThreadDetail, MainCommentPolicy } from "@reslope/contracts/discussions/contracts";
 import type { Translator } from "@reslope/contracts/i18n";
-import { Button, Input, Pressable, Select } from "../design";
-import { CommentAuthor } from "./comment-author";
+import { Avatar, Button, Checkbox, Dot, Input, Popover, Pressable, Select } from "../design";
+import { relTime } from "../rel-time";
 import { CommentHighlight } from "./comment-highlight";
 import type { DiscussionFeed, DiscussionSettings, FeedState } from "./core/feed";
-import { hidesSome, noFilters, type ListFilters } from "./core/view";
-import { commentTextParts } from "./format";
+import { hidesSome, openOnes, type ListFilters } from "./core/view";
 import { useLocale, useT } from "./locale";
-import { commentAnchorLabel, commentAnchorSource } from "./presentation";
+import { commentAnchorLabel, commentQuote, commentText, repliesOf } from "./presentation";
 import "./discussion-list.css";
 
 export interface ListOptions {
@@ -18,89 +17,116 @@ export interface ListOptions {
   authors: { id: string; label: string | null }[];
 }
 export const noOptions: ListOptions = { versions: [], shares: [], authors: [] };
+export type ListView = "open" | "resolved" | "activity";
 
 export const shareName = (share: ListOptions["shares"][number], t: Translator) => share.label
   || (share.source === "publish" ? t("Publication link") : t("Share link · {id}", { id: share.id.slice(-6) }));
 
-/** Which version and discussion a thread belongs to. */
-export function threadSource({ space, originalVersion }: CommentThreadDetail, { versions, shares }: ListOptions, t: Translator) {
-  const { entry, versionId } = space;
+const versionOf = ({ space, originalVersion }: CommentThreadDetail, { versions }: ListOptions) =>
+  originalVersion?.number ?? versions.find(version => version.id === space.versionId)?.number;
+function discussionOf({ space: { entry } }: CommentThreadDetail, { shares }: ListOptions, t: Translator) {
   const share = entry.kind === "share" && shares.find(item => item.id === entry.shareId);
-  const number = originalVersion?.number ?? versions.find(version => version.id === versionId)?.number;
-  return [number === undefined ? t("Selected version") : t("Version {n}", { n: number }),
-    entry.kind === "main" ? t("Main discussion") : share ? shareName(share, t) : t("Shared discussion")].join(" · ");
+  return entry.kind === "main" ? t("Main discussion") : share ? shareName(share, t) : t("Shared discussion");
+}
+/** Which version and discussion a thread belongs to. */
+export function threadSource(detail: CommentThreadDetail, options: ListOptions, t: Translator) {
+  const number = versionOf(detail, options);
+  return [number === undefined ? t("Selected version") : t("Version {n}", { n: number }), discussionOf(detail, options, t)].join(" · ");
 }
 
 type Change = (change: Partial<ListFilters>) => void;
-type Labelled = { filters: ListFilters; options: ListOptions; t: Translator };
 
-function activeFilters({ filters, options, t }: Labelled): string[] {
-  const { search, status, author, share, version, mainOnly, sort, tab } = filters;
+/** The filters that no other control in the panel shows. */
+function hiddenFilters({ author, share, version, mainOnly, mine }: ListFilters, options: ListOptions, t: Translator): string[] {
   return [
-    search && t("Search: {query}", { query: search }),
-    status && t(status === "open" ? "In progress" : "Ended"),
     author && (options.authors.find(item => item.id === author)?.label || t("Participant")),
     share && (options.shares.find(item => item.id === share)?.label || t("Shared discussion")),
     version === "current" ? t("Current version")
       : version !== "all" && t("Version {n}", { n: options.versions.find(item => item.id === version)?.number ?? "?" }),
     mainOnly && t("Main discussion"),
-    sort !== "activity" && t(sort === "newest" ? "Newest first" : "Oldest first"),
-    tab === "mine" && t("I participated"),
-    tab === "unread" && t("Unread"),
+    mine && t("Comments I wrote in"),
   ].filter(text => typeof text === "string" && text !== "") as string[];
-}
-
-function FilterDrawer({ filters, options, everyDiscussion, change }: Omit<Labelled, "t"> & { everyDiscussion: boolean; change: Change }) {
-  const t = useT();
-  return <div className="comment-filter-drawer">
-    <label>{t("Discussion status")}
-      <Select value={filters.status} onChange={event => change({ status: event.target.value as ListFilters["status"] })}>
-        <option value="">{t("All discussions")}</option>
-        <option value="open">{t("In progress")}</option>
-        <option value="resolved">{t("Ended")}</option>
-      </Select>
-    </label>
-    {everyDiscussion && <>
-      <label>{t("Discussion source")}
-        <Select disabled={filters.mainOnly} value={filters.share} onChange={event => change({ share: event.target.value })}>
-          <option value="">{t("All discussions")}</option>
-          {options.shares.map(share => <option key={share.id} value={share.id}>{shareName(share, t)}</option>)}
-        </Select>
-      </label>
-      <label>{t("Sort order")}
-        <Select value={filters.sort} onChange={event => change({ sort: event.target.value as ListFilters["sort"] })}>
-          <option value="activity">{t("Recent activity")}</option>
-          <option value="newest">{t("Newest first")}</option>
-          <option value="oldest">{t("Oldest first")}</option>
-        </Select>
-      </label>
-      <label>{t("Author")}
-        <Select value={filters.author} onChange={event => change({ author: event.target.value })}>
-          <option value="">{t("All authors")}</option>
-          {options.authors.map(author => <option key={author.id} value={author.id}>{author.label || t("Participant")}</option>)}
-        </Select>
-      </label>
-    </>}
-  </div>;
 }
 
 function MainLinkPolicy({ settings, busy, save }: { settings: DiscussionSettings; busy: boolean; save: (policy: MainCommentPolicy) => void }) {
   const t = useT();
-  return <details className="comment-settings">
-    <summary>{t("Comment permissions")}</summary>
-    <label>{t("Who can comment on the main link?")}
-      <Select value={settings.mainPolicy} disabled={busy} onChange={event => save(event.target.value as MainCommentPolicy)}>
-        <option value="login">{t("Signed-in readers")}</option>
-        {!settings.readerAccess && <option value="members">{t("Site members")}</option>}
-        <option value="off">{t(settings.readerAccess ? "Pause new comments" : "Off")}</option>
-      </Select>
-    </label>
-  </details>;
+  return <label>{t("Who can comment on the main link?")}
+    <Select value={settings.mainPolicy} disabled={busy} onChange={event => save(event.target.value as MainCommentPolicy)}>
+      <option value="login">{t("Signed-in readers")}</option>
+      {!settings.readerAccess && <option value="members">{t("Site members")}</option>}
+      <option value="off">{t(settings.readerAccess ? "Pause new comments" : "Off")}</option>
+    </Select>
+  </label>;
+}
+
+/** Everything that is needed now and then: order, rare filters, pins and reading marks. */
+export function ListMenu({ feed, state, view, filters, change, options, everyDiscussion, pins, setPins, locked, unread }: {
+  feed: DiscussionFeed; state: FeedState; view: ListView; filters: ListFilters; change: Change; options: ListOptions; everyDiscussion: boolean;
+  pins: boolean; setPins: (shown: boolean) => void;
+  /** An image is still uploading, so nothing may replace the draft. */
+  locked: boolean;
+  unread: { any: boolean; markAllRead: () => void };
+}) {
+  const t = useT(), locale = useLocale();
+  const { access, settings } = state;
+  // The Share dialog decides who may comment, except on artifacts that still have the older setting.
+  const ownPolicy = access?.canManageSettings && settings && (!settings.readerAccess || settings.mainPolicy === "members") ? settings : null;
+  return <Popover label={t("List options")} align="end" trigger={<Button variant="ghost" size="sm" iconOnly aria-label={t("List options")}><ListFilter /></Button>}>
+    <div className="comment-workspace comment-list-menu">
+      {view !== "activity" && <>
+        <label>{t("Sort order")}
+          <Select value={filters.sort} onChange={event => change({ sort: event.target.value as ListFilters["sort"] })}>
+            <option value="page">{t("Order on the page")}</option>
+            <option value="activity">{t("Recent activity")}</option>
+            {everyDiscussion && <>
+              <option value="newest">{t("Newest first")}</option>
+              <option value="oldest">{t("Oldest first")}</option>
+            </>}
+          </Select>
+        </label>
+        {everyDiscussion && <>
+          <label>{t("Version")}
+            <Select value={filters.version} onChange={event => change({ version: event.target.value })}>
+              <option value="all">{t("All versions")}</option>
+              <option value="current">{t("Current version")}</option>
+              {options.versions.map(version => <option key={version.id} value={version.id}>
+                v{version.number} · {new Date(version.createdAt).toLocaleDateString(locale)}
+              </option>)}
+            </Select>
+          </label>
+          <label>{t("Discussion")}
+            <Select value={filters.mainOnly ? "main" : filters.share} onChange={({ target: { value } }) => change({ mainOnly: value === "main", share: value === "main" ? "" : value })}>
+              <option value="">{t("All discussions")}</option>
+              <option value="main">{t("Main discussion")}</option>
+              {options.shares.map(share => <option key={share.id} value={share.id}>{shareName(share, t)}</option>)}
+            </Select>
+          </label>
+          <label>{t("Author")}
+            <Select value={filters.author} onChange={event => change({ author: event.target.value })}>
+              <option value="">{t("All authors")}</option>
+              {options.authors.map(author => <option key={author.id} value={author.id}>{author.label || t("Participant")}</option>)}
+            </Select>
+          </label>
+        </>}
+        {access?.userId && <label data-check><Checkbox checked={filters.mine} onChange={event => change({ mine: event.target.checked })} />{t("Comments I wrote in")}</label>}
+      </>}
+      <label data-check title={t("Shift + C")}><Checkbox checked={pins} onChange={event => setPins(event.target.checked)} />{t("Show pins on the page")}</label>
+      {ownPolicy && <MainLinkPolicy settings={ownPolicy} busy={state.busy} save={policy => { if (!locked) void feed.savePolicy(policy); }} />}
+      <div className="comment-list-actions">
+        <Button variant="ghost" size="sm" aria-disabled={state.loading || undefined} onClick={() => { if (!state.loading) void feed.refresh(); }}>{t("Refresh")}</Button>
+        {unread.any && <Button variant="ghost" size="sm" onClick={unread.markAllRead}>{t("Mark all read")}</Button>}
+      </div>
+    </div>
+  </Popover>;
 }
 
 const SEARCH_PAUSE = 250;
-function SearchField({ text, setText, search, change }: { text: string; setText: (text: string) => void; search: string; change: Change }) {
+function SearchField({ search, change, close }: { search: string; change: Change; close: () => void }) {
   const t = useT();
+  const [text, setText] = useState(search);
+  const [applied, setApplied] = useState(search);
+  // The filters were cleared elsewhere.
+  if (search !== applied) { setApplied(search); if (search !== text.trim()) setText(search); }
   useEffect(() => {
     if (text.trim() === search) return;
     const timer = setTimeout(() => change({ search: text.trim() }), SEARCH_PAUSE);
@@ -108,107 +134,87 @@ function SearchField({ text, setText, search, change }: { text: string; setText:
   }, [text, search, change]);
   const label = t("Search comments and replies");
   return <div className="comment-search-field">
-    <Input className="comment-search" type="search" aria-label={label} placeholder={label} maxLength={200}
-      value={text} onChange={event => setText(event.target.value)} />
-    {text && <Pressable aria-label={t("Clear search")} onClick={event => {
-      setText(""); change({ search: "" });
-      event.currentTarget.parentElement?.querySelector("input")?.focus();
-    }}><X size={16} /></Pressable>}
+    <Input className="comment-search" type="search" autoFocus aria-label={label} placeholder={label} maxLength={200}
+      value={text} onChange={event => setText(event.target.value)}
+      onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); } }} />
+    <Pressable aria-label={t("Close search")} onClick={close}><X size={16} /></Pressable>
   </div>;
 }
 
-/** Everything above the list that narrows, orders or refreshes it. */
-export function ListTools({ scope, feed, state, filters, change, options, everyDiscussion, markers, setMarkers, locked, unread }: {
-  scope: CommentScope; feed: DiscussionFeed; state: FeedState; filters: ListFilters; change: Change; options: ListOptions; everyDiscussion: boolean;
-  markers: boolean; setMarkers: (shown: boolean) => void;
-  /** An image is still uploading, so nothing may replace the draft. */
-  locked: boolean;
-  unread: { any: boolean; markAllRead: () => void };
+/** The heading of the panel with the views and filters of the list. */
+export function ListHeader({ state, view, setView, filters, change, options, unread, menu }: {
+  state: FeedState; view: ListView; setView: (view: ListView) => void; filters: ListFilters; change: Change; options: ListOptions;
+  /** How many comments the reader has not read. */
+  unread: number;
+  menu: ReactNode;
 }) {
-  const t = useT(), locale = useLocale();
-  const [drawer, setDrawer] = useState(false);
-  const [text, setText] = useState(filters.search);
-  const active = activeFilters({ filters, options, t });
-  const shares = scope.entry.kind === "share";
-  const tab = (name: ListFilters["tab"]) => ({ "aria-pressed": filters.tab === name, onClick: () => change({ tab: name }) });
+  const t = useT();
+  const [searching, setSearching] = useState(filters.search !== "");
+  const { counts } = state, listed = view !== "activity", hidden = hiddenFilters(filters, options, t);
+  const tab = (name: ListView, label: string, count?: number) => <Pressable aria-pressed={view === name} onClick={() => setView(name)}>
+    {t(label)}{count !== undefined && <span>{count}</span>}
+  </Pressable>;
+  const chip = (name: Exclude<ListFilters["tab"], "all">, children: ReactNode) =>
+    <Pressable aria-pressed={filters.tab === name} onClick={() => change({ tab: filters.tab === name ? "all" : name })}>{children}</Pressable>;
+  const closeSearch = () => { setSearching(false); change({ search: "" }); };
   return <>
-    <p className="comment-scope">{t(shares ? "Only this share link · Selected version" : "Replies stay in their original discussion.")}</p>
-    <div className="comment-toolbar">
-      <Pressable aria-label={t("Refresh comments")} aria-disabled={state.loading || undefined} onClick={() => { if (!state.loading) void feed.refresh(); }}>
-        <RefreshCw size={16} />
-      </Pressable>
-      <Pressable aria-label={t(markers ? "Hide comment markers" : "Show comment markers")} aria-pressed={markers} onClick={() => setMarkers(!markers)}>
-        {markers ? <Eye size={16} /> : <EyeOff size={16} />}
-      </Pressable>
-      {everyDiscussion && <>
-        <Select aria-label={t("Version")} value={filters.version} onChange={event => change({ version: event.target.value })}>
-          <option value="current">{t("Current version")}</option>
-          <option value="all">{t("All versions")}</option>
-          {options.versions.map(version => <option key={version.id} value={version.id}>
-            v{version.number} · {new Date(version.createdAt).toLocaleDateString(locale)}
-          </option>)}
-        </Select>
-        <label className="comment-source-filter">
-          <Select aria-label={t("Discussion")} value={filters.mainOnly ? "main" : "all"} onChange={event => change({ mainOnly: event.target.value === "main", share: "" })}>
-            <option value="all">{t("All discussions")}</option>
-            <option value="main">{t("Main discussion")}</option>
-          </Select>
-        </label>
-      </>}
-      <Pressable aria-label={t("Filters")} aria-expanded={drawer} onClick={() => setDrawer(!drawer)}><SlidersHorizontal size={16} /> {t("Filters")}</Pressable>
+    <div className="comment-panel-heading">
+      <h2>{t("Comments")}</h2>
+      <div className="comment-header-actions">
+        {listed && <Button variant="ghost" size="sm" iconOnly aria-label={t("Search")} aria-pressed={searching} onClick={() => { if (searching) closeSearch(); else setSearching(true); }}><Search /></Button>}
+        {menu}
+      </div>
     </div>
-    {drawer && <FilterDrawer filters={filters} options={options} everyDiscussion={everyDiscussion} change={change} />}
-    {!shares && state.access?.canManageSettings && state.settings &&
-      <MainLinkPolicy settings={state.settings} busy={state.busy} save={policy => { if (!locked) void feed.savePolicy(policy); }} />}
-    <SearchField text={text} setText={setText} search={filters.search} change={change} />
-    {active.length > 0 && <div className="comment-filter-summary">
-      <span>{active.join(" · ")}</span>
+    <div className="comment-tabs" role="group" aria-label={t("Show")}>
+      {tab("open", "Open", counts?.open)}{tab("resolved", "Resolved", counts?.resolved)}{tab("activity", "Activity")}
+    </div>
+    {listed && searching && <SearchField search={filters.search} change={change} close={closeSearch} />}
+    {listed && <div className="comment-chips" role="group" aria-label={t("Filters")}>
+      {(unread > 0 || filters.tab === "unread") && chip("unread", <><Dot />{t("Unread")} {unread > 0 && unread}</>)}
+      {state.access?.userId && chip("mentions", t("Mentions"))}
+      {chip("answered", t("Answered"))}
+    </div>}
+    {listed && hidden.length > 0 && <div className="comment-filter-summary">
+      <span>{hidden.join(" · ")}</span>
       <Pressable onClick={event => {
-        event.currentTarget.closest(".comment-panel-header")?.querySelector<HTMLInputElement>(".comment-search")?.focus();
-        setText("");
-        change(noFilters);
+        // This button goes away, so the keyboard moves on to the view it belongs to.
+        event.currentTarget.closest(".comment-panel-header")?.querySelector<HTMLElement>('.comment-tabs [aria-pressed="true"]')?.focus();
+        change({ ...openOnes, status: filters.status, sort: filters.sort });
       }}>{t("Clear filters")}</Pressable>
     </div>}
-    <div className="comment-tabs" role="group" aria-label={t("Comments")}>
-      <Pressable {...tab("all")}>{t("All")}</Pressable>
-      <Pressable {...tab("unread")}>{t("Unread")} {unread.any && <span className="comment-unread-dot" />}</Pressable>
-      {state.access?.userId && <Pressable {...tab("mine")}>{t("I participated")}</Pressable>}
-      {unread.any && <Pressable onClick={unread.markAllRead}>{t("Mark all read")}</Pressable>}
-    </div>
   </>;
 }
 
-/** What a comment says without its formatting marks. */
-function plainText(row: CommentThreadDetail, t: Translator) {
-  const content = row.messages.items[0]?.content;
-  if (content?.state !== "visible") return t("This comment was deleted.");
-  if (!content.body) return t("Image attachment");
-  return content.format === "lightweight" ? commentTextParts(content.body).map(part => part.text).join("") : content.body;
-}
-
-export const DiscussionRow = memo(function DiscussionRow({ detail, source, userId, unread, query, onChoose }: {
-  detail: CommentThreadDetail; source: string; userId?: string; unread?: boolean; query?: string; onChoose: (detail: CommentThreadDetail) => void;
+const DiscussionRow = memo(function DiscussionRow({ detail, options, filePath, shownVersion, unread, selected, query, busy, onChoose, onResolve }: {
+  detail: CommentThreadDetail; options: ListOptions; filePath: string; shownVersion: string; unread: boolean; selected: boolean; query?: string; busy: boolean;
+  onChoose: (detail: CommentThreadDetail) => void; onResolve: (detail: CommentThreadDetail) => void;
 }) {
-  const t = useT();
-  const { thread: { id, anchor, context, resolution }, messages, searchMatch } = detail;
-  const [first] = messages.items;
-  const place = commentAnchorSource(anchor, t);
-  return <Pressable className="comment-summary" data-thread-id={id} onClick={() => onChoose(detail)}>
-    {first && <CommentAuthor message={first} userId={userId} />}
-    {unread && <span className="comment-unread-dot" role="img" aria-label={t("Unread")} />}
-    <span className="comment-summary-body"><CommentHighlight query={query} text={plainText(detail, t)} /></span>
-    {searchMatch && <span className="comment-search-match">{t("Matching comment or reply")} · <CommentHighlight text={searchMatch.excerpt} query={query} /></span>}
-    {first?.reactions?.length ? <span className="comment-summary-reactions">
-      {first.reactions.map(({ emoji, count, reacted }) => <span key={emoji} data-selected={reacted}>{emoji} {count}</span>)}
-    </span> : null}
-    {(context.excerpt || anchor.kind === "document") && <span className="comment-summary-quote">{commentAnchorLabel(anchor, context.excerpt, t)}</span>}
-    <span className="comment-file-source" title={`${t("View location")} · ${place}`}>{place}</span>
-    <span className="comment-summary-meta">
-      {source}
-      <span><MessageCircle size={14} />{Math.max(0, messages.items.length - 1)}{messages.nextCursor && "+"} {t("Replies")}</span>
-      {resolution.status === "resolved" && <Check size={14} />}
-    </span>
-  </Pressable>;
+  const t = useT(), locale = useLocale();
+  const { thread: { id, anchor, context, resolution, resultVersionId, resultVersionNumber }, messages, permissions, searchMatch, space } = detail;
+  const [first] = messages.items, last = messages.items.at(-1), number = versionOf(detail, options);
+  const replies = messages.items.length > 1 || (messages.total ?? 1) > 1, name = first?.authorDisplayName || t("Participant");
+  const notes = [
+    replies && (last && !messages.nextCursor ? t("{replies}, last {time}", { replies: repliesOf(detail, t), time: relTime(last.createdAt, t, locale) }) : repliesOf(detail, t)),
+    space.versionId !== shownVersion && number !== undefined && t("Version {n}", { n: number }),
+    space.entry.kind === "share" && options.shares.length > 0 && discussionOf(detail, options, t),
+    anchor.filePath !== filePath && anchor.filePath,
+  ].filter(Boolean);
+  return <div className="comment-row" data-selected={selected || undefined} data-unread={unread || undefined}>
+    <Pressable className="comment-summary" data-thread-id={id} aria-current={selected || undefined} onClick={() => onChoose(detail)}>
+      <Avatar size="lg" decorative name={name} participantId={first?.authorUserId} src={first?.authorAvatarUrl} />
+      <span className="comment-summary-text">
+        <span className="comment-summary-head"><b>{name}</b>{first && <time>{relTime(first.createdAt, t, locale)}</time>}{unread && <Dot label={t("Unread")} />}</span>
+        <span className="comment-summary-quote">{anchor.kind === "document" ? t("Whole page") : context.excerpt ? `“${commentQuote(context.excerpt, 120)}”` : commentAnchorLabel(anchor, null, t)}</span>
+        <span className="comment-summary-body"><CommentHighlight query={query} text={commentText(first, t)} /></span>
+        {searchMatch && <span className="comment-search-match">{t("Matching comment or reply")} · <CommentHighlight text={searchMatch.excerpt} query={query} /></span>}
+        {resultVersionId && resolution.status === "open" && <span className="comment-summary-answer"><CircleCheck size={14} />
+          {resultVersionNumber ? t("Answered in version {n}", { n: resultVersionNumber }) : t("Answered in a linked version")}</span>}
+        {notes.length > 0 && <small>{notes.join(" · ")}</small>}
+      </span>
+    </Pressable>
+    {resolution.status === "open" && permissions.canResolve && <Button variant="secondary" size="xs" iconOnly className="comment-row-resolve"
+      aria-label={t("Resolve comment by {name}", { name })} title={t("Resolve")} aria-disabled={busy || undefined} onClick={() => { if (!busy) onResolve(detail); }}><Check /></Button>}
+  </div>;
 });
 
 export function LoadMore({ feed, state, waitingLabel }: { feed: DiscussionFeed; state: FeedState; waitingLabel?: boolean }) {
@@ -222,19 +228,28 @@ export function LoadMore({ feed, state, waitingLabel }: { feed: DiscussionFeed; 
   }}>{t(waitingLabel && state.loading ? "Loading comments…" : "Load more comments")}</Button>;
 }
 
-export function DiscussionList({ feed, state, filters, options, userId, unread, onChoose }: {
-  feed: DiscussionFeed; state: FeedState; filters: ListFilters; options: ListOptions; userId?: string;
-  unread: ReadonlySet<string>; onChoose: (detail: CommentThreadDetail) => void;
+const EMPTY = {
+  unread: ["You are all caught up", "New comments and replies show up here."],
+  mentions: ["Nobody mentioned you here", "Comments that name you show up here."],
+  answered: ["Nothing answered yet", "Comments that a newer version answers show up here."],
+  all: ["No open comments", "Press C and click the page, or select some text."],
+} as const;
+
+export function DiscussionList({ feed, state, rows, filters, options, filePath, shownVersion, unread, selectedId, onChoose, onResolve }: {
+  feed: DiscussionFeed; state: FeedState; rows: CommentThreadDetail[]; filters: ListFilters; options: ListOptions; filePath: string; shownVersion: string;
+  unread: ReadonlySet<string>; selectedId?: string; onChoose: (detail: CommentThreadDetail) => void; onResolve: (detail: CommentThreadDetail) => void;
 }) {
   const t = useT();
-  const narrowed = hidesSome(filters);
+  const { tab, ...others } = filters;
+  const [title, hint] = hidesSome({ ...others, tab: "all" }) ? ["No comments match these filters.", "Try another keyword or clear the filters."]
+    : tab === "all" && filters.status === "resolved" ? ["Nothing resolved yet", "Resolved comments stay here, and you can reopen them."] : EMPTY[tab];
   return <div className="comment-threads">
-    {state.rows.map(detail => <DiscussionRow key={detail.thread.id} detail={detail} source={threadSource(detail, options, t)} userId={userId}
-      query={filters.search} unread={unread.has(detail.thread.id)} onChoose={onChoose} />)}
-    {!state.rows.length && !state.problem && state.drawn && state.access?.canRead && <div className="comment-empty">
+    {rows.map(detail => <DiscussionRow key={detail.thread.id} detail={detail} options={options} filePath={filePath} shownVersion={shownVersion} query={filters.search}
+      unread={unread.has(detail.thread.id)} selected={detail.thread.id === selectedId} busy={state.busy} onChoose={onChoose} onResolve={onResolve} />)}
+    {!rows.length && !state.problem && state.drawn && state.access?.canRead && <div className="comment-empty">
       <MessageCircle size={20} />
-      <h3>{t(filters.tab === "unread" ? "No unread comments" : narrowed ? "No discussions match these filters." : "Start a conversation")}</h3>
-      <p>{t(narrowed ? "Try another keyword or clear the filters." : "Keep feedback with the artifact.")}</p>
+      <h3>{t(title)}</h3>
+      <p>{t(hint)}</p>
     </div>}
     <LoadMore feed={feed} state={state} waitingLabel />
   </div>;

@@ -10,13 +10,11 @@
 .comment-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; overscroll-behavior: contain; }
 .comment-panel-header { flex: none; }
 .comment-panel-content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.comment-panel-footer { padding: var(--space-3) var(--space-5) var(--space-5); border-top: 1px solid var(--color-border); }
-.comment-panel[data-composing] > :is(.comment-panel-header, .comment-panel-content) { display: none; }
+.comment-panel-footer { display: grid; flex: none; gap: var(--space-2); padding: var(--space-2); border-top: 1px solid var(--color-border-subtle); }
+.comment-panel-footer:empty { display: none; }
 .comment-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.comment-panel-heading h2 { margin: 0; }
-.comment-panel-heading > button { min-width: 36px; min-height: 36px; }
+.comment-panel-heading h2 { margin: 0; font: var(--type-title-3); }
 .comment-header-actions { display: flex; }
-.comment-add { width: 100%; }
 
 /* Status messages and draft recovery. */
 .comment-error { margin: var(--space-3) 0; color: var(--color-danger); font: var(--type-body); }
@@ -24,36 +22,38 @@
 .comment-loading { padding: var(--space-8) 0; color: var(--color-text-tertiary); }
 .comment-inline-notice { padding: var(--space-2) 0; font: var(--type-small); overflow-wrap: anywhere; }
 .comment-inline-notice button { margin-inline-start: var(--space-1); }
-:is(.comment-history-banner, .comment-undo, .comment-updates) { margin: var(--space-3) 0; padding: var(--space-2); font: var(--type-small); }
-:is(.comment-history-banner, .comment-undo) {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
-  border-radius: var(--radius-sm); background: var(--color-bg-hover);
-}
-.comment-draft-recovery { margin: var(--space-2) var(--space-5); color: var(--color-text-tertiary); font: var(--type-small); }
+.comment-updates { width: 100%; margin-top: var(--space-2); padding: var(--space-1-5); background: var(--color-accent-subtle); font: var(--type-small-strong); }
+.comment-draft-recovery { margin: var(--space-2) var(--space-3) 0; color: var(--color-text-tertiary); font: var(--type-small); }
 .comment-draft-recovery a { display: block; margin: var(--space-2) 0; color: var(--color-text); overflow-wrap: anywhere; }
 
 /* Author and search highlights in both lists and threads. */
 .comment-author { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--color-text-tertiary); font: var(--type-small); }
-.comment-author b { color: var(--color-text); font: var(--type-body); overflow-wrap: anywhere; }
+.comment-author b { color: var(--color-text); font: var(--type-body-strong); overflow-wrap: anywhere; }
 .comment-match { border-radius: var(--radius-xs); color: var(--color-text); background: var(--color-accent-subtle); }
 
-/* Selection prompt and notices over the preview. */
+/* On a phone the button that starts a comment shows only its icon. */
+@media (max-width: 720px) { .comment-start > :not(svg) { display: none; } }
+
+/* Selection prompt and notices over the preview. A docked panel leaves the prompt the middle of the rest. */
 .comment-selection {
-  position: fixed; z-index: var(--layer-popover); top: 76px; left: 50%; transform: translateX(-50%);
-  display: flex; align-items: center; gap: var(--space-3); max-width: calc(100vw - 100px); padding: var(--space-3);
-  border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); font: var(--type-body);
+  position: fixed; z-index: var(--layer-popover); top: calc(var(--header-height, 0px) + var(--space-3)); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--space-3); width: max-content; max-width: calc(100vw - var(--space-6)); padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-4);
+  border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); background: var(--color-bg-raised); box-shadow: var(--shadow-md); font: var(--type-body);
 }
+[data-dock="right"] .comment-selection { left: calc((100vw - var(--activity-dock)) / 2); }
+[data-dock="left"] .comment-selection { left: calc((100vw + var(--activity-dock)) / 2); }
 .comment-notice {
-  position: fixed; z-index: var(--layer-toast); top: 20px; left: 50%; transform: translateX(-50%);
+  position: fixed; z-index: var(--layer-toast); bottom: calc(var(--space-5) + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: var(--space-3); max-width: calc(100vw - 32px); padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md); box-shadow: var(--shadow-md); color: var(--color-bg); background: var(--color-text); font: var(--type-body);
 }
-.comment-notice[data-success="true"] { border: 1px solid var(--color-focus); color: var(--color-text); background: var(--color-bg); }
-.comment-notice[data-success="true"] > svg { color: var(--color-focus); }
+.comment-notice > button { color: inherit; }
+.comment-notice > button:hover { color: inherit; background: none; }
+.comment-notice > button.comment-notice-action { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-width: 720px) {
   .comment-panel button { min-height: 40px; }
-  .comment-selection { right: 64px; flex-wrap: wrap; }
+  .comment-notice { top: calc(var(--space-16) + env(safe-area-inset-top)); bottom: auto; width: max-content; }
   /* iOS zooms the page into a focused field with smaller text. */
   .comment-workspace :is(input, textarea, select) { font: var(--type-title-3); }
 }

@@ -222,6 +222,35 @@ describe("Finding a conversation", () => {
     expect((await service.listComments(visit(reader), slug, { ...filter, q: "Evergreen" })).items).toEqual([]);
   });
 
+  it("finds the comments that name the reader and still do", async () => {
+    const { main, slug, author, reader, start, answer } = await board();
+    // Only people who take part can be mentioned.
+    await answer((await start()).thread, reader);
+    const named = { ...draft(main, "@River look"), mentions: [{ userId: reader.id, label: "River", start: 0, end: 6 }] };
+    const { detail } = await service.createComment(post(author), slug, named);
+    const list = (who: Visitor) => service.listComments(visit(who), slug, { kind: "space", scope: main, mentioned: true });
+    expect((await list(reader)).items.map(item => item.thread.id)).toEqual([detail.thread.id]);
+    expect((await list(author)).items).toEqual([]);
+    await denied(list({ cookie: "" }), 401);
+    await service.mutateMessage(visit(author), slug, detail.thread.id, detail.messages.items[0].id, { expectedRevision: 1, body: "look", mentions: [] }, "edit");
+    expect((await list(reader)).items).toEqual([]);
+  });
+
+  it("counts each status beside a status filter and finds answered comments", async () => {
+    const { main, slug, author, thread, start, linkResult, versionId } = await topic();
+    const other = await start();
+    await service.resolveComment(post(author), slug, other.thread, { status: "resolved", expectedRevision: 1 });
+    const list = (filter: object) => service.listComments(visit(author), slug, { kind: "space", scope: main, ...filter });
+    expect(await list({ status: "open" })).toMatchObject({ total: 1, counts: { open: 1, resolved: 1 } });
+    expect(await list({})).toMatchObject({ total: 2, counts: { open: 1, resolved: 1 } });
+    expect((await list({ answered: true })).items).toEqual([]);
+    await linkResult(versionId);
+    expect(await list({ answered: true })).toMatchObject({ items: [{ thread: { id: thread } }], counts: { open: 1, resolved: 0 } });
+    const page = await list({ limit: 1 });
+    expect(await list({ limit: 1, cursor: page.nextCursor! })).not.toHaveProperty("counts");
+    await denied(list({ limit: 1, cursor: page.nextCursor!, answered: true }), 400);
+  });
+
   it("checks each scope once per list and checks again on the next call", async () => {
     const { main, site, slug, reader, start } = await board();
     for (let n = 0; n < 3; n++) await start();

@@ -1,4 +1,4 @@
-import type { CommentAnchor, CommentComposerTarget, CommentScope, PreviewCommentCommand, PreviewCommentEvent } from "@reslope/contracts/discussions/contracts";
+import type { CommentAnchor, CommentComposerTarget, CommentScope, PreviewCommentCommand, PreviewCommentEvent, PreviewKey, PreviewPlace } from "@reslope/contracts/discussions/contracts";
 import type { bridgeAnchors, BridgeOptions, CanonicalPath } from "./anchors";
 import type { bridgeGeometry, Point } from "./geometry";
 import type { bridgeOverlay } from "./overlay";
@@ -13,13 +13,15 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
   // Captured before the page runs: a script may declare its own `parent`.
   const reader = window.parent;
   const geometry = geometryPart(), anchors = anchorsPart(options, canonicalPath, geometry, textPart());
-  const overlay = overlayPart(flashMs, geometry, anchors.view, (threadId, position) => emit({ type: "activated", threadId, position }));
+  const overlay = overlayPart(flashMs, geometry, anchors.view);
 
   let channel: { id: string; scope: CommentScope } | null = null;
   let markers: { threadId: string; anchor: CommentAnchor }[] = [], visible = false;
   let selecting = false, hovered: Element | null = null, pressed: Point & { element: Element } | null = null, swallowClick = false;
   let wording = { enabled: false, label: "" }, words: { range: Range; spoken: string } | null = null, pointer: Point | null = null;
   let located: { threadId: string; anchor: CommentAnchor; shown: boolean } | null = null;
+  /** The places the reader knows. */
+  let reported = "";
   let frame = 0, locateTimer = 0, wordsTimer = 0;
 
   function emit(event: PreviewCommentEvent["event"]) {
@@ -49,16 +51,27 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
     reveal();
   }
 
+  /** Tells the reader where the comments are, so that it can draw their pins. */
+  function report() {
+    const list = [...visible ? markers.filter(item => item.threadId !== located?.threadId) : [], ...located ? [located] : []];
+    const places = list.flatMap(({ threadId, anchor }): PreviewPlace[] => {
+      const place = anchors.locate(anchor);
+      if (!place) return [];
+      const box = place.box(), seen = geometry.overlap(box, anchors.area(place));
+      const [x, y, width, height, edge] = [box.left, box.top, box.width, box.height, anchors.edge(place)].map(Math.round);
+      return [{ threadId, x, y, width, height, edge, seen: seen.width >= 0 && seen.height >= 0 }];
+    });
+    const next = JSON.stringify(places);
+    if (next === reported) return;
+    reported = next;
+    emit({ type: "places", places });
+  }
   function paint() {
     frame = 0;
     if (!channel) return;
     overlay.mount();
     if (located && !located.shown) reveal();
-    const list = [...visible ? markers.filter(item => item.threadId !== located?.threadId) : [], ...located ? [located] : []];
-    overlay.drawPins(list.flatMap(({ threadId, anchor }) => {
-      const place = anchors.locate(anchor);
-      return place ? [{ threadId, box: place.box(), area: anchors.area(place), title: anchor.kind === "html" && anchor.quote?.exact || anchor.filePath }] : [];
-    }), visible ? undefined : located?.threadId);
+    report();
     if (selecting) { if (!pressed) overlay.outline(hovered && anchors.shown(hovered)); }
     else overlay.outline(located && anchors.locate(located.anchor)?.box() || null);
   }
@@ -127,6 +140,14 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
     if (!overlay.offer.contains(event.target as Node)) pointer = null;
     if (selecting && event.key === "Escape") { take(event); stop(); emit({ type: "cancelled" }); }
   }, true);
+  // The page goes first: a key that it handles or types stays its own.
+  const shortcuts: Record<string, PreviewKey> = { c: "comment", C: "pins", n: "next", p: "previous", r: "reply", Escape: "close" };
+  window.addEventListener("keydown", event => {
+    const key = shortcuts[event.key], from = event.composedPath()[0];
+    if (!key || !event.isTrusted || event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (from instanceof Element && (from.closest("input,textarea,select") || (from as HTMLElement).isContentEditable)) return;
+    emit({ type: "key", key });
+  });
   document.addEventListener("selectionchange", refreshWords);
   document.addEventListener("DOMContentLoaded", () => emit({ type: "ready", filePath }), { once: true });
 
@@ -154,15 +175,15 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
       // The reader opens a channel for each load with its markers.
       if (command.type !== "markers") return;
       if (channel) { stop(); wording.enabled = visible = false; markers = []; }
-      channel = { id: message.channelId, scope: message.scope };
+      channel = { id: message.channelId, scope: message.scope }; reported = "";
       if (document.readyState !== "loading") emit({ type: "ready", filePath });
     } else if (JSON.stringify(message.scope) !== JSON.stringify(channel.scope)) return;
     overlay.mount();
     if (command.type === "text-selection") { wording = { enabled: command.enabled === true, label: String(command.label).slice(0, 80) }; offerWords(); }
-    else if (command.type === "select") { stop(); selecting = true; overlay.closeMenu(); overlay.select(true); }
-    else if (command.type === "cancel") { stop(); overlay.closeMenu(); }
+    else if (command.type === "select") { stop(); selecting = true; overlay.select(true); }
+    else if (command.type === "cancel") stop();
     else if (command.type === "locate") locate(command.threadId, command.anchor);
-    else if (command.type === "markers" && Array.isArray(command.markers) && command.markers.length <= 100) {
+    else if (command.type === "markers" && Array.isArray(command.markers) && command.markers.length <= 101) {
       if (visible && !command.visible) endLocation();
       markers = command.markers; visible = Boolean(command.visible);
     }

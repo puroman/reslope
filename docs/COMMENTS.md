@@ -32,7 +32,7 @@ one share link. Two share links never show each other's threads, even for the sa
 | --- | --- |
 | Edit a message | Its author |
 | Delete a message | Its author, or someone who can moderate |
-| End or reopen a thread | The person who started it, or a permanent editor or administrator |
+| Resolve or reopen a thread | The person who started it, or a permanent editor or administrator |
 | Moderate, pause comments, list all discussions | Owner, administrators and permanent editors |
 | Link a version as the result | Someone who can edit the artifact |
 
@@ -53,11 +53,26 @@ The server takes the quoted text from the stored file. A quote that is not in th
 so is text inside forms and hidden elements. PDFs above 40 MiB accept only `document` comments. A Word
 or PowerPoint comment points into the PDF made from it.
 
-A comment stays on the version it was written for. If the element is no longer there, the reader says so
-and shows the original quote.
+A comment belongs to the version it was written for. When its quoted text, or its place in an image or
+PDF, is still in a newer version, the reader shows the comment there too. If the text is gone, the reader
+says so, shows the original quote and offers to open the original version.
 
-The artifact runs in a sandbox and never receives comment text, names or credentials. It gets marker
-positions and answers with location events, which the page around it treats as untrusted.
+The artifact runs in a sandbox and never receives comment text, names or credentials. It gets the anchors
+of the comments and answers with where they are on the page. The reader draws the pins over the frame
+itself. Everything the artifact sends counts as untrusted, so a shortcut pressed inside it can open a
+comment but never resolve one.
+
+## Keyboard shortcuts
+
+| Key | Does |
+| --- | --- |
+| `C` | Start a comment |
+| `N`, `P` | Next or previous comment |
+| `R` | Reply to the open comment |
+| `E` | Resolve the open comment and go to the next. Works when the focus is outside the artifact. |
+| `Shift` + `C` | Hide or show the pins |
+| `Ctrl` or `⌘` + `Enter` | Send |
+| `Esc` | One step back. Unsent text is kept. |
 
 ## Images, mentions and reactions
 
@@ -99,7 +114,7 @@ refused.
 
 | Request | Purpose |
 | --- | --- |
-| `GET /comments` | Threads of one version: `versionId`, optional `shareId`, `status`, `q`, `participated`, `unread`, `cursor`, `limit`. `history=true` covers all versions of the main discussion. |
+| `GET /comments` | Threads of one version: `versionId`, optional `shareId`, `status`, `q`, `participated`, `unread`, `mentioned`, `answered`, `cursor`, `limit`. `history=true` covers all versions of the main discussion. |
 | `POST /comments` | Start a thread: `scope`, `anchor`, `body`, `clientRequestId` |
 | `GET /comments/aggregate` | All discussions a manager may see. Filters by `versionId`, `shareId`, `entry=main` and `authorUserId`, and sorts by `activity`, `newest` or `oldest`. |
 | `GET /comments/<thread>` | One thread with its first messages |
@@ -117,6 +132,9 @@ refused.
 | `GET, PATCH /comment-settings` | `{mainPolicy: "off", "login" or "members"}` |
 | `GET, PUT /likes` | `{liked}` |
 
+- The first page also has `total` and, as `counts`, the open and resolved threads that match the other
+  filters. A list filtered by `unread` has neither.
+- `mentioned=true` lists threads that mention you, and `answered=true` those with a linked version.
 - A list returns 30 items unless you set `limit`, up to 100. Continue with `nextCursor`.
 - `clientRequestId` is a UUID you choose. Sending the same request again returns the first result with
   200. Using the ID for different content returns 409.
