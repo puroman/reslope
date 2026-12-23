@@ -1,9 +1,10 @@
-import "./upload-surfaces.css";
 import { useEffect, useState } from "react";
-import { FileUp, Loader2 } from "lucide-react";
+import { CircleCheck, FileUp, Loader2, TriangleAlert } from "lucide-react";
 import type { PackageJobStatus } from "@reslope/contracts/package-job";
 import { packageStages } from "../account/job-stages";
-import { Button, ButtonLink, Checkbox, Dialog, Progress } from "../design";
+import { cn } from "../cn";
+import { Banner, Button, ButtonLink, Checkbox, Dialog, Progress } from "../design";
+import { smallText } from "../design/overlay";
 import { withShareContext } from "../editor/links";
 import { OFFICIAL_CHANGED } from "../reader/site-data";
 import { useUi } from "../runtime";
@@ -13,6 +14,7 @@ import { UploadProblem } from "./core/problem";
 import type { Published } from "./core/publish";
 import { ARCHIVES, DOCUMENTS, PAGES, useFilePicker } from "./file-picker";
 import { problemFrom, ProblemNotice } from "./problem-notice";
+import { checkLabel } from "./upload-confirmation";
 import { useUploadLeaveGuard } from "./upload-leave-guard";
 
 export type UploadTarget = { slug: string; title: string; kind: string; canOfficial: boolean };
@@ -89,8 +91,9 @@ export default function VersionUpload({ target: { slug, title, kind, canOfficial
     <Button onClick={close}>{t("Done")}</Button>
     <ButtonLink variant="primary" href={reader(version)}>{t("View new version")}</ButtonLink>
   </>}>
-    <strong>{title}</strong>
-    <p role="status">{t(official ? "The new version is now official." : "The official version has not changed.")}</p>
+    <Banner tone="success" announce="polite" icon={<CircleCheck size={16} />} title={title}>
+      {t(official ? "The new version is now official." : "The official version has not changed.")}
+    </Banner>
   </Dialog>;
 
   const names = files.files.slice(0, 3).map(file => file.path).join(" · ");
@@ -100,33 +103,37 @@ export default function VersionUpload({ target: { slug, title, kind, canOfficial
       : <Button disabled={loading} onClick={() => void load()}>{t(loading ? "Loading…" : "Retry")}</Button>}
   </>}>
     {leave.dialog}
-    <strong>{title}</strong>
-    <div className="version-file-picker" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); void drop(event.dataTransfer); }}>
-      <FileUp size={20} />
-      <p>{names ? t("{count} files selected", { count: files.files.length }) : t("Choose the complete new version")}</p>
-      {names && <small>{names} · {(sizeOf(files) / 2 ** 20).toFixed(1)} MB</small>}
-      <div>
-        <Button disabled={locked} onClick={() => isDocument ? browseFiles(DOCUMENTS) : browseFiles(PAGES, ARCHIVES)}>{t("Choose file / ZIP / RAR / 7z / TAR / TAR.GZ / TGZ")}</Button>
+    <strong className="font-semibold">{title}</strong>
+    <div className="version-file-picker grid justify-items-center gap-1 rounded-xl border border-dashed border-(--color-border-strong) bg-muted px-3 py-5 text-center wrap-anywhere" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); void drop(event.dataTransfer); }}>
+      <FileUp className="mb-1 size-5 text-muted-foreground" aria-hidden="true" />
+      <p className="m-0 font-medium">{names ? t("{count} files selected", { count: files.files.length }) : t("Choose the complete new version")}</p>
+      {names && <small className={cn("text-muted-foreground", smallText)}>{names} · {(sizeOf(files) / 2 ** 20).toFixed(1)} MB</small>}
+      <div className="mt-3 flex flex-wrap justify-center gap-2">
+        <Button className="whitespace-normal" disabled={locked} onClick={() => isDocument ? browseFiles(DOCUMENTS) : browseFiles(PAGES, ARCHIVES)}>{t("Choose file / ZIP / RAR / 7z / TAR / TAR.GZ / TGZ")}</Button>
         {!isDocument && <Button disabled={locked} onClick={browseFolder}>{t("Choose folder")}</Button>}
       </div>
     </div>
     {picker}
-    <p>{t("To preserve empty folders reliably, upload an archive.")}</p>
-    <p className="version-replace-note">{t("This replaces the complete content. Old files missing from this upload will not be included.")}</p>
-    {canOfficial && <label className="upload-check"><Checkbox checked={official} disabled={locked} onChange={event => setOfficial(event.target.checked)} /> {t("Set as official version after uploading")}</label>}
-    {job && <div role="status">
-      <p>{t(packageStages[job.stage] || "Waiting to process")}{job.totalFiles !== null && ` · ${job.processedFiles} / ${job.totalFiles}`}</p>
-      <p>{t("You can leave this page and check progress on your Account page. Existing versions remain available.")}</p>
+    <div className={cn("grid gap-1 text-(--color-text-secondary)", smallText)}>
+      <p className="m-0">{t("To preserve empty folders reliably, upload an archive.")}</p>
+      <p className="m-0">{t("This replaces the complete content. Old files missing from this upload will not be included.")}</p>
+    </div>
+    {canOfficial && <label className={checkLabel}><Checkbox checked={official} disabled={locked} onChange={event => setOfficial(event.target.checked)} /> {t("Set as official version after uploading")}</label>}
+    {job && <div role="status" className="grid gap-1">
+      <p className="m-0 font-medium">{t(packageStages[job.stage] || "Waiting to process")}{job.totalFiles !== null && ` · ${job.processedFiles} / ${job.totalFiles}`}</p>
+      <p className={cn("m-0 text-(--color-text-secondary)", smallText)}>{t("You can leave this page and check progress on your Account page. Existing versions remain available.")}</p>
     </div>}
-    {!canClose && <div role="status">
-      <p><Loader2 size={14} className="spin" /> {t(percent! >= 100 ? "Preparing the directory and publishing…" : "Uploading…")} {percent! > 0 && `${percent}%`}</p>
+    {!canClose && <div role="status" className="grid gap-2">
+      <p className="m-0 flex items-center gap-2 font-medium"><Loader2 size={16} className="spin flex-none text-(--color-text-secondary)" /> {t(percent! >= 100 ? "Preparing the directory and publishing…" : "Uploading…")} {percent! > 0 && `${percent}%`}</p>
       <Progress label={t("Uploading…")} value={percent || undefined} />
     </div>}
     {problem && <ProblemNotice problem={problem} />}
-    {conflict && <div role="alert">
-      <p>{t("A newer version was published while you were choosing files. Review it before continuing.")}</p>
-      <a target="_blank" rel="noreferrer" href={reader()}>{t("View artifact")}</a>
-      <Button disabled={loading} onClick={() => void load()}>{t("Use the latest version as the new starting point")}</Button>
-    </div>}
+    {conflict && <Banner tone="warning" announce="assertive" icon={<TriangleAlert size={16} />}>
+      <p className="m-0">{t("A newer version was published while you were choosing files. Review it before continuing.")}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button size="sm" className="whitespace-normal" disabled={loading} onClick={() => void load()}>{t("Use the latest version as the new starting point")}</Button>
+        <ButtonLink size="sm" variant="ghost" target="_blank" rel="noreferrer" href={reader()}>{t("View artifact")}</ButtonLink>
+      </div>
+    </Banner>}
   </Dialog>;
 }

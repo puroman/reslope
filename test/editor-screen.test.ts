@@ -152,11 +152,14 @@ describe("the one bar", () => {
 
   it("holds where you are, Edit or Preview, and the way out, and the page adds no controls of its own", async () => {
     await show({ baseVersion: { id: "v1", label: "v1 · Jan 1", createdAt: 0 } });
-    expect(all(".editor-bar > *").map(element => element.className)).toEqual(["editor-bar-left", "ve-mode", "editor-bar-right"]);
+    expect(all(".editor-bar > *").map(element => element.classList[0])).toEqual(["editor-bar-left", "ve-mode", "editor-bar-right"]);
     expect(document.querySelector(".editor-bar-left")!.textContent).toContain("Based on v1 · Jan 1");
+    // Edit and Preview keep the middle column whatever stands beside them.
+    expect(document.querySelector(".editor-bar")!.classList).toContain("lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]");
+    expect(all(".editor-bar > *").map((element, index) => element.classList.contains(`sm:col-start-${index + 1}`))).toEqual([true, true, true]);
     expect(names("button").filter(name => name === "Save new version")).toHaveLength(1);
     expect(all(".visual-editor button")).toEqual([]);
-    expect(all(".visual-editor > *").map(element => element.className)).toEqual(["visual-editor-stage", "visual-editor-foot"]);
+    expect(all(".visual-editor > *").map(element => element.classList[0])).toEqual(["visual-editor-stage", "visual-editor-foot"]);
     expect(document.querySelector(".visual-editor-foot")!.textContent).toContain("Double-click any text to rewrite it");
     await press("Edit source");
     expect(all(".ve-mode")).toEqual([]);
@@ -182,7 +185,7 @@ describe("the one bar", () => {
     say({ type: "dirty", count: 1 });
     await settle();
     expect(button("Save new version").disabled).toBe(false);
-    expect(document.querySelector(".editor-bar-right")!.firstElementChild!.className).toBe("ve-pill");
+    expect(document.querySelector(".editor-bar-right")!.firstElementChild!.classList.contains("ve-pill")).toBe(true);
     for (const item of ["Open in new tab", "Save as new site", "Switch version"]) expect(names("[role=menuitem]").join("|")).toContain(item);
   });
 

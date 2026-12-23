@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Translator } from "@reslope/contracts/i18n";
+import { cn } from "../cn";
 import ConfirmDialog from "../confirm-dialog";
+import { smallText } from "../design/overlay";
 
 interface NavigateEvent extends Event {
   destination: { url: string; key: string };
@@ -53,7 +55,7 @@ export function useUploadLeaveGuard(active: boolean, resumable: boolean, t: Tran
     : t("Leaving will interrupt this upload. Keep this page open until submission is confirmed.");
   return {
     release() { released.current = true; },
-    hint: active && <p className="upload-leave-hint">{message}</p>,
+    hint: active && <p className={cn("upload-leave-hint m-0 text-(--color-text-secondary)", smallText)}>{message}</p>,
     dialog: active && leaving && <ConfirmDialog title={t("Leave before uploading finishes?")} body={message} cancelPrimary
       cancelLabel={t("Continue uploading")} confirmLabel={t("Leave page")} onClose={() => setLeaving(null)}
       onConfirm={async () => {

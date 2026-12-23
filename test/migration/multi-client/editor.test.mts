@@ -113,7 +113,7 @@ for (const mount of process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.en
 
     await stale.bringToFront();
     assert.equal((await save(stale)).status(), 409);
-    await stale.waitForFunction(() => document.querySelector(".toast")?.textContent.includes("Your edits are still here"));
+    await stale.waitForFunction(() => document.querySelector(".editor-toast")?.textContent.includes("Your edits are still here"));
     assert.match(await stale.$eval("textarea", el => el.value), /Unsaved concurrent draft/);
     await page.bringToFront();
     for (const [versionId, heading] of [[first, "Original review"], [visual, "Visual revision"], [latest, "Saved source revision"]]) {
