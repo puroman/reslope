@@ -16,6 +16,12 @@ Reslope shows HTML that somebody uploaded to other people. We assume that the up
 - `RESLOPE_CSP_CONNECT_SRC` limits connections such as `fetch` and WebSockets. Include your own origin for local fetches. Images, scripts and form submissions can still send data to other addresses.
 - `Referrer-Policy: no-referrer` keeps private addresses out of the requests that pages make.
 
+### Editing by viewers
+
+- By default, every signed-in account that can open an artifact through its main link can change its content. Guests cannot. The change runs for the next reader, inside the same sandbox, and can read and write shared data with that reader's rights.
+- If strangers can sign in to your server, set `RESLOPE_DEFAULT_VIEWER_ACCESS=view`. `make doctor` warns about this.
+- Viewers cannot change capabilities, use connectors, open old versions, or manage sharing. Each edit is recorded with its author and can be rolled back. See [editing by viewers](docs/RBAC.md#editing-by-viewers).
+
 ### Uploads
 
 - Paths with `..`, absolute paths, links and special files are refused. Every path is checked to stay inside its version.

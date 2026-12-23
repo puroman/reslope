@@ -229,11 +229,13 @@ it.each(["old preview", "other owner", "tenant default", "foreign origin"])("ref
   }
 });
 
-it("lets readers comment but never edit content or moderate, and preserves reads when paused", async () => {
+it("lets readers comment but never moderate, and edit only where viewers may, and preserves reads when paused", async () => {
   const a = await member(), b = await member(), site = await a.publish("doc");
   const permissions = async () => describeCommentPermissions(await discussion(site, b.request));
   await a.custom(site, { ...signedIn, comments: true });
   expect(await permissions()).toMatchObject({ canRead: true, canCreate: true, canModerate: false });
+  expect((await describePermissions(b.request, await latest(site))).canEditContent).toBe(true);
+  vi.stubEnv("RESLOPE_DEFAULT_VIEWER_ACCESS", "view");
   expect((await describePermissions(b.request, await latest(site))).canEditContent).toBe(false);
   await a.custom(site, signedIn);
   expect(await permissions()).toMatchObject({ canRead: true, canCreate: false });

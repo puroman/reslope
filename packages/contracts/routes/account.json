@@ -1587,6 +1587,83 @@
         ]
       }
     },
+    "/api/tenants/{tenantId}/viewer-access": {
+      "get": {
+        "operationId": "readTenantViewerAccess",
+        "summary": "Read whether viewers may edit a workspace's artifacts",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for whether viewers may edit a workspace's artifacts."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "setTenantViewerAccess",
+        "summary": "Set whether viewers may edit a workspace's artifacts",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response for whether viewers may edit a workspace's artifacts."
+          },
+          "401": {
+            "description": "A credential with access to this route is required."
+          },
+          "403": {
+            "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "The resource was not found for this caller."
+          },
+          "400": {
+            "description": "The request was not accepted."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/me/folders": {
       "get": {
         "operationId": "readFolders",

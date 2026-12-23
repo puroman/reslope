@@ -127,6 +127,8 @@ Guest lists alone leave sign-in open by default and everyone joins as a member. 
 
 For workspace-only sharing by default, set `RESLOPE_DEFAULT_AUDIENCE=tenant` in a dedicated workspace. Personal and workspace defaults take precedence. In the built-in shared workspace, `tenant` falls back to `login`. That admits signed-in non-guests even if they belong to no workspace. Use `private` there and share explicitly.
 
+Signed-in people who can open an artifact can also edit its content, unless its owner or workspace chose otherwise. Set `RESLOPE_DEFAULT_VIEWER_ACCESS=view` for a server where anyone may sign in. `RESLOPE_DEFAULT_COMMENTS=off` starts new artifacts without comments. See [editing by viewers](docs/RBAC.md#editing-by-viewers).
+
 Visitors who already have a session at the provider are signed in automatically. That stops for a browser once its user signs out. Signing out of Reslope does not sign you out of the provider.
 
 ## Administration

@@ -3,6 +3,7 @@ import { config } from "./config";
 import { syncGuestMarkers } from "./guest-markers";
 import type { RbacQuery } from "./rbac-store";
 import { EDITOR_MANAGEMENT_PERMISSIONS } from "./rbac";
+import { installViewerAccess } from "./sharing/viewer-access";
 
 export class UnsupportedSchemaError extends Error {
   constructor() {
@@ -23,6 +24,7 @@ export async function initializeSchema(q: RbacQuery, schema: string, install: ()
   }
   await syncGuestMarkers(q, config.allowedEmailDomains);
   await syncEditorPermissions(q);
+  await installViewerAccess(q);
 }
 
 /** Grants added after the frozen 0001 catalog; idempotent on every start. */

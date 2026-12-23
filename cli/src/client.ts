@@ -26,7 +26,8 @@ export interface PreviewNextStep {
   arguments: { slug: string; expected_version: string; expected_preview_revision: number };
 }
 export interface SitePreview { source: "default" | "card" | "auto" | "html" | "png" | "page"; revision: number; card?: Record<string, unknown>; previewNextStep?: PreviewNextStep }
-export interface VisibilityResult { visibility: AccessLevel; url: string; access?: AccessLevel | "signed_in" | "passcode"; mainAudience?: string; audienceLabel?: string }
+export interface VisibilityResult { visibility: AccessLevel; url: string; access?: AccessLevel | "signed_in" | "passcode"; mainAudience?: string; audienceLabel?: string; viewerAccess?: { choice: ViewerAccess; effective: "edit" | "view"; source: string } }
+export type ViewerAccess = "inherit" | "edit" | "view";
 export type CapabilityDeclaration = Record<string, unknown>;
 export interface CapabilityWarning {
   capability: string;
@@ -504,6 +505,7 @@ export class ReslopeClient {
 
   getVisibility(slug: string) { return this.get<VisibilityResult>(site(slug) + "/sharing"); }
   setVisibility(slug: string, visibility: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { visibility }); }
+  setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility }); }
   revokeShare(slug: string, id: string) { return this.request<{ ok: boolean }>("DELETE", site(slug) + "/shares/" + enc(id)); }
   listShares(slug: string) { return this.get<{ shares: ShareResult["share"][] }>(site(slug) + "/shares"); }
   createShare(slug: string, body: {

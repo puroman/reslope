@@ -37,6 +37,7 @@ export function organisationsApi() {
     }
     if (path === "/api/admin/users") return [200, { users: users(), total: members.length, quota: { sites: 0, bytes: 0 } }];
     if (area !== "tenants") return [200, { ok: true }];
+    if (part === "viewer-access") return [200, { choice: body?.viewerAccess ?? "inherit", effective: "edit", inherited: "edit", source: "installation" }];
     if (part === "sharing-defaults") return [200, { policy, tenantPolicy: policy, inherited: false }];
     if (part === "members" && method === "PUT") {
       const member = members.find(row => body!.email ? row.email === body!.email : row.user_id === body!.userId)
