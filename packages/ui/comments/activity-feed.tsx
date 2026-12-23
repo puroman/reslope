@@ -2,7 +2,7 @@ import { GitCommitHorizontal, Heart } from "lucide-react";
 import type { ReaderVersion } from "@reslope/contracts/browser";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
-import { Avatar, Button, Pressable } from "../design";
+import { Avatar, Button, Pressable, touchLink } from "../design";
 import { smallText } from "../design/overlay";
 import { useUi } from "../runtime";
 import { activityLines, type Activity, type ActivityLine } from "./core/activity";
@@ -12,7 +12,7 @@ import type { ActivityVersion } from "./use-activity";
 
 /* News carries a dot at the end of its line. */
 const rowClass = cn("activity-row group/row relative -mx-2 flex min-h-8 w-[calc(100%+var(--space-4))] items-baseline gap-2.5 rounded-[10px] p-2 text-left", bodyText,
-  "data-new:pe-5 data-new:after:absolute data-new:after:top-4 data-new:after:right-2 data-new:after:size-1.5 data-new:after:rounded-full data-new:after:bg-brand data-new:after:content-['']");
+  "data-new:pe-5 data-new:after:absolute data-new:after:top-4 data-new:after:right-2 data-new:after:size-1.5 data-new:after:rounded-full data-new:after:bg-ring data-new:after:content-['']");
 /** The icon stands where other rows have a picture. */
 const iconClass = "w-8 flex-none self-center sm:w-7";
 const noteClass = cn(smallText, "text-(--color-text-secondary)");
@@ -53,7 +53,7 @@ function DiscussionLine({ detail, fresh, onChoose }: { detail: CommentThreadDeta
 
 function LikesLine({ who, others }: ActivityLine<ActivityVersion> & { kind: "Likes" }) {
   const { t } = useUi(), name = who?.name || t("Anonymous");
-  return <><Heart size={16} className={cn(iconClass, "text-brand")} /><span>{others === 0 ? t("{name} liked this", { name })
+  return <><Heart size={16} className={cn(iconClass, "text-ring")} /><span>{others === 0 ? t("{name} liked this", { name })
     : t(others === 1 ? "{name} and one other liked this" : "{name} and {n} others liked this", { name, n: others })}</span></>;
 }
 
@@ -64,7 +64,7 @@ function VersionsLine({ newest, oldest, before, slug, onCompare }: ActivityLine<
   const several = newest !== oldest, from = several ? oldest : before;
   return <>
     <GitCommitHorizontal size={16} className={iconClass} />
-    <a target="_blank" rel="noreferrer" href={path(`/s/${encodeURIComponent(slug)}?${new URLSearchParams({ version: newest.id })}`)}>
+    <a className={touchLink} target="_blank" rel="noreferrer" href={path(`/s/${encodeURIComponent(slug)}?${new URLSearchParams({ version: newest.id })}`)}>
       {several ? t("Versions {from}–{to}", { from: oldest.number ?? "?", to: newest.number ?? "?" }) : t("Version {n}", { n: newest.number ?? "?" })}</a>
     {from && onCompare && <Button variant="ghost" size="xs" className="activity-compare group-[:not(:hover,:focus-within)]/row:[@media(hover:hover)]:opacity-0" onClick={() => onCompare([from, newest])}>{t("Compare")}</Button>}
   </>;

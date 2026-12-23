@@ -168,7 +168,7 @@ export default function SharePeople({ panel, enabled, request, searchRef, search
     </Banner>}
     {panel.canManageMembers && <div className="grid min-w-0 gap-2">
       <div className="unified-search [&_svg]:start-3">
-        <SearchField ref={searchRef} className="h-10 border-input sm:h-10 dark:bg-input/32" value={query} readOnly={busy} disabled={!enabled} autoComplete="off" aria-controls={listId}
+        <SearchField ref={searchRef} className="h-10 sm:h-10 dark:bg-input/32" value={query} readOnly={busy} disabled={!enabled} autoComplete="off" aria-controls={listId}
           aria-label={t("Add people by name or email")} placeholder={t("Add people by name or email")} onKeyDown={chooseWithKeys}
           onChange={event => { setQuery(event.target.value); setActive(0); setFailure(null); }} />
       </div>

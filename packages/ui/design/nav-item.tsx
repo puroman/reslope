@@ -3,14 +3,14 @@ import { cva } from "class-variance-authority";
 import { ChevronDown } from "lucide-react";
 import type { ComponentProps, ComponentPropsWithRef, ReactNode } from "react";
 import { useUi } from "../runtime";
+import { focusRing, touchLink } from "./control-classes";
 
 type ItemContent = { icon?: ReactNode; trailing?: ReactNode };
 
-const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring";
 const buttonReset = "cursor-pointer appearance-none border-0 bg-transparent font-sans disabled:cursor-not-allowed";
 
 const navItemVariants = cva(
-  ["ds-nav-item group/item box-border flex min-h-9 items-center gap-2 rounded-lg px-2 py-0 text-base no-underline sm:min-h-7 sm:text-sm", focusRing],
+  ["ds-nav-item group/item box-border flex min-h-9 items-center gap-2 rounded-lg px-2 py-0 text-base no-underline sm:min-h-7 sm:text-sm pointer-coarse:min-h-11", focusRing],
   {
     variants: {
       current: {
@@ -69,7 +69,7 @@ export function NavGroup({ id, heading, actions, folded = false, onToggleFold, c
     )}>
       {onToggleFold
         ? <button type="button" aria-expanded={!folded} aria-controls={id} onClick={onToggleFold}
-          className={cn("ds-nav-fold group/fold inline-flex min-w-0 items-center gap-1 rounded-sm p-0 text-start text-[13px]/[18px] font-medium text-inherit hover:text-(--color-text-secondary) sm:text-xs", buttonReset, focusRing)}>
+          className={cn("ds-nav-fold group/fold inline-flex min-w-0 items-center gap-1 rounded-sm p-0 text-start text-[13px]/[18px] font-medium text-inherit hover:text-(--color-text-secondary) sm:text-xs", buttonReset, focusRing, touchLink)}>
           {/* The caret follows the label, so every label starts on the icons' edge. */}
           {heading}<ChevronDown aria-hidden="true" className={cn(
             "size-3.5 transition-[rotate,opacity] duration-(--duration-fast) ease-out",

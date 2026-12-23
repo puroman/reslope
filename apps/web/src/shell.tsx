@@ -29,13 +29,13 @@ import { isAccountRoute, type AccountRoute, type ShellPage } from "./presentatio
 import { PublishPage } from "./publish-page";
 import { ThemeProvider, ThemeToggle } from "@reslope/ui/theme";
 import { cn } from "@reslope/ui/cn";
-import { ButtonLink, ConfirmProvider, FocusCard, LucideProvider, Tile, ToastRegion, TooltipProvider } from "@reslope/ui/design";
+import { ButtonLink, ConfirmProvider, FocusCard, LucideProvider, Tile, ToastRegion, TooltipProvider, touchLink } from "@reslope/ui/design";
 import { scrollClass } from "@reslope/ui/feed/classes";
 import { UiProvider } from "@reslope/ui/runtime";
 import { useViewerNavigation } from "@reslope/ui/reader/viewer-navigation";
 
 const topLink = cn(
-  "border-b-2 border-transparent py-2 text-muted-foreground no-underline",
+  touchLink, "border-b-2 border-transparent py-2 text-muted-foreground no-underline",
   "hover:border-primary hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground",
 );
 
@@ -89,7 +89,7 @@ export function Shell() {
       <WelcomeNotice />
       {data.page !== "home" && !publicDirectory && data.page !== "editor" && data.page !== "collection" && !activation && !isReader && !workspace && !isFocus && !error && <header className="top-bar border-b border-border bg-muted">
         <div className="mx-auto flex min-h-18 w-[calc(100%-2rem)] flex-wrap items-center gap-x-8 gap-y-3 py-3 sm:w-[min(72rem,100%-3rem)]">
-          <Link className="inline-flex items-center gap-2 font-semibold wrap-anywhere text-foreground no-underline" to="/">
+          <Link className={cn(touchLink, "inline-flex items-center gap-2 font-semibold wrap-anywhere text-foreground no-underline")} to="/">
             <Tile /><span>{name}</span>
           </Link>
           <nav className="flex items-center gap-4" aria-label={t("Navigation")}>

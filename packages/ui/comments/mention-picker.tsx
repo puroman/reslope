@@ -89,7 +89,7 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
         aria-activedescendant={people[active] ? list + active : undefined} value={query} placeholder={t("Search by name")}
         onChange={event => search(event.target.value)} />
       <div id={list} className="grid" role="listbox" aria-label={t("People in this discussion")}>
-        {people.map((person, index) => <Pressable key={person.userId} className="flex min-h-11 items-center gap-2 overflow-hidden rounded-lg px-2 text-left hover:bg-accent aria-selected:bg-accent sm:min-h-9" id={list + index} ref={index === active ? chosen : undefined} role="option"
+        {people.map((person, index) => <Pressable key={person.userId} className="flex min-h-11 items-center gap-2 overflow-hidden rounded-lg px-2 text-left hover:bg-accent aria-selected:bg-accent sm:min-h-9 pointer-coarse:min-h-11" id={list + index} ref={index === active ? chosen : undefined} role="option"
           aria-selected={index === active} onClick={() => choose(person)}>
           <span aria-hidden="true" className="grid size-6 flex-none place-items-center rounded-full bg-(--color-bg-active)">{[...person.label][0]}</span>
           <span className="truncate">{person.label}</span>

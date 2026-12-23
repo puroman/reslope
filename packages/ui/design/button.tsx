@@ -35,12 +35,12 @@ const buttonVariants = cva([
     },
     variant: {
       primary: "bg-primary text-primary-foreground shadow-xs not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] hover:bg-primary/90 active:shadow-none active:inset-shadow-[0_1px_--theme(--color-black/12%)]",
-      secondary: "border-input bg-card text-foreground shadow-xs hover:bg-accent dark:bg-input/32 dark:shadow-none dark:inset-shadow-[0_1px_--theme(--color-white/6%)] dark:hover:bg-input/64",
+      secondary: "border-(--color-border-strong) bg-card text-foreground shadow-xs hover:bg-accent dark:bg-input/32 dark:shadow-none dark:inset-shadow-[0_1px_--theme(--color-white/6%)] dark:hover:bg-input/64",
       ghost: "text-foreground hover:bg-accent",
-      danger: "bg-destructive text-destructive-foreground shadow-xs not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] hover:bg-destructive/90 active:shadow-none active:inset-shadow-[0_1px_--theme(--color-black/12%)]",
-      glass: "rounded-full border-input bg-(--glass-strong) text-(--color-text-secondary) shadow-sm [backdrop-filter:var(--blur)] hover:text-foreground",
-      /* Rows touch each other, so on a phone the row itself is 44px and needs no larger area around it. */
-      menu: "min-h-11 w-full justify-start gap-2 rounded-lg px-2 text-base/6 sm:min-h-8 sm:text-sm/5 text-start font-normal wrap-anywhere whitespace-normal text-foreground hover:bg-accent active:enabled:scale-100 aria-[current=true]:bg-accent [&>svg]:text-(--color-text-secondary)",
+      danger: "bg-destructive text-destructive-foreground shadow-xs not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] hover:bg-destructive/90 active:shadow-none active:inset-shadow-[0_1px_--theme(--color-black/12%)] disabled:bg-destructive/8 disabled:text-destructive disabled:opacity-100 disabled:shadow-none dark:disabled:bg-destructive/16",
+      glass: "rounded-full border-(--color-border-strong) bg-(--glass-strong) text-(--color-text-secondary) shadow-sm [backdrop-filter:var(--blur)] hover:text-foreground",
+      /* Rows touch each other, so under a finger the row itself is 44px, and the ring stays inside it. */
+      menu: "min-h-11 w-full justify-start gap-2 rounded-lg px-2 text-base/6 sm:min-h-8 sm:text-sm/5 pointer-coarse:min-h-11 focus-visible:-outline-offset-2 text-start font-normal wrap-anywhere whitespace-normal text-foreground hover:bg-accent active:enabled:scale-100 aria-[current=true]:bg-accent [&>svg]:text-(--color-text-secondary)",
     },
     iconOnly: { true: "px-0", false: "" },
   },

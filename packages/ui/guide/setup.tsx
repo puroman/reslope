@@ -7,6 +7,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { disclosure } from "../sharing/classes";
+import { touchLink } from "../design/control-classes";
 import { guidePage, guideTitle } from "./classes";
 
 const section = "border-t border-border py-3 [&>p]:mt-3 [&>p]:mb-0 [&>p]:text-(--color-text-secondary) [&>.command]:mt-3";
@@ -16,7 +17,7 @@ function Downloads({ base }: { base: string }) {
   const { t } = useUi();
   const commands = installCommands(base);
   const download = (name: keyof typeof commands, file: string, label: string) => <>
-    <p><a href={`${base}/for-agents/${file}`}>{label}</a></p>
+    <p><a className={touchLink} href={`${base}/for-agents/${file}`}>{label}</a></p>
     <CommandBlock copyLabel={t("Copy command")} command={commands[name]} />
   </>;
   return <details className={section} id="install-skill">
@@ -50,6 +51,6 @@ export default function SetupGuide({ children, base }: { children: ReactNode; ba
     </details>
     <Downloads base={base} />
     <details className={section} id="file-limits"><summary className={heading}>{t("Supported files and limits")}<ChevronDown size={14} aria-hidden="true" /></summary><p>{t("HTML, folders, ZIP, PDF and Office documents. Sizes, formats and what a hosted page may do at runtime are set out in the full guide below.")}</p></details>
-    <p id="full-guide" className="m-0 border-t border-border py-5"><a href={path("/for-agents/reference")}>{t("Full publishing guide")} →</a></p>
+    <p id="full-guide" className="m-0 border-t border-border py-5"><a className={touchLink} href={path("/for-agents/reference")}>{t("Full publishing guide")} →</a></p>
   </div>;
 }

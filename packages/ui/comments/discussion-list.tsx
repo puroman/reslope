@@ -16,7 +16,7 @@ import { commentAnchorLabel, commentQuote, commentText, repliesOf } from "./pres
 /* A Pressable takes its text from what is around it, so the row of tabs sets size and weight. */
 const tabClass = cn("relative -mb-px inline-flex min-h-9 items-center gap-1 border-b-2 border-transparent text-(--color-text-secondary) hover:text-foreground sm:min-h-8",
   "aria-pressed:border-foreground aria-pressed:text-foreground [&>span]:font-normal [&>span]:text-muted-foreground [&>span]:tabular-nums");
-const chipClass = cn("min-h-8 rounded-full border-input px-3 text-(--color-text-secondary) tabular-nums sm:min-h-6.5 sm:px-2.5",
+const chipClass = cn("min-h-8 rounded-full border-(--color-border-strong) px-3 text-(--color-text-secondary) tabular-nums sm:min-h-6.5 sm:px-2.5",
   "aria-pressed:border-transparent aria-pressed:bg-primary aria-pressed:text-primary-foreground dark:aria-pressed:bg-primary");
 const optionClass = cn("grid gap-1 text-(--color-text-secondary)", smallText);
 const checkClass = cn("flex cursor-pointer items-center gap-2 max-sm:min-h-9", bodyText);

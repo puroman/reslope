@@ -15,7 +15,7 @@ import type { CommentPlaces } from "./use-comment-preview";
 
 /* The page keeps its own colors in both themes, and most pages are light, so its marks look the same in both. */
 const teal = "[--mark:var(--ring)] dark:[--mark:color-mix(in_oklch,var(--ring)_75%,black)]";
-const pinFace = cn("relative grid size-7 place-items-center rounded-full rounded-es-sm bg-(--color-preview-light) shadow-[0_0_0_1px_--theme(--color-black/10%),0_2px_6px_--theme(--color-black/18%)]",
+const pinFace = cn("relative grid size-7 place-items-center rounded-full rounded-es-sm bg-(--color-preview-light) outline-(--mark) shadow-[0_0_0_1px_--theme(--color-black/10%),0_2px_6px_--theme(--color-black/18%)]",
   "pointer-events-auto transition-[scale] duration-(--duration-fast) ease-(--ease-out) hover:scale-110 group-data-passive/pins:pointer-events-none",
   "group-data-active/pin:shadow-[0_0_0_2px_var(--mark),0_2px_6px_--theme(--color-black/18%)] group-data-resolved/pin:not-aria-expanded:opacity-60");
 const pinClass = "comment-pin group/pin absolute top-0 left-0 translate-x-(--pin-left) translate-y-(--pin-top) focus-within:z-(--layer-raised) hover:z-(--layer-raised) data-active:z-(--layer-raised)";

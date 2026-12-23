@@ -3,6 +3,7 @@ import { MoreHorizontal, Plus } from "lucide-react";
 import { code, column, rowActions } from "../account/classes";
 import { cn } from "../cn";
 import { Banner, Button, Chip, Count, Menu, MenuItem, SearchField, Select, SettingsPage, SettingsRows, SettingsToolbar, Table, TableSkeleton } from "../design";
+import { touchLink } from "../design/control-classes";
 import { useUi } from "../runtime";
 import TenantSettingsDialog from "../tenants/tenant-settings-dialog";
 import { systemTenant, type TenantRow } from "../tenants/tenant-types";
@@ -32,7 +33,7 @@ export default function AdminTenantsPage({ navigate }: { navigate: (path: string
       if (page && currentTarget.contains(target as Node) && !(target as Element).closest("a,button")) navigate(page);
     };
     return <tr key={id} className={page && "cursor-pointer"} onClick={open}>
-      <th scope="row">{page ? <Link href={page}>{name}</Link> : name} {system && <Chip>{t("System tenant")}</Chip>}</th>
+      <th scope="row">{page ? <Link className={touchLink} href={page}>{name}</Link> : name} {system && <Chip>{t("System tenant")}</Chip>}</th>
       <td><code className={code}>{slug}</code></td>
       <td><Chip tone={disabledAt ? "danger" : "success"}>{t(disabledAt ? "Disabled" : "Enabled")}</Chip></td>
       <td>{page && <span className={rowActions}>

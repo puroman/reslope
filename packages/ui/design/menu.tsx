@@ -5,12 +5,13 @@ import type { ReactElement, ReactNode } from "react";
 import { Kbd } from "./kbd";
 import { cn } from "../cn";
 import { popupPositioner, popupVariants, smallText } from "./overlay";
+import { focusRing } from "./control-classes";
 import type { PopoverPlacement } from "./popover";
 
-// The global focus ring and link color sit in the base layer, so the outline and the danger color win even without `!`.
+// Rows touch each other and the popup clips, so the ring of the keyboard stays inside the row.
 // The highlight tints the glass instead of using the opaque accent, which disappears over a bright page in dark.
-const itemVariants = cva(["box-border flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-base/6 no-underline sm:min-h-7.5 sm:text-sm/5",
-  "outline-none! data-highlighted:bg-foreground/8 data-popup-open:bg-foreground/8 data-disabled:cursor-not-allowed data-disabled:opacity-45",
+const itemVariants = cva(["box-border flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-base/6 no-underline sm:min-h-7.5 sm:text-sm/5 pointer-coarse:min-h-11",
+  focusRing, "focus-visible:-outline-offset-2 data-highlighted:bg-foreground/8 data-popup-open:bg-foreground/8 data-disabled:cursor-not-allowed data-disabled:opacity-64",
   "forced-colors:data-highlighted:outline-1! forced-colors:data-highlighted:-outline-offset-1! forced-colors:data-highlighted:outline-solid!",
 ], {
   variants: {

@@ -10,6 +10,7 @@ body { margin: 0;
 img, svg, canvas, iframe { display: block; max-width: 100%; }
 ::selection { background: var(--color-accent-subtle); }
 .spin { animation: spin var(--duration-progress) linear infinite; }
+@keyframes spin-fade { 50% { opacity: .4; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .skip-link {
@@ -21,7 +22,9 @@ img, svg, canvas, iframe { display: block; max-width: 100%; }
   transform: translateY(-200%);
 }
 
-.skip-link:focus { transform: none; }
+/* The ring stays inside: outside it there may be an artifact of any color. */
+.skip-link:focus { transform: none; outline-offset: calc(var(--space-1) * -1); }
+@media (pointer: coarse) { .skip-link { padding-block: var(--space-3); } }
 
 :root { --workspace-header-height: 44px; }
 @media (max-width: 720px) {
@@ -30,21 +33,29 @@ img, svg, canvas, iframe { display: block; max-width: 100%; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  .spin { animation-name: spin-fade; animation-duration: calc(var(--duration-progress) * 2); }
 }
 
 /* Element defaults share the layer that Tailwind's utilities override, so a component's classes win over them. */
 @layer base {
+  /* One scrollbar for every scrolling area. */
+  * { scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; }
   h1, h2, h3, p, blockquote, figure { margin-top: 0; }
   a { color: inherit; text-underline-offset: .2em; }
   button, input, textarea, select { font: inherit; color: inherit; }
   button { cursor: pointer; }
-  :focus-visible { outline: 1.5px solid var(--color-focus-outline); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--color-focus-outline); outline-offset: 2px; }
+
+  /* The label is the touch target of the box inside it. */
+  @media (pointer: coarse) {
+    label:has([type="checkbox"], [role="switch"]) { min-height: 44px; }
+  }
 
   /* Inputs on the workspace surface use the quiet field treatment. Specific controls
      such as the search box and reader composer supply their own background and border. */
   html:root:where(:not(:has(.fs-viewer))) :where(select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file])) {
     border-radius: var(--radius-sm);
-    border-color: var(--color-border);
+    border-color: var(--color-border-strong);
     background-color: var(--color-bg-subtle);
   }
   html:root:where(:not(:has(.fs-viewer))) :where(input[type=checkbox], input[type=radio]) { accent-color: var(--color-text); }
