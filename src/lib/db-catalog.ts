@@ -4,7 +4,7 @@ import { clockSql, rbacQuery } from "./db";
 import { discoveryStatusSql, lifecycleRankSql } from "./discovery-status";
 import type { Row } from "./metadata-model";
 import { listedSharingSql } from "./sharing/listing";
-import { sharingJoin, teamReadableSql, publicDiscoverySql } from "./sharing-sql";
+import { sharingJoin, teamReadableSql, publicDiscoverySql, viewerEditSql } from "./sharing-sql";
 import { listPinnedSlugs } from "./user-pins";
 
 const live = `s.current_version_id IS NOT NULL AND s.deleted_at IS NULL AND
@@ -61,6 +61,7 @@ function hydrate(plan: Plan, policy: Sharing, snapshots: boolean, relationships:
     relationships && flag(shared) + " AS is_shared",
     snapshots && "(SELECT updated_at FROM site_data WHERE site_id=s.id) AS snapshot_time, v.created_at AS published_time",
     plan.query.scope !== "public" && `(${policy.audience}) AS sharing_audience`,
+    plan.query.scope !== "public" && flag(viewerEditSql("$1", config.defaultViewerAccess)) + " AS viewer_edit",
     plan.details && `${flag(policy.members)} AS sharing_members, ${flag(policy.links)} AS sharing_links,
       CASE WHEN ${mine} THEN ${views} END AS total_views`,
     `(SELECT COUNT(*) FROM versions x WHERE x.site_id=s.id AND x.${seq} <=

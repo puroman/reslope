@@ -1,4 +1,4 @@
-import { canSelectOrganization, type SharingPolicy } from "@reslope/contracts/sharing-policy";
+import { canSelectOrganization, type SharingPolicy, type ViewerAccessChoice } from "@reslope/contracts/sharing-policy";
 import { config } from "@/lib/config";
 import { rbacQuery } from "@/lib/db";
 import { assertOwnerMayOpen, isGuestUser } from "@/lib/guest";
@@ -6,6 +6,8 @@ import { recordRbacAudit } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { policy as settings } from "@/lib/settings";
 import * as rules from "@/lib/sharing/main";
+import * as viewers from "@/lib/sharing/viewer-access";
+import { viewerEditSql } from "@/lib/sharing-sql";
 import type { Site, Visibility } from "@/lib/types";
 
 export function deploymentDefaultAudience(tenantId: string): SharingPolicy["audience"] {
@@ -13,7 +15,9 @@ export function deploymentDefaultAudience(tenantId: string): SharingPolicy["audi
   if (config.defaultAudience) return config.defaultAudience;
   return settings.defaultVisibility === "unlisted" ? "anyone" : settings.defaultVisibility;
 }
-const fallback = (tenantId: string): rules.Fallback => ({ audience: deploymentDefaultAudience(tenantId), configured: Boolean(config.defaultAudience) });
+const fallback = (tenantId: string): rules.Fallback => ({
+  audience: deploymentDefaultAudience(tenantId), comments: settings.defaultComments, configured: Boolean(config.defaultAudience) || !settings.defaultComments,
+});
 
 function contextFor(q: RbacQuery, site: Site, actorId: string | null): rules.MainLinkContext {
   return {
@@ -41,3 +45,25 @@ export const startMainLink = (q: RbacQuery, site: Site, options?: { ceiling?: Vi
   rules.startMainLink(q, site, contextFor(q, site, site.ownerId), options);
 export const changeMainLink = (q: RbacQuery, site: Site, change: rules.MainLinkChange, actorId: string | null) =>
   rules.changeMainLink(q, site, change, contextFor(q, site, actorId));
+
+/** Checked again for every request and inside every commit, so a changed setting counts at once. */
+export async function viewerMayEdit(site: Site, userId: string | null, q: RbacQuery = rbacQuery): Promise<boolean> {
+  if (!userId) return false;
+  return (await q(`SELECT s.id FROM sites s WHERE s.id=$1 AND ${viewerEditSql("$2", config.defaultViewerAccess)}`, [site.id, userId])).length > 0;
+}
+export const siteViewerAccess = (site: Site, q: RbacQuery = rbacQuery) => viewers.readSiteViewerAccess(q, site.id, settings.defaultViewerAccess);
+export const tenantViewerAccess = (tenantId: string, q: RbacQuery = rbacQuery) => viewers.readTenantViewerAccess(q, tenantId, settings.defaultViewerAccess);
+
+export async function setSiteViewerAccess(q: RbacQuery, site: Site, choice: ViewerAccessChoice, actorId: string | null) {
+  const before = await siteViewerAccess(site, q);
+  if (before.choice === choice) return before;
+  await viewers.saveSiteViewerAccess(q, site.id, choice, actorId, Date.now());
+  await recordRbacAudit(q, site.tenantId, actorId, "sharing.viewer-access", site.id, JSON.stringify({ before: before.choice, requested: choice }));
+  return siteViewerAccess(site, q);
+}
+export async function setTenantViewerAccess(q: RbacQuery, tenantId: string, choice: ViewerAccessChoice, actorId: string | null) {
+  const before = await tenantViewerAccess(tenantId, q);
+  await viewers.saveTenantViewerAccess(q, tenantId, choice, actorId, Date.now());
+  await recordRbacAudit(q, tenantId, actorId, "sharing.viewer-access", tenantId, JSON.stringify({ before: before.choice, requested: choice }));
+  return tenantViewerAccess(tenantId, q);
+}

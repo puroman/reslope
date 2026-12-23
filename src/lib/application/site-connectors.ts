@@ -35,11 +35,16 @@ const siteNotFound = () => privateJson({ error: "site not found" }, 404);
 const lockSite = () => config.dbDriver === "postgres" ? " FOR UPDATE" : "";
 const oauthAttemptTtl = 10 * 60_000;
 
+/** Connectors run with the owner's credentials, so being allowed to edit as a viewer is not enough. */
+function refuseViewer({ viewerEdit }: { viewerEdit?: true }) {
+  if (viewerEdit) throw new EditForbiddenError("Connectors are available to the owner and editors only");
+}
+
 export async function status(request: Request, slug: string): Promise<Response> {
   try {
     const site = await getSiteBySlug(slug);
     if (!site || site.deletedAt) return siteNotFound();
-    await requireVisiblePermission(request, site, "site.content.edit");
+    refuseViewer(await requireVisiblePermission(request, site, "site.content.edit"));
     const status = await readSiteConnectors(rbacQuery, site.id);
     if (!status) return siteNotFound();
     return privateJson(new URL(request.url).searchParams.get("view") === "status"
@@ -297,11 +302,13 @@ export async function runNow(request: Request, slug: string, name: string): Prom
     const site = await getSiteBySlug(slug);
     if (!site || site.deletedAt) return siteNotFound();
     await assertMutationOrigin(request, site);
-    const { viewer: { session } } = await requireVisiblePermission(request, site, "site.content.edit");
+    const access = await requireVisiblePermission(request, site, "site.content.edit"), { session } = access.viewer;
+    refuseViewer(access);
     const result = await runConnector(slug, name, { authorize: async (q, locked) => {
       if (locked.id !== site.id) throw new EditForbiddenError("Artifact changed");
       await assertSessionCurrent(q, session);
-      const { role } = await requirePermission(request, locked, "site.content.edit", session, false);
+      const current = await requirePermission(request, locked, "site.content.edit", session, false), { role } = current;
+      refuseViewer(current);
       return isAdmin(request) || backgroundSession(request) || (session && isTokenSession(session))
         ? "agent" : role === "owner" ? "owner" : "editor";
     } });

@@ -1,9 +1,10 @@
-import type { SharingPolicy, SharingState } from "@reslope/contracts/sharing-policy";
+import type { SharingPolicy, SharingState, ViewerAccessState } from "@reslope/contracts/sharing-policy";
 
 type Audience = SharingPolicy["audience"];
 export type AccessAudience = Exclude<Audience, "public">;
 export type SharingAction = "follow" | "stop" | "reset-passcode";
 export type DocumentSharingState = SharingState & {
+  viewerAccess?: ViewerAccessState;
   passcode?: string | null;
   organization?: { name: string; canSelect: boolean };
   links: number;

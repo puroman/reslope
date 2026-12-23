@@ -7,6 +7,8 @@ gives them. Every reader route, preview, export and fork asks it through `src/li
 - `linkDenial` is the only place that says whom a link admits. Opening a link, returning to a
   discussion without its token and rechecking an open preview all use it.
 - `decideAuthority` picks one role. A link can add to a person's own access and never reduces it.
+- `viewerEdit` marks someone who may edit only because the main link admits their account. The role stays
+  what it was, so nothing else follows from it.
 - `decideRead` answers whether the artifact opens at all. It does not cover a version: a route that
   returns content must also check the version through `canReadVersion`.
 - `decideVersions` keeps a fixed-version link on its version.

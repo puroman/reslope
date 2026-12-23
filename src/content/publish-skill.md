@@ -578,6 +578,9 @@ only information visible to that audience. See `reslope://preview-skill` and the
 
 ## Change an existing artifact safely
 
+Signed-in people whom the main link admits can usually edit the content as well, but not the title, sharing,
+capabilities or old versions. `viewerAccess` in GET `/api/sites/<slug>/sharing` shows the setting. An owner changes
+it with PUT and `{"viewerAccess":"edit"}`, `"view"` or `"inherit"`. Edit someone else's artifact only when the user asks.
 Permanent editors and site administrators can publish versions, rename, roll back, manage sharing and manage
 editor memberships. Reserve deletion, ownership transfer and administrator appointments for authorized owners or
 administrators. A login alone grants no site role.

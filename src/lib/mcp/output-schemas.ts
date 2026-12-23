@@ -67,7 +67,7 @@ export const outputSchemas: Record<string, z.ZodType<Record<string, unknown>>> =
   reslope_grep: z.fromJSONSchema(grepAnswerSchema) as z.ZodType<Record<string, unknown>>,
   reslope_set_lifecycle: loose({ slug: text, status }),
   reslope_fork: loose({ slug: text, url: text, title: text, kind: text, status }),
-  reslope_get_visibility: loose({ visibility: text, access, mainAudience: text, audienceLabel: text, url: text }),
+  reslope_get_visibility: loose({ visibility: text, access, mainAudience: text, audienceLabel: text, url: text, viewerAccess: loose({ choice: text, effective: text, inherited: text, source: text }) }),
   reslope_tags: loose({
     groups: z.array(loose({ name: text, label: text })).nullish(),
     tags: z.array(z.union([z.string(), loose({ tag: text, count: num })])).nullish().describe("Catalogue entries ({tag, count}) without slug; the artifact's tags with slug."),

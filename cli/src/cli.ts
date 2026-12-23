@@ -5,7 +5,7 @@ import { format } from "node:util";
 import { Command, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
-import { ApiError, ReslopeClient, type AccessLevel, type CapabilityDeclaration, type CreatedSite,
+import { ApiError, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CreatedSite,
   type Me, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
 import { clearToken, readToken, resolveBaseUrl } from "./config.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
@@ -298,12 +298,16 @@ function publishing(s: Session) {
   program.command("visibility", { hidden: true }).description(t("Compatibility alias: use access"))
     .argument("<slug>").argument("[state]", states).action(setAccess);
   program.command("access").description(t("Inspect or change who can open an artifact's main link; manage independent links with access links"))
-    .argument("<slug>").argument("[state]", states).action(setAccess);
-  async function setAccess(slug: string, state?: AccessLevel) {
+    .argument("<slug>").argument("[state]", states)
+    .option("--viewers <choice>", t("whether signed-in people who can open it may edit: edit, view or inherit (the default)")).action(setAccess);
+  async function setAccess(slug: string, state?: AccessLevel, { viewers }: { viewers?: ViewerAccess } = {}) {
       if (state && !access.includes(state)) usage("state must be private, team, unlisted or public");
+      if (viewers && !["edit", "view", "inherit"].includes(viewers)) usage("--viewers must be edit, view or inherit");
       const c = client();
-      emit(state ? await c.setVisibility(slug, state) : await c.getVisibility(slug), r => {
+      if (viewers) await c.setViewerAccess(slug, viewers, state);
+      emit(state && !viewers ? await c.setVisibility(slug, state) : await c.getVisibility(slug), r => {
         out((r.access ?? r.visibility) + ": " + c.absolute(r.url) + (r.audienceLabel ? " (" + r.audienceLabel + ")" : ""));
+        if (r.viewerAccess) out(`Signed-in people who can open it can ${r.viewerAccess.effective}${r.viewerAccess.choice === "inherit" ? " (default)" : ""}.`);
         if (state === "private") out("Independent share links are not revoked.");
       });
   }

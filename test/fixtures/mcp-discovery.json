@@ -4996,9 +4996,8 @@
         {
           "name": "reslope_get_visibility",
           "title": "Get access settings",
-          "description": "Inspect access through the main artifact link: access (private, team, unlisted, public or passcode), the stored mainAudience and a human audienceLabel such as the organization or sign-in domain. Independent shares keep their own access rules.",
+          "description": "Inspect access through the main artifact link: access (private, team, unlisted, public or passcode), the stored mainAudience and a human audienceLabel such as the organization or sign-in domain. viewerAccess.effective says whether signed-in people who can open it may also edit the content (edit) or only read (view), and source says where that comes from. Independent shares keep their own access rules.",
           "inputSchema": {
-            "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
             "properties": {
               "slug": {
@@ -5022,19 +5021,19 @@
             "required": [
               "slug"
             ],
+            "$schema": "http://json-schema.org/draft-07/schema#",
             "additionalProperties": false
           },
           "annotations": {
-            "idempotentHint": false,
             "readOnlyHint": true,
-            "openWorldHint": false,
-            "destructiveHint": false
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false
           },
           "execution": {
             "taskSupport": "forbidden"
           },
           "outputSchema": {
-            "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
             "properties": {
               "visibility": {
@@ -5067,17 +5066,50 @@
                   "string",
                   "null"
                 ]
+              },
+              "viewerAccess": {
+                "type": "object",
+                "properties": {
+                  "choice": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "effective": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "inherited": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "source": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": {}
               }
             },
+            "required": [
+              "viewerAccess"
+            ],
+            "$schema": "http://json-schema.org/draft-07/schema#",
             "additionalProperties": {}
           }
         },
         {
           "name": "reslope_set_visibility",
           "title": "Set main-link access",
-          "description": "Change who can open the artifact's main link once the owner has agreed. private: only the owner and people granted access. team: everyone in the organization, or everyone who can sign in to this deployment when sign-in is limited to the company domain; anonymous visitors and outsiders get a sign-in gate. unlisted: anyone with the link, excluded from discovery by unrelated users. public: public catalog and keyword search; only on an explicit ask. Reads may also report signed_in (everyone who can sign in, broader than an organization's team) or passcode, both set in the Share dialog. Keeps the same URL and main discussion and creates no independent share. Changing to private does NOT revoke independent links; inspect and revoke those separately when asked to stop all sharing. Returns access, mainAudience and a human audienceLabel. If this fails after creation, retry this operation, never republish.",
+          "description": "Change who can open the artifact's main link once the owner has agreed. private: only the owner and people granted access. team: everyone in the organization, or everyone who can sign in to this deployment when sign-in is limited to the company domain; anonymous visitors and outsiders get a sign-in gate. unlisted: anyone with the link, excluded from discovery by unrelated users. public: public catalog and keyword search; only on an explicit ask. Reads may also report signed_in (everyone who can sign in, broader than an organization's team) or passcode, both set in the Share dialog. Keeps the same URL and main discussion and creates no independent share. Changing to private does NOT revoke independent links; inspect and revoke those separately when asked to stop all sharing. Returns access, mainAudience and a human audienceLabel. If this fails after creation, retry this operation, never republish. Use viewer_access, alone or with visibility, to choose whether signed-in people who can open the artifact may also edit its content.",
           "inputSchema": {
-            "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
             "properties": {
               "slug": {
@@ -5087,14 +5119,23 @@
                 "description": "Artifact identifier returned by find/publish, or the slug in its /s/ URL. Not a local path."
               },
               "visibility": {
+                "description": "private | team | unlisted | public. Omit to change only viewer_access.",
                 "type": "string",
                 "enum": [
                   "private",
                   "team",
                   "unlisted",
                   "public"
-                ],
-                "description": "private | team | unlisted | public."
+                ]
+              },
+              "viewer_access": {
+                "description": "edit: they can edit the content. view: only the owner and named editors can. inherit: follow the workspace or server default. Omit to keep the current choice.",
+                "type": "string",
+                "enum": [
+                  "inherit",
+                  "edit",
+                  "view"
+                ]
               },
               "tenant_id": {
                 "description": "Destination tenant for creation; defaults to the account tenant.",
@@ -5109,16 +5150,16 @@
               }
             },
             "required": [
-              "slug",
-              "visibility"
+              "slug"
             ],
+            "$schema": "http://json-schema.org/draft-07/schema#",
             "additionalProperties": false
           },
           "annotations": {
-            "idempotentHint": true,
             "readOnlyHint": false,
-            "openWorldHint": true,
-            "destructiveHint": true
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": true
           },
           "execution": {
             "taskSupport": "forbidden"

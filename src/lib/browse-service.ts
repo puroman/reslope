@@ -7,7 +7,7 @@ import { catalogRows, sidebar } from "./db-catalog";
 import { listFolders } from "./db-folders";
 import type { DirectoryPage, DirectoryQuery, FeedRelationship } from "./directory-query";
 import { toSite, toSummary, type ListViewer, type Row } from "./metadata-model";
-import type { Permission } from "./rbac";
+import { VIEWER_EDIT_PERMISSIONS, type Permission } from "./rbac";
 import { listTagGroups, loadSiteTags } from "./tags";
 import { catchUpThumbnails } from "./thumbnails";
 import type { Session, SiteSummary } from "./types";
@@ -42,6 +42,7 @@ async function permissionsForPage(rows: Row[], session: Session | null) {
   const viewer = resolveViewer(new Request("http://directory/"), session);
   for (const site of rows) {
     const codes = roles.flatMap(role => role.role_id === site.resolved_role ? [role.permission_code as Permission] : []);
+    if (Number(site.viewer_edit)) codes.push(...VIEWER_EDIT_PERMISSIONS);
     permissions[String(site.slug)] = permissionsForRole(viewer, toSite(site), codes);
   }
   return permissions;

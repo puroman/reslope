@@ -10,7 +10,7 @@ type Row = Record<string, unknown>;
 export interface Origin { source: SharingSource; sourceId: string | null }
 export interface Followed extends Origin { policy: SharingPolicy; sourceName: string | null }
 /** What the deployment gives a new artifact when neither its owner nor the organization chose. */
-export interface Fallback { audience: Audience; configured: boolean }
+export interface Fallback { audience: Audience; comments: boolean; configured: boolean }
 export interface MainLinkContext {
   now: number;
   fallback: Fallback;
@@ -74,7 +74,7 @@ export async function mainLinkRoles(q: RbacQuery, site: Site, userIds: string[])
 export async function readDefaultPolicy(q: RbacQuery, userId: string, tenantId: string, fallback: Fallback) {
   const rows = await q("SELECT user_id,audience,comments FROM sharing_defaults WHERE tenant_id=$1 AND user_id IN ($2,'')", [tenantId, userId]);
   const own = rows.find(row => row.user_id === userId), tenant = rows.find(row => row.user_id === "");
-  const tenantPolicy = tenant ? storedPolicy(tenant) : { audience: fallback.audience, comments: true };
+  const tenantPolicy = tenant ? storedPolicy(tenant) : { audience: fallback.audience, comments: fallback.comments };
   return { policy: own ? storedPolicy(own) : tenantPolicy, tenantPolicy, inherited: !own, configured: rows.length > 0 || fallback.configured };
 }
 

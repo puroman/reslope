@@ -3,7 +3,7 @@ import { CONTENT_EXTRACTOR_VERSION } from "@/lib/db-content-index";
 import { allSearchTagsSql, discoveryStatusSql, lifecycleRankSql } from "@/lib/discovery-status";
 import type { ListViewer, Row, SearchFilters, SearchToken, SiteRelationship } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
-import { publicDiscoverySql, teamReadableSql } from "@/lib/sharing-sql";
+import { publicDiscoverySql, teamReadableSql, viewerEditSql } from "@/lib/sharing-sql";
 import type { SiteKind, Visibility } from "@/lib/types";
 import type { TextKind } from "@reslope/contracts/retrieval";
 
@@ -106,7 +106,7 @@ export async function contentCandidates(
         ${lifecycleRankSql} AS lifecycle_rank,
         CASE WHEN s.owner_id=$1 THEN 'owned' WHEN ${anonymous} THEN 'anonymous'
           WHEN ${member} THEN 'collaborating' WHEN ${teamReadableSql("$1")} THEN 'team' ELSE 'public' END AS relationship
-        ${readerSource ? "" : `, ${permission("site.source.export")} AS source_allowed`}
+        ${readerSource ? "" : `, (${permission("site.source.export")} OR ${viewerEditSql("$1", config.defaultViewerAccess)}) AS source_allowed`}
       FROM sites s JOIN site_index i ON i.site_id=s.id
       WHERE EXISTS (SELECT 1 FROM tenants rt WHERE rt.id=s.tenant_id AND rt.disabled_at IS NULL)
         AND s.deleted_at IS NULL AND s.current_version_id IS NOT NULL

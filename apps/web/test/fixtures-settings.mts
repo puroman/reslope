@@ -66,8 +66,9 @@ export function settingsBody(pathname: string, url: URL, actor: string | undefin
   const admin = actor === "admin";
   const path = pathname.replace(/\/+$/, "");
   if (path === "/api/tenants") return { tenants: admin ? tenants : tenants.filter(t => t.id === "init").map(t => ({ ...t, role: "member" })) };
-  const tenantRoute = /^\/api\/tenants\/([^/]+)\/(members|sharing-defaults)$/.exec(path);
+  const tenantRoute = /^\/api\/tenants\/([^/]+)\/(members|sharing-defaults|viewer-access)$/.exec(path);
   if (tenantRoute?.[2] === "members") return { members };
+  if (tenantRoute?.[2] === "viewer-access") return { choice: "inherit", effective: "edit", inherited: "edit", source: "installation" };
   if (tenantRoute?.[2] === "sharing-defaults") return { policy, tenantPolicy, inherited: false };
   if (path === "/api/me/sharing/preferences") {
     return { defaultTenant: { id: "init", name: "Sample Team", disabledAt: null }, policy, tenantPolicy, inherited: true };

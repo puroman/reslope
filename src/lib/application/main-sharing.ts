@@ -5,7 +5,7 @@ import { withPermissionCommit } from "@/lib/authorized-commit";
 import { describePermissions, requireVisiblePermission } from "@/lib/authz";
 import { rbacQuery } from "@/lib/db";
 import { getSiteBySlug } from "@/lib/db-sites";
-import { changeMainLink, followedSharing, getSiteSharing } from "@/lib/main-link";
+import { changeMainLink, followedSharing, getSiteSharing, siteViewerAccess } from "@/lib/main-link";
 import { managedMainPasscode } from "@/lib/main-passcode";
 import { assertMutationOrigin } from "@/lib/request-auth";
 import { resolveSession } from "@/lib/session";
@@ -40,6 +40,7 @@ export async function GET(request: Request, context: Context): Promise<Response>
     );
     return privateJson({
       ...await getSiteSharing(site),
+      viewerAccess: await siteViewerAccess(site),
       passcode: await managedMainPasscode(site.id),
       organization: { name: String(facts?.name ?? ""), canSelect: canSelectOrganization(facts?.viewer_tenant as string | null, site.tenantId) },
       follow: site.ownerId ? await followedSharing(rbacQuery, site) : null,
