@@ -148,8 +148,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const filters = useMemo<ListFilters>(() => view === "activity" ? { ...openOnes, status: "" } : { ...listFilters, status: view }, [view, listFilters]);
   const endpoint = appPath(`/api/sites/${encodeURIComponent(slug)}/comments`);
   const unreadRef = useRef<ReadonlySet<string>>(new Set());
-  const { feed, source, state } = useDiscussionFeed({ endpoint, settingsEndpoint: appPath(`/api/sites/${encodeURIComponent(slug)}/comment-settings`),
-    shareToken, viewerId: viewerUserId, scope, filters,
+  const { feed, source, state } = useDiscussionFeed({ endpoint, shareToken, viewerId: viewerUserId, scope, filters,
     page: {
       unreadByGuest: id => unreadRef.current.has(id),
       identityChanged: onIdentityChange,
@@ -609,7 +608,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     <div className="comment-panel-header flex-none touch-none px-4 pt-0.5 in-data-[mode=float]:cursor-grab">
       <ListHeader state={state} view={view} setView={next => { setView(next); listRef.current?.scrollTo({ top: 0 }); }} filters={filters} change={changeFilters} options={options}
         unread={unread.threads.size} menu={<ListMenu feed={feed} state={state} view={view} filters={filters} change={changeFilters} options={options} everyDiscussion={overviewAllowed}
-          pins={pins} setPins={setPins} locked={writing.uploading} unread={{ any: unread.any, markAllRead: () => void unread.markAllRead().catch(feed.report) }} />} />
+          pins={pins} setPins={setPins} unread={{ any: unread.any, markAllRead: () => void unread.markAllRead().catch(feed.report) }} />} />
     </div>
     {!target && offered && offered.length > 0 && <SavedDrafts drafts={offered} page={appPath(`/s/${encodeURIComponent(slug)}`)} scope={scope}
       onLeave={composer.save} onOpen={draft => {

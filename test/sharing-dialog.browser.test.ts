@@ -5,6 +5,8 @@ import { sharingApi } from "./fixtures/sharing-api";
 
 const SEARCH = 'input[aria-label="Add people by name or email"]';
 const AUDIENCE = 'select[aria-label="Who can open the link"]';
+const COMMENTERS = 'select:has(option[value="members"])';
+const savesCommenters = ({ method, path }: { method: string; path: string }) => method === "PATCH" && path.endsWith("/comment-settings");
 const savesLink = ({ method, path }: { method: string; path: string }) => method === "PUT" && path.endsWith("/main-sharing");
 
 describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => {
@@ -92,6 +94,91 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
     await button("About Allow comments").click();
     await shows("Readers can see comments. Sign in to post.");
+  });
+
+  describe("Who can comment", () => {
+    const older = { readerAccess: false };
+    const ready = (value: string) => page.waitForSelector(`${COMMENTERS}:not(:disabled)`)
+      .then(() => page.waitForFunction((selector, wanted) => document.querySelector<HTMLSelectElement>(selector)?.value === wanted, {}, COMMENTERS, value));
+    const toggle = () => page.locator('::-p-aria([name="Allow comments"][role="switch"])').click();
+
+    it.each([
+      [false, "login", ["login", "members"]], [false, "members", ["login", "members"]], [false, "off", ["off", "login", "members"]],
+      [true, "login", null], [true, "members", ["login", "members"]], [true, "off", null],
+    ] as const)("is offered as the stored setting asks (open to all readers: %s, stored: %s)", async (readerAccess, mainPolicy, options) => {
+      api.setup({ comments: { readerAccess, mainPolicy }, main: { policy: { audience: "login", comments: mainPolicy !== "off" } } });
+      await open();
+      expect(await page.$$eval(`${COMMENTERS} option`, nodes => nodes.map(node => (node as HTMLOptionElement).value))).toEqual(options ?? []);
+      if (options) expect(await page.$eval(COMMENTERS, node => (node as HTMLSelectElement).value)).toBe(mainPolicy);
+    });
+
+    it.each(["login", "members", "off"] as const)("is hidden from people who cannot manage sharing (stored: %s)", async mainPolicy => {
+      for (const readerAccess of [false, true]) {
+        api.reset();
+        api.setup({ panel: { canManageSharing: false, canManageMembers: false }, comments: { readerAccess, mainPolicy } });
+        await page.goto(screen.origin);
+        await page.click("#share");
+        await shows("Members of this organization");
+        expect(await dialogText()).not.toContain("Who can comment");
+        expect(api.calls.filter(call => call.path.endsWith("/comment-settings"))).toEqual([]);
+      }
+    });
+
+    it("saves a choice, keeps the keyboard there and lets the next change through", async () => {
+      api.setup({ comments: older });
+      await open();
+      await page.focus(COMMENTERS);
+      await page.select(COMMENTERS, "members");
+      await shows("Sharing settings updated");
+      await ready("members");
+      expect(api.writes().map(({ method, body }) => [method, body])).toEqual([["PATCH", { mainPolicy: "members" }]]);
+      await page.waitForFunction(selector => document.activeElement?.matches(selector), {}, COMMENTERS);
+      await toggle();
+      await ready("off");
+      expect(api.writes()).toHaveLength(2);
+      expect(await dialogText()).not.toContain("Could not");
+    });
+
+    it("leaves pausing to the comment switch, which turns comments on for signed-in readers", async () => {
+      api.setup({ comments: { ...older, mainPolicy: "members" } });
+      await open();
+      await toggle();
+      await ready("off");
+      await toggle();
+      await ready("login");
+      expect(api.writes().map(({ method, body }) => [method, (body!.policy as { comments: boolean }).comments])).toEqual([["PUT", false], ["PUT", true]]);
+    });
+
+    it("turns comments on when someone is chosen while they are paused", async () => {
+      api.setup({ comments: { ...older, mainPolicy: "off" }, main: { policy: { audience: "login", comments: false } } });
+      await open();
+      await page.select(COMMENTERS, "members");
+      await ready("members");
+      expect(api.writes().map(({ body }) => body)).toEqual([{ mainPolicy: "members" }]);
+      expect(await page.$eval('[role="switch"]', node => (node as HTMLInputElement).checked)).toBe(true);
+    });
+
+    it("goes away once the discussion is open to every reader", async () => {
+      api.setup({ comments: { readerAccess: true, mainPolicy: "members" } });
+      await open();
+      await page.focus(COMMENTERS);
+      await page.select(COMMENTERS, "login");
+      await page.waitForSelector(COMMENTERS, { hidden: true });
+      await page.waitForFunction(selector => document.activeElement?.matches(selector), {}, AUDIENCE);
+    });
+
+    it("shows the stored choice after a refused save and sends it again on request", async () => {
+      api.setup({ comments: older });
+      await open();
+      api.refuse(503, savesCommenters);
+      await page.select(COMMENTERS, "members");
+      await shows("Could not update permissions. Current settings remain in effect.");
+      await ready("login");
+      await button("Try again").click();
+      await ready("members");
+      expect(api.writes().map(({ body }) => body)).toEqual([{ mainPolicy: "members" }, { mainPolicy: "members" }]);
+      expect(await dialogText()).not.toContain("Could not update permissions");
+    });
   });
 
   it("refreshes search results after an undo", async () => {

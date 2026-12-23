@@ -7,13 +7,11 @@ import { scopeQuery, type ListFilters } from "./core/view";
 const json = (method: string, body: object): RequestInit => ({ method, body: JSON.stringify(body) });
 
 /** The discussion API of one artifact, reached with the reader's session or share credential. */
-export function discussionSource(comments: string, settings: string, shareToken?: string): DiscussionSource {
+export function discussionSource(comments: string, shareToken?: string): DiscussionSource {
   const send = <T>(url: string, init?: RequestInit) => commentRequest<T>(url, shareToken, init);
   const thread = (id: string) => `${comments}/${encodeURIComponent(id)}`;
   return {
     access: scope => send(`${comments}/permissions?${new URLSearchParams(scopeQuery(scope))}`),
-    settings: () => send(settings),
-    savePolicy: mainPolicy => send(settings, json("PATCH", { mainPolicy })),
     list: ({ everyDiscussion, query }, cursor) =>
       send(`${comments}${everyDiscussion ? "/aggregate" : ""}?${new URLSearchParams({ ...query, ...(cursor && { cursor }) })}`),
     thread: id => send(thread(id)),
@@ -31,10 +29,10 @@ export const browserClock: FeedClock = {
 };
 
 /** Runs the feed while the screen is mounted and connects it to the browser's clock, visibility and focus. */
-export function useDiscussionFeed({ endpoint, settingsEndpoint, shareToken, viewerId, scope, filters, page }: {
-  endpoint: string; settingsEndpoint: string; shareToken?: string; viewerId: string | null; scope: CommentScope; filters: ListFilters; page: FeedPage;
+export function useDiscussionFeed({ endpoint, shareToken, viewerId, scope, filters, page }: {
+  endpoint: string; shareToken?: string; viewerId: string | null; scope: CommentScope; filters: ListFilters; page: FeedPage;
 }) {
-  const source = useMemo(() => discussionSource(endpoint, settingsEndpoint, shareToken), [endpoint, settingsEndpoint, shareToken]);
+  const source = useMemo(() => discussionSource(endpoint, shareToken), [endpoint, shareToken]);
   const feed = useMemo(() => createDiscussionFeed(source, browserClock, viewerId), [source, viewerId]);
 
   const unreadByGuest = useEffectEvent((id: string) => page.unreadByGuest(id));
