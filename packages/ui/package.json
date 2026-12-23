@@ -62,6 +62,7 @@
     "./confirm-dialog": "./confirm-dialog.tsx",
     "./sharing/move-dialog": "./sharing/move-dialog.tsx",
     "./feed-selection": "./feed-selection.tsx",
+    "./guide/classes": "./guide/classes.ts",
     "./guide/commands": "./guide/commands.ts",
     "./guide/agent-prompt": "./guide/agent-prompt.ts",
     "./guide/token-create": "./guide/token-create.tsx",

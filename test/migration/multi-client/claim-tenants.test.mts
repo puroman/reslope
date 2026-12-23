@@ -115,7 +115,7 @@ for (const mount of ["", "/migration"]) {
       await signIn(admin, publicUrl, "/tenants");
       await retryLookup(admin, publicUrl, "/api/tenants", "Retry tenant settings access", "/tenants");
       await admin.locator('nav[aria-label=Settings] a[href$="/tenants"]').click();
-      await admin.waitForSelector(".tenant-settings-sections .sharing-defaults form");
+      await admin.waitForSelector(".tenant-settings-sections .sharing-defaults-form");
       assert.equal(await admin.$eval(".tenant-detail-title h2", el => el.textContent), "Fixture Team");
       await admin.locator('main ::-p-aria([name="Rename"][role="button"])').click();
       const name = '::-p-aria([name="Rename tenant"][role="dialog"]) ::-p-aria([name="Tenant name"][role="textbox"])';

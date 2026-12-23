@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import { code } from "../account/classes";
 import { Banner, Button, Input, SettingsItem, SettingsRows, SettingsSection } from "../design";
 import { useUi } from "../runtime";
 
@@ -36,7 +37,7 @@ export function TagGroupSettings() {
   return <SettingsSection aria-labelledby="tag-groups-heading" title={<span id="tag-groups-heading">{t("Tag groups")}</span>}
     description={t("Groups become filter sections in the feed. Anyone who can edit an artifact, and their agents, can add new values to a group (for example project:cloud) and free tags outside the groups. Removing a group keeps its tags as plain tags.")}>
     <SettingsRows>
-      {groups?.map((group) => <SettingsItem key={group.name} title={t(group.label)} description={<code className="admin-code">{group.name}:…</code>}>
+      {groups?.map((group) => <SettingsItem key={group.name} title={t(group.label)} description={<code className={code}>{group.name}:…</code>}>
         <Button size="sm" variant="ghost" iconOnly disabled={busy} aria-label={t("Remove group {name}", { name: group.label })} onClick={() => void remove(group.name)}><X aria-hidden="true" /></Button>
       </SettingsItem>)}
       {groups && !groups.length && <SettingsItem description={t("No groups yet.")} />}

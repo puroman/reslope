@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ListError, useOrganisationList } from "./use-organisation-list";
+import { code } from "../account/classes";
 import { Button, ButtonLink, Chip, SettingsItem, SettingsPage, SettingsRows, SettingsSection, Skeleton, Tab, TabList, TabPanel, Tabs } from "../design";
 import { useUi } from "../runtime";
 import DefaultSharingSettings from "../sharing/default-settings";
@@ -7,11 +8,10 @@ import TenantMembers from "./tenant-members";
 import TenantViewerAccess from "./tenant-viewer-access";
 import TenantSettingsDialog from "./tenant-settings-dialog";
 import { manages, systemTenant, type TenantRow } from "./tenant-types";
-import "./tenants.css";
 
 function Identity({ tenant }: { tenant: TenantRow }) {
   const { t } = useUi();
-  return <span className="tenant-detail-state"><code>{tenant.slug}</code>{tenant.disabledAt && <Chip tone="danger">{t("Disabled")}</Chip>}</span>;
+  return <span className="inline-flex items-center gap-2"><code className={code}>{tenant.slug}</code>{tenant.disabledAt && <Chip tone="danger">{t("Disabled")}</Chip>}</span>;
 }
 
 export default function TenantDetail({ tenantId }: { tenantId: string }) {
@@ -35,11 +35,11 @@ export function OrganisationPanels({ tenant, account, reading, onSaved }: { tena
     {account && <div className="tenant-detail-title"><SettingsSection title={tenant.name} description={<Identity tenant={tenant} />} /></div>}
     <Tabs defaultValue="settings">
       <TabList aria-label={t("Tenant details")}><Tab value="members">{t("Members")}</Tab><Tab value="settings">{t("Settings")}</Tab></TabList>
-      <TabPanel value="members"><div className="tenant-panel" inert={reading}>
+      <TabPanel value="members"><div className="grid gap-8 pt-4" inert={reading}>
         <TenantMembers key={tenantId} tenantId={tenantId} disabled={Boolean(tenant.disabledAt)} />
         {account && <div><ButtonLink component={Link} href="/authorization">{t("Manage authorization")}</ButtonLink></div>}
       </div></TabPanel>
-      <TabPanel value="settings"><div className="tenant-panel" inert={reading}><div className="tenant-settings-sections">
+      <TabPanel value="settings"><div className="grid gap-8 pt-4" inert={reading}><div className="tenant-settings-sections grid gap-8">
         <BasicSettings tenant={tenant} edit={edit} />
         <DefaultSharingSettings key={tenantId} tenant tenantId={tenantId} />
         <TenantViewerAccess key={`${tenantId}-viewers`} tenantId={tenantId} />

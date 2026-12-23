@@ -1,4 +1,6 @@
-import "./account/theme.css";
+import { segment, segments } from "./account/classes";
+import { cn } from "./cn";
+import { Button } from "./design/button";
 import { Pressable } from "./design/pressable";
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
@@ -113,9 +115,12 @@ export function ThemeToggle() {
   const label = resolved === "dark" ? t("Switch to light theme") : t("Switch to dark theme");
   return (
     <Tooltip label={label}>
-      <Pressable
-        type="button"
-        className="theme-toggle"
+      <Button
+        variant="ghost"
+        size="sm"
+        iconOnly
+        // On a phone the account menu has the theme.
+        className="theme-toggle max-sm:[.site-header:has(.avatar)_&]:hidden"
         aria-label={label}
         onClick={cycle}
       >
@@ -126,7 +131,7 @@ export function ThemeToggle() {
         ) : (
           <Sun size={16} aria-hidden="true" />
         )}
-      </Pressable>
+      </Button>
     </Tooltip>
   );
 }
@@ -140,11 +145,12 @@ export function ThemeMenuChoices({ onPicked }: { onPicked?: () => void }) {
     { id: "system", label: t("System"), icon: Monitor },
   ];
   return (
-    <div className="theme-seg" role="group" aria-label={t("Theme")}>
+    <div className={cn(segments, "grid grid-flow-col gap-0.5")} role="group" aria-label={t("Theme")}>
       {options.map(({ id, label, icon: Icon }) => (
         <Pressable
           key={id}
           type="button"
+          className={cn(segment, "px-1")}
           aria-pressed={mode === id}
           onClick={() => {
             setMode(id);

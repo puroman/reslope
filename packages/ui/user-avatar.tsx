@@ -15,7 +15,7 @@ export default function UserAvatar({ name, src }: { name: string | null | undefi
   if (!url || failed === url) return <>{avatarInitial(name)}</>;
   return (
     <img
-      className="user-avatar-image"
+      className="size-full rounded-full object-cover"
       src={url}
       alt=""
       loading="lazy"

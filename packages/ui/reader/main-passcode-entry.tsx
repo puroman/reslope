@@ -16,7 +16,7 @@ export default function MainPasscodeEntry({ action, homeHref, version, error, la
   children: ReactNode;
   t: Translator;
 }) {
-  return <main id="main" className="focus-main">
+  return <main id="main">
     <FocusCard title={t("Enter the passcode")} description={t("Ask the person who shared this link for its passcode.")}>
       <form className="grid w-full gap-2 text-start" action={action} method="post">
         <Field id="main-passcode" label={t("Passcode")} hint={t("Passcodes are not case-sensitive.")}>

@@ -31,9 +31,9 @@ export default function AccountTools({ auth, packageJobs, requested, loginHref }
       description={t("You can leave this page. Processing continues in the background.")}>
       {auth.loading && !user && <Banner announce="polite">{t("Loading…")}</Banner>}
       {!auth.loading && !user && (
-        <div className="account-signin-notice"><Banner actions={auth.oidcEnabled ? <Button size="sm" variant="primary" onClick={() => { window.location.assign(loginHref); }}>{t("Sign in")}</Button> : undefined}>
+        <Banner actions={auth.oidcEnabled ? <Button size="sm" variant="primary" onClick={() => { window.location.assign(loginHref); }}>{t("Sign in")}</Button> : undefined}>
           {t("Sign in to manage publish tokens and connected applications.")}
-        </Banner></div>
+        </Banner>
       )}
       <PackageJobs model={packageJobs} />
     </SettingsPage>;
