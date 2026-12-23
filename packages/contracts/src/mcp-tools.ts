@@ -31,6 +31,7 @@ export const mcpTools = [
   ["reslope_comment_read", "Read a discussion"],
   ["reslope_comment_image", "Read comment image"],
   ["reslope_comment_result", "Link a comment result"],
+  ["reslope_comment_status", "Resolve or reopen a discussion"],
   ["reslope_comment_context", "Read comment context"],
   ["reslope_operation_status", "Publication status"],
   ["reslope_upload_retry", "Retry package processing"],

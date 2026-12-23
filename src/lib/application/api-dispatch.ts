@@ -23,6 +23,7 @@ function routes({ slug, versionId, file, threadId, shareId, key, name }: Require
     comment_read: async () => ["GET", thread, (await import("./discussions/routes")).thread.GET] as const,
     comment_messages: async () => ["GET", `${thread}/messages`, (await import("./discussions/routes")).messages.GET] as const,
     comment_result: async () => ["PATCH", `${thread}/result`, (await import("./comment-result")).PATCH] as const,
+    comment_status: async () => ["PATCH", `${thread}/status`, (await import("./discussions/routes")).status.PATCH] as const,
     comment_reply: async () => ["POST", `${thread}/messages`, (await import("./discussions/routes")).messages.POST] as const,
     comment_context: async () => ["GET", `${thread}/agent-context`, (await import("./discussions/routes")).context.GET] as const,
     operation_status: async () => ["GET", `/api/operations/${encodeURIComponent(key)}`, (await import("./operation-status")).GET] as const,
