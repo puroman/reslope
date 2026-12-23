@@ -1,7 +1,7 @@
 import { config } from "@/lib/config";
 import tokens from "../../packages/ui/design/tokens.min.css?raw";
 import focus from "../../packages/ui/design/focus-card.css?raw";
-import buttons from "../../packages/ui/design/button.css?raw";
+import buttons from "./standalone-button.css?raw";
 
 export { tokens as standaloneTokens };
 

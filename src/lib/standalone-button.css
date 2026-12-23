@@ -1,0 +1,19 @@
+/* The error page is plain HTML without the Tailwind build, so its links carry a copy of the button's look. */
+.ds-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-md);
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: var(--type-body-strong);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ds-button[data-variant="primary"] { background: var(--primary); color: var(--primary-foreground); }
+.ds-button[data-variant="primary"]:hover { background: color-mix(in oklab, var(--primary) 90%, transparent); }
+.ds-button[data-variant="secondary"] { border-color: var(--input); background: var(--card); color: var(--foreground); box-shadow: var(--shadow-xs); }
+.ds-button[data-variant="secondary"]:hover { background: var(--accent); }
+.ds-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+@media (max-width: 720px) { .ds-button { min-height: 44px; } }
