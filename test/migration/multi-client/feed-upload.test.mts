@@ -12,7 +12,7 @@ import type { ElementHandle } from "puppeteer-core";
 const mounts = process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.env.RESLOPE_MULTI_CLIENT_URL)] : ["", "/migration"];
 const confirmation = '::-p-aria([name="Confirm upload"][role="dialog"])';
 const uploadButton = (name: string) => confirmation + ` ::-p-aria([name="${name}"][role="button"])`;
-const choices = ["A file (HTML, PDF, Office, zip)", "A folder", "An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)", "Paste HTML", "Update an existing artifact →", "Publish this page"];
+const choices = ["A file (HTML, PDF, Office, zip)", "A folder", "An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)", "Update an existing artifact →", "Publish this page"];
 
 async function choose(page: Page, selector: string, label: string) {
   const button = await page.waitForFunction((selector: any, label: any) => [...document.querySelectorAll(selector)]
@@ -59,23 +59,12 @@ for (const mount of mounts) {
     assert.deepEqual(await page.$$eval('[role=menuitem]', items => items.filter(item => item.checkVisibility()).map(item => item.textContent.trim())), choices);
     const bookmarklet = await page.$eval('a[draggable][role=menuitem]', link => link.getAttribute("href"));
     assert.ok(bookmarklet!.startsWith("javascript:") && bookmarklet!.includes(publicUrl));
-    await item(choices[4]);
+    await item(choices[3]);
     await page.waitForSelector(".lib-notice");
     assert.equal(new URL(page.url()).searchParams.get("intent"), "update");
-    await menu();
-    await item(choices[3]);
     const name = "Feed publication " + randomUUID().slice(0, 8);
-    await page.type("#paste-title", name);
-    await page.type("#paste-html", "<h1>Inline test</h1>");
     let writes = 0;
     page.on("request", req => { if (req.method() === "POST" && req.url() === publicUrl + "/api/sites") writes++; });
-    await choose(page, ".paste-panel button", "Publish and get a link");
-    await page.waitForSelector(confirmation, { visible: true });
-    await page.locator(uploadButton("Cancel")).click();
-    await page.waitForSelector(confirmation, { hidden: true });
-    assert.equal(writes, 0);
-    await choose(page, ".paste-panel button", "Cancel");
-    await page.waitForSelector(".paste-panel", { hidden: true });
 
     const file = join(directory, "report.html");
     const html = "<!doctype html><title>" + name + "</title><h1>Local fixture</h1>";
@@ -180,13 +169,13 @@ for (const mount of mounts) {
     await openPage(page, publicUrl + "/");
     await page.waitForSelector('.home-upload-trigger[aria-label=Upload][aria-haspopup=menu]');
     await page.click(".home-upload-trigger");
-    await item(choices[3]);
-    await page.waitForSelector("#paste-html", { visible: true });
-    await page.type("#paste-title", name + " mobile");
-    await page.type("#paste-html", "<h1>Mobile paste</h1>");
-    await choose(page, ".paste-panel button", "Publish and get a link");
+    const phoneFile = join(directory, "phone.html");
+    await writeFile(phoneFile, "<!doctype html><title>" + name + " mobile</title><h1>Mobile upload</h1>");
+    const phoneChooser = page.waitForFileChooser();
+    await item(choices[0]);
+    await (await phoneChooser).accept([phoneFile]);
     await page.locator(uploadButton("Upload")).click();
     await page.waitForFunction(() => location.pathname.includes("/s/"));
-    t.diagnostic("Pasted HTML " + await verifyPublishedPreview(page, publicUrl, "Mobile paste") + ".");
+    t.diagnostic("Phone upload " + await verifyPublishedPreview(page, publicUrl, "Mobile upload") + ".");
   });
 }

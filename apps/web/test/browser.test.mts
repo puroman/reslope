@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { openChromium, openReaderMore, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
@@ -74,7 +77,7 @@ test("the Live panel connects and disconnects Google Docs through browser consen
   await shot("mobile-disconnected");
 });
 
-test("keeps the workspace upload draft when the rail or viewport changes", { timeout: 30_000 }, async t => {
+test("keeps the file chosen for upload when the viewport changes", { timeout: 30_000 }, async t => {
   const api = await startFixtureApi(t);
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
   const browser = await openChromium(t);
@@ -82,34 +85,28 @@ test("keeps the workspace upload draft when the rail or viewport changes", { tim
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
   assert.equal((await page.goto(api.apiUrl + "/?scope=owned"))!.status(), 200);
-  const openPaste = async () => {
-    await page.click('.app-upload button[aria-label="More upload options"]');
-    await page.locator('::-p-aria(Paste HTML[role="menuitem"])').click();
-    await page.waitForSelector("#paste-html", { visible: true });
-  };
-  const title = "Upload draft";
-  const html = "<h1>Draft markup</h1>";
-  await openPaste();
-  await page.type("#paste-title", title);
-  await page.type("#paste-html", html);
-  await page.locator('::-p-aria(Cancel[role="button"])').click();
-  await page.waitForSelector("#paste-html", { hidden: true });
+  const directory = await mkdtemp(join(tmpdir(), "artifact-web-upload-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const file = join(directory, "report.html");
+  await writeFile(file, "<h1>Chosen page</h1>");
+  const confirmation = '::-p-aria([name="Confirm upload"][role="dialog"])';
 
   await page.click('button[aria-controls="feed-filters"]');
   await page.waitForSelector('.app-shell[data-rail="closed"]');
-  await openPaste();
-  assert.equal(await page.$eval("#paste-title", input => (input as HTMLInputElement).value), title);
-  assert.equal(await page.$eval("#paste-html", input => (input as HTMLInputElement).value), html);
+  await page.click('.app-upload button[aria-label="More upload options"]');
+  const chooser = page.waitForFileChooser();
+  await page.locator('::-p-aria([name="A file (HTML, PDF, Office, zip)"][role="menuitem"])').click();
+  await (await chooser).accept([file]);
+  await page.waitForSelector(confirmation, { visible: true });
 
   await page.setViewport({ width: 390, height: 844 });
   const phoneUpload = '.app-upload button[aria-label="Upload"]';
   await page.waitForSelector(phoneUpload, { visible: true });
-  assert.equal(await page.$eval("#paste-title", input => (input as HTMLInputElement).value), title);
-  assert.equal(await page.$eval("#paste-html", input => (input as HTMLInputElement).value), html);
+  await page.waitForSelector(confirmation, { visible: true });
   assert.equal(await page.$$eval(".app-upload", nodes => nodes.length), 1);
   assert.equal(await page.$('.app-upload button[aria-label="More upload options"]'), null);
   await page.locator('::-p-aria(Cancel[role="button"])').click();
-  await page.waitForSelector("#paste-html", { hidden: true });
+  await page.waitForSelector(confirmation, { hidden: true });
   await page.click(".lib-select-toggle");
   await page.waitForSelector(".lib-selbar");
   await page.waitForSelector(phoneUpload, { hidden: true });
