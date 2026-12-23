@@ -4998,6 +4998,7 @@
           "title": "Get access settings",
           "description": "Inspect access through the main artifact link: access (private, team, unlisted, public or passcode), the stored mainAudience and a human audienceLabel such as the organization or sign-in domain. viewerAccess.effective says whether signed-in people who can open it may also edit the content (edit) or only read (view), and source says where that comes from. Independent shares keep their own access rules.",
           "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
             "properties": {
               "slug": {
@@ -5021,19 +5022,19 @@
             "required": [
               "slug"
             ],
-            "$schema": "http://json-schema.org/draft-07/schema#",
             "additionalProperties": false
           },
           "annotations": {
-            "readOnlyHint": true,
-            "destructiveHint": false,
             "idempotentHint": false,
-            "openWorldHint": false
+            "readOnlyHint": true,
+            "openWorldHint": false,
+            "destructiveHint": false
           },
           "execution": {
             "taskSupport": "forbidden"
           },
           "outputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
             "properties": {
               "visibility": {
@@ -5101,7 +5102,6 @@
             "required": [
               "viewerAccess"
             ],
-            "$schema": "http://json-schema.org/draft-07/schema#",
             "additionalProperties": {}
           }
         },
@@ -5110,6 +5110,7 @@
           "title": "Set main-link access",
           "description": "Change who can open the artifact's main link once the owner has agreed. private: only the owner and people granted access. team: everyone in the organization, or everyone who can sign in to this deployment when sign-in is limited to the company domain; anonymous visitors and outsiders get a sign-in gate. unlisted: anyone with the link, excluded from discovery by unrelated users. public: public catalog and keyword search; only on an explicit ask. Reads may also report signed_in (everyone who can sign in, broader than an organization's team) or passcode, both set in the Share dialog. Keeps the same URL and main discussion and creates no independent share. Changing to private does NOT revoke independent links; inspect and revoke those separately when asked to stop all sharing. Returns access, mainAudience and a human audienceLabel. If this fails after creation, retry this operation, never republish. Use viewer_access, alone or with visibility, to choose whether signed-in people who can open the artifact may also edit its content.",
           "inputSchema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
             "properties": {
               "slug": {
@@ -5152,14 +5153,13 @@
             "required": [
               "slug"
             ],
-            "$schema": "http://json-schema.org/draft-07/schema#",
             "additionalProperties": false
           },
           "annotations": {
-            "readOnlyHint": false,
-            "destructiveHint": true,
             "idempotentHint": true,
-            "openWorldHint": true
+            "readOnlyHint": false,
+            "openWorldHint": true,
+            "destructiveHint": true
           },
           "execution": {
             "taskSupport": "forbidden"
