@@ -7,7 +7,7 @@ import { cn } from "../cn";
 import { popupPositioner, popupVariants, smallText } from "./overlay";
 import type { PopoverPlacement } from "./popover";
 
-// The global focus ring and link color are unlayered, so the outline and the danger color need `!`.
+// The global focus ring and link color sit in the base layer, so the outline and the danger color win even without `!`.
 // The highlight tints the glass instead of using the opaque accent, which disappears over a bright page in dark.
 const itemVariants = cva(["box-border flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-base/6 no-underline sm:min-h-7.5 sm:text-sm/5",
   "outline-none! data-highlighted:bg-foreground/8 data-popup-open:bg-foreground/8 data-disabled:cursor-not-allowed data-disabled:opacity-45",
