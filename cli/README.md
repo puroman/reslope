@@ -73,12 +73,12 @@ the public catalog explicitly if useful. There is no automatic fallback.
 
 ```bash
 reslope folders list --json
-reslope move --folder fld_EXAMPLE -- YOUR_SLUG
-reslope move --unfiled -- YOUR_SLUG
+reslope set --folder fld_EXAMPLE -- YOUR_SLUG
+reslope set --folder none -- YOUR_SLUG
 ```
 
 `folders list` gives stable IDs for flat personal folders. Reuse an ID only on that server and
-account. `move <slug> --folder <id>` or `move <slug> --unfiled` changes only your filing. Ownership,
+account. `set <slug> --folder <id>` or `set <slug> --folder none` changes only your filing. Ownership,
 content and access stay intact. Missing or inaccessible targets fail. If either folder is shared,
 review the change in the app (409). After a successful publish retry only the failed move.
 
@@ -127,9 +127,10 @@ just that remote file with local UTF-8 text (`-` reads stdin). Content changes r
 `--expected-version`. On 409 (exit 4), inspect the winning version and reconcile changes on the same
 slug. Never overwrite blindly.
 
-`update <slug> --title <title>` renames in place. Omit the path and version guard.
-`description <slug> <text>` sets one line of up to 200 characters without a new version. Use
-`description <slug> --clear` to remove it. `publish --description <text>` and
+`set <slug>` changes metadata without a new version: `--title <title>`, `--description <text>` (one
+line of up to 200 characters, `""` removes it), `--tags a,b` (the complete set, `""` removes all) and
+`--folder <id|none>`. Combine them in one call. If one change fails, the others are still saved and
+the command exits with code 5. `publish --description <text>` and
 `update <slug> [path] --description <text>` can set the description along with other changes.
 
 ### Work from comments
@@ -336,6 +337,8 @@ The old names still work but are hidden from help. They will be removed in a lat
 | `rollback <slug> <id>` | `versions restore <slug> <id>` |
 | `official set <slug> <id>` · `official clear <slug>` | `versions official <slug> <id>` · `versions official <slug> --clear` |
 | `ls <slug>` | `outline <slug>` |
+| `description <slug> <text>` · `move <slug> --folder <id>` | `set <slug> --description <text>` · `set <slug> --folder <id>` |
+| `update <slug> --title <title>` | `set <slug> --title <title>` (the old form still works) |
 
 ## Scripts and development
 

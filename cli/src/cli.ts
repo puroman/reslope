@@ -242,10 +242,10 @@ function partial(site: CreatedSite | VersionResult, composite: boolean, descript
     if (site.visibilityError) failures.push("main-link access: " + site.visibilityError);
     if (failures.length) throw new CliError(`The content was saved but some changes failed (${failures.join(", ")}). Rerun the same command with the same files and operation key to retry.`, 5);
   }
-  if (share) throw new CliError(`The site was created but the share link was not: ${share}. Create one with: reslope share ${site.slug}`, 5);
+  if (share) throw new CliError(`The site was created but the share link was not: ${share}. Create one with: reslope access links create ${site.slug}`, 5);
   if (description) {
     const action = updated ? "The new version was saved but the description was not" : "The site was created but its description was not saved";
-    throw new CliError(`${action}: ${description}. Set it with: reslope description ${site.slug} <text>`, 5);
+    throw new CliError(`${action}: ${description}. Set it with: reslope set ${site.slug} --description <text>`, 5);
   }
 }
 
@@ -617,11 +617,41 @@ function library({ program, emit, out, err, client, json, context }: Session) {
       });
       if (!write) return emit(await c.siteTags(slug), r => out(r.tags.join(", ") || "no tags"));
       emit(await c.setSiteTags(slug, clear ? [] : tags), r => {
-        out("tags: " + (r.tags.join(", ") || "none"));
+        out("tags: " + ((r.tags as string[]).join(", ") || "none"));
         if (r.newTags.length) out("new (not used elsewhere yet): " + r.newTags.join(", "));
       });
     });
-  program.command("description").description(t("Show or set an artifact's one-line description (up to 200 characters; creates no version)"))
+  type Settings = { title?: string; description?: string; tags?: string; folder?: string };
+  program.command("set").description(t("Change an artifact's title, description, tags or folder; creates no version"))
+    .argument("<slug>", t("artifact identifier"))
+    .option("-t, --title <title>", t("new display title"))
+    .option("--description <text>", t("one-line description, up to 200 characters; \"\" removes it"))
+    .option("--tags <list>", t("the complete new set, comma-separated, e.g. project:cloud,type:report; \"\" removes all"))
+    .option("--folder <id>", t("folder ID from folders list, or none to unfile"))
+    .addHelpText("after", t("Use preview for the feed card and lifecycle for retiring or superseding."))
+    .action(async (slug: string, flags: Settings) => {
+      const { title, description, tags, folder } = flags;
+      if ([title, description, tags, folder].every(value => value === undefined)) usage("Give at least one of --title, --description, --tags or --folder");
+      if (title !== undefined && !title.trim()) usage("--title cannot be empty");
+      if (folder !== undefined && !folder.trim()) usage("--folder needs a folder ID or none");
+      const c = client(), result: Record<string, unknown> = { slug }, failures: string[] = [];
+      const apply = async (field: string, change: () => Promise<unknown>) => {
+        try { Object.assign(result, await change()); }
+        catch (error) { failures.push(`${field}: ${error instanceof Error ? error.message : String(error)}`); }
+      };
+      if (title !== undefined) await apply("title", () => c.rename(slug, title));
+      if (description !== undefined) await apply("description", () => c.setSiteDescription(slug, description));
+      if (tags !== undefined) await apply("tags", () => c.setSiteTags(slug, tags.split(",").map(tag => tag.trim()).filter(Boolean)));
+      if (folder !== undefined) await apply("folder", () => c.moveToFolder(slug, folder === "none" ? null : folder));
+      emit<Record<string, unknown>>({ ...result, slug, failures }, r => {
+        if (title !== undefined && r.title) out("title: " + r.title);
+        if (description !== undefined && "description" in r) out("description: " + (r.description ?? "none"));
+        if (tags !== undefined && Array.isArray(r.tags)) out("tags: " + ((r.tags as string[]).join(", ") || "none"));
+        if (folder !== undefined && "folderId" in r) out("folder: " + (r.folderId ?? "Unfiled"));
+      });
+      if (failures.length) throw new CliError(`Some changes were not saved (${failures.join("; ")}). The others were saved; rerun set with only the failed options.`, 5);
+    });
+  program.command("description", { hidden: true }).description(t("Compatibility alias: use set --description"))
     .argument("<slug>", t("artifact identifier"))
     .argument("[text...]", t("the new description"))
     .option("--clear", t("remove the description"))
@@ -676,7 +706,7 @@ function library({ program, emit, out, err, client, json, context }: Session) {
         folders.forEach(f => out(f.id + "  " + f.name));
       });
     });
-  program.command("move").description(t("Move an owned or collaborative artifact into my folder; changes no content or sharing"))
+  program.command("move", { hidden: true }).description(t("Compatibility alias: use set --folder"))
     .argument("<slug>", t("existing artifact slug, including a just-published artifact"))
     .option("--folder <id>", t("folder ID from folders list"))
     .option("--unfiled", t("remove the current folder assignment"))
