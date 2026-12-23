@@ -4,10 +4,11 @@ import type { ReactNode } from "react";
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { Button } from "./button";
+import { focusRing } from "./control-classes";
 import { overlaySurface, smallText } from "./overlay";
 
 // The title keeps wrapping inside Share, which holds its own headings to one line.
-const popup = cn("ds-toast", overlaySurface, "max-w-full data-limited:hidden",
+const popup = cn("ds-toast", overlaySurface, focusRing, "focus-visible:-outline-offset-2", "max-w-full data-limited:hidden",
   "transition-[opacity,scale,translate] duration-(--duration-slow) ease-(--ease-out)",
   "data-starting-style:translate-y-2 data-starting-style:scale-98 data-starting-style:opacity-0",
   "data-ending-style:translate-y-2 data-ending-style:scale-98 data-ending-style:opacity-0");

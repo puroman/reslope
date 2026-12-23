@@ -103,7 +103,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   }
 
   function selectionBox(item: Presentation["items"][number]) {
-    return canSelect && selecting && <label className={cn(pickClass, view === "list" ? "-m-1.5 size-7" : cardPick)}><Checkbox aria-label={t("Select {title}", { title: item.title })} checked={checked.includes(item.id)}
+    return canSelect && selecting && <label className={cn(pickClass, view === "list" ? "-m-1.5 size-7 pointer-coarse:-m-3.5 pointer-coarse:size-11" : cardPick)}><Checkbox aria-label={t("Select {title}", { title: item.title })} checked={checked.includes(item.id)}
       onChange={event => setChecked(event.target.checked ? [...checked, item.id] : checked.filter(id => id !== item.id))} /></label>;
   }
 

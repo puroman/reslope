@@ -6,6 +6,7 @@ export * from "./checkbox";
 export * from "./choice";
 export * from "./chip";
 export * from "./confirm";
+export { touchLink } from "./control-classes";
 export * from "./count";
 export * from "./dialog";
 export * from "./dot";

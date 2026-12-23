@@ -9,7 +9,7 @@ export function SettingsLayout({ sidebar, label, children }: { sidebar: ReactNod
   /* At least a screen tall: content that loads in never pushes what follows the template into view. */
   return <div className="ds-settings-layout grid min-h-dvh grid-cols-[minmax(0,1fr)] content-start items-start gap-x-4 sm:grid-cols-[176px_minmax(0,1fr)] min-[64.0625rem]:grid-cols-[208px_minmax(0,1fr)]">
     <nav aria-label={label} className={cn(
-      "ds-settings-side flex gap-1 overflow-x-auto border-b border-border px-px py-2 max-sm:[&_.ds-nav-item]:flex-none",
+      "ds-settings-side flex gap-1 overflow-x-auto border-b border-border px-px py-2 max-sm:[&_.ds-nav-item]:flex-none max-sm:[&_.ds-nav-item]:-outline-offset-2",
       "sm:sticky sm:top-4 sm:flex-col sm:gap-0.5 sm:overflow-visible sm:border-b-0 sm:px-0 sm:pb-3",
     )}>{sidebar}</nav>
     <div className="min-w-0">{children}</div>

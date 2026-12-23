@@ -1,7 +1,7 @@
 import type { PublicInstance } from "@reslope/contracts/instance";
 import { cn } from "../cn";
 import { ButtonLink, FocusCard } from "../design";
-import { smallText } from "../design/control-classes";
+import { smallText, touchLink } from "../design/control-classes";
 import { agentPrompt } from "../guide/agent-prompt";
 import CommandBlock from "../guide/command-block";
 import { useUi } from "../runtime";
@@ -28,7 +28,7 @@ function AgentSetup({ base, google }: { base: string; google: boolean }) {
       <li>{instructions}</li>
     </ol>
     <CommandBlock copyLabel={t("Copy prompt for agent")} command={agentPrompt(base, t, siteName)} />
-    <Link className="justify-self-start" href="/for-agents#cli">{t("CLI / MCP connection →")}</Link>
+    <Link className={cn(touchLink, "justify-self-start")} href="/for-agents#cli">{t("CLI / MCP connection →")}</Link>
   </div>;
 }
 

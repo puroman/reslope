@@ -14,6 +14,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Comments in the new look.** Pins, the comment box, threads, the comments panel and notifications use the same controls as the rest of the app, names show again when you mention someone, and a failed image upload is marked in red. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Account, administration, workspaces and the agent guide in the new look.** The account menu is a solid sheet with roomier rows on a phone, setup steps sit on cards, and wide tables on a phone scroll by themselves instead of shrinking the page. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Who can comment is set in the Share dialog.** On artifacts that offer this choice, it moved there from the comments list options, next to “Allow comments”. Who can read and write comments stays the same. ([#34](https://github.com/puroman/reslope/issues/34))
+- **Easier to see, reach and read.** Fields and focus rings stand out more in both themes, controls are at least 44 px under a finger, scrollbars look the same everywhere, and nothing moves or shows through when you ask your system for less motion or transparency. ([#34](https://github.com/puroman/reslope/issues/34))
 
 ### Removed
 

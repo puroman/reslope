@@ -11,7 +11,7 @@ export const prose = cn(
   "[&_h1]:mt-0 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold",
   "[&_h2]:mt-10 [&_h2]:mb-3 [&_h2]:border-b [&_h2]:border-border [&_h2]:pb-2 [&_h2]:text-lg/6.5 [&_h2]:font-semibold",
   "[&_h3]:mt-8 [&_h3]:mb-2 [&_h3]:text-[17px]/6 [&_h3]:font-semibold sm:[&_h3]:text-base/6",
-  "[&_p]:mb-4 [&_strong]:font-semibold [&_a]:underline [&_a]:underline-offset-2",
+  "[&_p]:mb-4 [&_strong]:font-semibold [&_a]:underline [&_a]:underline-offset-2 pointer-coarse:[&_td>a:only-child]:inline-block pointer-coarse:[&_td>a:only-child]:min-w-11 pointer-coarse:[&_td>a:only-child]:py-3.5",
   "[&_:is(ul,ol)]:mt-0 [&_:is(ul,ol)]:mb-4 [&_:is(ul,ol)]:ps-5 [&_li]:my-1.5 [&_li]:marker:text-muted-foreground",
   "[&_hr]:my-8 [&_hr]:h-px [&_hr]:border-0 [&_hr]:bg-border",
   "[&_:not(pre)>code]:rounded-sm [&_:not(pre)>code]:bg-accent [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.875em] [&_:not(pre)>code]:wrap-anywhere",
