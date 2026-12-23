@@ -17,11 +17,13 @@ Use one instance per profile. Supply two async adapters in place of the test
 stores. Both return `null` for a missing entry and throw on I/O failure.
 
 - `store` reads and atomically writes the JSON list. Unversioned lists gain
-  a selection and version 1 on the next write. Missing or corrupt lists read
-  as empty and leave secrets alone. Newer versions block edits.
+  a selection and version 1 on the next write. Missing or unreadable JSON
+  yields an empty list. Within a list, keep the first valid row per id.
+  Newer versions block edits.
 - `secrets` reads, writes and removes a `Secret` by connection id in a keychain,
   secure store or mode 0600 file. Keep the base URL with the tokens so changing
-  the public list cannot redirect a credential.
+  the public list cannot redirect a credential. Removing an entry leaves a
+  secret bound to a different address untouched.
 
 Use `list`, `get`, `rename`, `remove`, `current` and `setCurrent` for management.
 Reserve `readTokens` and `replaceTokens` for session management. Concurrent
@@ -34,9 +36,10 @@ Provide `createId` if the runtime lacks `crypto.randomUUID()`.
 - `baseUrl` keeps the mount path without a trailing slash, query or fragment.
   `credentialsForRequest` returns the access token or null. It rejects a
   different scheme, host, port or mount. A mount at `/team` covers `/team/api`
-  but excludes `/team2`. URL parsing resolves dot segments. Encoded separators
-  and nested escapes are rejected. Disable automatic redirects and check
-  every destination before sending credentials.
+  but excludes `/team2`. Only request parameters after the mount can contain
+  encoded slashes and percent signs. Decoding must not reveal dot segments,
+  backslashes or nested routing escapes. Disable automatic redirects and
+  check every destination before sending credentials.
 - Call `importCliConfig({ baseUrl, email, tokens, knownBaseUrls })` once on
   migration. Map token filenames to file contents. Only supply additional
   URLs confirmed by the user. A key must match exactly one known URL.

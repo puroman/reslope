@@ -91,13 +91,13 @@ export function decode(raw: string | null): State {
   if (!Array.isArray(data?.connections) || ![undefined, 1].includes(data.version)) return empty;
   const ids = new Set<string>();
   const connections: Connection[] = [];
-  try {
-    for (const item of data.connections) {
-      if (ids.has(item.id)) return empty;
+  for (const item of data.connections) {
+    try {
+      if (ids.has(item.id)) continue;
       connections.push(connection(item, item.id, item.createdAt, item.updatedAt));
       ids.add(item.id);
-    }
-  } catch { return empty; }
+    } catch { continue; }
+  }
   // The unversioned format had no explicit selection.
   const currentId = data.version === 1 && ids.has(data.currentId) ? data.currentId : connections[0]?.id ?? null;
   return { version: 1, connections, currentId };
