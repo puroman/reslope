@@ -129,7 +129,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(api.requests.length, beforeMissing);
     assert.equal(missing.headers.get("x-robots-tag"), "noindex");
     const missingHtml = await missing.text();
-    assert.match(missingHtml, /<h1>Page not found<\/h1>/);
+    assert.match(missingHtml, /<h1[^>]*>Page not found<\/h1>/);
     assert.ok(missingHtml.includes(`href="${basePath || "/"}"`));
     const notices = await fetch(base + "/_web/THIRD-PARTY.txt");
     assert.equal(notices.status, 200);
@@ -143,7 +143,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(down.status, 502);
     assertShellHeaders(down);
     const downHtml = await down.text();
-    assert.match(downHtml, /<h1>Failed to load<\/h1>/);
+    assert.match(downHtml, /<h1[^>]*>Failed to load<\/h1>/);
     assert.match(downHtml, /Try again/);
     assert.doesNotMatch(downHtml, /Synthetic internal details/);
   });
@@ -233,7 +233,7 @@ test("anonymous, guest and forbidden feed states stay distinct", async t => {
   assert.ok(protocolError.headers.get("Artifact-Agent-Help")!.includes(connector));
   assert.ok((await protocolError.text()).includes(connector));
   const deniedHtml = await denied.text();
-  assert.match(deniedHtml, /<h1>Access denied<\/h1>/);
+  assert.match(deniedHtml, /<h1[^>]*>Access denied<\/h1>/);
   const visible = deniedHtml.split('<script id="web-state"')[0];
   assert.ok(visible.includes(web + "/mcp"));
   assert.match(visible, /reslope_read/);
@@ -377,7 +377,7 @@ test("authorization pages are private and consume API outcomes", async t => {
   assert.match(html, /Fixture terminal/);
   assert.match(html, /Sample Member/);
   assert.match(html, /127.0.0.1:4123/);
-  assert.match(html, /<span class="ds-row-title">Read<\/span><span class="ds-row-description">Find, open and export your artifacts<\/span>/);
+  assert.match(html, /<span class="ds-row-title [^"]*">Read<\/span><span class="ds-row-description [^"]*">Find, open and export your artifacts<\/span>/);
   assert.match(html, /data-tone="warning"/);
   assert.match(html, /name="request" value="fixture-consent-request"/);
   assert.ok(html.includes(`action="${basePath}/oauth/decision"`));
@@ -471,8 +471,8 @@ test("authorization failure titles and descriptions fall back to English in SSR"
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-language"), "en");
     const html = await response.text();
-    assert.ok(html.includes(`<h1>${fixture_title}</h1>`), fixture_title);
-    assert.ok(html.includes(`<p>${fixture_message.replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</p>`), fixture_message);
+    assert.ok(html.includes(`>${fixture_title}</h1>`), fixture_title);
+    assert.ok(html.includes(`>${fixture_message.replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</p>`), fixture_message);
   }));
 });
 
@@ -575,7 +575,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     const protectedHtml = await protectedLink.text();
     const og = (html: string) => html.match(/<meta property="og:(?:title|description)"[^>]+>/g);
     assert.deepEqual(og(protectedHtml), og(gatedHtml));
-    assert.match(protectedHtml, /<h1>Private share title<\/h1>/);
+    assert.match(protectedHtml, /<h1[^>]*>Private share title<\/h1>/);
     assert.match(protectedHtml, /__artifact_version=ver-share/);
     assert.doesNotMatch(protectedHtml.split("</head>")[0], /Private share title|Confidential share description/);
     const protectedRead = api.requests.filter(request => request.path === basePath + "/api/shares/share-passcode").at(-1);
@@ -595,7 +595,7 @@ for (const basePath of ["", "/team/artifacts"]) {
       assert.equal(gone.status, status);
       const html = await gone.text();
       assert.match(html, /For a \/v\/token share/);
-      assert.match(html, /<h1>This link is no longer valid<\/h1>/);
+      assert.match(html, /<h1[^>]*>This link is no longer valid<\/h1>/);
       assert.match(html, /<meta property="og:title" content="Sample Workspace"/);
       assert.doesNotMatch(html, /Public field guide|<iframe/);
     }
@@ -620,7 +620,7 @@ for (const basePath of ["", "/migration"]) {
     const account = await (await fetch(base + "/account?tab=connections&lang=zh-CN", signedIn)).text();
     assert.match(account, /<html lang="en"/);
     assert.match(account, /<a(?=[^>]*aria-current="page")(?=[^>]*tab=connections)[^>]*>/);
-    assert.match(account, /<h1 class="ds-settings-title">[A-Za-z][^<]*<\/h1>/);
+    assert.match(account, /<h1 class="ds-settings-title [^"]*">[A-Za-z][^<]*<\/h1>/);
     assert.ok(account.includes(basePath + "/?scope=owned"));
     const notifications = await (await fetch(base + "/notifications", signedIn)).text();
     assert.match(notifications, /<h1>Notification center<\/h1>/);

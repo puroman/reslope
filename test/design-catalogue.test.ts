@@ -74,8 +74,8 @@ describe("design catalogue", () => {
       title: "Access denied", description: "Try again", size: "wide",
       children: createElement(ButtonLink, { variant: "primary", href: "/home" }, "Back to home"),
     }));
-    expect(markup).toContain('class="ds-focus-card" data-size="wide"');
-    expect(markup).toContain("<h1>Access denied</h1>");
+    expect(markup).toMatch(/class="ds-focus-card [^"]*" data-size="wide"/);
+    expect(markup).toMatch(/<h1 class="[^"]*">Access denied<\/h1>/);
     expect(markup).toContain('href="/home"');
     expect(markup).toContain('data-variant="primary"');
   });
@@ -84,9 +84,9 @@ describe("design catalogue", () => {
     const markup = renderToString(createElement(Rows, { "aria-label": "Requested permissions" },
       createElement(Row, { title: "Read", description: "Find, open and export your artifacts" }, "✓"),
       createElement(Row, { title: "custom:scope" })));
-    expect(markup).toContain('<div aria-label="Requested permissions" class="ds-rows">');
-    expect(markup.match(/class="ds-row ds-row-item"/g)).toHaveLength(2);
-    expect(markup).toContain('<span class="ds-row-description">Find, open and export your artifacts</span>');
+    expect(markup).toMatch(/<div aria-label="Requested permissions" class="ds-rows /);
+    expect(markup.match(/class="ds-row ds-row-item /g)).toHaveLength(2);
+    expect(markup).toMatch(/<span class="ds-row-description [^"]*">Find, open and export your artifacts<\/span>/);
     expect(markup.match(/ds-row-control/g)).toHaveLength(1);
   });
 

@@ -47,7 +47,7 @@ for (const mount of ["", "/migration"]) {
     await openPage(owner, publicUrl + "/admin/system");
     await owner.waitForSelector(".admin-line");
     const maintenancePost = (request: any) => request.url() === maintenanceUrl && request.method() === "POST";
-    const runButton = (label: string) => owner.locator(`::-p-xpath(//span[@class="ds-row-title" and text()="${label}"]/ancestor::div[contains(@class, "ds-row-item")][1]//button)`);
+    const runButton = (label: string) => owner.locator(`::-p-xpath(//span[contains(@class, "ds-row-title") and text()="${label}"]/ancestor::div[contains(@class, "ds-row-item")][1]//button)`);
     async function runJob(button: any, resultLabel: any) {
       const [response] = await Promise.all([
         owner.waitForResponse(response => maintenancePost(response.request())),
