@@ -51,13 +51,3 @@
     .fs-viewer[data-floating] { position: relative; width: 100%; height: 100lvh; }
   }
 }
-
-/* The comments draw these buttons, and the design button's own classes would win over a layer. */
-.reader-engagement button { gap: var(--space-1-5); font-variant-numeric: tabular-nums; }
-.reader-engagement button[aria-pressed="true"] { color: color-mix(in oklab, var(--color-focus-outline) 60%, var(--color-text)); }
-.reader-engagement button[aria-expanded="true"] { color: var(--color-text); background: var(--color-bg-active); }
-@media (max-width: 720px) {
-  .reader-engagement button { min-width: 0; padding-inline: var(--space-1); gap: var(--space-1); }
-  .reader-engagement button[aria-expanded="true"] { background: none; }
-  .reader-engagement button > span:first-of-type { overflow: hidden; text-overflow: ellipsis; }
-}

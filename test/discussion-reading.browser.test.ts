@@ -285,7 +285,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
   });
 
   it.runIf(process.env.READING_SHOTS)("saves screenshots", async () => {
-    await photograph(process.env.READING_SHOTS!, async shot => {
+    await photograph(process.env.READING_SHOTS!, async (shot, width) => {
       api.lookedAt(60);
       api.like("u-cleo", 10);
       api.add("u-ben", "The chart needs a legend.", { minutesAgo: 90, replies: [["u-ada", "I will add one."]] });
@@ -297,7 +297,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
       await shot("activity");
       await page.locator(`.comment-summary[data-thread-id="${newer}"]`).click();
       await rest(2500);
-      await page.locator('[aria-label="Close comment"]').click();
+      await page.locator(width === 390 ? '[aria-label="All comments"]' : '[aria-label="Close comment"]').click();
       await page.locator(".comment-chips ::-p-text(Unread)").click();
       await rest(500);
       await shot("unread");

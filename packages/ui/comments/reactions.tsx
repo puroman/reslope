@@ -5,20 +5,33 @@ import {
 import { createPortal } from "react-dom";
 import { SmilePlus } from "lucide-react";
 import { COMMENT_EMOJI, type CommentReaction } from "@reslope/contracts/discussions/contracts";
+import { cn } from "../cn";
 import { Pressable } from "../design";
+import { overlaySurface, smallText } from "../design/overlay";
+import { besideAvatar, messageTool } from "./classes";
 import { useT } from "./locale";
-import "./reactions.css";
 
 const FullEmojiPicker = lazy(() => import("./full-emoji-picker"));
+const reactionClass = cn("inline-flex min-h-8 items-center gap-1 rounded-full border border-border px-2 tabular-nums hover:bg-accent disabled:cursor-default sm:min-h-6",
+  "aria-pressed:border-ring aria-pressed:bg-(--color-accent-subtle)");
+/* The button stands at the right edge, so its tooltip goes to the left. */
+const pickerClass = cn("comment-reaction-picker relative", messageTool,
+  "after:pointer-events-none after:invisible after:absolute after:top-1/2 after:right-[calc(100%+6px)] after:z-(--layer-sticky) after:-translate-y-1/2 after:rounded-sm after:bg-(--color-tooltip) after:px-2 after:py-1.5 after:text-xs/4 after:whitespace-nowrap after:text-(--color-on-tooltip) after:opacity-0 after:transition-opacity after:duration-(--duration-fast) after:content-[attr(aria-label)]",
+  "not-aria-expanded:hover:after:visible not-aria-expanded:hover:after:opacity-100 not-aria-expanded:focus-visible:after:visible not-aria-expanded:focus-visible:after:opacity-100");
+/* It stands outside the workspace. The emoji set is drawn by its library, which takes colors and sizes from these properties. */
+const menuClass = cn("comment-emoji-menu fixed top-(--emoji-top) left-(--emoji-left) z-(--layer-popover) max-h-[var(--emoji-max-height,calc(100dvh-16px))] w-74 max-w-[calc(100vw-16px)] overflow-auto p-1", overlaySurface,
+  "[--epr-bg-color:transparent] [--epr-category-label-bg-color:var(--popover)] [--epr-search-input-bg-color:var(--background)] [--epr-picker-border-color:transparent]",
+  "[--epr-category-icon-active-color:var(--ring)] [--epr-highlight-color:var(--ring)] [--epr-hover-bg-color:var(--accent)] [--epr-emoji-padding:6px] [--epr-emoji-size:24px]");
+const emojiClass = "inline-flex size-9.5 items-center justify-center rounded-lg hover:bg-accent focus-visible:-outline-offset-2 aria-pressed:bg-(--color-accent-subtle)";
 type Toggle = (emoji: string, reacted: boolean) => void;
 
 export function Reactions({ reactions = [], canReact, busy, onToggle }: {
   reactions?: CommentReaction[]; canReact: boolean; busy: boolean; onToggle: Toggle;
 }) {
   const t = useT();
-  return reactions.length > 0 && <div className="comment-reactions" role="group" aria-label={t("Reactions")}>
+  return reactions.length > 0 && <div className={cn("comment-reactions mt-1.5 flex flex-wrap items-center gap-1.5", besideAvatar, smallText)} role="group" aria-label={t("Reactions")}>
     {reactions.map(({ emoji, count, reacted }) => (
-      <Pressable key={emoji} disabled={!canReact} aria-disabled={busy} aria-pressed={reacted}
+      <Pressable key={emoji} className={reactionClass} disabled={!canReact} aria-disabled={busy} aria-pressed={reacted}
         aria-label={t("{emoji}: {count} reactions", { emoji, count })} onClick={() => { if (!busy) onToggle(emoji, !reacted); }}>
         {emoji} <span>{count}</span>
       </Pressable>
@@ -32,7 +45,7 @@ export function ReactionPicker({ reactions = [], busy, onToggle }: { reactions?:
   const [open, setOpen] = useState(false);
   const close = (returnFocus: boolean) => { setOpen(false); if (returnFocus) trigger.current?.focus(); };
   return <>
-    <Pressable ref={trigger} className="comment-reaction-picker" aria-label={t("Add reaction")} data-tooltip aria-haspopup="dialog"
+    <Pressable ref={trigger} className={pickerClass} aria-label={t("Add reaction")} data-tooltip aria-haspopup="dialog"
       aria-expanded={open} aria-controls={open ? id : undefined} aria-disabled={busy}
       onClick={() => { if (open) close(true); else if (!busy) setOpen(true); }}>
       <SmilePlus size={16} />
@@ -95,11 +108,11 @@ function EmojiMenu({ id, trigger, mine, close, choose }: {
     const at = buttons.findIndex(button => button === document.activeElement);
     buttons.at((at + step) % buttons.length)?.focus();
   };
-  return <div ref={menu} id={id} role="dialog" aria-label={t("Choose a reaction")} className="comment-emoji-menu" onKeyDown={keyDown}
+  return <div ref={menu} id={id} role="dialog" aria-label={t("Choose a reaction")} className={menuClass} onKeyDown={keyDown}
     style={{ "--emoji-left": `${place.left}px`, "--emoji-top": `${place.top}px`, "--emoji-max-height": `${place.maxHeight}px` } as CSSProperties}>
-    <div className="comment-emoji-shortcuts">
-      {COMMENT_EMOJI.map(emoji => <Pressable key={emoji} aria-label={emoji} aria-pressed={mine.includes(emoji)} onClick={() => choose(emoji)}>{emoji}</Pressable>)}
-      <Pressable aria-label={t("More emoji")} aria-expanded={full} onClick={() => setFull(true)}><SmilePlus size={20} /></Pressable>
+    <div className="flex gap-0.5 text-lg">
+      {COMMENT_EMOJI.map(emoji => <Pressable key={emoji} className={emojiClass} aria-label={emoji} aria-pressed={mine.includes(emoji)} onClick={() => choose(emoji)}>{emoji}</Pressable>)}
+      <Pressable className={emojiClass} aria-label={t("More emoji")} aria-expanded={full} onClick={() => setFull(true)}><SmilePlus size={20} /></Pressable>
     </div>
     {full && <LoadFailure message={t("Could not load emoji. Reload the page, or use a shortcut.")}>
       <Suspense fallback={null}><FullEmojiPicker onSelect={choose} /></Suspense>
@@ -111,5 +124,5 @@ function EmojiMenu({ id, trigger, mine, close, choose }: {
 class LoadFailure extends Component<{ message: string; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError = () => ({ failed: true });
-  render() { return this.state.failed ? <p role="alert">{this.props.message}</p> : this.props.children; }
+  render() { return this.state.failed ? <p role="alert" className="m-0 p-2 text-sm/5">{this.props.message}</p> : this.props.children; }
 }

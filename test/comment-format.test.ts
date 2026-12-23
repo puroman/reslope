@@ -50,7 +50,8 @@ describe("the light markup of comments", () => {
   it("marks people and found words in every part, in any order", () => {
     const body = "@Ada and [@Ben](https://example.com) and @Cleo";
     const at = (label: string, start = body.indexOf("@" + label)) => ({ userId: label, label, start, end: start + label.length + 1 });
-    const html = (mentions: ReturnType<typeof at>[], query?: string) => renderToStaticMarkup(createElement(CommentBody, { body, format: "lightweight", mentions, query }));
+    const html = (mentions: ReturnType<typeof at>[], query?: string) => renderToStaticMarkup(createElement(CommentBody, { body, format: "lightweight", mentions, query }))
+      .replace(/(<a) class="[^"]*"|(class="comment-\w+)[^"]*/g, "$1$2");
     const name = (text: string) => `<span class="comment-mention">${text}</span>`;
     const link = (inside: string) => `<a href="https://example.com/" target="_blank" rel="noopener noreferrer">${inside}</a>`;
     expect(html([at("Ben"), at("Ada"), at("Cleo", 3)])).toBe(`<span>${name("@Ada")} and </span>${link(name("@Ben"))}<span> and @Cleo</span>`);
