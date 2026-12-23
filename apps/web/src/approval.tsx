@@ -3,6 +3,7 @@ import type { Translator } from "@reslope/contracts/i18n";
 import { Banner, Button, ButtonLink, FocusCard, Input, Row, Rows } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 import { Check, CircleAlert, TriangleAlert } from "lucide-react";
+import { focusActions, focusStack } from "./focus-classes";
 import { loginPath, mountedPath } from "./paths";
 import { RouterLink } from "./router-link";
 
@@ -61,14 +62,14 @@ function destinationWarning(kind: Consent["returnKind"], t: Translator) {
 
 function Permissions({ request, t }: { request: Consent; t: Translator }) {
   return <>
-    <Rows aria-label={t("Requested permissions")} className="consent-scopes">
+    <Rows aria-label={t("Requested permissions")} className="w-full">
       {request.scopes.map(scope => <Row key={scope} {...permission(scope, t)}>
         <Check aria-hidden="true" size={16} />
       </Row>)}
     </Rows>
-    <div className="focus-page-stack">
+    <div className={focusStack}>
       <Banner icon={<TriangleAlert size={16} />} tone="warning">{destinationWarning(request.returnKind, t)}</Banner>
-      <p className="consent-destination">{t("After you decide you will be sent back to {host}.", { host: request.returnHost })}</p>
+      <p className="m-0 text-center text-[13px]/[18px] text-muted-foreground sm:text-xs/4">{t("After you decide you will be sent back to {host}.", { host: request.returnHost })}</p>
     </div>
   </>;
 }
@@ -81,7 +82,7 @@ export function AuthorizationPage({ basename, result, t }: ApprovalProps) {
       </FocusCard>;
     case "login":
       return <FocusCard description={t("Sign in to review the requested permissions.")} title={t("Sign in to connect an application")}>
-        <div className="focus-page-stack">
+        <div className={focusStack}>
           <SignInLinks t={t} guest={result.guestSignInEnabled} returnTo={result.returnTo} />
         </div>
       </FocusCard>;
@@ -92,7 +93,7 @@ export function AuthorizationPage({ basename, result, t }: ApprovalProps) {
       return <FocusCard size="wide" title={t("Allow {app} to use your artifacts?", { app })}
         description={t("{app} ({host}) wants to access artifacts for {account}.", { app, host, account })}>
         <Permissions t={t} request={result} />
-        <form className="focus-page-actions" action={mountedPath(basename, "/oauth/decision")} method="post">
+        <form className={focusActions} action={mountedPath(basename, "/oauth/decision")} method="post">
           <Input type="hidden" name="request" value={result.requestId} />
           <Button size="lg" type="submit" name="decision" value="deny">{t("Deny")}</Button>
           <Button size="lg" type="submit" name="decision" value="allow" variant="primary">{t("Allow")}</Button>

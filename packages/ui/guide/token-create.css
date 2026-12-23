@@ -1,4 +1,0 @@
-.token-create { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-block: var(--space-3); }
-.token-create[data-framed] { margin: 0; padding: var(--space-3) var(--space-4); }
-.token-create-name { flex: 1 1 calc(var(--space-16) * 3); }
-.token-create-error { flex-basis: 100%; }

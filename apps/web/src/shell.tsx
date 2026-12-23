@@ -116,16 +116,14 @@ export function Shell() {
 
         </> : <>
           <AppHead title={t("Your artifacts")} />
-          <div className={scrollClass}><section className="intro">
-            <p>{t("A shared home for published pages, reports, and documents.")}</p>
-            <div className="intro-actions">
-              <Link className="action" to="/explore">{t("Browse public artifacts")}</Link>
-            </div>
+          <div className={scrollClass}><section className="m-4 grid justify-items-start gap-4 rounded-xl border border-border bg-card p-6 shadow-(--shadow-xs) sm:m-6">
+            <p className="m-0 text-(--color-text-secondary)">{t("A shared home for published pages, reports, and documents.")}</p>
+            <ButtonLink variant="primary" component={RouterLink} href="/explore">{t("Browse public artifacts")}</ButtonLink>
           </section></div>
         </>}
       </FeedWorkspace> : data.page === "collection" ? <Collection token={data.token} basename={base} t={t}
         signInEnabled={Boolean(data.instance?.signInEnabled)} /> : data.page === "main-passcode" ? <MainPasscodePage page={data} basename={base} t={t} />
-        : recovery ? <ReaderRecoveryPage page={recovery} basename={base} t={t} /> : <main id="main" tabIndex={-1} className={data.page === "artifact" || data.page === "notification-target" || (data.page === "share" && data.share.kind === "read") ? undefined : "focus-main"}>
+        : recovery ? <ReaderRecoveryPage page={recovery} basename={base} t={t} /> : <main id="main" tabIndex={-1}>
         {data.page === "authorize" && <AuthorizationPage result={data.authorization} basename={base} t={t} />}
         {data.page === "publish" && <PublishPage signedIn={data.signedIn} signInEnabled={data.signInEnabled}
           guestSignInEnabled={data.instance?.guestSignInEnabled} basename={base} t={t} />}

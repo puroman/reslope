@@ -1,8 +1,8 @@
+import { code } from "../account/classes";
 import { SettingsItem, SettingsRows, Table } from "../design";
 import { useUi } from "../runtime";
 import { formatWhen } from "./format";
 import type { AdminLogEntry } from "@reslope/contracts/admin";
-import "./admin.css";
 
 const ACTION_LABELS: Record<AdminLogEntry["action"], string> = {
   "user.disable": "Disabled account",
@@ -35,8 +35,8 @@ export default function ActionLog({ entries, emptyText }: { entries: AdminLogEnt
       <tr key={id}>
         <td data-numeric="">{formatWhen(createdAt, locale)}</td>
         <td>{t(ACTION_LABELS[action] ?? action)}</td>
-        <td><code className="admin-code">{targetId}</code></td>
-        <td>{actorKind === "user" ? <code className="admin-code">{actorUserId}</code> : actors[actorKind]}</td>
+        <td><code className={code}>{targetId}</code></td>
+        <td>{actorKind === "user" ? <code className={code}>{actorUserId}</code> : actors[actorKind]}</td>
         <td data-align="start" data-wrap="">{reason ?? "—"}</td>
       </tr>)}</tbody>
   </Table> : <SettingsItem description={emptyText} />}</SettingsRows>;

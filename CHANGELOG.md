@@ -9,6 +9,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Sidebar and top bars in the new look.** The bars are frosted glass, so content shows through as you scroll, and the notification bell is smaller to match the buttons beside it. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Library, shared folders and Explore in the new look.** Pins are easier to see, an official version shows as a green check with its number, and on phones the Explore search and the bar for selected artifacts have room to breathe. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Sharing in the new look.** The Share dialog, independent links, view history and bulk sharing use the same controls as the rest of the app, and link cards now fit a phone screen. ([#34](https://github.com/puroman/reslope/issues/34))
+- **Account, administration, workspaces and the agent guide in the new look.** The account menu is a solid sheet with roomier rows on a phone, setup steps sit on cards, and wide tables on a phone scroll by themselves instead of shrinking the page. ([#34](https://github.com/puroman/reslope/issues/34))
 
 ## 0.2.2 (2026-12-23)
 

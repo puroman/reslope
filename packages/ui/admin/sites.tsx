@@ -2,13 +2,15 @@ import SiteDownload from "../reader/site-download";
 
 import { useState } from "react";
 import { ExternalLink, MoreHorizontal } from "lucide-react";
+import { code, column, inlineLabel, pager, rowActions, subLine } from "../account/classes";
+import { cn } from "../cn";
 import { Banner, Button, Checkbox, Chip, Count, Label, Menu, MenuItem, SearchField, Segmented, SettingsPage, SettingsRows, SettingsToolbar, Table, TableSkeleton } from "../design";
 import { useUi } from "../runtime";
-import "./admin.css";
 import { formatBytes, formatWhen } from "./format";
 import ReasonDialog from "./reason-dialog";
 import { useAdminData } from "./use-admin-data";
 import type { AdminSiteListItem as Row, AdminSiteState } from "@reslope/contracts/admin";
+import { ActionsHeading } from "./actions-heading";
 
 type Act = { kind: "assign" | "takeDown" | "restore" | "delete" | "undelete"; site: Row };
 const PAGE = 50;
@@ -64,12 +66,12 @@ export default function AdminSitesPage({ initialAnonymous }: { initialAnonymous:
 
   return (
     <SettingsPage wide title={t("Sites")}>
-      <div className="admin-list">
+      <div className={cn("admin-list", column, "gap-3")}>
       <SettingsToolbar>
         <SearchField placeholder={t("Search title, address or owner e-mail")} value={q} onChange={(e) => { setOffset(0); setQ(e.target.value); }} aria-label={t("Search sites")} />
         <Segmented aria-label={t("Site state")} value={state} onValueChange={(value) => { setOffset(0); setState(value as AdminSiteState); }}
           options={STATES.map((s) => ({ value: s.id, label: t(s.label) }))} />
-        <Label className="admin-check"><Checkbox checked={anonymousOnly} onChange={(e) => { setOffset(0); setAnonymousOnly(e.target.checked); }} /> {t("Anonymous only")}</Label>
+        <Label className={inlineLabel}><Checkbox checked={anonymousOnly} onChange={(e) => { setOffset(0); setAnonymousOnly(e.target.checked); }} /> {t("Anonymous only")}</Label>
         <Count aria-hidden={data ? undefined : true}>{data ? t("{n} sites", { n: String(data.total) }) : "\u00a0"}</Count>
       </SettingsToolbar>
       {error && <Banner tone="danger" announce="assertive">{error}</Banner>}
@@ -79,22 +81,22 @@ export default function AdminSitesPage({ initialAnonymous }: { initialAnonymous:
           <SettingsRows>
             <Table aria-label={t("Sites")}>
               <thead>
-                <tr><th scope="col">{t("Title")}</th><th scope="col">{t("Owner")}</th><th scope="col">{t("Kind")}</th><th scope="col">{t("Visibility")}</th><th scope="col">{t("Versions")}</th><th scope="col">{t("Size")}</th><th scope="col">{t("Updated")}</th><th scope="col"><span className="sr-only">{t("Actions")}</span></th></tr>
+                <tr><th scope="col">{t("Title")}</th><th scope="col">{t("Owner")}</th><th scope="col">{t("Kind")}</th><th scope="col">{t("Visibility")}</th><th scope="col">{t("Versions")}</th><th scope="col">{t("Size")}</th><th scope="col">{t("Updated")}</th><th scope="col"><ActionsHeading /></th></tr>
               </thead>
               <tbody>
                 {data.sites.map((s) => (
                   <tr key={s.id}>
                     <th scope="row" data-wrap="">
-                      <span className="admin-cell">
-                        <span className="admin-cell-title">
-                          {s.deletedAt ? s.title : <Link href={`/s/${s.slug}`} target="_blank" rel="noreferrer" className="admin-link">{s.title}<ExternalLink size={14} aria-hidden="true" /></Link>}
+                      <span className="grid min-w-0">
+                        <span>
+                          {s.deletedAt ? s.title : <Link href={`/s/${s.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-inherit [&>svg]:flex-none [&>svg]:text-muted-foreground">{s.title}<ExternalLink size={14} aria-hidden="true" /></Link>}
                           {s.takenDownAt && <> <Chip tone="danger" title={s.takenDownReason ?? undefined}>{t("Taken down")}</Chip></>}
                           {s.deletedAt && <> <Chip tone="danger">{s.purgedAt ? t("Purged") : t("Deleted")}</Chip></>}
                         </span>
-                        <code className="admin-code admin-sub">/s/{s.slug}</code>
+                        <code className={cn(code, subLine, "font-mono")}>/s/{s.slug}</code>
                       </span>
                     </th>
-                    <td>{s.anonymous ? <Chip tone="warning">{t("Anonymous")}</Chip> : <code className="admin-code">{s.ownerEmail ?? s.ownerName ?? s.ownerId}</code>}</td>
+                    <td>{s.anonymous ? <Chip tone="warning">{t("Anonymous")}</Chip> : <code className={code}>{s.ownerEmail ?? s.ownerName ?? s.ownerId}</code>}</td>
                     <td>{s.kind === "single" ? t("Single file") : s.kind === "document" ? t("Document") : t("Folder")}</td>
                     <td>{t(s.visibility[0].toUpperCase() + s.visibility.slice(1))}</td>
                     <td data-numeric="">{s.versionCount}</td>
@@ -103,7 +105,7 @@ export default function AdminSitesPage({ initialAnonymous }: { initialAnonymous:
                     <td>
                       {/* Take down / delete are not icons in the row: they sit behind "···", named in words, as the design draws it. */}
                       {!(s.deletedAt && s.purgedAt) && (
-                        <span className="admin-actions">
+                        <span className={rowActions}>
                           {!s.deletedAt && <SiteDownload request={request} slug={s.slug} management menuItem={false} />}
                           <Menu align="end" trigger={<Button size="sm" variant="ghost" iconOnly aria-label={t("Actions for {name}", { name: s.title })}><MoreHorizontal aria-hidden="true" /></Button>}>
                             {s.deletedAt
@@ -129,7 +131,7 @@ export default function AdminSitesPage({ initialAnonymous }: { initialAnonymous:
             </Table>
           </SettingsRows>
           {data.total > PAGE && (
-            <div className="admin-pager">
+            <div className={pager}>
               <Button size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{t("Previous")}</Button>
               <span>{offset + 1}–{Math.min(offset + PAGE, data.total)} / {data.total}</span>
               <Button size="sm" disabled={offset + PAGE >= data.total} onClick={() => setOffset(offset + PAGE)}>{t("Next")}</Button>
