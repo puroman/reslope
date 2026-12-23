@@ -7,6 +7,7 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Changed
 
 - **Sidebar and top bars in the new look.** The bars are frosted glass, so content shows through as you scroll, and the notification bell is smaller to match the buttons beside it. ([#34](https://github.com/puroman/reslope/issues/34))
+- **Library, shared folders and Explore in the new look.** Pins are easier to see, an official version shows as a green check with its number, and on phones the Explore search and the bar for selected artifacts have room to breathe. ([#34](https://github.com/puroman/reslope/issues/34))
 
 ## 0.2.2 (2026-12-23)
 

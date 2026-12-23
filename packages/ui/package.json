@@ -144,6 +144,7 @@
     "./upload/publish-from-page": "./upload/publish-from-page.tsx",
     "./upload/feed-upload": "./upload/feed-upload.tsx",
     "./feed/preview-queue": "./feed/preview-queue.ts",
+    "./feed/classes": "./feed/classes.ts",
     "./feed/card-access": "./feed/card-access.ts",
     "./feed/rail-group": "./feed/rail-group.tsx",
     "./feed/tag-rail": "./feed/tag-rail.tsx",

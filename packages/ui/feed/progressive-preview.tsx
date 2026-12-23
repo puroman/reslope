@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { usePhone } from "../use-phone";
 import ArtifactCover from "./cover";
@@ -6,6 +7,15 @@ import type { CardSite } from "./model";
 import { previewQueue } from "./preview-queue";
 
 type Preview = { site: CardSite; src: string };
+/* The transparent sheet over the frame keeps the pointer and the wheel on the page, never in the thumbnail. */
+const previewClass = "progressive-preview group/preview relative size-full after:absolute after:inset-0 after:z-(--layer-raised)";
+/* Every thumbnail lays the page out 1280px wide and scales it to fill the box edge to edge.
+   The width is important because base.css caps every iframe at its box. */
+const frameClass = cn(
+  "pointer-events-none absolute start-0 top-0 h-[calc(100%/var(--thumb-scale,.5))] w-[1280px] max-w-none! origin-top-left scale-(--thumb-scale,.5) border-0 bg-(--color-preview-light)",
+  "opacity-0 transition-opacity duration-(--duration-base) ease-out group-data-[preview-state=ready]/preview:opacity-100",
+);
+
 type State = "cover" | "loading" | "ready";
 
 export default function ProgressivePreview({ site, src }: Preview) {
@@ -24,9 +34,9 @@ function Card({ site, src }: Preview) {
     const frame = url.pathname + url.search + url.hash;
     return <LivePreview key={frame} site={site} src={frame} />;
   }
-  return <div className="progressive-preview" data-preview-state={image ? "image" : "cover"}>
+  return <div className={previewClass} data-preview-state={image ? "image" : "cover"}>
     <ArtifactCover site={site} />
-    {image && <img className="progressive-preview-image" alt="" draggable={false} loading="lazy" decoding="async"
+    {image && <img className="pointer-events-none absolute inset-0 size-full max-w-none bg-(--color-preview-light) object-cover object-top select-none" alt="" draggable={false} loading="lazy" decoding="async"
       src={path(`/api/thumbnails/${encodeURIComponent(site.slug)}?v=${encodeURIComponent(image)}`)} onError={() => setMissing(true)} />}
   </div>;
 }
@@ -107,10 +117,10 @@ function LivePreview({ site, src }: Preview) {
     return dispose;
   }, []);
 
-  return <div className="progressive-preview" ref={host} data-preview-state={state}>
+  return <div className={previewClass} ref={host} data-preview-state={state}>
     <ArtifactCover site={site} />
     {state !== "cover" && <iframe src={path(src)} title={t("{title} preview", { title: site.title })}
-      sandbox="" inert tabIndex={-1} aria-hidden="true" scrolling="no"
+      sandbox="" inert tabIndex={-1} aria-hidden="true" scrolling="no" className={frameClass}
       onLoad={() => settle.current?.("ready")} onError={() => settle.current?.("cover")} />}
   </div>;
 }
