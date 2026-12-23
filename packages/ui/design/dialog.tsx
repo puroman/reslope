@@ -1,10 +1,11 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
+import { cva } from "class-variance-authority";
 import { X } from "lucide-react";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
 import { AlertDialog, AlertDialogContent, AlertDialogTrigger } from "./alert-dialog";
+import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { Button } from "./button";
-import "./dialog.css";
 
 type DialogProps = Pick<BaseDialog.Root.Props, "open" | "onOpenChange" | "onOpenChangeComplete" | "disablePointerDismissal"> &
   Pick<BaseDialog.Popup.Props, "initialFocus" | "finalFocus"> & {
@@ -20,7 +21,20 @@ type DialogProps = Pick<BaseDialog.Root.Props, "open" | "onOpenChange" | "onOpen
     closeDisabled?: boolean;
     className?: string;
   };
-const classes = { backdrop: "ds-scrim", viewport: "ds-dialog-viewport", popup: "ds-dialog" };
+
+const dialogVariants = cva("", {
+  variants: {
+    size: {
+      default: "",
+      wide: "sm:w-[min(32.5rem,100%)]",
+      expanded: "sm:w-[min(55rem,100%)]",
+      drawer: ["self-stretch sm:-my-4 sm:-me-4 sm:max-h-none sm:self-stretch sm:justify-self-end sm:rounded-e-none",
+        "data-starting-style:translate-x-6 data-starting-style:translate-y-0 data-ending-style:translate-x-6 data-ending-style:translate-y-0",
+        "sm:data-starting-style:scale-100 sm:data-ending-style:scale-100"],
+    },
+    placement: { center: "", top: "sm:mt-16 sm:max-h-[calc(100%-4rem)] sm:self-start" },
+  },
+});
 
 export function NativeDialog(props: ComponentPropsWithRef<"dialog">) {
   return <dialog {...props} />;
@@ -29,20 +43,20 @@ export function NativeDialog(props: ComponentPropsWithRef<"dialog">) {
 export function Dialog({ title, description, footer, children, trigger, alert, initialFocus, finalFocus,
   headerActions, size = "default", placement = "center", closeDisabled, className, ...props }: DialogProps) {
   const { t } = useUi();
-  const content = <AlertDialogContent classes={className ? { ...classes, popup: `ds-dialog ${className}` } : classes} initialFocus={initialFocus} finalFocus={finalFocus} data-size={size}
+  const content = <AlertDialogContent className={cn(dialogVariants({ size, placement }), className)} initialFocus={initialFocus} finalFocus={finalFocus} data-size={size}
     data-placement={placement === "top" ? "top" : undefined}>
-    <header className="ds-dialog-head">
-      <BaseDialog.Title className="ds-dialog-title">{title}</BaseDialog.Title>
+    <header className="ds-dialog-head flex items-center gap-2 ps-5 pe-4 pt-4 pb-2">
+      <BaseDialog.Title className="ds-dialog-title m-0 min-w-0 flex-1 text-[17px]/6 font-semibold sm:text-[15px]/[22px]">{title}</BaseDialog.Title>
       {headerActions}
       {!alert && <BaseDialog.Close disabled={closeDisabled} render={<Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} />}>
         <X aria-hidden="true" />
       </BaseDialog.Close>}
     </header>
-    {(description != null || children != null) && <div className="ds-dialog-body">
-      {description != null && <BaseDialog.Description className="ds-dialog-description">{description}</BaseDialog.Description>}
+    {(description != null || children != null) && <div className={cn("grid gap-4 overflow-auto px-5 pt-2 pb-4 [scrollbar-gutter:stable]", size === "drawer" && "flex-1 grid-rows-[minmax(0,1fr)]")}>
+      {description != null && <BaseDialog.Description className="m-0 text-(--color-text-secondary)">{description}</BaseDialog.Description>}
       {children}
     </div>}
-    {footer != null && footer !== false && <footer className="ds-dialog-foot">{footer}</footer>}
+    {footer != null && footer !== false && <footer className="ds-dialog-foot flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">{footer}</footer>}
   </AlertDialogContent>;
 
   if (alert) return <AlertDialog {...props}>
