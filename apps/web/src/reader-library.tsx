@@ -30,14 +30,14 @@ export function ReaderLibrary({ slug, signedIn, query, search, back }: {
     }, 160);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [request, url, retry]);
-  const results = <div className="reader-library-body">
+  const results = <div className="grid gap-2 p-1">
     <SearchField aria-label={t("Search artifacts")} placeholder={t("Search artifacts")}
       value={query} onChange={e => search(e.target.value)} />
-    <label><Checkbox checked={includeDrafts} onChange={event => setIncludeDrafts(event.target.checked)} /> {t("Include drafts")}</label>
-    {!query.trim() && <label><Checkbox checked={includeRetired} onChange={event => setIncludeRetired(event.target.checked)} /> {t("Include retired")}</label>}
+    <label className="flex cursor-pointer items-center gap-2"><Checkbox checked={includeDrafts} onChange={event => setIncludeDrafts(event.target.checked)} /> {t("Include drafts")}</label>
+    {!query.trim() && <label className="flex cursor-pointer items-center gap-2"><Checkbox checked={includeRetired} onChange={event => setIncludeRetired(event.target.checked)} /> {t("Include retired")}</label>}
     {result?.url !== url ? <div role="status">{t("Loading…")}</div> :
       !result.page ? <Button variant="ghost" onClick={() => { setResult(undefined); setRetry(n => n + 1); }}>{t("Failed to load")} · {t("Retry")}</Button> :
-      result.page.sites.length ? <div className="reader-library-results">{result.page.sites.map(site =>
+      result.page.sites.length ? <div className="grid">{result.page.sites.map(site =>
         <ButtonLink variant="menu" className="reader-menu-action" key={site.slug}
           href={path(artifactReferenceHref(site.slug, site.status))} aria-current={site.slug === slug || undefined}>
           {site.slug === slug ? <Check /> : <FileText />}{site.title}<ArtifactStatusChip status={site.status} />

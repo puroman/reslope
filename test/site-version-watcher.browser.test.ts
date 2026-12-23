@@ -9,6 +9,7 @@ import { AUTO_NOTE_MS } from "@reslope/ui/reader/site-version-watcher";
 import { POLL_INTERVAL_MS } from "@reslope/ui/reader/version-feed";
 import { PREVIEW_SANDBOX_CSP } from "@/lib/preview";
 import { framePage } from "@/lib/viewing/page";
+import { tailwind } from "./fixtures/tailwind";
 
 const toast = ".version-toast";
 const refresh = ".version-toast [data-variant=primary]";
@@ -18,9 +19,9 @@ const content = `<html><head></head><body>
 const shell = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="stylesheet" href="/style.css"><div id="root"></div><script src="/bundle.js"></script>`;
 
-async function readerScript() {
+async function readerAssets() {
   const built = await build({
-    configFile: false, logLevel: "silent", resolve: { alias: { "@": resolve("src") } },
+    configFile: false, logLevel: "silent", plugins: tailwind("test/fixtures/site-version-watcher.tsx"), resolve: { alias: { "@": resolve("src") } },
     define: { "process.env.NODE_ENV": JSON.stringify("development"), "process.env": "{}" },
     build: {
       minify: false, write: false,
@@ -28,9 +29,10 @@ async function readerScript() {
     },
   });
   const bundle = Array.isArray(built) ? built[0] : built;
-  const script = "output" in bundle && bundle.output.find(file => file.type === "chunk");
-  if (!script) throw new Error("Missing version notice fixture");
-  return script.code;
+  if (!("output" in bundle)) throw new Error("Missing version notice fixture");
+  const script = bundle.output.find(file => file.type === "chunk")!.code;
+  const style = bundle.output.flatMap(file => file.type === "asset" && file.fileName.endsWith(".css") ? [String(file.source)] : []);
+  return { script, css: [readFileSync("packages/ui/design/tokens.css", "utf8"), ...style].join("\n") };
 }
 
 describe.skipIf(!process.env.E2E_CHROME)("Updates while reading a publication", () => {
@@ -38,9 +40,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Updates while reading a publication", 
   let reads: number, status: number;
 
   beforeAll(async () => {
-    const script = await readerScript();
-    const css = ["packages/ui/design/tokens.css", "packages/ui/reader/reader.css"]
-      .map(file => readFileSync(file, "utf8")).join("\n");
+    const { script, css } = await readerAssets();
     server = createServer((request, response) => {
       const resource = request.url!;
       if (resource === "/bundle.js") {

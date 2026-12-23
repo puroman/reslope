@@ -4,7 +4,6 @@ import type { ForkDataMode, ForkDataOptions } from "@reslope/contracts/artifact-
 import { Button, Checkbox, Chip, ChoiceGroup, ChoiceItem, Dialog } from "../design";
 import { useUi } from "../runtime";
 import { call, useSiteData } from "./site-data";
-import "./fork-data-dialog.css";
 
 export type ForkResult = { slug: string; editToken?: string };
 const address = (slug: string) => `/api/sites/${encodeURIComponent(slug)}/fork`;
@@ -17,6 +16,8 @@ export async function requestFork(request: typeof fetch, slug: string, data?: Fo
   if (typeof result.slug !== "string") throw new Error();
   return result;
 }
+
+const noteClass = "mt-2 mb-0 flex items-start gap-2 text-(--color-text-secondary) [&>svg]:mt-0.5 [&>svg]:flex-none";
 
 type Host = { slug: string; title: string; request: typeof fetch; onClose: () => void; restoreFocus?: () => HTMLElement | null };
 
@@ -67,8 +68,8 @@ export function ForkDataDialog({ slug, versionId, title, request, onCreated, onC
   const counted = (count: number, one: string, many: string) => t(count === 1 ? one : many, { count: new Intl.NumberFormat(locale).format(count) });
   return <Question title={t("Save as new site")} description={t("Create an independent copy of {title}.", { title })} confirm={t("Create copy")}
     ready={Boolean(options || unread)} busy={busy} focusCancel onConfirm={copy} onClose={onClose} restoreFocus={restoreFocus}>
-    <fieldset className="fork-data-choices" disabled={busy}>
-      <legend id={legendId}>{t("Artifact data")} <Chip>{t("Beta")}</Chip></legend>
+    <fieldset className="fork-data-choices m-0 min-w-0 border-0 p-0 [&_[role=radio]]:-order-1" disabled={busy}>
+      <legend id={legendId} className="mb-2 flex items-center gap-2 p-0 font-medium">{t("Artifact data")} <Chip>{t("Beta")}</Chip></legend>
       {options?.state === "ready" && options.documents > 0 ? <>
         <ChoiceGroup aria-labelledby={legendId} value={mode} onValueChange={value => setMode(value === "copy" ? "copy" : "empty")}>
           <ChoiceItem value="empty" disabled={busy} title={t("Start empty")} description={t("Create the site with no stored documents.")} />
@@ -77,12 +78,12 @@ export function ForkDataDialog({ slug, versionId, title, request, onCreated, onC
             collections: counted(options.collections, "{count} collection", "{count} collections"),
           })} />
         </ChoiceGroup>
-        <p className="fork-data-note"><Info size={16} aria-hidden="true" />{t("Personal and private data stay with the original site.")}</p>
-      </> : options || unread ? <p className="fork-data-note">
+        <p className={noteClass}><Info size={16} aria-hidden="true" />{t("Personal and private data stay with the original site.")}</p>
+      </> : options || unread ? <p className={noteClass}>
         <Icon size={16} aria-hidden="true" />
         <span><strong>{t("Start empty.")}</strong>{" "}{t(disabled ? "The owner has turned off copying data for this site."
           : options ? "There is no readable shared data to copy." : "Create the site with no stored documents.")}</span>
-      </p> : <p role="status" className="fork-data-note">{t("Loading data…")}</p>}
+      </p> : <p role="status" className={noteClass}>{t("Loading data…")}</p>}
     </fieldset>
     {error && <p role="alert">{t(error)}</p>}
   </Question>;
@@ -103,10 +104,10 @@ export function DataCopySettings({ slug, title, allowed, request, onSaved, onClo
   }
   return <Question title={t("Data settings")} description={t("Choose whether people can include data when they save {title} as a new site.", { title })}
     confirm={t("Save settings")} ready={allowCopy !== allowed} busy={busy} onConfirm={save} onClose={onClose} restoreFocus={restoreFocus}>
-    <label className="fork-data-choice">
+    <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-border p-3 hover:bg-accent [&>input]:mt-1 sm:[&>input]:mt-0.5">
       <Checkbox checked={allowCopy} disabled={busy} onChange={event => setAllowCopy(event.target.checked)} />
-      <span><strong>{t("Allow copies to include shared data")}</strong>
-        <small>{t("People can copy eligible shared documents they can read. Personal and private data stay with this site.")}</small></span>
+      <span className="grid gap-0.5"><strong className="font-medium">{t("Allow copies to include shared data")}</strong>
+        <small className="text-[13px]/[18px] text-(--color-text-secondary) sm:text-xs/4">{t("People can copy eligible shared documents they can read. Personal and private data stay with this site.")}</small></span>
     </label>
     {state === "failed" && <p role="alert">{t("Could not save data settings. Try again.")}</p>}
   </Question>;
