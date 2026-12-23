@@ -17,7 +17,7 @@ it("draws an unavailable entry as its metadata cover with the reason, and no liv
   expect(html).not.toContain("progressive-preview");
   expect(html).toContain("No longer available");
   expect(html).not.toContain("Pin artifact");
-  expect(html).toContain("data-persist");
+  expect(html).toContain('data-persist=');
 });
 
 it("a live card still gets the preview and its hover-only actions", () => {
@@ -26,8 +26,8 @@ it("a live card still gets the preview and its hover-only actions", () => {
   }));
   expect(html).toContain("progressive-preview");
   expect(html).toContain("Pin artifact");
-  expect(html).toContain('class="ds-card-actions"');
-  expect(html).not.toContain("data-persist");
+  expect(html).toContain('class="ds-card-actions ');
+  expect(html).not.toContain('data-persist=');
 });
 
 it.each([false, true])("keeps only the checkbox over the preview in selection mode (selected=%s)", selected => {

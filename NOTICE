@@ -12,8 +12,8 @@ Web
   adaptations use shadcn/ui recipes, Copyright 2023 shadcn, MIT.
   See licenses/shadcn-ui.txt and https://github.com/shadcn-ui/ui.
 - The theme's palette, corner and type scales, components.json, the class name
-  helper, the control styles in packages/ui/design and the shadow and motion classes
-  of the overlays follow T3 Code, Copyright 2026 T3 Tools Inc., MIT.
+  helper, the control styles in packages/ui/design, the shadow and motion classes of the
+  overlays and the skeleton animation follow T3 Code, Copyright 2026 T3 Tools Inc., MIT.
   See licenses/t3code.txt and https://github.com/pingdotgg/t3code.
 - Tailwind CSS, Copyright Tailwind Labs, Inc., MIT. Its notice stays in the built stylesheet.
 - Inter Variable and Inter Variable Italic from inter-ui, SIL OFL 1.1.
