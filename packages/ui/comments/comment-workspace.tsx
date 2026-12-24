@@ -790,7 +790,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       {loading && !state.drawn && rows.length === 0 && <div role="status" className={cn("py-8 text-center text-muted-foreground", bodyText)}>{t("Loading comments…")}</div>}
       {view === "activity" ? <>
         <ActivityFeed items={happened.map(item => openedNew.has(item.id) ? { ...item, fresh: true } : item)} slug={slug}
-          onChoose={chooseRow} onCompare={floating.compare} />
+          onChoose={chooseRow} />
         <LoadMore feed={feed} state={state} />
       </> : <DiscussionList feed={feed} state={state} counts={counts} rows={listed} filters={filters} options={options} filePath={filePath} shownVersion={previewVersion}
         unread={unread.threads} selectedId={selected?.thread.id} onChoose={chooseRow} onResolve={resolveRow}

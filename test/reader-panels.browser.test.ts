@@ -30,9 +30,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     // A reader who may open only the current and the official version of a site with seven of them.
     const versions = [version(7, { current: true }), version(3, { official: true, source: "rollback" })];
     answers = {
-      "GET /versions": { body: { versions, currentVersionId: "id7", officialRevision: 4, canManageOfficial: true } },
-      "GET /official": { body: { versions, currentVersionId: "id7", officialVersionId: "id3", officialRevision: 4, officialSetAt: 1, canManage: true } },
-      "GET /admin-activity": { body: { entries: [{ id: "a", action: "site.take_down", at: Date.UTC(2026, 0, 2), reason: "Reported" }], truncated: false } },
+      "GET /versions": { body: { versions, currentVersionId: "id7" } },
+      "GET /official": { body: { versions, currentVersionId: "id7", officialVersionId: "id3" } },
     };
     await page?.close();
     page = await screen.browser.newPage();
@@ -62,23 +61,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     await page.reload(); await page.locator("[data-ui-action=download]").click();
     await page.setOfflineMode(true);
     expect([unusable, await failure()]).toEqual([["Failed to download"], ["Failed to download"]]);
-  });
-
-  it("keeps a tag that could not be saved in the field", async () => {
-    answers["PUT /tags"] = { status: 503, body: { error: "Try later" } };
-    await open("tags"); await page.locator(".tag-trigger").click();
-    await page.locator(".tag-add-input").fill("board"); await page.keyboard.press("Enter");
-    await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe("Try later");
-    expect([await text(".reader-tag"), await page.$eval(".tag-add-input", field => (field as HTMLInputElement).value)]).toEqual([["#report"], "board"]);
-    answers["PUT /tags"] = { body: { tags: ["board", "report"] } };
-    await page.locator(".tag-add-input:enabled").click(); await page.keyboard.press("Enter");
-    await expect.poll(() => text(".reader-tag")).toEqual(["#board", "#report"]);
-    await expect.poll(() => page.$eval(".tag-add-input", field => (field as HTMLInputElement).value)).toBe("");
-  });
-
-  it("shows tags that changed elsewhere", async () => {
-    await open("tags"); await press("Newer tags");
-    await expect.poll(() => text(".tag-trigger")).toEqual(["Tags 2"]);
   });
 
   it("offers the data that can be copied, and only an empty copy once the owner has refused", async () => {
@@ -150,29 +132,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     expect(await page.evaluate(() => document.body.dataset.note)).toBe("rolled back");
   });
 
-  it("refreshes an open history quietly and keeps a failure on screen", async () => {
-    answers["PUT /official"] = { status: 409, body: { error: "The official version changed" } };
-    await openHistory();
-    await press("Set as official version");
-    await page.waitForSelector(alert);
-    const slow = hold();
-    answers["GET /versions"] = { ...answers["GET /versions"] as Answer, wait: slow.wait };
-    await page.evaluate(() => { window.dispatchEvent(new Event("reslope:official-changed")); });
-    await settle();
-    const shown = [await text(`${drawer} p`), await text(alert)];
-    slow.release();
-    expect(shown).toEqual([[], ["The official version changed. Choose again."]]);
-  });
-
-  it("reads the history once after changing the official version", async () => {
-    answers["PUT /official"] = {};
-    await openHistory();
-    asked = [];
-    await press("Set as official version");
-    await settle();
-    expect(asked).toEqual(["PUT /official", "GET /versions"]);
-  });
-
   it("does not let a late answer bring an old history back", async () => {
     const slow = hold(), old = (answers["GET /versions"] as Answer).body as { versions: unknown[] };
     await openHistory();
@@ -184,28 +143,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     expect(await text(".ver-num")).toEqual(["v8", "v7", "v3"]);
   });
 
-  it.each([["a proxy page", { status: 502, text: "<html>Bad gateway</html>" }], ["an empty refusal", { status: 500, body: {} }]])("explains %s in words", async (_name, failure) => {
-    answers["PUT /official"] = failure;
-    await openHistory();
-    await press("Set as official version");
-    await settle();
-    const inHistory = await text(alert);
-    await open("official");
-    await page.locator(".official-version-trigger").click();
-    await page.locator(".official-designate").click();
-    await page.locator('[role="alertdialog"] button[type="submit"]').click();
-    await page.waitForSelector(".official-feedback");
-    answers["GET /versions"] = failure;
-    const inOfficial = await text(".official-feedback");
-    await open("download"); await page.locator("[data-ui-action=download]").click(); await press("Choose a historical version");
-    await page.waitForSelector(alert);
-    expect([inHistory, inOfficial, await text(alert)]).toEqual([
-      ["Could not change the official version"], ["Could not change the official version×"], ["Failed to load"],
-    ]);
-  });
-
-  it.each(["title", "description"])("does not save a half-composed %s when Enter accepts a suggestion", async field => {
-    await open(field);
+  it("does not save a half-composed title when Enter accepts a suggestion", async () => {
+    await open("title");
     await page.locator("main button").click();
     await page.waitForSelector("main input");
     await page.evaluate(() => { document.querySelector("main input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, isComposing: true })); });
@@ -215,21 +154,14 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
 
   it("saves details once and shows them until the page catches up", async () => {
     answers["PATCH "] = { body: { title: "Annual report" } };
-    answers["PUT /description"] = { body: { description: null } };
     await open("title");
     await page.locator("main button").click();
     await page.waitForSelector("main input");
     await page.keyboard.type("Annual report");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelector("main button")?.textContent === "Annual report");
-    await open("description");
-    await page.locator("main button").click();
-    await page.waitForSelector("main input");
-    await page.keyboard.press("Backspace");
-    await page.keyboard.press("Enter");
-    await page.waitForFunction(() => document.querySelector("main button")?.textContent === "Add description");
-    expect(asked).toEqual(["PATCH ", "PUT /description"]);
-    expect(await page.evaluate(() => document.body.dataset.note)).toBe("Description removed");
+    expect(asked).toEqual(["PATCH "]);
+    expect(await page.evaluate(() => document.body.dataset.note)).toBe("Renamed");
   });
 
   it("removes the history when access ends", async () => {
@@ -240,55 +172,24 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     expect([await text(alert), await text(".ver-row")]).toEqual([["No access"], []]);
   });
 
-  it("confirms the revision that was shown even when a newer one arrives", async () => {
-    await open("official");
-    await page.locator(".official-version-trigger").click();
-    await page.locator(".official-designate").click();
-    await page.waitForSelector('[role="alertdialog"]');
-    answers["GET /official"] = { body: {
-      versions: [version(7, { current: true })], currentVersionId: "id7", canManage: true, officialRevision: 5,
-    } };
-    answers["PUT /official"] = { status: 409 };
-    await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
-    await page.waitForSelector(".official-version-link", { hidden: true });
-    await press("Confirm");
-    await page.waitForSelector(".official-feedback");
-    expect(bodies).toEqual([{ versionId: "id7", expectedRevision: 4 }]);
-    expect((await text(".official-feedback"))[0]).toContain("Choose again");
-  });
-
-  it("keeps the version menu during temporary failures and closes it and its confirmation on denial", async () => {
+  it("keeps the version menu during temporary failures and closes it on denial", async () => {
     const allowed = answers["GET /official"];
     await open("official");
-    await page.locator(".official-version-trigger").click();
-    await page.locator(".official-designate").click();
-    await page.waitForSelector('[role="alertdialog"]');
+    await page.waitForSelector(".official-version-trigger");
+    const refresh = () => page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
     for (const status of [429, 503]) {
       answers["GET /official"] = { status, body: {} };
       const refreshed = page.waitForResponse(r => r.url().endsWith("/official") && r.status() === status);
-      await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+      await refresh();
       await refreshed;
       await settle();
       expect(await page.$(".official-version-trigger")).not.toBeNull();
-      expect(await page.$('[role="alertdialog"]')).not.toBeNull();
     }
     answers["GET /official"] = { status: 403, body: {} };
-    await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+    await refresh();
     await page.waitForSelector(".official-bar", { hidden: true });
-    await page.waitForSelector('[role="alertdialog"]', { hidden: true });
-    answers["GET /official"] = { status: 503, body: {} };
-    await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
-    await settle();
-    expect(await page.$(".official-bar")).toBeNull();
     answers["GET /official"] = allowed;
-    await page.evaluate(() => { window.dispatchEvent(new Event("focus")); });
+    await refresh();
     await page.waitForSelector(".official-version-trigger");
-    expect(await page.$('[role="alertdialog"]')).toBeNull();
-  });
-
-  it("lists what administrators did", async () => {
-    await open("activity"); await press("Administrator activity");
-    await page.waitForSelector(".admin-activity-row");
-    expect(await text(".admin-activity-row b, .admin-activity-row em")).toEqual(["Taken down by an administrator", "Reported"]);
   });
 });

@@ -40,7 +40,7 @@ function Screen() {
     <CommentWorkspace slug="demo" scope={scope} filePath="index.html"
       {...selectable && { selectionActive: selecting, selectedAnchor: anchor, onStartSelection: () => setSelecting(true),
         onCancelSelection: () => { setSelecting(false); setAnchor(null); } }}
-      floating={{ reveal: () => {}, actionSlot, indicatorSlot, compare: pair => { document.documentElement.dataset.compared = pair.map(({ id }) => id).join(); } }} onLocateThread={() => {}}
+      floating={{ reveal: () => {}, actionSlot, indicatorSlot, compare: () => {} }} onLocateThread={() => {}}
       onMarkersChange={markers => { document.documentElement.dataset.markers = String(markers.length); }} />
     {dotted && <ReaderIndicator toggle={dot} slot={setIndicatorSlot} open={() => {}} />}
   </div>;
