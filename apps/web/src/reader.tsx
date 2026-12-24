@@ -60,9 +60,7 @@ import { useRuntimeDownload } from "./runtime-download";
 import { useSameViewer } from "./use-same-viewer";
 
 const stageClass = cn("fs-stage transition-[max-width] duration-(--duration-base) ease-(--ease-out)",
-  "in-data-[device=mobile]:max-w-[400px] in-data-[device=mobile]:shadow-(--shadow-md) in-data-[device=tablet]:max-w-[834px] in-data-[device=tablet]:shadow-(--shadow-md)",
-  "has-[.reader-artifact-status]:flex has-[.reader-artifact-status]:flex-col",
-  "in-[.fs-viewer:has(.reader-header:not([data-tucked]))]:has-[.reader-artifact-status]:pt-(--header-height)");
+  "in-data-[device=mobile]:max-w-[400px] in-data-[device=mobile]:shadow-(--shadow-md) in-data-[device=tablet]:max-w-[834px] in-data-[device=tablet]:shadow-(--shadow-md)");
 /* Over a white artifact the dark glass is as light as the usual hover fill, so the fills on it are one step stronger. */
 const darkFills = "dark:[--accent:var(--color-bg-active)]";
 const headerClass = cn("reader-header", darkFills, "transition-[translate,opacity] duration-(--duration-base) ease-(--ease-out) starting:-translate-y-2 starting:opacity-0",
@@ -267,7 +265,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const snapshotPresentation = route + "?" + new URLSearchParams({ version: selectedVersion, presentation: "1" });
   const menuVersion = shareToken ? selectedVersion : (history?.root === version.id ? history.selected : null) || rememberedVersion;
   const menuPresentation = route + "?" + new URLSearchParams({ presentation: "1", ...(menuVersion ? { version: menuVersion } : {}) });
-  const preview = <iframe key={frameKey} className="fs-frame in-[.fs-stage:has(.reader-artifact-status)]:h-auto in-[.fs-stage:has(.reader-artifact-status)]:min-h-0 in-[.fs-stage:has(.reader-artifact-status)]:flex-1" ref={frameRef} title={presenting ? title : t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
+  const preview = <iframe key={frameKey} className="fs-frame" ref={frameRef} title={presenting ? title : t("Preview of {artifact}", { artifact: title })} data-preview-src={src}
     onLoad={sendPreviewTheme} referrerPolicy="no-referrer" allow="fullscreen" sandbox={artifact.kind === "folder"
       ? "allow-forms allow-modals allow-scripts allow-popups" : "allow-forms allow-modals allow-scripts allow-popups allow-downloads"} />;
   const directoryAction = discussion?.packagePaths && <PackageNavigation

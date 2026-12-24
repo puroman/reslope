@@ -9,8 +9,12 @@ function ReaderLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> 
   return <Link {...props} to={href} />;
 }
 
-/** A strip across the top of the stage, so the banner in it has no corners and only a line below. */
-const stripClass = cn("reader-artifact-status flex-none bg-background wrap-anywhere",
+/** The strip hangs from the bar over the artifact, and comes and goes with it. */
+const placeClass = cn("reader-artifact-status absolute inset-x-0 top-(--header-height) z-(--layer-header) bg-background",
+  "transition-[translate,opacity,visibility] duration-(--duration-base) ease-(--ease-out)",
+  "not-in-[.fs-viewer:has(.reader-header:not([data-tucked]))]:invisible not-in-[.fs-viewer:has(.reader-header:not([data-tucked]))]:-translate-y-full not-in-[.fs-viewer:has(.reader-header:not([data-tucked]))]:opacity-0");
+/** The banner in it has no corners and only a line below. */
+const stripClass = cn(placeClass, "wrap-anywhere",
   "[&>.ds-banner]:items-center [&>.ds-banner]:rounded-none [&>.ds-banner]:border-x-0 [&>.ds-banner]:border-t-0 [&>.ds-banner]:py-2");
 
 export function ReaderArtifactStatus({ status, slug, versionId, shareToken }: {
@@ -27,7 +31,7 @@ export function ReaderArtifactStatus({ status, slug, versionId, shareToken }: {
     : official && versionId !== official.versionId ? t("Working or historical version")
     : shareToken && status.selected?.role === "other" ? t("Historical version") : null;
   if (!title) return official && versionId === official.versionId
-    ? <div className="reader-artifact-status reader-artifact-official flex-none border-b border-border bg-background px-3 py-1"><Chip tone="success">{t("Official v{n}", { n: official.number })}</Chip></div> : null;
+    ? <div className={cn(placeClass, "reader-artifact-official border-b border-border px-3 py-1")}><Chip tone="success">{t("Official v{n}", { n: official.number })}</Chip></div> : null;
 
   const replacementHref = replacement && `/s/${encodeURIComponent(replacement.slug)}${recommended?.basis === "replacement"
     ? `?${new URLSearchParams({ version: recommended.versionId })}` : ""}`;
