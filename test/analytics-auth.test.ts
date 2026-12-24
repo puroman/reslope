@@ -61,7 +61,7 @@ it("each sign-in tells other tabs to refresh even when analytics is off", async 
     expect(cookie).toMatch(/^__Host-reslope_session=[^;]+$/);
     expect(attributes).toEqual(expect.arrayContaining(["Path=/", "Secure", "HttpOnly"]));
     expect(cookieFields(response, previousNames(true).session)).toContain("Max-Age=0");
-    const visit = new Request(new URL("/artifacts/api/auth/me", callback.url), { headers: { cookie } });
+    const visit = new Request(new URL("/artifacts/api/v1/auth/me", callback.url), { headers: { cookie } });
     expect(await resolveSession(visit)).not.toBeNull();
   }
 });

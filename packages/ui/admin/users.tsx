@@ -36,8 +36,8 @@ export default function AdminUsersPage() {
   }, [input]);
   const params = new URLSearchParams({ q, sort, limit: String(size), offset: String(offset) });
   if (disabled) params.append("disabled", "1");
-  const { data, error, reload } = useAdminData<Accounts>(`/api/admin/users?${params}`);
-  const directory = useAdminData<{ tenants: TenantRow[] }>("/api/tenants");
+  const { data, error, reload } = useAdminData<Accounts>(`/api/v1/admin/users?${params}`);
+  const directory = useAdminData<{ tenants: TenantRow[] }>("/api/v1/tenants");
   const tenants = directory.data?.tenants ?? [];
   const columns = [...["User","Default publishing tenant","Sites","Storage","Last sign-in","Status"].map(label => t(label)),
     <ActionsHeading key="actions" />];
@@ -94,7 +94,7 @@ export default function AdminUsersPage() {
       reasonHint={t("e.g. Publishing spam sites")} danger={!enabling} reasonRequired={!enabling} confirmLabel={account ? action(account) : t("Disable")}
       onClose={() => select(undefined)} onConfirm={async reason => {
         if (!account) return;
-        await json("/api/admin/users/" + encodeURIComponent(account.id), { method: "PATCH", body: { disabled: !enabling, reason: reason || undefined } });
+        await json("/api/v1/admin/users/" + encodeURIComponent(account.id), { method: "PATCH", body: { disabled: !enabling, reason: reason || undefined } });
         reload();
       }} />
   </SettingsPage>;

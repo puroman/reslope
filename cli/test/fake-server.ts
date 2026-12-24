@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
+import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
 import type { LiveNextSteps, SiteKind } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
@@ -293,27 +294,27 @@ export class Library {
     const owner = identity?.id ?? null;
     switch (request.method + " " + pathname) {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
-      case "GET /api/auth/me":
+      case "GET /api/v1/auth/me":
         if (!identity && request.headers.has("authorization")) fail(401, "This server does not know this publish token", { code: "token_unknown" });
         return json({ oidcEnabled: true, user: identity ?? null });
-      case "POST /api/device/start": {
+      case "POST /api/v1/device/start": {
         const device_code = this.key("dev_");
         this.grants.set(device_code, { status: "pending", attempts: 0 });
         return json({ device_code, user_code: "ABCD-EFGH", verification_url_manual: origin + "/activate",
           verification_url: origin + "/activate?code=ABCD-EFGH", user_message: "Open " + origin + "/activate and enter ABCD-EFGH", expires_in: 600, interval: 1 });
       }
-      case "POST /api/device/poll": return this.authorize((await request.json()).device_code);
-      case "GET /api/me/sites":
+      case "POST /api/v1/device/poll": return this.authorize((await request.json()).device_code);
+      case "GET /api/v1/me/artifacts":
         if (!identity) fail(401, "Please sign in first");
         return json({ owned: [...this.sites.values()].filter(page => !page.deleted && page.owner === owner).map(listing), collaborating: [] });
-      case "GET /api/search": return this.search(url.searchParams, owner);
-      case "POST /api/sites": {
+      case "GET /api/v1/search": return this.search(url.searchParams, owner);
+      case "POST /api/v1/artifacts": {
         const input = await submission(request);
         const page = this.create(input, owner);
         return json({ ...this.save(page, input), editToken: "edit-" + page.slug, liveNextSteps: this.liveNextSteps?.(page.slug),
           notice: identity ? undefined : "Anonymous publish: bind an identity next time" });
       }
-      case "POST /api/uploads": {
+      case "POST /api/v1/uploads": {
         const { slug, title } = await request.json().catch(() => ({}));
         if (slug && !this.sites.has(slug)) fail(404, "site not found");
         const versionId = this.key("ver_");
@@ -321,13 +322,13 @@ export class Library {
         return json({ versionId }, 201);
       }
     }
-    const [, , area, id, action, ...tail] = pathname.split("/").map(decodeURIComponent);
+    const [, , , area, id, action, ...tail] = pathname.split("/").map(decodeURIComponent);
     if (area === "operations" && request.method === "GET") {
       if (!this.receipts.has(id)) fail(404, "Operation not found", { code: "operation_not_found" });
       return json({ status: "completed", result: this.receipts.get(id) });
     }
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
-    if (area === "sites") return this.site(request, url, owner, id, action, tail[0]);
+    if (area === "artifacts") return this.site(request, url, owner, id, action, tail[0]);
     return fail(404, "not found");
   }
 
@@ -357,6 +358,7 @@ export async function startFakeServer() {
       return state.respond(new Request(url, incoming.method === "GET" ? init : { ...init, body: Readable.toWeb(incoming) as BodyInit }));
     }
     const response = await handle().catch(reason => reason instanceof Response ? reason : json({ error: String(reason) }, 500));
+    response.headers.set(API_VERSION_HEADER, API_VERSION);
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   });

@@ -10,6 +10,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Changed
 
+- **New API addresses, with a version.** Everything is under `/api/v1`, and artifacts are at `/api/v1/artifacts` instead of `/api/sites`. The old addresses and older CLIs work until 0.4, so change your own scripts before then. The [address list](docs/API.md) shows what stays stable. Links to artifacts don't change. ([#79](https://github.com/puroman/reslope/pull/79))
 - **Sidebar and top bars in the new look.** The bars are frosted glass, so content shows through as you scroll, and the notification bell is smaller to match the buttons beside it. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Library, shared folders and Explore in the new look.** Pins are easier to see, an official version shows as a green check with its number, and on phones the Explore search and the bar for selected artifacts have room to breathe. ([#34](https://github.com/puroman/reslope/issues/34))
 - **Sharing in the new look.** The Share dialog, independent links, view history and bulk sharing use the same controls as the rest of the app, and link cards now fit a phone screen. ([#34](https://github.com/puroman/reslope/issues/34))

@@ -27,7 +27,7 @@ async function publication() {
     const controller = new AbortController();
     const close = () => controller.abort();
     onTestFinished(close);
-    const url = new URL("/api/sites/" + site.slug + "/events", "https://reader.example");
+    const url = new URL("/api/v1/artifacts/" + site.slug + "/events", "https://reader.example");
     if (shown) url.searchParams.set("version", shown);
     const request = new Request(url, { headers: peer, method, signal: controller.signal });
     return { close, response: streamSiteVersions(request, { params: Promise.resolve({ slug: site.slug }) }) };
@@ -147,6 +147,6 @@ describe("The event stream", () => {
       expect((await response).status, "connection " + attempt).toBe(attempt <= 40 ? 200 : 429);
       close();
     }
-    expect(() => checkRateLimit(new Request("https://reader.example/api/sites/notes/versions", { headers }))).not.toThrow();
+    expect(() => checkRateLimit(new Request("https://reader.example/api/v1/artifacts/notes/versions", { headers }))).not.toThrow();
   });
 });

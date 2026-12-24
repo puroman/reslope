@@ -20,7 +20,7 @@ const initial = Object.values(state.hydration.loaderData ?? {})[0] as ShellPage 
 const canSignIn = initial?.instance?.signInEnabled || (initial && "identity" in initial && initial.identity.oidcEnabled);
 const mayStartLogin = canSignIn && canStartAutomaticLogin(basePath);
 if (marker || mayStartLogin) {
-  void fetch(mountedPath(state.basename, "/api/auth/me"), { cache: "no-store", signal: AbortSignal.timeout(10_000) }).then(async response => {
+  void fetch(mountedPath(state.basename, "/api/v1/auth/me"), { cache: "no-store", signal: AbortSignal.timeout(10_000) }).then(async response => {
     if (response.ok) {
       const { user, oidcEnabled, autoLogin } = await response.json();
       if (user === null || typeof user?.id === "string") consumeLoginChange(Boolean(user), marker, state.basename || "/");

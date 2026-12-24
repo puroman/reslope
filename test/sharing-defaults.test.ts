@@ -64,7 +64,7 @@ async function member() {
     email: createId("mail") + "@test.example", emailVerified: true });
   const { id } = user, session = await mintSession(visitor(), id);
   const cookie = session.cookie.split(";")[0];
-  const request = new Request(origin + "/api/me/sharing", { method: "POST", headers: { cookie, origin } });
+  const request = new Request(origin + "/api/v1/me/sharing", { method: "POST", headers: { cookie, origin } });
   const json = (body: object, method = "POST") => new Request(request.url, {
     method, headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify(body),
   });
@@ -160,7 +160,7 @@ it("identifies the actual publishing tenant even when disabled", async () => {
   const a = await member(), id = createId("tenant"), name = "ZZ default";
   await join(a.id, id, name);
   await sql("UPDATE users SET tenant_id=$1 WHERE id=$2", [id, a.id]);
-  const read = async () => (await preferences.GET(new Request(origin + "/api/me/sharing/preferences", { headers: a.request.headers }))).json();
+  const read = async () => (await preferences.GET(new Request(origin + "/api/v1/me/sharing/preferences", { headers: a.request.headers }))).json();
   const result = await read();
   expect(result.tenants).toHaveLength(2);
   expect(result.defaultTenant).toEqual({ id, name, disabledAt: null });

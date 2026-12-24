@@ -14,7 +14,7 @@ import * as api from "@/lib/application/account/filing";
 import { POST as importFolders } from "@/lib/application/account/folder-import";
 import { setSiteOwnerIfUnowned } from "./fixtures/legacy-identity";
 
-const origin = "https://hub.example", base = origin + "/api/me/folders";
+const origin = "https://hub.example", base = origin + "/api/v1/me/folders";
 beforeEach(() => {
   const root = mkdtempSync(join(tmpdir(), "folders-"));
   vi.stubEnv("RESLOPE_DATA_DIR", root);

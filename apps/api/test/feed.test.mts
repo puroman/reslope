@@ -95,7 +95,7 @@ test("listening feed preserves the authorized directory and public browse", { ti
 
   await t.test("collection links apply current per-artifact permissions", async () => {
     const token = randomBytes(24).toString("hex");
-    const path = `/api/collections/${token}`;
+    const path = `/api/v1/collections/${token}`;
     await database.pool.query(
       "INSERT INTO sharing_scopes(id,owner_id,folder_id,token,enabled,audience,comments,updated_at) VALUES($1,$2,$3,$4,1,'private',0,$5)",
       [token, actors.owner.id, folder, token, Date.now()],
@@ -198,9 +198,9 @@ test("listening feed preserves the authorized directory and public browse", { ti
     assert.deepEqual(home.pinnedSites.map((site: any) => [site.slug, site.relationship]), [[sites.public, "public"]]);
   });
 
-  await t.test("keeps Explore and legacy GET /api/sites public-only for every caller", async () => {
+  await t.test("keeps Explore and legacy GET /api/v1/artifacts public-only for every caller", async () => {
     const credentials = { headers: { authorization: `Bearer ${actors.owner.token}` } };
-    for (const path of ["/api/v1/explore", "/api/sites"]) {
+    for (const path of ["/api/v1/explore", "/api/v1/artifacts"]) {
       const stranger = await json(await request(path), 200);
       const signedIn = await json(await request(`${path}?scope=owned`, credentials), 200);
       assert.deepEqual(slugs(stranger), [sites.public]);
@@ -214,7 +214,7 @@ test("listening feed preserves the authorized directory and public browse", { ti
       }
     }
     assert.deepEqual(await json(await request("/api/v1/instance", credentials), 200),
-      { displayName: "Fixture Hub", signInEnabled: true, guestSignInEnabled: true, signInDomains: ["team.example.test"] });
+      { displayName: "Fixture Hub", signInEnabled: true, guestSignInEnabled: true, signInDomains: ["team.example.test"], apiVersions: ["1"] });
     assert.equal((await fetch(new URL("/api/v1/feed", api.base))).status, 404);
   });
 
@@ -265,7 +265,7 @@ test("listening feed preserves the authorized directory and public browse", { ti
     api = await startApi(env);
     assert.equal((await request("/healthz")).status, 200);
     assert.deepEqual(await json(await request("/api/v1/instance"), 200),
-      { displayName: "Fixture Hub", signInEnabled: false, guestSignInEnabled: false });
+      { displayName: "Fixture Hub", signInEnabled: false, guestSignInEnabled: false, apiVersions: ["1"] });
     const login = await request("/api/auth/login", { redirect: "manual" });
     assert.match((await json(login, 400)).error, /Set RESLOPE_PUBLIC_URL to configure the callback/);
   });

@@ -44,7 +44,7 @@ it("restores the directory entry on publication", async () => {
 it("opens an unlisted page by address but withholds source from the metadata", async () => {
   const title = "Unlisted", { slug } = await publish(title, "unlisted");
   expect((await getSiteView(slug))?.site).toMatchObject({ slug, visibility: "unlisted" });
-  const result = await metadata(new Request("http://test.local/api/sites/" + slug), { params: Promise.resolve({ slug }) });
+  const result = await metadata(new Request("http://test.local/api/v1/artifacts/" + slug), { params: Promise.resolve({ slug }) });
   expect(result.status).toBe(200);
   const body = await result.json();
   expect(body).toMatchObject({ slug, title, sourceAccess: false });

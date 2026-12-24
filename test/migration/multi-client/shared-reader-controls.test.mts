@@ -30,7 +30,7 @@ async function uploadPackage(page: Page, publicUrl: string, heading: string, slu
     "index.html": strToU8("<h1>" + heading + "</h1>"),
     "details.html": strToU8("<h1>Synthetic details</h1>"),
   });
-  const uploads = publicUrl + "/api/uploads";
+  const uploads = publicUrl + "/api/v1/uploads";
   const title = "Shareable package";
   const opened = await request(page, uploads, "POST", { ...(slug ? { slug } : { title }),
     package: { source: "archive", name: "report.zip" } });
@@ -66,7 +66,7 @@ for (const mount of ["", "/migration"]) {
       await signIn(owner, publicUrl, mount, "owner");
       const heading = "First standalone package";
       const { slug, versionId } = await uploadPackage(owner, publicUrl, heading);
-      const site = publicUrl + "/api/sites/" + slug;
+      const site = publicUrl + "/api/v1/artifacts/" + slug;
       const { token, share: record } = await share(owner, site, { policy: "public", mode: "view", versionId });
       const next = await uploadPackage(owner, publicUrl, "New package revision", slug, versionId);
       assert.notEqual(next.versionId, versionId);
@@ -119,7 +119,7 @@ for (const mount of ["", "/migration"]) {
         { title: "Reader mode fixture", visibility: "private", html: "<h1>" + heading + "</h1>" });
       assert.equal(created.status, 200);
       const { slug, versionId } = created.data;
-      const site = publicUrl + "/api/sites/" + slug;
+      const site = publicUrl + "/api/v1/artifacts/" + slug;
       const canonical = publicUrl + "/s/" + slug;
       const editPath = mount + "/s/" + slug + "/edit";
       const edit = '.reader-card a.reader-share-edit[aria-label="Edit"][href*="/edit?share="]';
@@ -172,7 +172,7 @@ for (const mount of ["", "/migration"]) {
         await reader.keyboard.type(html);
         assert.equal(await reader.$eval(draft, input => input.value), html);
         await reader.waitForSelector(save + ":enabled");
-        const [saved] = await Promise.all([reader.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === mount + "/api/sites/" + slug + "/edit"), reader.click(save)]);
+        const [saved] = await Promise.all([reader.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === mount + "/api/v1/artifacts/" + slug + "/edit"), reader.click(save)]);
         return saved;
       }
       const changed = "Authorized independent edit";

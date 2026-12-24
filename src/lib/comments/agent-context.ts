@@ -67,7 +67,7 @@ export async function getAgentContext(request: Request, slug: string, threadId: 
   const { siteId, versionId, entry } = detail.space;
   const { anchor, context } = detail.thread;
   const messagesCursor = detail.messages.nextCursor;
-  const path = `/api/sites/${encodeURIComponent(slug)}/comments/${encodeURIComponent(threadId)}/messages`;
+  const path = `/api/v1/artifacts/${encodeURIComponent(slug)}/comments/${encodeURIComponent(threadId)}/messages`;
   return {
     schemaVersion: 1, dataTrust: "untrusted", scope: { siteId, versionId, entry }, threads: [detail],
     capabilities: {

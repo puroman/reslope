@@ -26,7 +26,7 @@ for (const mount of ["", "/migration"]) {
     reader.setDefaultTimeout(10_000);
     await openPage(reader, `${publicUrl}/s/${slug}`);
     await shows(reader, "First");
-    const { versionId: second } = await publish(`/api/sites/${slug}/versions`, "Second", { mode: "paste" });
+    const { versionId: second } = await publish(`/api/v1/artifacts/${slug}/versions`, "Second", { mode: "paste" });
     const refreshed = loads(reader);
     await reader.locator(".version-toast ::-p-text(Refresh to view)").click();
     await shows(reader, "Second");

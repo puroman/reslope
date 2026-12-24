@@ -13,7 +13,7 @@ import { folderFiles, testAudit } from "./helpers";
 import { tailwind } from "./fixtures/tailwind";
 import { isPost, isPut, uploadApi } from "./fixtures/upload-api";
 
-const COMMIT = /^\/api\/uploads\/[^/]+\/commit$/, FILES = /^\/api\/uploads\/[^/]+\/files\//, CHUNKS = /^\/api\/uploads\/[^/]+\/chunks$/;
+const COMMIT = /^\/api\/v1\/uploads\/[^/]+\/commit$/, FILES = /^\/api\/v1\/uploads\/[^/]+\/files\//, CHUNKS = /^\/api\/v1\/uploads\/[^/]+\/chunks$/;
 
 describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
   const api = uploadApi();
@@ -108,7 +108,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     it("publishes a page once when the answer is lost and the person tries again", async () => {
       const file = await save("report.html", "<title>Lost answer</title><h1>One</h1>");
       await page.goto(origin);
-      api.loseAnswer(isPost("/api/sites"));
+      api.loseAnswer(isPost("/api/v1/artifacts"));
       await chooseFile(file);
       await failed();
       await chooseFile(file);
@@ -138,7 +138,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
 
     it("publishes the page from the bookmarklet once when the answer is lost", async () => {
       await page.goto(origin);
-      api.loseAnswer(isPost("/api/sites"));
+      api.loseAnswer(isPost("/api/v1/artifacts"));
       const target = browser.waitForTarget(item => item.url() === origin + "/receive");
       await page.evaluate(() => {
         const receiver = window.open("/receive")!;
@@ -232,7 +232,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
 
   it("explains a full account and lets the person go on afterwards", async () => {
     await page.goto(origin);
-    api.refuse(isPost("/api/sites"), 403, { error: "Site limit reached", code: "quota_exceeded", details: { kind: "sites", limit: 3, used: 3, requested: 1 } });
+    api.refuse(isPost("/api/v1/artifacts"), 403, { error: "Site limit reached", code: "quota_exceeded", details: { kind: "sites", limit: 3, used: 3, requested: 1 } });
     const file = await save("quota.html", "<title>Quota</title>");
     await chooseFile(file);
     await says("You’re using 3 of 3 sites");
@@ -433,7 +433,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     it("keeps waiting when the server is busy while it unpacks", async () => {
       const site = await open();
       await pickArchive(await zip("busy.zip", "busy"));
-      api.refuse(({ method, path }) => method === "GET" && /^\/api\/uploads\/ver_/.test(path) && api.count(isPost(COMMIT)) === 1, 429, { error: "Too many requests" });
+      api.refuse(({ method, path }) => method === "GET" && /^\/api\/v1\/uploads\/ver_/.test(path) && api.count(isPost(COMMIT)) === 1, 429, { error: "Too many requests" });
       await send();
       await says("New version published");
       expect(await versions(site.id)).toBe(2);

@@ -41,7 +41,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
     const call = { method: init.method ?? "GET", url: input, body: init.body ? JSON.parse(String(init.body)) : undefined };
     calls.push(call);
-    const route = routes[`${call.method} ${input.replace("/api/sites/fly/connectors", "")}`];
+    const route = routes[`${call.method} ${input.replace("/api/v1/artifacts/fly/connectors", "")}`];
     if (!route) throw new Error(`Unexpected ${call.method} ${input}`);
     return route(call);
   });
@@ -139,7 +139,7 @@ describe("Live panel", () => {
     await act(() => approveHost.click());
     await settle();
     expect(calls).toContainEqual({
-      method: "POST", url: "/api/sites/fly/connectors/status/approve",
+      method: "POST", url: "/api/v1/artifacts/fly/connectors/status/approve",
       body: { declarationHash: HASH, confirmedHost: "status.example.com" },
     });
   });

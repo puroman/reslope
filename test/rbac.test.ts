@@ -405,7 +405,7 @@ it("reports a duplicate tenant separately from a missing user", async () => {
 it("skips the removal audit for an absent binding", async () => {
   const owner = await person(), site = await owner.publish();
   operator("test-platform-operator");
-  const request = new Request(origin + "/api/sites/" + site.slug + "/collaborators?userId=absent", {
+  const request = new Request(origin + "/api/v1/artifacts/" + site.slug + "/collaborators?userId=absent", {
     method: "DELETE", headers: { cookie: owner.cookie, origin, "content-type": "application/json" },
     body: JSON.stringify({ expectedRevision: 1 }),
   });
@@ -425,7 +425,7 @@ it("filters people by membership before applying the default search limit", asyn
     const outsider = await add("picker-outsider-" + n, "Picker outsider");
     await sql("UPDATE users SET last_login_at=$1 WHERE id=$2", [Date.now() + 1000, outsider.id]);
   }
-  const result = await search(new Request(origin + "/api/users/search?q=Picker", { headers: { cookie: viewer.cookie } }));
+  const result = await search(new Request(origin + "/api/v1/users/search?q=Picker", { headers: { cookie: viewer.cookie } }));
   expect(result.status).toBe(200);
   expect((await result.json()).users.map((row: { id: string }) => row.id)).toEqual([wanted.id]);
 });
@@ -490,7 +490,7 @@ async function snapshots() {
   const latest = async () => (await getSite(site.id))!.currentVersionId;
   const original = site.currentVersionId, foreign = other.currentVersionId;
   const get = (who: Person, version = original, headers = {}) => download(
-    new Request(origin + "/api/sites/" + site.slug + "/export?version=" + version,
+    new Request(origin + "/api/v1/artifacts/" + site.slug + "/export?version=" + version,
       { headers: { cookie: who.cookie, ...headers } }), context(site));
   await owner.edit(site, "<html>second</html>");
   const enable = () => vi.stubEnv("RESLOPE_ADMIN_EMAILS", manager.email);

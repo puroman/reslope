@@ -31,7 +31,7 @@ export default function VersionHistory(props: Props) {
 function Versions({ slug, collection, permissions, onUpload, onBeforeRollback, onRolledBack, close }: Props & { close: () => void }) {
   const { t, locale, path, request } = useUi();
   const { confirm } = useConfirm();
-  const { data, error } = useSiteData<History>(request, `/api/sites/${slug}/versions`, t("Failed to load"), { live: history => Boolean(history.canManageOfficial) });
+  const { data, error } = useSiteData<History>(request, `/api/v1/artifacts/${slug}/versions`, t("Failed to load"), { live: history => Boolean(history.canManageOfficial) });
   const [busy, setBusy] = useState<string>();
   const [problem, setProblem] = useState("");
 
@@ -47,7 +47,7 @@ function Versions({ slug, collection, permissions, onUpload, onBeforeRollback, o
     if (!await confirm({ title: t("Roll back to this version? A new version is added at the top of the history; neither the history nor the current content is lost.") })) return;
     if (onBeforeRollback && !onBeforeRollback()) return;
     await run(version, async () => {
-      await call(request, `/api/sites/${slug}/rollback`, t("Failed to roll back"), { method: "POST", body: { versionId: version.id } });
+      await call(request, `/api/v1/artifacts/${slug}/rollback`, t("Failed to roll back"), { method: "POST", body: { versionId: version.id } });
       window.dispatchEvent(new Event(OFFICIAL_CHANGED));
       onRolledBack?.();
     });

@@ -23,10 +23,10 @@ import { saveSetting } from "./fixtures/stored";
 
 workspace("console");
 
-const endpoint = "/api/admin/settings";
+const endpoint = "/api/v1/admin/settings";
 const save = (values: object, credentials: Credentials = operator) => PUT(request(endpoint, credentials, "PUT", { values }));
 const run = (task: string, credentials: Credentials = operator, dryRun?: boolean) =>
-  maintenance(request("/api/admin/maintenance", credentials, "POST", { task, dryRun }));
+  maintenance(request("/api/v1/admin/maintenance", credentials, "POST", { task, dryRun }));
 const history = () => listAdminLog({ targetId: "settings" });
 const days = (auditRetentionDays: number | null) => updateSettings({ auditRetentionDays }, null);
 const day = 86_400_000;
@@ -144,10 +144,10 @@ async function privateUpload() {
   vi.stubEnv("RESLOPE_DEFAULT_VISIBILITY", "private");
   await updateSettings({ anonymousSites: "read-only" }, null);
   const browser = { cookie: "__Host-reslope_anon=anon_guide", origin };
-  const response = await publish(request("/api/sites", browser, "POST", { mode: "paste", html: "<h1>Route</h1>" }));
+  const response = await publish(request("/api/v1/artifacts", browser, "POST", { mode: "paste", html: "<h1>Route</h1>" }));
   expect(response.status).toBe(200);
   const { slug } = await response.json() as { slug: string };
-  const path = "/api/sites/" + slug;
+  const path = "/api/v1/artifacts/" + slug;
   const ctx = route({ slug });
   return {
     slug, browser, path, ctx,

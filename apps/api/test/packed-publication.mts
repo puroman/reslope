@@ -178,7 +178,7 @@ test("packed and installed CLI publication over the standalone API", { timeout: 
     const commits = gateway.traffic.filter(record => record.method === "POST" && record.path.endsWith("/commit"));
     assert.equal(commits.length, 1);
     assert.match(commits[0].key, /:commit:0$/);
-    assert.ok(gateway.traffic.slice(prior).some(record => record.method === "GET" && record.path.includes("/api/operations/") && record.status === 200));
+    assert.ok(gateway.traffic.slice(prior).some(record => record.method === "GET" && record.path.includes("/api/v1/operations/") && record.status === 200));
     const { rows } = await database.pool.query("SELECT slug FROM sites WHERE title=$1", [publishLabel]);
     assert.deepEqual(rows, [{ slug }]);
   });
@@ -284,6 +284,6 @@ test("packed and installed CLI publication over the standalone API", { timeout: 
     const requests = gateway.traffic.slice(before);
     const publication = requests.find(record => record.method === "POST" && record.path === mount + "/api/v1/publications");
     assert.equal(publication?.status, 202);
-    assert.ok(requests.some(record => record.method === "GET" && record.path.startsWith(mount + "/api/uploads/")));
+    assert.ok(requests.some(record => record.method === "GET" && record.path.startsWith(mount + "/api/v1/uploads/")));
   });
 });

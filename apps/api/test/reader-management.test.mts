@@ -7,7 +7,7 @@ test("reader sharing exposes the owner's policy, independent grants and view his
   const { slug } = await readJson(await http("/api/v1/publications", {
     method: "POST", body: { html: "<p>Shared locally</p>", title: "Owner workflow", visibility: "private" },
   }), 200);
-  const site = "/api/sites/" + slug;
+  const site = "/api/v1/artifacts/" + slug;
   const reader = site + "?view=metadata&controls=sharing";
   const owner = await readJson(await http(reader), 200);
   assert.equal(owner.management.visibility, "private");
@@ -62,5 +62,5 @@ test("reader sharing exposes the owner's policy, independent grants and view his
   const invite = { email: "reader-unregistered@example.test" };
   assert.equal((await http(grants, { method: "POST", body: invite })).status, 200);
   assert.equal((await http(grants + "?" + new URLSearchParams(invite), { method: "DELETE" })).status, 200);
-  assert.equal((await http("/api/users/search?q=Ow", { token: null })).status, 401);
+  assert.equal((await http("/api/v1/users/search?q=Ow", { token: null })).status, 401);
 });

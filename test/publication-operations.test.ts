@@ -62,9 +62,9 @@ describe("publication operations", () => {
 
     // A client may repeat a request after an upgrade. Another digest for it would be refused as a reused key.
     it.each([
-      ["JSON", "/api/sites", { "content-type": "application/json" }, () => JSON.stringify({ mode: "paste", html: "<p>Pinned" }),
+      ["JSON", "/api/v1/artifacts", { "content-type": "application/json" }, () => JSON.stringify({ mode: "paste", html: "<p>Pinned" }),
         "3f984af6eba67b5887d92a43fbe213cdb4c087ad47e70280a3841f110b45965d"],
-      ["form", "/api/sites?x=1", { "x-artifact-operation-input": "input", "x-artifact-tenant": "tenant", "x-artifact-share": "share" }, () => {
+      ["form", "/api/v1/artifacts?x=1", { "x-artifact-operation-input": "input", "x-artifact-tenant": "tenant", "x-artifact-share": "share" }, () => {
         const form = new FormData();
         for (const [name, value] of [["official", "false"], ["mode", "file"], ["title", "Pinned"]]) form.set(name, value);
         form.append("file", new Blob(["<p>Pinned"]), "a.html");

@@ -7,7 +7,7 @@ import { viewerAccessOptions } from "../sharing/viewer-access";
 
 /** Whether viewers may edit, for every artifact of the organization that has no setting of its own. */
 export default function TenantViewerAccess({ tenantId }: { tenantId: string }) {
-  const { t, json } = useUi(), endpoint = `/api/tenants/${encodeURIComponent(tenantId)}/viewer-access`;
+  const { t, json } = useUi(), endpoint = `/api/v1/tenants/${encodeURIComponent(tenantId)}/viewer-access`;
   const [data, setData] = useState<ViewerAccessState | null>(null);
   const [error, setError] = useState(""), [saved, setSaved] = useState(false), [busy, setBusy] = useState(false);
   useEffect(() => {

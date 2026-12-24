@@ -1,6 +1,6 @@
 {
   "paths": {
-    "/api/admin/log": {
+    "/api/v1/admin/log": {
       "get": {
         "operationId": "readAdminLog",
         "summary": "Read the administrator audit log",
@@ -25,7 +25,7 @@
         }
       }
     },
-    "/api/admin/maintenance": {
+    "/api/v1/admin/maintenance": {
       "post": {
         "operationId": "runAdminMaintenance",
         "summary": "Run an existing administrator maintenance task",
@@ -79,7 +79,7 @@
         }
       }
     },
-    "/api/admin/overview": {
+    "/api/v1/admin/overview": {
       "get": {
         "operationId": "readAdminOverview",
         "summary": "Read platform administration counts",
@@ -104,7 +104,7 @@
         }
       }
     },
-    "/api/admin/preview-key": {
+    "/api/v1/admin/preview-key": {
       "get": {
         "operationId": "readAdminPreviewKey",
         "summary": "Read the preview signing key revision",
@@ -155,7 +155,7 @@
         }
       }
     },
-    "/api/admin/reconcile": {
+    "/api/v1/admin/reconcile": {
       "post": {
         "operationId": "reconcileAdminStorage",
         "summary": "Reconcile unreferenced artifact versions in storage",
@@ -193,7 +193,7 @@
         }
       }
     },
-    "/api/admin/settings": {
+    "/api/v1/admin/settings": {
       "get": {
         "operationId": "readAdminSettings",
         "summary": "Read platform settings",
@@ -244,7 +244,7 @@
         }
       }
     },
-    "/api/admin/sites": {
+    "/api/v1/admin/artifacts": {
       "get": {
         "operationId": "readAdminSites",
         "summary": "Read the administrator artifact listing",
@@ -269,7 +269,7 @@
         }
       }
     },
-    "/api/admin/sites/{slug}": {
+    "/api/v1/admin/artifacts/{slug}": {
       "patch": {
         "operationId": "updateAdminSite",
         "summary": "Update an artifact as an administrator",
@@ -346,7 +346,7 @@
         ]
       }
     },
-    "/api/admin/sites/{slug}/owner": {
+    "/api/v1/admin/artifacts/{slug}/owner": {
       "post": {
         "operationId": "createAdminSiteOwner",
         "summary": "Create an artifact's account ownership",
@@ -387,7 +387,7 @@
         ]
       }
     },
-    "/api/admin/tag-groups": {
+    "/api/v1/admin/tag-groups": {
       "get": {
         "operationId": "readAdminTagGroups",
         "summary": "Read platform tag groups",
@@ -461,7 +461,7 @@
         }
       }
     },
-    "/api/admin/tenants/availability": {
+    "/api/v1/admin/tenants/availability": {
       "get": {
         "operationId": "readAdminTenantAvailability",
         "summary": "Read workspace identifier availability",
@@ -486,7 +486,7 @@
         }
       }
     },
-    "/api/admin/users": {
+    "/api/v1/admin/users": {
       "get": {
         "operationId": "readAdminUsers",
         "summary": "Read the administrator account listing",
@@ -511,7 +511,7 @@
         }
       }
     },
-    "/api/admin/users/{id}": {
+    "/api/v1/admin/users/{id}": {
       "patch": {
         "operationId": "updateAdminUser",
         "summary": "Update an account as an administrator",
@@ -552,7 +552,7 @@
         ]
       }
     },
-    "/api/admin/users/{id}/tenant": {
+    "/api/v1/admin/users/{id}/tenant": {
       "patch": {
         "operationId": "updateAdminUserTenant",
         "summary": "Update an account's default workspace",
@@ -593,7 +593,7 @@
         ]
       }
     },
-    "/api/authorization/bindings": {
+    "/api/v1/authorization/bindings": {
       "get": {
         "operationId": "readBindings",
         "summary": "Read authorization bindings",
@@ -644,7 +644,7 @@
         }
       }
     },
-    "/api/authorization/bindings/{id}": {
+    "/api/v1/authorization/bindings/{id}": {
       "patch": {
         "operationId": "updateBinding",
         "summary": "Update an authorization binding",
@@ -721,7 +721,7 @@
         ]
       }
     },
-    "/api/authorization/effective": {
+    "/api/v1/authorization/effective": {
       "get": {
         "operationId": "readEffective",
         "summary": "Read effective authorization",
@@ -746,7 +746,7 @@
         }
       }
     },
-    "/api/authorization/resources": {
+    "/api/v1/authorization/resources": {
       "get": {
         "operationId": "readResources",
         "summary": "Read authorization resources",
@@ -771,7 +771,7 @@
         }
       }
     },
-    "/api/authorization/roles": {
+    "/api/v1/authorization/roles": {
       "get": {
         "operationId": "readRoles",
         "summary": "Read authorization roles",
@@ -796,7 +796,7 @@
         }
       }
     },
-    "/api/authorization/subjects": {
+    "/api/v1/authorization/subjects": {
       "get": {
         "operationId": "readSubjects",
         "summary": "Read authorization subjects",
@@ -821,7 +821,7 @@
         }
       }
     },
-    "/api/me/folders/{id}": {
+    "/api/v1/me/folders/{id}": {
       "patch": {
         "operationId": "updateFolder",
         "summary": "Update an account folder",
@@ -898,7 +898,7 @@
         ]
       }
     },
-    "/api/me/folders/import": {
+    "/api/v1/me/folders/import": {
       "post": {
         "operationId": "createFolderImport",
         "summary": "Create imported folder state",
@@ -926,7 +926,7 @@
         }
       }
     },
-    "/api/me/pins": {
+    "/api/v1/me/pins": {
       "get": {
         "operationId": "readPins",
         "summary": "Read the account's pinned artifacts",
@@ -977,7 +977,7 @@
         }
       }
     },
-    "/api/me/pins/{slug}": {
+    "/api/v1/me/pins/{slug}": {
       "put": {
         "operationId": "setPin",
         "summary": "Set a pinned artifact",
@@ -1054,7 +1054,7 @@
         ]
       }
     },
-    "/api/me/sharing/batch": {
+    "/api/v1/me/sharing/batch": {
       "post": {
         "operationId": "createSharingBatch",
         "summary": "Create batch sharing results",
@@ -1082,7 +1082,7 @@
         }
       }
     },
-    "/api/me/sharing/move": {
+    "/api/v1/me/sharing/move": {
       "post": {
         "operationId": "createSharingMove",
         "summary": "Create the artifact's sharing scope",
@@ -1110,7 +1110,7 @@
         }
       }
     },
-    "/api/me/sharing/preferences": {
+    "/api/v1/me/sharing/preferences": {
       "get": {
         "operationId": "readSharingPreferences",
         "summary": "Read sharing preferences",
@@ -1161,7 +1161,7 @@
         }
       }
     },
-    "/api/me/sharing/scopes": {
+    "/api/v1/me/sharing/scopes": {
       "get": {
         "operationId": "readSharingScopes",
         "summary": "Read sharing scopes",
@@ -1229,7 +1229,7 @@
         }
       }
     },
-    "/api/me/sharing/summary": {
+    "/api/v1/me/sharing/summary": {
       "get": {
         "operationId": "readSharingSummary",
         "summary": "Read the account's sharing summary",
@@ -1254,7 +1254,7 @@
         }
       }
     },
-    "/api/notifications": {
+    "/api/v1/notifications": {
       "get": {
         "operationId": "readNotifications",
         "summary": "Read the account's notifications",
@@ -1305,7 +1305,7 @@
         }
       }
     },
-    "/api/tenants": {
+    "/api/v1/tenants": {
       "get": {
         "operationId": "readTenants",
         "summary": "Read workspaces visible to the caller",
@@ -1356,7 +1356,7 @@
         }
       }
     },
-    "/api/tenants/{tenantId}": {
+    "/api/v1/tenants/{tenantId}": {
       "patch": {
         "operationId": "updateTenant",
         "summary": "Update workspace details",
@@ -1433,7 +1433,7 @@
         ]
       }
     },
-    "/api/tenants/{tenantId}/members": {
+    "/api/v1/tenants/{tenantId}/members": {
       "get": {
         "operationId": "readTenantMembers",
         "summary": "Read workspace membership",
@@ -1510,7 +1510,7 @@
         ]
       }
     },
-    "/api/tenants/{tenantId}/sharing-defaults": {
+    "/api/v1/tenants/{tenantId}/sharing-defaults": {
       "get": {
         "operationId": "readTenantSharingDefaults",
         "summary": "Read workspace sharing defaults",
@@ -1587,7 +1587,7 @@
         ]
       }
     },
-    "/api/tenants/{tenantId}/viewer-access": {
+    "/api/v1/tenants/{tenantId}/viewer-access": {
       "get": {
         "operationId": "readTenantViewerAccess",
         "summary": "Read whether viewers may edit a workspace's artifacts",
@@ -1664,7 +1664,7 @@
         ]
       }
     },
-    "/api/me/folders": {
+    "/api/v1/me/folders": {
       "get": {
         "operationId": "readFolders",
         "summary": "Read the account's folders",
@@ -1715,7 +1715,7 @@
         }
       }
     },
-    "/api/me/folders/assignments": {
+    "/api/v1/me/folders/assignments": {
       "put": {
         "operationId": "setAssignments",
         "summary": "Set an artifact's folder assignment",
@@ -1743,7 +1743,7 @@
         }
       }
     },
-    "/api/me/sites": {
+    "/api/v1/me/artifacts": {
       "get": {
         "operationId": "readSites",
         "summary": "Read owned and collaborative artifacts",

@@ -45,7 +45,7 @@ installation, ask for the real one. Keep each connection on its own server.
 | --- | --- |
 | Local disk | With the CLI installed, check `reslope whoami`. Sign in if needed with `reslope login --base "$BASE"`. Build from a checkout with `bun install --cwd cli && bun run --cwd cli build && bun link --cwd cli`. |
 | MCP client | Connect to `$BASE/mcp` over Streamable HTTP. Use native OAuth consent where available, otherwise a configured personal or operator Bearer credential. For a stdio-only client, run `reslope mcp` as the relay. Check `reslope_connection` for identity and limits. |
-| Direct API | Check `GET /api/auth/me`. The examples below use Bash and a personal Bearer token. Public reads can omit authentication where permitted. |
+| Direct API | Check `GET /api/v1/auth/me`. The examples below use Bash and a personal Bearer token. Public reads can omit authentication where permitted. |
 
 Use `reslope://skill` for this reference and `docs/MCP.md` in the repository for the catalog and migration
 notes. Prompt clients can run `publish-to-team`, `share-with-team`, `iterate-on-comments`, `find-template` and
@@ -101,9 +101,9 @@ for file in "$HOME/.config/reslope/tokens/$HOST" "$HOME/.config/reslope/token"; 
   if [ -r "$file" ]; then TOKEN=$(cat "$file"); fi
 done
 if [ -n "$TOKEN" ]; then
-  curl -sS -i "$BASE/api/auth/me" -H "Authorization: Bearer $TOKEN"
+  curl -sS -i "$BASE/api/v1/auth/me" -H "Authorization: Bearer $TOKEN"
 else
-  curl -sS -i "$BASE/api/auth/me"
+  curl -sS -i "$BASE/api/v1/auth/me"
 fi
 ```
 
@@ -117,7 +117,7 @@ Personal publications belong to that account immediately and need no management 
 | No personal credential | For native MCP use its OAuth flow. For direct HTTP use the device flow below. With `oidcEnabled:false` explain that sign-in needs operator setup or an existing credential. Offer a browser upload if allowed. |
 | Forbidden, network or server failure | Diagnose the cause before requesting another login. |
 
-Start a device grant with `curl -sS -i -X POST "$BASE/api/device/start"`. **Before polling**, send a clickable
+Start a device grant with `curl -sS -i -X POST "$BASE/api/v1/device/start"`. **Before polling**, send a clickable
 link using the exact `verification_url`. Translate `user_message`. Include the unchanged
 `verification_url_manual` and `user_code` plus the expiry. Keep `device_code` private. Never invent a link.
 Opening the page on the user's device is optional. A link hidden in tool output is insufficient.
@@ -127,7 +127,7 @@ work and audience ready. Follow `interval` and `expires_in` (defaults 5 and 600 
 limits or slower polling instructions. Handle the response privately.
 
 ```bash
-curl -sS -X POST "$BASE/api/device/poll" -H 'Content-Type: application/json' \
+curl -sS -X POST "$BASE/api/v1/device/poll" -H 'Content-Type: application/json' \
   -d '{"device_code":"<private device_code from start>"}'
 ```
 
@@ -148,17 +148,17 @@ new grant. Neither outcome authorizes anonymous publication or wider sharing.
 
 | Question | MCP | CLI | HTTP GET |
 | --- | --- | --- | --- |
-| What have I published? | `reslope_find` without keywords | `reslope find` | `/api/me/sites` |
-| What's public? | `reslope_find {scope:"public"}` | `reslope find --public` | `/api/sites`, even with a token |
-| Where did we discuss this? | `reslope_find` with `query` and/or tags | `reslope find <words…> [-t <tag>…]` | `/api/search?q=…&tag=…` |
-| What's in this artifact? | `reslope_get_artifact`, `reslope_read` | `reslope info <slug>`, `reslope ls <slug>`, `reslope read <slug>` | `/api/sites/<slug>`, then `/text` under it |
+| What have I published? | `reslope_find` without keywords | `reslope find` | `/api/v1/me/artifacts` |
+| What's public? | `reslope_find {scope:"public"}` | `reslope find --public` | `/api/v1/artifacts`, even with a token |
+| Where did we discuss this? | `reslope_find` with `query` and/or tags | `reslope find <words…> [-t <tag>…]` | `/api/v1/search?q=…&tag=…` |
+| What's in this artifact? | `reslope_get_artifact`, `reslope_read` | `reslope info <slug>`, `reslope ls <slug>`, `reslope read <slug>` | `/api/v1/artifacts/<slug>`, then `/text` under it |
 
 Separate `owned` from `collaborating`. An empty personal page is a valid result. On failure, check the current
 connection, explain the problem and label any fallback public catalog explicitly. Public and personal listing
 scopes take no keywords.
 
 Page newest-first listings with `limit` (50 by default, 200 maximum). A response budget may shorten a page. Read
-`total` and follow `nextCursor` (alias `next`) as `cursor` while `hasMore`. Try `/api/me/sites?limit=50` then
+`total` and follow `nextCursor` (alias `next`) as `cursor` while `hasMore`. Try `/api/v1/me/artifacts?limit=50` then
 add `&cursor=<nextCursor>`. The CLI prints continuation commands on stderr. HTTP lists without either parameter
 retain the full-list format.
 
@@ -175,12 +175,12 @@ the same search. Inspect `matched` and use a result's `versionId` and `matches[]
 locator.
 
 ```bash
-curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/api/search?q=quota%20settings&limit=10"
-curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/api/search?tag=project:cloud&tag=type:report&limit=10"
-curl -sSG -H "Authorization: Bearer $TOKEN" "$BASE/api/sites/$SLUG/text" \
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/search?q=quota%20settings&limit=10"
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/search?tag=project:cloud&tag=type:report&limit=10"
+curl -sSG -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/artifacts/$SLUG/text" \
   --data-urlencode "at=$LOCATOR" --data-urlencode "version_id=$VERSION"
-curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/api/sites/$SLUG/text?max_chars=20000"
-curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/api/sites/$SLUG/text?file=src/app.js"
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/artifacts/$SLUG/text?max_chars=20000"
+curl -sS -H "Authorization: Bearer $TOKEN" "$BASE/api/v1/artifacts/$SLUG/text?file=src/app.js"
 ```
 
 The first assembled read gives an `outline` by file, stripped HTML and extracted document text where available
@@ -193,7 +193,7 @@ For a literal of two or more characters within one slug, use `reslope_grep` with
 `reslope grep "text to locate" "$SLUG" --json`.
 
 ```sh
-curl -G "$BASE/api/sites/$SLUG/grep" \
+curl -G "$BASE/api/v1/artifacts/$SLUG/grep" \
   -H "Authorization: Bearer $TOKEN" --data-urlencode 'q=text to locate'
 ```
 
@@ -215,7 +215,7 @@ no recommendation, state the status before relying on the work. Keep experiments
 `include_drafts: true`, `--include-drafts` or `include_drafts=1` over HTTP.
 
 On request, managers can change lifecycle through `reslope_set_lifecycle`, `reslope lifecycle set` or
-`PUT /api/sites/<slug>/lifecycle`. Send `state` (`active` to restore, `retired` or `superseded`),
+`PUT /api/v1/artifacts/<slug>/lifecycle`. Send `state` (`active` to restore, `retired` or `superseded`),
 `expectedRevision` from details and optional `reason`. Superseding requires `replacementSlug` in the same
 workspace. Active can also set `draft`. Recheck status after a conflict.
 
@@ -223,7 +223,7 @@ workspace. Active can also set `draft`. Recheck status after a conflict.
 
 Check `reslope_templates` for reports, proposals, reviews and decks. Filter by `query`, `kind`, `project` or
 `topic`. On `matched:false` the list may include all templates. Search directly with
-`GET /api/search?tag=type:template&q=…` or attach `reslope://templates/<slug>`. Only owners and administrators
+`GET /api/v1/search?tag=type:template&q=…` or attach `reslope://templates/<slug>`. Only owners and administrators
 can add or remove `type:template`. Readers can fork a template. The independent copy drops that tag.
 
 Give `reslope_fork` the new `title`, `tags`, `folder_id` and agreed `visibility`. A `titleError`, `tagsError`,
@@ -241,8 +241,8 @@ reslope move --unfiled -- "<artifact-slug>"
 ```
 
 ```bash
-curl -sS "$BASE/api/me/folders" -H "authorization: Bearer $TOKEN"
-curl -sS -X PUT "$BASE/api/me/folders/assignments" \
+curl -sS "$BASE/api/v1/me/folders" -H "authorization: Bearer $TOKEN"
+curl -sS -X PUT "$BASE/api/v1/me/folders/assignments" \
   -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"slug":"<artifact-slug>","folderId":"<folder-id>"}'
 ```
@@ -260,7 +260,7 @@ every delivery, including original archive bytes.
 
 ### Check size and shape
 
-Read `uploadLimits` from `GET /api/auth/me` even before local extraction. Anonymous callers get limits too. Use
+Read `uploadLimits` from `GET /api/v1/auth/me` even before local extraction. Anonymous callers get limits too. Use
 the server's values over these defaults.
 
 | Limit | Default | What counts |
@@ -318,10 +318,10 @@ stable across retries. The examples use variables such as `$CREATE_KEY`, `$START
 - MCP accepts `operation_key` on publish, content update, edit and upload start. Ask `reslope_operation_status`
   with `key` about a lost answer. Check `reslope_upload_status` with `upload_id` for staged files and package
   processing.
-- HTTP takes `Idempotency-Key` on POST to `/api/sites`, `/api/sites/<slug>/versions`, `/api/sites/<slug>/edit`,
-  `/api/uploads` and `/api/uploads/<versionId>/commit`. Keep the same authenticated owner or established
+- HTTP takes `Idempotency-Key` on POST to `/api/v1/artifacts`, `/api/v1/artifacts/<slug>/versions`, `/api/v1/artifacts/<slug>/edit`,
+  `/api/v1/uploads` and `/api/v1/uploads/<versionId>/commit`. Keep the same authenticated owner or established
   anonymous cookie. Reusing a key with different input can give 409 `idempotency_conflict`.
-- `GET /api/operations/<key>` reports `running`, `retryable` or `completed`. A completed publication saves
+- `GET /api/v1/operations/<key>` reports `running`, `retryable` or `completed`. A completed publication saves
   `result` and `httpStatus` with the commit for seven days. Replay with identical arguments. Check access
   separately if recovery returns only the artifact. On 409 `operation_in_progress` wait and check again. After a
   five-minute lease another attempt can resume and the old worker loses commit rights.
@@ -357,7 +357,7 @@ from disk. Avoid typing their bytes into chat or re-encoding them through the mo
 2. Keep `versionId` and the private `handoff`. It supplies `pack`, `command`, `method` (PUT), `url`, `headers`,
    `expiresAt` and `maxBytes`. After reviewing the folder, substitute it for `<folder>` in `pack`, or skip
    packing an existing archive. Run the supplied command privately. Its form is
-   `curl --fail-with-body -sS -T site.zip -H 'X-Upload-Ticket: <ticket>' "$BASE/api/uploads/$SID/handoff"`.
+   `curl --fail-with-body -sS -T site.zip -H 'X-Upload-Ticket: <ticket>' "$BASE/api/v1/uploads/$SID/handoff"`.
    Check `uploaded`, `bytes` and `sha256`.
 3. Publish or update with `upload_id` and the agreed access. Poll status through completion before delivering
    the result.
@@ -366,7 +366,7 @@ The ticket can write just that archive. The shell needs no account credential. R
 remain separate. Never paste tickets into chat or store them in files. The server records issuance, owner, use
 and transfer details. The first PUT consumes the ticket even on failure. After a failure or the 15-minute
 deadline, request `reslope_upload_link` with `upload_id`. The owner can also POST
-`/api/uploads/<versionId>/handoff`. A fresh ticket replaces any unused one.
+`/api/v1/uploads/<versionId>/handoff`. A fresh ticket replaces any unused one.
 
 Without a shell, send small trees inline or use `reslope_upload_start` followed by `reslope_upload_write`. For
 each file start at index zero, send consecutive base64 pieces of at most 256 KiB decoded and set `final:true` on
@@ -374,7 +374,7 @@ the last one. Use path `original` for package archive bytes. Publish or update o
 
 ### Direct HTTP in one request
 
-Select a mode for `POST /api/sites` or a complete replacement at `POST /api/sites/<slug>/versions`.
+Select a mode for `POST /api/v1/artifacts` or a complete replacement at `POST /api/v1/artifacts/<slug>/versions`.
 
 | Input | Request fields |
 | --- | --- |
@@ -390,12 +390,12 @@ and exactly one of `content` (text) or `base64` (binary). Using both gives 400. 
 serializer to handle quotes and newlines.
 
 ```bash
-curl -sS -X POST "$BASE/api/sites" \
+curl -sS -X POST "$BASE/api/v1/artifacts" \
   -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $CREATE_KEY" \
   -H 'Content-Type: application/json' --data-binary @body.json
 ```
 
-A successful inline creation at `POST /api/sites` returns 200. Keep `slug`, `title`, `kind`, `versionId`, `url`
+A successful inline creation at `POST /api/v1/artifacts` returns 200. Keep `slug`, `title`, `kind`, `versionId`, `url`
 and `visibility`. Check actual `access` in site details. HTML paste and HTML file uploads produce `single`,
 trees and ZIPs produce `folder`, and documents produce `document`. Resolve the returned path against the
 deployment origin, keeping the mount exactly once. Personal creations need no site token. Treat an unowned
@@ -423,15 +423,15 @@ on any failed transfer.
 
 ```bash
 set -eo pipefail
-SID=$(curl --fail-with-body -sS "$BASE/api/uploads" \
+SID=$(curl --fail-with-body -sS "$BASE/api/v1/uploads" \
   -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $START_KEY" \
   -H 'Content-Type: application/json' -d '{"title":"Demo"}' |
   python3 -c 'import sys,json; print(json.load(sys.stdin)["versionId"])')
 for f in index.html media/demo.mp4; do
-  curl --fail-with-body -sS -T "$f" "$BASE/api/uploads/$SID/files/$f" \
+  curl --fail-with-body -sS -T "$f" "$BASE/api/v1/uploads/$SID/files/$f" \
     -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/octet-stream'
 done
-curl --fail-with-body -sS "$BASE/api/uploads/$SID/commit" \
+curl --fail-with-body -sS "$BASE/api/v1/uploads/$SID/commit" \
   -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $COMMIT_KEY" \
   -H 'Content-Type: application/json' -d '{}'
 ```
@@ -442,7 +442,7 @@ A different caller may see a 404. Retrying a path replaces its bytes. On 409 `up
 `retryable:true` pause, lower concurrency and resend just that file in the same session. Wait for all PUTs to
 succeed.
 
-`GET /api/uploads/<versionId>` lists finished files with SHA-256 receipts, partial progress and `expiresAt`.
+`GET /api/v1/uploads/<versionId>` lists finished files with SHA-256 receipts, partial progress and `expiresAt`.
 Uncommitted data expires six hours after opening. A failed entry check can return 400. Keyed requests preserve
 staged data for recovery until expiry where unkeyed failures may discard it. A successful synchronous commit
 returns the artifact. Large videos support seeking.
@@ -455,7 +455,7 @@ Use these forms at session start when `uploadLimits.packageUploads: 1` is presen
 | Source | Start body | Transfer |
 | --- | --- | --- |
 | Folder | `{"package":{"source":"folder","directories":["empty"]}}` | PUT by path. Include empty directories in the list. Even a one-file folder stays a package. |
-| ZIP, RAR, 7z, TAR, TAR.GZ or TGZ | `{"package":{"source":"archive","name":"report.7z"}}` | PUT the unchanged binary to `/api/uploads/<versionId>/files/original` without multipart encoding. |
+| ZIP, RAR, 7z, TAR, TAR.GZ or TGZ | `{"package":{"source":"archive","name":"report.7z"}}` | PUT the unchanged binary to `/api/v1/uploads/<versionId>/files/original` without multipart encoding. |
 
 Only `packagePaths: 1` signals support for hidden files, `.git` and `node_modules`. Keep legacy exclusions
 without it. Even when supported, review every file before sending. Original archives consume quota, can contain
@@ -464,19 +464,19 @@ OS metadata absent from the displayed tree and are removed with the version.
 A package has a generated directory. A root `index.html` or `index.htm` can open directly. HTML pages use the
 sandbox and other files can appear in listings without individual downloads. Replace the entire version to edit
 it. A package can replace a folder artifact. Download a readable revision via
-`/api/sites/<slug>/download?version=<id>` for its retained archive or a ZIP of a folder. Use `/export` for a
+`/api/v1/artifacts/<slug>/download?version=<id>` for its retained archive or a ZIP of a folder. Use `/export` for a
 source ZIP. A retained ZIP can be returned byte for byte. Generated exports omit internal package assets.
 
 **Resuming bytes.** With `archiveChunks: 1`, PUT sequential binary chunks to
-`/api/uploads/<versionId>/chunks?index=0&final=0` starting at zero. Respect `archiveChunkBytes` (4 MiB), and set
+`/api/v1/uploads/<versionId>/chunks?index=0&final=0` starting at zero. Respect `archiveChunkBytes` (4 MiB), and set
 `final=1` on the last piece. Compare byte counts and SHA-256 from `partialFiles[].chunks` with the local prefix
 before skipping anything. Identical parts can replay. Different bytes at an accepted index fail. Choose one
 transfer method per session. MCP retains its 256 KiB limit. The final part seals the archive. Assembly waits for
 submission.
 
-**Finishing.** With `asyncPackages: 1`, POST `/api/uploads/<versionId>/commit?async=1`. A 202 acknowledges the
+**Finishing.** With `asyncPackages: 1`, POST `/api/v1/uploads/<versionId>/commit?async=1`. A 202 acknowledges the
 job. Poll status every few seconds until `completed`, then use `result` for the URL. Work survives disconnects
-and restarts. For `failed` with `retryable:true`, POST `/api/uploads/<versionId>/retry` or call
+and restarts. For `failed` with `retryable:true`, POST `/api/v1/uploads/<versionId>/retry` or call
 `reslope_upload_retry`, then poll again. Keep the bytes in place. Recover within six hours of start. For
 transient processing 409/503 responses, check progress and reuse the commit key. Older clients and deployments
 can commit synchronously.
@@ -508,7 +508,7 @@ is a tool error. If content saved, keep that artifact and retry only access.
 
 ```bash
 curl -sS -H "Authorization: Bearer $TOKEN" \
-  -X PUT "$BASE/api/sites/$SLUG/sharing" -H 'Content-Type: application/json' \
+  -X PUT "$BASE/api/v1/artifacts/$SLUG/sharing" -H 'Content-Type: application/json' \
   -d '{"visibility":"unlisted"}'
 ```
 
@@ -523,13 +523,13 @@ or isolated discussion. MCP `reslope_share` and CLI `share` create one. The comp
 (CLI `--share`) does this too. `share:"public"` opens a separate entrance without making the main artifact
 publicly searchable.
 
-- POST `/api/sites/<slug>/shares` with `policy` (`public`, `login`, `people` or `passcode`), optional expiry,
+- POST `/api/v1/artifacts/<slug>/shares` with `policy` (`public`, `login`, `people` or `passcode`), optional expiry,
   `mode` and `versionId`. A login gate may include accounts outside the workspace.
 - `view` is the default. `comment` allows signed-in participation in that link's discussion. `edit` requires
   sign-in and grants content edits only. A null or omitted version follows latest. A pinned link cannot grant
   editing.
 - GET the same endpoint to list links. Use `reslope_revoke_share`, CLI `revoke-share` or DELETE
-  `/api/sites/<slug>/shares/<shareId>` to revoke one. Neither replacement nor switching the main URL to private
+  `/api/v1/artifacts/<slug>/shares/<shareId>` to revoke one. Neither replacement nor switching the main URL to private
   revokes old links. To stop external sharing, make the main URL private and revoke the applicable links too.
   Review named memberships independently.
 - A share token is a credential. Obtain the slug from the artifact context. Never derive it from the token.
@@ -543,15 +543,15 @@ a reader an internal `/api/preview/` resource.
 
 Pick a precise title and a one-line description (up to 200 characters). Set `description` at publish/update, use
 `reslope description <slug> <text>` or `--clear`, pass `--description` with CLI publish/update, or PUT
-`{"description":"…"}` to `/api/sites/<slug>/description` (empty clears it). Description and preview changes
+`{"description":"…"}` to `/api/v1/artifacts/<slug>/description` (empty clears it). Description and preview changes
 create no content version.
 
-Check `reslope_tags`, CLI `reslope tags` or GET `/api/tags` first. Reuse the most relevant existing values.
+Check `reslope_tags`, CLI `reslope tags` or GET `/api/v1/tags` first. Reuse the most relevant existing values.
 Choose one `project:` and one `type:` when applicable and two to five flat topics. Administrators define groups,
 initially Project and Type. Unknown groups remain flat tags. Editors can add values.
 
 Send the **complete** desired list with publish/update, `reslope_tags` with `slug` and `tags`, CLI
-`reslope tags <slug> project:cloud type:report email`, or PUT `{"tags":[…]}` to `/api/sites/<slug>/tags`. A
+`reslope tags <slug> project:cloud type:report email`, or PUT `{"tags":[…]}` to `/api/v1/artifacts/<slug>/tags`. A
 tags-only update changes only tags. Inspect `newTags` for accidental near-duplicates.
 
 Finish a new report, prototype or gallery with a visual. Quick uploads can use automatic capture and documents
@@ -563,7 +563,7 @@ only information visible to that audience. See `reslope://preview-skill` and the
 - Design for the top of a 1280×800 frame. At the root, `preview.png` wins over `preview.html`. Use static HTML
   and CSS because scripts and event handlers are removed.
 - For any non-document, including a single page, call `reslope_set_preview` with base64 `png`, static `html` or
-  a `card` with `image`. PUT the same field to `/api/sites/<slug>/preview`. CLI choices are
+  a `card` with `image`. PUT the same field to `/api/v1/artifacts/<slug>/preview`. CLI choices are
   `reslope preview <slug> --png file | --html file | --card '<json>' | --auto | --page | --clear`.
 - Automatic framing can enlarge a useful region up to 1.6×. Otherwise expect the first screen, with a metadata
   card for blank pages. Card fields without an image serve as fallback. HTTP `{"auto":true}` requests automatic
@@ -579,7 +579,7 @@ only information visible to that audience. See `reslope://preview-skill` and the
 ## Change an existing artifact safely
 
 Signed-in people whom the main link admits can usually edit the content as well, but not the title, sharing,
-capabilities or old versions. `viewerAccess` in GET `/api/sites/<slug>/sharing` shows the setting. An owner changes
+capabilities or old versions. `viewerAccess` in GET `/api/v1/artifacts/<slug>/sharing` shows the setting. An owner changes
 it with PUT and `{"viewerAccess":"edit"}`, `"view"` or `"inherit"`. Edit someone else's artifact only when the user asks.
 Permanent editors and site administrators can publish versions, rename, roll back, manage sharing and manage
 editor memberships. Reserve deletion, ownership transfer and administrator appointments for authorized owners or
@@ -589,7 +589,7 @@ Readers can inspect metadata, rendered pages and extracted text. `sourceAccess:f
 inline source (`files`, `content`, `?file=` and `text?file=`) need further permission. Expect 403
 `source_access_required` when asking for a source file without edit rights. Download and export follow the
 selected revision's read checks. Live data has its own rules. A reader allowed to create work can fork a
-readable revision with POST `/api/sites/<slug>/fork`. The default is latest or the pinned share revision. Choose
+readable revision with POST `/api/v1/artifacts/<slug>/fork`. The default is latest or the pinned share revision. Choose
 another with `source_version_id`.
 
 ### Choose the smallest complete change
@@ -602,13 +602,13 @@ creating a copy.
 
 | Intended change | Method |
 | --- | --- |
-| Rename only | PATCH `/api/sites/<slug>` with `{"title":"…"}` or MCP title-only update without version guard or `official` |
-| One `single` page | POST `/api/sites/<slug>/edit?expected_version=<id>` with `{"content":"<complete HTML>"}` |
+| Rename only | PATCH `/api/v1/artifacts/<slug>` with `{"title":"…"}` or MCP title-only update without version guard or `official` |
+| One `single` page | POST `/api/v1/artifacts/<slug>/edit?expected_version=<id>` with `{"content":"<complete HTML>"}` |
 | One ordinary `folder` file | Same endpoint with `{"path":"assets/app.js","content":"…"}`. Retains other files. CLI `reslope edit <slug> <local-file> --file assets/app.js --expected-version <id>` |
 | Multiple files or a package | Replace once with `reslope_update` or `reslope update <slug> <path> --expected-version <id>`. Include every retained file. Each separate edit would expose an intermediate version. |
-| `document` | POST `/api/sites/<slug>/versions?expected_version=<id>` with `-F mode=file -F 'file=@quarterly-report-v2.pptx'` or stage a PDF. Use Download original for the input. |
-| Roll back | `reslope_restore_version` or POST `/api/sites/<slug>/rollback` with `{"versionId":"…"}` |
-| Delete on explicit request | `reslope_delete` or DELETE `/api/sites/<slug>`. Soft deletion allows administrator recovery during retention (default 30 days). |
+| `document` | POST `/api/v1/artifacts/<slug>/versions?expected_version=<id>` with `-F mode=file -F 'file=@quarterly-report-v2.pptx'` or stage a PDF. Use Download original for the input. |
+| Roll back | `reslope_restore_version` or POST `/api/v1/artifacts/<slug>/rollback` with `{"versionId":"…"}` |
+| Delete on explicit request | `reslope_delete` or DELETE `/api/v1/artifacts/<slug>`. Soft deletion allows administrator recovery during retention (default 30 days). |
 
 Keep the same kind. Wrong shapes and document source edits give 400. Don't edit package files or their generated
 directory via `/edit`. Content saves create immutable versions with new IDs at the existing address. History
@@ -617,12 +617,12 @@ new latest version.
 
 ### Replace exact text
 
-Find the literal with `GET /api/sites/<slug>/grep?in=source&q=<literal>`. Check the original bytes at that
+Find the literal with `GET /api/v1/artifacts/<slug>/grep?in=source&q=<literal>`. Check the original bytes at that
 revision with `reslope_export` (`path`, `version_id`, `offset`, `length`). Use `reslope_edit` or send a guarded
 patch.
 
 ```sh
-curl -sS "$BASE/api/sites/$SLUG/edit?expected_version=$BASE_VERSION" \
+curl -sS "$BASE/api/v1/artifacts/$SLUG/edit?expected_version=$BASE_VERSION" \
   -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $EDIT_KEY" \
   -H 'Content-Type: application/json' \
   -d '{"path":"index.html","edits":[{"old_str":"<h1>Before</h1>","new_str":"<h1>After</h1>"}]}'
@@ -641,7 +641,7 @@ error page can look like a ZIP by filename alone.
 ```bash
 set -eo pipefail
 curl --fail-with-body -sS -D headers.txt -H "Authorization: Bearer $TOKEN" \
-  -o site.zip "$BASE/api/sites/$SLUG/export"
+  -o site.zip "$BASE/api/v1/artifacts/$SLUG/export"
 BASE_VERSION=$(awk 'tolower($1)=="x-artifact-version:" {gsub(/\r/,"",$2); print $2}' headers.txt)
 test -n "$BASE_VERSION"
 python3 -m zipfile -e site.zip src/
@@ -654,7 +654,7 @@ so an error can never submit an old body. For a single page use the actual entry
 python3 -c 'import json, pathlib; print(json.dumps({"content":pathlib.Path("src/index.html").read_text(encoding="utf-8")}))' > body.json &&
 curl --fail-with-body -sS -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $EDIT_KEY" \
   -H 'Content-Type: application/json' --data-binary @body.json \
-  "$BASE/api/sites/$SLUG/edit?expected_version=$BASE_VERSION"
+  "$BASE/api/v1/artifacts/$SLUG/edit?expected_version=$BASE_VERSION"
 ```
 
 For an ordinary website tree after checking exclusions, submit the ZIP. The wrapper directory is removed. For a
@@ -663,7 +663,7 @@ package use the package session instead.
 ```bash
 python3 -m zipfile -c site-v2.zip src/ &&
 curl --fail-with-body -sS -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: $UPDATE_KEY" \
-  -F mode=zip -F 'file=@site-v2.zip' "$BASE/api/sites/$SLUG/versions?expected_version=$BASE_VERSION"
+  -F mode=zip -F 'file=@site-v2.zip' "$BASE/api/v1/artifacts/$SLUG/versions?expected_version=$BASE_VERSION"
 ```
 
 ### Designate an Official snapshot
@@ -675,7 +675,7 @@ shares retain their original scope.
 - During publication or version replacement pass `official:true` in JSON, `official=true` in multipart, or put
   the flag on the staged commit. MCP publish/update accept `official`. CLI `reslope publish <path> --official`
   or `reslope update <slug> <path> --expected-version <id> --official`. Don't combine Draft and Official.
-- Inspect GET `/api/sites/<slug>/official` for accessible versions and revision. PUT
+- Inspect GET `/api/v1/artifacts/<slug>/official` for accessible versions and revision. PUT
   `{"versionId":"ver_…","expectedRevision":0}` or DELETE with an optional `{"expectedRevision":1}`. Use the
   actual revision and reconcile a stale 409.
 - Use `reslope_set_official` or `reslope_clear_official`, CLI `reslope official set <slug> <versionId>` or
@@ -731,11 +731,11 @@ supports line breaks, links and inline code without raw HTML. Empty `body` needs
 distinct `attachmentIds`. On edit, omit the field to keep images, send the desired list to replace them or `[]`
 to clear them.
 
-1. As the commenter POST multipart to `/api/sites/<slug>/comments/attachments`. Include `file` and a JSON
+1. As the commenter POST multipart to `/api/v1/artifacts/<slug>/comments/attachments`. Include `file` and a JSON
    `scope` with the same `siteId`, `versionId` and `entry` as creation. Include the discussion's
    `X-Artifact-Share` where required.
 2. Use the returned `id` once on a message by that uploader in that version and discussion. Upload again for
-   another destination. GET `/api/sites/<slug>/comments/attachments/<id>` checks access each time. Only the
+   another destination. GET `/api/v1/artifacts/<slug>/comments/attachments/<id>` checks access each time. Only the
    uploader can read a draft. DELETE there discards an unposted image. Edit or delete the message to remove
    attached ones.
 3. Reads return `content.format` and `attachments` with `id`, `name`, `mimeType`, `byteSize`, `width` and
@@ -817,7 +817,7 @@ Omission inherits the declaration at commit (empty on first publish). A supplied
 unsupported options that round-trip. Inspect `version.capabilities` or save the `capabilities` field from a
 manifest with the exact version and file list.
 
-- HTTP GET `/api/sites/<slug>/export?manifest=1&version_id=<id>`
+- HTTP GET `/api/v1/artifacts/<slug>/export?manifest=1&version_id=<id>`
 - MCP `reslope_export` without `path`
 - CLI `reslope export <slug> --manifest`
 
@@ -838,7 +838,7 @@ reader permission.
 ### Shared artifact data
 
 Keep fixed UI in files and put changing records in the artifact's JSON store. The data stays live across
-versions and rollbacks. Inspect `dataLimits` via `GET /api/auth/me` or `reslope_connection`. See `reslope_guide`
+versions and rollbacks. Inspect `dataLimits` via `GET /api/v1/auth/me` or `reslope_connection`. See `reslope_guide`
 topic `data` for a short checklist.
 
 On success check `dataNextSteps` in HTTP or MCP results, CLI JSON or printed hints. For packages wait for
@@ -876,7 +876,7 @@ reslope data set "$SLUG" reviews/one '{"id":"one","rating":4}' --if-version "$VE
 Persist a unique key per write. Replay the exact same arguments and key within **24 hours** if a receipt is
 uncertain. For conflicts reread the document, reconcile, then use a new guard and key.
 
-| HTTP under `/api/sites/<slug>/data` | Operation |
+| HTTP under `/api/v1/artifacts/<slug>/data` | Operation |
 | --- | --- |
 | GET | Inspect visible collections, counts, rules, limits and generation. |
 | POST `/read` | `action` is `get`, `list` or `query` with a document or collection `path`. Follow `cursor` under identical filters and access. For `profiles` send up to 100 opaque `ids` when both versions declare the `profile` scope. Results preserve order with `null` for unknowns. Unavailable discovery yields `{"profiles":null}`. |
@@ -1085,7 +1085,7 @@ button.onclick = async () => {
 `live.status()` describes names, state, last run and result, next run and last trigger. Editors can use
 `reslope_connector_run {slug,name}` and `reslope_connector_status {slug}`, CLI
 `reslope connectors run <slug> <name>` and `reslope connectors status <slug>`, or Bearer-authenticated POST
-`/api/sites/<slug>/connectors/<name>/run` and GET `/api/sites/<slug>/connectors?view=status`.
+`/api/v1/artifacts/<slug>/connectors/<name>/run` and GET `/api/v1/artifacts/<slug>/connectors?view=status`.
 
 All clients share one manual run per connector per minute. Respect `Retry-After` seconds on HTTP 429. Scheduled
 and manual model calls use the same daily budget.
@@ -1182,7 +1182,7 @@ here have their own discussions.
 
 ## Verify and deliver
 
-Check the result once with `reslope_get_artifact` or authenticated `GET /api/sites/<slug>`. Verify the intended
+Check the result once with `reslope_get_artifact` or authenticated `GET /api/v1/artifacts/<slug>`. Verify the intended
 version and actual access. A private URL may give an anonymous 404. Never open access to make a test pass. After
 agreed unlisted or public sharing, test `/s/<slug>` without owner credentials. For independent links confirm the
 correct audience and expected password or login gate.
@@ -1213,13 +1213,13 @@ belongs to `anonymous`.
   account and cannot overwrite an owner. Email administrators can use the console without
   `RESLOPE_PUBLISH_API_TOKEN`. Personal agent credentials don't confer these administrator powers. See
   `SELFHOST.md` for administrator APIs.
-- An existing owner transfers with `POST /api/sites/<slug>/ownership` and `{"email":"<verified email>"}` to an
+- An existing owner transfers with `POST /api/v1/artifacts/<slug>/ownership` and `{"email":"<verified email>"}` to an
   active non-guest member of the same tenant. Check any owner-linked services again after transfer. The slug,
   versions, visibility and shares survive. Anonymous credentials retire. Never replace transfer with a fork and
   deletion. It would lose history and break links.
 
 Disown and address-based claiming are retired (410). Don't send `/me#claim=…` or call
-`POST /api/sites/<slug>/claim`. Never request administrator credentials in chat.
+`POST /api/v1/artifacts/<slug>/claim`. Never request administrator credentials in chat.
 
 ### When an operation fails
 

@@ -113,7 +113,7 @@ test("standalone upload and MCP over a real socket", { timeout: 80_000 }, async 
   const request = (path: string, { token = owner.personal, headers, ...options }: { token?: string | null; headers?: any; [key: string]: any } = {}) => fetch(api.base + path, {
     ...options, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
   });
-  const open = async (input: any) => jsonResponse(await request("/api/uploads", {
+  const open = async (input: any) => jsonResponse(await request("/api/v1/uploads", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input),
   }), 201);
   const verifyHealth = async () => {
@@ -128,20 +128,20 @@ test("standalone upload and MCP over a real socket", { timeout: 80_000 }, async 
   await t.test("advertises publication routes and keeps account responses private", async () => {
     for (const [path, allow] of [
       ["/api/v1/publications", "OPTIONS, POST"],
-      ["/api/sites", "GET, HEAD, OPTIONS, POST"],
-      ["/api/sites/example/versions", "GET, HEAD, OPTIONS, POST"],
-      ["/api/sites/example/preview", "DELETE, GET, HEAD, OPTIONS, PUT"],
-      ["/api/operations/example", "GET, HEAD, OPTIONS"],
+      ["/api/v1/artifacts", "GET, HEAD, OPTIONS, POST"],
+      ["/api/v1/artifacts/example/versions", "GET, HEAD, OPTIONS, POST"],
+      ["/api/v1/artifacts/example/preview", "DELETE, GET, HEAD, OPTIONS, PUT"],
+      ["/api/v1/operations/example", "GET, HEAD, OPTIONS"],
     ]) {
       const options = await request(path, { method: "OPTIONS", token: null });
       assert.equal(options.status, 204, path);
       assert.equal(options.headers.get("allow"), allow, path);
       assert.equal((await request(path, { method: "PATCH", token: null })).status, 405, path);
     }
-    const me = await request("/api/auth/me");
+    const me = await request("/api/v1/auth/me");
     assert.equal(me.status, 200);
     assert.match(me.headers.get("cache-control")!, /no-store/);
-    const missing = await request("/api/operations/missing");
+    const missing = await request("/api/v1/operations/missing");
     assert.equal(missing.status, 404);
     assert.equal((await missing.json()).code, "operation_not_found");
     assert.match(missing.headers.get("cache-control")!, /no-store/);
@@ -149,7 +149,7 @@ test("standalone upload and MCP over a real socket", { timeout: 80_000 }, async 
 
   await t.test("streams a file without waiting for the socket body to finish", async () => {
     const { versionId } = await open({ title: "Streaming fixture" });
-    const path = `/api/uploads/${versionId}/files/nested/data%20%23.txt`;
+    const path = `/api/v1/uploads/${versionId}/files/nested/data%20%23.txt`;
     const { rows: [session] } = await pool.query("SELECT site_id FROM upload_sessions WHERE version_id=$1", [versionId]);
     const siteDir = join(dataDir, "sites", session.site_id);
     const diskPath = join(siteDir, versionId, "nested", "data #.txt");
@@ -165,7 +165,7 @@ test("standalone upload and MCP over a real socket", { timeout: 80_000 }, async 
       upload.write(first);
       await until(async () => (await stagedBytes())! > 0, "file bytes to reach storage");
       await assert.rejects(stat(diskPath), { code: "ENOENT" }, "a partial file must not be part of the upload");
-      assert.deepEqual((await jsonResponse(await request(`/api/uploads/${versionId}`), 200)).files, []);
+      assert.deepEqual((await jsonResponse(await request(`/api/v1/uploads/${versionId}`), 200)).files, []);
       upload.end(second);
       const [response] = await received;
       const chunks = [];
@@ -182,7 +182,7 @@ test("standalone upload and MCP over a real socket", { timeout: 80_000 }, async 
       "assets/tail.bin": Buffer.alloc(5 * MiB, 7),
     }, { level: 0 });
     const { versionId } = await open({ title: "Resume fixture", package: { source: "archive", name: "sample.zip" } });
-    const version = `/api/uploads/${versionId}`;
+    const version = `/api/v1/uploads/${versionId}`;
     const chunk = (index: any, final: any) => `${version}/chunks?index=${index}&final=${Number(final)}`;
     const first = archive.subarray(0, 4 * MiB);
     const last = archive.subarray(4 * MiB);
@@ -314,7 +314,7 @@ test("standalone upload and MCP over a real socket", { timeout: 80_000 }, async 
         return JSON.parse((result.content as { text: string }[])[0].text);
       };
       const { versionId, handoff } = await tool("upload_start", { shell: true, title: "Shell upload fixture" });
-      const version = `/api/uploads/${versionId}`;
+      const version = `/api/v1/uploads/${versionId}`;
       const path = `${version}/handoff`;
       const options = await request(path, { method: "OPTIONS", token: null });
       assert.equal(options.status, 204);
@@ -349,7 +349,7 @@ test("standalone upload and MCP over a real socket", { timeout: 80_000 }, async 
         assert.equal((await refused({ "x-upload-ticket": invalid })).status, 401);
       }
       const other = await open({ package: { source: "archive", name: "other.zip" } });
-      const otherPath = `/api/uploads/${other.versionId}/handoff`;
+      const otherPath = `/api/v1/uploads/${other.versionId}/handoff`;
       const ticketHeaders = { "x-upload-ticket": ticket };
       assert.equal((await request(otherPath, { method: "PUT", token: null, headers: ticketHeaders, body: "unused" })).status, 401);
       assert.equal((await request(version, { token: null, headers: ticketHeaders })).status, 404);

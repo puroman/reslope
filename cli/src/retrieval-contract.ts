@@ -271,7 +271,7 @@ function queryString(fields: Record<string, CallValue | undefined>): string {
 
 function artifactApiPath(slug: string): string {
   if (!slug || slug === "." || slug === "..") throw new RangeError("Invalid artifact slug");
-  return `/api/sites/${encodeURIComponent(slug)}`;
+  return `/api/v1/artifacts/${encodeURIComponent(slug)}`;
 }
 
 export function renderRetrievalHttpCall(call: RetrievalCall) {
@@ -279,14 +279,14 @@ export function renderRetrievalHttpCall(call: RetrievalCall) {
     case "find": {
       const { query, queries, tags, scope, slug, ...fields } = call.args;
       if (!query && !queries?.length && !tags?.length && !slug) {
-        const path = scope === "public" ? "/api/sites" : "/api/me/sites";
+        const path = scope === "public" ? "/api/v1/artifacts" : "/api/v1/me/artifacts";
         return { method: "GET", path: path + queryString(fields) } as const;
       }
-      return { method: "GET", path: "/api/search" + queryString({ q: query, queries, tag: tags, slug, ...fields }) } as const;
+      return { method: "GET", path: "/api/v1/search" + queryString({ q: query, queries, tag: tags, slug, ...fields }) } as const;
     }
     case "grep": {
       const { slug, ...fields } = call.args;
-      const path = slug === undefined ? "/api/grep" : artifactApiPath(slug) + "/grep";
+      const path = slug === undefined ? "/api/v1/grep" : artifactApiPath(slug) + "/grep";
       return { method: "GET", path: path + queryString(fields) } as const;
     }
     case "read": {

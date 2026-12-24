@@ -3,12 +3,12 @@ import { commentHeaders, commentMutationEndpoint, commentRequest, CommentRequest
 
 afterEach(() => vi.unstubAllGlobals());
 
-const root = "/api/sites/example/comments";
+const root = "/api/v1/artifacts/example/comments";
 describe("A request made by the reader", () => {
   it("puts a selected link in a private header for this request only", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ ok: true }));
     vi.stubGlobal("fetch", fetch);
-    const url = "/api/sites/site/comments?versionId=v1";
+    const url = "/api/v1/artifacts/site/comments?versionId=v1";
     expect(await commentRequest(url, "secret")).toEqual({ ok: true });
     const [destination, options] = fetch.mock.calls[0];
     expect(destination).toBe(url);

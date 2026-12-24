@@ -12,7 +12,7 @@ const details = (label: string) => ({
   tags: [`fixture-${label.toLowerCase().replaceAll(" ", "-")}`, "type:report"],
   preview: { headline: `${label} preview` },
 });
-const artifactPath = (slug: string) => `/api/sites/${encodeURIComponent(slug)}`;
+const artifactPath = (slug: string) => `/api/v1/artifacts/${encodeURIComponent(slug)}`;
 
 function assertLocation(result: any, slug = result.slug) {
   assert.equal(typeof slug, "string");
@@ -100,7 +100,7 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
       req.method === "POST" && req.url === mount + route && req.headers["idempotency-key"] === key);
     await assert.rejects(http(route, { method: "POST", body: first, key, base: fault.base }), TypeError);
     assert.equal(fault.lost()?.status, 200);
-    const operation = "/api/operations/" + key;
+    const operation = "/api/v1/operations/" + key;
     const recovery = await readJson(await http(operation), 200);
     assert.equal(recovery.status, "completed");
     await readJson(await http(operation, { token: actors.guest.token }), 404);
@@ -137,7 +137,7 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
 
     await fixture.promoteEditor(slug);
     const readOnly = await fixture.readOnlyCredential(actors.collaborator);
-    const receipt = await readJson(await http("/api/operations/" + editor.key, { token: readOnly }), 200);
+    const receipt = await readJson(await http("/api/v1/operations/" + editor.key, { token: readOnly }), 200);
     assert.equal(receipt.result.versionId, partial.versionId);
     const denied = await readJson(await http(route, { ...editor, token: readOnly }), 403);
     assert.equal(denied.code, "insufficient_scope");
@@ -179,7 +179,7 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
     const recovery = await owner("operation_status", { key: first.operation_key });
     assert.equal(recovery.status, "completed");
     const { operation_key: firstKey, ...firstBody } = first;
-    const preceding = await readJson(await http("/api/operations/" + firstKey), 200);
+    const preceding = await readJson(await http("/api/v1/operations/" + firstKey), 200);
     assert.equal(preceding.result.versionId, recovery.result.versionId);
     const result = await readJson(await http(route, { method: "POST", body: firstBody, key: firstKey }), 200);
     assertLocation(result);
@@ -246,10 +246,10 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
 
   await t.test("commits a staged Draft with its requested audience", async () => {
     const title = "Staged draft fixture";
-    const { versionId } = await readJson(await http("/api/uploads", {
+    const { versionId } = await readJson(await http("/api/v1/uploads", {
       method: "POST", body: { title },
     }), 201);
-    await readJson(await http(`/api/uploads/${versionId}/files/index.html`, {
+    await readJson(await http(`/api/v1/uploads/${versionId}/files/index.html`, {
       method: "PUT", bytes: Buffer.from(html("Staged draft")),
     }), 200);
     const { slug } = await readJson(await http(route, {
@@ -257,7 +257,7 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
     }), 200);
     const artifact = await readJson(await http(artifactPath(slug)), 200);
     assert.equal(artifact.status.draft, true);
-    const catalog = await readJson(await http("/api/sites", { token: null }), 200);
+    const catalog = await readJson(await http("/api/v1/artifacts", { token: null }), 200);
     assert.ok(!catalog.sites.some((site: any) => site.slug === slug));
   });
 
@@ -269,11 +269,11 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
       "index.html": Buffer.from(entry),
       "attachment.txt": Buffer.from(attachment),
     });
-    const opened = await readJson(await http("/api/uploads", {
+    const opened = await readJson(await http("/api/v1/uploads", {
       method: "POST", body: { title, package: { source: "archive", name: "fixture.zip" } },
     }), 201);
     const { versionId } = opened;
-    const upload = "/api/uploads/" + versionId;
+    const upload = "/api/v1/uploads/" + versionId;
     const uploaded = await readJson(await http(upload + "/files/original", { method: "PUT", bytes: archive }), 200);
     assert.equal(uploaded.bytes, archive.length);
 
@@ -301,7 +301,7 @@ test("standalone HTTP and MCP publication against PostgreSQL", { timeout: 90_000
     const extracted = await readJson(await http(artifactPath(slug) + "?file=attachment.txt"), 200);
     assert.equal(extracted.content, attachment);
     await assertReaderAccess(fixture, slug, versionId, saved.body, saved.file);
-    const operation = await readJson(await http("/api/operations/" + key), 200);
+    const operation = await readJson(await http("/api/v1/operations/" + key), 200);
     assert.equal(operation.status, "completed");
     assert.equal(operation.result.versionId, versionId);
 

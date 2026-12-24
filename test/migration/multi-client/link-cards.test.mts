@@ -84,7 +84,7 @@ for (const mount of ["", "/migration"]) {
         const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
         if (!response.ok) throw Error("Share fixture HTTP " + response.status);
         return response.json();
-      }, { url: publicUrl + "/api/sites/" + privateSite.slug + "/shares", body: { policy, mode: "view", versionId: privateSite.versionId } });
+      }, { url: publicUrl + "/api/v1/artifacts/" + privateSite.slug + "/shares", body: { policy, mode: "view", versionId: privateSite.versionId } });
       assert.ok(share.token);
       const viewer = publicUrl + "/v/" + share.token;
       const viewed = await fetch(viewer, { headers: bot });
@@ -105,7 +105,7 @@ for (const mount of ["", "/migration"]) {
     await cli.run("visibility", "--", published.slug, "private");
     assert.equal((await fetch(publicMeta.image)).status, 404);
     for (const slug of [privateSite.slug, "missing-placeholder"]) {
-      const response = await fetch(publicUrl + "/api/sites/" + slug + "/claim", { method: "POST" });
+      const response = await fetch(publicUrl + "/api/v1/artifacts/" + slug + "/claim", { method: "POST" });
       assert.equal(response.status, 410);
       assert.equal((await response.json()).code, "claim_disabled");
     }

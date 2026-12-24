@@ -30,7 +30,7 @@ beforeEach(() => {
   };
 });
 
-function post(cookie: string, body: object, headers = {}, url = origin + "/api/me/sharing/batch") {
+function post(cookie: string, body: object, headers = {}, url = origin + "/api/v1/me/sharing/batch") {
   return new Request(url, { method: "POST", body: JSON.stringify(body),
     headers: { cookie, origin, "content-type": "application/json", ...headers } });
 }

@@ -10,8 +10,8 @@ import { csrfSafe, resolveSession } from "@/lib/session";
 import { bearer, draft, home, member, post, separateAccounts, signInEnabled } from "./fixtures/agent-account";
 
 separateAccounts();
-const devices = home + "/api/device/";
-const articles = home + "/api/sites";
+const devices = home + "/api/v1/device/";
+const articles = home + "/api/v1/artifacts";
 const untitled = { mode: "paste", html: "<title>Field journal</title><p>Notes</p>" };
 const enter = (user_code: string, headers: Record<string, string>) =>
   deviceApprove(post(devices + "approve", { user_code }, headers));
@@ -148,7 +148,7 @@ describe("publishing from the terminal", () => {
     signInEnabled();
     const { notice } = await (await publish(post(articles, untitled))).json();
     expect(notice).toContain("/for-agents.md");
-    expect(notice).toContain("/api/device/start");
+    expect(notice).toContain("/api/v1/device/start");
   });
   it("pairing removes the notice when publishing the same material again", async () => {
     signInEnabled();

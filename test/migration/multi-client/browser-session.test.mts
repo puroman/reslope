@@ -29,7 +29,7 @@ for (const mount of ["", "/migration"]) {
     const { browser, publicUrl } = await startClientHarness(t, mount, { seedFeed: true });
     const owner = await browser.newPage();
     owner.setDefaultTimeout(12_000);
-    const origin = publicUrl + "/api/auth/me";
+    const origin = publicUrl + "/api/v1/auth/me";
     await signIn(owner, publicUrl + "/?scope=owned&q=Owned%2000&view=list", "owner");
     assert.equal(await me(owner, origin), feedAccounts.owner.email);
     const card = '[data-artifact-id="fixture-owned-00"]';
@@ -52,7 +52,7 @@ for (const mount of ["", "/migration"]) {
       try {
         await logoutTab.locator(accountMenu(feedAccounts.owner.displayName)).click();
         const [response] = await Promise.all([
-          logoutTab.waitForResponse(r => r.url() === publicUrl + "/api/auth/logout" && r.request().method() === "POST"),
+          logoutTab.waitForResponse(r => r.url() === publicUrl + "/api/v1/auth/logout" && r.request().method() === "POST"),
           logoutTab.locator(signOut).click(),
         ]);
         assert.equal(response.status(), 200);
@@ -91,7 +91,7 @@ for (const mount of ["", "/migration"]) {
     const page = await browser.newPage();
     page.setDefaultTimeout(10_000);
     const visited = publicUrl + "/explore?q=retained#result";
-    const meUrl = publicUrl + "/api/auth/me";
+    const meUrl = publicUrl + "/api/v1/auth/me";
     const requests: any[] = [];
     page.on("request", request => {
       const url = new URL(request.url());
@@ -109,7 +109,7 @@ for (const mount of ["", "/migration"]) {
 
     await page.locator(accountMenu(feedAccounts.owner.displayName)).click();
     const [logout] = await Promise.all([
-      page.waitForResponse(r => r.url() === publicUrl + "/api/auth/logout" && r.request().method() === "POST"),
+      page.waitForResponse(r => r.url() === publicUrl + "/api/v1/auth/logout" && r.request().method() === "POST"),
       page.locator(signOut).click(),
     ]);
     assert.equal(logout.status(), 200);
@@ -140,7 +140,7 @@ for (const mount of ["", "/migration"]) {
     await page.waitForFunction(url => location.href === url && Boolean(document.querySelector('a[aria-label="Sign in / Sign up"]')), {}, visited);
     await page.waitForNetworkIdle();
     assert.equal(oidc.exchanges, 0);
-    assert.equal(await me(page, publicUrl + "/api/auth/me"), null);
+    assert.equal(await me(page, publicUrl + "/api/v1/auth/me"), null);
     const retry = (await page.browserContext().cookies()).find(c => c.name === "reslope_sso_retry");
     assert.ok(retry?.httpOnly && retry.path === (mount || "/"));
   });

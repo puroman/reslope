@@ -19,7 +19,7 @@ for (const mount of ["", "/migration"]) {
     await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), page.click("button[name=account][value=owner]")]);
     await settleWelcome(page);
     await page.waitForSelector(".sharing-defaults-form");
-    const endpoint = publicUrl + "/api/me/sharing/preferences?tenantId=transport-feed-team";
+    const endpoint = publicUrl + "/api/v1/me/sharing/preferences?tenantId=transport-feed-team";
     const read = () => page.evaluate(async url => (await fetch(url)).json(), endpoint);
     assert.equal((await read()).inherited, true);
     await page.click(".ds-choice:nth-of-type(2) [role=radio]");

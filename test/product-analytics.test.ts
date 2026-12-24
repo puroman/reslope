@@ -56,12 +56,12 @@ function post(path: string, init: { headers?: Record<string, string>; body?: unk
 }
 
 async function deviceToken(email = "dev@team.test") {
-  const start = await (await deviceStart(post("/api/device/start"))).json();
+  const start = await (await deviceStart(post("/api/v1/device/start"))).json();
   const user = await upsertUser({ authProvider: "t", providerSubject: email, email, emailVerified: true, displayName: "Dev Person" });
   const { cookie } = await mintSession(new Request(`${ORIGIN}/`), user.id);
-  const approve = await deviceApprove(post("/api/device/approve", { headers: { origin: ORIGIN, cookie: cookie.split(";")[0] }, body: { user_code: start.user_code } }));
+  const approve = await deviceApprove(post("/api/v1/device/approve", { headers: { origin: ORIGIN, cookie: cookie.split(";")[0] }, body: { user_code: start.user_code } }));
   expect(approve.status).toBe(200);
-  const redeemed = await (await devicePoll(post("/api/device/poll", { body: { device_code: start.device_code } }))).json();
+  const redeemed = await (await devicePoll(post("/api/v1/device/poll", { body: { device_code: start.device_code } }))).json();
   return { userId: user.id, token: redeemed.token as string };
 }
 
@@ -73,7 +73,7 @@ describe("off unless configured", () => {
     __setAnalyticsSinkForTests(rec.sink);
     expect(analyticsEnabled()).toBe(false);
     captureEvent("artifact_viewed", { userId: "u1" });
-    const res = await createSitePOST(post("/api/sites", { body: { mode: "paste", html: PAGE, title: "quiet" } }));
+    const res = await createSitePOST(post("/api/v1/artifacts", { body: { mode: "paste", html: PAGE, title: "quiet" } }));
     expect(res.status).toBe(200);
     await new Promise((r) => setTimeout(r, 20));
     expect(rec.events).toEqual([]);
@@ -93,7 +93,7 @@ describe("off unless configured", () => {
 });
 
 describe("source tagging", () => {
-  const req = (headers: Record<string, string>, path = "/api/sites") => new Request(`${ORIGIN}${path}`, { headers });
+  const req = (headers: Record<string, string>, path = "/api/v1/artifacts") => new Request(`${ORIGIN}${path}`, { headers });
   it("labels each door", () => {
     expect(requestSource(req({ cookie: "reslope_session=abc", "user-agent": "Mozilla/5.0" }))).toMatchObject({ source: "web", auth: "session", client: "browser" });
     expect(requestSource(req({}))).toMatchObject({ source: "web", auth: "anonymous" });
@@ -105,7 +105,7 @@ describe("source tagging", () => {
 
   it("an MCP tool's in-process API dispatch stays mcp, not cli", () => {
     const mcp = new Request(`${ORIGIN}/mcp`, { method: "POST", headers: { authorization: "Bearer ahp_x", host: "test.local" } });
-    expect(requestSource(apiRequest(mcp, "/api/sites", "POST", "{}")).source).toBe("mcp");
+    expect(requestSource(apiRequest(mcp, "/api/v1/artifacts", "POST", "{}")).source).toBe("mcp");
   });
 
   it("a token publish is one cli event for the person, with shape but no content", async () => {
@@ -116,15 +116,15 @@ describe("source tagging", () => {
     await vi.waitFor(() => expect(rec.named("cli_device_approved")).toHaveLength(1));
     expect(rec.named("cli_device_approved")[0]).toMatchObject({ distinctId: userId, properties: { source: "web", auth: "session" } });
 
-    const res = await createSitePOST(post("/api/sites", { headers: { authorization: `Bearer ${token}` }, body: { mode: "paste", html: PAGE, title: "Quarterly" } }));
+    const res = await createSitePOST(post("/api/v1/artifacts", { headers: { authorization: `Bearer ${token}` }, body: { mode: "paste", html: PAGE, title: "Quarterly" } }));
     expect(res.status).toBe(200);
     const { slug } = await res.json();
     await vi.waitFor(() => expect(rec.named("artifact_published")).toHaveLength(1));
     const [published] = rec.named("artifact_published");
     expect(published.distinctId).toBe(userId);
     expect(published.properties).toMatchObject({ source: "cli", auth: "publish_token", slug, title: "Quarterly", kind: "single", owner_id: userId, signed_in: true, version_source: "upload" });
-    expect(rec.named("api_request")).toContainEqual(expect.objectContaining({ distinctId: userId, properties: expect.objectContaining({ route: "/api/sites", method: "POST", source: "cli" }) }));
-    const gone = await deleteSiteDELETE(new Request(`${ORIGIN}/api/sites/${slug}`, { method: "DELETE", headers: { authorization: `Bearer ${token}`, origin: ORIGIN } }), { params: Promise.resolve({ slug }) });
+    expect(rec.named("api_request")).toContainEqual(expect.objectContaining({ distinctId: userId, properties: expect.objectContaining({ route: "/api/v1/artifacts", method: "POST", source: "cli" }) }));
+    const gone = await deleteSiteDELETE(new Request(`${ORIGIN}/api/v1/artifacts/${slug}`, { method: "DELETE", headers: { authorization: `Bearer ${token}`, origin: ORIGIN } }), { params: Promise.resolve({ slug }) });
     expect(gone.status).toBe(200);
     await vi.waitFor(() => expect(rec.named("artifact_deleted")).toHaveLength(1));
     expect(rec.named("artifact_deleted")[0]).toMatchObject({ distinctId: userId, properties: { slug, source: "cli" } });
@@ -164,7 +164,7 @@ describe("artifact views", () => {
     process.env.RESLOPE_POSTHOG_KEY = KEY;
     const rec = recorder();
     __setAnalyticsSinkForTests(rec.sink);
-    const publication = await createSitePOST(new Request(`${ORIGIN}/api/sites`, {
+    const publication = await createSitePOST(new Request(`${ORIGIN}/api/v1/artifacts`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ mode: "paste", html: "<p>RAW-READER-CONTENT</p>", title: "Reader audit" }),
     }));
@@ -172,7 +172,7 @@ describe("artifact views", () => {
     const { slug, versionId } = await publication.json();
     const params = { params: Promise.resolve({ slug }) };
     const request = (view: string, extra: Record<string, string> = {}) =>
-      new Request(`${ORIGIN}/api/sites/${slug}?view=${view}&version=${versionId}`, {
+      new Request(`${ORIGIN}/api/v1/artifacts/${slug}?view=${view}&version=${versionId}`, {
         headers: { cookie: "reslope_anon=reader-cookie-secret", "user-agent": "Mozilla/5.0 fixture reader", ...extra },
       });
     for (const check of [
@@ -242,9 +242,9 @@ describe("MCP and REST shape", () => {
   });
 
   it("masks ids and tokens in API routes but keeps the artifact slug", () => {
-    expect(normalizeApiRoute("/api/sites/my-report/comments/cth_123/messages")).toEqual({ route: "/api/sites/:slug/comments/:id/messages", slug: "my-report" });
-    expect(normalizeApiRoute("/api/shares/s3cr3t-token")).toEqual({ route: "/api/shares/:id", slug: null });
-    expect(normalizeApiRoute("/api/uploads/ver_1/files/a/b.html")).toEqual({ route: "/api/uploads/:id/files/:path", slug: null });
+    expect(normalizeApiRoute("/api/v1/artifacts/my-report/comments/cth_123/messages")).toEqual({ route: "/api/v1/artifacts/:slug/comments/:id/messages", slug: "my-report" });
+    expect(normalizeApiRoute("/api/v1/shares/s3cr3t-token")).toEqual({ route: "/api/v1/shares/:id", slug: null });
+    expect(normalizeApiRoute("/api/v1/uploads/ver_1/files/a/b.html")).toEqual({ route: "/api/v1/uploads/:id/files/:path", slug: null });
   });
 });
 

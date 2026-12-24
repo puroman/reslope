@@ -23,8 +23,8 @@ function Transfer({ accountId, onClaimed }: Props) {
   const pending = useRef(false);
   const lookup = useAccountLookup(accountId ?? "anonymous", useCallback(async () => {
     const [drafts, preferences] = await Promise.all([
-      json<{ sites: Draft[] }>("/api/me/adopt"),
-      json<{ defaultTenant: Destination | null }>("/api/me/sharing/preferences"),
+      json<{ sites: Draft[] }>("/api/v1/me/adopt"),
+      json<{ defaultTenant: Destination | null }>("/api/v1/me/sharing/preferences"),
     ]);
     return { sites: drafts.sites, tenant: preferences.defaultTenant };
   }, [json]));
@@ -43,7 +43,7 @@ function Transfer({ accountId, onClaimed }: Props) {
     pending.current = true;
     setOutcome("saving");
     try {
-      const { adopted } = await json<{ adopted: number }>("/api/me/adopt", { method: "POST", body: { accountId, tenantId, siteIds } });
+      const { adopted } = await json<{ adopted: number }>("/api/v1/me/adopt", { method: "POST", body: { accountId, tenantId, siteIds } });
       if (!pending.current) return;
       setOutcome({ added: adopted });
       onClaimed();

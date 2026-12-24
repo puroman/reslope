@@ -17,7 +17,7 @@ async function identity() {
   return { user, cookie: cookie.split(";")[0] };
 }
 const read = async (slug: string, cookie = "") => {
-  const res = await itemGET(new Request(`${origin}/api/sites/${slug}`, { headers: cookie ? { cookie } : {} }), { params: Promise.resolve({ slug }) });
+  const res = await itemGET(new Request(`${origin}/api/v1/artifacts/${slug}`, { headers: cookie ? { cookie } : {} }), { params: Promise.resolve({ slug }) });
   expect(res.status).toBe(200);
   return res.json();
 };

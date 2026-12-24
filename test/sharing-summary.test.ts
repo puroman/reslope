@@ -33,7 +33,7 @@ async function team() {
 
 it("shows the owner just three names on request and none by default", async () => {
   const { owner, site, visit } = await team();
-  const preview = await visit(owner, base + "/api/sites/" + site.slug + "/sharing?summary=1");
+  const preview = await visit(owner, base + "/api/v1/artifacts/" + site.slug + "/sharing?summary=1");
   expect(preview.status).toBe(200);
   expect(preview.headers.get("cache-control")).toBe("private, no-store");
   const result = await preview.json();

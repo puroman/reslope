@@ -25,7 +25,7 @@ export default function AdminActivity({ slug }: { slug: string }) {
 
 function Entries({ slug }: { slug: string }) {
   const { t, locale, request } = useUi();
-  const { data, error } = useSiteData<Activity>(request, `/api/sites/${encodeURIComponent(slug)}/admin-activity`, t("Failed to load"));
+  const { data, error } = useSiteData<Activity>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/admin-activity`, t("Failed to load"));
   return <>
     <p className={drawerNote}>{t("Administrators of this server can open any site to handle a report. Every such opening, and every take-down or restore, is recorded here for you.")}</p>
     {!data && !error && <p className={drawerNote}><Loader2 size={14} className="spin" /> {t("Loading…")}</p>}

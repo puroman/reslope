@@ -214,7 +214,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const headers = new Headers(init.headers);
       if (query.get("share")) headers.set("x-artifact-share", query.get("share")!);
       if (query.get("t")) headers.set("x-edit-token", query.get("t")!);
-      const result = await read("api/sites/" + encodeURIComponent(slug) + "/editor", "Unable to load the editor", { ...init, headers }, params);
+      const result = await read("api/v1/artifacts/" + encodeURIComponent(slug) + "/editor", "Unable to load the editor", { ...init, headers }, params);
       if (result?.mode === "denied") return { mode: "denied", readable: result.readable === true };
       if (result?.mode === "reader") return { mode: "reader" };
       if (result?.mode === "picker" && result.picker?.slug === slug && Array.isArray(result.picker.versions)) return result;
@@ -229,7 +229,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
         headers.set("authorization", options.operatorAuthorization);
         init.headers = headers;
       }
-      const data = await read("api/auth/me", "Unable to load the browser account", init);
+      const data = await read("api/v1/auth/me", "Unable to load the browser account", init);
       if (typeof data?.oidcEnabled !== "boolean" || (data.user !== null && typeof data.user?.id !== "string")) {
         throw new Error("Invalid browser account response");
       }
@@ -241,7 +241,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
     },
 
     async notificationTarget(id: string, options: BrowserRequestOptions = {}): Promise<BrowserNotificationTarget> {
-      const data = await read("api/notifications/" + encodeURIComponent(id), "Unable to load the notification", protectedRead(options));
+      const data = await read("api/v1/notifications/" + encodeURIComponent(id), "Unable to load the notification", protectedRead(options));
       const scope = commentScopeSchema.safeParse(data?.scope);
       if (!scope.success || typeof data.slug !== "string" || typeof data.title !== "string" ||
           typeof data.filePath !== "string" || typeof data.packagePaths !== "boolean" ||
@@ -268,7 +268,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
     },
 
     async browserIdentity(options: BrowserRequestOptions = {}): Promise<BrowserIdentity> {
-      const data: BrowserIdentity = await read("api/auth/me", "Unable to load the browser account", protectedRead(options));
+      const data: BrowserIdentity = await read("api/v1/auth/me", "Unable to load the browser account", protectedRead(options));
       if (typeof data?.oidcEnabled !== "boolean" ||
           (data.user !== null && (!data.user || (data.user.displayName !== null && typeof data.user.displayName !== "string") ||
             (data.user.email !== null && typeof data.user.email !== "string")))) {
@@ -289,7 +289,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const params = new URLSearchParams();
       if (version) params.set("version", version);
       if (discussion) params.set("controls", "discussion");
-      const data: BrowserShare = await read(`api/shares/${token}`, "Unable to load the share",
+      const data: BrowserShare = await read(`api/v1/shares/${token}`, "Unable to load the share",
         protectedRead(options, readerHeaders, SHARE_READER_HEADERS), params);
       if (data?.kind === "gone" || data?.kind === "login" || data?.kind === "passcode" || data?.kind === "forbidden") {
         return { kind: data.kind };
@@ -320,7 +320,7 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const params = new URLSearchParams({ view: readerHeaders ? "reader" : "metadata" });
       if (controls) params.set("controls", controls);
       if (version) params.set("version", version);
-      const data: ArtifactMetadata = await read(`api/sites/${encodeURIComponent(slug)}`, "Unable to load the artifact",
+      const data: ArtifactMetadata = await read(`api/v1/artifacts/${encodeURIComponent(slug)}`, "Unable to load the artifact",
         protectedRead(options, readerHeaders, ARTIFACT_READER_HEADERS), params);
       if (data?.slug !== slug || typeof data.title !== "string" ||
           (data.description !== null && typeof data.description !== "string") ||

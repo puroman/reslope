@@ -38,15 +38,15 @@ for (const mount of ["", "/migration"]) {
       const team=await teamContext.newPage(); team.setDefaultTimeout(12000);
       await openPage(team,publicUrl+"/api/auth/login?return_to="+encodeURIComponent(mount+"/"));
       await Promise.all([team.waitForNavigation(),team.click("button[name=account][value=team]")]);
-      const teamId=await team.evaluate(async base=>(await (await fetch(base+"/api/auth/me")).json()).user.id,publicUrl);
-      const grant=()=>owner.evaluate(async ({base,siteId,teamId})=>{const r=await fetch(base+"/api/authorization/bindings",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({resource:{type:"site",id:siteId},subject:{type:"user",id:teamId},roleId:"editor"})});if(!r.ok)throw Error("grant "+r.status+" "+await r.text());return r.json()}, {base:publicUrl,siteId,teamId});
+      const teamId=await team.evaluate(async base=>(await (await fetch(base+"/api/v1/auth/me")).json()).user.id,publicUrl);
+      const grant=()=>owner.evaluate(async ({base,siteId,teamId})=>{const r=await fetch(base+"/api/v1/authorization/bindings",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({resource:{type:"site",id:siteId},subject:{type:"user",id:teamId},roleId:"editor"})});if(!r.ok)throw Error("grant "+r.status+" "+await r.text());return r.json()}, {base:publicUrl,siteId,teamId});
       const binding=await grant();
       await openPage(team,publicUrl+"/s/"+created.slug+"/edit?version="+created.versionId);
       await team.waitForSelector(".ve-mode button:not([disabled])"); await team.click(".editor-bar .ve-secondary");
       await team.waitForSelector(".editor textarea");
       await team.$eval(".editor textarea",el=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(el,"<h1>Retained draft</h1>");el.dispatchEvent(new Event("input",{bubbles:true}));});
       await team.waitForSelector(".editor-bar [data-ui-action=update]:enabled");
-      const revoked=await owner.evaluate(async ({base,binding})=>(await fetch(base+"/api/authorization/bindings/"+binding.id,{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({expectedRevision:binding.revision})})).status,{base:publicUrl,binding});
+      const revoked=await owner.evaluate(async ({base,binding})=>(await fetch(base+"/api/v1/authorization/bindings/"+binding.id,{method:"DELETE",headers:{"content-type":"application/json"},body:JSON.stringify({expectedRevision:binding.revision})})).status,{base:publicUrl,binding});
       assert.equal(revoked,200);
       const [denied]=await Promise.all([team.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname.endsWith("/edit")),team.click(".editor-bar [data-ui-action=update]")]);
       assert.ok([403,404].includes(denied.status()));

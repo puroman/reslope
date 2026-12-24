@@ -30,8 +30,8 @@ for (const mount of mounts) {
         return response.json();
       }
       const {slug, versionId} = await post("/api/v1/publications", {title, visibility: "private", html: "<h1>Original history entry</h1>"});
-      const current = await post("/api/sites/" + slug + "/edit?expected_version=" + versionId, {content: "<h1>Revised history entry</h1>"});
-      const grant = await post("/api/sites/" + slug + "/shares", {policy:"public", versionId});
+      const current = await post("/api/v1/artifacts/" + slug + "/edit?expected_version=" + versionId, {content: "<h1>Revised history entry</h1>"});
+      const grant = await post("/api/v1/artifacts/" + slug + "/shares", {policy:"public", versionId});
       return { slug, versionId, current: current.versionId, token: grant.token, shareId: grant.share.id };
     }, publicUrl, title);
     assert.notEqual(current, versionId);
@@ -78,7 +78,7 @@ for (const mount of mounts) {
       await page.reload();
       await page.waitForSelector(card);
       const protectedStatus = await owner.evaluate(async (base, slug, id) => {
-        const response = await fetch(base + "/api/sites/" + slug + "/shares/" + id, { method: "PATCH",
+        const response = await fetch(base + "/api/v1/artifacts/" + slug + "/shares/" + id, { method: "PATCH",
           headers: { "content-type": "application/json" }, body: JSON.stringify({ policy: "passcode", passcode: crypto.randomUUID() }) });
         return response.status;
       }, publicUrl, slug, shareId);
@@ -86,7 +86,7 @@ for (const mount of mounts) {
       await page.goto(share);
       await page.waitForSelector("input[name=passcode]");
       await waitForVisit(page, slug, versionId);
-      assert.equal(await owner.evaluate(async (base, slug, id) => (await fetch(base + "/api/sites/" + slug + "/shares/" + id, {method:"DELETE"})).ok, publicUrl, slug, shareId), true);
+      assert.equal(await owner.evaluate(async (base, slug, id) => (await fetch(base + "/api/v1/artifacts/" + slug + "/shares/" + id, {method:"DELETE"})).ok, publicUrl, slug, shareId), true);
       await page.goto(share);
       await page.waitForFunction(() => !JSON.parse(localStorage.getItem("sites:recent:v1") ?? "{}").items?.length);
       await openPage(page, publicUrl + "/?scope=recent");
@@ -130,10 +130,10 @@ for (const mount of mounts) {
       await Promise.all([openPage(page, publicUrl + "/s/" + deleted.slug), openPage(second, publicUrl + "/s/" + closed.slug)]);
       await remembers(page, [kept, deleted, closed]);
 
-      await send("DELETE", "/api/sites/" + deleted.slug);
+      await send("DELETE", "/api/v1/artifacts/" + deleted.slug);
       assert.equal((await page.goto(publicUrl + "/s/" + deleted.slug))!.status(), 404);
       await remembers(page, [kept, closed]);
-      await send("PUT", "/api/sites/" + closed.slug + "/sharing", { visibility: "private" });
+      await send("PUT", "/api/v1/artifacts/" + closed.slug + "/sharing", { visibility: "private" });
       const refused = await page.goto(publicUrl + "/s/" + closed.slug);
       assert.equal(refused!.status(), 403);
       assert.doesNotMatch(await refused!.text(), /Closed later/);

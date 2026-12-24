@@ -31,7 +31,7 @@ function useUnread(signedIn: boolean) {
       if (document.hidden) return;
       const turn = ++latest;
       asking = true;
-      const answer = await json<{ hasUnread: boolean }>("/api/notifications?badge=1").catch(() => null);
+      const answer = await json<{ hasUnread: boolean }>("/api/v1/notifications?badge=1").catch(() => null);
       if (turn !== latest) return; // asked again since, so this answer may be out of date
       asking = false;
       if (answer) setUnread(answer.hasUnread);
@@ -91,7 +91,7 @@ function useInbox() {
     const query = new URLSearchParams({ ...(filter === "unread" && { unread: "1" }), ...(after && { before: String(after.time), id: after.id }) });
     setBusy(true);
     setFailed(null);
-    const answer = await json<NotificationPage>(`/api/notifications?${query}`).catch(() => null);
+    const answer = await json<NotificationPage>(`/api/v1/notifications?${query}`).catch(() => null);
     if (turn !== latest.current) return;
     setBusy(false);
     if (answer) return setPage(old => ({ ...answer, filter, items: [...after && old ? old.items : [], ...answer.items] }));
@@ -105,7 +105,7 @@ function useInbox() {
     const turn = latest.current, through = page?.items[0]?.createdAt ?? page?.nextCursor?.time ?? 0;
     const marked = (item: NotificationItem) => id ? item.id === id : item.createdAt <= through;
     setBusy(true);
-    const done = await json("/api/notifications", { method: "POST", body: id ? { id } : { through } }).then(() => true, () => false);
+    const done = await json("/api/v1/notifications", { method: "POST", body: id ? { id } : { through } }).then(() => true, () => false);
     if (done) {
       window.dispatchEvent(new Event(MARKED));
       setPage(old => old && { ...old, items: old.items

@@ -74,7 +74,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Downloading a saved version while edit
     });
     const bucket = await listen(storage);
     app = createServer((request, reply) => {
-      if (request.url?.startsWith("/api/sites/")) {
+      if (request.url?.startsWith("/api/v1/artifacts/")) {
         appRequests.push({ path: request.url, token: request.headers["x-edit-token"] });
         reply.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ url: bucket + object }));
       } else if (request.url === "/bundle.js") {
@@ -129,7 +129,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Downloading a saved version while edit
     expect(await page.$eval("textarea", input => input.value)).toContain("Unsaved draft");
     expect(await page.evaluate(() => Reflect.get(window, "unloadChecks"))).toBe(0);
     expect(events.dialogs).toBe(0);
-    expect(appRequests).toEqual([{ path: "/api/sites/site/download?version=version&delivery=direct", token: "private-header" }]);
+    expect(appRequests).toEqual([{ path: "/api/v1/artifacts/site/download?version=version&delivery=direct", token: "private-header" }]);
     expect(storageRequests).toEqual([{ path: object, authorization: undefined, referer: undefined, editToken: undefined }]);
   }
 

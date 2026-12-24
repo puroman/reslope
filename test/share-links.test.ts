@@ -47,7 +47,7 @@ async function reply(response: Promise<Response>, status = 200) {
 async function publication() {
   const owner = await login("Owner");
   const { site } = await createSite({ mode: "paste", html: "<title>年度报告</title><p>News</p>" }, { ownerId: owner.id });
-  const { slug } = site, route = params({ slug }), path = "/api/sites/" + slug;
+  const { slug } = site, route = params({ slug }), path = "/api/v1/artifacts/" + slug;
   const index = path + "/shares";
   const list = (cookie = owner.cookie) => collection.GET(request(index, cookie), route);
   const issue = (body: object, cookie = owner.cookie) => collection.POST(request(index, cookie, "POST", body), route);
@@ -189,7 +189,7 @@ it.each([
 });
 
 function unlock(token: string, passcode: string, form = false, ip = "192.0.2.1") {
-  const input = new Request(origin + "/api/shares/" + token + "/unlock", {
+  const input = new Request(origin + "/api/v1/shares/" + token + "/unlock", {
     method: "POST", headers: { "x-real-ip": ip, "x-forwarded-proto": "https",
       "content-type": form ? "application/x-www-form-urlencoded" : "application/json" },
     body: form ? new URLSearchParams({ passcode }) : JSON.stringify({ passcode }),
@@ -366,7 +366,7 @@ it.each(["known", "unknown"])("does not reveal a %s account after the write cred
   expect(await reply(patch({ grants: [{ userId }] }), 401)).toMatchObject({ error: "Credential revoked" });
 });
 
-const search = (term: string, cookie?: string) => directory(request("/api/users/search?q=" + encodeURIComponent(term), cookie));
+const search = (term: string, cookie?: string) => directory(request("/api/v1/users/search?q=" + encodeURIComponent(term), cookie));
 it("requires a session for the invitation directory", async () => {
   expect((await search("re")).status).toBe(401);
 });

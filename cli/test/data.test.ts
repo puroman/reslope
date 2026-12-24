@@ -39,7 +39,7 @@ it("uses English for data help, human output and diagnostics while preserving JS
   const cursor = "opaque{cursor}";
   const doc = { path: "docs/one", data: { title: "Document not found." }, version: 1 };
   const send: typeof fetch = async (url, opts) => {
-    expect(new URL(String(url)).pathname).toBe("/mounted/api/sites/slug/data/read");
+    expect(new URL(String(url)).pathname).toBe("/mounted/api/v1/artifacts/slug/data/read");
     const body = JSON.parse(String(opts?.body));
     if (body.action === "get") return Response.json({ document: null });
     expect(body).toEqual({ action: "query", path: "docs", as_level: "view" });
@@ -99,7 +99,7 @@ it("lists retained snapshots and requires a current-generation guard to restore"
       expect(opts?.method).toBe("GET");
       return Response.json({ generation: 8, snapshots: [{ generation: 8, updated_at: 2 }, { generation: 3, updated_at: 1 }] });
     }
-    expect(endpoint.pathname).toBe("/mounted/api/sites/slug/data/restore");
+    expect(endpoint.pathname).toBe("/mounted/api/v1/artifacts/slug/data/restore");
     expect(endpoint.searchParams.get("version_id")).toBe("served");
     expect(endpoint.searchParams.get("as_level")).toBe("admin");
     expect(opts?.method).toBe("POST");

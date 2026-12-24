@@ -32,7 +32,7 @@ function read(path: string, owner = false, method = "GET", data?: object) {
   return new Request(origin + path, { method, headers, body: JSON.stringify(data) });
 }
 const file = (slug: string) => preview(read("/api/preview/" + slug), { params: Promise.resolve({ slug, path: undefined }) });
-const path = (slug: string) => "/api/sites/" + slug;
+const path = (slug: string) => "/api/v1/artifacts/" + slug;
 
 it.each([false, true])("setting private visibility with login editing %s", async login => {
   const { id, slug } = await artifact();

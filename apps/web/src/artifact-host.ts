@@ -18,7 +18,7 @@ type Channel = { id: string; port: MessagePort; granted: boolean; writeBinding?:
 
 /** Sends requests to one site's data routes, always with the version and link this reader was opened with. */
 function siteRequests({ slug, versionId, shareToken }: Scope, request: typeof fetch) {
-  const url = (path: string) => `/api/sites/${encodeURIComponent(slug)}${path}?${new URLSearchParams({ version_id: versionId })}`;
+  const url = (path: string) => `/api/v1/artifacts/${encodeURIComponent(slug)}${path}?${new URLSearchParams({ version_id: versionId })}`;
   const options = { credentials: "same-origin", cache: "no-store", redirect: "error" } as const;
   const headers = (entries: Record<string, string>) => new Headers({ ...entries, ...(shareToken && { "x-artifact-share": shareToken }) });
   const describe = ({ status, headers }: Response): SiteReply => ({

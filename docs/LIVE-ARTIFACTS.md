@@ -110,7 +110,7 @@ owner.
 
 ## HTTP API
 
-Paths start with `/api/sites/<slug>`.
+Paths start with `/api/v1/artifacts/<slug>`.
 
 | Request | Who | Purpose |
 | --- | --- | --- |
