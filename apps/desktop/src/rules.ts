@@ -47,6 +47,14 @@ export function opensInBrowser(address: string) {
   return !!url && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && publicName(url.hostname);
 }
 
+/**
+ * Rule D: every permission is refused except the two that the server's own pages use, to copy a link and to fill the
+ * screen. An uploaded page never has the server's origin, even when it is alone in the window.
+ */
+export function mayUse(permission: string, page: { main: boolean; origin: string }, origin: string) {
+  return page.main && page.origin === origin && ["clipboard-sanitized-write", "fullscreen"].includes(permission);
+}
+
 /** The browser session of a connection. Its id is made by the connection list and never contains typed text. */
 export function partition({ id }: Pick<Connection, "id">) {
   return "connection-" + id;

@@ -52,6 +52,8 @@ Package	Version	Declared license	Lockfile
 @csstools/selector-resolve-nested	4.0.2	MIT-0	workspace
 @csstools/selector-specificity	6.0.1	MIT-0	workspace
 @dual-bundle/import-meta-resolve	4.2.1	MIT	workspace
+@electron-internal/extract-zip	1.0.11	MIT	workspace
+@electron/get	5.1.1	MIT	workspace
 @emnapi/core	1.11.3	MIT	workspace
 @emnapi/runtime	1.11.3	MIT	workspace
 @emnapi/wasi-threads	1.2.3	MIT	workspace
@@ -210,6 +212,7 @@ Package	Version	Declared license	Lockfile
 @types/estree	1.0.11	MIT	cli
 @types/estree	1.0.9	MIT	workspace
 @types/json-schema	7.0.15	MIT	workspace
+@types/node	24.19.5	MIT	workspace
 @types/node	26.1.1	MIT	workspace
 @types/node	26.5.0	MIT	cli
 @types/pg	8.23.1	MIT	workspace
@@ -373,6 +376,7 @@ dunder-proto	1.0.1	MIT	cli
 dunder-proto	1.0.1	MIT	workspace
 ee-first	1.1.1	MIT	cli
 ee-first	1.1.1	MIT	workspace
+electron	45.8.2	MIT	workspace
 electron-to-chromium	1.5.495	ISC	workspace
 emoji-picker-react	4.22.2	MIT	workspace
 emoji-regex	10.6.0	MIT	workspace
@@ -383,6 +387,7 @@ encodeurl	2.0.0	MIT	workspace
 enhanced-resolve	5.27.3	MIT	workspace
 entities	9.0.0	BSD-2-Clause	workspace
 env-paths	2.2.1	MIT	workspace
+env-paths	3.0.0	MIT	workspace
 error-ex	1.3.4	MIT	workspace
 es-abstract	1.24.2	MIT	workspace
 es-abstract-get	1.0.0	MIT	workspace
@@ -696,6 +701,7 @@ posthog-js	1.455.4	(Apache-2.0 AND MIT)	workspace
 posthog-node	5.74.0	MIT	workspace
 preact	10.29.8	MIT	workspace
 prelude-ls	1.2.1	MIT	workspace
+progress	2.0.3	MIT	workspace
 proxy-addr	2.0.8	MIT	cli
 proxy-addr	2.0.8	MIT	workspace
 punycode	2.3.1	MIT	workspace
@@ -781,6 +787,7 @@ strip-ansi	7.2.0	MIT	workspace
 strip-json-comments	3.1.1	MIT	workspace
 stylelint	17.16.0	MIT	workspace
 stylelint-declaration-strict-value	1.13.0	MIT	workspace
+sumchecker	3.0.1	Apache-2.0	workspace
 supports-color	10.2.2	MIT	workspace
 supports-color	7.2.0	MIT	workspace
 supports-hyperlinks	4.6.0	MIT	workspace
@@ -820,7 +827,9 @@ typescript	7.1.2	Apache-2.0	cli
 typescript	7.1.2	Apache-2.0	workspace
 typescript-eslint	8.76.0	MIT	workspace
 unbox-primitive	1.1.0	MIT	workspace
+undici	7.30.5	MIT	workspace
 undici	8.14.1	MIT	workspace
+undici-types	7.24.6	MIT	workspace
 undici-types	8.3.0	MIT	workspace
 undici-types	8.9.0	MIT	cli
 unicorn-magic	0.4.1	MIT	workspace

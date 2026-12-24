@@ -1,18 +1,21 @@
 import { shell, type Session, type WebContents } from "electron";
-import { mayNavigate, mayRequest, opensInBrowser } from "./rules";
+import { mayNavigate, mayRequest, mayUse, opensInBrowser } from "./rules";
 
 export function guardSession(session: Session, origin: string) {
   session.webRequest.onBeforeRequest(({ url }, done) => done({ cancel: !mayRequest(url, origin) }));
-  // Rule D.
-  session.setPermissionRequestHandler((_contents, _permission, done) => done(false));
-  session.setPermissionCheckHandler(() => false);
+  const allowed = (contents: WebContents | null, permission: string, main: boolean) =>
+    mayUse(permission, { main, origin: contents?.mainFrame.origin ?? "" }, origin);
+  session.setPermissionRequestHandler((contents, permission, done, { isMainFrame }) => done(allowed(contents, permission, isMainFrame)));
+  session.setPermissionCheckHandler((contents, permission, _origin, { isMainFrame }) => allowed(contents, permission, isMainFrame));
 }
 
 export function guardContents(contents: WebContents, origin: string) {
-  // Pages can open windows by themselves, so one click or key press opens at most one address in the browser.
+  // Pages can open windows by themselves, so one click, Enter or Space opens at most one address in the browser.
   let pressed = -Infinity;
-  contents.on("input-event", (_event, { type }) => {
-    if (type === "mouseUp" || type === "rawKeyDown" || type === "keyDown" || type === "gestureTap") pressed = performance.now();
+  // These events also cover uploaded pages. "input-event" does not, because their frames have a process of their own.
+  contents.on("before-mouse-event", (_event, { type }) => { if (type === "mouseUp") pressed = performance.now(); });
+  contents.on("before-input-event", (_event, { type, key }) => {
+    if (type === "keyDown" && ["Enter", " "].includes(key)) pressed = performance.now();
   });
   function leave(address: string) {
     if (!opensInBrowser(address) || performance.now() - pressed > 1000) return;
