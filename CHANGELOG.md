@@ -12,6 +12,16 @@ This file lists the changes people notice in each release: what is new, what is 
 - **A phone app can sign you in through the system's browser sheet.** This is the server part; the app follows. ([details](docs/APP-SIGN-IN.md#on-a-phone), [#35](https://github.com/puroman/reslope/issues/35))
 - **An app can show an artifact in a web view without cookies.** `GET /api/v1/artifacts/<slug>/preview-address` gives it an address for one version, valid for up to 30 minutes, and a new one before the old one ends. ([details](docs/API.md#show-a-version-in-an-app), [#35](https://github.com/puroman/reslope/issues/35))
 
+### Removed
+
+- **The reader does less, and the command line does the rest.** These left the reader:
+  - Setting an official, draft, retired or replaced version: `reslope versions official` and `reslope lifecycle set`. The marks stay visible.
+  - The data panel: `reslope data`.
+  - Editing the description and tags: `reslope set`. Saving a copy: `reslope fork`.
+  - Opening the browser editor: `reslope edit`, or `reslope pull` and `reslope push`.
+  - Comparing two versions. A comment still shows what it looked like before and after its fix.
+  - The phone and tablet sizes, full screen, the presentation view, "Hide controls", the library list and the administrator activity. Your browser does the first ones. An old address with `presentation=1` or `panel=data` opens the reader.
+
 ### Fixed
 
 - **Share keeps existing access when you press Enter in people search.** Try again repeats the last failed change, new links keep the settings you submitted, and Share no longer guesses who can open a link. ([#157](https://github.com/puroman/reslope/issues/157))

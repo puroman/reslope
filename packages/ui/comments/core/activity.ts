@@ -11,7 +11,7 @@ export interface VersionStamp { id: string; number?: number; createdAt: number; 
 export type Activity<V> = { id: string; at: number; actor?: Person; fresh: boolean } & (
   | { kind: "Comments"; detail: CommentThreadDetail }
   | { kind: "Likes" }
-  | { kind: "Versions"; version: V; previous?: V });
+  | { kind: "Versions"; version: V });
 
 /** Everything that happened, newest first. `versions` come newest first. */
 export function timeline<V extends VersionStamp>({ rows, likes, versions, since, unread, seen }: {
@@ -27,8 +27,8 @@ export function timeline<V extends VersionStamp>({ rows, likes, versions, since,
         actor: last && { id: last.authorUserId, name: last.authorDisplayName ?? null, avatar: last.authorAvatarUrl } };
     }),
     ...likes.map((like): Activity<V> => ({ kind: "Likes", id: like.id, at: like.createdAt, actor: like, fresh: fresh(like.id, like.createdAt, like.own) })),
-    ...versions.map((version, index): Activity<V> => ({ kind: "Versions", id: version.id, at: version.createdAt, actor: version.actor,
-      version, previous: versions[index + 1], fresh: fresh(version.id, version.createdAt, version.actor?.own) })),
+    ...versions.map((version): Activity<V> => ({ kind: "Versions", id: version.id, at: version.createdAt, actor: version.actor,
+      version, fresh: fresh(version.id, version.createdAt, version.actor?.own) })),
   ].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
 }
 
@@ -36,9 +36,7 @@ export function timeline<V extends VersionStamp>({ rows, likes, versions, since,
 export type ActivityLine<V> = { id: string; at: number; ids: string[] } & (
   | { kind: "Comments"; detail: CommentThreadDetail }
   | { kind: "Likes"; who: Person | undefined; others: number }
-  | { kind: "Versions"; newest: V; oldest: V;
-    /** The version that `newest` replaced. */
-    before?: V });
+  | { kind: "Versions"; newest: V; oldest: V });
 
 export function activityLines<V extends VersionStamp>(items: Activity<V>[]): ActivityLine<V>[] {
   const lines: ActivityLine<V>[] = [];
@@ -49,7 +47,7 @@ export function activityLines<V extends VersionStamp>(items: Activity<V>[]): Act
       if (line?.kind === "Likes") { line.others++; line.ids.push(id); }
       else lines.push({ kind: item.kind, id, at, ids, who: item.actor, others: 0 });
     } else if (line?.kind === "Versions") { line.oldest = item.version; line.ids.push(id); }
-    else lines.push({ kind: item.kind, id, at, ids, newest: item.version, oldest: item.version, before: item.previous });
+    else lines.push({ kind: item.kind, id, at, ids, newest: item.version, oldest: item.version });
   }
   return lines;
 }

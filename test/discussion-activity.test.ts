@@ -544,7 +544,7 @@ describe("the timeline", () => {
   it("shares a line between neighbours", () => {
     expect(activityLines(all)).toMatchObject([
       { kind: "Likes", id: "l3", others: 1 }, { kind: "Versions", newest: { number: 3 }, oldest: { number: 2 } }, { kind: "Comments", id: "t1" },
-      { kind: "Likes", id: "l1", others: 0 }, { kind: "Versions", newest: { number: 1 }, oldest: { number: 1 }, before: undefined }, { kind: "Comments", id: "t2" }]);
+      { kind: "Likes", id: "l1", others: 0 }, { kind: "Versions", newest: { number: 1 }, oldest: { number: 1 } }, { kind: "Comments", id: "t2" }]);
   });
 
   it("shows two different people", () => {
