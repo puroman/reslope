@@ -26,6 +26,7 @@
     "./cn": "./cn.ts",
     "./design": "./design/index.ts",
     "./design/tokens.css": "./design/tokens.css",
+    "./design/native.css": "./design/native.css",
     "./primitives/tooltip": "./design/tooltip-primitive.tsx",
     "./primitives/alert-dialog": "./design/alert-dialog.tsx",
     "./use-phone": "./use-phone.ts",

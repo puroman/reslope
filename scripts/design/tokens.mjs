@@ -295,6 +295,48 @@ function renderColors(modes) {
     `@media (prefers-color-scheme: dark) {\n  html:not([data-theme]) {\n    ${dark.join("\n    ")}\n  }\n}\n`;
 }
 
+/** Tailwind's text steps by web role, at the web's phone sizes. The steps left out (sm, xl) keep Tailwind's
+    size, as they do on the web. */
+const nativeText = { "2xs": "micro", xs: "small", base: "body", lg: "title-3", "2xl": "title-1", "3xl": "console-title" };
+const nativeRadii = { sm: -4, md: -2, lg: 0, xl: 4, "2xl": 8 };
+/** React Native takes one family, not a list. These are the names of each system's own fonts. */
+const nativeFonts = {
+  ios: { sans: "system-ui", mono: "ui-monospace" },
+  android: { sans: "normal", mono: "monospace" },
+};
+
+const declared = css => Object.fromEntries([...css.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
+
+/** The theme for Uniwind (Tailwind 4 in React Native). It reads light and dark only from `@variant` blocks that
+    define the same names, so every value is a literal. */
+function renderNative(modes) {
+  const tokens = declared(type + scales + phone);
+  const shadows = ["xs", "sm", "md", "lg"].map(step => `shadow-${step}`);
+  const base = [
+    `--spacing: ${tokens["space-1"]};`,
+    ...Object.entries(nativeText).flatMap(([step, role]) => {
+      const [, size, lineHeight] = tokens[`type-${role}`].match(/(\d+px)\/(\d+px)/);
+      return [`--text-${step}: ${size};`, `--text-${step}--line-height: ${lineHeight};`];
+    }),
+    ...Object.entries(nativeRadii).map(([step, offset]) => `--radius-${step}: ${parseInt(tokens.radius, 10) + offset}px;`),
+  ];
+  const variants = Object.entries(nativeFonts).map(([system, fonts]) =>
+    [system, Object.entries(fonts).map(([name, family]) => `--font-${name}: "${family}";`)]);
+  for (const mode of ["light", "dark"]) {
+    const colors = declared(colorDeclarations(modes[mode], mode).join("\n"));
+    const effects = declared(effectDeclarations(mode).join("\n"));
+    variants.push([mode, [
+      ...Object.entries(colors).map(([name, value]) =>
+        `--color-${name.replace(/^color-/, "")}: ${value.replace(/var\(--([\w-]+)\)/g, (_, source) => colors[source])};`),
+      ...shadows.map(name => `--${name}: ${effects[name]};`),
+    ]]);
+  }
+  return `${header}@theme {\n  ${base.join("\n  ")}\n}\n\n` +
+    "/* Tailwind copies a shadow's value into its class. This keeps the reference, so the class follows light and dark. */\n" +
+    `@theme inline reference {\n  ${shadows.map(name => `--${name}: var(--${name});`).join("\n  ")}\n}\n\n` +
+    `@layer theme {\n  :root {\n${variants.map(([name, lines]) => `    @variant ${name} {\n      ${lines.join("\n      ")}\n    }\n`).join("\n")}  }\n}\n`;
+}
+
 export function generate(settings = inputs) {
   const modes = theme(settings);
   const css = header + renderColors(modes) +
@@ -303,7 +345,7 @@ export function generate(settings = inputs) {
   const min = header + compact.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ")
     .replace(/\s*([{};:,])\s*/g, "$1").trim() + "\n";
   return {
-    files: { "tokens.css": css, "tokens.min.css": min },
+    files: { "tokens.css": css, "tokens.min.css": min, "native.css": renderNative(modes) },
     contrastFailures: checkTextContrast({ light: { ...modes.light, ...steps.light }, dark: { ...modes.dark, ...steps.dark } }),
   };
 }
