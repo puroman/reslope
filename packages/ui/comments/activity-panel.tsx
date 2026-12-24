@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { ChevronDown, ChevronUp, PanelLeft, PanelRight, PictureInPicture2, X, type LucideIcon } from "lucide-react";
 import { cn } from "../cn";
 import { Button, Menu, MenuRadioGroup, MenuRadioItem, Pressable } from "../design";
-import { usePhone } from "../use-phone";
+import { isLow, usePhone } from "../use-phone";
 import { bodyText, cardSurface, sheetPlace } from "./classes";
 import {
   dockLimits, dockWidth, floatingBox, parseSide, parseSize, resized, sideAt, swiped, toggled, usualSize, type Edge, type Point, type SheetStep, type Side,
@@ -56,18 +56,20 @@ function Tool({ label, icon: Icon, onClick }: { label: string; icon: LucideIcon;
   return <Button variant="ghost" size="sm" iconOnly aria-label={label} onClick={onClick}><Icon /></Button>;
 }
 
-/* Floating and docked, the panel starts from one corner under the header. Only `translate` moves it, so nothing shifts the layout. */
-const corner = "top-(--header-height) left-0";
+/* The panel fills the room under the bar and moves with the same curve when the bar comes and goes. */
+const withBar = "duration-(--duration-base) ease-(--ease-out)";
 const modeClass = {
-  float: cn(corner, cardSurface, "h-[var(--panel-height,auto)] max-h-[var(--panel-max-height,none)] rounded-xl",
-    "[translate:var(--panel-left)_calc(max(calc(var(--header-height)+var(--space-1-5)),var(--panel-top))-var(--header-height))] animate-[panel-enter_var(--duration-base)_var(--ease-out)]"),
-  dock: cn(corner, "bottom-0 border-border bg-card text-foreground animate-[panel-dock_var(--duration-base)_var(--ease-out)]",
+  /* Until the reader moves it, it hangs from the lower corner and only grows upwards. */
+  float: cn(cardSurface, "left-0 h-[var(--panel-height,auto)] rounded-xl animate-[panel-enter_var(--duration-base)_var(--ease-out)]",
+    "not-data-put:bottom-2 not-data-put:max-h-[max(200px,calc(100dvh-var(--reader-top)-var(--space-3)))] not-data-put:[translate:var(--panel-left)_0] not-data-put:transition-[max-height]", withBar,
+    "data-put:top-(--header-height) data-put:max-h-[var(--panel-max-height,none)] data-put:[translate:var(--panel-left)_calc(max(calc(var(--header-height)+var(--space-1-5)),var(--panel-top))-var(--header-height))]"),
+  dock: cn("top-(--reader-top) left-0 transition-[top]", withBar, "bottom-0 border-border bg-card text-foreground animate-[panel-dock_var(--duration-base)_var(--ease-out)]",
     "data-[side=left]:border-r data-[side=left]:[--dock-from:calc(-1*var(--space-6))] data-[side=right]:border-l data-[side=right]:[--dock-from:var(--space-6)] data-[side=right]:[translate:calc(100vw-100%)_0]"),
   /* Fully open it takes everything under the header, whose buttons stay in reach. */
-  sheet: cn(cardSurface, sheetPlace, "h-[48%] max-h-(--sheet-most) [--sheet-most:calc(var(--comment-viewport-height,100dvh)-var(--header-height))]",
+  sheet: cn(cardSurface, sheetPlace, "h-[48%] max-h-(--sheet-most) transition-[height,max-height] [--sheet-most:calc(var(--comment-viewport-height,100dvh)-var(--reader-top))]", withBar,
     "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(168px,30%)] animate-[panel-rise_var(--duration-slow)_var(--ease-out)]"),
 };
-const behindClass = "fixed inset-x-0 top-(--header-height) bottom-0 z-(--layer-header)";
+const behindClass = "fixed inset-x-0 top-(--reader-top) bottom-0 z-(--layer-header)";
 const gripClass = "activity-grip absolute z-3 touch-none focus-visible:bg-ring";
 const upright = "inset-y-2 w-2 cursor-ew-resize", inCorner = "bottom-0 size-4";
 const gripPlace: Record<Edge, string> = {
@@ -86,7 +88,7 @@ export function ActivityPanel({ children, close, visible, thread }: {
   const [size, setSize] = useState(storedSize);
   const [side, setSide] = useState<Side | null>(storedSide);
   const [put, setPut] = useState<Point | null>(null);
-  const [step, setStep] = useState<SheetStep>("peek");
+  const [step, setStep] = useState<SheetStep>(() => isLow() ? "full" : "peek");
   /** The side where the panel would dock if it were dropped now. */
   const [target, setTarget] = useState<Side | null>(null);
   const [contents, setContents] = useState(0);
@@ -145,7 +147,7 @@ export function ActivityPanel({ children, close, visible, thread }: {
   return <>
     {phone && full && <div className={cn("activity-scrim bg-(--color-scrim)", behindClass)} onClick={() => setStep("peek")} />}
     {target && <div className={cn("activity-dock-guide pointer-events-none w-95 bg-(--color-accent-subtle) data-[side=left]:right-auto data-[side=right]:left-auto", behindClass)} data-side={target} />}
-    <div ref={root} className={cn("activity-panel fixed z-(--layer-overlay) flex w-[var(--panel-width,100%)] flex-col overflow-hidden", bodyText, modeClass[mode])} data-mode={mode} data-side={side} data-detent={step}
+    <div ref={root} className={cn("activity-panel fixed z-(--layer-overlay) flex w-[var(--panel-width,100%)] flex-col overflow-hidden", bodyText, modeClass[mode])} data-mode={mode} data-side={side} data-detent={step} data-put={floats && put !== null || undefined}
       style={{
         "--panel-width": phone ? undefined : `${side ? docked : box.width}px`,
         "--panel-left": floats ? `${box.left}px` : undefined,

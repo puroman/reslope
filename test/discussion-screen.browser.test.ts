@@ -42,7 +42,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await press("Load more replies");
     await page.waitForFunction(() => document.querySelector(".comment-conversation")!.textContent!.includes("Reply 7"));
-    await page.locator('[aria-label="Close comment"]').click();
+    await page.locator('[aria-label="All comments"]').click();
     await showsRow("Goes away");
     api.refuse(404, ({ path, query }) => path.endsWith("/messages") && query.has("cursor"));
     await comeBack();
@@ -64,6 +64,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await save.arrived;
     await page.keyboard.press("Escape");
     await page.waitForSelector(".thread-menu", { hidden: true });
+    await page.locator('[aria-label="All comments"]').click();
     await page.locator(`.comment-summary[data-thread-id="${second}"]`).click();
     const refused = page.waitForResponse(reply => reply.url().endsWith(`/${first}/result`) && reply.status() === 409);
     save.release();
@@ -86,6 +87,37 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await page.waitForFunction(id => document.activeElement?.getAttribute("data-thread-id") === id, {}, id);
   });
 
+  it("opens a discussion in the panel and returns to the same place in the list", async () => {
+    const ids = Array.from({ length: 5 }, (_, n) => api.add("u-ben", `Note ${n + 1}: ${"long ".repeat(60)}`, { minutesAgo: n + 1 }));
+    await page.setViewport({ width: 1280, height: 480 });
+    await open();
+    await page.waitForFunction(() => document.querySelectorAll(".comment-summary").length === 5);
+    const scrolled = () => page.$eval(".comment-panel-content", node => node.scrollTop);
+    await page.$eval(".comment-panel-content", node => { node.scrollTop = 160; });
+    await page.$eval(`.comment-summary[data-thread-id="${ids[3]}"]`, node => { (node as HTMLElement).click(); });
+    await page.waitForSelector(".comment-panel .comment-conversation");
+    expect(await page.$(".place-card, .comment-summary")).toBeNull();
+    await page.locator('[aria-label="All comments"]').click();
+    await page.waitForSelector(".comment-summary");
+    expect(await scrolled()).toBe(160);
+  });
+
+  it("keeps a reply that is being written when its card moves into the panel", async () => {
+    const id = api.add("u-ben", "Where are the figures?");
+    await open();
+    await showsRow("Where are the figures?");
+    await page.locator('[aria-label="Close comments"]').click();
+    await page.evaluate(id => { window.location.hash = `comment=${id}`; }, id);
+    await page.keyboard.press("n");
+    const reply = '.comment-composer[data-kind="reply"] textarea';
+    await page.waitForSelector(".place-card " + reply);
+    await page.type(".place-card " + reply, "In section two");
+    await page.locator('[aria-label="Open in the panel"]').click();
+    await page.waitForSelector(".comment-panel " + reply);
+    expect(await page.$(".place-card")).toBeNull();
+    expect(await page.$eval(reply, node => (node as HTMLTextAreaElement).value)).toBe("In section two");
+  });
+
   it("keeps keyboard focus on Load more while the next discussions arrive", async () => {
     for (let n = 1; n <= 12; n++) api.add("u-ben", `Note ${n}`, { minutesAgo: n });
     await open();
@@ -104,15 +136,17 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     const id = api.add("u-ada", "Remove this note");
     await open();
     await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
-    await page.locator('summary[aria-label="Message actions"]').click();
-    await press("Delete");
+    await page.locator('[aria-label="Message actions"]').click();
+    await page.locator('[role="menuitem"]::-p-text(Delete)').click();
+    await page.waitForSelector('[role="menu"]', { hidden: true });
     await page.waitForSelector('.comment-delete-confirm[role="alertdialog"]');
     expect(await page.$eval(".comment-delete-confirm", node => node.contains(document.activeElement))).toBe(true);
     await page.keyboard.press("Escape");
     await page.waitForSelector(".comment-delete-confirm", { hidden: true });
-    expect(await page.evaluate(() => document.activeElement?.closest(".comment-message-menu") && document.activeElement.textContent)).toBe("Delete");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("Message actions");
     expect(await page.$(".comment-conversation")).not.toBeNull();
-    await press("Delete");
+    await page.keyboard.press("Enter");
+    await page.locator('[role="menuitem"]::-p-text(Delete)').click();
     await page.locator(".comment-delete-confirm button").click();
     await page.waitForSelector(".comment-deleted");
     expect(await text(".comment-deleted")).toBe("This comment was deleted.");
@@ -179,7 +213,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
 
   it("resolves a discussion, goes on with the next one and undoes it", async () => {
     const first = api.add("u-ben", "Budget figures"), second = api.add("u-cleo", "Chart colours", { minutesAgo: 2 });
-    const opened = () => page.$eval('.comment-summary[aria-current="true"]', row => row.getAttribute("data-thread-id")).catch(() => null);
+    const opened = () => page.evaluate(() => new URLSearchParams(window.location.hash.slice(1)).get("comment"));
     await open();
     await page.locator(`.comment-summary[data-thread-id="${first}"]`).click();
     await page.waitForSelector(".comment-conversation");
@@ -187,10 +221,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await press("Resolve");
     await page.waitForSelector(".comment-notice-action");
     await expect.poll(opened).toBe(second);
-    expect(await rows()).toEqual(["Chart colours"]);
+    expect(await text(".comment-conversation .comment-body")).toBe("Chart colours");
     await page.click(".comment-notice-action");
-    await showsRow("Budget figures");
     await expect.poll(opened).toBe(first);
+    await page.locator('[aria-label="All comments"]').click();
+    await showsRow("Budget figures");
     expect(await text(".comment-tabs button:first-child")).toBe("Open2");
   });
 
@@ -286,9 +321,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
       await page.locator('[aria-label="Add reaction"]').click();
       await page.locator('.comment-emoji-menu [aria-label="🎉"]').click();
       await page.waitForSelector('.comment-reactions [aria-pressed="true"]');
-      await page.locator('summary[aria-label="Message actions"]').click();
+      await page.locator('[aria-label="Message actions"]').click();
       await shot("message-menu");
-      await press("Delete");
+      await page.locator('[role="menuitem"]::-p-text(Delete)').click();
       await page.waitForSelector(".comment-delete-confirm");
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await shot("thread-delete");

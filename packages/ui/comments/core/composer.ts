@@ -22,8 +22,9 @@ export interface ComposerState {
   text: Text;
   /** Shows the text the way it will look instead of the field. */
   preview: boolean;
-  /** Images on their way or refused. The text cannot be sent or left before they are done or removed. */
+  /** Images on their way or refused. The text goes without the refused ones. */
   uploads: Upload[];
+  /** An image is on its way, so the text cannot be sent yet. */
   uploading: boolean;
   /** Why the last chosen images were not all taken. */
   imageRefusal: "count" | "file" | null;
@@ -167,7 +168,7 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
     cancelSave();
     cancelSave = clock.after(SAVE_AFTER, save);
   }
-  function setUploads(uploads: Upload[]) { update({ uploads, uploading: uploads.length > 0 }); }
+  function setUploads(uploads: Upload[]) { update({ uploads, uploading: uploads.some(({ problem }) => !problem) }); }
   const patchUpload = (id: string, patch: Partial<Upload>) => setUploads(state.uploads.map(upload => upload.id === id ? { ...upload, ...patch } : upload));
   function forgetUpload(id: string) {
     uploading.delete(id);
@@ -201,6 +202,8 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
     open(target: Target): boolean {
       if (state.uploading || state.sending || (state.target && !save())) return false;
       const moving = carried;
+      cancelUploads();
+      setUploads([]);
       show(target);
       if (moving && target.kind === "create" && !shelf.find(keyOf(target))) {
         shelf.drop(moving.key);

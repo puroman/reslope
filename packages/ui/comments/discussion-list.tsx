@@ -135,30 +135,39 @@ function SearchField({ search, change, close }: { search: string; change: Change
   </div>;
 }
 
-/** The heading of the panel with the views and filters of the list. */
-export function ListHeader({ state, view, setView, filters, change, options, unread, menu }: {
-  state: FeedState; view: ListView; setView: (view: ListView) => void; filters: ListFilters; change: Change; options: ListOptions;
-  /** How many comments the reader has not read. */
-  unread: number;
+/** The heading of the panel. The panel puts its own buttons at the end of the line. */
+export function ListHeading({ view, searching, onSearch, add, menu }: {
+  view: ListView; searching: boolean; onSearch: () => void;
+  /** The button that starts a comment. */
+  add?: ReactNode;
   menu: ReactNode;
 }) {
   const t = useT();
-  const [searching, setSearching] = useState(filters.search !== "");
+  return <div className="comment-panel-heading flex min-h-10 items-center justify-between gap-2 pe-16.5 sm:pe-14.5">
+    <h2 className={cn("m-0", headingText)}>{t("Comments")}</h2>
+    <div className="flex">
+      {add}
+      {view !== "activity" && <Button variant="ghost" size="sm" iconOnly aria-label={t("Search")} aria-pressed={searching} onClick={onSearch}><Search /></Button>}
+      {menu}
+    </div>
+  </div>;
+}
+
+/** The views and filters of the list. */
+export function ListBar({ state, view, setView, filters, change, options, unread, searching, closeSearch }: {
+  state: FeedState; view: ListView; setView: (view: ListView) => void; filters: ListFilters; change: Change; options: ListOptions;
+  /** How many comments the reader has not read. */
+  unread: number;
+  searching: boolean; closeSearch: () => void;
+}) {
+  const t = useT();
   const { counts } = state, listed = view !== "activity", hidden = hiddenFilters(filters, options, t);
   const tab = (name: ListView, label: string, count?: number) => <Pressable className={tabClass} aria-pressed={view === name} onClick={() => setView(name)}>
     {t(label)}{count !== undefined && <span>{count}</span>}
   </Pressable>;
   const chip = (name: Exclude<ListFilters["tab"], "all">, children: ReactNode) =>
     <Button variant="ghost" size="xs" className={chipClass} pressed={filters.tab === name} onClick={() => change({ tab: filters.tab === name ? "all" : name })}>{children}</Button>;
-  const closeSearch = () => { setSearching(false); change({ search: "" }); };
   return <>
-    <div className="comment-panel-heading flex min-h-10 items-center justify-between gap-2 pe-16.5 sm:pe-14.5">
-      <h2 className={cn("m-0", headingText)}>{t("Comments")}</h2>
-      <div className="flex">
-        {listed && <Button variant="ghost" size="sm" iconOnly aria-label={t("Search")} aria-pressed={searching} onClick={() => { if (searching) closeSearch(); else setSearching(true); }}><Search /></Button>}
-        {menu}
-      </div>
-    </div>
     <div className={cn("comment-tabs -mx-4 flex gap-4 border-b border-border px-4 font-medium", bodyText)} role="group" aria-label={t("Show")}>
       {tab("open", "Open", counts?.open)}{tab("resolved", "Resolved", counts?.resolved)}{tab("activity", "Activity")}
     </div>
@@ -172,7 +181,7 @@ export function ListHeader({ state, view, setView, filters, change, options, unr
       <span className="min-w-0 flex-1 wrap-anywhere">{hidden.join(" · ")}</span>
       <Pressable className={cn(inlineLink, "flex-none")} onClick={event => {
         // This button goes away, so the keyboard moves on to the view it belongs to.
-        event.currentTarget.closest(".comment-panel-header")?.querySelector<HTMLElement>('.comment-tabs [aria-pressed="true"]')?.focus();
+        event.currentTarget.closest(".comment-panel")?.querySelector<HTMLElement>('.comment-tabs [aria-pressed="true"]')?.focus();
         change({ ...openOnes, status: filters.status, sort: filters.sort });
       }}>{t("Clear filters")}</Pressable>
     </div>}
