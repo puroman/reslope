@@ -17,7 +17,7 @@ async function profile(request: Request) {
   const session = await resolveSession(request);
   await assertPresentedBearerAlive(request, session);
   const oidcEnabled = config.oidcEnabled, operator = isAdmin(request);
-  const features = { oidcEnabled, operator, uploadLimits: uploadCapabilities(), dataLimits };
+  const features = { oidcEnabled, ...(config.localMode && { localOwner: true }), operator, uploadLimits: uploadCapabilities(), dataLimits };
   const account = session && await getUser(session.userId);
   if (!account) {
     if (session) return { user: null, ...features };

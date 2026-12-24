@@ -1,4 +1,4 @@
-import { environmentSettings as SETTINGS, environmentValue } from "./config";
+import { config, environmentSettings as SETTINGS, environmentValue } from "./config";
 import { describeChange, parse, policyView, type PolicySettings, type SettingKey } from "./administration/policy";
 import { onDbCloseForTests, rbacTransaction } from "./db";
 import { listSettings } from "./db-admin";
@@ -54,7 +54,9 @@ export async function refreshSettings(): Promise<void> {
 }
 export function setting<K extends SettingKey>(key: K, refresh = true): PolicySettings[K] {
   if (refresh && Date.now() >= expires) void refreshSettings().catch(() => {});
-  return (cache.get(key)?.value ?? environmentValue(key)) as PolicySettings[K];
+  // Rows restored from a hosted server must not open a local one, which has no console to change them.
+  const saved = config.localMode ? undefined : cache.get(key)?.value;
+  return (saved ?? environmentValue(key)) as PolicySettings[K];
 }
 export const policy = policyView(key => setting(key));
 export const bootPolicy = policyView(key => setting(key, false));

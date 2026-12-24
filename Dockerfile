@@ -27,7 +27,8 @@ FROM deps AS standalone-source
 COPY . .
 
 FROM standalone-source AS api-build
-RUN bun run --cwd apps/api build
+# The entry for local mode has no use in a hosted image.
+RUN bun run --cwd apps/api build && rm apps/api/dist/local.*
 
 FROM standalone-source AS web-build
 RUN bun run --cwd apps/web build
