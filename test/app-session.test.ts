@@ -7,7 +7,7 @@ import { disconnect } from "@/lib/application/identity/linked-accounts";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
-import { insertPublishToken, listOauthConnections } from "@/lib/db-accounts";
+import { insertPublishToken, listOauthConnections, pruneOauth } from "@/lib/db-accounts";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
 import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
@@ -84,10 +84,42 @@ it("ends when the member disconnects the app, also for a change already under wa
   expect(await resolveSession(new Request(url("/"), { headers: user.headers }))).not.toBeNull();
 });
 
-it("ends when the code is replayed", async () => {
-  const { fields, tokens } = await connect(await member()), current = await window(tokens.access_token);
+it.each([0, 3, 20])("ends when the code is replayed %i days later, also after a cleanup", async days => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const user = await member(), { fields, tokens } = await connect(user), current = await window(tokens.access_token);
+  vi.setSystemTime(Date.now() + days * 86_400_000);
+  await pruneOauth();
+  expect(await current()).not.toBeNull();
   expect((await send("/oauth/token", fields)).status).toBe(400);
   expect(await current()).toBeNull();
+  expect(await listOauthConnections(user.id)).toEqual([]);
+});
+
+const refresh = (refresh_token: string, scope: string) =>
+  send("/oauth/token", { grant_type: "refresh_token", client_id: app.client_id, refresh_token, scope });
+
+it("ends when the app gives up the permission", async () => {
+  const user = await member(), { tokens } = await connect(user), current = await window(tokens.access_token);
+  const session = await current();
+  const reply = await refresh(tokens.refresh_token, "artifacts:read");
+  expect(reply.status).toBe(200);
+  expect(await current()).toBeNull();
+  await expect(assertSessionCurrent(rbacQuery, session)).rejects.toThrow("revoked");
+  expect((await open((await reply.json()).access_token)).status).toBe(403);
+  expect(await listOauthConnections(user.id)).toMatchObject([{ scope: "artifacts:read" }]);
+});
+
+it("ends with the connection when a refresh asks for too much", async () => {
+  const user = await member(), { tokens } = await connect(user), current = await window(tokens.access_token);
+  const session = await current();
+  expect((await refresh(tokens.refresh_token, full + " artifacts:write")).status).toBe(400);
+  expect(await listOauthConnections(user.id)).toEqual([]);
+  expect(await current()).toBeNull();
+  await expect(assertSessionCurrent(rbacQuery, session)).rejects.toThrow("revoked");
+  // The old access token is still good for the API, but must not open a session nobody can see.
+  const again = await open(tokens.access_token);
+  expect(again.status).toBe(401);
+  expect(again.headers.get("set-cookie")).toBeNull();
 });
 
 it.each([

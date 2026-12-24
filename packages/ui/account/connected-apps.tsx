@@ -11,7 +11,9 @@ export default function ConnectedAppsCard() {
   const { locale, t } = useUi();
   function describe({ clientName, clientHost, scope, connectedAt }: Connection) {
     const title = clientHost ? clientName + " · " + clientHost : clientName;
-    const access = scope.split(/\s+/).includes("artifacts:write") ? t("Read and change") : t("Read only");
+    const scopes = scope.split(/\s+/);
+    const access = scopes.includes("session") ? t("Full access")
+      : scopes.includes("artifacts:write") ? t("Read and change") : t("Read only");
     const since = t("Connected {date}", { date: formatDate(connectedAt, locale) });
     return { title, detail: access + " · " + since };
   }
