@@ -44,8 +44,7 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
   const [creatingLink, setCreatingLink] = useState(false);
   const [action, setAction] = useState<SharingAction | null>(null);
   const [draftState, setDraftState] = useState<{ policy: SharingPolicy; revision: number } | null>(null);
-  const [notice, setNotice] = useState("");
-  const [copied, setCopied] = useState<boolean | null>(null);
+  const [copied, setCopied] = useState<"link" | "passcode" | false | null>(null);
   const [reason, setReason] = useState("");
   const [reasonDraft, setReasonDraft] = useState("");
   const [savingPeople, setSavingPeople] = useState(false);
@@ -57,13 +56,11 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
   const mayManage = !panel?.requiresManagementReason || reason !== "";
   const canManageSharing = Boolean(panel?.canManageSharing && mayManage), canManageMembers = Boolean(panel?.canManageMembers && mayManage);
   const link = useDocumentSharing(slug, open && canManageSharing, managedRequest);
-  const policy = canManageSharing ? link.data?.policy : undefined;
-
+  const policy = canManageSharing ? link.data?.policy : panel;
+  const audience = !independent && policy && !(canManageSharing && link.unavailable) ? accessAudience(policy) : undefined;
   const busy = link.busy || savingPeople, reasonReady = !reason || reasonDraft.trim() === reason;
-  const draft = draftState && draftState.revision === link.data?.revision ? draftState.policy : null;
+  const draft = audience && draftState && draftState.revision === link.data?.revision ? draftState.policy : null;
   const visibility = panel?.visibility ?? listedVisibility;
-  const audience = independent ? undefined
-    : accessAudience({ audience: policy?.audience ?? panel?.audience ?? (visibility === "unlisted" ? "anyone" : visibility) });
   const passcode = canManageSharing && audience === "passcode" ? link.data?.passcode : null;
   const linkText = () => shareClipboardText(
     new URL(path(independent?.path ?? linkPath ?? `/s/${encodeURIComponent(slug)}`), window.location.origin).href, passcode, t("Passcode"));
@@ -108,7 +105,6 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
     window.dispatchEvent(new CustomEvent("reslope:shares-changed", { detail: { slug } }));
   }
   function linkSaved({ policy: { audience: saved } }: SharingState) {
-    setNotice(t("Sharing settings updated"));
     setCopied(null);
     access.setData(shown => shown && { ...shown, audience: saved });
     void access.load();
@@ -151,12 +147,12 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
       footer={main && <>
         <div className="flex w-full flex-wrap items-center gap-2">
           <div className={cn("unified-footer-status min-w-0 flex-1 wrap-anywhere max-sm:basis-full [&>span]:block", small)} role="status">
-            {copied !== null && <span>{t(!copied ? "Automatic copy failed. Select and copy the address below." : passcode ? "Link and passcode copied." : "Link copied")}</span>}
+            {copied !== null && <span>{t(!copied ? "Automatic copy failed. Select and copy the address below." : copied === "passcode" ? "Link and passcode copied." : "Link copied")}</span>}
             <span>{independent?.label ?? (audience && audienceText.hint(audience))}</span>
             {draft && <span>{t("Your unsaved link change isn't applied.")}</span>}
           </div>
-          <Button className="sharing-copy-button max-sm:grow" variant="primary" disabled={link.busy || !(independent || panel) || (canManageSharing && link.unavailable)}
-            onClick={() => void copyText(linkText()).then(setCopied)}>
+          <Button className="sharing-copy-button max-sm:grow" variant="primary" disabled={link.busy}
+            onClick={() => void copyText(linkText()).then(ok => setCopied(ok && (passcode ? "passcode" : "link")))}>
             <Link2 size={16} />{t(passcode ? "Copy link and passcode" : "Copy link")}
           </Button>
           {copied === false && <Input aria-label={t("Artifact link")} value={linkText()} readOnly onFocus={event => event.currentTarget.select()} />}
@@ -180,10 +176,12 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
             searchRef={searchRef} search={access.search} onBusy={setSavingPeople} onChange={grantChanged} onReload={() => void access.load()}
             onMore={() => { if (panel.nextCursor) void access.load(panel.nextCursor); }}
             onIndependentLink={canManageSharing ? () => void show("links", true) : undefined} />}
-          <DocumentSharingSettings link={link} canManage={canManageSharing} audience={audience} independent={independent?.label}
+          <DocumentSharingSettings link={link} canManage={canManageSharing} audience={audience} accessFailed={access.failed} independent={independent?.label}
             disabled={savingPeople || unready} action={action} onAction={setAction} draft={draft} onDraft={setDraft} onSaved={linkSaved}
-            onSettingSaved={() => { setNotice(t("Sharing settings updated")); announceChange(); }} />
-          <div className={cn("flex min-h-8 items-center gap-2 empty:hidden sm:min-h-7", small)} role="status">{link.busy ? t("Updating permissions…") : notice}</div>
+            onSettingSaved={announceChange} />
+          <div className={cn("flex min-h-8 items-center gap-2 empty:hidden sm:min-h-7", small)} role="status">
+            {link.busy ? t("Updating permissions…") : link.saved && !link.failed && !access.failed && t("Sharing settings updated")}
+          </div>
         </>}
         {tab === "views" && <ShareViews slug={slug} managedRequest={managedRequest} />}
         {tab === "links" && <fieldset className={cn(fieldset, "gap-4")} disabled={!canManageSharing}>

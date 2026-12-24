@@ -1,6 +1,7 @@
-import { Building2, Copy, Folder, Globe, Info, KeyRound, Lock, User } from "lucide-react";
+import { Building2, Copy, Folder, Globe, Info, KeyRound, Link2, Lock, User } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { MainCommentPolicy } from "@reslope/contracts/discussions/contracts";
+import { countText } from "@reslope/contracts/i18n";
 import { accessAudiences, type SharingPolicy, type SharingState, type ViewerAccessChoice, type ViewerAccessState } from "@reslope/contracts/sharing-policy";
 import { Banner, Button, Checkbox, Input, Select, Skeleton, Switch } from "../design";
 import { cn } from "../cn";
@@ -89,8 +90,9 @@ function ActionEffects({ action, data }: { action: SharingAction; data: Document
     <p className="m-0">{t("This will:")}</p>
     <ul className="m-0 grid gap-1 ps-5">
       <li>{t("Restrict the main link and remove this artifact from Discover.")}</li>
-      <li>{t("Remove {n} direct member grants.", { n: data.members })}</li>
-      <li>{t("Revoke {n} independent sharing links.", { n: data.links })}</li>
+      <li>{t("Turn off comments.")}</li>
+      <li>{countText(t, data.members, "Remove access for {n} added person or group.", "Remove access for {n} added people or groups.")}</li>
+      <li>{countText(t, data.links, "Revoke {n} share link for good.", "Revoke {n} share links for good.")}</li>
       <li>{t("Stop following shared settings.")}</li>
     </ul>
     <p className="m-0">{t("Owner and necessary administrative access remain.")}</p>
@@ -108,11 +110,14 @@ function ActionEffects({ action, data }: { action: SharingAction; data: Document
   </>;
 }
 
+type SettingChange = { mainPolicy: MainCommentPolicy } | { viewerAccess: ViewerAccessChoice };
+
 /** Who can open the main link. An audience is first shown as a draft with its effects, then saved. */
-export default function DocumentSharingSettings({ link, canManage, audience: known, independent, disabled, action, draft, onDraft, onAction, onSaved, onSettingSaved }: {
+export default function DocumentSharingSettings({ link, canManage, audience: known, accessFailed, independent, disabled, action, draft, onDraft, onAction, onSaved, onSettingSaved }: {
   link: DocumentSharingController;
   canManage: boolean;
   audience?: AccessAudience;
+  accessFailed: boolean;
   independent?: string;
   disabled: boolean;
   action: SharingAction | null;
@@ -124,7 +129,7 @@ export default function DocumentSharingSettings({ link, canManage, audience: kno
 }) {
   const { t } = useUi(), hintId = useId(), audienceText = useAudienceText();
   const { data, discussion, busy, failed, unavailable } = link;
-  const [refused, setRefused] = useState<SharingPolicy | MainCommentPolicy | null>(null);
+  const [refused, setRefused] = useState<SharingPolicy | SettingChange | null>(null);
   const select = useRef<HTMLSelectElement>(null), focusAfter = useRef<Element>(null);
   const blocked = busy || disabled || unavailable;
   useEffect(() => {
@@ -145,19 +150,20 @@ export default function DocumentSharingSettings({ link, canManage, audience: kno
     onSaved(saved);
   }
   const savePolicy = (policy: SharingPolicy) => void commit("custom", policy).catch(() => setRefused(policy));
-  async function saveCommenters(mainPolicy: MainCommentPolicy) {
+  async function saveSetting(change: SettingChange) {
     const origin = document.activeElement;
     setRefused(null);
     try {
-      if (!await link.saveCommenters(mainPolicy)) return;
+      const saved = "mainPolicy" in change ? await link.saveCommenters(change.mainPolicy) : await link.saveViewerAccess(change.viewerAccess);
+      if (!saved) return;
       focusAfter.current = origin;
       onSettingSaved();
-    } catch { setRefused(mainPolicy); }
+    } catch { setRefused(change); }
   }
   function retry() {
     if (!refused || unavailable) void link.load();
-    else if (typeof refused === "string") void saveCommenters(refused);
-    else savePolicy(refused);
+    else if ("audience" in refused) savePolicy(refused);
+    else void saveSetting(refused);
   }
   function chooseDraft(policy: SharingPolicy | null) {
     setRefused(null);
@@ -165,10 +171,10 @@ export default function DocumentSharingSettings({ link, canManage, audience: kno
   }
 
   const audience = draft ? accessAudience(draft) : known;
-  const Icon = icons[audience ?? "anyone"];
+  const Icon = audience ? icons[audience] : Link2;
   const options = accessAudiences(Boolean(data?.organization?.canSelect), true);
   const effects = data && draft && sharingChangeEffects(data.policy, draft);
-  const label = independent ?? (audience ? audienceText.label(audience) : failed ? t("Link access unavailable") : null);
+  const label = independent ?? (audience ? audienceText.label(audience) : accessFailed || failed ? t("Link access unavailable") : null);
   const hint = independent ? t("Copying shares this link's access only.") : audience && audienceText.hint(audience);
   return <section className="grid min-w-0 gap-2" aria-busy={busy}>
     <h3 className={sectionHeading}>{t("Link")}</h3>
@@ -209,12 +215,12 @@ export default function DocumentSharingSettings({ link, canManage, audience: kno
     {canManage && data && !draft && <>
       {data.policy.audience === "passcode" && <Passcode key={data.revision} value={data.passcode ?? ""} disabled={blocked} onReset={() => onAction("reset-passcode")} />}
       {data.viewerAccess && viewersCouldEdit(data.policy.audience) && <ViewerAccess value={data.viewerAccess} audience={data.policy.audience} disabled={blocked}
-        onChange={choice => void link.saveViewerAccess(choice).then(saved => { if (saved) onSettingSaved(); }, () => {})} />}
+        onChange={viewerAccess => void saveSetting({ viewerAccess })} />}
       <Toggle label={t("Allow comments")} checked={data.policy.comments} disabled={blocked}
         onChange={comments => savePolicy({ ...data.policy, comments })}
         hint={t(!discussion || keepsDiscussion(discussion) ? "This existing artifact keeps its original discussion visibility."
           : data.policy.comments ? "Readers can see comments. Sign in to post." : "New comments and replies are paused. Existing discussions remain readable.")} />
-      {discussion && keepsDiscussion(discussion) && <Commenters value={discussion.mainPolicy} disabled={blocked} onChange={policy => void saveCommenters(policy)} />}
+      {discussion && keepsDiscussion(discussion) && <Commenters value={discussion.mainPolicy} disabled={blocked} onChange={mainPolicy => void saveSetting({ mainPolicy })} />}
       {audience === "anyone" && <Toggle label={t("List in Discover")} checked={data.policy.audience === "public"} disabled={blocked}
         onChange={listed => savePolicy(changeDiscovery(data.policy, listed))}
         hint={t("When enabled, this artifact can appear in Discover on the home page, and anyone can access it.")} />}
