@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **Use several servers and accounts from the command line.** `reslope login` adds a connection, `reslope accounts` lists, switches and removes them, and `--account` uses another one for a single call or MCP relay. Your current sign-in carries over. ([details](cli/README.md#several-servers-and-accounts), [#35](https://github.com/puroman/reslope/issues/35))
+
 ## 0.3.1 (2026-12-24)
 
 Comments got a full check of every button, gesture and state. A linked folder can now be updated in place.
