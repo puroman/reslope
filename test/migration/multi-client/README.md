@@ -21,7 +21,7 @@ RESLOPE_MULTI_CLIENT_URL=http://127.0.0.1:4310/your-mount \
 
 Supply the public loopback URL printed by the launcher, including its mount if configured. Chromium approves a new device credential for the installed CLI, and MCP uses that credential for the same account. The test prints the retained private artifact URL and latest version. It leaves the running stack and artifact in place and removes the temporary CLI and Chromium profiles.
 
-Run `bun test --timeout 120000 ./test/migration/multi-client/browser-publish.test.mts` with the same environment to publish through the HTML form and read the exact saved version through the installed CLI and MCP. The CLI creates a public link pinned to the initial version and a passcode-protected link to the latest version. An unsigned Chromium profile opens both through the web app, and the CLI revokes both links. The published artifact stays private.
+Run `bun test --timeout 120000 ./test/migration/multi-client/browser-publish.test.mts` with the same environment to publish a file from the upload menu and read the exact saved version through the installed CLI and MCP. The CLI creates a public link pinned to the initial version and a passcode-protected link to the latest version. An unsigned Chromium profile opens both through the web app, and the CLI revokes both links. The published artifact stays private.
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/editor.test.mts` with `E2E_CHROME` set to check revision selection, visual and source saves, stale writes, and denied access. The test runs at root and under `/migration` using disposable stacks. Setting `RESLOPE_MULTI_CLIENT_URL` exercises the supplied local deployment once.
 
