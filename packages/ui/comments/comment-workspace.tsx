@@ -8,7 +8,7 @@ import { cn } from "../cn";
 import { Button, Dot } from "../design";
 import { overlaySurface } from "../design/overlay";
 import { useUi } from "../runtime";
-import { useLow, usePhone } from "../use-phone";
+import { useLow, useSheet } from "../use-phone";
 import { ActivityDot } from "./activity-dot";
 import { ActivityFeed } from "./activity-feed";
 import { ActivityPanel } from "./activity-panel";
@@ -22,8 +22,10 @@ import CommentSignIn from "./comment-sign-in";
 import { CommentToast, useCommentToast } from "./comment-toast";
 import { ComposerForm, type ComposerFormProps } from "./composer-form";
 import { timeline } from "./core/activity";
+import type { CommentMarker } from "./core/preview";
 import type { Target } from "./core/composer";
 import { draftKey, mayResume, type Draft } from "./core/drafts";
+import { isRoomy } from "./core/panel";
 import { DRAFT_PLACE } from "./core/pins";
 import { alongPage, openOnes, opensHere, seesEveryDiscussion, type ListFilters } from "./core/view";
 import { DiscussionList, ListBar, ListHeading, ListMenu, LoadMore, noOptions, threadSource, type ListOptions, type ListView } from "./discussion-list";
@@ -35,9 +37,11 @@ import { SavedDrafts } from "./saved-drafts";
 import { useCommentSession } from "./session";
 import { DeleteConfirm, ThreadHeader, ThreadView } from "./thread-view";
 import { useEngagement, useSights, useUnread } from "./use-activity";
+import { useBackStep, withoutComment } from "./use-back-step";
 import type { CommentPlaces } from "./use-comment-preview";
 import { useComposer } from "./use-composer";
 import { useDiscussionFeed } from "./use-discussion-feed";
+import { useRoomToWrite } from "./use-room-to-write";
 import { useVisibleArea } from "./use-visible-area";
 
 /* What the reader is asked or told over the preview. A docked panel leaves it the middle of the rest. */
@@ -64,6 +68,8 @@ export interface CommentWorkspaceProps {
   runtimeFilePath?: string | null;
   onCancelSelection?: () => void;
   onLocateThread?: (detail: CommentThreadDetail) => void;
+  /** Scrolls the page in the preview to a place that it shows. */
+  onRevealPlace?: (marker: CommentMarker) => void;
   /** Opens the version that a comment was written on. */
   onOpenOriginal?: (detail: CommentThreadDetail) => void;
   /** Where the comments are in the page. Without them the threads open in a corner and no pins show. */
@@ -135,7 +141,7 @@ function usePageOrder(places: CommentPlaces | undefined) {
 
 function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | null; onIdentityChange: (userId: string | null) => void }) {
   const { slug, scope, filePath, shareToken, initialThreadId, selectedAnchor, viewerUserId, onIdentityChange, onLocateThread, onMarkersChange, places, floating } = props;
-  const t = useT(), phone = usePhone(), low = useLow();
+  const t = useT(), sheet = useSheet(), low = useLow();
   const { auth, replaceBrowserUrl } = useCommentSession();
   const { path: appPath } = useUi();
   const explain = useCallback((cause: unknown) => t(explanation(cause)), [t]);
@@ -168,7 +174,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   /** How far the list was scrolled, for the way back from a thread. */
   const listTop = useRef(0);
   const threadRef = useRef<HTMLDivElement>(null);
-  useVisibleArea(workspaceRef);
+  const keyboard = useVisibleArea(workspaceRef);
   const [pins, setPins] = useState(true);
   /** The access known when the server asked this reader to sign in again. A later answer may show that they did. */
   const [signedOut, setSignedOut] = useState<{ access: typeof access } | null>(null);
@@ -183,7 +189,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const overviewAllowed = seesEveryDiscussion(scope, access);
   const resultVersions = useMemo(() => overviewAllowed && options.versions.length ? options.versions : undefined, [overviewAllowed, options.versions]);
   /** The thread stands in the panel instead of the list. */
-  const inside = selected !== null && (phone || open), panel = open || inside;
+  const inside = selected !== null && (sheet || open), panel = open || inside;
   const showing = visible && (open || selected !== null);
   const engaged = Boolean(viewerUserId && !shareToken);
   const { versions, press: pressLike, ...liking } = useEngagement(slug, engaged, showing);
@@ -256,10 +262,9 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     });
   }
   function nameInAddress(detail: CommentThreadDetail | null) {
-    const url = new URL(window.location.href);
-    url.hash = detail ? new URLSearchParams({ comment: detail.thread.id }).toString() : "";
-    if (!detail) url.searchParams.delete("thread");
-    else if (overviewAllowed && detail.space.versionId !== scope.versionId) url.searchParams.set("comments", "all");
+    const url = detail ? new URL(window.location.href) : withoutComment(window.location.href);
+    if (detail) url.hash = new URLSearchParams({ comment: detail.thread.id }).toString();
+    if (detail && overviewAllowed && detail.space.versionId !== scope.versionId) url.searchParams.set("comments", "all");
     replaceBrowserUrl(url);
   }
   /** Shows a thread. A reply that was begun there continues. */
@@ -303,7 +308,16 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     const place = listed.findIndex(({ thread }) => thread.id === id), next = place < 0 ? undefined : listed[place + 1] ?? listed[place - 1];
     if (!await feed.setEnded(detail, resolving) || !resolving) return;
     showSuccess(t("Comment resolved"), { label: t("Undo"), run: () => void undoResolve(here) });
-    if (!here || feed.getState().selected?.thread.id !== id) return;
+    if (!here) {
+      // The row took the keyboard with it.
+      const following = place < 0 ? undefined : listed[place + 1]?.thread.id;
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        (following && listRef.current?.querySelector<HTMLElement>(`.comment-summary[data-thread-id="${CSS.escape(following)}"]`) || listRef.current)?.focus({ preventScroll: true });
+      });
+      return;
+    }
+    if (feed.getState().selected?.thread.id !== id) return;
     if (next) choose(next); else closeThread();
   }
   async function undoResolve(show: boolean) {
@@ -334,12 +348,14 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     ? { ...scope, entry: { kind: "share", shareId: filters.share } } : scope;
   /** The discussion for a comment whose position is being chosen. */
   const chosenScope = useRef<CommentScope | null>(null);
+  /** The window has no room for a card beside the panel, so only one of them is open. */
+  const crowded = () => sheet || !isRoomy(window.innerWidth);
   /** Shows where the text is being written: beside its place, in its thread, or at the foot of the list. */
   function showWriting(next: Target) {
     if (next.kind !== "create") { feed.select(next.thread); return; }
     const wholePage = next.anchor.kind === "document";
     feed.select(null);
-    if (wholePage) setOpen(true); else if (phone) setOpen(false);
+    if (wholePage) setOpen(true); else if (crowded()) setOpen(false);
   }
   const resumeDraft = useEffectEvent(async () => {
     const firstLook = writing.drafts === null;
@@ -443,7 +459,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (changing() || (!moving && occupied()) || !(moving ? composer.reposition() : composer.leave())) return;
     if (!moving) { dismissInitial(); feed.clearProblem(); feed.select(null); }
     chosenScope.current = place;
-    if (phone) setOpen(false);
+    if (crowded()) setOpen(false);
     setSelecting(true);
     props.onStartSelection?.();
   }
@@ -511,6 +527,18 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     setOpen(false);
     focusTrigger();
   }
+  function openPanel() {
+    if ((pinned || selecting) && crowded()) cancel();
+    setOpen(true);
+  }
+  /** Something stands over the page. In a sheet that includes the list, a new comment and the choice of its place. */
+  useBackStep(selected !== null || (sheet && (open || selecting || pinned !== null)), () => {
+    if (changing()) return false;
+    if (sheet && (selecting || pinned)) cancel(); else if (sheet) closePanel(); else closeThread();
+    // Nobody saw it, so the reader means to leave.
+    if (!visible) window.history.back();
+    return true;
+  });
   /** Goes back one step: out of the choice of a place or the text, then the thread, then the panel. Answers whether there was one. */
   function goBack() {
     if (selecting || (target && target.kind !== "reply")) cancel();
@@ -572,6 +600,13 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   };
 
   const inThread = target && target.kind !== "create" && target.thread.thread.id === selected?.thread.id ? target : null;
+  /** A reply or a new comment is written in a sheet above the keyboard. */
+  const typing = visible && sheet && keyboard && (pinned !== null || inThread?.kind === "reply");
+  useRoomToWrite(workspaceRef, typing, () => {
+    const marker = pinned ? { threadId: DRAFT_PLACE, anchor: pinned } : selected && { threadId: selected.thread.id, anchor: selected.thread.anchor };
+    if (marker && places?.getState().some(({ threadId }) => threadId === marker.threadId)) props.onRevealPlace?.(marker);
+    threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
+  });
   const editing = inThread?.kind === "edit" ? inThread.message.id : null;
   const [before, after] = selected ? [selected.space.versionId, selected.thread.resultVersionId].map(id => versions.find(version => version.id === id)) : [];
   const askedAuthor = selected?.messages.items[0]?.authorDisplayName;
@@ -586,7 +621,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
           if (feed.getState().selected?.thread.id === selected.thread.id) feed.report(cause);
         }} />
       </>} />
-    <div className="thread-scroll min-h-0 flex-auto overflow-auto overscroll-contain px-3 pt-3 pb-1 focus-visible:outline-0" ref={threadRef} tabIndex={-1}>
+    <div className="thread-scroll min-h-0 flex-auto in-data-[detent=typing]:max-h-28 overflow-auto overscroll-contain px-3 pt-3 pb-1 focus-visible:outline-0" ref={threadRef} tabIndex={-1}>
       {error && !target && <p className={cn("comment-error mb-3", errorText)} role="alert">{error}</p>}
       <ThreadView key={selected.thread.id} detail={selected} unreadReplies={unreadReplies} elsewhere={selected.space.versionId !== previewVersion}
         userId={viewerUserId || undefined} busy={busy} endpoint={endpoint} shareToken={shareToken} query={filters.search}
@@ -618,7 +653,12 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   </>;
 
   const handedOver = viewerUserId && !shareToken ? listed.filter(({ permissions }) => permissions.canAssociateResult) : [];
-  const closeSearch = () => { setSearching(false); changeFilters({ search: "" }); };
+  const closeSearch = () => {
+    setSearching(false);
+    changeFilters({ search: "" });
+    // The field goes away, so the keyboard returns to the button that opened it.
+    workspaceRef.current?.querySelector<HTMLElement>(".comment-search-toggle")?.focus();
+  };
   const bar = <ListBar state={state} view={view} setView={next => { setView(next); listTop.current = 0; listRef.current?.scrollTo({ top: 0 }); }}
     filters={filters} change={changeFilters} options={options} unread={unread.threads.size} searching={searching} closeSearch={closeSearch} />;
   const saved = !target && offered && offered.length > 0 && <SavedDrafts drafts={offered} page={appPath(`/s/${encodeURIComponent(slug)}`)} scope={scope}
@@ -629,7 +669,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       } else setNotice(t(UNAVAILABLE));
     }} />;
   const footer = <div className={cn("comment-panel-footer grid flex-none gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 -mb-2")}>
-    {!phone && view === "open" && handedOver.length > 0 && <AgentHandoff rows={handedOver} slug={slug} address={window.location.origin + appPath(`/s/${encodeURIComponent(slug)}`)} />}
+    {!sheet && view === "open" && handedOver.length > 0 && <AgentHandoff rows={handedOver} slug={slug} address={window.location.origin + appPath(`/s/${encodeURIComponent(slug)}`)} />}
     {canCreate ? <ComposerForm {...box} kind="create" target={target?.kind === "create" && !pinned ? target : null} placeholder={t("Comment on the whole page…")}
       onStart={() => begin({ kind: "create", anchor: wholePage, scope: filteredScope })} /> : signIn}
   </div>;
@@ -675,13 +715,13 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       {floating.actionSlot && createPortal(<>
         {engaged && <LoveButton {...liking} onPress={like} />}
         {mayComment && <Button variant="ghost" size="sm" className={barButton} ref={trigger} aria-label={t("Comments")} aria-expanded={visible && panel} title={t("Comments")}
-          onClick={() => { floating.reveal(); if (visible && panel) closePanel(); else setOpen(true); }}>
+          onClick={() => { floating.reveal(); if (visible && panel) closePanel(); else openPanel(); }}>
           <MessageCircle size={16} /><span className="max-sm:truncate">{nothingYet && canCreate ? t("Comment") : counts?.open ?? total}</span>{!!unreadCount && <Dot label={t("Unread")} />}</Button>}
       </>, floating.actionSlot)}
       {places && visible && <CommentPins places={places} rows={shownRows} selectedId={selected?.thread.id} shownVersion={previewVersion} unread={unread.threads}
         shown={pins} passive={selecting} onChoose={chooseRow} />}
       {selecting ? <div className={cn("comment-selection", bannerClass)} role="status">
-        {t(phone ? "Tap the part you want to comment on." : "Click the part you want to comment on, or drag over an image. Esc cancels.")}
+        {t(sheet ? "Tap the part you want to comment on." : "Click the part you want to comment on, or drag over an image. Esc cancels.")}
         <Button variant="secondary" size="sm" onClick={() => {
           props.onCancelSelection?.();
           begin({ kind: "create", anchor: wholePage, scope: chosenScope.current ?? filteredScope });
@@ -691,12 +731,12 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
         {t("Viewing the original version")}
         <Button variant="secondary" size="sm" onClick={props.onRestoreCurrent}>{t("Return to current version")}</Button>
       </div>}
-      {panel && <ActivityPanel visible={visible} thread={inside ? selected.thread.id : null} close={closePanel}>
+      {panel && <ActivityPanel visible={visible} typing={typing} thread={inside ? selected.thread.id : null} close={closePanel}>
         <aside id="artifact-comments" className="comment-panel flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain" aria-label={t("Comments")}>{inside ? conversation : list}</aside>
       </ActivityPanel>}
       {selected && !inside && !pinned && <PlaceCard places={places} id={selected.thread.id} label={t("Comment thread")} stays={inThread !== null}
         onReturn={onLocateThread && (() => onLocateThread(selected))}>{conversation}</PlaceCard>}
-      {pinned && (phone ? <div className={cn("comment-composer-sheet z-[calc(var(--layer-overlay)+1)] px-3 pt-3 pb-[calc(var(--space-3)+env(safe-area-inset-bottom))]", cardSurface, sheetPlace)}>{newComment}</div>
+      {pinned && (sheet ? <div className={cn("comment-composer-sheet z-[calc(var(--layer-overlay)+1)] pt-3 ps-[max(var(--space-3),env(safe-area-inset-left))] pe-[max(var(--space-3),env(safe-area-inset-right))] pb-[calc(var(--space-3)+env(safe-area-inset-bottom))]", cardSurface, sheetPlace)}>{newComment}</div>
         : <PlaceCard places={places} id={DRAFT_PLACE} position={props.selectionPosition} label={t("New comment")} stays>{newComment}</PlaceCard>)}
       <CommentToast />
     </div>

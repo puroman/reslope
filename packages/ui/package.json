@@ -130,6 +130,7 @@
     "./comments/mention-picker": "./comments/mention-picker.tsx",
     "./comments/use-comment-preview": "./comments/use-comment-preview.ts",
     "./comments/follow-discussion": "./comments/follow-discussion.tsx",
+    "./comments/use-back-step": "./comments/use-back-step.ts",
     "./comments/session": "./comments/session.tsx",
     "./upload/core/files": "./upload/core/files.ts",
     "./upload/core/problem": "./upload/core/problem.ts",

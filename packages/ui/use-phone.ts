@@ -26,6 +26,15 @@ export function useLow(): boolean {
   return useSyncExternalStore(subscribeLow, isLow, () => false);
 }
 
+/** Where the comments open in a sheet: at phone width, and in a window too low for a card beside the text, such as a phone on its side.
+    Keep in step with the last media query in floating-reader.css. */
+const SHEET_QUERY = `${PHONE_QUERY}, (max-height: 499px)`;
+const subscribeSheet = subscribeQuery(SHEET_QUERY);
+const isSheet = () => matches(SHEET_QUERY);
+export function useSheet(): boolean {
+  return useSyncExternalStore(subscribeSheet, isSheet, () => false);
+}
+
 /** True at phone width. The server renders the desktop layout; phones switch after hydration. */
 export function usePhone(): boolean {
   return useSyncExternalStore(subscribePhone, isPhone, () => false);

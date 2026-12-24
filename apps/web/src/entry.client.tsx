@@ -2,6 +2,7 @@ import "./tailwind.css";
 import "@reslope/ui/design/tokens.css";
 import { consumeLoginChange, loginChangeMarker } from "@reslope/ui/account/session-change";
 import { canStartAutomaticLogin, tryAutomaticLogin } from "@reslope/ui/account/automatic-login";
+import { listenForBackSteps } from "@reslope/ui/comments/use-back-step";
 import { mountedPath } from "./paths";
 import { hydrateRoot } from "react-dom/client";
 import { createBrowserRouter, redirectDocument } from "react-router";
@@ -29,6 +30,7 @@ if (marker || mayStartLogin) {
   }).catch(() => { /* Another tab can detect the change on focus. */ });
 }
 const standaloneDocument = ["share", "editor"].some(page => Object.hasOwn(state.hydration.loaderData ?? {}, page));
+listenForBackSteps();
 const router = createBrowserRouter(routes(async (request, page) => {
   if (standaloneDocument || page === "editor" || page === "share" || page === "authorize" || page === "activate") return redirectDocument(request.url);
   try {

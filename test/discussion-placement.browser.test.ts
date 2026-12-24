@@ -341,6 +341,97 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(y + height).toBeLessThanOrEqual(page.viewport()!.height);
   });
 
+  it("closes a comment that a link opened with Back, also after a reload, and Forward opens it again", async () => {
+    const page = desk.page(), id = comment("On the first page"), conversation = ".comment-conversation";
+    const steps = () => page.evaluate(() => window.history.length);
+    await page.goto(`${desk.origin()}/#comment=${id}`);
+    await opened("On the first page");
+    await pointed();
+    const [before, asked] = [await steps(), previews.asked.length];
+    await page.evaluate(() => { window.history.back(); });
+    await page.waitForSelector(conversation, { hidden: true });
+    expect(await page.evaluate(() => window.location.hash)).toBe("");
+    await page.evaluate(() => { window.history.forward(); });
+    await opened("On the first page");
+    expect(previews.asked).toHaveLength(asked);
+    await page.reload();
+    await opened("On the first page");
+    expect(await steps()).toBe(before);
+    await page.evaluate(() => { window.history.back(); });
+    await page.waitForSelector(conversation, { hidden: true });
+    await page.evaluate(() => { window.history.back(); });
+    await page.waitForFunction(() => window.location.href === "about:blank");
+  });
+
+  it("makes the sheet small above the keyboard and scrolls the place into what is left", async () => {
+    const page = desk.page(), id = comment("About the chart. ".repeat(60), { at: "page" });
+    await page.setViewport({ width: 390, height: 844 });
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+    const keyboard = await desk.withKeyboard();
+    await link(id);
+    await page.waitForSelector(".comment-conversation");
+    await page.locator('.comment-composer[data-kind="reply"] textarea').click();
+    await keyboard(336);
+    await page.waitForSelector('.activity-panel[data-detent="typing"]');
+    const sheet = (await (await page.$(".activity-panel"))!.boundingBox())!;
+    expect(sheet.y + sheet.height).toBe(844 - 336);
+    expect(sheet.height).toBeLessThan(300);
+    // The place is between the bar and the sheet.
+    const mark = () => page.$eval(".comment-pin-place", node => node.getBoundingClientRect().top).catch(() => -1);
+    await expect.poll(mark).toBeGreaterThan(49);
+    expect(await mark()).toBeLessThan(sheet.y - 40);
+    // On its side the phone has just enough room left for the field.
+    await page.setViewport({ width: 844, height: 390 });
+    await keyboard(200);
+    await desk.painted();
+    const { top, bottom } = await page.$eval('.comment-composer[data-active] button[type="submit"]', node => node.getBoundingClientRect().toJSON());
+    expect(top).toBeGreaterThan(0);
+    expect(bottom).toBeLessThanOrEqual(190);
+    await page.setViewport({ width: 390, height: 844 });
+    await keyboard(0);
+    await page.waitForSelector('.activity-panel:not([data-detent="typing"])');
+    expect(await page.$("[data-typing]")).toBeNull();
+  });
+
+  it("does the same for a new comment on a phone", async () => {
+    const page = desk.page();
+    await page.setViewport({ width: 390, height: 844 });
+    const keyboard = await desk.withKeyboard();
+    await arrive();
+    await begin();
+    await (await frame()).evaluate(() => scrollTo(0, 700));
+    await (await frame()).locator("canvas").click();
+    await page.waitForSelector(".comment-composer-sheet");
+    await keyboard(336);
+    await expect.poll(async () => {
+      const [mark, sheet] = await page.evaluate(() => [".comment-pin-place", ".comment-composer-sheet"].map(name => document.querySelector(name)?.getBoundingClientRect().top ?? -1));
+      return mark! > 49 && mark! < sheet! - 40;
+    }).toBe(true);
+  });
+
+  it.each([[768, 1024], [844, 390]])("shows one surface at a time in a window of %d by %d", async (width, height) => {
+    const page = desk.page(), id = comment("Marked");
+    await page.setViewport({ width, height });
+    await arrive();
+    const surfaces = () => page.$$eval(".activity-panel, .place-card, .comment-composer-sheet", nodes => nodes.map(node => node.className.split(" ")[0]));
+    await page.locator(bar).click();
+    await page.waitForSelector(".comment-summary");
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
+    await opened("Marked");
+    expect(await surfaces()).toEqual(["activity-panel"]);
+    await page.locator('[aria-label="All comments"]').click();
+    await begin();
+    await (await frame()).locator("p").click();
+    await page.waitForSelector(".comment-composer[data-active] .comment-quote-text");
+    expect(await surfaces()).toEqual([height < 500 ? "comment-composer-sheet" : "place-card"]);
+    if (height < 500) return;
+    await page.locator(".place-card textarea").fill("Later");
+    await page.locator(bar).click();
+    await page.waitForSelector(".comment-summary");
+    expect(await surfaces()).toEqual(["activity-panel"]);
+    expect(await page.$("::-p-text(Later)")).not.toBeNull();
+  });
+
   it("keeps a comment on a newer version while its words are still there", async () => {
     const id = comment("Still true", { version: "v1", quote: "Quarterly figures" });
     api.alter(id, detail => { (detail.thread.anchor as { selector: string }).selector = "p"; });
