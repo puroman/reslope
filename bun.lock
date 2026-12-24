@@ -71,10 +71,13 @@
       "version": "0.0.0",
       "dependencies": {
         "@reslope/connections": "0.0.0",
+        "@reslope/contracts": "0.0.0",
+        "@reslope/ui": "0.0.0",
       },
       "devDependencies": {
         "@types/node": "26.1.1",
         "electron": "45.8.2",
+        "lucide-react": "1.42.0",
       },
     },
     "apps/web": {
