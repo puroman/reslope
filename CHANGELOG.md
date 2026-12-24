@@ -4,31 +4,49 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+The new look now covers every screen, uploading takes one button, and the database upgrades itself.
+
 ### Added
 
-- **The database upgrades itself.** When a new release needs a change, the API makes it at startup, all steps or none, and keeps your data. After this upgrade you can still go back to 0.2.2. ([#65](https://github.com/puroman/reslope/pull/65))
+- **The database upgrades itself.** When a release needs a change, the API makes it at startup, all steps or none, and keeps your data. ([#65](https://github.com/puroman/reslope/pull/65))
 
 ### Changed
 
-- **Sidebar and top bars in the new look.** The bars are frosted glass, so content shows through as you scroll, and the notification bell is smaller to match the buttons beside it. ([#34](https://github.com/puroman/reslope/issues/34))
-- **Library, shared folders and Explore in the new look.** Pins are easier to see, an official version shows as a green check with its number, and on phones the Explore search and the bar for selected artifacts have room to breathe. ([#34](https://github.com/puroman/reslope/issues/34))
-- **Sharing in the new look.** The Share dialog, independent links, view history and bulk sharing use the same controls as the rest of the app, and link cards now fit a phone screen. ([#34](https://github.com/puroman/reslope/issues/34))
-- **Reader in the new look.** The bar, menus and side panels stay dark and readable over a white page in the dark theme, and a retired, draft or older version is marked by one flat strip under the bar. ([#34](https://github.com/puroman/reslope/issues/34))
-- **Upload and the editor in the new look.** Upload progress, results and problems each show as one clear card, the version list for editing is shorter, and on a phone the editor's toolbar takes two rows instead of three or four. ([#34](https://github.com/puroman/reslope/issues/34))
-- **Comments in the new look.** Pins, the comment box, threads, the comments panel and notifications use the same controls as the rest of the app, names show again when you mention someone, and a failed image upload is marked in red. ([#34](https://github.com/puroman/reslope/issues/34))
-- **Account, administration, workspaces and the agent guide in the new look.** The account menu is a solid sheet with roomier rows on a phone, setup steps sit on cards, and wide tables on a phone scroll by themselves instead of shrinking the page. ([#34](https://github.com/puroman/reslope/issues/34))
-- **Who can comment is set in the Share dialog.** On artifacts that offer this choice, it moved there from the comments list options, next to “Allow comments”. Who can read and write comments stays the same. ([#34](https://github.com/puroman/reslope/issues/34))
-- **Easier to see, reach and read.** Fields and focus rings stand out more in both themes, controls are at least 44 px under a finger, scrollbars look the same everywhere, and nothing moves or shows through when you ask your system for less motion or transparency. ([#34](https://github.com/puroman/reslope/issues/34))
-- **One “Upload” button instead of a menu.** It sits in the top bar of the library and opens the file dialog at once. Drop a folder on the page or zip it, update an artifact from its own menu, and find the “Publish this page” bookmark button on the Setup page. ([#34](https://github.com/puroman/reslope/issues/34))
+- **One “Upload” button instead of a menu.** It sits in the top bar of the library and opens the file dialog at once. To upload a folder, drop it on the page or zip it. To update an artifact, choose “Upload new version” in its own menu. ([#66](https://github.com/puroman/reslope/pull/66))
+- **The “Publish this page” bookmark button is on the Setup page.** It was in the upload menu. ([#66](https://github.com/puroman/reslope/pull/66))
+- **“Select” is inside “Display” on a phone.** This makes room for the upload button. ([#66](https://github.com/puroman/reslope/pull/66))
+- **Who can comment is set in the Share dialog,** under “Allow comments”, on artifacts that offer this choice. It was in the options of the comment list. Who can read and write comments stays the same. ([#54](https://github.com/puroman/reslope/pull/54))
+- **Easier to see, reach and read.** Fields and focus rings stand out more in both themes, and controls are at least 44 px under a finger. Nothing moves or shows through when you ask your system for less motion or transparency. ([#55](https://github.com/puroman/reslope/pull/55))
+- **Sidebar and top bars:** content shows through the bars as you scroll, and the notification bell is smaller. ([#44](https://github.com/puroman/reslope/pull/44))
+- **Library, shared folders and Explore:** pins are easier to see, and an official version shows as a green check with its number. On a phone, the Explore search and the bar for selected artifacts have more room. ([#47](https://github.com/puroman/reslope/pull/47))
+- **Sharing:** the Share dialog, share links, view history and bulk sharing use the same controls as the rest of the app. ([#46](https://github.com/puroman/reslope/pull/46))
+- **Reader:** the bar, menus and side panels stay dark and readable over a white page in the dark theme. One strip under the bar marks a retired, draft or older version. ([#48](https://github.com/puroman/reslope/pull/48))
+- **Upload and editor:** progress, results and problems each show as one card. On a phone, the editor's toolbar takes two rows instead of three or four. ([#49](https://github.com/puroman/reslope/pull/49))
+- **Comments and notifications:** pins, the comment box, threads and the panel use the same controls as the rest of the app, and a failed image upload is marked in red. ([#52](https://github.com/puroman/reslope/pull/52))
+- **Account, administration, workspaces and Setup:** the account menu has a solid background and larger rows on a phone, and setup steps sit on cards. ([#50](https://github.com/puroman/reslope/pull/50))
 
 ### Removed
 
-- **“Paste HTML” is gone from the upload menu.** Save the HTML as a file and upload it. The API, the CLI, agents and the “Publish this page” bookmark button work as before. ([#34](https://github.com/puroman/reslope/issues/34))
-- **The `/publish` page with its HTML form is gone.** Upload the file from the library instead. The address now shows “Page not found”. ([#34](https://github.com/puroman/reslope/issues/34))
+- **“Paste HTML” and the `/publish` page are gone.** Save the HTML as a file and upload it. The API, the CLI, agents and the bookmark button work as before. ([#57](https://github.com/puroman/reslope/pull/57), [#58](https://github.com/puroman/reslope/pull/58))
 
 ### Fixed
 
-- **“Upload new version” offers only what the artifact can take.** For an artifact made from one HTML file, the dialog no longer offers a folder or an archive, which the server then refused. ([#59](https://github.com/puroman/reslope/issues/59))
+- **“Upload new version” offers only what the artifact can take.** For an artifact made from one HTML file, the dialog no longer offers a folder or an archive, which the server then refused. ([#63](https://github.com/puroman/reslope/pull/63))
+- **The list for mentioning someone shows names again,** not only initials. ([#52](https://github.com/puroman/reslope/pull/52))
+- **Wide tables on a phone scroll by themselves.** Before, they shrank the whole page. ([#50](https://github.com/puroman/reslope/pull/50))
+- **Link cards in the Share dialog fit a phone screen.** ([#46](https://github.com/puroman/reslope/pull/46))
+
+### Upgrade steps
+
+No setting changes, and you do not run anything on the database yourself.
+
+1. [Back up](SELFHOST.md#backups) the database and the files.
+2. Update the `api` and `web` images together and start them. The API upgrades the database before it answers requests. For each step its log has a line with `applied migration`.
+3. If the API does not start and its log says `Database migration … failed`, the database is unchanged. Start 0.2.2 again and report the message.
+4. Save open edits, then reload open tabs.
+5. Replace links to `/publish` with a link to the library.
+
+You can go back to 0.2.2 on the upgraded database. A backup from before the upgrade can only be restored into an empty database. If you come from 0.2.0, read the [steps for 0.2.1](#021-2026-12-23) first.
 
 ## 0.2.2 (2026-12-23)
 
