@@ -1,7 +1,7 @@
 import { artifactStatusSchema } from "@reslope/contracts/artifact-status";
 import { sharingAudiences } from "@reslope/contracts/sharing-policy";
 import type { EditorPage } from "@reslope/contracts/editor";
-import type { ArtifactMetadata, BrowserAuthorization, BrowserAccount, BrowserIdentity, BrowserNotificationTarget, BrowserShare } from "@reslope/contracts/browser";
+import type { ArtifactMetadata, BrowserAuthorization, BrowserAccount, BrowserIdentity, BrowserNotificationTarget, BrowserShare, PreviewAddress } from "@reslope/contracts/browser";
 import { commentScopeSchema } from "@reslope/contracts/discussions/contracts";
 import type { AnonymousFeedPage, ExploreFilters, ExplorePage, FeedFilters, FeedPage } from "@reslope/contracts/directory";
 import { browserAnalytics, type PublicInstance } from "@reslope/contracts/instance";
@@ -310,6 +310,22 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
         ...(discussion && data.forkNeedsLogin === true ? { forkNeedsLogin: true } : {}),
         ...(publicCard && typeof data.cardImageKey === "string" ? { cardImageKey: data.cardImageKey } : {}),
         ...(visit ? { visit } : {}), ...(scope ? { discussion: scope } : {}) };
+    },
+
+    /** An address that shows one version without cookies. Pass the page's `binding` to renew it. Never log or share the result. */
+    async previewAddress(slug: string, { version, binding, ...options }: BrowserRequestOptions & {
+      version?: string;
+      binding?: string;
+    } = {}): Promise<PreviewAddress> {
+      const params = new URLSearchParams();
+      if (version) params.set("v", version);
+      if (binding !== undefined) params.set("binding", binding);
+      const data: PreviewAddress = await read(`api/v1/artifacts/${encodeURIComponent(slug)}/preview-address`, "Unable to open the artifact",
+        protectedRead(options), params);
+      const { url, versionId, expiresAt } = data ?? {};
+      if (typeof url !== "string" || !/^https?:$/.test(URL.parse(url)?.protocol ?? "") || typeof versionId !== "string" || !versionId ||
+          typeof data.binding !== "string" || !Number.isFinite(expiresAt)) throw new Error("Invalid preview address");
+      return { url, versionId, binding: data.binding, expiresAt };
     },
 
     async artifact(slug: string, { version, readerHeaders, controls, ...options }: BrowserRequestOptions & {

@@ -118,6 +118,15 @@ export interface ArtifactMetadata {
   version: { id: string };
 }
 
+/** Opens one version without cookies until `expiresAt`. Whoever has `url` can open it, so treat it as a secret. */
+export interface PreviewAddress {
+  url: string;
+  versionId: string;
+  /** Sent back to renew the address of a page that is already open. */
+  binding: string;
+  expiresAt: number;
+}
+
 export type BrowserShare =
   | {
     kind: "read";
