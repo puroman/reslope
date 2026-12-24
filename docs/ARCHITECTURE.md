@@ -58,9 +58,16 @@ More: [access](RBAC.md), [comments](COMMENTS.md), [official versions](OFFICIAL-V
 
 PostgreSQL is used in production, and SQLite only in tests. `src/lib/db.ts` opens the connection, and each area keeps its queries in a file `db-<area>.ts`, written once for both.
 
-The tables are in `src/lib/schema-postgres.ts` and `src/lib/schema-sqlite.ts`, and the roles and first rows in `src/lib/schema-seed.ts`. The first start creates them under a lock, so replicas can start together. The database remembers a checksum of the schema. If the code has a different one, the API refuses to start.
+Every database starts from the schema of 0.1 in `src/lib/schema-postgres.ts` and `src/lib/schema-sqlite.ts`, with the roles and first rows from `src/lib/schema-seed.ts`. Those files never change. Everything since then is a migration in `src/lib/migrations.ts`.
 
-Do not change the released schema. A change needs an ordered migration under the same lock, tested on both databases with a new installation, a repeated start and an upgrade from the previous release. No such migration exists yet.
+At startup the API applies the migrations a database does not have yet, in order, under a lock and in one transaction. If one fails, nothing changes and the API does not start. A new database goes through the same steps, so it ends up the same as an upgraded one. `applied_migrations` records what ran, with a checksum.
+
+To change the database, add a migration at the end of the list:
+
+- Prefer additions: a table, an index, or a column that may be empty or has a default. The previous release then still starts, and an operator can go back to it.
+- If the previous release cannot work with the result, set `breaking: true`. That release then refuses to start. Say so in the changelog. Releases up to 0.2.2 do not know this mark, so do not use it while people may go back to them.
+- Write `sql` once if it runs on both databases, or once for each.
+- Test it with `test/schema-migrations.test.ts`, on SQLite and with `make test-pg`.
 
 ## Language
 
