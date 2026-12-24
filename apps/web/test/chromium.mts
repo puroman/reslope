@@ -31,7 +31,7 @@ export async function openChromium(t: TestContext) {
 }
 
 export async function revealReader(page: Page) {
-  await page.waitForSelector(".reader-toggle", { visible: true });
+  await page.waitForSelector(".reader-indicator, .reader-header", { visible: true });
   if (await page.$(".reader-indicator")) await page.locator(".reader-indicator").click();
   await page.waitForSelector(".reader-header", { visible: true });
 }
@@ -41,4 +41,10 @@ export async function openReaderMore(page: Page) {
   const more = '#reader-tools [aria-label="More"]';
   if (!(await page.$('.reader-card[aria-label="More"]'))) await page.locator(more).click();
   await page.waitForSelector('.reader-card[aria-label="More"]', { visible: true });
+}
+
+export async function hideReader(page: Page) {
+  await openReaderMore(page);
+  await page.locator(".reader-card .reader-close").click();
+  await page.waitForSelector(".reader-indicator", { visible: true });
 }

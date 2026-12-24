@@ -1,10 +1,10 @@
 import { canActOnComment, describeCommentPermissions, type CommentAccessFacts } from "@/lib/comments/permissions";
 import {
-  commentReadScopeKey, type CommentListFilter, type CommentMessage, type CommentScope, type CommentThread, type CommentThreadDetail,
+  commentReadScopeKey, type CommentListFilter, type CommentMessage, type CommentOverview, type CommentScope, type CommentThread, type CommentThreadDetail,
 } from "@reslope/contracts/discussions/contracts";
 import { messagePages } from "./messages";
 import {
-  commentSearchBodySql, cursorDecode, cursorEncode, fail, parameters, selectThreads,
+  commentSearchBodySql, cursorDecode, cursorEncode, cut, fail, messageDTO, parameters, selectThreads,
   type DiscussionViewer, type Query, type StoredThread,
 } from "./model";
 import { readThrough, unreadMessage } from "./unread";
@@ -88,6 +88,49 @@ export async function listThreads(q: Query, viewer: DiscussionViewer, filter: Co
       ? cursorEncode(key, sort === "activity" ? last.updatedAt : last.createdAt, last.id) : null,
     permissions: { ...describeCommentPermissions(access), isAuthenticated: Boolean(userId) },
   };
+}
+
+const OVERVIEW = 300, EXCERPT = 280;
+/** Where all open threads are and who began them. The list has their whole text, a page at a time. */
+export async function overviewThreads(
+  q: Query, viewer: DiscussionViewer, scope: CommentScope, reach: "version" | "history" | "aggregate",
+): Promise<CommentOverview> {
+  const { params, bind, list } = parameters();
+  const { where } = await visibleSpaces(q, viewer, bind, scope, reach);
+  const totals = await q(`SELECT t.status,COUNT(*) AS total FROM comment_threads t JOIN comment_spaces s ON s.id=t.space_id WHERE ${where} GROUP BY t.status`, params);
+  const countOf = (wanted: string) => Number(totals.find(row => row.status === wanted)?.total ?? 0);
+  const counts = { open: countOf("open"), resolved: countOf("resolved") };
+  const threads = await selectThreads(q, `WHERE ${where} AND t.status='open' ORDER BY t.updated_at DESC,t.id DESC LIMIT ${OVERVIEW}`, params);
+  if (!threads.length) return { items: [], counts };
+
+  const ids = parameters(), among = ids.list(threads.map(({ thread }) => thread.id));
+  const sizes = await q(`SELECT thread_id,COUNT(*) AS total FROM comment_messages WHERE thread_id IN (${among}) GROUP BY thread_id`, ids.params);
+  const roots = await q(`SELECT m.*,u.display_name AS author_display_name,u.avatar_url AS author_avatar_url
+    FROM comment_messages m LEFT JOIN users u ON u.id=m.author_user_id WHERE m.is_root=1 AND m.thread_id IN (${among})`, ids.params);
+  const sizeOf = new Map(sizes.map(row => [String(row.thread_id), Number(row.total)]));
+  const rootOf = new Map(roots.map(row => [String(row.thread_id), messageDTO(row)]));
+  const rights = new Map<string, { canRead: boolean; canAssociateResult: boolean }>(), versions = await viewer.versions();
+  const items: CommentOverview["items"] = [];
+  for (const { thread, space } of threads) {
+    const root = rootOf.get(thread.id);
+    if (!root) continue;
+    if (!rights.has(space.id)) {
+      // Access can end between the queries and here, for example when a link is revoked.
+      const access = await viewer.access(space);
+      rights.set(space.id, { canRead: describeCommentPermissions(access).canRead, canAssociateResult: await canAssociateResult(viewer, access) });
+    }
+    const { canRead, canAssociateResult: canLink } = rights.get(space.id)!;
+    if (!canRead) continue;
+    const { authorUserId, authorDisplayName, authorAvatarUrl, createdAt, content } = root, version = versions.get(space.versionId);
+    items.push({
+      id: thread.id, versionId: space.versionId, ...(version && { versionNumber: version.number }), anchor: thread.anchor,
+      root: { authorUserId, authorDisplayName, authorAvatarUrl, createdAt,
+        content: content.state === "visible" ? { state: "visible", body: cut(content.body, EXCERPT), ...(content.format && { format: content.format }) } : content },
+      replies: (sizeOf.get(thread.id) ?? 1) - 1,
+      answered: Boolean((await visibleThread(thread, viewer)).resultVersionId), canAssociateResult: canLink,
+    });
+  }
+  return { items, counts };
 }
 
 /** Hides the associated result from a viewer who cannot read that version. */

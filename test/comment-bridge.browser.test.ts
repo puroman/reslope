@@ -115,6 +115,12 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
         return (await next("text-selected") as Selected).anchor;
       },
       async locate(anchor: CommentAnchor) { await send({ type: "locate", threadId: "thread", anchor }); return (await next("located")).outcome; },
+      /** Waits for the end of a smooth scroll. */
+      async still() {
+        await frame.evaluate(async () => {
+          for (let last = NaN, same = 0; same < 10; same = scrollY === last ? same + 1 : 0, last = scrollY) await new Promise(resolve => setTimeout(resolve, 30));
+        });
+      },
       async show(anchor: CommentAnchor) { await send({ type: "markers", visible: true, markers: [{ threadId: "thread", anchor }] }); await settle(); },
       top: (selector: string) => frame.$eval(selector, element => element.getBoundingClientRect().top),
     };
@@ -193,7 +199,9 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       const anchor: CommentAnchor = { kind: "html", schemaVersion: 1, filePath: "index.html", selector: "html>body:nth-of-type(1)>main:nth-of-type(1)>p:nth-of-type(1)", quote: { exact: "Rendered later" }, viewport: { width: 800, height: 600 } };
       await page.frame.evaluate(() => { setTimeout(() => { document.querySelector("#app")!.innerHTML = "<p>Rendered later</p>"; }, 300); });
       expect(await page.locate(anchor)).toBe("exact");
-      expect(await page.top("#app p")).toBeLessThan(600);
+      await page.still();
+      const top = await page.top("#app p");
+      expect(top).toBeGreaterThan(0); expect(top).toBeLessThan(600);
     });
     it("keeps reporting when the page replaces its whole document", async () => {
       const page = await reader('<p id="target">Hydrated</p>');
@@ -291,6 +299,36 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
     });
   });
 
+  it("keeps the beginning and the end of a passage that is too long, and finds all of it again", async () => {
+    const lines = Array.from({ length: 90 }, (_, n) => `<p>Paragraph ${n + 1} says something that is about sixty letters long.</p>`).join("");
+    const page = await reader(`<main><h1>Report</h1><section>${lines}</section><p>After</p></main>`);
+    const anchor = await page.quote("section") as Extract<CommentAnchor, { kind: "html" }>;
+    expect(anchor.quote!.exact.length).toBeLessThanOrEqual(2000);
+    expect(anchor.quote!.exact).toMatch(/^Paragraph 1 says/);
+    expect(anchor.quote!.end).toMatch(/Paragraph 90 says something that is about sixty letters long\.$/);
+    expect(await page.locate(anchor)).toBe("exact");
+    await page.show(anchor);
+    const section = await page.frame.$eval("section", node => Math.round(node.getBoundingClientRect().height));
+    expect((await page.places())[0].height).toBeGreaterThan(section * .95);
+    await page.frame.$eval("section p:last-child", node => { node.textContent = "Rewritten"; });
+    expect(await page.locate(anchor)).toBe("missing");
+  });
+
+  it("scrolls only to a place that is out of sight or covered", async () => {
+    const page = await reader('<h1>Title</h1><p id="near" style="margin:0">Near</p><div style="height:3000px"></div><p id="far">Far</p><div style="height:3000px"></div>');
+    const scrolled = () => page.frame.evaluate(() => scrollY);
+    const near = await page.pick("#near");
+    expect(await page.locate(near)).toBe("exact");
+    expect(await scrolled()).toBe(0);
+    await page.frame.evaluate(() => scrollTo(0, 60));
+    // Under the reader's bar it does not count as in sight.
+    await page.send({ type: "locate", threadId: "thread", anchor: near, covered: { top: 56, bottom: 0 } });
+    await page.frame.waitForFunction(() => scrollY < 30);
+    const far: CommentAnchor = { ...near as Extract<CommentAnchor, { kind: "html" }>, selector: "#far", quote: { exact: "Far" } };
+    expect(await page.locate(far)).toBe("exact");
+    await page.frame.waitForFunction(() => { const { top } = document.querySelector("#far")!.getBoundingClientRect(); return top > 0 && top < innerHeight / 2; });
+  });
+
   it("offers a comment where a drag ends, including a backwards selection", async () => {
     const { page, frame, send } = await reader('<p style="margin:100px;font:24px monospace">A sentence long enough to drag across</p>');
     await send({ type: "text-selection", enabled: true, label: "Add comment" });
@@ -345,6 +383,7 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       const page = await reader({ rotation: 0 });
       await page.frame.waitForSelector(".textLayer span");
       expect(await page.locate({ kind: "pdf", schemaVersion: 1, filePath: "report.pdf", page: 25, region: { kind: "point", point: { x: .5, y: .5 } } })).toBe("exact");
+      await page.still();
       const top = await page.top('canvas[data-page="25"]');
       expect(top).toBeLessThan(600); expect(top).toBeGreaterThan(-800);
     });

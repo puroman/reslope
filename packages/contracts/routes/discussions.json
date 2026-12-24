@@ -145,6 +145,42 @@
         }
       }
     },
+    "/api/v1/artifacts/{slug}/comments/overview": {
+      "get": {
+        "operationId": "getDiscussionOverview",
+        "summary": "Read where all open threads are, and how many there are of each status",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read where all open threads are, and how many there are of each status."
+          },
+          "403": {
+            "description": "Insufficient permission for this discussion."
+          },
+          "404": {
+            "description": "The requested resource is unavailable."
+          }
+        }
+      }
+    },
     "/api/v1/artifacts/{slug}/comments/permissions": {
       "get": {
         "operationId": "getDiscussionPermissions",

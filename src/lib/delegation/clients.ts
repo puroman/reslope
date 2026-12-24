@@ -1,7 +1,11 @@
 import type { OauthClientRecord } from "@/lib/types";
 import { OauthError, SCOPES } from "./scopes";
 
-export type Client = Omit<OauthClientRecord, "createdAt" | "lastUsedAt"> & { kind: "registered" | "metadata-document" };
+export type Client = Omit<OauthClientRecord, "createdAt" | "lastUsedAt"> & { kind: "registered" | "metadata-document" | "app" };
+// Every server knows its own app, so sign-in works with registration closed. Any local program
+// can use this id: PKCE and a consent page on every request carry the protection.
+const app: Client = { kind: "app", id: "reslope-app", name: "Reslope app", secretHash: null, tokenEndpointAuthMethod: "none",
+  redirectUris: ["http://127.0.0.1/signed-in", "http://[::1]/signed-in"] };
 export interface Secrets {
   random(bytes: number): string;
   hash(value: string): string;
@@ -50,7 +54,8 @@ export function directory(io: Directory) {
     const candidate = callback(value);
     if (!candidate) return null;
     const url = new URL(candidate);
-    if (!permits(url)) return null;
+    // The list of allowed hosts limits other clients, not the server's own app.
+    if (addresses !== app.redirectUris && !permits(url)) return null;
     if (addresses.includes(candidate)) return candidate;
     // A local app may have to listen on a different port each time it starts.
     if (url.protocol !== "http:") return null;
@@ -93,6 +98,7 @@ export function directory(io: Directory) {
 
   async function resolve(id: string): Promise<Client | null> {
     if (!id || id.length > 2048) return null;
+    if (id === app.id) return app;
     if (id.startsWith("ahc_")) {
       const row = await io.getOauthClient(id);
       return row && registered(row);

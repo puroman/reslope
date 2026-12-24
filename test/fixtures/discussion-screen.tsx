@@ -12,11 +12,13 @@ import { LucideProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
 import { ReaderIndicator } from "../../apps/web/src/reader-indicator";
 
-const scope = { siteId: "site", versionId: "v2", entry: { kind: "main" as const } };
+/** "?share" opens the page of a share link. */
+const shared = new URLSearchParams(window.location.search).has("share");
+const scope = { siteId: "site", versionId: "v2", entry: shared ? { kind: "share" as const, shareId: "s1" } : { kind: "main" as const } };
 const guest = new URLSearchParams(window.location.search).has("guest");
 const session = {
   auth: { user: guest ? null : { id: "u-ada" }, oidcEnabled: true, loading: false },
-  replaceBrowserUrl: (url: string | URL) => window.history.replaceState(null, "", url),
+  replaceBrowserUrl: (url: string | URL) => window.history.replaceState(window.history.state, "", url),
 };
 const words = (text: string, values?: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? match));

@@ -59,7 +59,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     await visit("&dot");
     await page.locator(`.comment-summary[data-thread-id="${newer}"]`).click();
     await badge("1");
-    await page.locator('[aria-label="Close comment"]').click();
+    await page.locator('[aria-label="All comments"]').click();
     await page.waitForSelector(".comment-row[data-unread]");
     expect(await page.$$eval(".comment-row[data-unread] > .comment-summary", rows => rows.map(row => row.getAttribute("data-thread-id")))).toEqual([older]);
     await page.locator('.comment-chips ::-p-text(Unread)').click();
@@ -92,7 +92,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     await rest(1500);
     await page.$eval(".thread-scroll", box => { box.scrollTop = 0; });
     await badge("2");
-    await page.locator('[aria-label="Close comment"]').click();
+    await page.locator('[aria-label="All comments"]').click();
     await page.locator('.comment-chips ::-p-text(Unread)').click();
     await page.waitForFunction(() => document.querySelectorAll(".comment-row[data-unread]").length === 1);
     await page.locator(".comment-summary").click();
@@ -180,7 +180,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
     await page.waitForSelector(".comment-conversation");
     await rest(1200);
-    await page.locator('[aria-label="Close comment"]').click();
+    await page.locator('[aria-label="All comments"]').click();
     await page.waitForSelector(".comment-summary");
     first.release();
     await expect.poll(() => marks().map(exchange => marked(exchange).length), { timeout: 4000 }).toEqual([1]);
@@ -297,7 +297,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
       await shot("activity");
       await page.locator(`.comment-summary[data-thread-id="${newer}"]`).click();
       await rest(2500);
-      await page.locator(width === 390 ? '[aria-label="All comments"]' : '[aria-label="Close comment"]').click();
+      await page.locator('[aria-label="All comments"]').click();
       await page.locator(".comment-chips ::-p-text(Unread)").click();
       await rest(500);
       await shot("unread");

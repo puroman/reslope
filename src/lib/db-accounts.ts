@@ -3,6 +3,7 @@ import {
   createId, toDeviceGrant, toOauthAuthorization, toOauthClient, toOauthConnection, toOauthToken, toOidcFlow, toPublishToken, toSession, toUser, tuples,
   UserCodeConflictError, type CreateOidcFlowInput, type CreateSessionInput, type DeviceGrant, type PublishToken, type UpsertUserInput,
 } from "@/lib/metadata-model";
+import { SCOPE_SESSION } from "@/lib/delegation/scopes";
 import { initializeUserTenant, searchTenantUsers, type RbacQuery } from "@/lib/rbac-store";
 import { AuthError } from "@/lib/sign-in/errors";
 import type { OauthAuthorization, OauthClientRecord, OauthConnection, OauthToken, Session, User } from "@/lib/types";
@@ -94,15 +95,34 @@ export async function revokeCredentials(q: RbacQuery, userId: string, now: numbe
   await q("DELETE FROM device_grants WHERE user_id=$1 AND status='approved'", [userId]);
 }
 
+// Settings lists a connection while its refresh token is live. An app's session follows the same token,
+// so it never outlasts the point where its owner can still see and disconnect it.
+const renewable = (grant: string) => `SELECT 1 FROM oauth_tokens t
+  WHERE t.grant_id=${grant} AND t.kind='refresh' AND t.revoked_at IS NULL AND t.expires_at>$2`;
+const opensSession = (scope: string) => `' '||${scope}||' ' LIKE '% ${SCOPE_SESSION} %'`;
+const opener = (grant: string) => `${renewable(grant)} AND ${opensSession("t.scope")}`;
+
+/** For a query on sessions whose $2 is the time. Browser sessions have no grant. */
+export const connectionLives = `(grant_id IS NULL OR EXISTS (${opener("sessions.grant_id")}))`;
+
 export function createSession(session: CreateSessionInput): Promise<void> {
-  return issue(session.userId, q => q(
-    `INSERT INTO sessions (id, user_id, oidc_sid, created_at, last_seen_at, expires_at, absolute_expires_at, ip, user_agent)
-     VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8)`,
-    [session.id, session.userId, session.oidcSid ?? null, Date.now(), session.expiresAt, session.absoluteExpiresAt, session.ip ?? null, session.userAgent ?? null]));
+  const now = Date.now(), grant = session.grantId ?? null;
+  return issue(session.userId, async q => {
+    if (grant) {
+      if (!(await q(opener("$1"), [grant, now])).length) throw new AuthError("Connect the app again");
+      // One connection holds one window session. A new one replaces it.
+      await q("UPDATE sessions SET revoked_at=$1 WHERE grant_id=$2 AND revoked_at IS NULL", [now, grant]);
+    }
+    await q(
+      `INSERT INTO sessions (id, user_id, oidc_sid, created_at, last_seen_at, expires_at, absolute_expires_at, ip, user_agent, grant_id)
+       VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9)`,
+      [session.id, session.userId, session.oidcSid ?? null, now, session.expiresAt, session.absoluteExpiresAt,
+        session.ip ?? null, session.userAgent ?? null, grant]);
+  });
 }
 
 export function getSession(id: string): Promise<Session | null> {
-  return first(toSession, "SELECT * FROM sessions WHERE id=$1", id);
+  return first(toSession, `SELECT * FROM sessions WHERE id=$1 AND ${connectionLives}`, id, Date.now());
 }
 
 export async function touchSession(id: string, expiresAt: number, lastSeenAt: number): Promise<void> {
@@ -256,9 +276,11 @@ export async function listOauthConnections(userId: string, now = Date.now()): Pr
   return rows.map(toOauthConnection);
 }
 
-/** Revoked tokens stay a week, so that a replayed one is still recognised. */
+/** Revoked tokens stay a week, and a code that opened an app stays as long as its connection, so that a replayed one is still recognised. */
 export async function pruneOauth(now = Date.now()): Promise<number> {
-  const requests = await rbacQuery("DELETE FROM oauth_authorizations WHERE expires_at<$1 RETURNING id", [now - DAY]);
+  const requests = await rbacQuery(
+    `DELETE FROM oauth_authorizations WHERE expires_at<$1
+       AND NOT (${opensSession("scope")} AND EXISTS (${renewable("oauth_authorizations.grant_id")})) RETURNING id`, [now - DAY, now]);
   const tokens = await rbacQuery("DELETE FROM oauth_tokens WHERE expires_at<$1 OR revoked_at<$2 RETURNING id", [now - DAY, now - 7 * DAY]);
   const clients = await rbacQuery(
     `DELETE FROM oauth_clients WHERE (last_used_at IS NULL AND created_at<$1)

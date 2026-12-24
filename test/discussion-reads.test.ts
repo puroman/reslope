@@ -8,7 +8,7 @@ import { upsertUser } from "@/lib/db-accounts";
 import { createShare } from "@/lib/db-shares";
 import { createId } from "@/lib/metadata-model";
 import { getAgentContext } from "@/lib/comments/agent-context";
-import { associateCommentResult, commentUnread, createComment, getCommentDetail, listComments, replyComment } from "@/lib/comments/service";
+import { associateCommentResult, commentUnread, createComment, getCommentDetail, listComments, replyComment, resolveComment } from "@/lib/comments/service";
 import { publicationPolicy } from "@/lib/publication-policy";
 import { mintSession } from "@/lib/session";
 import { hashToken } from "@/lib/share";
@@ -69,6 +69,34 @@ it("answers an editor's aggregate with exactly the threads that editor can open"
   const page = await listComments(request(editor.cookie), site.slug, { kind: "aggregate", siteId: site.id });
   expect(page.items.map(item => item.thread.id)).toEqual([main.detail.thread.id]);
   expect(page.total).toBe(1);
+});
+
+it("tells where every open comment is, for the threads that the viewer can open", async () => {
+  const { site, owner, editor, input, shareThread, scope } = await fixture();
+  const overview = async (cookie: string, query = "aggregate=true") => {
+    const response = await discussion.overview.GET(new Request(`${origin}/api/v1/artifacts/${site.slug}/comments/overview?versionId=${site.currentVersionId}&${query}`, { headers: { cookie } }),
+      { params: Promise.resolve({ slug: site.slug }) });
+    return { status: response.status, body: await response.json() };
+  };
+  const main = await createComment(request(owner.cookie), site.slug, input("Long ".repeat(200)));
+  await replyComment(request(editor.cookie), site.slug, main.detail.thread.id, { clientRequestId: randomUUID(), body: "A reply" });
+  const done = await createComment(request(owner.cookie), site.slug, input("Done"));
+  await resolveComment(request(owner.cookie), site.slug, done.detail.thread.id, { expectedRevision: done.detail.thread.revision, status: "resolved" });
+  const hidden = await shareThread("Private to the link");
+
+  const { body } = await overview(editor.cookie);
+  expect(body).toMatchObject({ counts: { open: 1, resolved: 1 }, items: [{ id: main.detail.thread.id, versionId: scope.versionId, versionNumber: 1,
+    anchor: { kind: "document" }, replies: 1, answered: false, canAssociateResult: true, root: { authorUserId: owner.id } }] });
+  expect(body.items).toHaveLength(1);
+  expect(body.items[0].root.content.body.length).toBeLessThanOrEqual(280);
+  const all = (await overview(owner.cookie)).body;
+  expect(all.items.map(({ id }: { id: string }) => id).sort()).toEqual([main.detail.thread.id, hidden.thread.id].sort());
+  expect((await overview(owner.cookie, `shareId=${hidden.share.id}`)).body.counts).toEqual({ open: 1, resolved: 0 });
+  // A guest who may read the main discussion gets that one, and not the list of all discussions.
+  expect((await overview("")).status).toBe(404);
+  const guest = (await overview("", "history=true")).body;
+  expect(guest.items.map(({ id }: { id: string }) => id)).toEqual([main.detail.thread.id]);
+  expect((await overview(owner.cookie, "aggregate=true&history=true")).status).toBe(400);
 });
 
 it("reports unread only for threads the viewer can open", async () => {

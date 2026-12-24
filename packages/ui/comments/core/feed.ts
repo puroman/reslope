@@ -374,12 +374,27 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
       patchRow(row.thread.id, current => ({ ...current, messages: { ...current.messages,
         items: current.messages.items.map(item => item.id === message.id ? { ...item, reactions } : item) } }));
     }),
-    setEnded: (row: CommentThreadDetail, ended: boolean) => change(async () => {
-      const thread = await source.setStatus(row, ended ? "resolved" : "open");
-      patchRow(row.thread.id, current => ({ ...current, thread }));
-      update({ undo: ended ? { ...row, thread } : null });
-      waiting = "asked";
-    }),
+    /** Resolves or reopens a discussion. Answers null after a failure; `already`: someone else had done the same before. */
+    async setEnded(row: CommentThreadDetail, ended: boolean): Promise<{ thread: CommentThread; already: boolean } | null> {
+      const { id } = row.thread, status = ended ? "resolved" : "open";
+      let done: { thread: CommentThread; already: boolean } | null = null;
+      const succeeded = await change(async () => {
+        try { done = { thread: await source.setStatus(row, status), already: false }; }
+        catch (cause) {
+          if (statusOf(cause) !== 409) throw cause;
+          // The next try starts from what the reader sees now.
+          const { thread } = await source.thread(id);
+          patchRow(id, current => ({ ...current, thread }));
+          if (thread.resolution.status !== status) throw cause;
+          done = { thread, already: true };
+        }
+        const { thread, already } = done;
+        patchRow(id, current => ({ ...current, thread }));
+        update({ undo: ended && !already ? { ...row, thread } : null });
+        waiting = "asked";
+      });
+      return succeeded ? done : null;
+    },
     remove: (row: CommentThreadDetail, message: CommentMessage) => change(async () => {
       await source.remove(row, message);
       waiting = "asked";

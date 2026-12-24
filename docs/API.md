@@ -22,6 +22,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | --- | --- |
 | `GET /api/v1/instance` | Name, sign-in options and the API versions this server speaks |
 | `GET /api/v1/auth/me` | Who you are, and the limits for uploads and data |
+| `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
 | `POST /api/v1/device/poll` | Collect the token once it is approved |
 
@@ -96,6 +97,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `GET /api/v1/artifacts/<slug>/comments/aggregate` | All discussions a manager may see |
 | `GET, POST /api/v1/artifacts/<slug>/comments/unread` | Unread messages; mark them read |
 | `GET /api/v1/artifacts/<slug>/comments/permissions` | What you may do |
+| `GET /api/v1/artifacts/<slug>/comments/overview` | Where all open threads are, and the totals |
 | `GET /api/v1/artifacts/<slug>/comments/options` | Filter choices |
 | `GET /api/v1/artifacts/<slug>/comments/mentions` | People you can mention |
 | `POST /api/v1/artifacts/<slug>/comments/attachments` | Add an image |

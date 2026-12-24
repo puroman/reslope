@@ -1,4 +1,4 @@
-import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentAnchor, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { sameCommentScope, type CommentPermissions } from "@reslope/contracts/discussions/permissions";
 
 /** What the server says about the person reading. */
@@ -80,9 +80,11 @@ export function stillListed(row: CommentThreadDetail, scope: CommentScope, filte
     && (!filters.share || (entry.kind === "share" && entry.shareId === filters.share));
 }
 
-/** The rows from the top of the page to its end: first what is about a whole file, last what has no place on the page. */
-export function alongPage(rows: CommentThreadDetail[], placed: readonly string[]): CommentThreadDetail[] {
+/** Comments from the top of the page to its end: first what is about a whole file, last what has no place on the page. */
+export function pageOrder<T extends { id: string; anchor: CommentAnchor }>(items: T[], placed: readonly string[]): T[] {
   const order = new Map(placed.map((id, index) => [id, index]));
-  const rank = ({ thread: { id, anchor } }: CommentThreadDetail) => order.get(id) ?? (anchor.kind === "document" ? -1 : placed.length);
-  return rows.map(row => ({ row, at: rank(row) })).sort((a, b) => a.at - b.at).map(({ row }) => row);
+  const rank = ({ id, anchor }: T) => order.get(id) ?? (anchor.kind === "document" ? -1 : placed.length);
+  return items.map(item => ({ item, at: rank(item) })).sort((a, b) => a.at - b.at).map(({ item }) => item);
 }
+export const alongPage = (rows: CommentThreadDetail[], placed: readonly string[]) =>
+  pageOrder(rows.map(row => ({ id: row.thread.id, anchor: row.thread.anchor, row })), placed).map(({ row }) => row);

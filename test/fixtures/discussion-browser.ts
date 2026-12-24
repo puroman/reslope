@@ -46,6 +46,17 @@ export function discussionBrowser(entry = "test/fixtures/discussion-screen.tsx",
     },
     /** Shows one of the views of the panel. */
     show: (view: "Open" | "Resolved" | "Activity") => page.locator(`.comment-tabs ::-p-text(${view})`).click(),
+    /** Lets a test show a keyboard of this height, which the browser itself only has on a phone. Call before the visit. */
+    async withKeyboard() {
+      await page.evaluateOnNewDocument(() => {
+        let taken = 0;
+        const area = Object.assign(new EventTarget(), { offsetTop: 0, offsetLeft: 0, scale: 1 });
+        Object.defineProperties(area, { height: { get: () => innerHeight - taken }, width: { get: () => innerWidth } });
+        Object.defineProperty(window, "visualViewport", { value: area });
+        Object.assign(window, { showKeyboard: (height: number) => { taken = height; area.dispatchEvent(new Event("resize")); } });
+      });
+      return (height: number) => page.evaluate(height => (window as unknown as { showKeyboard(height: number): void }).showKeyboard(height), height);
+    },
     /** Sends the text of the box in use. */
     send: () => page.locator('.comment-composer[data-active] button[type="submit"]').click(),
     /** What the page does every minute happens every second in this test. */

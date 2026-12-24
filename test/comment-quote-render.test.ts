@@ -20,19 +20,18 @@ function preview(surface: string, excerpt: string) {
   } as unknown as CommentThreadDetail;
   const idle = vi.fn();
   if (surface === "list") return render(createElement(DiscussionList, {
-    feed: {} as never, state: { drawn: true, busy: false, hasMore: false, problem: null } as never, rows: [detail], filters: noFilters,
+    feed: {} as never, state: { drawn: true, busy: false, hasMore: false, problem: null } as never, counts: null, rows: [detail], filters: noFilters,
     options: { versions: [], shares: [], authors: [] }, filePath: "index.html", shownVersion: "v1", unread: new Set<string>(), onChoose: idle, onResolve: idle }));
   const actions = { edit: idle, remove: idle, react: idle, locate: idle, toggleResolved: idle, moreReplies: idle };
   return render(createElement(ThreadView, { detail, actions, busy: false, endpoint: "/api/v1/artifacts/test/comments" }));
 }
 
-it("quotes a whole-file comment compactly in the thread and names the page in the list", () => {
+it("names the whole page alike in the thread and the list, without its text", () => {
   const thread = preview("thread", "文".repeat(2000)), list = preview("list", "文".repeat(2000));
-  expect(thread).toContain("Comment on the whole file");
-  expect(thread).toContain("文".repeat(120) + "…");
-  expect(thread).not.toContain("文".repeat(121));
-  expect(list).toContain("Whole page");
-  expect(list).not.toContain("文");
+  for (const shown of [thread, list]) {
+    expect(shown).toContain("Whole page");
+    expect(shown).not.toContain("文");
+  }
 });
 
 const body = '`code` [link](https://example.com) <img src=x onerror=alert(1)>';

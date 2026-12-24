@@ -8,8 +8,8 @@ const GONE = "The commented part is not in this version.";
 const LOST = "The original position could not be found. Read the saved context; no new position was guessed.";
 const SLOW = "The preview is still loading. Comment positioning will continue when it is ready.";
 
-/** Pages that take part in commenting, except "silent.html". A held page is sent once `release` is called, and a page with a slow picture has loaded after `finish`. */
-const previews = { asked: [] as string[], held: null as null | Promise<void>, release: () => {}, slowPicture: false, finish: () => {} };
+/** Pages that take part in commenting, except "silent.html". A held page is sent once `release` is called, and a page with a slow picture has loaded after `finish`. `bar` gives the page a fixed bar of its own. */
+const previews = { asked: [] as string[], held: null as null | Promise<void>, release: () => {}, slowPicture: false, bar: false, finish: () => {} };
 const holdPreviews = () => { previews.held = new Promise(resolve => { previews.release = () => { previews.held = null; resolve(); }; }); };
 
 function servePreview(request: IncomingMessage, response: ServerResponse) {
@@ -28,7 +28,7 @@ function servePreview(request: IncomingMessage, response: ServerResponse) {
   const bridge = file === "silent.html" ? "" : commentPreviewBootstrap(file, url.origin, false, `${url.origin}/api/preview/demo/`, true);
   void Promise.resolve(previews.held).then(() => {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(`<!doctype html><head>${bridge}</head><body style="margin:0;font:16px sans-serif"><main style="padding:80px 40px">
+    response.end(`<!doctype html><head>${bridge}</head><body style="margin:0;font:16px sans-serif">${previews.bar ? '<nav style="position:fixed;top:0;height:44px"><b id="menu">Site menu</b></nav>' : ""}<main style="padding:80px 40px">
       <h1>${file} in ${version}</h1><a href="next.html?__artifact_version=${version}">Next</a><p style="margin:0 0 900px">Quarterly figures for the field team.</p>
       <canvas data-comment-page="2" data-comment-file="report.pdf" width="300" height="200" style="background:#dde"></canvas>
       ${previews.slowPicture ? '<img src="slow.png">' : ""}</main>`);
@@ -40,11 +40,11 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const desk = discussionBrowser("test/fixtures/placement-screen.tsx", servePreview);
   const { api } = desk;
   beforeEach(async () => {
-    previews.asked.length = 0; previews.release(); previews.slowPicture = false;
-    // The outline is gone after a moment, so every frame remembers that it started.
-    await desk.page().evaluateOnNewDocument(() => document.addEventListener("animationstart", event => {
-      if (event.animationName === "artifact-comment-locate") Object.assign(window, { pointed: true });
-    }, true));
+    previews.asked.length = 0; previews.release(); previews.slowPicture = false; previews.bar = false;
+    // The page tells once that it brought the place into view.
+    await desk.page().evaluateOnNewDocument(() => window.addEventListener("message", ({ data }) => {
+      if (data?.event?.type === "located" && data.event.outcome === "exact") Object.assign(window, { pointed: true });
+    }));
   });
 
   /** A comment on a heading, on the whole file, or on a region of page 2. */
@@ -66,8 +66,8 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const frame = async () => (await (await desk.page().waitForSelector("iframe.fs-frame"))!.contentFrame())!;
   const heading = async () => (await frame()).$eval("h1", node => node.textContent).catch(() => "");
   const shows = (title: string) => expect.poll(heading, { timeout: 5000 }).toBe(title);
-  /** Waits for the outline that flashes at the place of a comment, once per flash. */
-  const pointed = () => expect.poll(async () => (await frame()).evaluate(() => {
+  /** Waits until the page went to the place of a comment, once each time. */
+  const pointed = () => expect.poll(() => desk.page().evaluate(() => {
     const seen = "pointed" in window;
     Reflect.deleteProperty(window, "pointed");
     return seen;
@@ -80,7 +80,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   }
   const follow = (id: string) => desk.page().evaluate(id => { window.location.hash = "comment=" + id; }, id);
   const opened = (body: string) => desk.page().waitForFunction(body =>
-    [...document.querySelectorAll(".place-card .comment-body")].some(node => node.textContent === body), {}, body);
+    [...document.querySelectorAll(".comment-conversation .comment-body")].some(node => node.textContent === body), {}, body);
 
   /** Opens the version that the comment on screen was written on. */
   async function original(body: string) {
@@ -91,9 +91,8 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("looks up a missing comment once and leaves its warning dismissed", async () => {
     await link("missing");
     await desk.page().locator('.comment-notice [aria-label="Dismiss"]').click();
-    await desk.painted();
+    await desk.page().waitForSelector(".comment-notice", { hidden: true });
     expect(api.count(({ path }) => path.endsWith("/comments/missing"))).toBe(1);
-    expect(await desk.page().$(".comment-notice")).toBeNull();
   });
 
   it("points at the comment a link names, on the page that is open", async () => {
@@ -220,7 +219,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await pointed();
     await desk.press("Return to current version");
     await shows("docs/plan.html in v2");
-    expect(await desk.page().$(".comment-history-banner")).toBeNull();
+    await desk.page().waitForSelector(".comment-history-banner", { hidden: true });
     expect(await notices()).toEqual([]);
   });
 
@@ -277,6 +276,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await desk.page().goto(`${desk.origin()}/?comments=all&notification=${id}`);
     await shows("docs/notes.html in v2");
     await pointed();
+    await desk.page().locator('[aria-label="All comments"]').click();
     await desk.page().locator(".comment-summary ::-p-text(Older)").click();
     await original("Older");
     await shows("index.html in v1");
@@ -288,12 +288,17 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const pin = (id: string) => `[data-pin="${id}"]`;
   const pins = () => desk.page().$$eval("[data-pin]", nodes => nodes.length);
   const inPage = async () => (await frame()).evaluate(() => document.documentElement.outerHTML);
-  const writing = ".place-card .comment-composer";
+  const bar = '.reader-header [aria-label="Comments"]', writing = ".place-card .comment-composer";
   const quote = () => desk.page().$eval(writing + " .comment-quote-text", node => node.textContent).catch(() => null);
   const arrive = async () => {
     await desk.arrive();
-    await desk.page().waitForSelector(".comment-start");
+    await desk.page().waitForSelector(bar);
     await shows("index.html in v2");
+  };
+  /** Starts a comment with the button in the panel. */
+  const begin = async () => {
+    if (!await desk.page().$(".comment-panel")) await desk.page().locator(bar).click();
+    await desk.page().locator(".comment-start").click();
   };
 
   it("opens the comment whose pin is pressed, and tells the page neither its text nor who wrote it", async () => {
@@ -304,19 +309,293 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(await inPage()).not.toMatch(/Marked|Ben/);
   });
 
-  it("stands beside the place, follows it, and waits while it is out of sight", async () => {
+  it("asks for the bar to go away only while the open comment is about something under it", async () => {
+    previews.bar = true;
+    const page = desk.page(), under = comment("About the menu"), below = comment("About the heading");
+    api.alter(under, detail => {
+      detail.thread.anchor = { kind: "html", schemaVersion: 1, filePath: "index.html", selector: "#menu", quote: { exact: "Site menu" }, viewport: { width: 1280, height: 800 } };
+      detail.thread.context.excerpt = "Site menu";
+    });
+    await arrive();
+    await page.waitForSelector(pin(under));
+    expect(await page.$(".reader-header[data-tucked]")).toBeNull();
+    await follow(under);
+    await page.waitForSelector(".reader-header[data-tucked]");
+    await follow(below);
+    await page.waitForSelector(".reader-header:not([data-tucked])");
+    await follow(under);
+    await page.waitForSelector(".reader-header[data-tucked]");
+    await page.locator('.place-card [aria-label="Close comment"]').click();
+    await page.waitForSelector(".reader-header:not([data-tucked])");
+  });
+
+  describe("the docked panel", () => {
+    const stage = () => desk.page().evaluate(() => {
+      const page = document.querySelector<HTMLElement>("[data-floating]")!, { left, width } = document.querySelector(".fs-frame")!.getBoundingClientRect();
+      const panel = document.querySelector(".activity-panel")?.getBoundingClientRect();
+      return { moving: page.dataset.docking !== undefined, left, width, panel: panel?.left ?? null };
+    });
+    /** Runs every transition at this part of its speed, or stops them all where they are. */
+    const speed = async (playbackRate: number) => {
+      const session = await desk.page().createCDPSession();
+      await session.send("Animation.enable");
+      await session.send("Animation.setPlaybackRate", { playbackRate });
+    };
+    const press = (label: string) => desk.page().$eval(`[aria-label="${label}"]`, node => { (node as HTMLElement).click(); });
+
+    it("moves together with the page, which changes its width once, and turns around where it is", async () => {
+      await arrive();
+      await speed(.1);
+      await press("Comments");
+      await expect.poll(async () => (await stage()).left).toBeLessThan(-20);
+      const half = await stage();
+      expect(half).toMatchObject({ moving: true, width: 1280 });
+      expect(half.panel).toBeGreaterThan(900);
+      // The page goes half as far as the panel, on the same curve.
+      expect(Math.abs((1280 - half.panel!) / 2 + half.left)).toBeLessThan(2);
+      await press("Close comments");
+      const back = await stage();
+      expect(back.width).toBe(1280);
+      expect(Math.abs(back.left - half.left)).toBeLessThan(40);
+      expect(Math.abs(back.panel! - half.panel!)).toBeLessThan(80);
+      await speed(1);
+      await expect.poll(stage).toEqual({ moving: false, left: 0, width: 1280, panel: null });
+      await press("Comments");
+      await expect.poll(stage).toEqual({ moving: false, left: 0, width: 900, panel: 900 });
+    });
+
+    it("is there at once, and gone at once, for a reader who wants less motion", async () => {
+      await desk.page().emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+      await arrive();
+      await press("Comments");
+      await desk.painted();
+      expect(await stage()).toEqual({ moving: false, left: 0, width: 900, panel: 900 });
+      await press("Close comments");
+      await desk.painted();
+      expect(await stage()).toEqual({ moving: false, left: 0, width: 1280, panel: null });
+    });
+
+    it("lets nothing be pressed while a card leaves", async () => {
+      const id = comment("Marked");
+      await arrive();
+      await desk.page().locator(pin(id)).click();
+      await desk.page().waitForSelector(".place-card");
+      await speed(.1);
+      await press("Close comment");
+      expect(await desk.page().waitForSelector("[data-leaving][inert] .place-card")).not.toBeNull();
+      await speed(1);
+      await desk.page().waitForSelector(".place-card", { hidden: true });
+    });
+  });
+
+  it("stands beside the place, follows it, and leaves and returns with it", async () => {
     const page = desk.page(), id = comment("Marked");
-    await link(id);
-    await opened("Marked");
-    await page.waitForSelector(pin(id));
+    await arrive();
+    await page.locator(pin(id)).click();
+    await page.waitForSelector(".place-card");
     const top = (selector: string) => page.$eval(selector, node => Math.round(node.getBoundingClientRect().top));
+    const scroll = async (y: number) => { await (await frame()).evaluate(y => scrollTo(0, y), y); };
     const [card, mark] = [await top(".place-card"), await top(pin(id))];
-    await (await frame()).evaluate(() => scrollTo(0, 60));
+    await scroll(60);
     await expect.poll(() => top(pin(id))).toBe(mark - 60);
     await expect.poll(() => top(".place-card")).toBeLessThan(card);
+    await scroll(700);
+    await page.waitForSelector(".place-card[data-away]");
+    await page.locator(".place-return").click();
+    await page.waitForSelector(".place-card:not([data-away])");
+    await page.waitForSelector(pin(id));
+  });
+
+  it("keeps a card on the screen while the reader writes in it", async () => {
+    const page = desk.page();
+    await arrive();
+    await begin();
+    await (await frame()).locator("p").click();
+    await page.locator(writing + " textarea").fill("About the figures");
     await (await frame()).evaluate(() => scrollTo(0, 700));
-    await page.waitForSelector(pin(id), { hidden: true });
-    expect(await page.$(".place-card")).not.toBeNull();
+    await page.waitForSelector("[data-pin]", { hidden: true });
+    await desk.painted();
+    const { y, height } = (await (await page.$(".place-card"))!.boundingBox())!;
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y + height).toBeLessThanOrEqual(page.viewport()!.height);
+  });
+
+  it("closes a comment that a link opened with Back, also after a reload, and Forward opens it again", async () => {
+    const page = desk.page(), id = comment("On the first page"), conversation = ".comment-conversation";
+    const steps = () => page.evaluate(() => window.history.length);
+    await page.goto(`${desk.origin()}/#comment=${id}`);
+    await opened("On the first page");
+    await pointed();
+    const [before, asked] = [await steps(), previews.asked.length];
+    await page.evaluate(() => { window.history.back(); });
+    await page.waitForSelector(conversation, { hidden: true });
+    expect(await page.evaluate(() => window.location.hash)).toBe("");
+    await page.evaluate(() => { window.history.forward(); });
+    await opened("On the first page");
+    expect(previews.asked).toHaveLength(asked);
+    await page.reload();
+    await opened("On the first page");
+    expect(await steps()).toBe(before);
+    await page.evaluate(() => { window.history.back(); });
+    await page.waitForSelector(conversation, { hidden: true });
+    await page.evaluate(() => { window.history.back(); });
+    await page.waitForFunction(() => window.location.href === "about:blank");
+  });
+
+  describe.each([["card", 1280], ["sheet", 390]] as const)("closing the %s", (kind, width) => {
+    const surface = kind === "card" ? ".place-card" : ".activity-panel";
+    it.each(["Back", "Escape", "button", ...kind === "sheet" ? ["pull"] : []])("plays once and gives the focus back: %s", async way => {
+      const page = desk.page(), id = comment("On the first page");
+      await page.setViewport({ width, height: 844 });
+      await desk.arrive();
+      await expect.poll(pins, { timeout: 5000 }).toBe(1);
+      // Escape in a comment inside the sheet goes back to the list, so there the list is what closes.
+      const list = kind === "sheet" && way === "Escape";
+      await page.locator(list ? ".reader-header [aria-label=\"Comments\"]" : pin(id)).click();
+      await page.waitForSelector(list ? ".comment-summary" : ".comment-conversation");
+      await page.waitForFunction(surface => document.querySelector(surface)!.getAnimations().length === 0, {}, surface);
+      await expect.poll(() => page.evaluate(() => (window.history.state as { commentStep?: { open: boolean } } | null)?.commentStep?.open)).toBe(true);
+      await page.evaluate(surface => {
+        const seen = { left: 0, came: 0, ways: [] as string[] }, moving = /^(translate|transform|opacity)$/;
+        Object.assign(window, { seen });
+        document.addEventListener("transitionrun", event => {
+          if ((event.target as Element).matches(surface) && moving.test(event.propertyName)) seen.ways.push(event.propertyName);
+        });
+        new MutationObserver(changes => { for (const { type, target, addedNodes } of changes) {
+          if (type === "attributes") { const node = target as Element; if (node.hasAttribute("data-leaving") && node.querySelector(surface)) seen.left++; }
+          for (const node of addedNodes) if (node instanceof Element && (node.matches(surface) || node.querySelector(surface))) seen.came++;
+        } }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-leaving"] });
+      }, surface);
+      if (way === "Back") await page.evaluate(() => { window.history.back(); });
+      else if (way === "Escape") await page.keyboard.press("Escape");
+      else if (way === "button") await page.locator(kind === "card" ? `${surface} [aria-label="Close comment"]` : `${surface} [aria-label="Close comments"]`).click();
+      else {
+        const { x, y, width: wide } = (await (await page.$(".activity-grabber"))!.boundingBox())!;
+        await page.mouse.move(x + wide / 2, y + 10);
+        await page.mouse.down();
+        await page.mouse.move(x + wide / 2, 835, { steps: 6 });
+        await page.mouse.up();
+      }
+      await page.waitForSelector(surface, { hidden: true });
+      await desk.painted();
+      const { left, came, ways } = await page.evaluate(() => (window as unknown as { seen: { left: number; came: number; ways: string[] } }).seen);
+      expect([left, came]).toEqual([1, 0]);
+      expect(ways.length).toBeGreaterThan(0);
+      expect(new Set(ways).size).toBe(ways.length);
+      expect(await page.evaluate(() => document.activeElement?.getAttribute("data-pin") ?? document.activeElement?.getAttribute("aria-label"))).toBe(list ? "Comments" : id);
+      await expect.poll(() => page.evaluate(() => (window.history.state as { commentStep?: { open: boolean } } | null)?.commentStep?.open)).toBe(false);
+    });
+  });
+
+  it("makes the sheet small above the keyboard and scrolls the place into what is left", async () => {
+    const page = desk.page(), id = comment("About the chart. ".repeat(60), { at: "page" });
+    await page.setViewport({ width: 390, height: 844 });
+    await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+    const keyboard = await desk.withKeyboard();
+    await link(id);
+    await page.waitForSelector(".comment-conversation");
+    await page.locator('.comment-composer[data-kind="reply"] textarea').click();
+    await keyboard(336);
+    await page.waitForSelector('.activity-panel[data-detent="typing"]');
+    const sheet = (await (await page.$(".activity-panel"))!.boundingBox())!;
+    expect(sheet.y + sheet.height).toBe(844 - 336);
+    expect(sheet.height).toBeLessThan(300);
+    // The place is between the bar and the sheet.
+    const mark = () => page.$eval(".comment-pin-place", node => node.getBoundingClientRect().top).catch(() => -1);
+    await expect.poll(mark).toBeGreaterThan(49);
+    expect(await mark()).toBeLessThan(sheet.y - 40);
+    // On its side the phone has just enough room left for the field.
+    await page.setViewport({ width: 844, height: 390 });
+    await keyboard(200);
+    await desk.painted();
+    const { top, bottom } = await page.$eval('.comment-composer[data-active] button[type="submit"]', node => node.getBoundingClientRect().toJSON());
+    expect(top).toBeGreaterThan(0);
+    expect(bottom).toBeLessThanOrEqual(190);
+    await page.setViewport({ width: 390, height: 844 });
+    await keyboard(0);
+    await page.waitForSelector('.activity-panel:not([data-detent="typing"])');
+    expect(await page.$("[data-typing]")).toBeNull();
+  });
+
+  it("does the same for a new comment on a phone", async () => {
+    const page = desk.page();
+    await page.setViewport({ width: 390, height: 844 });
+    const keyboard = await desk.withKeyboard();
+    await arrive();
+    await begin();
+    await (await frame()).evaluate(() => scrollTo(0, 700));
+    await (await frame()).locator("canvas").click();
+    await page.waitForSelector(".comment-composer-sheet");
+    await keyboard(336);
+    await expect.poll(async () => {
+      const [mark, sheet] = await page.evaluate(() => [".comment-pin-place", ".comment-composer-sheet"].map(name => document.querySelector(name)?.getBoundingClientRect().top ?? -1));
+      return mark! > 49 && mark! < sheet! - 40;
+    }).toBe(true);
+  });
+
+  it.each([[768, 1024], [844, 390]])("shows one surface at a time in a window of %d by %d", async (width, height) => {
+    const page = desk.page(), id = comment("Marked");
+    await page.setViewport({ width, height });
+    await arrive();
+    // The one before is on the screen until its way out is over.
+    const surfaces = () => page.$$eval(".activity-panel, .place-card, .comment-composer-sheet", nodes => nodes.map(node => node.className.split(" ")[0]));
+    await page.locator(bar).click();
+    await page.waitForSelector(".comment-summary");
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
+    await opened("Marked");
+    await expect.poll(surfaces).toEqual(["activity-panel"]);
+    await page.locator('[aria-label="All comments"]').click();
+    await begin();
+    await (await frame()).locator("p").click();
+    await page.waitForSelector(".comment-composer[data-active] .comment-quote-text");
+    await expect.poll(surfaces).toEqual([height < 500 ? "comment-composer-sheet" : "place-card"]);
+    if (height < 500) return;
+    await page.locator(".place-card textarea").fill("Later");
+    await page.locator(bar).click();
+    await page.waitForSelector(".comment-summary");
+    await expect.poll(surfaces).toEqual(["activity-panel"]);
+    expect(await page.$("::-p-text(Later)")).not.toBeNull();
+  });
+
+  it("counts every open comment at a place, also those that the list has not loaded", async () => {
+    for (let n = 1; n <= 7; n++) comment(`Note ${n}`);
+    await desk.open();
+    await desk.page().waitForSelector('[data-pin][aria-label="7 comments here"]');
+    expect(await desk.page().$$eval(".comment-summary", rows => rows.length)).toBe(5);
+  });
+
+  it("keeps the pins that a filter leaves out, only fainter", async () => {
+    comment("On the heading");
+    await desk.open();
+    await desk.page().waitForSelector("[data-pin]");
+    await desk.page().locator(".comment-chips ::-p-text(Mentions)").click();
+    await desk.page().waitForSelector(".comment-pin[data-faint] [data-pin]");
+    await desk.page().locator('[aria-label="Close comments"]').click();
+    await desk.page().waitForSelector(".comment-pin:not([data-faint]) [data-pin]");
+  });
+
+  it("leaves a mark at the place of a text that was not sent", async () => {
+    const page = desk.page();
+    await arrive();
+    await begin();
+    await (await frame()).locator("p").click();
+    await page.locator(writing + " textarea").fill("Half a thought");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".place-card", { hidden: true });
+    const mark = '[data-pin][aria-label="Unsent comment: Half a thought"]';
+    await page.locator(mark).click();
+    await page.waitForFunction(where => document.querySelector<HTMLTextAreaElement>(where + " textarea")?.value === "Half a thought", {}, writing);
+    expect(await page.$(mark)).toBeNull();
+  });
+
+  it("does not move the page for a comment that is in view already", async () => {
+    const id = comment("On the heading");
+    await arrive();
+    await (await frame()).evaluate(() => scrollTo(0, 5));
+    await desk.page().locator(pin(id)).click();
+    await opened("On the heading");
+    await pointed();
+    expect(await (await frame()).evaluate(() => scrollY)).toBe(5);
   });
 
   it("keeps a comment on a newer version while its words are still there", async () => {
@@ -333,13 +612,13 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("opens a comment just written on an element when its pin is pressed", async () => {
     const page = desk.page();
     await arrive();
-    await page.locator(".comment-start").click();
+    await begin();
     await (await frame()).locator("p").click();
     await page.locator(writing + " textarea").fill("About the figures");
     await page.locator(writing + ' button[type="submit"]').click();
     await opened("About the figures");
-    await page.locator('[aria-label="Close comment"]').click();
-    await page.waitForSelector(".place-card", { hidden: true });
+    await page.locator('[aria-label="Close comments"]').click();
+    await page.waitForSelector(".comment-conversation", { hidden: true });
     await page.locator("[data-pin]").click();
     await opened("About the figures");
   });
@@ -353,7 +632,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await opened("Marked");
     await (await frame()).focus("a");
     await desk.page().keyboard.press("Escape");
-    await desk.page().waitForSelector(".place-card", { hidden: true });
+    await desk.page().waitForSelector(".comment-conversation", { hidden: true });
     await (await frame()).focus("a");
     await desk.page().keyboard.press("c");
     await (await frame()).waitForSelector("html[data-artifact-comment-select]");
@@ -361,7 +640,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
 
   it("starts a comment on the element that the reader chooses, or none after Escape", async () => {
     const choose = async () => {
-      await desk.page().locator(".comment-start").click();
+      await begin();
       await (await frame()).waitForSelector("html[data-artifact-comment-select]");
     };
     await arrive();
@@ -382,7 +661,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     // Until the page has answered, a comment is about the whole page and nothing is chosen.
     await (await frame()).waitForSelector("[data-artifact-comment-overlay]");
     await desk.painted();
-    await desk.page().locator(".comment-start").click();
+    await begin();
     await (await frame()).waitForSelector("html[data-artifact-comment-select]");
     previews.finish();
     await expect.poll(async () => (await frame()).evaluate(() => document.readyState)).toBe("complete");
@@ -417,7 +696,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("leaves the reader alone after they follow a link in the page", async () => {
     await link(comment("On the first page"));
     await pointed();
-    await (await frame()).click("a");
+    await (await frame()).locator("a").click();
     await shows("next.html in v2");
     await desk.painted();
     await expect.poll(() => previews.asked).toEqual(["v2 index.html", "v2 next.html"]);

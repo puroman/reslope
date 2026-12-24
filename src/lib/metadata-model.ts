@@ -88,7 +88,7 @@ const userFields = columns<User>("id", "tenantId", "authProvider", "providerSubj
 export const toUser = (row: Row): User => ({ ...userFields(row), emailVerified: Boolean(row.email_verified) });
 
 export interface CreateSessionInput extends Pick<Session, "id" | "userId" | "expiresAt" | "absoluteExpiresAt">,
-  Partial<Pick<Session, "oidcSid" | "ip" | "userAgent">> {}
+  Partial<Pick<Session, "oidcSid" | "ip" | "userAgent">> { grantId?: string | null }
 export const toSession = columns<Session>("id", "userId", "oidcSid", "createdAt", "expiresAt", "absoluteExpiresAt",
   "lastSeenAt", "revokedAt", "ip", "userAgent");
 
