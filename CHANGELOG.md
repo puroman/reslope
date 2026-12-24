@@ -4,6 +4,8 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+## 0.3.0 (2026-12-24)
+
 The new look now covers every screen, uploading takes one button, the API has addresses with a version, and the database upgrades itself.
 
 ### Added
