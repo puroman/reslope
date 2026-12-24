@@ -27,15 +27,10 @@ const rowActions = cn(
   "group-hover/row:[&>:not([aria-pressed=true],[data-popup-open],[data-persist])]:opacity-100",
   "group-focus-within/row:[&>:not([aria-pressed=true],[data-popup-open],[data-persist])]:opacity-100",
 );
-/* The upload button for picking an artifact to update takes the corner of the cover, over the live badge. */
-const itemClass = cn(
-  "lib-item relative min-w-0 data-unavailable:pointer-events-none data-unavailable:opacity-50",
-  "[&>.lib-update-pick]:absolute [&>.lib-update-pick]:start-2 [&>.lib-update-pick]:top-2 [&>.lib-update-pick]:z-(--layer-raised) [&:has(>.lib-update-pick)_.ds-card-leading]:hidden",
-);
 
-export function FeedResults({ view, items, actions, tagGroups, toggleTag, updatePicking, selected, selectionBox, removeRecent, canPin }: {
+export function FeedResults({ view, items, actions, tagGroups, toggleTag, selected, selectionBox, removeRecent, canPin }: {
   view: FeedView; items: Item[]; actions: ReturnType<typeof useFeedItemActions>; tagGroups: string[];
-  toggleTag: (tag: string) => void; updatePicking: boolean; selected: readonly string[];
+  toggleTag: (tag: string) => void; selected: readonly string[];
   canPin: boolean; removeRecent?: (slug: string) => void;
   selectionBox: (item: Item) => ReactNode;
 }) {
@@ -58,8 +53,7 @@ export function FeedResults({ view, items, actions, tagGroups, toggleTag, update
     const share = !unavailable && item.permissions?.canManageSharing ? (anchor: HTMLElement) => actions.share(item, anchor) : undefined;
     const pin = canPin && !unavailable ? () => void actions.togglePin(item) : undefined;
     const isSelected = selected.includes(slug);
-    const blocked = updatePicking && !item.permissions?.canEditContent;
-    if (table) return <tr key={slug} className="group/row data-selected:bg-accent data-unavailable:pointer-events-none data-unavailable:opacity-50" data-artifact-id={slug} data-slug={slug} data-selected={isSelected || undefined} data-unavailable={blocked || undefined}>
+    if (table) return <tr key={slug} className="group/row data-selected:bg-accent" data-artifact-id={slug} data-slug={slug} data-selected={isSelected || undefined}>
       <th scope="row"><span className="flex min-w-0 items-center gap-2">
         {checkbox}
         <span className="lib-site-title grid min-w-0 py-1">
@@ -76,14 +70,13 @@ export function FeedResults({ view, items, actions, tagGroups, toggleTag, update
       <td><SiteVersionCell key={slug} site={site}
         SiteLink={FeedLink} request={request} canManage={Boolean(share)} onMutated={() => { void revalidator.revalidate(); }} /></td>
       <td><span className="text-muted-foreground" suppressHydrationWarning>{item.updatedAt != null && relTime(item.updatedAt, t, locale)}</span></td>
-      <td><span className={rowActions}>{updatePicking && actions.picker(item)}
+      <td><span className={rowActions}>
         {share && <Tooltip label={t("Share")}><Button variant="ghost" size="xs" iconOnly aria-label={t("Share")} onClick={event => share(event.currentTarget)}><Share2 aria-hidden="true" /></Button></Tooltip>}
         {pin && <Tooltip label={t(item.pinned ? "Unpin artifact" : "Pin artifact")}><Button variant="ghost" size="xs" iconOnly className={pinToggle} pressed={Boolean(item.pinned)}
           aria-label={t(item.pinned ? "Unpin artifact" : "Pin artifact")} onClick={pin}><Pin aria-hidden="true" /></Button></Tooltip>}
         {menu}</span></td>
     </tr>;
-    return <div key={slug} className={itemClass} data-artifact-id={slug} data-slug={slug} data-unavailable={blocked || undefined}>
-      {updatePicking && actions.picker(item)}
+    return <div key={slug} className="lib-item relative min-w-0" data-artifact-id={slug} data-slug={slug}>
       <ArtifactCard site={site} SiteLink={FeedLink} variant={view === "feed" ? "feed" : "grid"} href={href} preview={preview} unavailable={reason} actions={menu}
         pinned={item.pinned} leading={checkbox} selected={isSelected}
         onShare={share && ((_site, anchor) => share(anchor))} onTogglePin={pin} tagGroups={tagGroups} onSelectTag={toggleTag} />

@@ -35,29 +35,20 @@ const sideClass = cn(
   "max-lg:group-not-data-drawer/shell:invisible max-lg:group-not-data-drawer/shell:-translate-x-full",
 );
 const panelClass = cn(
-  "app-panel relative col-start-2 my-2 me-2 grid min-h-0 grid-cols-[minmax(0,1fr)_auto_auto] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden",
+  "app-panel relative col-start-2 my-2 me-2 grid min-h-0 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden",
   "rounded-xl border border-border bg-background shadow-(--shadow-xs) focus-visible:outline-none lg:rail-closed:ms-2",
   "max-lg:m-0 max-lg:rounded-none max-lg:border-0 max-lg:shadow-none",
   "[&>.app-toolbar]:col-span-full [&>.app-toolbar]:row-start-2 [&>.app-scroll]:col-span-full [&>.app-scroll]:row-start-3",
   "motion-safe:[&>:is(.app-head,.app-toolbar,.app-scroll)]:animate-fade-in",
 );
-/* The uploader stays in the panel across page and sidebar changes. With the sidebar open it is drawn beside
-   the site name, otherwise it shares the head's grid track. On a phone it is a floating button. */
-const uploadSlotClass = cn(
-  "z-[calc(var(--layer-header)+1)] col-start-2 row-start-1 flex self-center border-b border-transparent px-1",
-  "lg:rail-open:fixed lg:rail-open:start-46 lg:rail-open:top-2.5 lg:rail-open:border-0 lg:rail-open:px-0",
-  "max-sm:absolute max-sm:z-auto max-sm:border-0 max-sm:p-0",
-);
-
 function useShell() {
   const shell = useContext(ShellContext);
   if (!shell) throw new Error("AppHead belongs inside AppShell");
   return shell;
 }
 
-export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchable, upload, side, current, children }: Shell & {
+export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchable, side, current, children }: Shell & {
   current?: "explore";
-  upload?: ReactNode;
   side: ReactNode;
   children: ReactNode;
 }) {
@@ -69,7 +60,7 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchabl
     <div className={shellClass} data-rail={rail.railCollapsed ? "closed" : "open"} data-drawer={rail.mobileRailOpen || undefined} suppressHydrationWarning>
       {rail.narrow && rail.mobileRailOpen && <div className="fixed inset-0 z-[calc(var(--layer-overlay)-1)] bg-(--color-scrim)" onClick={() => rail.setMobileRailOpen(false)} aria-hidden="true" />}
       <aside className={sideClass} id="feed-filters" aria-label={t("Filters")} inert={!rail.expanded}>
-        <div className={cn("mb-2 flex items-center gap-1", upload && "lg:rail-open:pe-14")}>
+        <div className="mb-2 flex items-center gap-1">
           <Link className="app-brand flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-base font-medium text-foreground no-underline hover:bg-accent sm:h-8 sm:text-sm"
             to="/" aria-label={t("{siteName} home", { siteName })} onClick={() => rail.setMobileRailOpen(false)}>
             <Tile /><span className="truncate">{siteName}</span>
@@ -84,7 +75,6 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchabl
         </nav>
       </aside>
       <main className={panelClass} id="main" tabIndex={-1}>
-        {upload && <div className={uploadSlotClass}>{upload}</div>}
         {children}
       </main>
     </div>
@@ -92,7 +82,7 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchabl
 }
 
 export function AccountCluster({ account, hasSessionHint, refreshAuth }: Pick<Shell, "account" | "hasSessionHint" | "refreshAuth">) {
-  return <div className="app-account group/account col-start-3 flex flex-none items-center gap-1">
+  return <div className="app-account group/account col-start-2 flex flex-none items-center gap-1">
     {/* On a phone the account menu has the theme and the notifications. */}
     <div className="contents max-sm:group-has-[.is-loading,.avatar]/account:hidden">
       <ThemeToggle />

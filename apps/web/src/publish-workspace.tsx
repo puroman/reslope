@@ -110,14 +110,13 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
   const searchable = hasViewer || Boolean(anonymous) || recent;
   const content = recent ? <Directory listing={navigationListing} recent={shelf} t={t} /> : anonymousListing ? <Directory listing={anonymousListing} t={t} /> : children;
-  const workspace = <AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}
+  const workspace = <FeedUpload {...actions} renderJob={versionId =>
+    <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}
     searchable={searchable}
-    upload={<FeedUpload {...actions} renderJob={versionId =>
-      <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />} />}
     side={<FeedFilters listing={navigationListing} createLocalFolder={anonymous ? name => { const id = newFolderId(); const result = createFolder(localFolders, name, id, Date.now()); return result !== localFolders && writeLocal(FOLDERS_KEY, serializeFolders(result)) ? id : null; } : undefined} recent={recent} recentCount={shelf.items.length} close={closeRail}
       search={searchable && <div className="mb-2"><RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} /></div>}
       change={patch => { clearTimeout(timer.current); change({ q: draft.trim() || null, ...patch }); }} />}>
     {content}
-  </AppShell>;
+  </AppShell></FeedUpload>;
   return listing?.viewer ? <SessionGuard feedIdentityDigest={listing.viewer.identityDigest}>{workspace}</SessionGuard> : workspace;
 }

@@ -1,5 +1,5 @@
 const ACCOUNT_TABS = new Set(["uploads", "tokens", "connections"]);
-const CARRIED = ["folder", "sort", "q", "kind", "view", "intent", "sharing", "page", "lang"];
+const CARRIED = ["folder", "sort", "q", "kind", "view", "sharing", "page", "lang"];
 
 export function meRedirectTarget(params: URLSearchParams): string {
   const tab = params.get("tab") ?? "owned";

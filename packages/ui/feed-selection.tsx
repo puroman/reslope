@@ -15,10 +15,11 @@ const divider = "mx-1 h-4 w-px bg-input";
 /* Important because base.css gives every svg `display: block`. */
 const action = "max-sm:[&>svg]:hidden!";
 
+/** On a phone the Display menu has it instead. */
 export function SelectionToggle({ active, onClick }: { active: boolean; onClick: () => void }) {
   const { t } = useUi();
-  return <Button variant="ghost" size="sm" className="lib-select-toggle" pressed={active} onClick={onClick}>
-    <CheckSquare aria-hidden="true" /><span className="max-sm:sr-only">{t("Select")}</span>
+  return <Button variant="ghost" size="sm" className="lib-select-toggle max-sm:hidden" pressed={active} onClick={onClick}>
+    <CheckSquare aria-hidden="true" />{t("Select")}
   </Button>;
 }
 

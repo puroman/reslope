@@ -79,15 +79,13 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
   const submitted = () => page.waitForSelector("[data-job]", { timeout: 15_000 });
   const failed = () => page.waitForSelector(".inline-upload-feedback [role=alert]");
   async function pick(open: () => Promise<unknown>, file: string) {
-    const [chooser] = await Promise.all([page.waitForFileChooser(), open()]);
-    await chooser.accept([file]);
+    const chooser = page.waitForFileChooser();
+    // Without this a key press can open the dialog before Chrome is told to hand it over.
+    await page.evaluate(() => {});
+    await open();
+    await (await chooser).accept([file]);
   }
   const chooseFile = async (file: string) => { await pick(() => page.click(".home-upload-trigger"), file); await confirm(); };
-  const chooseFrom = async (item: string, file: string) => {
-    await press("More upload options");
-    await pick(() => press(item, "menuitem"), file);
-    await confirm();
-  };
   const folder = async (name: string) => {
     await save(`${name}/index.html`, `<title>${name}</title><h1>${name}</h1>`);
     await save(`${name}/style.css`, "h1{color:teal}");
@@ -103,6 +101,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     await send("dragOver");
     return { drop: () => send("drop") };
   }
+  const dropFolder = async (name: string) => { await (await dragOver(640, 600, name)).drop(); await confirm(); };
 
   describe("a lost connection", () => {
     it("publishes a page once when the answer is lost and the person tries again", async () => {
@@ -120,9 +119,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       const site = await folder("lost-commit");
       await page.goto(origin);
       api.loseAnswer(isPost(COMMIT));
-      await chooseFrom("A folder", site);
+      await dropFolder(site);
       await failed();
-      await chooseFrom("A folder", site);
+      await dropFolder(site);
       await submitted();
       expect(await api.publishedTitles()).toHaveLength(1);
     });
@@ -131,7 +130,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       const site = await folder("cut-file");
       await page.goto(origin);
       api.loseRequest(isPut(FILES));
-      await chooseFrom("A folder", site);
+      await dropFolder(site);
       await submitted();
       expect(await api.publishedTitles()).toHaveLength(1);
     });
@@ -161,13 +160,13 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       const file = await zip("large.zip", "x".repeat(5 * 1024 * 1024));
       await page.goto(origin);
       const second = api.hold(({ method, path }) => method === "PUT" && CHUNKS.test(path) && api.count(isPut(CHUNKS)) === 2);
-      await chooseFrom("An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)", file);
+      await chooseFile(file);
       await second.arrived;
       page.once("dialog", dialog => void dialog.accept());
       await page.reload();
       second.release();
       const sent = api.count(isPut(CHUNKS));
-      await chooseFrom("An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)", file);
+      await chooseFile(file);
       await submitted();
       expect(api.count(isPut(CHUNKS)) - sent).toBeLessThanOrEqual(1);
       expect(await api.publishedTitles()).toHaveLength(1);
@@ -177,9 +176,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       await page.evaluateOnNewDocument(() => Object.defineProperty(crypto, "subtle", { value: undefined }));
       await page.goto(origin);
       api.refuse(isPost(COMMIT), 503, { error: "Try later" });
-      await chooseFrom("An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)", await zip("same.zip", "first"));
+      await chooseFile(await zip("same.zip", "first"));
       await failed();
-      await chooseFrom("An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)", await zip("same.zip", "other"));
+      await chooseFile(await zip("same.zip", "other"));
       await submitted();
       expect(await api.publishedTitles()).toHaveLength(1);
     });
@@ -246,7 +245,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
   it("asks before leaving while files are on their way", async () => {
     await page.goto(origin);
     const sending = api.hold(isPut(FILES));
-    await chooseFrom("A folder", await folder("leaving"));
+    await dropFolder(await folder("leaving"));
     await sending.arrived;
     await page.click("#away");
     await page.waitForSelector('[role="alertdialog"][data-open]');
@@ -255,6 +254,63 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     sending.release();
     await submitted();
     expect(await api.publishedTitles()).toHaveLength(1);
+  });
+
+  it("keeps an upload going while the person moves to another view", async () => {
+    await page.goto(origin);
+    const sending = api.hold(isPut(FILES));
+    await dropFolder(await folder("moving"));
+    await sending.arrived;
+    await page.click("#yours");
+    await page.waitForSelector('[data-view="yours"] .home-upload-trigger:disabled');
+    await says("Publishing…");
+    await page.click("#away");
+    await page.waitForSelector('[role="alertdialog"][data-open]');
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="alertdialog"]', { hidden: true });
+    sending.release();
+    await submitted();
+    await page.waitForSelector('[data-view="yours"] .home-upload-trigger:enabled');
+    expect(await api.publishedTitles()).toEqual(["moving"]);
+  });
+
+  it.each([1280, 390])("opens the file dialog for one file at once, without a menu, at %i px", async width => {
+    await page.setViewport({ width, height: 800 });
+    await page.goto(origin);
+    const [chooser] = await Promise.all([page.waitForFileChooser(), press("Upload")]);
+    expect(chooser.isMultiple()).toBe(false);
+    expect(await page.$eval("input[type=file]", input => (input as HTMLInputElement).accept))
+      .toBe(".html,.htm,.pdf,.pptx,.ppt,.docx,.doc,.zip,.rar,.7z,.tar,.tar.gz,.tgz,application/zip");
+    expect(await page.$("[role=menu], [role=menuitem], [aria-haspopup=menu]")).toBeNull();
+    await chooser.cancel();
+  });
+
+  it("tells keyboard users how to upload a folder", async () => {
+    await page.goto(origin);
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.className)).toContain("home-upload-trigger");
+    await says("Upload a file. Drop a folder on the page, or zip it.");
+  });
+
+  it("names what is about to be uploaded", async () => {
+    await page.goto(origin);
+    const line = () => page.waitForSelector('[role="dialog"][data-open] .upload-content').then(found => found!.evaluate(node => node.textContent));
+    const cancel = async () => { await press("Cancel"); await page.waitForSelector('[role="dialog"]', { hidden: true }); };
+    await pick(() => page.click(".home-upload-trigger"), await save("trail-guide.html", "x".repeat(18 * 1024)));
+    expect(await line()).toBe("trail-guide.html · 18 KB");
+    await cancel();
+    await (await dragOver(640, 600, await folder("orchard"))).drop();
+    expect(await line()).toBe("orchard · 52 B");
+    await cancel();
+    await page.$eval("input[type=file]", input => {
+      const chosen = new DataTransfer();
+      for (const name of ["one.html", "two.html"]) chosen.items.add(new File(["12345"], name));
+      Object.assign(input, { multiple: true, files: chosen.files });
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(await line()).toBe("2 files · 10 B");
+    await cancel();
+    expect(api.count(exchange => exchange.method !== "GET")).toBe(0);
   });
 
   it("leaves nothing behind when the person cancels before sending", async () => {

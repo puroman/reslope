@@ -11,10 +11,10 @@ it("sends the old list tabs to the matching feed scope", () => {
   expect(target("tab=unknown")).toBe("/?scope=owned");
 });
 
-it("carries the directory filters, the view and the update intent", () => {
+it("carries the directory filters, and the view, but not the old update intent", () => {
   expect(target("tab=owned&folder=f1&sort=title&q=report&kind=document&view=list&intent=update&lang=en"))
-    .toBe("/?scope=owned&folder=f1&sort=title&q=report&kind=document&view=list&intent=update&lang=en");
-  expect(target("intent=update")).toBe("/?scope=owned&intent=update");
+    .toBe("/?scope=owned&folder=f1&sort=title&q=report&kind=document&view=list&lang=en");
+  expect(target("intent=update")).toBe("/?scope=owned");
   expect(target("tab=collab&q=a%26b")).toBe("/?scope=collab&q=a%26b");
   expect(target("tab=owned&next=https://evil.example")).toBe("/?scope=owned");
 });
