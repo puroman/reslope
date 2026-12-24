@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { DeviceStart, ReslopeClient } from "./client.js";
-import { writeStoredConfig, writeToken } from "./config.js";
+import { signedIn } from "./accounts.js";
 import { t } from "./i18n.js";
 
 export interface LoginWaitOptions {
@@ -24,7 +24,6 @@ export async function loginWait(client: ReslopeClient, start: DeviceStart, optio
   }
   if (reply.status === "expired") throw new Error(t("The authorisation expired before it was approved; run login again"));
   const email = reply.user?.email;
-  writeToken(client.baseUrl, reply.token);
-  writeStoredConfig({ baseUrl: client.baseUrl, email });
-  return { token: reply.token, email };
+  const connection = await signedIn(client.baseUrl, reply.token, reply.user);
+  return { token: reply.token, email, connection };
 }

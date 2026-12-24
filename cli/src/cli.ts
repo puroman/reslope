@@ -4,10 +4,12 @@ import { spawn } from "node:child_process";
 import { format } from "node:util";
 import { Command, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
+import { AccountError, accounts, loginServer, removeAccount, sameAddress, select, signOut, takeOver, useAccount,
+  type Selection } from "./accounts.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
 import { ApiError, PackageError, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CreatedSite,
   type Me, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
-import { clearToken, readToken, resolveBaseUrl } from "./config.js";
+import { clearToken } from "./config.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
 import { t } from "./i18n.js";
@@ -101,6 +103,7 @@ function session(io: Io, make: Factory) {
     .version(version, "-v, --version", t("print the CLI version"))
     .description(t("Manage your remote artifact library of pages, reports, charts and documents: find previous work, read it, publish updates and share links."))
     .option("--base <url>", t("Reslope base URL (or RESLOPE_URL / the stored config)"))
+    .option("--account <name>", t("act as this connection for one call (names: reslope accounts)"))
     .option("--tenant <id>", t("destination tenant (or RESLOPE_TENANT)"))
     .option("--share-token <token>", t("share context (or RESLOPE_SHARE_TOKEN)"))
     .option("--json", t("machine-readable output"))
@@ -109,6 +112,7 @@ function session(io: Io, make: Factory) {
     .addHelpText("after", `
 Common tasks:
   reslope login --base https://your-server
+  reslope accounts                          # my connections; --account NAME uses one once
   reslope find                              # my published artifacts
   reslope find quarterly report             # mixed results, labeled by relationship
   reslope find --public                     # explicitly browse the public catalog
@@ -125,7 +129,14 @@ Common tasks:
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.`);
-  program.hook("preAction", (_, action) => {
+  let selection: Selection | undefined, unselected: unknown;
+  async function choose(request: { folder?: string; stored?: boolean } = {}) {
+    selection = unselected = undefined;
+    // Kept for base(), so that a command reports wrong usage first.
+    try { selection = await select({ ...request, account: program.opts().account, base: program.opts().base }); }
+    catch (error) { unselected = error; }
+  }
+  program.hook("preAction", async (_, action) => {
     action.processedArgs = action.processedArgs.map(restore);
     for (const cmd of [action, program]) {
       for (const [name, value] of Object.entries(cmd.opts())) {
@@ -133,16 +144,23 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
         if (unwrapped !== value) cmd.setOptionValue(name, unwrapped);
       }
     }
+    await takeOver();
+    const name = action.name();
+    if (name !== "login" && name !== "accounts" && action.parent?.name() !== "accounts") await choose({ stored: name === "logout" });
   });
   const json = () => !!program.opts().json;
   const context = () => ({
     tenantId: program.opts().tenant ?? process.env.RESLOPE_TENANT,
     shareToken: program.opts().shareToken ?? process.env.RESLOPE_SHARE_TOKEN,
   });
-  const base = () => resolveBaseUrl(program.opts().base) ??
-    usage("No base URL: pass --base https://your-reslope, set RESLOPE_URL, or run `reslope login --base <url>` once");
+  const noBase = "No base URL: pass --base https://your-reslope, set RESLOPE_URL, or run `reslope login --base <url>` once";
+  function current() {
+    if (unselected) throw unselected;
+    return selection ?? usage(noBase);
+  }
+  const base = () => current().baseUrl;
   function client(required = true) {
-    const url = base(), token = readToken(url);
+    const { baseUrl: url, token } = current();
     if (required && !token) throw new CliError("This CLI has no personal credential: run `reslope login` (or set RESLOPE_TOKEN). Browser sign-in does not authenticate the CLI.", 3);
     return make(url, token).setContext(context());
   }
@@ -153,31 +171,44 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     else human(result);
   }
   const source = (file: string) => file === "-" ? io.stdin() : readFile(file, "utf8");
-  return { io, program, out, err, json, context, base, client, emit, source };
+  /** A printed follow-up command, acting as the same connection. */
+  function again(command: string) {
+    const account: string | undefined = program.opts().account;
+    if (account === undefined) return command;
+    const quoted = /^[\w@.+-]+$/.test(account) ? account : "'" + account.replaceAll("'", "'\\''") + "'";
+    return command.replace(/^reslope /, () => `reslope --account=${quoted} `);
+  }
+  const chosen = () => ({ selection, unselected });
+  return { io, program, out, err, json, context, base, client, emit, source, again, choose, chosen, make, noBase };
 }
 type Session = ReturnType<typeof session>;
 
-function identity({ program, base, client, io, out, err, emit }: Session) {
+function identity({ program, base, client, chosen, context, make, noBase, io, out, err, emit }: Session) {
   program.command("login")
     .description(t("Sign in once on this machine (device authorisation in the browser); stores the publish token"))
     .option("--no-open", t("do not try to open the browser"))
     .action(async ({ open }: { open: boolean }) => {
-      const c = client(false), start = await loginStart(c);
+      const { account, base: flag } = program.opts();
+      const c = make(await loginServer(account, flag) ?? usage(noBase), null).setContext(context()), start = await loginStart(c);
       out(start.user_message);
       if (open) await io.openUrl?.(start.verification_url).catch(() => {});
       err("Waiting for you to click Allow…");
-      const { email } = await loginWait(c, start, { onPoll: () => err(".") });
-      emit({ signedIn: true, email, baseUrl: c.baseUrl }, () =>
-        out(`Signed in as ${email ?? "(unknown email)"} on ${c.baseUrl}. Token stored.`));
+      const { email, connection } = await loginWait(c, start, { onPoll: () => err(".") });
+      emit({ signedIn: true, email, baseUrl: c.baseUrl, connection }, () => {
+        out(t("Current connection: {name}", { name: connection }));
+        out(`Signed in as ${email ?? "(unknown email)"} on ${c.baseUrl}. Token stored.`);
+      });
     });
   program.command("logout").description(t("Forget the stored token for this server"))
-    .action(() => {
-      clearToken(base());
+    .action(async () => {
+      const url = base(), { connection } = chosen().selection!;
+      if (connection) await signOut(connection.id);
+      else clearToken(url);
       emit({ signedIn: false }, () => out("Token removed."));
     });
   program.command("whoami").description(t("Check the connected account and server; credentials are already stored after login"))
     .action(async () => {
-      const c = client(false), baseUrl = c.baseUrl;
+      const c = client(false), baseUrl = c.baseUrl, { connection } = chosen().selection!;
       let user: Me["user"] = null, operator = false, tokenStatus = "none";
       if (c.authenticated) {
         try {
@@ -188,8 +219,10 @@ function identity({ program, base, client, io, out, err, emit }: Session) {
           tokenStatus = e.code ?? "token_rejected";
         }
       }
-      emit({ baseUrl, user, email: user?.email ?? null, operator, tokenStatus }, () => {
+      const listed = connection && { connection: connection.name, current: connection.current };
+      emit({ baseUrl, ...listed, user, email: user?.email ?? null, operator, tokenStatus }, () => {
         out("base: " + baseUrl);
+        if (connection) out("connection: " + connection.name + (connection.current ? " (current)" : ""));
         if (user) return out("signed in as " + (user.email ?? user.id));
         if (operator) return out("operator credential: connected, but no personal account or folder library");
         if (tokenStatus === "token_revoked") return out("the stored token was revoked: run `reslope login` again");
@@ -197,6 +230,24 @@ function identity({ program, base, client, io, out, err, emit }: Session) {
         out(c.authenticated ? "no personal account identified; older servers may not identify operator credentials" : "this CLI is not signed in; browser sign-in is separate");
       });
     });
+}
+
+function connections({ program, emit, out }: Session) {
+  const group = program.command("accounts").description(t("List, switch and remove connections: one account on one server each"));
+  group.command("list", { isDefault: true }).description(t("Show connections; * marks the current one"))
+    .action(async () => emit({ accounts: await accounts() }, result => {
+      if (!result.accounts.length) out("No connections yet: run reslope login --base <url>");
+      for (const row of result.accounts) out([(row.current ? "* " : "  ") + row.name, row.email ?? t("(unknown account)"),
+        row.baseUrl, ...row.signedIn ? [] : [t("(signed out)")]].join("  "));
+    }));
+  group.command("use").description(t("Make a connection current for later calls")).argument("<name>")
+    .action(async (name: string) => emit(await useAccount(name), row =>
+      out(t("Current connection: {name}", { name: row.name }) + "  " + row.baseUrl)));
+  group.command("remove").description(t("Remove a connection and forget its token")).argument("<name>")
+    .action(async (name: string) => emit(await removeAccount(name), result => {
+      out(t("Removed {name}.", { name: result.removed }));
+      if (result.current) out(t("Current connection: {name}", { name: result.current }));
+    }));
 }
 
 async function capabilities(file?: string) {
@@ -252,7 +303,7 @@ function partial(site: CreatedSite | VersionResult, composite: boolean, descript
 }
 
 function publishing(s: Session) {
-  const { program, emit, client, out, err, json, io } = s;
+  const { program, emit, client, out, err, json, io, again } = s;
   const options = async (flags: PublicationFlags) => ({
     ...flags, capabilities: await capabilities(flags.capabilities), onProgress: json() ? undefined : err,
   });
@@ -280,7 +331,7 @@ function publishing(s: Session) {
       const args = preview?.previewNextStep?.arguments;
       const previewNextStep = args && {
         message: t("The feed uses an automatic capture. For a new report, prototype or gallery, finish its feed visual before returning the link. Show the key screen, draw the headline chart, or pair comparison frames. A heading and chips alone repeat the listing. Keep automatic capture for an explicit quick upload or when it already shows the chosen subject."),
-        command: `reslope preview ${args.slug} --png "<local-file>" --expected-version ${args.expected_version} --expected-preview-revision ${args.expected_preview_revision}`,
+        command: again(`reslope preview ${args.slug} --png "<local-file>" --expected-version ${args.expected_version} --expected-preview-revision ${args.expected_preview_revision}`),
       };
       const steps = guidance(c, site);
       const requested = flags.visibility ? { versionId, access, visibilityError } : {};
@@ -365,12 +416,13 @@ function publishing(s: Session) {
 type LinkState = "same" | "changed-here" | "newer-on-server" | "changed-on-both";
 
 function linking(s: Session) {
-  const { program, emit, client, base, out, err, json } = s;
+  const { program, emit, client, base, out, err, json, choose } = s;
   function sameServer(dir: string, link: Link) {
-    if (link.base !== base()) usage(`${dir} is linked to ${link.base}. Pass --base ${link.base} or pull into a new folder.`);
+    if (!sameAddress(link.base, base())) usage(`${dir} is linked to ${link.base}. Pass --base ${link.base} or pull into a new folder.`);
   }
   async function linked(dir: string) {
     const link = await readLink(dir) ?? usage(t("{dir} is not linked to an artifact. Link it with reslope push {dir}, or download one with reslope pull <slug>.", { dir }));
+    await choose({ folder: link.base });
     sameServer(dir, link);
     return link;
   }
@@ -426,7 +478,9 @@ function linking(s: Session) {
     .option("--visibility <state>", t("request main-link access (private, team, unlisted or public)"), parseVisibility)
     .option("--expected-version <id>", t("put this folder on top of this server version instead of the linked one"))
     .action(async (dir: string, flags: { title?: string; description?: string; visibility?: AccessLevel; expectedVersion?: string }) => {
-      const link = await readLink(dir), c = client(), onProgress = json() ? undefined : err;
+      const link = await readLink(dir);
+      if (link) await choose({ folder: link.base });
+      const c = client(), onProgress = json() ? undefined : err;
       if (link) sameServer(dir, link);
       if (link && flags.title !== undefined) usage("--title only names a new artifact. Rename with reslope update <slug> --title.");
       if (!link && flags.expectedVersion !== undefined) usage("--expected-version needs a linked folder");
@@ -603,8 +657,9 @@ function apiHint(error: unknown) {
 }
 
 type Find = { limit?: number; public?: boolean; cursor?: string; tag?: string[]; passages?: number; maxChars?: number; includeDrafts?: boolean };
-function library({ program, emit, out, err, client, json, context }: Session) {
-  const continuation = (c: ReslopeClient) => ({ base: c.baseUrl, tenant: program.opts().tenant, json: json() });
+function library({ program, emit, out, err, client, json, context, again }: Session) {
+  const continuation = (c: ReslopeClient) => ({ base: program.opts().account === undefined ? c.baseUrl : undefined,
+    tenant: program.opts().tenant, json: json() });
   const label = (row: SiteRow) => {
     const status = statusLabel(row.status);
     return row.title + (status ? " · " + status : "");
@@ -627,7 +682,7 @@ function library({ program, emit, out, err, client, json, context }: Session) {
       }
     });
     if (page.hasMore && page.nextCursor)
-      err(renderRetrievalCliCall({ op: "find", args: { scope, limit, cursor: page.nextCursor } }, continuation(c)));
+      err(again(renderRetrievalCliCall({ op: "find", args: { scope, limit, cursor: page.nextCursor } }, continuation(c))));
   }
   async function search(words: string[], flags: Find) {
     const { limit, tag: tags, includeDrafts: include_drafts, passages, maxChars: max_chars, cursor } = flags;
@@ -647,9 +702,9 @@ function library({ program, emit, out, err, client, json, context }: Session) {
         for (const m of hit.matches ?? []) out(`    ${m.at}  ${m.snippet}`);
       }
     });
-    if (result.next) err(renderRetrievalCliCall({ op: "find", args: {
+    if (result.next) err(again(renderRetrievalCliCall({ op: "find", args: {
       limit, tags, include_drafts, passages, max_chars, cursor: result.next, query,
-    } }, continuation(c)));
+    } }, continuation(c))));
   }
 
   program.command("list", { hidden: true }).description(t("Compatibility alias: use find without keywords"))
@@ -812,7 +867,7 @@ function library({ program, emit, out, err, client, json, context }: Session) {
     });
 }
 
-function reading({ program, client, out, err, emit, json }: Session) {
+function reading({ program, client, out, err, emit, json, again }: Session) {
   const oneLine = (text: string) => text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
   function count(value?: string) {
     if (value === undefined) return;
@@ -847,8 +902,8 @@ function reading({ program, client, out, err, emit, json }: Session) {
           const text = hit.before + hit.match + (hit.truncated ? "…" : "") + hit.after;
           out([hit.slug, hit.at, oneLine(text)].join("\t"));
         }
-        if (answer.next && !brief) err(renderRetrievalCliCall({ op: "grep", args: { ...args, cursor: answer.next, version_id: answer.versionId } },
-          { ...program.opts(), json: json(), filesWithMatches }));
+        if (answer.next && !brief) err(again(renderRetrievalCliCall({ op: "grep", args: { ...args, cursor: answer.next, version_id: answer.versionId } },
+          { ...program.opts(), json: json(), filesWithMatches })));
       } catch (error) {
         err(error instanceof Error ? error.message : String(error));
         const hint = apiHint(error);
@@ -881,7 +936,7 @@ function reading({ program, client, out, err, emit, json }: Session) {
         if (r.next) {
           const unit = file && (at !== undefined || offset !== undefined) ? "bytes" : "characters";
           const args = { slug, at: r.next, file, version_id: r.versionId, max_chars };
-          const next = renderRetrievalCliCall({ op: "read", args }, { ...program.opts(), json: json() });
+          const next = again(renderRetrievalCliCall({ op: "read", args }, { ...program.opts(), json: json() }));
           err(`(truncated: ${r.total ?? r.chars} ${unit} in total; continue: ${next})`);
         } else if (r.truncated) err(`(truncated: ${r.chars} characters in total; raise --max-chars to see more)`);
       });
@@ -1088,6 +1143,7 @@ export function buildProgram(io: Io = terminal, factory: Factory = (baseUrl, tok
   const s = session(io, factory);
   const { program, client, emit, out } = s;
   identity(s);
+  connections(s);
   publishing(s);
   linking(s);
   revisions(s);
@@ -1109,10 +1165,11 @@ export function buildProgram(io: Io = terminal, factory: Factory = (baseUrl, tok
       console.log = console.info = console.debug = (...args: unknown[]) => { process.stderr.write(format(...args) + "\n"); };
       const { serveMcp } = await import("./mcp.js");
       const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
-      let baseUrl = null, baseError;
-      try { baseUrl = resolveBaseUrl(program.opts().base); }
-      catch (error) { baseError = (error as Error).message; }
-      const token = baseUrl ? readToken(baseUrl) : null;
+      const { selection, unselected } = s.chosen();
+      // A wrong name must not leave a relay running without the account the client asked for.
+      if (unselected && program.opts().account !== undefined) throw unselected;
+      const baseUrl = selection?.baseUrl ?? null, token = selection?.token ?? null;
+      const baseError = unselected ? (unselected as Error).message : undefined;
       const eof = new Promise<void>(resolve => process.stdin.once("end", resolve).once("close", resolve));
       await serveMcp({ version, baseUrl, token, baseError, log: io.err }, new StdioServerTransport(), eof);
     });
@@ -1122,6 +1179,10 @@ export function buildProgram(io: Io = terminal, factory: Factory = (baseUrl, tok
 }
 
 function exitStatus(error: unknown, io: Io) {
+  if (error instanceof AccountError) {
+    io.err(error.message);
+    return 2;
+  }
   if (error instanceof CliError) {
     if (error.message) io.err(error.message);
     return error.exitCode;

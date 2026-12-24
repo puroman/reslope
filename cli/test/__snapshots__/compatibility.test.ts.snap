@@ -11,6 +11,8 @@ Options:
   -v, --version                    print the CLI version
   --base <url>                     Reslope base URL (or RESLOPE_URL / the stored
                                    config)
+  --account <name>                 act as this connection for one call (names:
+                                   reslope accounts)
   --tenant <id>                    destination tenant (or RESLOPE_TENANT)
   --share-token <token>            share context (or RESLOPE_SHARE_TOKEN)
   --json                           machine-readable output
@@ -23,6 +25,8 @@ Commands:
   logout                           Forget the stored token for this server
   whoami                           Check the connected account and server;
                                    credentials are already stored after login
+  accounts                         List, switch and remove connections: one
+                                   account on one server each
   publish [options] <path>         Publish a file (.html / pdf / pptx / docx /
                                    .zip), a directory, or HTML from stdin (\`-\`)
                                    as a new site. For prototypes, reports and
@@ -91,6 +95,7 @@ Commands:
 
 Common tasks:
   reslope login --base https://your-server
+  reslope accounts                          # my connections; --account NAME uses one once
   reslope find                              # my published artifacts
   reslope find quarterly report             # mixed results, labeled by relationship
   reslope find --public                     # explicitly browse the public catalog
@@ -155,6 +160,36 @@ Options:
   "reslope access links revoke": "Usage: reslope access links revoke [options] <slug> <share-id>
 
 Revoke an independent link; main-link access is unchanged
+
+Options:
+  -h, --help  display help for command",
+  "reslope accounts": "Usage: reslope accounts [options] [command]
+
+List, switch and remove connections: one account on one server each
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  list            Show connections; * marks the current one
+  use <name>      Make a connection current for later calls
+  remove <name>   Remove a connection and forget its token
+  help [command]  display help for command",
+  "reslope accounts list": "Usage: reslope accounts list [options]
+
+Show connections; * marks the current one
+
+Options:
+  -h, --help  display help for command",
+  "reslope accounts remove": "Usage: reslope accounts remove [options] <name>
+
+Remove a connection and forget its token
+
+Options:
+  -h, --help  display help for command",
+  "reslope accounts use": "Usage: reslope accounts use [options] <name>
+
+Make a connection current for later calls
 
 Options:
   -h, --help  display help for command",

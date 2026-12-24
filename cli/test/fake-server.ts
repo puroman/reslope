@@ -107,6 +107,7 @@ export class Library {
   shares: Link[] = [];
   requests: { method: string; path: string; auth: string | null }[] = [];
   approveAfterPolls = 1;
+  loginEmail = "dev@example.com";
   rateLimitNext = 0;
   liveNextSteps?: (slug: string) => LiveNextSteps;
   private receipts = new Map<string, unknown>();
@@ -126,7 +127,7 @@ export class Library {
     if (grant.status === "consumed") fail(400, "This authorization has already been redeemed");
     if (grant.status === "pending" && ++grant.attempts < this.approveAfterPolls) return json({ status: "pending" });
     grant.status = "consumed";
-    const email = "dev@example.com";
+    const email = this.loginEmail;
     grant.token = this.token(email);
     return json({ user: { email }, status: "approved", token: grant.token });
   }
