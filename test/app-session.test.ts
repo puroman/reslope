@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { prepareAuthorization } from "@/lib/application/identity/consent";
 import { openAppSession } from "@/lib/application/identity/app-session";
-import { revoke, token } from "@/lib/application/identity/exchange";
+import { register, revoke, token } from "@/lib/application/identity/exchange";
 import { disconnect } from "@/lib/application/identity/linked-accounts";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { sha256hex } from "@/lib/crypto";
@@ -17,6 +17,7 @@ separateAccounts();
 apps();
 
 const app = { client_id: "reslope-app", redirect_uri: "http://127.0.0.1:4777/signed-in" };
+const phone = { redirect_uri: "dev.reslope.app:/signed-in" };
 const full = "openid artifacts:read session";
 const url = (path: string) => base() + path;
 const send = (path: string, fields: Record<string, string>) =>
@@ -202,4 +203,47 @@ it("works where an administrator limits other OAuth clients", async () => {
   vi.stubEnv("RESLOPE_OAUTH_CLIENT_HOSTS", "claude.ai");
   vi.stubEnv("RESLOPE_OAUTH_DCR", "off");
   await window((await connect(await member())).tokens.access_token);
+});
+
+it("signs the phone app in, renews and revokes where other clients are limited", async () => {
+  vi.stubEnv("RESLOPE_OAUTH_CLIENT_HOSTS", "claude.ai");
+  vi.stubEnv("RESLOPE_OAUTH_DCR", "off");
+  const user = await member();
+  expect((await callback(user, ask("x".repeat(43), phone))).href).toMatch(/^dev\.reslope\.app:\/signed-in\?code=/);
+  const { tokens } = await connect(user, phone), current = await window(tokens.access_token);
+  expect(await current()).toMatchObject({ userId: user.id });
+  const renewed = await (await send("/oauth/token", { grant_type: "refresh_token", client_id: app.client_id, refresh_token: tokens.refresh_token })).json();
+  expect(await current()).not.toBeNull();
+  expect(await prepareAuthorization(ask("x".repeat(43), phone), user.session, base()))
+    .toMatchObject({ kind: "consent", returnKind: "native", returnHost: "dev.reslope.app" });
+  await revoke.POST(new Request(url("/oauth/revoke"), { method: "POST", body: new URLSearchParams({ client_id: app.client_id, token: renewed.refresh_token }) }));
+  expect(await current()).toBeNull();
+  expect((await open(renewed.access_token)).status).toBe(401);
+});
+
+it.each([
+  "dev.reslope.app:/other", "dev.reslope.app:/signed-in/", "dev.reslope.app:signed-in",
+  "dev.reslope.app://signed-in", "dev.reslope.app:///signed-in", "dev.reslope.app://host/signed-in",
+  "dev.reslope.app://host:80/signed-in", "dev.reslope.app://:80/signed-in", "dev.reslope.app://user@host/signed-in",
+  "dev.reslope.app:/signed-in?", "dev.reslope.app:/signed-in?a=b", "dev.reslope.app:/signed-in#", "dev.reslope.app:/signed-in#a",
+  "dev.reslope.apps:/signed-in", "dev.reslope:/signed-in", "reslope:/signed-in",
+])("does not return to %s", async redirect_uri => {
+  const { session } = await member();
+  expect((await prepareAuthorization(ask("x".repeat(43), { redirect_uri }), session, base())).kind).toBe("invalid");
+});
+
+it("does not give the permission to another client that returns to the phone app", async () => {
+  const { session } = await member();
+  const reply = await register.POST(new Request(url("/oauth/register"), { method: "POST",
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: [phone.redirect_uri] }) }));
+  const { client_id } = await reply.json();
+  expect(client_id).toMatch(/^ahc_/);
+  expect(await prepareAuthorization(ask("x".repeat(43), { ...phone, client_id }), session, base()))
+    .toMatchObject({ kind: "redirect", location: expect.stringContaining("invalid_scope") });
+});
+
+it.each([[phone.redirect_uri, app.redirect_uri], [app.redirect_uri, phone.redirect_uri]])("does not exchange a code for %s with %s", async (redirect_uri, other) => {
+  const reply = await send("/oauth/token", { ...await approve(await member(), { redirect_uri }), redirect_uri: other });
+  expect(reply.status).toBe(400);
+  expect(await reply.json()).toMatchObject({ error: "invalid_grant" });
 });

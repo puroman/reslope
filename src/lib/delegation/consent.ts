@@ -68,7 +68,7 @@ export function consent(io: Consent) {
     const { host, protocol } = new URL(redirectUri);
     const returnKind = protocol === "https:" ? "web" : protocol === "http:" ? "loopback" : "native";
     return { kind: "consent" as const, requestId, scopes, clientName: client.name, returnKind,
-      returnHost: returnKind === "native" ? protocol + "//" + host : host,
+      returnHost: returnKind !== "native" ? host : host ? protocol + "//" + host : protocol.slice(0, -1),
       clientHost: client.kind === "metadata-document" ? new URL(client.id).host : null };
   }
 
