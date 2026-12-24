@@ -12,7 +12,6 @@ import type { ElementHandle } from "puppeteer-core";
 const mounts = process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.env.RESLOPE_MULTI_CLIENT_URL)] : ["", "/migration"];
 const confirmation = '::-p-aria([name="Confirm upload"][role="dialog"])';
 const uploadButton = (name: string) => confirmation + ` ::-p-aria([name="${name}"][role="button"])`;
-const choices = ["A file (HTML, PDF, Office, zip)", "A folder", "An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)", "Update an existing artifact →", "Publish this page"];
 
 async function choose(page: Page, selector: string, label: string) {
   const button = await page.waitForFunction((selector: any, label: any) => [...document.querySelectorAll(selector)]
@@ -37,7 +36,7 @@ for (const mount of mounts) {
     await page.setViewport({ width: 1440, height: 900 });
     await openPage(page, publicUrl + "/publish-from-page");
     assert.equal(await page.$eval(".pfp h1", node => node.textContent), "Waiting for page content…");
-    assert.equal(await page.$eval(".pfp a", a => a.href.replace(/\/$/, "")), publicUrl);
+    assert.equal(await page.$eval(".pfp a", a => a.href), publicUrl + "/for-agents");
     await openPage(page, publicUrl + "/api/auth/login?" + new URLSearchParams({ return_to: mount + "/" }));
     await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), page.click('button[name=account][value=owner]')]);
     await settleWelcome(page);
@@ -51,17 +50,11 @@ for (const mount of mounts) {
     await page.waitForSelector(notifications, { visible: true });
     await page.keyboard.press("Escape");
     await page.waitForSelector(notifications, { hidden: true });
+    await openPage(page, publicUrl + "/for-agents");
+    await page.waitForSelector('.publish-bookmark a[draggable][href^="javascript:"]', { visible: true });
+    const bookmarklet = await page.$eval(".publish-bookmark a[draggable]", link => link.getAttribute("href"));
+    assert.ok(bookmarklet!.includes(publicUrl));
     await openPage(page, publicUrl + "/");
-
-    const menu = async () => { await page.waitForSelector(".home-upload-more"); await page.click(".home-upload-more"); };
-    const item = (label: string) => choose(page, '[role=menuitem]', label);
-    await menu();
-    assert.deepEqual(await page.$$eval('[role=menuitem]', items => items.filter(item => item.checkVisibility()).map(item => item.textContent.trim())), choices);
-    const bookmarklet = await page.$eval('a[draggable][role=menuitem]', link => link.getAttribute("href"));
-    assert.ok(bookmarklet!.startsWith("javascript:") && bookmarklet!.includes(publicUrl));
-    await item(choices[3]);
-    await page.waitForSelector(".lib-notice");
-    assert.equal(new URL(page.url()).searchParams.get("intent"), "update");
     const name = "Feed publication " + randomUUID().slice(0, 8);
     let writes = 0;
     page.on("request", req => { if (req.method() === "POST" && req.url() === publicUrl + "/api/sites") writes++; });
@@ -69,10 +62,10 @@ for (const mount of mounts) {
     const file = join(directory, "report.html");
     const html = "<!doctype html><title>" + name + "</title><h1>Local fixture</h1>";
     await writeFile(file, html);
-    async function pickFile() {
+    async function pickFile(chosen = file) {
       const chooser = page.waitForFileChooser();
-      await page.click(".home-upload-trigger");
-      await (await chooser).accept([file]);
+      await page.locator(".home-upload-trigger").click();
+      await (await chooser).accept([chosen]);
       await page.waitForSelector(confirmation, { visible: true });
     }
     await pickFile();
@@ -91,12 +84,9 @@ for (const mount of mounts) {
     await assertPreviewFrame(page, { publicUrl, slug: fileSlug, versionId: history.currentVersionId, heading: "Local fixture" });
 
     await openPage(page, publicUrl + "/");
-    await menu();
     const archive = join(directory, "example.zip");
     await writeFile(archive, zipSync({ "index.html": strToU8(html) }));
-    const archiveChooser = page.waitForFileChooser();
-    await item(choices[2]);
-    await (await archiveChooser).accept([archive]);
+    await pickFile(archive);
     await page.locator(uploadButton("Upload")).click();
     await page.waitForSelector("div.package-upload-hint a[href$='tab=uploads']");
 
@@ -118,13 +108,16 @@ for (const mount of mounts) {
     await page.waitForSelector(directoryItem, { visible: true });
 
     await openPage(page, publicUrl + "/");
-    await menu();
     const folder = join(directory, "folder");
     await mkdir(folder);
     await writeFile(join(folder, "index.html"), html);
-    const folderChooser = page.waitForFileChooser();
-    await item(choices[1]);
-    await (await folderChooser).accept([folder]);
+    const input = await page.createCDPSession();
+    const drag = (type: "dragEnter" | "dragOver" | "drop") => input.send("Input.dispatchDragEvent", { type, x: 700, y: 500,
+      data: { items: [], files: [folder], dragOperationsMask: 1 } });
+    await drag("dragEnter");
+    await page.waitForSelector(".page-drop", { visible: true });
+    await drag("dragOver");
+    await drag("drop");
     await page.locator(uploadButton("Upload")).click();
     await page.waitForSelector("div.package-upload-hint a[href$='tab=uploads']");
     await page.locator(viewPackage).click();
@@ -167,13 +160,9 @@ for (const mount of mounts) {
     await page.bringToFront();
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     await openPage(page, publicUrl + "/");
-    await page.waitForSelector('.home-upload-trigger[aria-label=Upload][aria-haspopup=menu]');
-    await page.click(".home-upload-trigger");
     const phoneFile = join(directory, "phone.html");
     await writeFile(phoneFile, "<!doctype html><title>" + name + " mobile</title><h1>Mobile upload</h1>");
-    const phoneChooser = page.waitForFileChooser();
-    await item(choices[0]);
-    await (await phoneChooser).accept([phoneFile]);
+    await pickFile(phoneFile);
     await page.locator(uploadButton("Upload")).click();
     await page.waitForFunction(() => location.pathname.includes("/s/"));
     t.diagnostic("Phone upload " + await verifyPublishedPreview(page, publicUrl, "Mobile upload") + ".");

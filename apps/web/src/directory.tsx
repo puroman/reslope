@@ -1,7 +1,7 @@
-import { Inbox } from "lucide-react";
-import { Banner, Button, Checkbox, EmptyState, useConfirm, useToast } from "@reslope/ui/design";
+import { Inbox, UploadCloud } from "lucide-react";
+import { Button, Checkbox, EmptyState, useConfirm, useToast } from "@reslope/ui/design";
 import { cn } from "@reslope/ui/cn";
-import { noticeClass, scrollClass, toolbarClass } from "@reslope/ui/feed/classes";
+import { scrollClass, toolbarClass } from "@reslope/ui/feed/classes";
 import { SharingFilters } from "@reslope/ui/feed/filter-fields";
 import { PinnedStrip } from "@reslope/ui/feed/pinned-strip";
 import { EmptySearchResults } from "@reslope/ui/feed/empty-search-results";
@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { countText } from "@reslope/contracts/i18n";
 import { useUi } from "@reslope/ui/runtime";
 import { SelectionBar, SelectionToggle } from "@reslope/ui/feed-selection";
+import { UploadButton } from "@reslope/ui/upload/feed-upload";
 import MoveSharingDialog from "@reslope/ui/sharing/move-dialog";
 import BulkSharingDialog from "@reslope/ui/sharing/bulk-dialog";
 import ConfirmDialog from "@reslope/ui/confirm-dialog";
@@ -48,9 +49,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const [message, setMessage] = useState("");
   useEffect(() => { if (message) showToast({ title: message, type: "success" }); }, [message, showToast]);
   const folderId = "folder" in query && folders?.some(folder => folder.id === query.folder) ? query.folder : null;
-  const updatePicking = query.scope === "owned" && params.get("intent") === "update";
   const canSelect = Boolean(listing.viewer) && "folder" in query && query.scope !== "public" &&
-    !updatePicking &&
     (query.scope === "owned" || query.scope === "collab" || query.folder !== "all");
   const selected = items.filter(item => selecting && checked.includes(item.id));
   const slugs = selected.map(item => item.id);
@@ -95,7 +94,9 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
 
   const hasTextOrKindFilter = Boolean(query.q.trim()) || query.kind !== "all";
   const hasActiveFilter = hasTextOrKindFilter || query.includeDrafts || query.includeRetired || ("folder" in query && query.folder !== "all");
-  const showPins = !recent && query.scope === "feed" && !hasActiveFilter && !query.tags.length;
+  const unfiltered = !recent && !hasActiveFilter && !query.tags.length;
+  const showPins = unfiltered && query.scope === "feed";
+  const isEmptyLibrary = unfiltered && !total && (query.scope === "feed" || query.scope === "owned");
   function clearFilters() {
     const next = new URLSearchParams(params);
     for (const key of ["q", "kind", "folder", "page", "include_drafts", "include_retired"]) next.delete(key);
@@ -156,7 +157,8 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
               onRenamed={afterChange} onDeleted={() => change("folder", "")} />}
           {canSelect && <SelectionToggle active={selecting} onClick={toggleSelection} />}
           {recent && recent.items.length > 0 && <Button variant="ghost" size="sm" onClick={() => void clearHistory()}>{t("Clear history")}</Button>}
-          <DisplayMenu view={view} setView={setView} sort={query.sort} setSort={sort => change("sort", sort)}
+          <UploadButton bar />
+          <DisplayMenu selection={canSelect ? { active: selecting, toggle: toggleSelection } : undefined} view={view} setView={setView} sort={query.sort} setSort={sort => change("sort", sort)}
             pageSize={pageSize} setPageSize={size => change("pageSize", size)} />
         </>} />
       {"sharing" in query && query.scope === "owned" && listing.sharingCounts && <div className={toolbarClass}><SharingFilters counts={listing.sharingCounts}
@@ -168,14 +170,14 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
       <div className={scrollClass} ref={scroller}>
         {showPins && listing.pinnedSites && <PinnedStrip items={listing.pinnedSites} SiteLink={FeedLink}
           onUnpin={site => void itemActions.togglePin({ id: site.slug, pinned: true })} />}
-        {updatePicking && <div className={noticeClass}><Banner announce="polite" actions={<Button size="sm" onClick={() => change("intent", "")}>{t("Cancel")}</Button>}>
-          {t("Choose the artifact to update. Its new version keeps the same link.")}</Banner></div>}
         {recent && !recent.ready ? <ResultsSkeleton /> : items.length > 0 ? <FeedResults view={view} items={items} selected={slugs} actions={itemActions}
           tagGroups={listing.tagGroups?.map(({ name }) => name) ?? []} toggleTag={tag => change("tag", query.tags.includes(tag) ? query.tags.filter(t => t !== tag) : [...query.tags, tag])}
-          selectionBox={selectionBox} updatePicking={updatePicking} removeRecent={recent?.remove} canPin={Boolean(listing.viewer || listing.anonymous)} /> : query.scope === "owned" && "sharing" in query && query.sharing !== "all" ? <EmptyState icon={<Inbox />} heading="h3"
+          selectionBox={selectionBox} removeRecent={recent?.remove} canPin={Boolean(listing.viewer || listing.anonymous)} /> : query.scope === "owned" && "sharing" in query && query.sharing !== "all" ? <EmptyState icon={<Inbox />} heading="h3"
           title={t("No sites match this sharing filter")} actions={<Button onClick={() => change("sharing", "")}>{t("Show all sharing states")}</Button>} />
         : hasTextOrKindFilter ? <EmptySearchResults query={query.q} onClear={clearFilters} />
         : recent && !recent.items.length ? <EmptyState icon={<Inbox />} heading="h3" title={t("No view history yet")}>{t("Artifacts you open in this browser appear here.")}</EmptyState>
+        : isEmptyLibrary ? <EmptyState icon={<UploadCloud />} heading="h3" title={t("Nothing here yet")} actions={<UploadButton />}>
+          {t("Upload a file, or drop a file or a whole folder anywhere on this page. Web pages, PDF, Word, PowerPoint and archives such as ZIP work.")}</EmptyState>
         : <EmptyState icon={<Inbox />} heading="h3" title={t("No artifacts found")} />}
         {(query.page > 0 || totalPages > 1) && <Pager page={query.page} pages={totalPages} onPage={changePage} />}
       </div>

@@ -8,7 +8,7 @@ import { installCli } from "./cli.mts";
 import { approveDevice, assertPreviewFrame, mountPath, openPage, startClientHarness } from "./fixture.mts";
 import { assertShareFlow } from "./share-flow.mts";
 
-const heading = "Published from the upload menu";
+const heading = "Published with the upload button";
 
 const mounts = process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.env.RESLOPE_MULTI_CLIENT_URL)] : ["", "/browser-publication"];
 for (const mount of mounts) {
@@ -23,13 +23,12 @@ for (const mount of mounts) {
     await openPage(page, publicUrl + "/");
     await page.waitForSelector("main#main");
     assert.equal(await page.$eval(".skip-link", link => link.getAttribute("href")), "#main");
-    await page.click(".home-upload-more");
     const title = `Browser publication ${randomUUID().slice(0, 8)}`;
     const html = `<!doctype html><html lang="en"><head><title>${title}</title></head><body><h1>${heading}</h1></body></html>`;
     const file = join(directory, "publication.html");
     await writeFile(file, html);
     const chooser = page.waitForFileChooser();
-    await page.locator('::-p-aria([name="A file (HTML, PDF, Office, zip)"][role="menuitem"])').click();
+    await page.locator(".home-upload-trigger").click();
     await (await chooser).accept([file]);
 
     const postPath = basePath + "/api/sites";
