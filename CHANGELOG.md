@@ -7,6 +7,11 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Added
 
 - **A server says which release it runs and what it can do.** `GET /api/v1/instance` has `release` and `features`, so an app can tell before it offers something whether the server is new enough. ([details](docs/API.md#what-a-server-can-do), [#35](https://github.com/puroman/reslope/issues/35))
+- **A phone app can sign you in through the system's browser sheet.** This is the server part; the app follows. ([details](docs/APP-SIGN-IN.md#on-a-phone), [#35](https://github.com/puroman/reslope/issues/35))
+
+### Fixed
+
+- **The desktop app recovers when a page stops or does not let go.** It says when a page stopped working and loads it again, and a page can no longer block a reload, its removal or the end of the app. A page that takes a while shows "Loading…" instead of a white window, and the keyboard focus stays where you need it. ([#138](https://github.com/puroman/reslope/pull/138))
 
 ## 0.3.2 (2026-12-24)
 

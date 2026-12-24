@@ -67,17 +67,17 @@ it("shows an invalid request as text and only links home", async () => {
 });
 
 it.each([
-  ["web", "Only allow connections you started yourself."],
-  ["native", "opens an application on your computer"],
-  ["loopback", "on your own computer"],
-] as const)("shows the %s warning and posts only the request and decision", async (returnKind, warning) => {
+  ["web", "Only allow connections you started yourself.", "sent back to app.example.org."],
+  ["native", "another app could claim it", "sent back to an app on this device (app.example.org)."],
+  ["loopback", "on your own computer", "sent back to app.example.org."],
+] as const)("shows the %s warning and posts only the request and decision", async (returnKind, warning, destination) => {
   const result: BrowserAuthorization = {
     kind: "consent", clientName: "Example", clientHost: null, accountLabel: user.email,
     scopes: ["artifacts:read", "artifacts:write", "openid", "email", "constructor"],
     requestId: "pending-request", returnKind, returnHost: "app.example.org",
   };
   await show(h(AuthorizationPage, { basename, t, result }));
-  for (const copy of [warning, user.email, "app.example.org", "Read", "Change", "Identity", "Email", "constructor"]) {
+  for (const copy of [warning, user.email, destination, "Read", "Change", "Identity", "Email", "constructor"]) {
     expect(host.textContent).toContain(copy);
   }
   const form = host.querySelector("form")!;

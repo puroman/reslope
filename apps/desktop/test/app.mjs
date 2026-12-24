@@ -1,6 +1,9 @@
 // Starts the built app. Links are reported to the test instead of opening the system browser, and the test can look into each view.
 import { once } from "node:events";
-import { app, BaseWindow, dialog, shell } from "electron";
+import { app, BaseWindow, dialog, Menu, nativeTheme, shell, WebContentsView } from "electron";
+
+// Not the theme of the computer, so that colours are the same everywhere.
+nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
 
 shell.openExternal = async address => { process.send({ opened: address }); };
 dialog.showErrorBox = (title, text) => { process.send({ box: `${title} ${text}` }); };
@@ -26,6 +29,12 @@ app.on("session-created", session => {
     late = false;
   };
 });
+/** Electron cannot say which colour a view has, and a locked screen gives no picture of it. */
+const colours = new Map(), { setBackgroundColor } = WebContentsView.prototype;
+WebContentsView.prototype.setBackgroundColor = function (colour) {
+  colours.set(this, colour);
+  return setBackgroundColor.call(this, colour);
+};
 /** The app's own view first, then the servers in the order in which they were opened. */
 const views = [], sessions = [];
 app.on("web-contents-created", (_event, contents) => {
@@ -45,6 +54,20 @@ const actions = {
     if (!input.isAttached()) input.attach();
     await input.sendCommand("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   },
+  /** Presses Enter as a person does, which also presses the button that has the focus. */
+  async enter(view) {
+    const input = views[view].debugger;
+    if (!input.isAttached()) input.attach();
+    for (const type of ["keyDown", "keyUp"]) {
+      await input.sendCommand("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" && { text: "\r" }) });
+    }
+  },
+  /** Chooses an item of the menu bar. */
+  menu: (menu, label) => Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(),
+  quit: () => app.quit(),
+  theme: source => { nativeTheme.themeSource = source; },
+  background: () => BaseWindow.getAllWindows()[0].getBackgroundColor(),
+  colour: view => colours.get(BaseWindow.getAllWindows()[0].contentView.children.find(child => child.webContents === views[view])),
   key: (view, keyCode, modifiers) => views[view].sendInputEvent({ type: "keyDown", keyCode, modifiers }),
   // In the frame, because the same call on the view waits for a page that is loading, and a navigation that was stopped can look like that forever.
   run: (view, script) => views[view].mainFrame.executeJavaScript(script),
