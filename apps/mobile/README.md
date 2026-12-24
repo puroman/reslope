@@ -13,16 +13,16 @@ bun run --cwd apps/mobile bundle
 
 ## Run it on a simulator or an emulator
 
-Both builds first write the Xcode or Gradle project from `app.json`. The `ios` and `android` folders are not in Git: change `app.json`, not the files in them. If a change does not come through, delete the folder and build again.
+Both builds first write the Xcode or Gradle project from `app.json`. The `ios` and `android` folders are not in Git: change `app.json`, not the files in them. If you added a native package, or a change does not come through, delete the folder and build again.
 
-For iOS you need a Mac with Xcode and CocoaPods (tried with Xcode 27.2 and CocoaPods 1.17):
+For iOS you need a Mac with Apple silicon, Xcode and CocoaPods (tried with Xcode 27.2 and CocoaPods 1.17), and a simulator that is running:
 
 ```sh
 bun run --cwd apps/mobile build:ios -derivedDataPath ios/DerivedData
 xcrun simctl install booted apps/mobile/ios/DerivedData/Build/Products/Debug-iphonesimulator/Reslope.app
 ```
 
-For Android you need JDK 17, with `JAVA_HOME` set to it, and the Android SDK, with `ANDROID_HOME` set to it. Leave out the last option to build for every processor, which takes longer:
+For Android you need JDK 17, with `JAVA_HOME` set to it, the Android SDK, with `ANDROID_HOME` set to it and its `platform-tools` on your `PATH`, and an emulator that is running. The last option builds for ARM64 only, which emulators on Apple silicon use. On an Intel or AMD computer write `x86_64`. Without the option you get every processor, which takes longer:
 
 ```sh
 bun run --cwd apps/mobile build:android -PreactNativeArchitectures=arm64-v8a
