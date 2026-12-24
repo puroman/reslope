@@ -14,7 +14,9 @@ bun link --cwd cli
 reslope --version
 ```
 
-If `reslope` is not found, put the directory printed by `bun pm bin -g` on `PATH`. Optionally set `alias rslp=reslope`.
+If `reslope` is not found, put the directory printed by `bun pm bin -g` on `PATH`.
+
+`rslp` is a short second name for the same command. Only run it once this package is installed: `npx rslp` or `bunx rslp` without it fetches an unrelated npm package of that name.
 
 From the folder with your report, connect to a server with OIDC enabled.
 

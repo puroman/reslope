@@ -303,6 +303,11 @@ it("reports the version of the installed package", async ({ dir }) => {
   expect(pkg.version).toMatch(/^\d+\.\d+\.\d+/);
 });
 
+it("installs rslp as a second name for the same program", () => {
+  const { bin } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  expect(bin).toEqual({ reslope: "./bin/reslope.js", rslp: bin.reslope });
+});
+
 it("documents find and leaves compatibility aliases out of help", async ({ dir }) => {
   const { text } = await terminal().command(0, "--help");
   expect(text).toContain("my published artifacts");

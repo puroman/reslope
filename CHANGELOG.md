@@ -11,6 +11,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The editor, "Publish this page" and passcodes work in that interface.** Approvals of other apps and devices open in your browser. ([details](apps/web/README.md#interface-of-the-desktop-app), [#165](https://github.com/puroman/reslope/pull/165))
 - **A phone app can sign you in through the system's browser sheet.** This is the server part; the app follows. ([details](docs/APP-SIGN-IN.md#on-a-phone), [#35](https://github.com/puroman/reslope/issues/35))
 - **An app can show an artifact in a web view without cookies.** `GET /api/v1/artifacts/<slug>/preview-address` gives it an address for one version, valid for up to 30 minutes, and a new one before the old one ends. ([details](docs/API.md#show-a-version-in-an-app), [#35](https://github.com/puroman/reslope/issues/35))
+- **`rslp` is a short second name for `reslope` on the command line.** It has the same commands, connections and output. ([details](cli/README.md#from-checkout-to-first-report))
 
 ### Changed
 
