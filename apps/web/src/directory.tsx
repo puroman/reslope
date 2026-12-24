@@ -177,7 +177,8 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
         : hasTextOrKindFilter ? <EmptySearchResults query={query.q} onClear={clearFilters} />
         : recent && !recent.items.length ? <EmptyState icon={<Inbox />} heading="h3" title={t("No view history yet")}>{t("Artifacts you open in this browser appear here.")}</EmptyState>
         : isEmptyLibrary ? <EmptyState icon={<UploadCloud />} heading="h3" title={t("Nothing here yet")} actions={<UploadButton />}>
-          {t("Upload a file, or drop a file or a whole folder anywhere on this page. Web pages, PDF, Word, PowerPoint and archives such as ZIP work.")}</EmptyState>
+          <p className="m-0 max-sm:hidden">{t("Upload a file, or drop a file or a whole folder anywhere on this page. Web pages, PDF, Word, PowerPoint and archives such as ZIP work.")}</p>
+          <p className="m-0 sm:hidden">{t("Upload a web page, PDF, Word, PowerPoint or an archive such as ZIP. To upload a folder, zip it first.")}</p></EmptyState>
         : <EmptyState icon={<Inbox />} heading="h3" title={t("No artifacts found")} />}
         {(query.page > 0 || totalPages > 1) && <Pager page={query.page} pages={totalPages} onPage={changePage} />}
       </div>

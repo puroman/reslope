@@ -223,7 +223,7 @@ test("anonymous, guest and forbidden feed states stay distinct", async t => {
   const guestState = JSON.parse(guest.match(/<script id="web-state" type="application\/json">([^<]+)<\/script>/)![1]);
   assert.equal(guestState.hydration.loaderData.home.presentation.viewer.guest, true);
   assert.match(guest, /data-result-count="0"/);
-  assert.match(guest, /<h3[^>]*>Nothing here yet<\/h3>.*Upload a file, or drop a file or a whole folder anywhere on this page\./s);
+  assert.match(guest, /<h3[^>]*>Nothing here yet<\/h3>.*<p class="[^"]*max-sm:hidden">Upload a file, or drop a file or a whole folder anywhere on this page\..*<p class="[^"]*sm:hidden">Upload a web page, .* To upload a folder, zip it first\./s);
   const uploads = (html: string) => html.match(/data-ui-action="upload"/g)?.length;
   assert.equal(uploads(guest), 2, "the top bar and the empty library both have the button");
   const listed = async (query: string) => (await fetch(web + "/?" + query, { headers: { cookie: "reslope_session=guest" } })).text();
