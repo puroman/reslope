@@ -1,7 +1,7 @@
 import { errorResponse } from "@/lib/api-http";
 import { resolveSession } from "@/lib/session";
 import { standaloneErrorPage } from "@/lib/standalone-page";
-import { apiOwns } from "./api-paths";
+import { apiOwns, routePath } from "./api-paths";
 import type { Handler } from "./bun";
 
 export type WebHandler = (request: {
@@ -28,13 +28,19 @@ export function localFront({ origin, api, web, openSession }: { origin: string; 
     for (const name of forwarding) request.headers.delete(name);
     request.headers.set("x-real-ip", "127.0.0.1");
 
-    const { pathname, search } = new URL(request.url);
-    if (request.method === "POST" && pathname === "/api/v1/auth/local-session") return openSession(request);
-    if (request.method === "POST" && pathname === "/api/v1/auth/logout") {
-      return Response.json({ error: "A local library has one owner, who stays signed in. Quit the app to end the session." }, { status: 409 });
+    const path = routePath(request);
+    if (request.method === "POST") {
+      if (path === "/api/v1/auth/local-session") return openSession(request);
+      if (path === "/api/v1/auth/logout") {
+        return Response.json({ error: "A local library has one owner, who stays signed in. Quit the app to end the session." }, { status: 409 });
+      }
+      if (/^\/(?:api\/v1\/device|oauth)\//.test(path)) {
+        return Response.json({ error: "A local library has no browser sign-in for other programs. Create a personal token under Account." }, { status: 404 });
+      }
     }
-    if (pathname === "/api/auth/login") return new Response(null, { status: 303, headers: { location: "/" } });
-    if (apiOwns(pathname)) return api(request);
+    if (path === "/api/auth/login") return new Response(null, { status: 303, headers: { location: "/" } });
+    if (apiOwns(path)) return api(request);
+    const { pathname, search } = new URL(request.url);
     try {
       if (!withoutSession.test(pathname) && !await resolveSession(request)) return locked();
     } catch (error) { return errorResponse(error); }

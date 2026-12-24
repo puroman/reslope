@@ -89,6 +89,10 @@ test("local mode serves one owner on one loopback port", async t => {
   assert.equal(token.status, 201);
   assert.equal((await post({ authorization: "Bearer " + (await token.json() as { token: string }).token })).status, 200);
 
+  const rival = launch({ ...env, RESLOPE_PUBLIC_URL: first.url });
+  assert.deepEqual(await rival.exited, [1, null]);
+  assert.equal((await signedIn(first.url)).status, 200, "A start that cannot take the port leaves the session alone");
+
   assert.ok(!first.log().includes(first.proof), "The proof must stay out of the log");
   assert.deepEqual(await first.stop(), [0, null], first.log());
 
@@ -100,6 +104,13 @@ test("local mode serves one owner on one loopback port", async t => {
   const next = (await second.exchange()).headers.get("set-cookie")!.split(";")[0];
   assert.match(await (await fetch(second.url, { headers: { cookie: next } })).text(), /Tide table/);
   await second.stop();
+
+  await database.pool.query(`INSERT INTO users (id, auth_provider, provider_subject, email_verified, created_at, updated_at)
+    VALUES ('usr_other', 'oidc', 'other', false, 1, 1)`);
+  const shared = launch(env);
+  assert.deepEqual(await shared.exited, [1, null]);
+  assert.match(shared.log(), /holds other accounts/);
+  await database.pool.query("DELETE FROM users WHERE id='usr_other'");
 
   await database.pool.query("UPDATE users SET disabled_at=1 WHERE auth_provider='local'");
   const disabled = launch(env);
