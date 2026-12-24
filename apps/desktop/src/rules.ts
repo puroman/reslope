@@ -61,18 +61,21 @@ export function mayNavigate(address: string, server: Server, from: string) {
   return !(current && ownAddress(current, server.origin)) && mayRequest(address, server.origin);
 }
 
+/** The only pages of the server that the browser shows: the guide for agents, and the approval of another program or device. */
+const inBrowser = ["/for-agents", "/for-agents/reference", "/oauth/authorize", "/activate"];
+
 /**
  * Rule B: what happens when the window itself wants to go somewhere on the server. It never goes there: the app opens a page of the interface from its own files,
- * shows its own screen, or passes the guide for agents to the browser.
+ * shows its own screen, or passes the address to the browser.
  */
-export function destination(address: string, { origin, base }: Server): "page" | "sign-in" | "guide" | null {
+export function destination(address: string, { origin, base }: Server): "page" | "sign-in" | "browser" | null {
   const url = parse(address);
-  if (!url || url.origin !== origin || !(url.pathname + "/").startsWith(base + "/")) return null;
+  if (!url || url.origin !== origin || url.username || url.password || !(url.pathname + "/").startsWith(base + "/")) return null;
   const path = url.pathname.slice(base.length);
   // The interface also tries this address by itself, without a person.
   if (path === "/api/auth/login") return url.searchParams.has("silent") ? null : "sign-in";
   if (/^\/(api|oauth\/decision)(\/|$)/.test(path)) return null;
-  return path.startsWith("/for-agents") ? "guide" : "page";
+  return inBrowser.includes(path) && !url.hash ? "browser" : "page";
 }
 
 /** Rule B: links that the system browser may open instead. */

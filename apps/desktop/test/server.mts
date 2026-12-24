@@ -12,10 +12,10 @@ type Answer = { status?: number; [field: string]: unknown } | null;
 const query = { page: 0, pageSize: 30, q: "", sort: "updated", kind: "all", tags: [] };
 
 /** What the interface asks a server for, without an account. `slugs` are the public artifacts. Returns null for an address that it does not know. */
-export function answerApi(place: string, slugs: string[], route: string): Answer {
+export function answerApi(place: string, slugs: string[], route: string, user: object | null = null): Answer {
   const site = (slug: string) => ({ slug, title: `${slug} of ${place}`, description: "", kind: "single", createdAt: 1, updatedAt: 1, tags: [] });
   if (route === "/api/v1/instance") return { displayName: place, signInEnabled: true, guestSignInEnabled: false, apiVersions: ["1"] };
-  if (route === "/api/v1/auth/me") return { oidcEnabled: true, isAdmin: false, user: null };
+  if (route === "/api/v1/auth/me") return { oidcEnabled: true, isAdmin: false, user };
   if (route === "/api/v1/feed") return { status: 401 };
   if (route === "/api/v1/explore") return { sites: slugs.map(site), total: slugs.length, query };
   const slug = slugs.find(name => route === "/api/v1/artifacts/" + name);

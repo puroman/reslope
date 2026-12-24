@@ -35,6 +35,12 @@ WebContentsView.prototype.setBackgroundColor = function (colour) {
   colours.set(this, colour);
   return setBackgroundColor.call(this, colour);
 };
+/** While pages are held, no page load of a window gets an answer. */
+let holding = false;
+app.on("session-created", ({ webRequest }) => {
+  const set = webRequest.onBeforeRequest.bind(webRequest);
+  webRequest.onBeforeRequest = listener => set((details, done) => { if (!holding || details.resourceType !== "mainFrame") listener(details, done); });
+});
 /** The app's own view first, then the servers in the order in which they were opened. */
 const views = [], sessions = [];
 app.on("web-contents-created", (_event, contents) => {
@@ -91,6 +97,11 @@ const actions = {
   }),
   /** The next page load of the shell comes without its one-time value. */
   losePass: view => nextLoad(view, load => load({})),
+  hold: on => { holding = on; },
+  /** Whether the app stands between this view's session and its server. */
+  answering: view => sessions[view].protocol.isProtocolHandled("http"),
+  stop: view => views[view].stop(),
+  close: view => views[view].close(),
   address: view => views[view].getURL(),
   preload: view => views[view]._getPreloadScript()?.filePath ?? null,
   /** Sends the app's own view the message that the main process sends when something changed. */

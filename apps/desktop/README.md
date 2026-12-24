@@ -44,10 +44,10 @@ The app never shows a web page of a server. `build.mjs` builds the [desktop vers
 
 The app takes the place of the server for one page load at a time. Two locks keep it that way:
 
-1. **One prepared load.** Before a load, the app notes its exact address and a value that is used once. It answers only a load with both, forgets them, and gives the network back to the page before it sends the answer. For Back and Forward, Chromium repeats an earlier load and cannot carry a new value, so there the app goes by the address and by what Chromium says about the navigation. Every other page load of the window is cancelled.
+1. **One prepared load.** Before a load, the app notes its exact address and a value that is used once. It answers only a load with both, forgets them, and gives the network back to the page before it sends the answer. If the load ends in any other way, or gets no answer within five seconds, the app forgets it too. For Back and Forward, Chromium repeats an earlier load and cannot carry a new value, so there the app goes by the address and by what Chromium says about the navigation. Every other page load of the window is cancelled.
 2. **No page from the network.** If a page for the window still arrives from the server, the app drops it and says that the server can't be reached.
 
-When the interface goes to another of its pages with a full page load, the app stops that and opens the address from its files. It opens the guide for agents, `/for-agents`, in the system browser, after a click. `src/interface.ts` holds the page, its content policy and the list of files. `src/server-view.ts` holds the prepared load.
+When the interface goes to another of its pages with a full page load, the app stops that and opens the address from its files. Four addresses open in the system browser instead, when a person presses a link of the interface to them: `/for-agents`, `/for-agents/reference`, `/oauth/authorize` and `/activate`. `src/interface.ts` holds the page, its content policy and the list of files. `src/server-view.ts` holds the prepared load.
 
 ## What a server's view allows and refuses
 

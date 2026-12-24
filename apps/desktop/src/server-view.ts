@@ -55,23 +55,29 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   };
   const show = () => { if (drawn && answered) set(null); };
 
+  let disarm = () => {};
+  /** Answers one page load. Every way out ends in `disarm`: the answer, the end of the load (also when its page crashes), the end of the view, another load, or a few seconds. */
   function answerOnce(address: string, pass: string | null) {
+    disarm();
     const mine = prepared = { address: withoutHash(address), pass };
+    const end = () => { if (prepared === mine) disarm(); };
+    const timer = setTimeout(end, 5000);
+    disarm = () => {
+      disarm = () => {};
+      clearTimeout(timer);
+      prepared = null;
+      own.protocol.unhandle(scheme);
+    };
     // While this is in place, it gets every request of the session. All but the prepared one fail.
-    if (!own.protocol.isProtocolHandled(scheme)) {
-      own.protocol.handle(scheme, ({ url, headers }) => {
-        if (url !== prepared?.address || (prepared.pass && headers.get(passHeader) !== prepared.pass)) return Response.error();
-        stopAnswering();
-        return interfacePage(server);
-      });
-    }
-    return mine;
+    own.protocol.handle(scheme, ({ url, headers }) => {
+      if (prepared !== mine || url !== mine.address || (pass && headers.get(passHeader) !== pass)) return Response.error();
+      // First forgets the address, and leaves the network to the page before the page can run.
+      end();
+      return interfacePage(server);
+    });
+    return end;
   }
-  // First forgets the address, and leaves the network to the page before the page can run.
-  function stopAnswering() {
-    prepared = null;
-    if (own.protocol.isProtocolHandled(scheme)) own.protocol.unhandle(scheme);
-  }
+  contents.once("destroyed", () => disarm());
 
   let turn = 0;
   function openPage(address: string) {
@@ -80,10 +86,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     // A page that is shown stays while it loads again.
     if (trouble) set("loading");
     arrived = drawn = answered = false;
-    const pass = randomUUID(), load = answerOnce(address, pass);
+    const pass = randomUUID(), end = answerOnce(address, pass);
     contents.loadURL(address, { extraHeaders: `${passHeader}: ${pass}\n` })
       .catch(error => console.error(error.message))
-      .finally(() => { if (prepared === load) stopAnswering(); });
+      .finally(end);
     void reached().then(yes => {
       if (mine !== turn) return;
       answered = yes;
@@ -96,20 +102,19 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   let place = -1;
   const settle = () => { place = contents.navigationHistory.getActiveIndex(); };
   contents.on("did-start-navigation", ({ url, isMainFrame, isSameDocument }) => {
-    if (!isMainFrame || isSameDocument || prepared || contents.navigationHistory.getActiveIndex() === place) return;
-    // The guide for agents opens in the browser, but the page that says so can be in the history.
-    if (["page", "guide"].includes(destination(url, server) ?? "")) answerOnce(url, null);
+    if (!isMainFrame || isSameDocument || contents.navigationHistory.getActiveIndex() === place) return;
+    // Some addresses open in the browser, but the page that says so can be in the history.
+    if (["page", "browser"].includes(destination(url, server) ?? "")) contents.once("did-stop-loading", answerOnce(url, null));
   });
   contents.on("did-navigate-in-page", settle);
   contents.on("did-navigate", () => {
     arrived = true;
-    stopAnswering();
+    disarm();
     settle();
   });
   contents.on("did-fail-load", (_event, code, _description, _address, isMainFrame) => {
     if (!isMainFrame) return;
     settle();
-    if (prepared && !prepared.pass) stopAnswering();
     // -3 is a load that was stopped or that another one took the place of. After any other failure Chromium can leave an empty page.
     if (code === -3) return;
     turn++;
