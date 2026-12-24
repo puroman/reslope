@@ -8,6 +8,7 @@ This guide groups projects by the work they support. The [package inventory](doc
 | Web interface | React, React DOM, React Router, Base UI, shadcn/ui, Inter, Lucide, Feather, Emoji Picker React, emoji-regex and Marked |
 | API and authentication | Bun, Hono, Zod, GraphQL.js, jose and parse5 |
 | Agent and terminal clients | Model Context Protocol TypeScript SDK and client, Commander.js |
+| Desktop app | Electron, with Chromium and Node.js |
 | Storage | PostgreSQL, node-postgres, SQLite, AWS SDK for JavaScript and Git |
 | Documents | Mozilla PDF.js, Adobe CMaps, PDFium, Foxit and Liberation fonts, JBIG2, OpenJPEG and qcms |
 | Images and archives | sharp, libvips, @napi-rs/canvas, Skia, libarchive and fflate |
