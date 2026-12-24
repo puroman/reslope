@@ -97,9 +97,9 @@ async function main(local?: LocalParts) {
   local?.started(stop);
 }
 
-export async function startServer(local?: () => LocalParts) {
+export async function startServer(local?: () => Promise<LocalParts>) {
   try {
-    await main(local?.());
+    await main(local && await local());
   } catch (error) {
     await closeDb().catch(() => {});
     console.error("[api] startup failed:", error instanceof Error ? error.message : error);
