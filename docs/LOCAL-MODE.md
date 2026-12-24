@@ -55,8 +55,8 @@ Local mode is a separate entry and not a setting, so that a wrong setting can ne
 
 - **To start** with sign-in providers, an operator token, administrators, email or guest rules, S3, a base path, a public address that is not loopback, or a create policy other than `login`. The message names each setting.
 - **To start** on a database with any account other than the owner, such as one copied from a hosted server. Sessions and tokens of those accounts would still work. The database stays exactly as it was.
-- **To start** on a library that a newer release has used. The message asks to open it with the newer app. The database stays exactly as it was.
-- **To start** while another server uses the same `RESLOPE_DATA_DIR`. It first waits up to 6 seconds, so an app that is opened again at once can start while its old server stops. The first server and its session go on.
+- **To start** on a library whose database a newer release has changed. The message asks to open it with the newer app. The database stays exactly as it was.
+- **To start** while another server uses the same `RESLOPE_DATA_DIR`. It first waits up to 6 seconds, so an app that is opened again at once can start while its old server stops. During the wait it stops as soon as the app is gone or asks it to. The first server and its session go on.
 - **To start** if the owner's account is disabled in the database, or without both pipes.
 - **Requests** whose `Host` is not the exact name and port, with `400`.
 - **To create an artifact** without the owner's session or a token the owner made.
@@ -75,4 +75,4 @@ The server locks `server.lock` in the data directory. The system releases the lo
 
 The lock covers the directory and not the database. Never use one database with two directories, because each start ends the session of the other server.
 
-A newer release upgrades the library when it starts. Artifacts, files and personal tokens stay. After that, only this release or a newer one opens the library.
+A newer release upgrades the library when it starts. Artifacts, files and personal tokens stay. After that, a release that does not know one of the changes made to the database refuses to open the library. Releases with the same database changes can all open it.

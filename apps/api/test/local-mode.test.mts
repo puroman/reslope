@@ -166,31 +166,60 @@ test("one server at a time runs on a library, and a dead one leaves nothing to c
   assert.equal((await fourth.exchange()).status, 200);
 });
 
+/** Stands in for the app. Only this process holds the other ends of the server's pipes. */
+const app = `const server = require("node:child_process").spawn(process.execPath, ["scripts/local-server.mjs"], { stdio: ["pipe", "pipe", "pipe", "pipe"] });
+  console.log(server.pid);
+  server.stdio[3].once("data", () => console.log("ready"));
+  server.stdout.on("data", data => { if (data.includes("waiting for another server")) console.log("waiting"); });
+  setInterval(() => {}, 1000);`;
+
+/** Kills the app once `ready` has passed and returns how long its server lived on. */
+async function abandon(t: TestContext, env: NodeJS.ProcessEnv, ready: (line: () => Promise<string>) => Promise<unknown>) {
+  const parent = spawn(process.execPath, ["-e", app], { cwd: root, env: { NODE_ENV: "production", ...env }, stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => { parent.kill("SIGKILL"); });
+  const lines = createInterface({ input: parent.stdout })[Symbol.asyncIterator]();
+  const line = async () => (await lines.next()).value as string;
+  const pid = Number(await line());
+  t.after(() => { if (running(pid)) process.kill(pid, "SIGKILL"); });
+  await ready(line);
+  parent.kill("SIGKILL");
+  const killed = Date.now();
+  await until(() => !running(pid), "the server to stop by itself");
+  return Date.now() - killed;
+}
+
 test("the server stops when the app that started it dies, ready or not", async t => {
   const { database, env } = await library(t);
-  // Stands in for the app. Only this process holds the other ends of the server's pipes.
-  const app = `const server = require("node:child_process").spawn(process.execPath, ["scripts/local-server.mjs"], { stdio: ["pipe", "pipe", "pipe", "pipe"] });
-    console.log(server.pid);
-    server.stdio[3].once("data", () => console.log("ready"));
-    setInterval(() => {}, 1000);`;
-  async function abandon(readyFirst: boolean) {
-    const parent = spawn(process.execPath, ["-e", app], { cwd: root, env: { NODE_ENV: "production", ...env }, stdio: ["ignore", "pipe", "inherit"] });
-    const lines = createInterface({ input: parent.stdout })[Symbol.asyncIterator]();
-    const pid = Number((await lines.next()).value);
-    t.after(() => { if (running(pid)) process.kill(pid, "SIGKILL"); });
-    if (readyFirst) assert.equal((await lines.next()).value, "ready");
-    else await until(async () => (await database.pool.query("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted")).rowCount, "the server to wait");
-    parent.kill("SIGKILL");
-    const killed = Date.now();
-    await until(() => !running(pid), "the server to stop by itself");
-    assert.ok(Date.now() - killed < 3000);
-  }
-  await abandon(true);
+  assert.ok(await abandon(t, env, async line => assert.equal(await line(), "ready")) < 3000);
 
   const upgrading = await database.pool.connect();
   await upgrading.query("SELECT pg_advisory_lock(4127713)");
-  try { await abandon(false); } finally { upgrading.release(true); }
+  try {
+    const waiting = "SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted";
+    assert.ok(await abandon(t, env, () => until(async () => (await database.pool.query(waiting)).rowCount, "the server to wait")) < 3000);
+  } finally { upgrading.release(true); }
   await (await open(env)).stop();
+});
+
+test("a server that waits for the library stops at once and leaves the running one alone", async t => {
+  const { env } = await library(t);
+  const first = await open(env);
+  t.after(first.stop);
+  const cookie = (await first.exchange()).headers.get("set-cookie")!.split(";")[0];
+
+  const orphan = await abandon(t, env, async line => assert.equal(await line(), "waiting"));
+  assert.ok(orphan < 1500, `${orphan} ms after the app died`);
+
+  const second = launch(env);
+  t.after(second.stop);
+  await until(() => second.log().includes("waiting for another server"), "the second server to wait");
+  const asked = Date.now();
+  second.child.kill("SIGTERM");
+  await second.exited;
+  const signalled = Date.now() - asked;
+  assert.ok(signalled < 1500, `${signalled} ms after SIGTERM`);
+  t.diagnostic(`stopped ${orphan} ms after the app died, ${signalled} ms after SIGTERM`);
+  assert.equal((await fetch(first.url, { headers: { cookie } })).status, 200, "The first session goes on");
 });
 
 test("a stop ends within a known time even when a worker hangs", async t => {

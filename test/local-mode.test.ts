@@ -1,5 +1,5 @@
 import pg from "pg";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { routes } from "../apps/api/src/http/listener";
 import { inProcess, localFront } from "../apps/api/src/http/local-front";
 import { applyLocalSettings } from "../apps/api/src/local-settings";
@@ -176,7 +176,8 @@ describe("server", () => {
     const newer = { id: "9001-color", sql: "ALTER TABLE sites ADD COLUMN color TEXT; UPDATE sites SET color='green';" };
     const { prototype } = process.env.RESLOPE_DB_DRIVER === "postgres" ? PostgresStore : SqliteStore;
     const init = prototype.init;
-    vi.spyOn(prototype, "init").mockImplementation(function (this: PostgresStore & SqliteStore) { return init.call(this, [...MIGRATIONS, newer]); });
+    const upgraded = vi.spyOn(prototype, "init").mockImplementation(function (this: PostgresStore & SqliteStore) { return init.call(this, [...MIGRATIONS, newer]); });
+    onTestFinished(() => upgraded.mockRestore());
     const { send, create } = await start();
     expect(await rbacQuery("SELECT slug,title,color FROM sites", [])).toEqual([{ slug, title: draft.title, color: "green" }]);
     expect(await Promise.all(kept.map(table))).toEqual(before);
