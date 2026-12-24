@@ -30,6 +30,8 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Fixed
 
 - **“Upload new version” offers only what the artifact can take.** For an artifact made from one HTML file, the dialog no longer offers a folder or an archive, which the server then refused. ([#59](https://github.com/puroman/reslope/issues/59))
+- **A click on the “Publish this page” bookmark button explains what to do.** It now says to drag the button to your bookmarks bar. Before, a click offered to publish the Setup page itself. ([#60](https://github.com/puroman/reslope/issues/60))
+- **“Upload new version” is clear about documents and dropped folders.** For a PDF or Office document, the file button names only those formats. A folder or an archive dropped on an artifact made from one HTML file is refused at once, before anything is sent. ([#64](https://github.com/puroman/reslope/issues/64))
 
 ## 0.2.2 (2026-12-23)
 
