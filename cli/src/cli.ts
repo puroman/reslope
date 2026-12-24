@@ -4,10 +4,10 @@ import { spawn } from "node:child_process";
 import { format } from "node:util";
 import { Command, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
-import { AccountError, accounts, loginServer, removeAccount, sameAddress, select, signOut, takeOver, useAccount,
+import { accounts, loginServer, removeAccount, sameAddress, select, signOut, takeOver, useAccount,
   type Selection } from "./accounts.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
-import { ApiError, PackageError, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CreatedSite,
+import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CreatedSite,
   type Me, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
@@ -15,6 +15,7 @@ import { oneLine, t } from "./i18n.js";
 import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
   type Changes, type Link } from "./link.js";
 import { loginStart, loginWait } from "./login.js";
+import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { mb, publishHtml, publishPath, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit } from "./retrieval-contract.js";
 
@@ -43,11 +44,8 @@ const terminal: Io = {
   },
 };
 const version = String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
-export class CliError extends Error {
-  override name = "CliError";
-  constructor(message: string, readonly exitCode = 1) { super(t(message)); }
-}
-function usage(message: string): never { throw new CliError(message, 2); }
+/** One word for a POSIX shell. */
+const quote = (word: string) => /^[\w@.+:/-]+$/.test(word) ? word : "'" + word.replaceAll("'", "'\\''") + "'";
 function input<T>(parse: () => T) {
   try { return parse(); } catch (error) { return usage((error as Error).message); }
 }
@@ -97,7 +95,8 @@ const resultLimit = range(200, "limit must be an integer from 1 to 200");
 const pageLimit = range(100, "limit must be 1-100");
 const capabilityOption = t("version capability declaration as a JSON file; omit to inherit, use {} to clear");
 
-function session(io: Io, make: Factory) {
+function session(io: Io, make: Factory, argv: string[]) {
+  const end = argv.indexOf("--"), asked = argv.slice(0, end < 0 ? undefined : end).includes("--json");
   const program = new Command("reslope")
     .version(version, "-v, --version", t("print the CLI version"))
     .description(t("Manage your remote artifact library of pages, reports, charts and documents: find previous work, read it, publish updates and share links."))
@@ -106,7 +105,7 @@ function session(io: Io, make: Factory) {
     .option("--tenant <id>", t("destination tenant (or RESLOPE_TENANT)"))
     .option("--share-token <token>", t("share context (or RESLOPE_SHARE_TOKEN)"))
     .option("--json", t("machine-readable output"))
-    .configureOutput({ writeOut: (s) => io.out(s.replace(/\n$/, "")), writeErr: (s) => io.err(s.replace(/\n$/, "")) })
+    .configureOutput({ writeOut: (s) => io.out(s.replace(/\n$/, "")), writeErr: (s) => { if (!reportsJson()) io.err(s.replace(/\n$/, "")); } })
     .exitOverride()
     .addHelpText("after", `
 Common tasks:
@@ -128,7 +127,8 @@ Common tasks:
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.`);
-  let selection: Selection | undefined, unselected: unknown;
+  let selection: Selection | undefined, unselected: unknown, running: Command | undefined;
+  let used: ReslopeClient | undefined, visiting = false;
   async function choose(request: { folder?: string; stored?: boolean } = {}) {
     selection = unselected = undefined;
     // Kept for base(), so that a command reports wrong usage first.
@@ -136,6 +136,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     catch (error) { unselected = error; }
   }
   program.hook("preAction", async (_, action) => {
+    running = action;
     action.processedArgs = action.processedArgs.map(restore);
     for (const cmd of [action, program]) {
       for (const [name, value] of Object.entries(cmd.opts())) {
@@ -148,20 +149,26 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     if (name !== "login" && name !== "accounts" && action.parent?.name() !== "accounts") await choose({ stored: name === "logout" });
   });
   const json = () => !!program.opts().json;
+  /** Also when the arguments could not be read to the end. */
+  const reportsJson = () => json() || asked;
   const context = () => ({
     tenantId: program.opts().tenant ?? process.env.RESLOPE_TENANT,
     shareToken: program.opts().shareToken ?? process.env.RESLOPE_SHARE_TOKEN,
   });
-  const noBase = "No base URL: pass --base https://your-reslope, set RESLOPE_URL, or run `reslope login --base <url>` once";
+  function noServer(): never {
+    throw new CliError("No base URL: pass --base https://your-reslope, set RESLOPE_URL, or run `reslope login --base <url>` once", EXIT.usage, { code: "no_server" });
+  }
   function current() {
     if (unselected) throw unselected;
-    return selection ?? usage(noBase);
+    return selection ?? noServer();
   }
   const base = () => current().baseUrl;
-  function client(required = true) {
+  /** `visitor`: the server may answer the same without a token, so success does not prove that it took this one. */
+  function client(required = true, visitor = !required) {
     const { baseUrl: url, token } = current();
-    if (required && !token) throw new CliError("This CLI has no personal credential: run `reslope login` (or set RESLOPE_TOKEN). Browser sign-in does not authenticate the CLI.", 3);
-    return make(url, token).setContext(context());
+    if (required && !token) throw new CliError("This CLI has no personal credential: run `reslope login` (or set RESLOPE_TOKEN). Browser sign-in does not authenticate the CLI.", EXIT.signIn);
+    visiting = visitor;
+    return used = make(url, token).setContext(context());
   }
   const out = (line: string) => io.out(t(line));
   const err = (line: string) => io.err(t(line));
@@ -174,22 +181,98 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   function again(command: string) {
     const account: string | undefined = program.opts().account;
     if (account === undefined) return command;
-    const quoted = /^[\w@.+-]+$/.test(account) ? account : "'" + account.replaceAll("'", "'\\''") + "'";
-    return command.replace(/^reslope /, () => `reslope --account=${quoted} `);
+    return command.replace(/^reslope /, () => `reslope --account=${quote(account)} `);
+  }
+  /** A command for the `next` of an error. It reaches the same server and account, whatever is current by then. */
+  function next(command: string, ...operands: string[]) {
+    const { account, base: flag } = program.opts(), { connection, baseUrl } = selection ?? {};
+    const name: string | undefined = account ?? (connection?.current === false ? connection.name : undefined);
+    const target = name !== undefined ? [`--account=${quote(name)}`] : flag !== undefined ? [`--base=${quote(baseUrl ?? flag)}`] : [];
+    return ["reslope", ...target, command, ...operands.some(word => word.startsWith("-")) ? ["--"] : [], ...operands.map(quote)].join(" ");
+  }
+  /** Signing in does not help while RESLOPE_TOKEN is set. */
+  function signIn() {
+    if (process.env.RESLOPE_TOKEN || !selection) return;
+    return program.opts().account === undefined ? "reslope login --base " + quote(selection.baseUrl) : again("reslope login");
+  }
+  /** Asks the server once whether it accepts the token that this call used. */
+  async function refusal() {
+    const code = await used?.refusal();
+    if (!code) return;
+    const login = signIn(), values = { base: used!.baseUrl };
+    return { code, notice: login
+      ? t("{base} does not accept the stored token and answers as to a visitor. Sign in again: {login}", { ...values, login })
+      : t("{base} does not accept the token in RESLOPE_TOKEN and answers as to a visitor. Replace RESLOPE_TOKEN or unset it.", values) };
+  }
+  /** What to run after a conflict: it shows the state that won. */
+  function afterConflict(error: unknown) {
+    const conflict = answer(error), argument = (name: string): string | undefined =>
+      running?.processedArgs[running.registeredArguments.findIndex(row => row.name() === name)];
+    const slug = argument("slug"), path = argument("path");
+    if (conflict?.status !== 409 || slug === undefined) return;
+    if (conflict.currentVersionId) return next("info", slug);
+    if (conflict.currentDataVersion !== undefined && path !== undefined) return next("data get", slug, path);
+  }
+  /** The command the arguments name, also when they are not valid. */
+  function named() {
+    const words: string[] = [];
+    let command: Command = program;
+    for (const word of argv) {
+      const found = command.commands.find(row => row.name() === word);
+      if (found) { command = found; words.push(word); }
+    }
+    return { command, help: ["reslope", ...words, "--help"].join(" ") };
+  }
+  async function succeeded() {
+    const refused = visiting ? await refusal() : undefined;
+    if (refused) io.err(refused.notice);
+    return 0;
+  }
+  async function failed(error: unknown) {
+    const reason = (error as { code?: unknown } | undefined)?.code, commander = typeof reason === "string" && reason.startsWith("commander.");
+    if (reason === "commander.version" || reason === "commander.helpDisplayed") return 0;
+    let { exit, code, message, next, denied, told } = describe(error);
+    if (commander) {
+      [exit, code] = [EXIT.usage, "usage"];
+      // Commander has printed its own message, unless --json keeps it for the error below.
+      told = true;
+      if (reason === "commander.help") {
+        const names = program.createHelp().visibleCommands(named().command).map(row => row.name()).filter(name => name !== "help");
+        message = t("Choose a command: {names}", { names: names.join(", ") });
+      }
+      const slug = reason === "commander.unknownOption" && message.match(/unknown option '(-[^-'][^']*)'/)?.[1];
+      if (slug) {
+        const hint = t("If {slug} is a slug, put -- before it, e.g. reslope info -- {slug}", { slug });
+        message += "\n" + hint;
+        if (!reportsJson()) io.err(hint);
+      }
+    }
+    const refused = denied ? await refusal() : undefined;
+    if (refused) {
+      [exit, code] = [EXIT.signIn, refused.code];
+      message += "\n" + refused.notice;
+    }
+    if (exit === EXIT.signIn) next ??= signIn();
+    if (code === "usage") next ??= named().help;
+    next ??= afterConflict(error);
+    if (!message) await succeeded(); // grep without a match.
+    else if (reportsJson()) io.err(JSON.stringify({ error: { code, message, next } }));
+    else if (!told) for (const line of message.split("\n")) io.err(line);
+    return exit;
   }
   const chosen = () => ({ selection, unselected });
-  return { io, program, out, err, json, context, base, client, emit, source, again, choose, chosen, make, noBase };
+  return { io, program, out, err, json, context, base, client, emit, source, again, next, choose, chosen, make, noServer, succeeded, failed };
 }
 type Session = ReturnType<typeof session>;
 
-function identity({ program, base, client, chosen, context, make, noBase, io, out, err, emit }: Session) {
+function identity({ program, base, client, chosen, context, make, noServer, io, out, err, emit, json }: Session) {
   program.command("login")
     .description(t("Sign in once on this machine (device authorisation in the browser); stores the publish token"))
     .option("--no-open", t("do not try to open the browser"))
     .action(async ({ open }: { open: boolean }) => {
       const { account, base: flag } = program.opts();
-      const c = make(await loginServer(account, flag) ?? usage(noBase), null).setContext(context()), start = await loginStart(c);
-      out(start.user_message);
+      const c = make(await loginServer(account, flag) ?? noServer(), null).setContext(context()), start = await loginStart(c);
+      (json() ? err : out)(start.user_message);
       if (open) await io.openUrl?.(start.verification_url).catch(() => {});
       err("Waiting for you to click Allow…");
       const identify = async (token: string) => (await make(c.baseUrl, token).setContext(context()).me()).user?.id;
@@ -207,27 +290,33 @@ function identity({ program, base, client, chosen, context, make, noBase, io, ou
     });
   program.command("whoami").description(t("Check the connected account and server; credentials are already stored after login"))
     .action(async () => {
-      const c = client(false), baseUrl = c.baseUrl, { connection } = chosen().selection!;
-      let user: Me["user"] = null, operator = false, tokenStatus = "none";
+      const c = client(false, false), baseUrl = c.baseUrl, { connection } = chosen().selection!;
+      let user: Me["user"] = null, operator = false, tokenStatus = "none", refused: string | undefined;
       if (c.authenticated) {
         try {
-          ({ user, operator = false } = await c.me());
+          const me = await c.me();
+          ({ user, operator = false } = me);
+          refused = refusedToken(me);
           tokenStatus = user ? "ok" : operator ? "operator" : "unidentified";
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 401)) throw e;
-          tokenStatus = e.code ?? "token_rejected";
+          tokenStatus = refused = e.code ?? "token_rejected";
         }
       }
       const listed = connection && { connection: connection.name, current: connection.current };
+      function standing() {
+        if (user) return "signed in as " + oneLine(user.email ?? user.id);
+        if (operator) return "operator credential: connected, but no personal account or folder library";
+        if (tokenStatus === "token_revoked") return "the stored token was revoked: run `reslope login` again";
+        if (tokenStatus === "token_unknown") return `the stored token is not known to this server (it was issued by another deployment): run \`reslope login --base ${baseUrl}\``;
+        return c.authenticated ? "no personal account identified; older servers may not identify operator credentials" : "this CLI is not signed in; browser sign-in is separate";
+      }
       emit({ baseUrl, ...listed, user, email: user?.email ?? null, operator, tokenStatus }, () => {
         out("base: " + baseUrl);
         if (connection) out("connection: " + oneLine(connection.name) + (connection.current ? " (current)" : ""));
-        if (user) return out("signed in as " + oneLine(user.email ?? user.id));
-        if (operator) return out("operator credential: connected, but no personal account or folder library");
-        if (tokenStatus === "token_revoked") return out("the stored token was revoked: run `reslope login` again");
-        if (tokenStatus === "token_unknown") return out(`the stored token is not known to this server (it was issued by another deployment): run \`reslope login --base ${baseUrl}\``);
-        out(c.authenticated ? "no personal account identified; older servers may not identify operator credentials" : "this CLI is not signed in; browser sign-in is separate");
+        out(standing());
       });
+      if (refused) throw new CliError(standing(), EXIT.signIn, { code: refused, told: true });
     });
 }
 
@@ -287,22 +376,26 @@ async function details(c: ReslopeClient, site: CreatedSite | VersionResult, opts
   try { return { description: (await c.setSiteDescription(site.slug, opts.description)).description }; }
   catch (error) { return { descriptionError: (error as Error).message }; }
 }
-function partial({ again }: Session, site: CreatedSite | VersionResult, composite: boolean, description?: string, share?: string, updated = false) {
-  if (composite) {
+type Unsaved = { description?: string; share?: string; updated?: boolean };
+function partial({ again, next }: Session, site: CreatedSite | VersionResult, flags: Pick<PublicationFlags, "visibility" | "description" | "share">, { description, share, updated }: Unsaved) {
+  if (flags.visibility) {
     const failures = [];
     if (description) failures.push("description: " + description);
     if (site.visibilityError) failures.push("main-link access: " + site.visibilityError);
-    if (failures.length) throw new CliError(`The content was saved but some changes failed (${failures.join(", ")}). Rerun the same command with the same files and operation key to retry.`, 5);
+    if (failures.length) throw new CliError(`The content was saved but some changes failed (${failures.join(", ")}). Rerun the same command with the same files and operation key to retry.`, EXIT.partly);
   }
-  if (share) throw new CliError(`The site was created but the share link was not: ${share}. Create one with: ${again(`reslope access links create ${site.slug}`)}`, 5);
+  if (share) throw new CliError(`The site was created but the share link was not: ${share}. Create one with: ${again(`reslope access links create ${site.slug}`)}`, EXIT.partly,
+    // Without the policy the new link would be public.
+    { next: next(`access links create --policy ${flags.share}`, site.slug) });
   if (description) {
     const action = updated ? "The new version was saved but the description was not" : "The site was created but its description was not saved";
-    throw new CliError(`${action}: ${description}. Set it with: ${again(`reslope set ${site.slug} --description <text>`)}`, 5);
+    throw new CliError(`${action}: ${description}. Set it with: ${again(`reslope set ${site.slug} --description <text>`)}`, EXIT.partly,
+      { next: next("set --description=" + quote(flags.description ?? ""), site.slug) });
   }
 }
 
 function publishing(s: Session) {
-  const { program, emit, client, out, err, json, io, again } = s;
+  const { program, emit, client, out, err, json, io, again, next } = s;
   const options = async (flags: PublicationFlags) => ({
     ...flags, capabilities: await capabilities(flags.capabilities), onProgress: json() ? undefined : err,
   });
@@ -344,7 +437,7 @@ function publishing(s: Session) {
         if ("notice" in site && site.notice) err("note: " + site.notice);
       });
       report(s, steps);
-      partial(s, site, !!flags.visibility, description.descriptionError, shareError);
+      partial(s, site, flags, { description: description.descriptionError, share: shareError });
     });
   const states = t("private | team (your organization / company sign-in) | unlisted (link access, not discoverable) | public (discoverable)");
   program.command("visibility", { hidden: true }).description(t("Compatibility alias: use access"))
@@ -380,11 +473,16 @@ function publishing(s: Session) {
         if ((!title?.trim() && description === undefined) || expectedVersion || official) usage("Without a path, supply --title and/or --description and omit --expected-version and --official");
         const c = client();
         const renamed = title?.trim() ? await c.rename(slug, title) : undefined;
-        const changed = description === undefined ? undefined : await c.setSiteDescription(slug, description);
+        let unsaved: unknown;
+        const changed = description === undefined ? undefined : await c.setSiteDescription(slug, description).catch((error: unknown) => {
+          if (!renamed) throw error;
+          unsaved = error;
+        });
         emit({ slug, title: renamed?.title, description: changed?.description }, () => {
           if (renamed) out(`Renamed ${slug} to ${renamed.title}`);
           if (changed) out(changed.description ? `Description of ${slug}: ${changed.description}` : "Removed the description of " + slug);
         });
+        if (unsaved) throw new CliError(`The title was saved but the description was not: ${(unsaved as Error).message}`, EXIT.partly, { next: next("set --description=" + quote(description!), slug) });
         return;
       }
       if (!path) {
@@ -408,14 +506,14 @@ function publishing(s: Session) {
         if (requested.access ?? requested.visibility) out("  access: " + (requested.access ?? requested.visibility));
       });
       report(s, steps);
-      partial(s, site, !!visibility, described.descriptionError, undefined, true);
+      partial(s, site, flags, { description: described.descriptionError, updated: true });
     });
 }
 
 type LinkState = "same" | "changed-here" | "newer-on-server" | "changed-on-both";
 
 function linking(s: Session) {
-  const { program, emit, client, base, out, err, json, choose } = s;
+  const { program, emit, client, base, out, err, json, choose, next } = s;
   function sameServer(dir: string, link: Link) {
     if (!sameAddress(link.base, base())) usage(`${dir} is linked to ${link.base}. Pass --base ${link.base} or pull into a new folder.`);
   }
@@ -449,7 +547,7 @@ function linking(s: Session) {
         ...listed(changes),
         t("Take the server's side and lose these changes: reslope pull --take-server {dir}", { dir }),
         t("Keep this folder's side as the next version: reslope push --expected-version {id} {dir}", { id: currentVersionId, dir }),
-      ].join("\n"), 4);
+      ].join("\n"), EXIT.changed);
       if (state !== "newer-on-server")
         return emit({ slug, versionId: link.versionId, dir, updated: false, state }, () => out(state === "same"
           ? t("{dir} is up to date with {slug} version {id}", { dir, slug, id: link.versionId })
@@ -461,7 +559,7 @@ function linking(s: Session) {
     const local = await localFiles(dir, packages);
     // The download takes time, and the folder can change meanwhile.
     if (before && Object.values(changesIn(local, before)).some(paths => paths.length))
-      throw new CliError("This folder changed during the download. Nothing was replaced. Run reslope pull again.", 4);
+      throw new CliError("This folder changed during the download. Nothing was replaced. Run reslope pull again.", EXIT.changed, { next: next("pull", dir) });
     const kept = await replaceFiles(dir, local, incoming, { ...link, versionId, kind });
     emit({ slug, versionId, dir, files: incoming.size, updated: true, kept }, () => {
       out(t("Updated {dir} to {slug} version {id} ({n} files)", { dir, slug, id: versionId, n: incoming.size }));
@@ -487,7 +585,7 @@ function linking(s: Session) {
       const local = await localFiles(dir, await packagePaths(c, link?.kind));
       const expectedVersion = flags.expectedVersion ?? link?.versionId;
       const site = link
-        ? await updateFromPath(c, link.slug, await pushTarget(dir, link.kind), { expectedVersion, visibility: flags.visibility, onProgress })
+        ? await updateFromPath(c, link.slug, await pushTarget(dir, link.kind), { expectedVersion, visibility: flags.visibility, description: flags.description, onProgress })
           .catch(async (error: unknown) => {
             let conflict = error instanceof ApiError && error.status === 409 ? error.currentVersionId ?? "<id>" : undefined;
             // A package is checked after the upload, and its failure does not name the reason.
@@ -496,10 +594,10 @@ function linking(s: Session) {
               if (version.id !== expectedVersion) conflict = version.id;
             }
             if (conflict)
-              throw new CliError(t("{slug} has a newer version {id} than this folder. See where the folder stands with reslope status {dir}. Take the newer version with reslope pull {dir}, or put this folder on top of it with reslope push --expected-version {id} {dir}.", { slug: link.slug, id: conflict, dir }), 4);
+              throw new CliError(t("{slug} has a newer version {id} than this folder. See where the folder stands with reslope status {dir}. Take the newer version with reslope pull {dir}, or put this folder on top of it with reslope push --expected-version {id} {dir}.", { slug: link.slug, id: conflict, dir }), EXIT.changed, { next: next("status", dir) });
             throw error;
           })
-        : (await publishPath(c, dir, { title: flags.title, visibility: flags.visibility, onProgress })).site;
+        : (await publishPath(c, dir, { title: flags.title, visibility: flags.visibility, description: flags.description, onProgress })).site;
       const described = await details(c, site, flags);
       const versionId = site.versionId ?? (await c.getSite(site.slug)).version.id;
       const files = digests(sentFiles(local, await packagePaths(c, site.kind)));
@@ -508,7 +606,7 @@ function linking(s: Session) {
         out(`${r.created ? "Published" : "Updated"} ${r.slug}: version ${r.versionId}`);
         out("  site:  " + r.siteUrl);
       });
-      partial(s, site, !!flags.visibility, described.descriptionError, undefined, !!link);
+      partial(s, site, flags, { description: described.descriptionError, updated: !!link });
     });
   program.command("pull")
     .description(t("Download an artifact into a new folder and link the folder, so reslope push publishes your changes as its next version. Without a slug, bring the server's newer version into a linked folder."))
@@ -546,7 +644,7 @@ function linking(s: Session) {
 }
 
 function revisions(s: Session) {
-  const { program, emit, out, err, client, source } = s;
+  const { program, emit, out, client, source } = s;
   const official = program.command("official", { hidden: true }).description(t("Compatibility alias: use versions official"));
   async function designate(slug: string, versionId: string | null) {
     const c = client(), { officialRevision } = await c.getOfficial(slug);
@@ -588,7 +686,7 @@ function revisions(s: Session) {
     .action(async (slug: string, state: string, flags: { reason?: string; replacement?: string; draft?: boolean; expectedRevision?: number }) => {
       const c = client();
       const expectedRevision = flags.expectedRevision ?? (await c.getSite(slug)).status?.revision;
-      if (expectedRevision === undefined) throw new CliError("You do not have permission to manage artifact status");
+      if (expectedRevision === undefined) throw new CliError("You do not have permission to manage artifact status", EXIT.failed, { code: "forbidden", denied: true });
       const fields = { state, expectedRevision, replacementSlug: flags.replacement, reason: flags.reason, draft: flags.draft };
       const parsed = lifecycleChangeSchema.safeParse(Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)));
       if (!parsed.success) usage("Invalid artifact status change");
@@ -615,7 +713,7 @@ function revisions(s: Session) {
       const declaration = await capabilities(opts.capabilities);
       if (file !== undefined) {
         const content = await source(path), c = client(), info = await c.getSite(slug);
-        if (!info.files) throw new CliError("You do not have edit access to this artifact");
+        if (!info.files) throw new CliError("You do not have edit access to this artifact", EXIT.failed, { code: "forbidden", denied: true });
         const single = info.kind === "single";
         if (single && !info.files.includes(file)) usage("--file must name the single page shown by info");
         const result = await c.edit(slug, { path: single ? undefined : file, content, capabilities: declaration }, expectedVersion);
@@ -636,10 +734,7 @@ function revisions(s: Session) {
           r.edits.forEach(edit => out(edit.at));
         });
       } catch (error) {
-        const hint = apiHint(error);
-        if (hint === undefined) throw error;
-        err((error as Error).message);
-        usage(hint);
+        throw advised(error);
       }
     });
   program.command("fork").description(t("Copy a remote artifact into a new independent artifact, leaving its source unchanged"))
@@ -650,9 +745,10 @@ function revisions(s: Session) {
     });
 }
 
-function apiHint(error: unknown) {
-  const body = error instanceof ApiError ? error.body : undefined;
-  if (body && typeof body === "object" && "hint" in body && typeof body.hint === "string") return body.hint;
+/** The server's message, with what to change in the call below it. */
+function advised(error: unknown) {
+  const hint = advice(error);
+  return hint === undefined ? error : new CliError((error as Error).message + "\n" + hint, undefined, { cause: error });
 }
 
 type Find = { limit?: number; public?: boolean; cursor?: string; tag?: string[]; passages?: number; maxChars?: number; includeDrafts?: boolean };
@@ -783,21 +879,23 @@ function library({ program, emit, out, err, client, json, context, again }: Sess
       if (title !== undefined && !title.trim()) usage("--title cannot be empty");
       if (folder !== undefined && !folder.trim()) usage("--folder needs a folder ID or none");
       const c = client(), result: Record<string, unknown> = { slug }, failures: string[] = [];
+      let saved = false, cause: unknown;
       const apply = async (field: string, change: () => Promise<unknown>) => {
-        try { Object.assign(result, await change()); }
-        catch (error) { failures.push(`${field}: ${error instanceof Error ? error.message : String(error)}`); }
+        try { Object.assign(result, await change()); saved = true; }
+        catch (error) { cause ??= error; failures.push(`${field}: ${error instanceof Error ? error.message : String(error)}`); }
       };
       if (title !== undefined) await apply("title", () => c.rename(slug, title));
       if (description !== undefined) await apply("description", () => c.setSiteDescription(slug, description));
       if (tags !== undefined) await apply("tags", () => c.setSiteTags(slug, tags.split(",").map(tag => tag.trim()).filter(Boolean)));
       if (folder !== undefined) await apply("folder", () => c.moveToFolder(slug, folder === "none" ? null : folder));
+      if (!saved) throw new CliError(`Nothing was saved (${failures.join("; ")}).`, undefined, { cause });
       emit<Record<string, unknown>>({ ...result, slug, failures }, r => {
         if (title !== undefined && r.title) out("title: " + r.title);
         if (description !== undefined && "description" in r) out("description: " + (r.description ?? "none"));
         if (tags !== undefined && Array.isArray(r.tags)) out("tags: " + ((r.tags as string[]).join(", ") || "none"));
         if (folder !== undefined && "folderId" in r) out("folder: " + (r.folderId ?? "Unfiled"));
       });
-      if (failures.length) throw new CliError(`Some changes were not saved (${failures.join("; ")}). The others were saved; rerun set with only the failed options.`, 5);
+      if (failures.length) throw new CliError(`Some changes were not saved (${failures.join("; ")}). The others were saved; rerun set with only the failed options.`, EXIT.partly);
     });
   program.command("description", { hidden: true }).description(t("Compatibility alias: use set --description"))
     .argument("<slug>", t("artifact identifier"))
@@ -903,12 +1001,11 @@ function reading({ program, client, out, err, emit, json, again }: Session) {
         if (answer.next && !brief) err(again(renderRetrievalCliCall({ op: "grep", args: { ...args, cursor: answer.next, version_id: answer.versionId } },
           { ...program.opts(), json: json(), filesWithMatches })));
       } catch (error) {
-        err(error instanceof Error ? error.message : String(error));
-        const hint = apiHint(error);
-        if (hint !== undefined) err(hint);
-        usage("");
+        // Without the "error 404:" that other commands print.
+        throw answer(error) && advice(error) === undefined ? new CliError((error as Error).message, undefined, { cause: error }) : advised(error);
       }
-      if (!matched) throw new CliError("");
+      // As in grep: nothing went wrong, and there is nothing to report.
+      if (!matched) throw new CliError("", EXIT.failed);
     });
   for (const command of [program.command("ls", { hidden: true }).description(t("Compatibility alias: use outline")),
     program.command("outline").description(t("Show the extracted text outline of an artifact"))]) command
@@ -1094,13 +1191,17 @@ function sharedData({ program, emit, out, err, client, source, io }: Session) {
     .action(async (slug: string, collection: string, file: string, flags: Read & { idField: string }) => {
       const c = client(), raw = await source(file);
       const rows = input(() => parseImport(raw, collection, flags.idField));
-      await importData(c, slug, collection, rows, flags.versionId, result => emit(result, r => {
-        const summary = `${r.written} documents confirmed in ${r.batches.length} batches, ${r.unchanged} unchanged.`;
-        if (r.unconfirmed_batch === undefined) return out(summary);
-        err(summary);
-        r.batches.forEach((b, i) => err(`Batch ${i + 1}: ${b.writes.length} documents, generation ${b.generation}.`));
-        err(`Batch ${r.unconfirmed_batch} was not confirmed. Check the current data before restarting the import.`);
-      }));
+      let partly = false;
+      await importData(c, slug, collection, rows, flags.versionId, result => {
+        partly = result.unconfirmed_batch !== undefined && result.batches.length > 0;
+        emit(result, r => {
+          const summary = `${r.written} documents confirmed in ${r.batches.length} batches, ${r.unchanged} unchanged.`;
+          if (r.unconfirmed_batch === undefined) return out(summary);
+          err(summary);
+          r.batches.forEach((b, i) => err(`Batch ${i + 1}: ${b.writes.length} documents, generation ${b.generation}.`));
+          err(`Batch ${r.unconfirmed_batch} was not confirmed. Check the current data before restarting the import.`);
+        });
+      }).catch((error: unknown) => { throw partly ? new CliError("", EXIT.partly, { cause: error }) : error; });
     });
   dataReadOptions(data.command("export").description(t("Export readable rows as SQLite or one collection as JSON")).argument("<slug>"))
     .addOption(new Option("--format <format>", t("export format")).choices(["sqlite", "json"]).default("sqlite"))
@@ -1137,8 +1238,8 @@ function sharedData({ program, emit, out, err, client, source, io }: Session) {
     });
 }
 
-export function buildProgram(io: Io = terminal, factory: Factory = (baseUrl, token) => new ReslopeClient({ baseUrl, token })) {
-  const s = session(io, factory);
+function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new ReslopeClient({ baseUrl, token }), argv: string[] = []) {
+  const s = session(io, factory, argv);
   const { program, client, emit, out } = s;
   identity(s);
   connections(s);
@@ -1172,42 +1273,14 @@ export function buildProgram(io: Io = terminal, factory: Factory = (baseUrl, tok
       await serveMcp({ version, baseUrl, token, baseError, log: io.err }, new StdioServerTransport(), eof);
     });
   program.command("skill").description(t("Print the platform's publishing guide for agents (/for-agents.md)"))
-    .action(async () => out(await client(false).skill()));
-  return program;
+    .action(async () => emit({ content: await client(false).skill() }, r => out(r.content)));
+  return s;
 }
-
-function exitStatus(error: unknown, io: Io) {
-  if (error instanceof AccountError) {
-    io.err(error.message);
-    return 2;
-  }
-  if (error instanceof CliError) {
-    if (error.message) io.err(error.message);
-    return error.exitCode;
-  }
-  if (error instanceof ApiError) {
-    const { status, message, currentDataVersion, currentVersionId } = error;
-    let hint = "";
-    if (currentDataVersion !== undefined) hint = t(" (current document version {n})", { n: currentDataVersion });
-    else if (currentVersionId) hint = t(" (current version {id} — export again and retry)", { id: currentVersionId });
-    io.err(t("error {status}: {message}{hint}", { status, message, hint }));
-    return status === 409 ? 4 : status === 401 ? 3 : 1;
-  }
-  const code = (error as NodeJS.ErrnoException)?.code;
-  const message = error instanceof Error ? error.message : String(error);
-  if (code === "commander.version" || code === "commander.helpDisplayed") return 0;
-  if (code === "commander.unknownOption") {
-    const slug = message.match(/unknown option '(-[^-'][^']*)'/)?.[1];
-    if (slug) io.err(t("If {slug} is a slug, put -- before it, e.g. reslope info -- {slug}", { slug }));
-  }
-  if (code?.startsWith("commander.")) return 2;
-  io.err(message);
-  return 1;
-}
+export const buildProgram = () => assemble().program;
 
 export async function run(argv: string[], io: Io = terminal, makeClient?: Factory): Promise<number> {
-  try {
-    await buildProgram(io, makeClient).parseAsync(protectDashSlugs(argv), { from: "user" });
-    return 0;
-  } catch (error) { return exitStatus(error, io); }
+  const { program, succeeded, failed } = assemble(io, makeClient, argv);
+  try { await program.parseAsync(protectDashSlugs(argv), { from: "user" }); }
+  catch (error) { return failed(error); }
+  return succeeded();
 }
