@@ -10,9 +10,9 @@ import { mintSession } from "@/lib/session";
 import { separateAccounts } from "./agent-account";
 import { apps, callback, moveTo } from "./oauth-app";
 
-/** What happens to a request instead of its usual way: an answer of its own, no delivery, or an answer that gets lost. */
-type Fault = Response | "undelivered" | "lost" | "silent" | undefined | void;
-export interface Sent { server: string; owner: string; method: string; path: string; headers: Headers; body: string; status?: number }
+/** What happens to a request instead of its usual way: an answer of its own, no delivery, an answer that gets lost or came from elsewhere. */
+type Fault = Response | "undelivered" | "lost" | "silent" | "redirected" | undefined | void;
+export interface Sent { server: string; owner: string; method: string; path: string; headers: Headers; body: string; redirect?: string; status?: number }
 export type Person = Awaited<ReturnType<ReturnType<typeof installServer>["person"]>>;
 
 let current: string | undefined;
@@ -77,7 +77,7 @@ export function stack(owner: string, jar?: Map<string, string>): Send {
     const cookie = init.credentials === "include" && jar?.get(origin);
     if (cookie) headers.set("cookie", cookie);
     const entry: Sent = { server: server?.baseUrl ?? origin, owner, method: init.method ?? "GET",
-      path: pathname.slice(server?.mount.length ?? 0), headers, body: String(init.body ?? "") };
+      path: pathname.slice(server?.mount.length ?? 0), headers, body: String(init.body ?? ""), redirect: init.redirect };
     sent.push(entry);
     const fault = await server?.fault?.(entry);
     if (!server || fault === "undelivered") throw new TypeError("Failed to fetch");
@@ -86,9 +86,10 @@ export function stack(owner: string, jar?: Map<string, string>): Send {
     entry.status = reply.status;
     await remember(server.baseUrl, entry, reply.clone());
     if (fault === "lost") throw new TypeError("Connection reset");
-    if (reply.status >= 300 && reply.status < 400) throw new TypeError("Redirect refused");
+    if (reply.status >= 300 && reply.status < 400 && init.redirect === "error") throw new TypeError("Redirect refused");
     for (const line of reply.headers.getSetCookie()) if (init.credentials === "include") jar?.set(origin, line.split(";")[0]);
-    return reply;
+    // As from a runtime that followed a redirect although it was told not to.
+    return fault === "redirected" ? { status: reply.status, headers: reply.headers, text: () => reply.text(), redirected: true } : reply;
   };
 }
 

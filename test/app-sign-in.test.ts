@@ -16,8 +16,10 @@ const count = (path: string) => sent.filter(request => request.path === path).le
 const renewals = () => sent.filter(({ path, body }) => path === "/oauth/token" && body.includes("grant_type=refresh_token"));
 const approvals = (person: Person) => person.server.inside(() => listOauthConnections(person.id));
 const signedOut = { ok: false, reason: "signed-out" };
-const on = (path: string, fault: Response | "undelivered" | "lost" | "silent") =>
+const on = (path: string, fault: Response | "undelivered" | "lost" | "silent" | "redirected") =>
   (request: Sent) => request.path === path ? fault instanceof Response ? fault.clone() : fault : undefined;
+/** Fails only the first request to end an approval. */
+const oneFailedRevoke = (left = 1) => (request: Sent) => request.path === "/oauth/revoke" && left-- > 0 ? new Response(null, { status: 503 }) : undefined;
 const refusing = (status: number, body: unknown = {}, headers: Record<string, string> = {}) => Response.json(body, { status, headers });
 
 async function one(baseUrl = "https://one.example.org") {
@@ -105,6 +107,29 @@ it("renews the connection of the same person instead of adding a second", async 
   expect(await app.open(connection.id)).toMatchObject({ ok: true, value: { expiresAt: expect.any(Number) } });
 });
 
+it.each(["undelivered", "lost", 503, 429] as const)("changes nothing when the end of the earlier approval is not confirmed (%s)", async fault => {
+  const { server, app, ada, connection } = await one();
+  await app.open(connection.id);
+  const tokens = (await app.connections.readTokens(connection.id))!;
+  const attempt = await app.start(server.baseUrl, { connectionId: connection.id });
+  server.fault = ({ path, body }) => path === "/oauth/revoke" && body.includes(tokens.refreshToken!)
+    ? typeof fault === "number" ? refusing(fault) : fault : undefined;
+  expect(await attempt.finish(await browse(ada, attempt)))
+    .toEqual(fault === 429 ? { ok: false, reason: "busy", retryAfter: 60 } : { ok: false, reason: "offline" });
+  expect(await app.connections.readTokens(connection.id)).toEqual(tokens);
+  expect(await app.connections.list()).toEqual([connection]);
+  // The new approval has ended. The earlier one is still there, unless only the answer was lost.
+  expect(await approvals(ada)).toHaveLength(fault === "lost" ? 0 : 1);
+
+  server.fault = undefined;
+  expect(await attempt.finish(await browse(ada, attempt))).toMatchObject({ ok: true, value: { added: false } });
+  expect(await approvals(ada)).toHaveLength(1);
+  expect(await app.open(connection.id)).toMatchObject({ ok: true, value: { expiresAt: expect.any(Number) } });
+  expect(await app.signOut(connection.id)).toEqual({ ok: true, value: { endedOnServer: true } });
+  expect(await app.windowOf(ada, connection.id)).toBeNull();
+  expect(await approvals(ada)).toEqual([]);
+});
+
 it("never adds two connections when one person finishes two attempts at once", async () => {
   const server = installServer("https://one.example.org"), app = installApp(), ada = await server.person("Ada");
   const attempts = await Promise.all([app.start(server.baseUrl), app.start(server.baseUrl)]);
@@ -138,10 +163,23 @@ it("refuses somebody else, says who it was and revokes the new tokens only", asy
   expect(await attempt.finish(await browse(ada, attempt))).toMatchObject({ ok: true, value: { added: false } });
 });
 
+it("tries twice to end the approval of a wrong account, and then gives up", async () => {
+  const { server, app, connection } = await one(), ben = await server.person("Ben");
+  const attempt = await app.start(server.baseUrl, { connectionId: connection.id });
+  for (const [failures, left] of [[1, 0], [2, 1]]) {
+    server.fault = oneFailedRevoke(failures);
+    sent.length = 0;
+    expect(await attempt.finish(await browse(ben, attempt))).toMatchObject({ ok: false, reason: "wrong-account" });
+    expect(await approvals(ben)).toHaveLength(left);
+    expect(count("/oauth/revoke")).toBe(2);
+  }
+});
+
 it("refuses the session of another person than the connection's", async () => {
   const { server, app, connection } = await one(), ben = await server.person("Ben");
   const other = await app.connect(ben);
   await app.connections.replaceTokens(connection.id, (await app.connections.readTokens(other.id))!);
+  server.fault = oneFailedRevoke();
   expect(await app.open(connection.id)).toEqual({ ok: false, reason: "wrong-account" });
   expect(await app.windowOf(ben, connection.id)).toBeNull();
 });
@@ -190,6 +228,23 @@ it("refuses every return after cancel, also one that is being exchanged", async 
   expect(await late.finish(second)).toEqual({ ok: false, reason: "invalid-return" });
   expect(await app.connections.list()).toEqual([]);
   expect(await approvals(ada)).toEqual([]);
+});
+
+it.each(["a new connection", "an empty connection", "a connection in use"])("can be cancelled while the keychain is read for %s", async kind => {
+  const server = installServer("https://one.example.org"), app = installApp(), ada = await server.person("Ada");
+  if (kind === "a connection in use") await app.open((await app.connect(ada)).id);
+  if (kind === "an empty connection") await app.connections.add({ baseUrl: server.baseUrl });
+  const [row] = await app.connections.list(), rows = await app.stores.store.read();
+  const before = row && await app.stores.secrets.read(row.id);
+  const attempt = await app.start(server.baseUrl, { connectionId: row?.id }), returned = await browse(ada, attempt);
+  const { read } = app.stores.secrets;
+  app.stores.secrets.read = async id => { const secret = await read(id); attempt.cancel(); return secret; };
+  expect(await attempt.finish(returned)).toEqual({ ok: false, reason: "invalid-return" });
+  app.stores.secrets.read = read;
+  expect(await app.stores.store.read()).toBe(rows);
+  if (row) expect(await read(row.id)).toEqual(before);
+  expect(await approvals(ada)).toHaveLength(kind === "a connection in use" ? 1 : 0);
+  if (kind === "a connection in use") expect(await app.windowOf(ada, row.id)).toBe(ada.id);
 });
 
 it("says when the code was exchanged too late", async () => {
@@ -271,6 +326,63 @@ it.each([
   expect(sent.every(request => request.server === server.baseUrl)).toBe(true);
 });
 
+it.each([
+  ["empty tokens", { access_token: "", refresh_token: "", expires_in: 3600 }], ["an empty refresh token", { access_token: "a", refresh_token: "", expires_in: 3600 }],
+  ["no lifetime", { access_token: "a", refresh_token: "b" }], ["a negative lifetime", { access_token: "a", refresh_token: "b", expires_in: -1 }],
+  ["a lifetime of zero", { access_token: "a", refresh_token: "b", expires_in: 0 }],
+])("keeps the tokens when a renewal brings %s", async (_, body) => {
+  const { server, app, connection } = await one(), tokens = await app.connections.readTokens(connection.id);
+  later(8 * day);
+  server.fault = on("/oauth/token", refusing(200, body));
+  expect(await app.keepAlive(connection.id)).toEqual({ ok: false, reason: "offline" });
+  expect(await app.connections.readTokens(connection.id)).toEqual(tokens);
+});
+
+it.each([{}, { user: {} }, { user: { id: "" } }, { user: { id: 7 } }, { user: "Ada" }, null])("changes nothing when the server says %j about who is signed in", async body => {
+  const { server, app, ada, connection } = await one(), ben = await server.person("Ben");
+  await app.open(connection.id);
+  later(2 * 60 * minute);
+  sent.length = 0;
+  server.fault = on("/api/v1/auth/me", refusing(200, body));
+  expect(await app.open(connection.id)).toEqual({ ok: false, reason: "offline" });
+  expect(sent).toHaveLength(1);
+  const attempt = await app.start(server.baseUrl);
+  expect(await attempt.finish(await browse(ben, attempt))).toEqual({ ok: false, reason: "offline" });
+  expect(await app.connections.list()).toEqual([connection]);
+  expect(await approvals(ben)).toEqual([]);
+  server.fault = undefined;
+  expect(await app.windowOf(ada, connection.id)).toBe(ada.id);
+});
+
+it("drops a name and an email that are not text", async () => {
+  const server = installServer("https://one.example.org"), app = installApp(), ada = await server.person("Ada");
+  server.fault = on("/api/v1/auth/me", refusing(200, { user: { id: ada.id, displayName: 42, email: ["x"] } }));
+  expect((await app.connect(ada)).account).toEqual({ subject: ada.id, email: undefined, displayName: undefined });
+});
+
+it("tells the network stack to refuse redirects in every request", async () => {
+  const { server, app, connection } = await one();
+  await app.open(connection.id);
+  later(8 * day);
+  await app.keepAlive(connection.id);
+  app.jars.clear();
+  server.fault = on("/api/v1/auth/app-session", refusing(404));
+  await app.open(connection.id);
+  await app.signOut(connection.id);
+  expect(new Set(sent.map(({ path }) => path))).toEqual(new Set(["/oauth/token", "/api/v1/auth/me", "/api/v1/auth/app-session", "/api/v1/instance", "/oauth/revoke"]));
+  expect(new Set(sent.map(({ redirect }) => redirect))).toEqual(new Set(["error"]));
+});
+
+it("refuses an answer from elsewhere when the network stack followed a redirect", async () => {
+  const { server, app, connection } = await one(), tokens = await app.connections.readTokens(connection.id);
+  later(2 * 60 * minute);
+  for (const path of ["/api/v1/auth/me", "/oauth/token"]) {
+    server.fault = on(path, "redirected");
+    expect(await app.open(connection.id), path).toEqual({ ok: false, reason: "offline" });
+    expect(await app.connections.readTokens(connection.id)).toEqual(tokens);
+  }
+});
+
 it("gives up after 15 seconds, also when the network stack ignores the signal", async () => {
   const { server, app, connection } = await one();
   server.fault = on("/api/v1/auth/me", "silent");
@@ -324,6 +436,22 @@ it("says when a store failed, and leaves no approval behind", async () => {
   for (const call of [app.open, app.keepAlive, app.signOut]) expect(await call(connection.id)).toEqual({ ok: false, reason: "storage" });
 });
 
+it.each(["store", "secrets"] as const)("leaves an empty connection to the next person when the %s cannot be written", async broken => {
+  const server = installServer("https://one.example.org"), app = installApp();
+  const ada = await server.person("Ada"), ben = await server.person("Ben");
+  const empty = await app.connections.add({ baseUrl: server.baseUrl, label: "Work" });
+  const attempt = await app.start(server.baseUrl, { connectionId: empty.id }), returned = await browse(ada, attempt);
+  const target = app.stores[broken], { write } = target;
+  target.write = async () => { throw new Error("Locked"); };
+  server.fault = oneFailedRevoke();
+  expect(await attempt.finish(returned)).toEqual({ ok: false, reason: "storage" });
+  target.write = write;
+  expect(await approvals(ada)).toEqual([]);
+  expect(await app.connections.list()).toEqual([empty]);
+  expect(await app.stores.secrets.read(empty.id)).toBeNull();
+  expect(await app.connect(ben, { connectionId: empty.id })).toMatchObject({ id: empty.id, account: { subject: ben.id } });
+});
+
 it("renews weekly to keep a connection alive, and not before", async () => {
   const { app, connection } = await one();
   expect(await app.keepAlive(connection.id)).toEqual({ ok: true, value: undefined });
@@ -354,8 +482,9 @@ it.each(["remove", "replace"] as const)("throws a renewal away when it meets %s"
   later(2 * 60 * minute);
   const fresh = (await other.connections.readTokens((await other.connect(ada)).id))!;
   expect(await approvals(ada)).toHaveLength(2);
-  server.fault = async ({ path, body }) => {
-    if (path !== "/oauth/token" || !body.includes("refresh_token")) return;
+  const revokeFails = oneFailedRevoke();
+  server.fault = async request => {
+    if (request.path !== "/oauth/token" || !request.body.includes("refresh_token")) return revokeFails(request);
     if (action === "remove") await app.connections.remove(connection.id);
     else await app.connections.replaceTokens(connection.id, fresh);
   };
@@ -366,6 +495,21 @@ it.each(["remove", "replace"] as const)("throws a renewal away when it meets %s"
   expect((await app.stores.secrets.read(connection.id))?.tokens ?? null).toEqual(action === "remove" ? null : fresh);
   if (action === "remove") expect(result).toEqual(signedOut);
   else expect(result).toMatchObject({ ok: true, value: { accountId: ada.id } });
+});
+
+it.each(["remove", "replace"] as const)("goes by the state of today when a renewal fails after it meets %s", async action => {
+  const { server, app, ada, connection } = await one(), other = installApp();
+  const [{ id }] = await approvals(ada);
+  await server.handle(new Request(server.baseUrl + "/api/v1/me/connections/" + id, { method: "DELETE", headers: ada.headers }));
+  later(8 * day);
+  const fresh = (await other.connections.readTokens((await other.connect(ada)).id))!;
+  server.fault = async ({ path, body }) => {
+    if (path !== "/oauth/token" || !body.includes("refresh_token")) return;
+    if (action === "remove") await app.connections.remove(connection.id);
+    else await app.connections.replaceTokens(connection.id, fresh);
+  };
+  expect(await app.keepAlive(connection.id)).toEqual(action === "remove" ? signedOut : { ok: true, value: undefined });
+  if (action === "replace") expect(await app.open(connection.id)).toMatchObject({ ok: true });
 });
 
 it("waits for a renewal before it signs out, so that no approval stays", async () => {
