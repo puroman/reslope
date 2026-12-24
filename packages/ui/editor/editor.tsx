@@ -13,6 +13,7 @@ import { useUi } from "../runtime";
 import { editorBar, editorBarLeft, editorMeta, editorTitle } from "./classes";
 import { rememberEditToken, useEditorToken } from "./edit-token";
 import { indentSource, writeFile } from "./editing";
+import { HtmlFrame } from "./html-frame";
 import { presentationLink, withShareContext } from "./links";
 import { useEditorServices } from "./runtime";
 import ViewerBrand from "./viewer-brand";
@@ -308,7 +309,8 @@ function SourcePreview({ title, bind, versionId, src, html = "", runtime, connec
     return () => window.clearTimeout(timer);
   }, [html]);
   useLayoutEffect(() => frame.current ? bind(frame.current, versionId) : undefined, [bind, versionId]);
-  return <iframe ref={frame} className="editor-preview min-h-0 w-full flex-1 border-0 bg-(--color-preview-light)" title={title}
-    {...(src ? { src } : { srcDoc: withConnectSrcMeta(withPreviewRuntime(shown, runtime), connectSrc) })}
-    sandbox={`allow-scripts allow-forms allow-modals allow-popups${src ? " allow-downloads" : ""}`} />;
+  const common = { ref: frame, title, className: "editor-preview min-h-0 w-full flex-1 border-0 bg-(--color-preview-light)" };
+  const sandbox = "allow-scripts allow-forms allow-modals allow-popups";
+  return src ? <iframe {...common} src={src} sandbox={sandbox + " allow-downloads"} />
+    : <HtmlFrame {...common} html={withConnectSrcMeta(withPreviewRuntime(shown, runtime), connectSrc)} sandbox={sandbox} />;
 }
