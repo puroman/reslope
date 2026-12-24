@@ -4,8 +4,8 @@ import type { EditorPage } from "@reslope/contracts/editor";
 import type { ArtifactMetadata, BrowserAuthorization, BrowserAccount, BrowserIdentity, BrowserNotificationTarget, BrowserShare } from "@reslope/contracts/browser";
 import { commentScopeSchema } from "@reslope/contracts/discussions/contracts";
 import type { AnonymousFeedPage, ExploreFilters, ExplorePage, FeedFilters, FeedPage } from "@reslope/contracts/directory";
-import type { ServerFeature } from "@reslope/contracts/features";
-import { browserAnalytics, serverVersion, type PublicInstance } from "@reslope/contracts/instance";
+import { serverVersion, type ServerFeature } from "@reslope/contracts/features";
+import { browserAnalytics, type PublicInstance } from "@reslope/contracts/instance";
 
 export class ArtifactApiError extends Error {
   readonly status: number;

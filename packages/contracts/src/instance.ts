@@ -17,22 +17,6 @@ export function browserAnalytics(value: unknown): BrowserAnalytics | undefined {
   return analytics.posthog ? analytics : undefined;
 }
 
-/** The entries of a list that look as they should, or nothing if a server sent no list. */
-function entries(value: unknown, pattern: RegExp) {
-  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string" && pattern.test(entry)) : undefined;
-}
-
-/** What a server says about itself. An app shows the release to people, so a sentence must not pass as one. */
-export function serverVersion(data: { apiVersions?: unknown; release?: unknown; features?: unknown }): Pick<PublicInstance, "apiVersions" | "release" | "features"> {
-  const apiVersions = entries(data.apiVersions, /^\d{1,4}$/);
-  const features = entries(data.features, /^(?=.{1,64}$)[a-z\d]+(?:-[a-z\d]+)*$/);
-  return {
-    ...(apiVersions && { apiVersions }),
-    ...(typeof data.release === "string" && /^\d{1,5}(?:\.\d{1,5}){2}(?:-[a-z]{1,10}(?:\.\d{1,5})?)?$/.test(data.release) && { release: data.release }),
-    ...(features && { features }),
-  };
-}
-
 export interface PublicInstance {
   displayName: string;
   /** The versions of the API, as in /api/v1. */
