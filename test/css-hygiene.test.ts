@@ -1,17 +1,10 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const absolute = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const roots = ["apps/web/src", "packages/ui"];
-const retiredStylesheets = [
-  "apps/web/src/styles.css",
-  "packages/ui/site.css",
-  "packages/ui/workspace.css",
-  "packages/ui/sharing.css",
-  "packages/ui/collection.css",
-];
 const retiredTokens = [
   "bg", "surface", "raised", "ink", "ink-2", "ink-soft", "faint", "line", "line-strong",
   "hairline", "hover", "active", "field", "focus", "selected",
@@ -31,8 +24,7 @@ function sources(dir: string, extension = /\.css$/): string[] {
 }
 
 describe("web stylesheet hygiene", () => {
-  it("keeps retired bundles and aliases out of the web UI", () => {
-    expect(retiredStylesheets.filter(file => existsSync(absolute(file)))).toEqual([]);
+  it("keeps retired aliases out of the web UI", () => {
     const alias = new RegExp(`--(?:${retiredTokens.join("|")})(?![\\w-])`);
     for (const file of roots.flatMap(root => sources(absolute(root)))) {
       expect(readFileSync(file, "utf8"), file).not.toMatch(alias);

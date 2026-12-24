@@ -51,6 +51,7 @@ Package	Version	Declared license	Lockfile
 @csstools/media-query-list-parser	5.0.3	MIT	workspace
 @csstools/selector-resolve-nested	4.0.2	MIT-0	workspace
 @csstools/selector-specificity	6.0.1	MIT-0	workspace
+@dual-bundle/import-meta-resolve	4.2.1	MIT	workspace
 @emnapi/core	1.11.3	MIT	workspace
 @emnapi/runtime	1.11.3	MIT	workspace
 @emnapi/wasi-threads	1.2.3	MIT	workspace
@@ -59,6 +60,7 @@ Package	Version	Declared license	Lockfile
 @eslint/config-array	0.21.2	Apache-2.0	workspace
 @eslint/config-helpers	0.4.2	Apache-2.0	workspace
 @eslint/core	0.17.0	Apache-2.0	workspace
+@eslint/css-tree	4.1.5	MIT	workspace
 @eslint/eslintrc	3.3.6	MIT	workspace
 @eslint/js	9.39.5	MIT	workspace
 @eslint/object-schema	2.1.7	Apache-2.0	workspace
@@ -136,6 +138,7 @@ Package	Version	Declared license	Lockfile
 @nodelib/fs.walk	1.2.8	MIT	workspace
 @oxc-project/types	0.161.0	MIT	cli
 @oxc-project/types	0.161.0	MIT	workspace
+@pkgr/core	0.3.6	MIT	workspace
 @posthog/browser-common	0.14.2	MIT	workspace
 @posthog/core	1.69.2	MIT	workspace
 @posthog/types	1.427.2	MIT	workspace
@@ -265,6 +268,7 @@ Package	Version	Declared license	Lockfile
 @typescript/typescript-win32-arm64	7.1.2	Apache-2.0	workspace
 @typescript/typescript-win32-x64	7.1.2	Apache-2.0	cli
 @typescript/typescript-win32-x64	7.1.2	Apache-2.0	workspace
+@valibot/to-json-schema	1.8.1	MIT	workspace
 @vitest/expect	4.1.12	MIT	workspace
 @vitest/mocker	4.1.12	MIT	workspace
 @vitest/mocker	5.1.2	MIT	cli
@@ -397,6 +401,7 @@ escape-html	1.0.3	MIT	cli
 escape-html	1.0.3	MIT	workspace
 escape-string-regexp	4.0.0	MIT	workspace
 eslint	9.39.5	MIT	workspace
+eslint-plugin-better-tailwindcss	4.12.0	MIT	workspace
 eslint-plugin-react-hooks	7.1.1	MIT	workspace
 eslint-scope	8.4.0	BSD-2-Clause	workspace
 eslint-visitor-keys	3.4.3	Apache-2.0	workspace
@@ -606,6 +611,7 @@ math-intrinsics	1.1.0	MIT	cli
 math-intrinsics	1.1.0	MIT	workspace
 mathml-tag-names	4.0.0	MIT	workspace
 mdn-data	2.27.1	CC0-1.0	workspace
+mdn-data	2.38.1	CC0-1.0	workspace
 media-typer	1.1.1	MIT	cli
 media-typer	1.1.1	MIT	workspace
 meow	14.1.0	MIT	workspace
@@ -779,7 +785,9 @@ supports-color	10.2.2	MIT	workspace
 supports-color	7.2.0	MIT	workspace
 supports-hyperlinks	4.6.0	MIT	workspace
 svg-tags	1.0.0		workspace
+synckit	0.12.3	MIT	workspace
 table	6.10.2	BSD-3-Clause	workspace
+tailwind-csstree	0.3.3	Apache-2.0	workspace
 tailwind-merge	3.7.3	MIT	workspace
 tailwindcss	4.3.5	MIT	workspace
 tapable	2.3.6	MIT	workspace
@@ -822,6 +830,7 @@ update-browserslist-db	1.4.0	MIT	workspace
 uri-js	4.4.1	BSD-2-Clause	workspace
 use-sync-external-store	1.7.0	MIT	workspace
 util-deprecate	1.0.2	MIT	workspace
+valibot	1.6.0	MIT	workspace
 vary	1.1.2	MIT	cli
 vary	1.1.2	MIT	workspace
 vite	8.4.3	MIT	cli
