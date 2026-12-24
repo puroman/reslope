@@ -591,11 +591,22 @@ describe.each(drivers)("metadata store on %s", (_name, driver) => {
 
     it("prunes at most a thousand opens at a time, oldest first", async () => {
       await store.pruneSiteViews(5000);
-      const id = await addSite();
-      for (const part of [0, 1, 2]) await store.rbacQuery(`INSERT INTO site_views (site_id, viewed_at) VALUES ${Array.from({ length: 401 }, (_, i) => `($1, ${part * 401 + i})`)}`, [id]);
-      const pruned = await Promise.all([store.pruneSiteViews(5000), store.pruneSiteViews(5000)]);
-      expect(pruned.sort((a, b) => a - b)).toEqual([203, 1000]);
-      expect(await store.rbacQuery("SELECT opens FROM archived_view_counts WHERE site_id=$1", [id])).toEqual([{ opens: 1203 }]);
+      const id = await addSite(), left = () => store.rbacQuery("SELECT viewed_at FROM site_views WHERE site_id=$1 ORDER BY viewed_at", [id]);
+      const add = async () => {
+        for (const part of [0, 1, 2]) await store.rbacQuery(`INSERT INTO site_views (site_id, viewed_at) VALUES ${Array.from({ length: 401 }, (_, i) => `($1, ${part * 401 + i})`)}`, [id]);
+      };
+      await add();
+      expect(await store.pruneSiteViews(5000)).toBe(1000);
+      const newest = await left();
+      expect([newest.length, Number(newest[0].viewed_at)]).toEqual([203, 1000]);
+      expect(await store.pruneSiteViews(5000)).toBe(203);
+      // Two at once skip each other's rows, so they may share them in any way. None is lost or counted twice.
+      await add();
+      const [one, other] = await Promise.all([store.pruneSiteViews(5000), store.pruneSiteViews(5000)]);
+      expect(Math.max(one, other)).toBeLessThanOrEqual(1000);
+      expect(one + other).toBe(1203);
+      expect(await left()).toEqual([]);
+      expect(await store.rbacQuery("SELECT opens FROM archived_view_counts WHERE site_id=$1", [id])).toEqual([{ opens: 2406 }]);
     });
 
     it("swaps an upload's file list only from the state the caller saw", async () => {

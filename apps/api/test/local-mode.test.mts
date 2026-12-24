@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, type StdioOptions } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,6 +59,8 @@ test("local mode serves one owner on one loopback port", async t => {
     assert.equal(await statusFor(first.url + path, "localhost:" + new URL(first.url).port), 400, path);
   }
   assert.equal((await fetch(first.url)).status, 401);
+  const { release } = await (await fetch(first.url + "/api/v1/instance")).json() as { release: string };
+  assert.equal(release, JSON.parse(await readFile(new URL("package.json", root), "utf8")).version);
 
   const reply = await first.exchange();
   assert.equal(reply.status, 200);

@@ -68,6 +68,11 @@ export function sharingApi() {
       return [200, { policy, source: main.source, sourceId: null, sourceName: null, revision: main.revision, pending: false, passcode: main.passcode }];
     }
     if (resource === "sharing") {
+      if (method === "PUT" && main.viewerAccess) {
+        const choice = body!.viewerAccess as typeof main.viewerAccess.choice;
+        main.viewerAccess = { ...main.viewerAccess, choice, effective: choice === "inherit" ? main.viewerAccess.inherited : choice };
+        return [200, { viewerAccess: main.viewerAccess }];
+      }
       const term = query.get("q")?.toLowerCase();
       if (term !== undefined) return [200, { members: PEOPLE.filter(row => row.name!.toLowerCase().includes(term)).map(row => ({
         person: row, binding: panel.bindings.find(item => item.subject.id === row.id) ?? null, access: access(row.id) })) }];

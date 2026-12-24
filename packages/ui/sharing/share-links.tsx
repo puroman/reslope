@@ -140,7 +140,8 @@ export default function ShareLinks({ slug, visibility, managedRequest: request, 
     const patch = patchOf(share), changes = revoke ? [] : changesOf(share);
     const notes = revoke ? ["Links already sent out will stop working immediately. This cannot be undone."]
       : changes.length === 1 && patch.label !== undefined ? ["Only the name changes. The link address and access permissions stay the same."] : [
-        "The existing link will use these new settings. Some previous visitors may lose access or need to verify their identity again.",
+        patch.policy === "public" ? "Anyone who has this link will be able to open it without signing in."
+          : "The existing link will use these new settings. Some previous visitors may lose access or need to verify their identity again.",
         "To keep the original audience's access unchanged, create a separate link instead.",
         ...patch.expiresInDays === undefined ? [] : ["The new expiry starts when you save."],
       ];

@@ -29,20 +29,20 @@ export default function NewLinkDialog({ link, versions, busy, error, onChange, o
         {busy ? <Loader2 size={16} className="spin" /> : <Link2 size={16} />} {t("Create")}
       </Button>
     </>}>
-    <Choice ref={first} label={t("Link permissions")} value={link.mode} options={modes}
+    <Choice ref={first} label={t("Link permissions")} value={link.mode} options={modes} disabled={busy}
       hint={link.mode === "edit" ? t("Editable links change this site for everyone following its latest version.") : undefined}
       onChange={mode => set({ mode, versionId: mode === "edit" ? "" : link.versionId })} />
-    <Choice label={t("Shared version")} value={link.versionId} disabled={link.mode === "edit"} onChange={versionId => set({ versionId })}
+    <Choice label={t("Shared version")} value={link.versionId} disabled={busy || link.mode === "edit"} onChange={versionId => set({ versionId })}
       options={{ "": t("Follow latest version"), ...Object.fromEntries(versions.map((version, index) => [version.id, versionName(version, index)])) }} />
-    <Choice label={t("Who can open this link")} hint={t(POLICY_HINT[link.policy])} value={link.policy} options={policies} onChange={policy => set({ policy })} />
+    <Choice label={t("Who can open this link")} hint={t(POLICY_HINT[link.policy])} value={link.policy} options={policies} disabled={busy} onChange={policy => set({ policy })} />
     {link.policy === "people" && <PeoplePicker people={link.people} disabled={busy} onChange={people => set({ people })} />}
     {link.policy === "passcode" && <p className={hint}>
       {t("A 6-character passcode is generated on creation (without the easily confused 0/O/1/I). The passcode is")} <b>{t("shown only once")}</b>{t("; after that not even you can look it up — only its hash is stored.")}
     </p>}
     <Field label={t("Link name")}>
-      <Input placeholder={t("e.g. for the client / weekly demo")} value={link.label} maxLength={60} onChange={event => set({ label: event.target.value })} />
+      <Input placeholder={t("e.g. for the client / weekly demo")} value={link.label} maxLength={60} disabled={busy} onChange={event => set({ label: event.target.value })} />
     </Field>
-    <Choice label={t("Expiry")} value={link.expiry} options={expiries} onChange={expiry => set({ expiry })} />
+    <Choice label={t("Expiry")} value={link.expiry} options={expiries} disabled={busy} onChange={expiry => set({ expiry })} />
     <Banner tone="warning">{t("Nobody will be notified — you need to send the link yourself.")}</Banner>
     {error && <Banner tone="danger" announce="assertive">{error}</Banner>}
   </Dialog>;
