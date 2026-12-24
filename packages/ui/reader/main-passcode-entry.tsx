@@ -3,7 +3,8 @@ import type { Translator } from "@reslope/contracts/i18n";
 import { Button, ButtonLink, Field, FocusCard, Input } from "../design";
 import { CurrentAccount, recoveryActions, recoveryNote } from "./access-notice";
 
-const ERRORS: Record<string, string> = { slow: "Too many attempts. Try again later.", empty: "Please enter the passcode" };
+const ERRORS: Record<string, string> = { slow: "Too many attempts. Try again later.", empty: "Please enter the passcode",
+  unavailable: "The service is temporarily unavailable." };
 
 /** A plain form, so that a passcode opens the artifact without any script. The desktop app passes `onSubmit`. */
 export default function MainPasscodeEntry({ action, onSubmit, homeHref, version, error, label, signInEnabled, children, t }: {
