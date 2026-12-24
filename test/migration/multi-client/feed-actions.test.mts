@@ -87,7 +87,7 @@ for (const mount of mounts) {
     await page.waitForSelector("[data-artifact-version]");
     assert.equal(await page.$eval("[data-artifact-version]", el => (el as HTMLElement).dataset.artifactVersion), versionId);
     await page.locator('button[aria-label="Show artifact actions"]').click();
-    await page.locator('.reader-header a[data-viewer-return]').click();
+    await page.locator('a[data-viewer-return]').click();
     await page.waitForSelector(trigger);
     assert.equal(new URL(page.url()).pathname.replace(/\/$/, ""), mount);
     assert.equal(new URL(page.url()).search, "?" + query);

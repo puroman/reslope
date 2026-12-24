@@ -52,13 +52,6 @@ export function activityLines<V extends VersionStamp>(items: Activity<V>[]): Act
   return lines;
 }
 
-/** The two people to show for the news: whoever came last, and the next one who looks different. */
-export function newsmakers<V>(news: Activity<V>[]): Person[] {
-  const [first, ...rest] = news.flatMap(({ actor }) => actor ?? []);
-  const second = first && rest.find(({ name, avatar }) => name !== first.name || (avatar ?? null) !== (first.avatar ?? null));
-  return [first, second].filter(person => person !== undefined);
-}
-
 /** The versions of an artifact, newest first. */
 export function createVersions<V extends VersionStamp>(read: () => Promise<V[]>, clock: FeedClock) {
   const state = followed<V[]>([]);

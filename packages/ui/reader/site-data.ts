@@ -19,12 +19,14 @@ export async function call<T>(request: typeof fetch, url: string, failure: strin
 
 /**
  * Reads one resource of a site, and again on `reload`. Only the newest question is answered. A failed repeat keeps
- * what is on screen; a refusal removes it. With `live`, it follows changes of the versions made here.
+ * what is on screen; a refusal removes it. Without a `url` it reads
+ * nothing. With `live`, it follows changes of the versions made here.
  */
-export function useSiteData<T>(request: typeof fetch, url: string, failure: string, { share, live }: { share?: string; live?: boolean } = {}) {
+export function useSiteData<T>(request: typeof fetch, url: string | undefined, failure: string, { share, live }: { share?: string; live?: boolean } = {}) {
   const [state, setState] = useState<{ data?: T; error?: Failure }>({});
   const turn = useRef(0);
   const reload = useCallback(async () => {
+    if (!url) return;
     const mine = ++turn.current;
     const next = await call<T>(request, url, failure, share ? { headers: { "x-artifact-share": share } } : {})
       .then(data => ({ data }), (error: Failure) => ({ error }));

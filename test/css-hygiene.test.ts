@@ -44,7 +44,7 @@ describe("web stylesheet hygiene", () => {
     const read = (extension: RegExp) => roots.flatMap(root => sources(absolute(root), extension)).map(file => readFileSync(file, "utf8")).join("\n");
     const used = [...read(/\.tsx?$/).matchAll(/animate-\[([a-z][a-z0-9-]*)/g)].map(match => match[1]);
     const defined = new Set([...read(/\.css$/).matchAll(/@keyframes ([\w-]+)/g)].map(match => match[1]));
-    expect(used.length).toBeGreaterThan(5);
+    expect(used.length).toBeGreaterThan(3);
     expect([...new Set(used)].filter(name => !defined.has(name))).toEqual([]);
   });
 

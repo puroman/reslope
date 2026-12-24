@@ -4,8 +4,8 @@ import { cn } from "@reslope/ui/cn";
 import { Button } from "@reslope/ui/design";
 
 /* Beside the artifact on a wide screen, a sheet over its lower part on a phone. The sheet stays above the keyboard. */
-const panelClass = cn("reader-data-panel fixed inset-[var(--reader-data-top)_0_0_auto] z-(--layer-popover) flex w-(--reader-data-width) flex-col border-s border-input bg-card text-base/6 text-foreground shadow-(--shadow-md) sm:text-sm/5",
-  "max-sm:inset-[auto_0_var(--comment-keyboard-inset,0px)] max-sm:h-[min(calc(var(--control-lg)*11),calc(100dvh-var(--reader-data-top)-var(--comment-keyboard-inset,0px)))] max-sm:w-auto max-sm:rounded-t-2xl max-sm:border");
+const panelClass = cn("reader-data-panel fixed inset-[0_0_0_auto] z-(--layer-popover) flex w-(--reader-data-width) flex-col border-s border-input bg-card text-base/6 text-foreground shadow-(--shadow-md) sm:text-sm/5",
+  "max-sm:inset-[auto_0_var(--comment-keyboard-inset,0px)] max-sm:h-[min(calc(var(--control-lg)*11),calc(100dvh-var(--comment-keyboard-inset,0px)))] max-sm:w-auto max-sm:rounded-t-2xl max-sm:border");
 const bodyClass = cn("reader-data-body min-h-0 flex-1 overflow-auto overscroll-contain p-4 [scrollbar-gutter:stable]",
   "[&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-[length:inherit] [&_h3]:font-medium");
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
-import { activityLines, createVersions, newsmakers, timeline, type VersionStamp } from "@reslope/ui/comments/core/activity";
+import { activityLines, createVersions, timeline, type VersionStamp } from "@reslope/ui/comments/core/activity";
 import { createLikes, type Likes } from "@reslope/ui/comments/core/likes";
 import { createUnread, joinProgress, parseProgress, type ReadMark, type ReadProgress, type Unread } from "@reslope/ui/comments/core/unread";
 
@@ -545,12 +545,6 @@ describe("the timeline", () => {
     expect(activityLines(all)).toMatchObject([
       { kind: "Likes", id: "l3", others: 1 }, { kind: "Versions", newest: { number: 3 }, oldest: { number: 2 } }, { kind: "Comments", id: "t1" },
       { kind: "Likes", id: "l1", others: 0 }, { kind: "Versions", newest: { number: 1 }, oldest: { number: 1 } }, { kind: "Comments", id: "t2" }]);
-  });
-
-  it("shows two different people", () => {
-    expect(newsmakers(all).map(person => person.name)).toEqual(["Cleo", "Ben"]);
-    expect(newsmakers(all.filter(({ kind }) => kind === "Likes"))).toHaveLength(1);
-    expect(newsmakers([])).toEqual([]);
   });
 
   it("keeps the versions through a passing failure", async () => {

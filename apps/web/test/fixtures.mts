@@ -249,6 +249,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     <section><article><h2>Individual</h2>For a single workspace.</article><article><h2>Team</h2>For growing teams.</article><article><h2>Enterprise</h2>For larger organizations.</article></section>
     </main></body></html>`;
   let readerArrival = 0;
+  let readerChange: Record<string, unknown> = {};
   let webOrigin: string | undefined;
   const server = createServer(async (request, response) => {
     const url = new URL(request.url!, "http://localhost");
@@ -403,6 +404,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       const creator = { name: "Jae Lee", avatar: null, own: false };
       const discussion = { siteId: "fixture-reader", filePath: "index.html", packagePaths: false,
         userId: actor ? readerUser : null, oidcEnabled: false };
+      const edits = Boolean(actor) && actor !== "viewer";
       const requested = url.searchParams.get("version");
       const version = readerVersions.find(item => item.id === requested) ?? readerVersions[0];
       const route = url.pathname.slice(apiPath.length);
@@ -411,10 +413,12 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       if (route === "/api/v1/artifacts/q3") return read({ slug: "q3", title: readerTitle, description: readerDescription,
         kind: "single", version, discussion, editorAction: "edit",
         ...(actor && liveSetup && { liveSetup: true }),
-        ...(actor && { management: { visibility: "private", viewerId: readerUser, emailDomains: [] } }),
+        ...(edits && { management: { visibility: "private", viewerId: readerUser, emailDomains: [] } }),
         details: { visibility: "private", audience: "private", tags: [], tagGroups: [], pinned: false,
           participants: [{ name: "Jae Lee", role: "author", tone: 2 }, { name: "Ana Ruiz", role: "commenter", tone: 4 }] },
-        permissions: { canEditContent: !!actor, canReadSource: !!actor, canRename: !!actor, canRollback: !!actor },
+        permissions: { canEditContent: edits, canReadSource: !!actor, canRename: edits, canRollback: edits, canDelete: actor === "owner" },
+        ...(actor === "owner" && { dataCopyAllowed: true }),
+        ...readerChange,
       });
       if (route === "/api/preview/q3/") {
         return response.writeHead(200, { "content-type": "text/html", "content-security-policy": "sandbox allow-scripts" }).end(readerPreview);
@@ -685,6 +689,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     refuseNextShareWrite() { rejectShareWrite = true; },
     routeWeb(origin: string) { webOrigin = origin; },
     addReaderActivity() { readerArrival = Date.now(); },
+    /** Gives the artifact of the reader fixture other metadata, such as a status. */
+    changeReader(change: Record<string, unknown>) { readerChange = change; },
     fail() { status = 503; },
     recover() { status = 200; },
     setDisplayName(value: string) { displayName = value; },

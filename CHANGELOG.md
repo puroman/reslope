@@ -12,6 +12,12 @@ This file lists the changes people notice in each release: what is new, what is 
 - **A phone app can sign you in through the system's browser sheet.** This is the server part; the app follows. ([details](docs/APP-SIGN-IN.md#on-a-phone), [#35](https://github.com/puroman/reslope/issues/35))
 - **An app can show an artifact in a web view without cookies.** `GET /api/v1/artifacts/<slug>/preview-address` gives it an address for one version, valid for up to 30 minutes, and a new one before the old one ends. ([details](docs/API.md#show-a-version-in-an-app), [#35](https://github.com/puroman/reslope/issues/35))
 
+### Changed
+
+- **The reader shows the artifact and one button.** Press the button for Back, Like, Comments, Share and "…". The artifact never moves, and the button can still be dragged away. It carries a word only for a draft, a retired artifact or an older version.
+- **The "…" menu is one short list.** It says who can open the artifact and offers Versions, Pin, Download, Rename and Delete, as far as you may use them. The time of the last data change is in this menu too.
+- **Versions are one list.** A press opens a version. An older one offers "Restore this version", which adds a new version and keeps the others, and the way back to the current one.
+
 ### Removed
 
 - **The reader does less, and the command line does the rest.** These left the reader:

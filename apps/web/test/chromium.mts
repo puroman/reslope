@@ -31,20 +31,27 @@ export async function openChromium(t: TestContext) {
 }
 
 export async function revealReader(page: Page) {
-  await page.waitForSelector(".reader-indicator, .reader-header", { visible: true });
+  await page.waitForSelector(".reader-indicator[data-placed], #reader-tools", { visible: true });
   if (await page.$(".reader-indicator")) await page.locator(".reader-indicator").click();
-  await page.waitForSelector(".reader-header", { visible: true });
+  await page.waitForSelector("#reader-tools", { visible: true });
 }
+
+/** The menu of the reader and one of its lines. */
+export const readerMenu = '[role="menu"][data-open]:has(.reader-access, [role="menuitem"])';
+export const readerItem = (name: string) => `::-p-aria([name="${name}"][role="menuitem"])`;
 
 export async function openReaderMore(page: Page) {
   await revealReader(page);
-  const more = '#reader-tools [aria-label="More"]';
-  if (!(await page.$('.reader-card[aria-label="More"]'))) await page.locator(more).click();
-  await page.waitForSelector('.reader-card[aria-label="More"]', { visible: true });
+  if (!(await page.$(readerMenu))) await page.locator('#reader-tools [aria-label="More"]').click();
+  await page.waitForSelector(readerMenu, { visible: true });
 }
 
 export async function hideReader(page: Page) {
-  await openReaderMore(page);
-  await page.locator(".reader-card .reader-close").click();
+  if (await page.$(readerMenu)) {
+    await page.keyboard.press("Escape");
+    await page.waitForSelector('[role="menu"]', { hidden: true });
+  }
+  await page.locator("#reader-tools").wait();
+  await page.keyboard.press("Escape");
   await page.waitForSelector(".reader-indicator", { visible: true });
 }

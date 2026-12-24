@@ -8,7 +8,7 @@
     "build:desktop": "bun --bun vite build --config vite.desktop.config.ts && bun ../../scripts/web-notices.mjs desktop",
     "start": "bun server.mjs",
     "test:ssr": "bun test --timeout 120000 ./test/ssr.test.mts ../../test/migration/gateway/routes.test.mts",
-    "test:browser": "bun test --timeout 120000 ./test/browser.test.mts",
+    "test:browser": "bun test --timeout 120000 ./test/browser.test.mts ./test/reader.test.mts",
     "test:desktop": "bun run build:desktop && bun test --timeout 120000 ./test/desktop-files.test.mts ../../test/migration/desktop/interface.test.mts ../../test/migration/desktop/frames.test.mts"
   },
   "dependencies": {

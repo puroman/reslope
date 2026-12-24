@@ -1,14 +1,13 @@
 import { useEffect, useState, type RefObject } from "react";
 import { ArrowLeft } from "lucide-react";
-import { Button } from "../design";
+import { MenuItem } from "../design";
 import { useUi } from "../runtime";
 import { useFrameMessage } from "./frame-message";
 
-/** Leads from a file of a package back to its list of files. The page in the frame says where it is. */
-export default function PackageNavigation({ directoryUrl, frameRef, onNavigate }: {
+/** Leads from a file of a package back to its list of files, as a line of the reader's menu. The page in the frame says where it is. */
+export default function PackageNavigation({ directoryUrl, frameRef }: {
   directoryUrl: string;
   frameRef: RefObject<HTMLIFrameElement | null>;
-  onNavigate: () => void;
 }) {
   const { t, path } = useUi();
   const [insideFile, setInsideFile] = useState(false);
@@ -24,10 +23,9 @@ export default function PackageNavigation({ directoryUrl, frameRef, onNavigate }
     return () => frame.removeEventListener("load", ask);
   }, [frameRef]);
   if (!insideFile) return null;
-  return <Button variant="menu" data-package-directory className="reader-menu-action" onClick={() => {
+  return <MenuItem label={t("Back to file directory")} icon={<ArrowLeft data-package-directory size={16} />} onClick={() => {
     if (!frameRef.current) return;
     frameRef.current.src = path(directoryUrl);
     setInsideFile(false);
-    onNavigate();
-  }}><ArrowLeft size={14} aria-hidden="true" />{t("Back to file directory")}</Button>;
+  }} />;
 }
