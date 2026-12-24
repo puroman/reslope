@@ -60,7 +60,7 @@ export async function droppedFiles(transfer: Pick<DataTransfer, "items" | "files
 
 /** Folders, archives and loose files are sent as a package. A single page or document is not. */
 export function packageFor({ files, folder }: Picked): PackageOptions | undefined {
-  if (folder) return { source: "folder", directories: folder.directories };
+  if (folder) return { source: "folder", directories: folder.directories, ...(folder.name && { name: folder.name }) };
   if (files.length === 1) {
     const [{ path, file }] = files;
     if (archiveFormat(path)) return { source: "archive", name: file.name };

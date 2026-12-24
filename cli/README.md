@@ -85,7 +85,8 @@ review the change in the app (409). After a successful publish retry only the fa
 ## Work from a folder
 
 `push` and `pull` link a local folder to one artifact through a `.reslope.json` file in that folder.
-The link file is hidden, so it is never uploaded.
+The link file is hidden, so it is never uploaded. An artifact can also describe itself in a visible
+[`reslope.json`](../docs/RESLOPE-JSON.md), which is uploaded with the other files.
 
 ```bash
 reslope push dist/ --title "Q3 dashboard"   # first push creates the artifact and links dist/

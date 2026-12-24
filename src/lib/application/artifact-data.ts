@@ -434,7 +434,8 @@ export const runtimePublish = dataHandler(async (request, siteId) => {
     const parsed = runtimePublishRequest.safeParse(raw);
     if (!parsed.success) invalid("Expected HTML or a list of file edits.");
     const files = typeof parsed.data === "string" ? [{ path: served.entry, content: parsed.data }] : parsed.data;
-    const result = await editSite(site.slug, { files }, {
+    // The page may save its files. Naming the capabilities keeps it from giving itself others through reslope.json.
+    const result = await editSite(site.slug, { files, capabilities: current.capabilities }, {
       ...apiAuditContext(request, actor),
       authorizeCommit: async (lockedSite, liveSession) => {
         if (liveSession?.id !== session.id || lockedSite.id !== site.id) notWriter();
