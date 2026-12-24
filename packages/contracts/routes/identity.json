@@ -1161,6 +1161,9 @@
         "oidcEnabled": {
           "type": "boolean"
         },
+        "localOwner": {
+          "type": "boolean"
+        },
         "operator": {
           "type": "boolean"
         },
