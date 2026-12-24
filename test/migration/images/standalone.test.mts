@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -198,6 +198,7 @@ for (const prefix of ["", "/team/artifacts"]) {
     await startWeb();
     await assertAgentDocuments(base);
     await assertGatewayRoutes(base);
+    assert.equal((await json(await http("/api/v1/instance"))).release, JSON.parse(await readFile("package.json", "utf8")).version);
     const document = await (await expectStatus(await http("/explore"), 200)).text();
     assert.match(document, /<!doctype html>/i);
     const bundle = [...document.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)]
