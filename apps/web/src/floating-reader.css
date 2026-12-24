@@ -11,8 +11,8 @@
     /* Where the room below the bar begins. The comments hang from it, so they rise when the bar slides away. */
     --reader-top: var(--header-height);
   }
-  .fs-viewer[data-floating]:has(.reader-header[data-tucked]) { --reader-top: env(safe-area-inset-top, 0px); }
-  .fs-viewer[data-floating]:has(.reader-header[data-tucked] :focus-visible) { --reader-top: var(--header-height); }
+  .fs-viewer[data-floating]:has(:where(.reader-header[data-tucked])) { --reader-top: env(safe-area-inset-top, 0px); }
+  .fs-viewer[data-floating]:has(:where(.reader-header[data-tucked] :focus-visible)) { --reader-top: var(--header-height); }
 
   /* Docking narrows the stage once and slides it with a transform, so the artifact reflows a single
      time and nothing below it shifts while the panel moves in. */
