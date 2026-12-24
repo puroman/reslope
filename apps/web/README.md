@@ -33,6 +33,23 @@ The runtime entry is `apps/web/server.mjs`. Package it with `apps/web/dist/serve
 
 Route `/`, `/explore`, `/me`, `/c/*`, `/for-agents`, `/for-agents/reference`, `/oauth/authorize`, `/activate`, `/s/*`, `/v/*`, and `/_web/assets/*` to web with the configured prefix. Route mounted `/api/*` and `/oauth/decision` to the API on the same public origin. Forward the request's `Accept` header on page routes. Document requests receive HTML, and hydrated React Router requests use `application/vnd.reslope.shell+json` on the same routes. The asset namespace serves hashed browser scripts and styles. Web returns 404 for an unknown shell route and 502 when a required API operation fails.
 
+## Interface of the desktop app
+
+```sh
+bun run --cwd apps/web build:desktop
+E2E_CHROME=/usr/bin/chromium bun run --cwd apps/web test:desktop
+```
+
+The first command writes the same screens to `apps/web/dist/desktop/`, for an app that shows them without the web server. The page loads its data from the API at its own origin with the session cookie. `vite.desktop.config.ts` lists the modules it replaces: the document, analytics and pictures of people from other hosts.
+
+The app that shows `index.html` has three things to do.
+
+- Answer page loads at the server's address with this file. That includes a reload, and the share, editor and approval pages, which open in a document of their own.
+- Point the `./assets/` addresses in it at the shipped files. Their origin must allow cross-origin reads, because module scripts and fonts need that.
+- Write the server's mount prefix, such as `/tools`, into `<meta name="reslope-base-path">`. Leave it empty at the root.
+
+`test/desktop-files.test.mts` fails if the files contain analytics, an inline script or an unknown address. `test/migration/desktop/interface.test.mts` in the root folder does the three things above in Chromium against a real API, and needs Docker and a built API.
+
 ## Browser verification
 
 ```sh
