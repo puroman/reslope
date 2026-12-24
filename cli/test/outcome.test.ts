@@ -1,11 +1,13 @@
+import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
 import { buildProgram, run } from "../src/cli.js";
 import { ReslopeClient } from "../src/client.js";
+import { signedIn, useAccount } from "../src/accounts.js";
 import { writeStoredConfig, writeToken } from "../src/config.js";
 import { LINK_FILE } from "../src/link.js";
 import { it, put } from "./workspace.js";
-import type { FakeServer } from "./fake-server.js";
+import { startFakeServer, type FakeServer } from "./fake-server.js";
 
 const html = "<html><body>Tide</body></html>";
 const badToken = "ahp_not_known_here";
@@ -34,6 +36,9 @@ function signIn(server: FakeServer, token = server.token()) {
   writeStoredConfig({ baseUrl: server.url });
   writeToken(server.url, token);
 }
+/** Signs in as a listed connection, which becomes the current one. Returns its name. */
+const connect = (server: FakeServer, email = "ann@example.com") => signedIn(server.url, server.token(), { email });
+const latest = (server: FakeServer, slug: string) => server.state.sites.get(slug)!.versions.at(-1)!;
 const owner = (server: FakeServer) => new ReslopeClient({ baseUrl: server.url, token: server.token(), sleep: async () => {} });
 
 /**
@@ -221,11 +226,10 @@ it("set exits 5 only when something was saved", async ({ server }) => {
 });
 
 it("update exits 5 when it renamed the artifact but could not describe it", async ({ server }) => {
-  const { slug } = await owner(server).createPaste(html);
-  signIn(server);
+  const { slug } = await owner(server).createPaste(html), name = await connect(server);
   const cli = terminal({ fetch: async (url, init) => String(url).endsWith("/description") ? Response.json({ error: "refused" }, { status: 400 }) : fetch(url, init) });
   const both = await strict(cli, "update", slug, "--title", "Wind", "--description", "It's weekly");
-  expect(both).toMatchObject({ code: 5, value: { title: "Wind" }, error: { code: "partly_done", next: `reslope set --description='It'\\''s weekly' ${slug}` } });
+  expect(both).toMatchObject({ code: 5, value: { title: "Wind" }, error: { code: "partly_done", next: `reslope --account=${name} set --description='It'\\''s weekly' ${slug}` } });
   expect((await strict(cli, "update", slug, "--description", "Weekly")).code).toBe(1);
 });
 
@@ -245,14 +249,20 @@ it("an import exits 5 once a batch is saved, and with the cause before that", as
 });
 
 it("names a command that continues after a conflict or a saved part", async ({ dir, server }) => {
-  const client = owner(server), { slug } = await client.createPaste(html);
-  signIn(server);
+  const client = owner(server), { slug } = await client.createPaste(html), name = await connect(server);
   const file = put(dir, "page.html", html);
-  expect((await strict(terminal(), "update", slug, file, "--expected-version", "ver_old")).error).toMatchObject({ code: "version_conflict", next: "reslope info " + slug });
+  expect((await strict(terminal(), "update", slug, file, "--expected-version", "ver_old")).error).toMatchObject({ code: "version_conflict", next: `reslope --account=${name} info ${slug}` });
   const refuse = terminal({ fetch: async (url, init) => /\/shares$/.test(String(url)) ? Response.json({ error: "refused" }, { status: 403 }) : fetch(url, init) });
   const partly = await strict(refuse, "publish", file, "--share", "login");
   // An agent runs this as it stands, so it must not open the link to everybody.
-  expect(partly).toMatchObject({ code: 5, error: { code: "partly_done", next: "reslope access links create --policy login " + partly.value.slug } });
+  const command = `reslope --account=${name} access links create --policy login ${partly.value.slug}`;
+  expect(partly).toMatchObject({ code: 5, error: { code: "partly_done", next: command, message: expect.stringMatching(/ Create one with: .*$/) } });
+  expect(partly.error!.message.endsWith("Create one with: " + command)).toBe(true);
+  expect((await refuse("publish", file, "--share", "login")).err.join("\n")).toContain(" --policy login ");
+  const undescribed = terminal({ fetch: async (url, init) => /\/description$/.test(String(url)) ? Response.json({ error: "refused" }, { status: 403 }) : fetch(url, init) });
+  const { error } = await strict(undescribed, "publish", file, "--description", "Tide table");
+  expect(error!.next).toMatch(/ set --description='Tide table' /);
+  expect(error!.message.endsWith("Set it with: " + error!.next)).toBe(true);
 });
 
 it("finding no match is the one exit 1 without an error", async ({ dir }) => {
@@ -282,4 +292,128 @@ for (const visibility of [undefined, "team"]) it("push saves the description" + 
   await push("First");
   put(folder, "index.html", html + "again");
   await push("Second");
+});
+
+it("never prints the share token, and says where the next page needs it", async ({ dir }) => {
+  const secret = "link-for-review", base = "https://shelf.example.test";
+  const cli = terminal({ fetch: async url => Response.json(String(url).includes("/grep")
+    ? { count: 1, matches: [{ slug: "bay", at: "p1", before: "", match: "Tide", after: "" }], next: "more", versionId: "ver_1" }
+    : { slug: "bay", url: "/s/bay", text: "Tide", next: "c4", truncated: true, total: 9, versionId: "ver_1" }) });
+  for (const json of [[], ["--json"]]) for (const args of [["grep", "Tide", "bay"], ["read", "bay"]]) {
+    const { code, out, err } = await cli("--base", base, "--tenant", "north", "--share-token", secret, ...json, ...args);
+    const text = err.join("\n");
+    expect(code, text).toBe(0);
+    expect(out.join("\n") + text).not.toContain(secret);
+    if (json.length && args[0] === "read") continue; // The JSON answer has the cursor.
+    expect(text).toContain(`reslope --base=${base} --tenant=north `);
+    expect(text).toContain("set RESLOPE_SHARE_TOKEN");
+  }
+  const conflict = terminal({ fetch: async () => Response.json({ error: "stale", currentVersionId: "ver_2" }, { status: 409 }) });
+  vi.stubEnv("RESLOPE_TOKEN", "ahp_member");
+  const { error, err } = await strict(conflict, "--base", base, "--share-token", secret, "delete", "bay");
+  expect(err.join("\n")).not.toContain(secret);
+  expect(error).toMatchObject({ next: `reslope --base=${base} info bay`, message: expect.stringContaining("set RESLOPE_SHARE_TOKEN") });
+});
+
+it("next reaches the same server and account after another connection became current", async ({ server }) => {
+  const { slug } = await owner(server).createPaste(html), other = await startFakeServer();
+  try {
+    const name = await connect(server);
+    const refuse = terminal({ fetch: async (url, init) => /\/description$/.test(String(url)) ? Response.json({ error: "later" }, { status: 503 }) : fetch(url, init) });
+    const update = ["update", slug, "--title", "Wind", "--description", "Weekly"];
+    const { error } = await strict(refuse, ...update);
+    const elsewhere = await connect(other, "bob@example.com");
+    await useAccount(elsewhere);
+    expect(error!.next).toBe(`reslope --account=${name} set --description=Weekly ${slug}`);
+    expect((await terminal()(...error!.next!.split(" ").slice(1))).code).toBe(0);
+    expect(server.state.sites.get(slug)!.description).toBe("Weekly");
+    // The next shell command may not have the variables, and would then write as somebody else.
+    vi.stubEnv("RESLOPE_URL", server.url);
+    vi.stubEnv("RESLOPE_TOKEN", server.token());
+    const once = (await strict(refuse, "--tenant", "north", ...update)).error!;
+    expect(once).not.toHaveProperty("next");
+    expect(once.message).toContain(`Set it with: reslope --base=${server.url} --tenant=north set --description=Weekly ${slug} (with the same RESLOPE_TOKEN)`);
+  } finally { await other.close(); }
+});
+
+it("push exits 5 when the artifact is saved but the folder cannot be linked", async ({ dir, server }) => {
+  const name = await connect(server), folder = join(dir, "report"), file = join(folder, LINK_FILE);
+  put(folder, "index.html", html);
+  chmodSync(folder, 0o555);
+  const first = await strict(terminal(), "push", folder).finally(() => chmodSync(folder, 0o755));
+  const { slug } = first.value;
+  expect(existsSync(file)).toBe(false);
+  expect(first).toMatchObject({ code: 5, value: { slug, versionId: latest(server, slug).id, created: true, siteUrl: expect.stringContaining(slug) },
+    error: { code: "partly_done", message: expect.stringContaining("Do not push the folder again"), next: `reslope --account=${name} pull ${slug}` } });
+
+  await terminal()("pull", slug, join(dir, "copy"));
+  const copy = join(dir, "copy"), link = join(copy, LINK_FILE);
+  put(copy, "index.html", html + "again");
+  chmodSync(link, 0o444);
+  const second = await strict(terminal(), "push", copy);
+  expect(second).toMatchObject({ code: 5, value: { slug, created: false, versionId: latest(server, slug).id } });
+  const command = `reslope --account=${name} pull --take-server ${copy}`;
+  expect(second.error!.message).toContain(command);
+  expect(second.error).not.toHaveProperty("next"); // It drops later changes, so a person decides.
+});
+
+it("push keeps the reason when the same publication still runs, and names no version it has not seen", async ({ dir, server }) => {
+  const { slug } = await owner(server).createPaste(html);
+  await connect(server);
+  const folder = join(dir, "linked"), versionId = latest(server, slug).id;
+  put(folder, "index.html", html + "again");
+  put(folder, LINK_FILE, JSON.stringify({ base: server.url, slug, versionId, kind: "single", files: {} }));
+  const answer = (body: object) => terminal({ fetch: async (url, init) => init?.method && init.method !== "GET" && !/device|resolve/.test(String(url))
+    ? Response.json({ error: "Publication effects are in progress; retry the same request", ...body }, { status: 409 }) : fetch(url, init) });
+  const running = await strict(answer({ code: "operation_in_progress" }), "push", folder, "--visibility", "team");
+  expect(running).toMatchObject({ code: 1, value: undefined, error: { code: "operation_in_progress", message: expect.stringContaining("Run the same command again") } });
+  expect(running.error).not.toHaveProperty("next");
+  const unclear = await strict(answer({}), "push", folder);
+  expect(unclear).toMatchObject({ code: 4, error: { code: "conflict" } });
+  expect(running.error!.message + unclear.error!.message).not.toMatch(/<id>|newer version/);
+  // A read shows the newer version when the answer does not.
+  latest(server, slug).id = "ver_later";
+  expect((await strict(answer({}), "push", folder)).error!.message).toContain("newer version ver_later");
+});
+
+it("tells an accepted operator token from a refused one after a 401", async ({ dir }) => {
+  const base = "https://shelf.example.test";
+  vi.stubEnv("RESLOPE_TOKEN", "operator-secret");
+  const listing = (me: () => Response) => strict(terminal({ fetch: async url => String(url).endsWith("/auth/me") ? me()
+    : Response.json({ error: "Please sign in first" }, { status: 401 }) }), "--base", base, "folders", "list");
+  const accepted = await listing(() => Response.json({ user: null, operator: true }));
+  expect(accepted).toMatchObject({ code: 1, error: { code: "personal_sign_in_required", message: expect.stringContaining("needs a personal sign-in") } });
+  expect(await listing(() => Response.json({ user: null, operator: false }))).toMatchObject({ code: 3, error: { code: "token_unknown" } });
+  expect(await listing(() => Response.json({ error: "down" }, { status: 500 }))).toMatchObject({ code: 3, error: { code: "sign_in_required" } });
+});
+
+it("whoami names the real reason for a refused token", async ({ dir }) => {
+  const base = "https://shelf.example.test";
+  const ask = (answer: () => Response) => strict(terminal({ fetch: async () => answer() }), "--base", base, "whoami");
+  const refused = (code: string) => () => Response.json({ error: "refused", code }, { status: 401 });
+  const unknown = () => Response.json({ user: null, operator: false });
+  vi.stubEnv("RESLOPE_TOKEN", "pasted-by-mistake");
+  expect(await ask(unknown)).toMatchObject({ code: 3, value: { tokenStatus: "unidentified" }, error: { code: "token_unknown", message: "the token in RESLOPE_TOKEN is not known to this server: replace it or unset RESLOPE_TOKEN" } });
+  expect((await ask(refused("token_expired"))).error!.message).toContain("has expired");
+  expect((await ask(refused("token_revoked"))).error!.message).toContain("was revoked");
+  vi.stubEnv("RESLOPE_TOKEN", undefined);
+  writeStoredConfig({ baseUrl: base });
+  writeToken(base, "ahp_old");
+  expect(await ask(refused("token_expired"))).toMatchObject({ value: { tokenStatus: "token_expired" }, error: { message: "the stored token has expired: run `reslope login` again" } });
+});
+
+it("prints help as one JSON value and leaves --version alone", async ({ dir }) => {
+  const cli = terminal();
+  for (const args of [["info", "--help"], ["help", "info"], ["--help"]])
+    expect(await strict(cli, ...args), args.join(" ")).toMatchObject({ code: 0, value: { help: expect.stringContaining("Usage: reslope") }, err: [] });
+  const plain = await cli("info", "--help");
+  expect((await strict(cli, "info", "--help")).value.help.trimEnd()).toBe(plain.out.join("\n").trimEnd());
+  const version = await cli("--version");
+  expect(await cli("--json", "--version")).toEqual(version);
+  expect(version.out).toEqual([expect.stringMatching(/^\d+\.\d+\.\d+/)]);
+});
+
+it("treats an address that is not http or https as wrong usage", async ({ dir }) => {
+  for (const base of ["ftp://example.org", "not an address"])
+    expect(await strict(terminal(), "--base", base, "info", "bay")).toMatchObject({ code: 2, error: { code: "usage", message: expect.stringContaining("Base URL"), next: "reslope info --help" } });
 });

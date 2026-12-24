@@ -895,7 +895,7 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
   "publish - --description sample": {
     "code": 5,
     "err": [
-      "{"error":{"code":"partly_done","message":"The site was created but its description was not saved: refused. Set it with: reslope set sample --description <text>","next":"reslope set --description=sample sample"}}",
+      "{"error":{"code":"partly_done","message":"The site was created but its description was not saved: refused. Set it with: reslope --base=https://example.test/reports set --description=sample sample (with the same RESLOPE_TOKEN)"}}",
     ],
     "out": [
       "{
@@ -929,7 +929,7 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
   "rollback sample v1": {
     "code": 4,
     "err": [
-      "{"error":{"code":"conflict","message":"error 409: stale (current version v2 — export again and retry)","next":"reslope info sample"}}",
+      "{"error":{"code":"conflict","message":"error 409: stale (current version v2 — export again and retry)","next":"reslope --base=https://example.test/reports info sample"}}",
     ],
     "out": [],
   },

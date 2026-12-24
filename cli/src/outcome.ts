@@ -1,6 +1,7 @@
 /** The one rule for how a command ends: its exit code, and the error that --json prints. cli/README.md has the table. */
 import { AccountError } from "./accounts.js";
 import { ApiError } from "./client.js";
+import { AddressError } from "./config.js";
 import { t } from "./i18n.js";
 
 /** 6 is reserved for a comparison that finds differences. */
@@ -12,7 +13,7 @@ interface Detail {
   next?: string;
   /** What went wrong underneath. It gives the exit code, and the text if there is no message. */
   cause?: unknown;
-  /** The server may have refused because it does not know the token. */
+  /** The server may have refused because of the token. */
   denied?: boolean;
   /** Standard output has already told a person, so only --json repeats it. */
   told?: boolean;
@@ -29,8 +30,8 @@ const ownCodes: Record<number, string> = {
   [EXIT.failed]: "failed", [EXIT.usage]: "usage", [EXIT.signIn]: "sign_in_required", [EXIT.changed]: "conflict", [EXIT.partly]: "partly_done",
 };
 const statusCodes: Record<number, string> = { 401: "sign_in_required", 403: "forbidden", 404: "not_found", 409: "conflict", 429: "rate_limited" };
-/** Reasons why a connector did not start. The server answers 409, but nothing changed meanwhile. */
-const connectorStates = ["needs_key", "needs_approval", "stopped", "busy", "not_due", "budget_paused"];
+/** The server answers 409, but nothing changed meanwhile: a connector did not start, or the same publication still runs. */
+const unchanged = ["needs_key", "needs_approval", "stopped", "busy", "not_due", "budget_paused", "operation_in_progress"];
 
 /** The server's answer, also when the error that arrived was built around it. */
 export function answer(error: unknown): ApiError | undefined {
@@ -46,7 +47,7 @@ export function advice(error: unknown) {
 function statusExit(error: ApiError) {
   const { status, code } = error;
   if (status === 401) return EXIT.signIn;
-  if (status === 409) return code !== undefined && connectorStates.includes(code) ? EXIT.failed : EXIT.changed;
+  if (status === 409) return code !== undefined && unchanged.includes(code) ? EXIT.failed : EXIT.changed;
   return status === 400 && advice(error) !== undefined ? EXIT.usage : EXIT.failed;
 }
 
@@ -62,12 +63,14 @@ function text(error: unknown): string {
 export function describe(error: unknown): Failure {
   const api = answer(error), own = error instanceof CliError ? error : undefined, detail: Detail = own?.detail ?? {};
   const connection = error instanceof AccountError;
-  const exit = own?.exitCode ?? (connection ? EXIT.usage : api ? statusExit(api) : EXIT.failed);
+  // A 401 that names the token is certain. Any other can also mean that the token has no personal account.
+  const doubtful = api !== undefined && ([403, 404].includes(api.status) || api.status === 401 && !api.code?.startsWith("token_"));
+  const exit = own?.exitCode ?? (connection || error instanceof AddressError ? EXIT.usage : api ? statusExit(api) : EXIT.failed);
   const code = detail.code ?? (connection ? "connection" : exit === EXIT.partly || !api ? ownCodes[exit] : api.code ?? statusCodes[api.status] ?? ownCodes[exit]);
   return {
     exit, code, message: own && !own.message && detail.cause ? text(detail.cause) : text(error),
     next: detail.next ?? (connection ? "reslope accounts" : undefined),
-    denied: exit !== EXIT.partly && (detail.denied ?? (api !== undefined && [403, 404].includes(api.status))),
+    denied: exit !== EXIT.partly && (detail.denied ?? doubtful),
     told: detail.told ?? false,
   };
 }

@@ -39,7 +39,7 @@ server settings can change that. Check the returned URL and access before sharin
 | Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts) |
 | Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
 | Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
-| Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership |
+| Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
 
 Browser sign-in is separate. `logout` removes the local token only. It neither revokes the
 credential on the server nor unsets an environment override.
@@ -444,6 +444,12 @@ Every command follows this table.
   command fails with HTTP 403 or 404, the CLI asks the server once about the token, and exits with 3 if
   that is the reason. If the command succeeds because the artifact is public, it exits with 0 and
   prints a warning on standard error.
+- **An accepted token without a personal account,** such as an operator's, exits with 1 and
+  `personal_sign_in_required` where a command needs your own library, for example `folders list`.
+- **`operation_in_progress` exits with 1.** The same publication is still being finished, so nothing changed
+  meanwhile.
+- **`push` exits with 5 if it saved the artifact but could not write `.reslope.json`.** The message says how
+  to link a folder to it.
 
 ### Output for scripts and agents
 
@@ -456,12 +462,15 @@ to standard error as text. An error is one line of JSON on standard error, and a
 ```
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
-  `reslope accounts`), `sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
+  `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
   `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
-- `next` is a command that continues from here. It is absent if there is no single one.
+- `next` is a command that continues from here. It names the account or the server, and the tenant if you
+  gave one, so it works the same after you switch connections. It is absent if there is no single one, and
+  for a command that writes while `RESLOPE_TOKEN` is set. Then `message` says what to do.
 
-`--help` and `--version` print text, and `mcp` speaks its own protocol.
+`--help` with `--json` prints `{"help": "…"}`. `--version` always prints the bare number, and `mcp` speaks its
+own protocol.
 
 ### Development
 

@@ -49,7 +49,7 @@ it("explains how to select a server when none is configured", async ({ dir }) =>
 
 for (const base of ["file:///local", "not a url"]) {
   it("refuses base " + base, async ({ dir }) => {
-    const result = await terminal().command(1, "--base", base, "list");
+    const result = await terminal().command(2, "--base", base, "list");
     if (base.startsWith("file:")) expect(result.firstError).toMatch(/must start with http/);
   });
 }
@@ -111,12 +111,12 @@ it("shows a guarded preview command on the first publish alone", async ({ server
   const args = ["publish", "-", "--operation-key", "wind:morning"];
   const first = await json(...args);
   const id = server.state.sites.get(first.slug)!.versions.at(-1)!.id;
-  expect(first.previewNextStep.command).toBe('reslope preview ' + first.slug + ' --png "<local-file>" --expected-version ' + id + ' --expected-preview-revision 0');
+  expect(first.previewNextStep.command).toBe('reslope --account=127.0.0.1 preview --png "<local-file>" --expected-version ' + id + ' --expected-preview-revision 0 ' + first.slug);
   const replay = await json(...args);
   expect(replay.slug).toBe(first.slug);
   expect(replay.previewNextStep).toBeUndefined();
   const fresh = await terminal({ stdin: "<h1>Rain</h1>" }).command(0, "publish", "-");
-  expect(fresh.text).toContain("reslope preview");
+  expect(fresh.text).toMatch(/reslope --account=\S+ preview /);
 });
 
 it("routes Live setup to stderr or structured output for both creation and replacement", async ({ dir, server }) => {
