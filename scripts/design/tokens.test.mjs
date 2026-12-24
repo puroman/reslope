@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { compile } from "tailwindcss";
 import { checkTextContrast, generate } from "./tokens.mjs";
 
 test("emits deterministic stylesheets for the approved palette", () => {
@@ -8,6 +9,7 @@ test("emits deterministic stylesheets for the approved palette", () => {
   assert.deepEqual(files, generate().files);
   for (const [name, contents] of Object.entries(files)) {
     assert.equal(contents, readFileSync(new URL(`../../packages/ui/design/${name}`, import.meta.url), "utf8"));
+    if (name === "native.css") continue;
     assert.match(contents, /html\[data-theme="dark"\]\s*\{\s*--background:\s*oklch\(0\.0% 0\.000 0\)/);
     assert.match(contents, /--type-body:/);
   }
@@ -61,4 +63,49 @@ test("takes the installation's accent color for the brand and the focus ring onl
   const [ours, theirs] = [undefined, { accent: "#b45309" }].map(settings => values(block(generate(settings).files["tokens.css"], ":root")));
   const changed = Object.keys(ours).filter(name => ours[name] !== theirs[name]);
   assert.deepEqual(changed, ["ring", "sidebar-ring", "brand"]);
+});
+
+const native = generate().files["native.css"];
+
+test("gives native screens the web's colors and shadows, under the same names in light and dark", () => {
+  const web = generate().files["tokens.css"];
+  const [light, dark] = [["light", ":root"], ["dark", 'html[data-theme="dark"]']].map(([mode, selector]) => {
+    const tokens = values(block(web, selector));
+    const expected = Object.fromEntries(Object.entries(tokens)
+      .filter(([name]) => !/^(chevron|glass|glass-strong)$/.test(name))
+      .map(([name, value]) => [/^(color|shadow)-/.test(name) ? name : `color-${name}`, value.replace(/var\(--([\w-]+)\)/g, (_, source) => tokens[source])]));
+    const actual = values(block(native, `@variant ${mode}`));
+    assert.deepEqual(actual, expected);
+    return actual;
+  });
+  assert.deepEqual(Object.keys(light), Object.keys(dark));
+  assert.notEqual(light["color-background"], dark["color-background"]);
+});
+
+test("gives native screens the web's radii and phone type", () => {
+  const theme = values(block(native, "@theme"));
+  const tailwind = readFileSync(new URL("../../apps/web/src/tailwind.css", import.meta.url), "utf8");
+  for (const [, step, sign, offset] of tailwind.matchAll(/--radius-(\w+): (?:calc\()?var\(--radius\)(?: ([+-]) (\d+)px\))?;/g)) {
+    assert.equal(theme[`radius-${step}`], `${8 + Number((sign ?? "+") + (offset ?? 0))}px`, step);
+  }
+  assert.equal(theme.spacing, "4px");
+  const sizes = ["2xs", "xs", "base", "lg", "2xl", "3xl"].map(step => `${theme[`text-${step}`]}/${theme[`text-${step}--line-height`]}`);
+  assert.deepEqual(sizes, ["11px/16px", "13px/18px", "16px/24px", "17px/24px", "24px/32px", "30px/36px"]);
+});
+
+test("keeps dark and the shadows when Tailwind compiles the native theme the way Uniwind does", async () => {
+  // What Uniwind 1.14 puts before the theme: its variants, and every themed name registered as `unset`.
+  const names = Object.keys(values(block(native, "@variant light")));
+  const uniwind = ["light", "dark"].map(mode => `@custom-variant ${mode} (&:where(.${mode}, .${mode} *));`)
+    .concat(["ios", "android"].map(system => `@custom-variant ${system} (@media ${system});`),
+      `@theme { ${names.map(name => `--${name}: unset;`).join(" ")} }`).join("\n");
+  const compiler = await compile(`${uniwind}\n${native}\n@tailwind utilities;`);
+  const css = compiler.build(["bg-background", "shadow-md"]);
+  for (const mode of ["light", "dark"]) {
+    const compiled = values(block(css, `:root:where(.${mode}, .${mode} *)`));
+    assert.deepEqual(compiled, values(block(native, `@variant ${mode}`)), mode);
+  }
+  assert.match(block(css, ".bg-background"), /background-color: var\(--color-background\);/);
+  assert.match(block(css, ".shadow-md"), /--tw-shadow: var\(--shadow-md\);/);
+  assert.match(css, /@media android \{\s*:root \{\s*--font-sans: "normal";/);
 });
