@@ -21,7 +21,7 @@ const structuralValues = [
 
 export const designStylelintPlugins = ["stylelint-declaration-strict-value"];
 
-export function designStylelint(files, { catalogue = false } = {}) {
+export function designStylelint(files) {
   return {
     files,
     rules: {
@@ -51,7 +51,7 @@ export function designStylelint(files, { catalogue = false } = {}) {
       "declaration-no-important": true,
       "no-duplicate-selectors": true,
       "selector-max-specificity": "0,3,0",
-      "selector-class-pattern": catalogue ? "^ds-[a-z][a-z0-9]*(?:-[a-z0-9]+)*$" : "^(?!ds-)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+      "selector-class-pattern": "^(?!ds-)[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
     },
   };
 }

@@ -2,12 +2,14 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 import { designEslint } from "./scripts/design/eslint-plugin.mjs";
+import { tailwindEslint } from "./scripts/design/tailwind-lint.mjs";
 
 export default defineConfig([
   globalIgnores([".data/**", "coverage/**", "playwright-report/**", "public/vendor/**", "cli/**", "apps/*/dist/**"]),
   reactHooks.configs.flat.recommended,
   designEslint(["packages/ui/design/**/*.{ts,tsx}"], { catalogue: true }),
   designEslint(["apps/web/src/**/*.{ts,tsx}", "packages/ui/*.{ts,tsx}", "packages/ui/!(design)/**/*.{ts,tsx}"]),
+  tailwindEslint(["apps/web/src/**/*.{ts,tsx}", "packages/ui/**/*.{ts,tsx}"]),
   {
     files: ["**/*.{ts,tsx,mts}"],
     languageOptions: { parser: tseslint.parser },

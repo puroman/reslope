@@ -7,18 +7,22 @@ const require = createRequire(import.meta.url);
 type CssOverride = NonNullable<Config["overrides"]>[number];
 const { designEslint }: { designEslint: (files: string[], options: { catalogue: boolean }) => Linter.Config } =
   require("../scripts/design/eslint-plugin.mjs");
+const { tailwindEslint }: { tailwindEslint: (files: string[]) => Linter.Config } = require("../scripts/design/tailwind-lint.mjs");
 const { designStylelint }: { designStylelint: (files: string[]) => CssOverride } = require("../scripts/design/stylelint.mjs");
 const { default: stylelintConfig }: { default: Config & { overrides: CssOverride[] } } = require("../stylelint.config.mjs");
 
 const lint = new Linter();
 const tsFiles = ["**/*.{ts,tsx}"];
 
-function lintJs(source: string, catalogue: boolean) {
+function verify(source: string, config: Linter.Config) {
   return lint.verify(source, [
     { files: tsFiles, languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } } },
-    designEslint(tsFiles, { catalogue }),
-  ], { filename: "fixture.tsx" }).map(diagnostic => diagnostic.ruleId);
+    config,
+  ], { filename: "fixture.tsx" });
 }
+
+const lintJs = (source: string, catalogue: boolean) =>
+  verify(source, designEslint(tsFiles, { catalogue })).map(diagnostic => diagnostic.ruleId);
 
 describe("design ESLint fixtures", () => {
   it.each([
@@ -33,9 +37,9 @@ describe("design ESLint fixtures", () => {
       'import * as Icons from "lucide-react"; <Icons.Pin size={size} />'],
     ["icon-props", 'import {Globe, FileText} from "lucide-react"; const Icon = flag ? Globe : FileText; <Icon size={20} />',
       'import {Globe, FileText} from "lucide-react"; const Icon = flag ? Globe : FileText; <Icon size={28} />'],
-    ["use-components", '<Pressable className="row-action" />', '<button className={active ? "row" : "icon-btn"} />'],
+    ["use-components", '<Pressable className="row-action" />', '<button className={active ? "row" : "wide"} />'],
     ["use-components", 'const classes = clsx({row: active}); <Pressable className={classes} />',
-      'const classes = clsx({btn: active}); <Pressable className={classes} />'],
+      'const classes = clsx({"ds-button": active}); <Pressable className={classes} />'],
     ["use-components", '<Popover trigger={<Button />} />', '<section popover="auto" className="ds-menu-item" />'],
     ["no-blocking-dialogs", 'const {confirm} = useConfirm(); confirm({title: "Delete?"});',
       'window.confirm("Delete?"); globalThis["prompt"]("Title"); alert("Done");'],
@@ -49,7 +53,45 @@ describe("design ESLint fixtures", () => {
   it("allows catalogue-only controls and the Lucide provider defaults", () => {
     expect(lintJs(`import {LucideProvider as Provider} from "lucide-react";
       <Provider size={16} strokeWidth={1.75}><button className="ds-button" /></Provider>;`, true)).toEqual([]);
-    expect(lintJs('<button className="btn" />', true)).toContain("design-system/use-components");
+  });
+});
+
+describe("Tailwind class fixtures", () => {
+  const lintClasses = (source: string) => verify(source, tailwindEslint(tsFiles))
+    .map(({ ruleId, message }) => `${ruleId?.replace("tailwind/", "")}: ${message.match(/(?:detected|classname): "?([^\s"]+)/)?.[1]}`);
+
+  it.each([
+    ["no-unknown-classes", "text-foreground sm:flex", "text-foregruond sm:flx", ["text-foregruond", "sm:flx"]],
+    ["no-conflicting-classes", "p-2 px-4 sm:p-4", "p-2 p-4", ["p-2", "p-4"]],
+    ["no-duplicate-classes", "flex sm:flex", "flex gap-2 flex", ["flex"]],
+  ])("%s reads attributes, constants, cn() and cva()", (rule, valid, invalid, names) => {
+    for (const place of [
+      (classes: string) => `<div className="${classes}" />`,
+      (classes: string) => `<div className={\`${classes} \${size}\`} />`,
+      (classes: string) => `<Field buttonClassName="${classes}" field={{ className: "m-0" }} />`,
+      (classes: string) => `<Field field={{ className: "${classes}" }} />`,
+      (classes: string) => `const row = "m-0 ${classes}";`,
+      (classes: string) => `const tones = { quiet: "m-0 ${classes}" };`,
+      (classes: string) => `cn("m-0", active && "${classes}", { "${classes}": open });`,
+      (classes: string) => `cva(["${classes}"]);`,
+      (classes: string) => `cva("m-0", { variants: { size: { sm: "${classes}" } } });`,
+      (classes: string) => `cva("m-0", { compoundVariants: [{ size: "sm", class: "${classes}" }] });`,
+    ]) {
+      expect(lintClasses(place(valid)), place(valid)).toEqual([]);
+      const found = lintClasses(place(invalid));
+      expect([...new Set(found)], place(invalid)).toEqual(names.map(name => `${rule}: ${name}`));
+    }
+  });
+
+  it("allows hook classes but not a typo that looks like one", () => {
+    expect(lintClasses('<div className="ds-row lib-grid ver-num more-button home-upload-trigger spin" />')).toEqual([]);
+    expect(lintClasses('<div className="place-itms-center overflow-hiden btn" />')).toEqual(
+      ["place-itms-center", "overflow-hiden", "btn"].map(name => `no-unknown-classes: ${name}`));
+  });
+
+  it("leaves class order, line breaks and text that is not a class alone", () => {
+    expect(lintClasses('<div className="sm:p-2   flex\n  p-1 absolute" />')).toEqual([]);
+    expect(lintClasses('const text = "Ask the owner of the page"; const type = "text/html; charset=utf-8";')).toEqual([]);
   });
 });
 
@@ -57,9 +99,8 @@ const cssConfig: Config = {
   ...stylelintConfig,
   overrides: [...stylelintConfig.overrides, designStylelint(["fixture/**/*.css"])],
 };
-const cataloguePath = "packages/ui/design/fixture.css";
 
-async function lintCss(code: string, codeFilename = cataloguePath) {
+async function lintCss(code: string, codeFilename = "packages/ui/design/fixture.css") {
   const result = await stylelint.lint({ code, codeFilename, config: cssConfig });
   const [file] = result.results;
   expect(file.invalidOptionWarnings).toEqual([]);
@@ -68,26 +109,26 @@ async function lintCss(code: string, codeFilename = cataloguePath) {
 
 describe("design Stylelint fixtures", () => {
   it.each([
-    ["scale-unlimited/declaration-strict-value", ".ds-a { font: var(--type-body); gap: var(--space-2); }", ".ds-a { font-size: 15px; gap: 11px; }"],
-    ["scale-unlimited/declaration-strict-value", ".ds-a { font-variant-numeric: tabular-nums; }", ".ds-a { font-weight: 600; }"],
-    ["declaration-property-value-disallowed-list", ".ds-a { margin: calc(var(--space-1) * -1); }", ".ds-a { margin: calc(var(--space-1) + 3px); }"],
-    ["declaration-property-value-disallowed-list", ".ds-a { transition: opacity var(--duration-fast) var(--ease-out); }", ".ds-a { transition: opacity 100ms ease; }"],
-    ["color-no-hex", ".ds-a { color: var(--foreground); }", ".ds-a { color: #aabbcc; }"],
-    ["color-named", ".ds-a { border: 1px solid currentColor; }", ".ds-a { border: 1px solid red; }"],
-    ["function-disallowed-list", ".ds-a { background: color-mix(in oklch, var(--foreground) 12%, transparent); }",
-      ".ds-a { --color: rgb(10 20 30); --other: hsl(50 40% 40%); --latest: oklch(50% .1 48); }"],
-    ["media-feature-name-value-allowed-list", "@media (width <= 720px) { .ds-a { display: none; } }",
-      "@media (max-width: 768px) { .ds-a { display: none; } }"],
-    ["declaration-no-important", ".ds-a { color: var(--foreground); }", ".ds-a { color: var(--foreground) !important; }"],
-    ["no-duplicate-selectors", ".ds-a { display: grid; } .ds-b { display: flex; }", ".ds-a { display: grid; } .ds-a { display: flex; }"],
-    ["selector-max-specificity", ".ds-a.ds-b.ds-c { display: grid; }", ".ds-a.ds-b.ds-c.ds-d { display: grid; }"],
-    ["selector-class-pattern", ".ds-list-item { display: flex; }", ".listItem { display: flex; }"],
+    ["scale-unlimited/declaration-strict-value", ".row-a { font: var(--type-body); gap: var(--space-2); }", ".row-a { font-size: 15px; gap: 11px; }"],
+    ["scale-unlimited/declaration-strict-value", ".row-a { font-variant-numeric: tabular-nums; }", ".row-a { font-weight: 600; }"],
+    ["declaration-property-value-disallowed-list", ".row-a { margin: calc(var(--space-1) * -1); }", ".row-a { margin: calc(var(--space-1) + 3px); }"],
+    ["declaration-property-value-disallowed-list", ".row-a { transition: opacity var(--duration-fast) var(--ease-out); }", ".row-a { transition: opacity 100ms ease; }"],
+    ["color-no-hex", ".row-a { color: var(--foreground); }", ".row-a { color: #aabbcc; }"],
+    ["color-named", ".row-a { border: 1px solid currentColor; }", ".row-a { border: 1px solid red; }"],
+    ["function-disallowed-list", ".row-a { background: color-mix(in oklch, var(--foreground) 12%, transparent); }",
+      ".row-a { --color: rgb(10 20 30); --other: hsl(50 40% 40%); --latest: oklch(50% .1 48); }"],
+    ["media-feature-name-value-allowed-list", "@media (width <= 720px) { .row-a { display: none; } }",
+      "@media (max-width: 768px) { .row-a { display: none; } }"],
+    ["declaration-no-important", ".row-a { color: var(--foreground); }", ".row-a { color: var(--foreground) !important; }"],
+    ["no-duplicate-selectors", ".row-a { display: grid; } .row-b { display: flex; }", ".row-a { display: grid; } .row-a { display: flex; }"],
+    ["selector-max-specificity", ".row-a.row-b.row-c { display: grid; }", ".row-a.row-b.row-c.row-d { display: grid; }"],
+    ["selector-class-pattern", ".list-item { display: flex; }", ".listItem { display: flex; }"],
   ])("%s accepts its valid fixture and rejects its invalid fixture", async (rule, valid, invalid) => {
     expect(await lintCss(valid)).toEqual([]);
     expect(await lintCss(invalid)).toContain(rule);
   });
 
-  it("reserves the ds prefix and scopes migration errors by directory", async () => {
+  it("keeps the ds prefix out of stylesheets and skips other directories", async () => {
     expect(await lintCss(".row-item { display: flex; }", "fixture/area.css")).toEqual([]);
     expect(await lintCss(".ds-button { color: red; }", "fixture/area.css")).toContain("selector-class-pattern");
     expect(await lintCss(".btn { color: red; }", "legacy/area.css")).toEqual([]);

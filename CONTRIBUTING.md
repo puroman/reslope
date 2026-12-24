@@ -69,13 +69,15 @@ remote MCP and Chromium against one artifact and version.
 ### Interface checks
 
 Use `packages/ui/design` controls, shared Lucide sizes, token colors and CSS custom
-properties for inline styles. `bun lint` checks these choices. Confirm destructive actions
-with the in-app dialog.
+properties for inline styles. `bun lint` checks these choices. It also reports classes that
+Tailwind does not know, that conflict or that repeat. A class that only marks an element for a
+stylesheet, script or test goes into the list in `scripts/design/tailwind-lint.mjs`. Confirm
+destructive actions with the in-app dialog.
 
 Generate tokens with `bun scripts/design/tokens.mjs`. Run `bun run lint` and
 `bun run check:tokens`. Stylelint checks color, type, spacing, shape, layers and
-motion, limits breakpoints and selector specificity, and keeps catalogue classes
-inside the catalogue.
+motion, limits breakpoints and selector specificity, and keeps `ds-*` classes
+out of stylesheets.
 
 ## Verify the affected components
 
