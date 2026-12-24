@@ -31,6 +31,10 @@ jobs:
           E2E_CHROME: /usr/bin/google-chrome
       - run: bun run --cwd cli test
       - run: bun run --cwd apps/web test:ssr
+      - run: bun run --cwd apps/web test:desktop
+        env:
+          E2E_CHROME: /usr/bin/google-chrome
+          E2E_CHROME_NO_SANDBOX: 1
       - run: bun run --cwd apps/desktop typecheck && bun run --cwd apps/desktop test
       # Expo's command line runs on the Node.js of the runner image.
       - run: bun run --cwd apps/mobile typecheck && bun run --cwd apps/mobile test && bun run --cwd apps/mobile bundle

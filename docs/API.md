@@ -12,6 +12,29 @@ The number in `/api/v1` is the API version. Every answer from the API has a `Res
 
 Within a version, public addresses stay, and answers can gain fields. Ignore fields you don't know.
 
+### What a server can do
+
+`GET /api/v1/instance` also has the server's `release` and a list of `features`. A feature is something that 0.3.0 could not do and that an app needs to know about before it offers it:
+
+| Name | What you can rely on |
+| --- | --- |
+| `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
+| `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
+| `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
+
+**If you write a client:**
+
+- Ask for a feature by its name. Never compare releases: `release` is for people, for example to say which server needs an update.
+- Ignore names you don't know, and treat a missing name as something the server can't do.
+- A name says what the release can do, not how the server is set up. Whether people can sign in is in `signInEnabled`.
+- Servers up to 0.3.2 have neither field. To tell them apart, send `GET /api/v1/auth/app-session` without credentials. A 405 means 0.3.1 or 0.3.2, which have `app-session` and `comments-overview`. A 404 means 0.3.0, which has neither. None of the three has any other name in the table.
+- Check for `app-session` before you open a browser to sign in, and on a phone for `app-sign-in-phone` too. A 0.3.0 server shows “Unknown application” there and never returns to the app.
+
+**If you change the server:**
+
+- A new address that an app calls needs a new name in [`features.ts`](../packages/contracts/src/features.ts) and in the table above. So does a new ability of an existing address, if an app has to know about it first.
+- Within `v1`, never remove a name or give it a new meaning. If the behavior changes, add another name.
+
 **Before 0.3** the addresses were `/api/sites/…`, `/api/me/sites` and `/api/…` without a version. They work until 0.4 and answer with a `Link` header that names the new address. To move, use `/api/v1/artifacts/…`, `/api/v1/me/artifacts` and `/api/v1/…`. The field names in requests and answers are the same.
 
 ## Public addresses
@@ -20,7 +43,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 
 | Address | What it does |
 | --- | --- |
-| `GET /api/v1/instance` | Name, sign-in options and the API versions this server speaks |
+| `GET /api/v1/instance` | Name, sign-in options, release, features and the API versions this server speaks |
 | `GET /api/v1/auth/me` | Who you are, and the limits for uploads and data |
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
@@ -98,7 +121,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `GET /api/v1/artifacts/<slug>/comments/aggregate` | All discussions a manager may see |
 | `GET, POST /api/v1/artifacts/<slug>/comments/unread` | Unread messages; mark them read |
 | `GET /api/v1/artifacts/<slug>/comments/permissions` | What you may do |
-| `GET /api/v1/artifacts/<slug>/comments/overview` | Where all open threads are, and the totals |
+| `GET /api/v1/artifacts/<slug>/comments/overview` | Totals of the open threads, and where the 300 most recently updated ones are. Needs `versionId` |
 | `GET /api/v1/artifacts/<slug>/comments/options` | Filter choices |
 | `GET /api/v1/artifacts/<slug>/comments/mentions` | People you can mention |
 | `POST /api/v1/artifacts/<slug>/comments/attachments` | Add an image |
