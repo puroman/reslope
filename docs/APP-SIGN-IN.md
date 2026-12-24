@@ -1,6 +1,6 @@
 # Sign in to an app through the browser
 
-This page is for authors of a Reslope desktop app that shows the web app in its own window. Identity providers such as Google refuse to sign people in inside such a window, so the person signs in with their usual browser and the app then opens a session.
+This page is for authors of a Reslope app for computers or phones. Identity providers such as Google refuse to sign people in inside an app's own window, so the person signs in with their usual browser, or on a phone in the system's browser sheet, and the app then opens a session.
 
 To connect an agent or another tool, use [MCP](MCP.md) instead. Only the built-in client `reslope-app` can open a session.
 
@@ -8,7 +8,7 @@ To connect an agent or another tool, use [MCP](MCP.md) instead. Only the built-i
 
 ### 1. Ask in the browser
 
-Listen on a free port of `127.0.0.1` or `[::1]`. Make a random `state` and a PKCE verifier, and keep both in memory. Open this address in the person's browser:
+This is the way on a computer. For a phone, also read [On a phone](#on-a-phone). Listen on a free port of `127.0.0.1` or `[::1]`. Make a random `state` and a PKCE verifier, and keep both in memory. Open this address in the person's browser:
 
 ```text
 https://your-server/oauth/authorize
@@ -60,6 +60,15 @@ The answer sets the usual session cookie. Now load the web app in a window with 
 | `403` | The connection was approved without `session`. Start again with step 1. |
 | `429` | Wait and repeat the call. |
 
+## On a phone
+
+The steps are the same, with these differences:
+
+- **Return address.** Use exactly `dev.reslope.app:/signed-in`, with one slash, in steps 1 and 2. Nothing listens on a port. Register the scheme `dev.reslope.app` for the app. The answer arrives as `dev.reslope.app:/signed-in?code=…&state=…&iss=…`. Check `state` and `iss` as in step 2.
+- **Browser.** Open the request in the system's browser sheet: `ASWebAuthenticationSession` on iOS, a Custom Tab on Android. Never use an embedded web view. The app could read the password there, and identity providers refuse it.
+- **Second account.** Open the `switch_account=1` address from step 1 in the same sheet. Otherwise the sheet may go on with the account that is already signed in. Compare the account from `/oauth/userinfo` before you keep the tokens.
+- **Another app can claim the scheme,** because phones do not reserve it for one app. If it catches the answer, it gets a code that is useless without the verifier, which never leaves your app. If it starts its own request, the person still sees the approval page, which appears every time and gives a warning.
+
 ## Keep it working
 
 - **Refresh the tokens** at least every 30 days, even if the window is in use. Without a valid refresh token the session ends too. Everything ends 90 days after the approval.
@@ -75,7 +84,7 @@ The answer sets the usual session cookie. Now load the web app in a window with 
 - **A stolen refresh token** is worth the account until the connection ends, at most 90 days after the approval. Keep it in the system's keychain. If both the thief and the app use it, more than 30 seconds apart, the server sees the replay and ends the connection.
 - **To stop a thief,** the person chooses **Account → Connected applications → Disconnect**. The session ends with the next request. A session never outlasts its entry in that list, which shows it as **Full access**. They should also revoke personal tokens they don't recognise: a session can create them, and they outlive it.
 - **Web pages cannot use this address.** It ignores cookies and refuses every request with an `Origin` header.
-- **What it does not solve:** another program on the same computer can pretend to be the Reslope app, because an installed app cannot prove what it is. The approval page therefore appears every time. Approve only a sign-in you started yourself.
+- **What it does not solve:** another program on the same device can pretend to be the Reslope app, because an installed app cannot prove what it is. The approval page therefore appears every time. Approve only a sign-in you started yourself.
 
 ## For operators
 

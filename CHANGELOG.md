@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **A phone app can sign you in through the system's browser sheet.** This is the server part; the app follows. ([details](docs/APP-SIGN-IN.md#on-a-phone), [#35](https://github.com/puroman/reslope/issues/35))
+
 ## 0.3.2 (2026-12-24)
 
 The bar and every panel now lie over the artifact and no longer move it.
