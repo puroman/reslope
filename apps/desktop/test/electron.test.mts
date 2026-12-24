@@ -8,7 +8,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
 import electron from "electron";
-// @ts-expect-error The build script is plain JavaScript.
 import { build } from "../build.mjs";
 
 type Report = Record<"where" | "node" | "popup" | "notifications" | "geolocation" | "states" | "address", string>;
