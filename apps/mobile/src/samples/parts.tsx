@@ -18,7 +18,7 @@ export function Settings() {
       <Header title="Settings" />
       <GroupedPage>
         <Group title="Servers" rows={[
-          ...Object.values(servers).map(({ name, email }) => ({ title: name, subtitle: email, opens: "screen" as const, onPress: nothing })),
+          ...Object.entries(servers).map(([id, { name, email }]) => ({ id, title: name, subtitle: email, opens: "screen" as const, onPress: nothing })),
           { title: "Add server", icon: "add", kind: "action", onPress: nothing },
         ]} />
         <Group rows={[

@@ -34,7 +34,6 @@ const listItem = ({ modifiers = [], leading, supportingText, trailing, children 
 const heading = ({ children }) => createElement("h2", null, children);
 const text = ({ children }) => createElement("span", null, children);
 const nothing = () => ({});
-mock.module("expo-symbols", () => ({ SymbolView: symbol }));
 mock.module("@expo/ui", () => ({
   Host: box, RNHostView: box, Text: text, ListItem: listItem, FieldGroup: { Section: section, SectionHeader: heading, SectionFooter: box },
   Icon: Object.assign(symbol, { select: ({ ios }) => ios }),

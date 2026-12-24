@@ -37,6 +37,13 @@ for (const [system, { Group, GroupedPage }] of Object.entries({ iPhone: iosGroup
       assert.equal(pressed, 1);
     });
 
+    it("keeps rows with the same title apart", async () => {
+      const pressed: string[] = [];
+      await draw(<GroupedPage><Group rows={["a", "b"].map(id => ({ id, title: "Team", subtitle: `${id}@example.test`, onPress: () => pressed.push(id) }))} /></GroupedPage>);
+      for (const button of buttons()) await press(button);
+      assert.deepEqual(pressed, ["a", "b"]);
+    });
+
     it("makes one switch of a row, with its name and state", async () => {
       for (const on of [true, false]) {
         const changes: boolean[] = [];
@@ -52,28 +59,51 @@ for (const [system, { Group, GroupedPage }] of Object.entries({ iPhone: iosGroup
 
 describe("alert", () => {
   const calls: string[] = [];
-  const props = { title: "Sign out?", message: "Copies go.", action: "Sign out", danger: true, onAction: () => calls.push("action"), onCancel: () => calls.push("cancel") };
-  beforeEach(() => { calls.length = 0; });
-
-  it("asks an iPhone once, with Cancel first and the action marked as one that takes away", async () => {
-    const asked: Parameters<typeof NativeAlert.alert>[] = [];
+  const props = (name: string) => ({
+    title: `Sign out of ${name}?`, message: "Copies go.", action: "Sign out", danger: true,
+    onAction: () => { calls.push(`${name} out`); }, onCancel: () => { calls.push(`${name} cancel`); },
+  });
+  const asked: Parameters<typeof NativeAlert.alert>[] = [];
+  const answer = (alert: number, button: number) => asked[alert]![2]![button]!.onPress!();
+  beforeEach(() => {
+    calls.length = asked.length = 0;
     NativeAlert.alert = (title, message, choices) => { asked.push([title, message, choices]); };
-    await draw(<iosAlert.Alert {...props} />);
-    await draw(<iosAlert.Alert {...props} />);
-    assert.equal(asked.length, 1);
-    const [title, message, choices] = asked[0]!;
-    assert.deepEqual([title, message], [props.title, props.message]);
-    assert.deepEqual(choices!.map(({ text, style }) => [text, style]), [["Cancel", "cancel"], ["Sign out", "destructive"]]);
-    for (const { onPress } of choices!) onPress!();
-    assert.deepEqual(calls, ["cancel", "action"]);
   });
 
-  it("takes a tap beside Android's dialog for Cancel", async () => {
-    await draw(<androidAlert.Alert {...props} testID="ask" />);
+  it("asks an iPhone once, with Cancel first and the action marked as one that takes away", async () => {
+    await draw(<iosAlert.Alert {...props("Team")} />);
+    await draw(<iosAlert.Alert {...props("Team")} />);
+    assert.equal(asked.length, 1);
+    const [title, message, choices] = asked[0]!;
+    assert.deepEqual([title, message], ["Sign out of Team?", "Copies go."]);
+    assert.deepEqual(choices!.map(({ text, style }) => [text, style]), [["Cancel", "cancel"], ["Sign out", "destructive"]]);
+    answer(0, 0);
+    answer(0, 1);
+    assert.deepEqual(calls, ["Team cancel", "Team out"]);
+  });
+
+  it("asks an iPhone again when another one takes its place, and drops the answer to an old one", async () => {
+    await draw(<iosAlert.Alert {...props("Team")} />);
+    await draw(<iosAlert.Alert {...props("Studio")} />);
+    assert.deepEqual(asked.map(([title]) => title), ["Sign out of Team?", "Sign out of Studio?"]);
+    answer(0, 1);
+    assert.deepEqual(calls, []);
+    answer(1, 1);
+    assert.deepEqual(calls, ["Studio out"]);
+    await draw(<p>Another screen</p>);
+    answer(1, 1);
+    assert.deepEqual(calls, ["Studio out"]);
+  });
+
+  it("closes Android's dialog with its screen, and takes a tap beside it for Cancel", async () => {
+    await draw(<androidAlert.Alert {...props("Team")} testID="ask" />);
     const dialog = document.querySelector("[role=alertdialog][data-testid=ask]")!;
-    assert.equal(dialog.textContent, "Sign out?Copies go.CancelSign out");
+    assert.equal(dialog.textContent, "Sign out of Team?Copies go.CancelSign out");
     await press(dialog);
     for (const button of buttons()) await press(button);
-    assert.deepEqual(calls, ["cancel", "cancel", "action"]);
+    assert.deepEqual(calls, ["Team cancel", "Team cancel", "Team out"]);
+    await draw(<p>Another screen</p>);
+    assert.equal(document.querySelector("[role=alertdialog]"), null);
+    assert.equal(calls.length, 3);
   });
 });
