@@ -52,7 +52,7 @@ function useOpenedNotification({ messages }: CommentThreadDetail, busy: boolean,
     document.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`)?.scrollIntoView({ block: "center", behavior: "instant" });
     if (message.content.state === "deleted") return;
     settled.current = id;
-    commentRequest(path("/api/notifications"), undefined, { method: "POST", body: JSON.stringify({ id }) })
+    commentRequest(path("/api/v1/notifications"), undefined, { method: "POST", body: JSON.stringify({ id }) })
       .then(() => window.dispatchEvent(new Event("reslope:notifications-read")), () => { settled.current = undefined; });
   }, [path, messages, busy, moreReplies, opened]);
 }

@@ -40,7 +40,7 @@ export function TagEditor({ slug, initialTags, groups: knownGroups, canEdit, onS
     show(next);
     setBusy(true);
     try {
-      show((await call<{ tags: string[] }>(request, `/api/sites/${encodeURIComponent(slug)}/tags`, t("Could not save tags"), { method: "PUT", body: { tags: next } })).tags);
+      show((await call<{ tags: string[] }>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/tags`, t("Could not save tags"), { method: "PUT", body: { tags: next } })).tags);
       setDraft("");
       onSaved?.();
     } catch (error) {
@@ -59,7 +59,7 @@ export function TagEditor({ slug, initialTags, groups: knownGroups, canEdit, onS
     const { left, bottom } = trigger.current!.getBoundingClientRect(), width = Math.min(WIDTH, window.innerWidth - 2 * MARGIN);
     Object.assign(panel.current!.style, { width: `${width}px`, top: `${bottom + GAP}px`, left: `${Math.max(MARGIN, Math.min(left, window.innerWidth - width - MARGIN))}px` });
     panel.current!.togglePopover();
-    if (canEdit && !catalog) void call<NonNullable<typeof catalog>>(request, "/api/tags", "").then(setCatalog, () => {}); // Suggestions are optional.
+    if (canEdit && !catalog) void call<NonNullable<typeof catalog>>(request, "/api/v1/tags", "").then(setCatalog, () => {}); // Suggestions are optional.
   }
 
   const suggestions = [...names.map(name => `${name}:`), ...(catalog?.tags ?? []).map(item => item.tag).filter(tag => !tags.includes(tag))];

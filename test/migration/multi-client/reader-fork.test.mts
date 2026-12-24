@@ -26,7 +26,7 @@ test("Readers fork the revision they opened", { timeout: 75_000 }, async t => {
   });
   assert.equal(publication.status, 200);
   const { slug, versionId } = publication.body;
-  const source = "/api/sites/" + slug;
+  const source = "/api/v1/artifacts/" + slug;
   const share = await post(owner, source + "/shares", { mode: "view", policy: "login", versionId });
   assert.equal(share.status, 201);
   assert.equal((await post(owner, source + "/versions", { mode: "paste", html: "<h1>Second edition</h1>" })).status, 200);

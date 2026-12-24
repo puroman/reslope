@@ -17,7 +17,7 @@ export default function WelcomeNotice({ arrival }: { arrival: string | null }) {
     const check = new AbortController();
     let timer: number | undefined;
     async function verify() {
-      const response = await request("/api/auth/me", { cache: "no-store", signal: check.signal });
+      const response = await request("/api/v1/auth/me", { cache: "no-store", signal: check.signal });
       if (!response.ok) return;
       const account: BrowserAccount = await response.json();
       if (!account.user?.id || check.signal.aborted) return;

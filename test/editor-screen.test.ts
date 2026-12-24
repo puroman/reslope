@@ -93,8 +93,8 @@ describe("editing in the page", () => {
     await settle();
     await press("Save new version");
     expect(writes).toEqual([
-      { url: "/api/sites/a/edit?expected_version=v2", body: { content: PAGE.replace("Title", "One"), method: "visual", baseVersionId: "v1" } },
-      { url: "/api/sites/a/edit?expected_version=v3", body: { content: "<body><h1>One</h1><p></p></body>", method: "visual" } },
+      { url: "/api/v1/artifacts/a/edit?expected_version=v2", body: { content: PAGE.replace("Title", "One"), method: "visual", baseVersionId: "v1" } },
+      { url: "/api/v1/artifacts/a/edit?expected_version=v3", body: { content: "<body><h1>One</h1><p></p></body>", method: "visual" } },
     ]);
     expect(sent.filter(message => message.type === "saved").map(message => (message.patches as unknown[]).length)).toEqual([1, 2]);
     expect(frames).toHaveLength(1);

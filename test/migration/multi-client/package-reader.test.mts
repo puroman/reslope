@@ -26,11 +26,11 @@ for (const mount of ["", "/migration"]) {
       const { versionId } = site;
       while (!site.slug) {
         await new Promise(resolve => setTimeout(resolve, 200));
-        const job = await (await fetch(base + "/api/uploads/" + versionId)).json();
+        const job = await (await fetch(base + "/api/v1/uploads/" + versionId)).json();
         if (job.status === "failed" || job.error) throw Error("The package was not processed");
         site = job.result ?? site;
       }
-      const { token } = await post("/api/sites/" + site.slug + "/shares", { policy: "public", mode: "view", versionId });
+      const { token } = await post("/api/v1/artifacts/" + site.slug + "/shares", { policy: "public", mode: "view", versionId });
       return { slug: site.slug, token };
     }, publicUrl, files);
     const visitor = await signedOutContext(browser, publicUrl);

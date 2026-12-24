@@ -11,7 +11,7 @@ type Summary = { overview: AdminOverview; recent: AdminLogEntry[]; runtime: { wa
 
 export default function AdminOverviewPage() {
   const { locale, t } = useUi();
-  const { data, loadedAt, error } = useAdminData<Summary>("/api/admin/overview");
+  const { data, loadedAt, error } = useAdminData<Summary>("/api/v1/admin/overview");
   const stats = data?.overview;
   const number = new Intl.NumberFormat(locale).format;
   function tile(label: string, href: string, value?: number, count?: number, message?: string) {

@@ -6,7 +6,7 @@ import { useUi } from "../runtime";
 import { call, useSiteData } from "./site-data";
 
 export type ForkResult = { slug: string; editToken?: string };
-const address = (slug: string) => `/api/sites/${encodeURIComponent(slug)}/fork`;
+const address = (slug: string) => `/api/v1/artifacts/${encodeURIComponent(slug)}/fork`;
 
 /** Copies a site. A failure carries the server's words, or none: the caller then has its own. */
 export async function requestFork(request: typeof fetch, slug: string, data?: ForkDataMode, versionId?: string, shareToken?: string): Promise<ForkResult> {

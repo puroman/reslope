@@ -13,7 +13,7 @@ export default function TenantSettingsDialog({ mode, ...props }: Props & { mode:
 function useSave({ tenant, onSaved }: Props) {
   const { json } = useUi();
   return async (change: { name: string } | { disabled: boolean }) => {
-    await json(`/api/tenants/${encodeURIComponent(tenant.id)}`, { method: "PATCH", body: change });
+    await json(`/api/v1/tenants/${encodeURIComponent(tenant.id)}`, { method: "PATCH", body: change });
     await onSaved();
   };
 }

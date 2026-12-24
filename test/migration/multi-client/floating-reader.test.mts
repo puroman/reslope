@@ -27,7 +27,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
     });
     if (!response.ok) throw Error("Publication HTTP " + response.status);
     const publication = await response.json();
-    const updated = await fetch(base + "/api/sites/" + publication.slug + "/versions", {
+    const updated = await fetch(base + "/api/v1/artifacts/" + publication.slug + "/versions", {
       method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({mode:"paste",html})
     });
     if (!updated.ok) throw Error("Revision HTTP " + updated.status);
@@ -259,7 +259,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
     const response = await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json"},
       body:JSON.stringify({mode:"view",policy:"public"})});
     return (await response.json()).token;
-  }, publicUrl + "/api/sites/" + slug + "/shares");
+  }, publicUrl + "/api/v1/artifacts/" + slug + "/shares");
   assert.ok(token);
   const guest = await signedOutContext(browser,publicUrl);
   const visitor = await guest.newPage();
@@ -279,7 +279,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
     });
     if (!response.ok) throw Error("Version upload HTTP " + response.status);
     return response.json();
-  }, publicUrl + "/api/sites/" + slug + "/versions");
+  }, publicUrl + "/api/v1/artifacts/" + slug + "/versions");
   await page.evaluate(() => sessionStorage.setItem("artifact:reader-tools", "full"));
   await openPage(page, reader);
   await page.locator(".reader-toggle").click();

@@ -42,7 +42,7 @@ for (const mount of ["", "/migration"]) {
       title, visibility: "private", html: "<h1>Private revision</h1>",
     });
     const { rows: [{ id: siteId }] } = await database.pool.query("SELECT id FROM sites WHERE slug=$1", [slug]);
-    const artifactApi = publicUrl + "/api/sites/" + slug;
+    const artifactApi = publicUrl + "/api/v1/artifacts/" + slug;
     const { token, share } = await post(owner, artifactApi + "/shares", { policy: "login", mode: "comment", versionId });
     const memberContext = await browser.createBrowserContext();
     try {
@@ -93,7 +93,7 @@ for (const mount of ["", "/migration"]) {
       await member.waitForFunction(async url => {
         const response = await fetch(url);
         return response.ok && (await response.json()).hasUnread === false;
-      }, { polling: 250 }, publicUrl + "/api/notifications?badge=1");
+      }, { polling: 250 }, publicUrl + "/api/v1/notifications?badge=1");
       await capture(member, mount, "reply");
 
       await openPage(owner, target.href);

@@ -42,7 +42,7 @@ export function useEditorToken(slug: string, request: typeof fetch, replaceUrl: 
 
   useEffect(() => {
     const receipt = linked || stored(slug);
-    if (receipt) void request(`/api/sites/${slug}/permissions`, { method: "POST", headers: { "x-edit-token": receipt } }).catch(() => {});
+    if (receipt) void request(`/api/v1/artifacts/${slug}/permissions`, { method: "POST", headers: { "x-edit-token": receipt } }).catch(() => {});
     if (!linked) return;
     rememberSharedToken(slug, linked);
     const url = new URL(window.location.href);

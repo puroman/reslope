@@ -25,7 +25,7 @@ export function folderSharingApi() {
 
   function answer({ method, path, body }: Call): [number, unknown] {
     const confirmation = `preview-${revision}`, stale = body?.confirmation && body.confirmation !== confirmation;
-    if (path === "/api/me/sharing/scopes") {
+    if (path === "/api/v1/me/sharing/scopes") {
       if (method === "GET") return [200, scope];
       if (stale) return conflict;
       const enabled = body!.enabled as boolean, next = body!.policy as SharingPolicy;
@@ -38,19 +38,19 @@ export function folderSharingApi() {
       }
       return [200, preview];
     }
-    if (path === "/api/me/sharing/move") {
+    if (path === "/api/v1/me/sharing/move") {
       if (stale) return conflict;
       const items = body!.folderId === "f1" ? impact(scope.policy, "folder") : [];
       return [200, { confirmation, items, excluded: 0, unchanged: sites.length - items.length }];
     }
-    if (path === "/api/me/sharing/batch") {
+    if (path === "/api/v1/me/sharing/batch") {
       const snapshot = `snapshot-${revision}`, changes = body!.changes as BulkSharingChanges;
       if (stale || (body!.expectedSnapshot && body!.expectedSnapshot !== snapshot)) return conflict;
       const items = sites.map(site => ({ ...site, after: bulkSharingPolicy(site.policy, changes), changed: true }));
       if (body!.confirmation) sites = items.map(site => ({ ...site, policy: site.after }));
       return [200, { snapshot, confirmation, items, canSelectOrganization: organization, updated: items.length, pending: 0, unchanged: 0 }];
     }
-    if (path === "/api/me/sharing/preferences" || path.endsWith("/sharing-defaults")) {
+    if (path === "/api/v1/me/sharing/preferences" || path.endsWith("/sharing-defaults")) {
       if (method === "GET") return [200, { ...defaults, defaultTenant: tenant }];
       const next = (path.endsWith("/sharing-defaults") ? body : body!.policy) as SharingPolicy | null;
       defaults = { ...defaults, policy: next ?? defaults.tenantPolicy, inherited: !next };

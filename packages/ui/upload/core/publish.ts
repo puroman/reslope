@@ -78,8 +78,8 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
     if (isOk(answer) || answer.status === 404) return answer;
     throw new UploadProblem("unknown", failure(answer, fallback).message);
   }
-  const statusOf = (session: string) => ask(`/api/uploads/${session}`, t("Could not start the upload"));
-  const open = (body: object) => send("/api/uploads", { method: "POST", ...json(body) });
+  const statusOf = (session: string) => ask(`/api/v1/uploads/${session}`, t("Could not start the upload"));
+  const open = (body: object) => send("/api/v1/uploads", { method: "POST", ...json(body) });
 
   async function publishOnce(path: string, attempt: Attempt, message: Message) {
     const key = attempt.key ??= newKey();
@@ -107,7 +107,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
 
   async function processed(session: string, upload: Upload, { processing }: UploadEvents) {
     for (let misses = 0; ;) {
-      const answer = await send(`/api/uploads/${session}`), job = jobIn(answer);
+      const answer = await send(`/api/v1/uploads/${session}`), job = jobIn(answer);
       if (job) {
         misses = 0;
         processing?.(job);
@@ -132,7 +132,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
     form.set("official", String(Boolean(official)));
     if (draft) form.set("draft", "true");
     if (title) form.set("title", title);
-    const path = version ? `/api/sites/${encodeURIComponent(version.slug)}/versions?${new URLSearchParams({ expected_version: version.expected })}` : "/api/sites";
+    const path = version ? `/api/v1/artifacts/${encodeURIComponent(version.slug)}/versions?${new URLSearchParams({ expected_version: version.expected })}` : "/api/v1/artifacts";
     const answer = await publishOnce(path, attempt, { body: form });
     return accept(answer, version ? t("Uploading the new version failed") : t("Publish failed ({status})", { status: answer.status }));
   }
@@ -144,7 +144,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
       ?.find(({ path }) => path === "original");
     let offset = 0, index = 0;
     const sendChunk = async (part: Blob, final: boolean, comparing = false) => {
-      const answer = await put(`/api/uploads/${session}/chunks?index=${index}&final=${final ? 1 : 0}`, part, comparing);
+      const answer = await put(`/api/v1/uploads/${session}/chunks?index=${index}&final=${final ? 1 : 0}`, part, comparing);
       if (comparing && answer.status === 409) return false;
       accept(answer, interrupted, interrupted);
       return true;
@@ -171,7 +171,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
     let done = 0;
     for (const { path, file } of files) {
       if (!sent.has(path)) {
-        accept(await put(`/api/uploads/${session}/files/${path.split("/").map(encodeURIComponent).join("/")}`, file), t("{path} failed to upload", { path }), interrupted);
+        accept(await put(`/api/v1/uploads/${session}/files/${path.split("/").map(encodeURIComponent).join("/")}`, file), t("{path} failed to upload", { path }), interrupted);
         sent.add(path);
       }
       progress(done += file.size);
@@ -181,7 +181,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
 
   /** Checks the size of an archive, then names it so that a new page can be resumed after a reload. */
   async function archiveMemory({ title, official, draft, version }: Upload, file: File) {
-    const { user, uploadLimits } = accept(await send("/api/auth/me"), t("Could not start the upload")) as { user?: { id: string }; uploadLimits?: { archiveMaxBytes?: number } };
+    const { user, uploadLimits } = accept(await send("/api/v1/auth/me"), t("Could not start the upload")) as { user?: { id: string }; uploadLimits?: { archiveMaxBytes?: number } };
     if (file.size > (uploadLimits?.archiveMaxBytes || DEFAULT_ARCHIVE_MAX_BYTES)) throw new UploadProblem("refused", t("Archive exceeds the server upload limit."));
     if (version) return null;
     const hashes = [];
@@ -208,13 +208,13 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
         if (mine == null) return null;
         if (remembered) saved.delete(remembered.key);
         if (mine) {
-          if (version && job.status === "failed" && job.retryable) await ask(`/api/uploads/${attempt.session}/retry`, t("Uploading the new version failed"), { method: "POST" });
+          if (version && job.status === "failed" && job.retryable) await ask(`/api/v1/uploads/${attempt.session}/retry`, t("Uploading the new version failed"), { method: "POST" });
           return finish(attempt.session);
         }
         startOver();
       } else {
         if (attempt.committed) {
-          const { data } = await ask(`/api/operations/${encodeURIComponent(attempt.key!)}`, unconfirmed);
+          const { data } = await ask(`/api/v1/operations/${encodeURIComponent(attempt.key!)}`, unconfirmed);
           if (data.status === "completed") return published((data.result ?? {}) as Record<string, unknown>, upload);
           if (data.status === "running") throw new UploadProblem("unknown", t("The upload is still being processed. Retry shortly to check its result."));
         }
@@ -234,7 +234,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
 
     const query = new URLSearchParams({ ...(version && { expected_version: version.expected }), ...(options && { async: "1" }) });
     attempt.committed = true;
-    const answer = await publishOnce(`/api/uploads/${attempt.session}/commit?${query}`, attempt, json({ official: Boolean(official), draft: draft || undefined }));
+    const answer = await publishOnce(`/api/v1/uploads/${attempt.session}/commit?${query}`, attempt, json({ official: Boolean(official), draft: draft || undefined }));
     const data = accept(answer, version ? t("Uploading the new version failed") : t("Failed to commit the upload"));
     if (!jobIn(answer)) return published(data, upload);
     if (remembered) saved.delete(remembered.key);

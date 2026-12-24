@@ -43,7 +43,7 @@ export default function VersionUpload({ target: { slug, title, kind, canOfficial
   async function load() {
     setLoading(true);
     try {
-      const response = await request(`/api/sites/${slug}/versions`), { currentVersionId } = await response.json();
+      const response = await request(`/api/v1/artifacts/${slug}/versions`), { currentVersionId } = await response.json();
       if (!response.ok || !currentVersionId) throw new Error();
       setCurrent(currentVersionId);
       setConflict(false);

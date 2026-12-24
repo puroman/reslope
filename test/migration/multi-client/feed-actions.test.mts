@@ -100,7 +100,7 @@ for (const mount of mounts) {
     await action("Copy link");
     await page.waitForFunction(async url => await navigator.clipboard.readText() === url, {}, publicUrl + "/s/" + slug);
     await action("Download");
-    const download = page.waitForResponse(r => new URL(r.url()).pathname === mount + "/api/sites/" + slug + "/download");
+    const download = page.waitForResponse(r => new URL(r.url()).pathname === mount + "/api/v1/artifacts/" + slug + "/download");
     await page.locator("dialog[open] button[type=submit]").click();
     assert.equal((await download).status(), 200);
     let archive;
@@ -145,21 +145,21 @@ for (const mount of mounts) {
       const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) });
       if (!r.ok) throw new Error("Test folder " + r.status);
       return (await r.json()).folder.id;
-    }, publicUrl + "/api/me/folders", title);
+    }, publicUrl + "/api/v1/me/folders", title);
     await openPage(page, feed);
     const folders = (await openActions()) + ' [role=menuitem][aria-haspopup=menu]';
     assert.equal(await page.$eval(folders, item => item.textContent.trim()), "Move to folder");
     await page.hover(folders);
     const folderMenu = await expandedMenu(page, folders);
     const [preview] = await Promise.all([
-      page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === mount + "/api/me/sharing/move"),
+      page.waitForResponse(r => r.request().method() === "POST" && new URL(r.url()).pathname === mount + "/api/v1/me/sharing/move"),
       named(page, folderMenu, title, "menuitemradio").click(),
     ]);
     assert.equal(preview.status(), 200);
     const changes = await preview.json();
     if (changes.items.length) await named(page, dialog, "Move and update", "button").click();
     await page.waitForFunction(async (url, slug, folder) => (await (await fetch(url)).json()).assign[slug] === folder,
-      {}, publicUrl + "/api/me/folders", slug, folder);
+      {}, publicUrl + "/api/v1/me/folders", slug, folder);
     await openPage(page, feed);
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     await named(page, await openActions(page, true), "Pin artifact", "menuitem").click();

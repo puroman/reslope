@@ -17,7 +17,7 @@ type Props = { slugs: string[]; onSaved(result: Preview): void; onClose(): void 
 type Load = { current?: Preview; loading: boolean; error?: string };
 const denied = "You cannot manage sharing for every selected site. Close this dialog and update your selection.";
 const icons = { keep: Minus, private: LockKeyhole, tenant: Building2, login: UserRoundCheck, anyone: Globe };
-const endpoint = "/api/me/sharing/batch";
+const endpoint = "/api/v1/me/sharing/batch";
 
 function problem(error: unknown, applying: boolean) {
   if (refusedWith(error, 403, 404)) return denied;

@@ -35,7 +35,7 @@ async function identity(subject: string) {
   const user = await upsertUser({ authProvider: "test", providerSubject: subject, email: `${subject}@example.test`, emailVerified: true });
   const { cookie } = await mintSession(new Request(origin), user.id);
   const headers = { cookie: cookie.split(";")[0], origin, "content-type": "application/json" };
-  const response = await mint(new Request(`${origin}/api/me/tokens`, { method: "POST", headers, body: JSON.stringify({ name: subject }) }));
+  const response = await mint(new Request(`${origin}/api/v1/me/tokens`, { method: "POST", headers, body: JSON.stringify({ name: subject }) }));
   return { ...await response.json(), cookie: headers.cookie } as { token: string; cookie: string };
 }
 async function connect(token: string) {

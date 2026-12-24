@@ -97,7 +97,7 @@ async function expectFound(marker: CorpusMarker): Promise<void> {
 }
 
 const readText = (slug: string, query = "") =>
-  TEXT(new Request(`${B}/api/sites/${slug}/text${query}`, { headers: auth }), { params: Promise.resolve({ slug }) });
+  TEXT(new Request(`${B}/api/v1/artifacts/${slug}/text${query}`, { headers: auth }), { params: Promise.resolve({ slug }) });
 
 const app = publicationRoutes(new AbortController().signal);
 
@@ -206,7 +206,7 @@ describe("plan section 1 done-when lines", () => {
   });
 
   it("Cost: a default find answer is at most the find budget in characters", async () => {
-    const res = await SEARCH(new Request(`${B}/api/search?q=the`, { headers: auth }));
+    const res = await SEARCH(new Request(`${B}/api/v1/search?q=the`, { headers: auth }));
     expect(res.status).toBe(200);
     expect(JSON.stringify(await res.json()).length).toBeLessThanOrEqual(DEFAULT_RETRIEVAL_BUDGETS.findChars);
   });
@@ -214,7 +214,7 @@ describe("plan section 1 done-when lines", () => {
   it("Cost (C3): a grep answer is at most the grep budget in characters", async () => {
     const marker = corpus.marker("prose");
     const res = await app.fetch(new Request(
-      `${B}/api/sites/${marker.slug}/grep?q=${encodeURIComponent(marker.phrase)}`,
+      `${B}/api/v1/artifacts/${marker.slug}/grep?q=${encodeURIComponent(marker.phrase)}`,
       { headers: auth },
     ));
     expect(res.status).toBe(200);
@@ -224,7 +224,7 @@ describe("plan section 1 done-when lines", () => {
   });
 
   it("Cost: a listing page is at most the listing budget in characters", async () => {
-    const res = await MY_SITES(new Request(`${B}/api/me/sites`, { headers: auth }));
+    const res = await MY_SITES(new Request(`${B}/api/v1/me/artifacts`, { headers: auth }));
     expect(res.status).toBe(200);
     expect(JSON.stringify(await res.json()).length).toBeLessThanOrEqual(DEFAULT_RETRIEVAL_BUDGETS.listChars);
   });
@@ -237,7 +237,7 @@ describe("plan section 1 done-when lines", () => {
     });
     expect(requestBody.length).toBeLessThan(DEFAULT_RETRIEVAL_BUDGETS.editRequestChars);
     const res = await app.fetch(new Request(
-      `${B}/api/sites/${artifact.slug}/edit?expected_version=${artifact.versionId}`,
+      `${B}/api/v1/artifacts/${artifact.slug}/edit?expected_version=${artifact.versionId}`,
       {
         method: "POST",
         headers: { cookie, origin: B, "content-type": "application/json" },
@@ -277,7 +277,7 @@ describe("plan section 1 done-when lines", () => {
 
   it("Parity (C8): HTTP, MCP and CLI return the same answer for the same question and viewer", async () => {
     const phrase = corpus.marker("prose").phrase;
-    const minted = await mintToken(new Request(`${B}/api/me/tokens`, {
+    const minted = await mintToken(new Request(`${B}/api/v1/me/tokens`, {
       method: "POST",
       headers: { cookie, origin: B, "content-type": "application/json" },
       body: JSON.stringify({ name: "parity" }),
@@ -299,7 +299,7 @@ describe("plan section 1 done-when lines", () => {
         fetch: async (input, init) => SEARCH(new Request(input, init)),
       });
       await expectRetrievalParity(phrase, {
-        http: async (q) => SEARCH(new Request(`${B}/api/search?q=${encodeURIComponent(q)}`, { headers: auth })),
+        http: async (q) => SEARCH(new Request(`${B}/api/v1/search?q=${encodeURIComponent(q)}`, { headers: auth })),
         mcp: async (q) => {
           const result = await client.callTool({ name: "reslope_find", arguments: { query: q } });
           return {

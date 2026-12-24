@@ -10,7 +10,7 @@ import { UploadProblem } from "@reslope/ui/upload/core/problem";
 import { uploadBrowser } from "@reslope/ui/upload/browser-uploads";
 import { isPost, isPut, uploadApi } from "./fixtures/upload-api";
 
-const COMMIT = /^\/api\/uploads\/[^/]+\/commit$/, FILES = /^\/api\/uploads\/[^/]+\/files\//, CHUNKS = /^\/api\/uploads\/[^/]+\/chunks$/;
+const COMMIT = /^\/api\/v1\/uploads\/[^/]+\/commit$/, FILES = /^\/api\/v1\/uploads\/[^/]+\/files\//, CHUNKS = /^\/api\/v1\/uploads\/[^/]+\/chunks$/;
 const MiB = 1024 * 1024;
 const api = uploadApi();
 const saved = new Map<string, string>();
@@ -35,8 +35,8 @@ beforeEach(async () => {
 
 describe("a publication whose outcome is unknown", () => {
   it.each([
-    ["a page", () => page(), isPost("/api/sites")],
-    ["HTML from the bookmarklet", () => "<title>Report</title>", isPost("/api/sites")],
+    ["a page", () => page(), isPost("/api/v1/artifacts")],
+    ["HTML from the bookmarklet", () => "<title>Report</title>", isPost("/api/v1/artifacts")],
     ["a large page", big, isPost(COMMIT)],
     ["a folder", folder, isPost(COMMIT)],
     ["an archive", () => archive(), isPost(COMMIT)],
@@ -50,7 +50,7 @@ describe("a publication whose outcome is unknown", () => {
 
   it("does not confuse a changed file with the lost one", async () => {
     const uploads = screen();
-    api.loseAnswer(isPost("/api/sites"));
+    api.loseAnswer(isPost("/api/v1/artifacts"));
     await expect(uploads.publish({ content: page() })).rejects.toThrow("Retry to check the result");
     await uploads.publish({ content: page("report.html", "<title>Another</title>") });
     expect(await api.publishedTitles()).toEqual(["Report", "Another"]);
@@ -65,7 +65,7 @@ describe("a publication whose outcome is unknown", () => {
 
   it("gives a first-time guest the token to edit the page, also after a lost answer", async () => {
     const uploads = screen();
-    api.loseAnswer(isPost("/api/sites"), 1);
+    api.loseAnswer(isPost("/api/v1/artifacts"), 1);
     await uploads.publish({ content: page() }).catch(() => {});
     expect(await uploads.publish({ content: page() })).toMatchObject({ slug: expect.any(String), editToken: expect.any(String) });
   });
@@ -152,13 +152,13 @@ describe("an archive", () => {
       await screen(plain).publish({ content: archive() }).catch(() => {});
       await screen(plain).publish({ content: archive() });
       expect(await api.publishedTitles()).toHaveLength(1);
-      expect(api.count(isPost("/api/uploads"))).toBe(1);
+      expect(api.count(isPost("/api/v1/uploads"))).toBe(1);
     });
     it("starts over for a different archive of the same size", async () => {
       api.refuse(isPost(COMMIT), 503);
       await screen(plain).publish({ content: archive("one") }).catch(() => {});
       expect(await screen(plain).publish({ content: archive("two") })).toEqual({ job: expect.any(String) });
-      expect(api.count(isPost("/api/uploads"))).toBe(2);
+      expect(api.count(isPost("/api/v1/uploads"))).toBe(2);
     });
     it.each([[true, 1], [false, 2], [null, 1]])("asks whether a submitted archive is the same one (%s)", async (answer, opened) => {
       api.loseAnswer(isPost(COMMIT));
@@ -166,7 +166,7 @@ describe("an archive", () => {
       const [earlier] = saved.values();
       const result = await screen(plain).publish({ content: archive() }, { confirmPrevious: async () => answer });
       expect(result).toEqual(answer === null ? null : { job: answer ? earlier : expect.not.stringMatching(earlier) });
-      expect(api.count(isPost("/api/uploads"))).toBe(opened);
+      expect(api.count(isPost("/api/v1/uploads"))).toBe(opened);
       expect(saved.size).toBe(answer === null ? 1 : 0);
     });
   });
@@ -175,7 +175,7 @@ describe("an archive", () => {
     const limit = vi.spyOn(limits, "archiveMaxBytes", "get").mockReturnValue(3);
     try {
       await expect(screen().publish({ content: archive("four") })).rejects.toThrow("Archive exceeds the server upload limit.");
-      expect(api.count(isPost("/api/uploads"))).toBe(0);
+      expect(api.count(isPost("/api/v1/uploads"))).toBe(0);
       expect(await screen().publish({ content: archive("one") })).toEqual({ job: expect.any(String) });
     } finally { limit.mockRestore(); }
   });
@@ -210,7 +210,7 @@ describe("a new version", () => {
   it("reports the server's progress and waits through passing failures", async () => {
     const version = await existing(folder());
     const processing = vi.fn();
-    const polling = ({ method, path }: { method: string; path: string }) => method === "GET" && path.startsWith("/api/uploads/ver_");
+    const polling = ({ method, path }: { method: string; path: string }) => method === "GET" && path.startsWith("/api/v1/uploads/ver_");
     api.refuse(polling, 429); api.refuse(polling, 502); api.loseAnswer(polling);
     await screen().publish({ content: folder(), version }, { processing });
     expect(processing).toHaveBeenLastCalledWith(expect.objectContaining({ status: "completed" }));
@@ -250,7 +250,7 @@ describe("a new version", () => {
 describe("a refusal", () => {
   const details = { kind: "bytes", limit: 1024, used: 900, requested: 200 };
   const answer = async (status: number, body: object) => {
-    api.refuse(isPost("/api/sites"), status, body);
+    api.refuse(isPost("/api/v1/artifacts"), status, body);
     return await screen().publish({ content: page() }).catch(error => error) as UploadProblem;
   };
   it("carries checked quota numbers", async () => {

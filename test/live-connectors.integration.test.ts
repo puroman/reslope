@@ -64,10 +64,10 @@ it.runIf(enabled)("connects the owner's private Google Docs grant and refreshes 
     db: { rules: [{ path: "", read: "owner", write: "owner" }] },
     connectors: { notes: { type: "google_docs", every: "1h", requests: { notes: { documentId, into: "live/notes" } } } },
   };
-  const publish = await request("POST", "/api/sites", { mode: "paste", html: "<h1>Private notes</h1>", capabilities });
+  const publish = await request("POST", "/api/v1/artifacts", { mode: "paste", html: "<h1>Private notes</h1>", capabilities });
   expect(publish.ok, await publish.clone().text()).toBe(true);
   const { slug, versionId } = await publish.json();
-  const site = "/api/sites/" + slug;
+  const site = "/api/v1/artifacts/" + slug;
   const endpoint = site + "/connectors/notes";
   const readStatus = async (cookie = ownerCookie) => (await request("GET", site + "/connectors", undefined, { cookie })).json();
   const start = async () => {
@@ -254,10 +254,10 @@ it.runIf(enabled)("publishes and refreshes approved HTTPS data without disclosin
       } },
     };
   }
-  const publish = await request("POST", "/api/sites", { mode: "paste", html: "<h1>Live pilot</h1>", capabilities: declaration("all") });
+  const publish = await request("POST", "/api/v1/artifacts", { mode: "paste", html: "<h1>Live pilot</h1>", capabilities: declaration("all") });
   expect(publish.ok, await publish.clone().text()).toBe(true);
   const { slug, versionId } = await publish.json();
-  const site = "/api/sites/" + slug;
+  const site = "/api/v1/artifacts/" + slug;
   const endpoint = site + "/connectors/metrics";
   const readStatus = async () => (await request("GET", site + "/connectors")).json();
   const { declarationHash } = await readStatus();
@@ -309,7 +309,7 @@ it.runIf(enabled)("publishes and refreshes approved HTTPS data without disclosin
   const fork = await request("POST", site + "/fork", {});
   expect(fork.ok, await fork.clone().text()).toBe(true);
   const { slug: forkSlug } = await fork.json();
-  const forkStatus = await (await request("GET", "/api/sites/" + forkSlug + "/connectors")).json();
+  const forkStatus = await (await request("GET", "/api/v1/artifacts/" + forkSlug + "/connectors")).json();
   expect(forkStatus.connectors[0]).toMatchObject({ state: "needs_key", hint: null });
   const [stored] = await rbacQuery("SELECT sealed, wrapped_key FROM site_connectors WHERE sealed IS NOT NULL");
   expect(Buffer.from(stored.sealed as Uint8Array).includes(canary)).toBe(false);
@@ -361,11 +361,11 @@ it.runIf(enabled)("connects read-only Linear OAuth and imports paged issues on a
       });
       document.querySelector("#refresh").onclick = () => live.run("linear");
     </script>`;
-  const published = await request("POST", "/api/sites", { mode: "paste", html, capabilities });
+  const published = await request("POST", "/api/v1/artifacts", { mode: "paste", html, capabilities });
   expect(published.ok, await published.clone().text()).toBe(true);
   const { slug, versionId, liveNextSteps } = await published.json();
   expect(JSON.stringify(liveNextSteps)).toContain("Connect Linear");
-  const site = "/api/sites/" + slug;
+  const site = "/api/v1/artifacts/" + slug;
   const connector = site + "/connectors/linear";
   const status = async () => (await request("GET", site + "/connectors")).json();
   const { declarationHash } = await status();

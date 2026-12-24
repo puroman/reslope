@@ -34,11 +34,11 @@ export function SettingsShell({ account: { user, isAdmin }, packageJobs, claimRe
   const { t, json } = useUi();
   const { pathname, search } = useLocation();
   const managed = useAccountLookup(user?.id, useCallback(async () => {
-    const { tenants } = await json<{ tenants: { id: string; role: string; disabledAt: number | null }[] }>("/api/tenants");
+    const { tenants } = await json<{ tenants: { id: string; role: string; disabledAt: number | null }[] }>("/api/v1/tenants");
     return tenants.some(({ id, role, disabledAt }) => role === "admin" && !disabledAt && id !== "anonymous");
   }, [json]));
   const unclaimed = useAccountLookup(user ? `${user.id}:${claimRevision}` : undefined, useCallback(async () => {
-    const { sites } = await json<{ sites: unknown[] }>("/api/me/adopt");
+    const { sites } = await json<{ sites: unknown[] }>("/api/v1/me/adopt");
     return sites.length;
   }, [json]));
 

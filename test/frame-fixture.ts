@@ -28,7 +28,7 @@ export async function upload(source: string) {
   return site;
 }
 
-const address = (slug: string, action: string) => new URL(`/api/sites/${slug}/${action}`, "http://editor.example.test");
+const address = (slug: string, action: string) => new URL(`/api/v1/artifacts/${slug}/${action}`, "http://editor.example.test");
 export function frame(slug: string, credential?: string, id?: string) {
   const url = address(slug, "edit-frame");
   if (id !== undefined) url.searchParams.set("version", id);

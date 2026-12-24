@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
+import { previousApiPath } from "@reslope/contracts/api-paths";
 import type { PatchAnswer } from "@reslope/contracts/retrieval";
 import { errorResponse, json, readBodyWithinUploadLimit } from "@/lib/api-http";
-import { appPath, localPath } from "@/lib/app-path";
+import { appPath, localPath, requestPath } from "@/lib/app-path";
 import { publicationDataGuidance } from "@/lib/application/publication-data-hints";
 import { assertCanCreate, assertPresentedBearerAlive } from "@/lib/auth";
 import { requirePermission } from "@/lib/authz";
@@ -86,19 +87,20 @@ async function contentDigest(type: string, bytes: Uint8Array): Promise<string> {
 async function requestDigest(request: Request, url: URL, bytes: Uint8Array): Promise<string> {
   const type = request.headers.get("content-type");
   const [input, tenant, share] = ["operation-input", "tenant", "share"].map(name => request.headers.get("x-artifact-" + name));
-  // Stored with each operation: another order or format here would refuse retries that span an upgrade.
+  // Stored with each operation: another order, format or address here would refuse retries that span an upgrade.
+  const address = appPath(previousApiPath(localPath(url.pathname)));
   return sha256(JSON.stringify([
-    request.method, url.pathname, url.search, type?.split(";", 1)[0], input, tenant, share, await contentDigest(type ?? "", bytes),
+    request.method, address, url.search, type?.split(";", 1)[0], input, tenant, share, await contentDigest(type ?? "", bytes),
   ]));
 }
 
 /** A keyed request is refused before its key is taken when it could not publish anyway. */
 async function assertMayPublish(request: Request, path: string): Promise<void> {
-  const slug = /^\/api\/sites\/([^/]+)\/(?:edit|versions)$/.exec(path)?.[1];
+  const slug = /^\/api\/v1\/artifacts\/([^/]+)\/(?:edit|versions)$/.exec(path)?.[1];
   const site = slug ? await getSiteBySlug(decodeURIComponent(slug)) : null;
   if (slug && !site) throw new OperationError("Site not found", "site_not_found", 404);
   if (site) await requirePermission(request, site, "site.content.edit", undefined, false);
-  if (path === "/api/sites") await assertCanCreate(request);
+  if (path === "/api/v1/artifacts") await assertCanCreate(request);
   await assertMutationOrigin(request, site ?? undefined);
 }
 
@@ -118,7 +120,7 @@ async function publishOnce(request: Request, key: string, run: (request: Request
   assertOperationKey(key);
   checkRateLimit(request);
   const owner = await operationOwner(request);
-  const url = new URL(request.url), path = localPath(url.pathname);
+  const url = new URL(request.url), path = requestPath(request);
   await assertMayPublish(request, path);
   const bytes = new Uint8Array(await (await readBodyWithinUploadLimit(request)).arrayBuffer());
   const attempt = { id: operationId(owner, key), lease: randomUUID() };
@@ -130,7 +132,7 @@ async function publishOnce(request: Request, key: string, run: (request: Request
   const headers = new Headers(request.headers);
   headers.delete("content-length");
   const replay = new Request(request.url, { method: request.method, headers, body: Buffer.from(bytes), signal: request.signal });
-  const operation = { ...attempt, status: path.startsWith("/api/uploads") ? 201 : 200, edit: url.pathname.endsWith("/edit") };
+  const operation = { ...attempt, status: path.startsWith("/api/v1/uploads") ? 201 : 200, edit: url.pathname.endsWith("/edit") };
   let accepted = false;
   try {
     const response = await active.run(operation, () => withRateLimitChecked(() => run(replay)));

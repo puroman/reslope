@@ -25,12 +25,18 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "displayName"
+        "displayName",
+        "apiVersions"
       ],
       "properties": {
         "displayName": {
           "type": "string",
           "minLength": 1
+        },
+        "apiVersions": {
+          "type": "array",
+          "description": "The API versions this server speaks, as in /api/v1.",
+          "items": { "type": "string" }
         },
         "analytics": {
           "type": "object",

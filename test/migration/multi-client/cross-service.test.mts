@@ -81,7 +81,7 @@ async function exerciseClients(t: TestContext, { browser, directory, publicUrl, 
   assert.equal(unauthenticated.status, 403);
   const deniedPage = await unauthenticated.text();
   assert.doesNotMatch(deniedPage, /<iframe\b/);
-  const protectedApi = await fetch(publicUrl + "/api/sites/" + encodeURIComponent(slug));
+  const protectedApi = await fetch(publicUrl + "/api/v1/artifacts/" + encodeURIComponent(slug));
   assert.equal(protectedApi.status, 404);
   const unknown = await fetch(publicUrl + "/s/" + encodeURIComponent(slug + "-unknown"));
   assert.equal(unknown.status, 404);

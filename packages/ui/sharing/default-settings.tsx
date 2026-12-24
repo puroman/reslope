@@ -10,7 +10,7 @@ import { failureText } from "./sharing-request";
 
 type Defaults = { policy: SharingPolicy; tenantPolicy: SharingPolicy; inherited: boolean };
 type Tenant = { id: string; name: string; disabledAt: number | null };
-const PREFERENCES = "/api/me/sharing/preferences";
+const PREFERENCES = "/api/v1/me/sharing/preferences";
 
 /** The sharing that new artifacts start with: for an organization, or for one person in it. */
 export default function DefaultSharingSettings({ tenantId, tenant = false }: { tenantId: string; tenant?: boolean }) {
@@ -18,7 +18,7 @@ export default function DefaultSharingSettings({ tenantId, tenant = false }: { t
   const [data, setData] = useState<Defaults | null>(null);
   const [draft, setDraft] = useState<Defaults | null>(null);
   const [error, setError] = useState(""), [saved, setSaved] = useState(false), [busy, setBusy] = useState(false);
-  const endpoint = tenant ? `/api/tenants/${id}/sharing-defaults` : `${PREFERENCES}?tenantId=${id}`;
+  const endpoint = tenant ? `/api/v1/tenants/${id}/sharing-defaults` : `${PREFERENCES}?tenantId=${id}`;
   useEffect(() => {
     let current = true;
     json<Defaults>(endpoint).then(next => { if (current) { setData(next); setDraft(next); } }, failure => { if (current) setError(failureText(failure)); });

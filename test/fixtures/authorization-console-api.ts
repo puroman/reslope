@@ -22,7 +22,7 @@ export function authorizationConsoleApi() {
   }
   function answer(call: Call): [number, unknown] {
     const { method, path, query, body, reason } = call, term = (query.get("q") ?? "").toLowerCase();
-    const part = path.slice("/api/authorization/".length), type = query.get("type") ?? "";
+    const part = path.slice("/api/v1/authorization/".length), type = query.get("type") ?? "";
     if (part === "resources") return page("resources", resources[type].filter(row => row.name.toLowerCase().includes(term)), call);
     if (!reason) return [403, { error: "Reason required" }];
     if (part === "roles") return [200, { roles: (query.get("subjectType") === "everyone" ? ["viewer", "commenter"] : ["viewer", "commenter", "editor", "site-admin"]).map(id => ({ id })) }];

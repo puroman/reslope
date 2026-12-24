@@ -42,20 +42,20 @@ async function issue() {
     return { ...client, code, code_verifier, redirect_uri, grant_type: "authorization_code" };
   }
   const tokens = await (await post("/oauth/token", await approve())).json();
-  const device = await (await post("/api/device/start")).json();
-  const prior = await (await post("/api/device/start")).json();
-  expect((await post("/api/device/approve", { user_code: prior.user_code }, cookie)).status).toBe(200);
-  const { token } = await (await post("/api/device/poll", { device_code: prior.device_code })).json();
+  const device = await (await post("/api/v1/device/start")).json();
+  const prior = await (await post("/api/v1/device/start")).json();
+  expect((await post("/api/v1/device/approve", { user_code: prior.user_code }, cookie)).status).toBe(200);
+  const { token } = await (await post("/api/v1/device/poll", { device_code: prior.device_code })).json();
   expect(token).toMatch(/^ahp_/);
   return { cookie, client, tokens, device, token, code: await approve(), userId: user.id, metadata: await discovery() };
 }
 
 async function accept({ cookie, client, tokens, device, token, code, userId, metadata }: Awaited<ReturnType<typeof issue>>) {
   expect(await discovery()).toEqual(metadata);
-  const account = async (secret: string) => (await resolveSession(new Request(origin + "/api/auth/me", {
+  const account = async (secret: string) => (await resolveSession(new Request(origin + "/api/v1/auth/me", {
     headers: { authorization: "Bearer " + secret },
   })))?.userId;
-  const list = await app.request(origin + "/api/me/connections", { headers: { cookie } });
+  const list = await app.request(origin + "/api/v1/me/connections", { headers: { cookie } });
   expect((await list.json()).connections).toContainEqual(expect.objectContaining({ clientId: client.client_id }));
   expect(await account(token)).toBe(userId);
   expect(await account(tokens.access_token)).toBe(userId);
@@ -63,8 +63,8 @@ async function accept({ cookie, client, tokens, device, token, code, userId, met
   expect(await account((await rotated.json()).access_token)).toBe(userId);
   expect(await account(tokens.access_token)).toBeUndefined();
   expect(await account((await (await post("/oauth/token", code)).json()).access_token)).toBe(userId);
-  expect((await post("/api/device/approve", { user_code: device.user_code }, cookie)).status).toBe(200);
-  const poll = await post("/api/device/poll", { device_code: device.device_code });
+  expect((await post("/api/v1/device/approve", { user_code: device.user_code }, cookie)).status).toBe(200);
+  const poll = await post("/api/v1/device/poll", { device_code: device.device_code });
   expect(await account((await poll.json()).token)).toBe(userId);
 }
 

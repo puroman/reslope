@@ -24,7 +24,7 @@ export default function DefaultTenantDialog({ user, tenants, onClose, onSaved }:
   const canSave = next && (next.id !== user.tenantId || !joined);
   async function save() {
     if (!canSave) return;
-    await json(`/api/admin/users/${encodeURIComponent(user.id)}/tenant`, { method: "PATCH", body: { tenantId: target } });
+    await json(`/api/v1/admin/users/${encodeURIComponent(user.id)}/tenant`, { method: "PATCH", body: { tenantId: target } });
     await onSaved();
   }
 
