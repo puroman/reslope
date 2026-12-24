@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { LogBox } from "react-native";
 import { State, states } from "../src/samples/state.tsx";
+
+const hidden: unknown[] = [];
+LogBox.ignoreAllLogs = value => { hidden.push(value); };
 
 let root: Root;
 const open = async (state: string) => {
@@ -29,6 +33,14 @@ it("starts each state from scratch", async () => {
   assert.equal(document.querySelector("input")!.value, "team.example.test");
   await open("first-address");
   assert.equal(document.querySelector("input")!.value, "");
+});
+
+it("hides development warnings only while a state is on the screen", async () => {
+  hidden.length = 0;
+  await open("first-address");
+  assert.deepEqual(hidden, [true]);
+  await act(async () => root.render(null));
+  assert.deepEqual(hidden, [true, false]);
 });
 
 it("lists the states for a name it does not know", async () => {

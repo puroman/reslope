@@ -2,6 +2,7 @@
 // They prove what a screen shows and does. How it looks and feels on a phone needs a device.
 import { mock } from "bun:test";
 import { JSDOM } from "jsdom";
+import { useEffect } from "react";
 
 const { window } = new JSDOM("", { url: "https://app.example.test", pretendToBeVisual: true });
 Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
@@ -15,5 +16,6 @@ mock.module("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => 
 mock.module("expo-router", () => ({
   Link: web.Text,
   Stack: { Screen: () => null },
+  useFocusEffect: useEffect,
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
