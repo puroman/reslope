@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { isPress, mayNavigate, mayRequest, mayUse, opensInBrowser, partition } from "../src/rules.ts";
+import { destination, isPress, mayInterfaceRequest, mayNavigate, mayRequest, mayUse, opensInBrowser, partition, serverOf } from "../src/rules.ts";
 
 const hosted = "https://pages.example.test";
 const local = "http://127.0.0.1:4310";
+const at = (origin: string) => ({ origin, base: "" });
 
 // Address, then whether it may be loaded and whether the system browser may open it as a link.
 const outside: [address: string, request: boolean, browser: boolean][] = [
@@ -58,9 +59,10 @@ describe("Addresses outside the server", () => {
     it(JSON.stringify(address), () => {
       for (const origin of [hosted, local]) {
         assert.equal(mayRequest(address, origin), request, "request from " + origin);
-        assert.equal(mayNavigate(address, origin, { main: true, address: origin + "/" }), false, "window of " + origin);
-        assert.equal(mayNavigate(address, origin, { main: false, address: origin + "/api/preview/page/" }), false, "preview of " + origin);
-        assert.equal(mayNavigate(address, origin, { main: false, address: "" }), request, "embed in " + origin);
+        assert.equal(destination(address, at(origin)), null, "window of " + origin);
+        assert.equal(mayInterfaceRequest(address, at(origin)), /^(data|blob|about):/.test(address), "interface for " + origin);
+        assert.equal(mayNavigate(address, at(origin), origin + "/api/preview/page/"), false, "preview of " + origin);
+        assert.equal(mayNavigate(address, at(origin), ""), request, "embed in " + origin);
         assert.equal(opensInBrowser(address, origin), browser, "link from " + origin);
       }
     });
@@ -82,24 +84,24 @@ describe("The server itself", () => {
     it("works at " + origin, () => {
       for (const address of addresses) {
         assert.equal(mayRequest(address, origin), true, address);
-        assert.equal(mayNavigate(address, origin, { main: true, address: origin + "/" }), true, address);
       }
     });
   }
   it("is one port and one scheme", () => {
     for (const address of ["http://127.0.0.1:4311/", "ws://127.0.0.1:4311/", "https://127.0.0.1:4310/", "http://localhost:4310/"]) {
       assert.equal(mayRequest(address, local), false, address);
-      assert.equal(mayNavigate(address, local, { main: true, address: local + "/" }), false, address);
+      assert.equal(destination(address, at(local)), null, address);
+      assert.equal(mayInterfaceRequest(address + "api/v1/instance", at(local)), false, address);
     }
     assert.equal(mayRequest("http://pages.example.test/", hosted), false);
-    assert.equal(mayNavigate("https://pages.example.test:8443/", hosted, { main: true, address: hosted + "/" }), false);
+    assert.equal(destination("https://pages.example.test:8443/", at(hosted)), null);
   });
   it("does not include other ports of its computer", () => {
     const other = ["https://pages.example.test:8443/", "wss://pages.example.test:8443/", "http://pages.example.test/", "ws://pages.example.test/",
       "http://pages.example.test:443/", "https://pages.example.test./", "https://pages.example.test.:8443/"];
     for (const address of other) {
       assert.equal(mayRequest(address, hosted), false, address);
-      assert.equal(mayNavigate(address, hosted, { main: false, address: "" }), false, "embed of " + address);
+      assert.equal(mayNavigate(address, at(hosted), ""), false, "embed of " + address);
     }
     for (const address of ["https://pages.example.test/", "wss://pages.example.test/"]) {
       assert.equal(mayRequest(address, "https://pages.example.test:8443"), false, address);
@@ -115,7 +117,32 @@ describe("The server itself", () => {
     }
   });
   it("never shows a page's own blob in the window", () => {
-    assert.equal(mayNavigate("blob:" + local + "/5f3c", local, { main: true, address: local + "/" }), false);
+    assert.equal(destination("blob:" + local + "/5f3c", at(local)), null);
+  });
+});
+
+describe("The interface", () => {
+  const tools = serverOf({ origin: hosted, baseUrl: hosted + "/tools" });
+  it("knows where the server is mounted", () => {
+    assert.deepEqual(tools, { origin: hosted, base: "/tools" });
+    assert.deepEqual(serverOf({ origin: hosted, baseUrl: hosted }), at(hosted));
+  });
+  it("and a frame in it ask the server for its API only", () => {
+    for (const [address, allowed] of [["/tools/api/v1/feed", true], ["/tools/api/preview/page/?x=/", true], ["/tools/api/../icon.png", false], ["/tools/api/%2e%2e/icon.png", false],
+      ["/tools/", false], ["/tools/api", false], ["/tools/apis/x", false], ["/tools/icon.png", false], ["/favicon.ico", false], ["/api/v1/feed", false], ["/toolsapi/api/", false]] as const) {
+      assert.equal(mayInterfaceRequest(hosted + address, tools), allowed, address);
+      assert.equal(mayNavigate(hosted + address, tools, ""), allowed, address);
+      assert.equal(mayNavigate(hosted + address, tools, hosted + "/tools/api/preview/page/"), allowed, address);
+    }
+    assert.equal(mayInterfaceRequest("https://cdn.example.org/font.woff2", tools), false);
+  });
+  it("opens its pages from the app, and nothing else of the server", () => {
+    for (const [address, to] of [["/tools", "page"], ["/tools/", "page"], ["/tools/s/page?version=1#top", "page"], ["/tools/oauth/authorize?x", "page"],
+      ["/tools/for-agents", "guide"], ["/tools/for-agents/reference", "guide"], ["/tools/for-agents.md", "guide"],
+      ["/tools/api/auth/login?return_to=/", "sign-in"], ["/tools/api/auth/login?silent=1&return_to=/", null],
+      ["/tools/api/v1/instance", null], ["/tools/oauth/decision", null], ["/", null], ["/toolshed", null], ["/api/auth/login", null]] as const) {
+      assert.equal(destination(hosted + address, tools), to, address);
+    }
   });
 });
 

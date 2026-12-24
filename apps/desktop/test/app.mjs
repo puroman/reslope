@@ -41,8 +41,18 @@ app.on("web-contents-created", (_event, contents) => {
   const view = views.push(contents) - 1;
   sessions.push(contents.session);
   contents.on("render-process-gone", () => ended.add(sessions[view]));
+  if (view) contents.on("did-navigate", (_event, address) => process.send({ load: address }));
   contents.on("before-mouse-event", (_event, { type, x, y, button }) => process.send({ note: `view ${view} ${type} ${button} ${x},${y}` }));
 });
+
+/** Changes how the shell's next page load in a view is done. */
+function nextLoad(view, change) {
+  const contents = views[view], { loadURL } = contents;
+  contents.loadURL = (address, options) => {
+    contents.loadURL = loadURL;
+    return change((other = options) => contents.loadURL(address, other));
+  };
+}
 
 const actions = {
   /** Clicks a point of a view with the mouse. */
@@ -71,6 +81,16 @@ const actions = {
   key: (view, keyCode, modifiers) => views[view].sendInputEvent({ type: "keyDown", keyCode, modifiers }),
   // In the frame, because the same call on the view waits for a page that is loading, and a navigation that was stopped can look like that forever.
   run: (view, script) => views[view].mainFrame.executeJavaScript(script),
+  /** The page of an upload inside the interface. */
+  runInUpload: (view, script) => views[view].mainFrame.framesInSubtree.find(frame => frame.url.includes("/api/preview/")).executeJavaScript(script),
+  /** Takes away the app's own answer to the next page load, so that the load reaches the server. */
+  loseAnswer: view => nextLoad(view, load => {
+    const going = load();
+    sessions[view].protocol.unhandle("http");
+    return going;
+  }),
+  /** The next page load of the shell comes without its one-time value. */
+  losePass: view => nextLoad(view, load => load({})),
   address: view => views[view].getURL(),
   preload: view => views[view]._getPreloadScript()?.filePath ?? null,
   /** Sends the app's own view the message that the main process sends when something changed. */

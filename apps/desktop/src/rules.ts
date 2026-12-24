@@ -5,6 +5,13 @@ function parse(address: string) {
   try { return new URL(address); } catch { return null; }
 }
 
+/** A server as the rules see it. `base` is the path it is mounted at, such as /tools, or empty. */
+export interface Server { origin: string; base: string }
+
+export function serverOf({ origin, baseUrl }: Pick<Connection, "origin" | "baseUrl">): Server {
+  return { origin, base: new URL(baseUrl).pathname.replace(/\/+$/, "") };
+}
+
 const withoutDot = (hostname: string) => hostname.replace(/\.$/, "");
 
 /** A name on the internet, other than the server's own. IP addresses and names that belong to this computer or its network are not. */
@@ -31,16 +38,41 @@ export function mayRequest(address: string, origin: string) {
   return ownAddress(url, origin) || (["https:", "wss:"].includes(url.protocol) && outsideName(url.hostname, origin));
 }
 
+/** An address of the server's API. The server's own web pages are not. */
+function isApi(url: URL, { origin, base }: Server) {
+  return ownAddress(url, origin) && url.pathname.startsWith(base + "/api/");
+}
+
+/** What the interface itself may ask for, besides its own files: the server's API. Uploaded pages follow rule A. */
+export function mayInterfaceRequest(address: string, server: Server) {
+  const url = parse(address);
+  return !!url && (["about:", "blob:", "data:", "devtools:"].includes(url.protocol) || isApi(url, server));
+}
+
 /**
- * Rule B: where a frame may go. The window stays on the server, and so does a frame that shows one of its pages.
+ * Rule B: where a frame inside the window may go. A frame that shows an upload stays on the server's API, which never answers with a page of the interface.
  * Other frames are embeds inside an uploaded page, such as a video, and follow rule A.
  */
-export function mayNavigate(address: string, origin: string, frame: { main: boolean; address: string }) {
+export function mayNavigate(address: string, server: Server, from: string) {
   const url = parse(address);
   if (!url) return false;
-  if (ownAddress(url, origin)) return true;
-  const current = parse(frame.address);
-  return !frame.main && !(current && ownAddress(current, origin)) && mayRequest(address, origin);
+  if (ownAddress(url, server.origin)) return isApi(url, server);
+  const current = parse(from);
+  return !(current && ownAddress(current, server.origin)) && mayRequest(address, server.origin);
+}
+
+/**
+ * Rule B: what happens when the window itself wants to go somewhere on the server. It never goes there: the app opens a page of the interface from its own files,
+ * shows its own screen, or passes the guide for agents to the browser.
+ */
+export function destination(address: string, { origin, base }: Server): "page" | "sign-in" | "guide" | null {
+  const url = parse(address);
+  if (!url || url.origin !== origin || !(url.pathname + "/").startsWith(base + "/")) return null;
+  const path = url.pathname.slice(base.length);
+  // The interface also tries this address by itself, without a person.
+  if (path === "/api/auth/login") return url.searchParams.has("silent") ? null : "sign-in";
+  if (/^\/(api|oauth\/decision)(\/|$)/.test(path)) return null;
+  return path.startsWith("/for-agents") ? "guide" : "page";
 }
 
 /** Rule B: links that the system browser may open instead. */

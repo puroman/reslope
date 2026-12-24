@@ -6,8 +6,12 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Added
 
-- **The web interface can run from files inside an app.** `bun run --cwd apps/web build:desktop` builds it. The page then asks a server only for data and previews. This is a part of the desktop app, which does not show it yet. ([details](apps/web/README.md#interface-of-the-desktop-app), [#152](https://github.com/puroman/reslope/pull/152))
+- **The web interface can run from files inside an app.** `bun run --cwd apps/web build:desktop` builds it. The page then asks a server only for data and previews. The desktop app uses it. ([details](apps/web/README.md#interface-of-the-desktop-app), [#152](https://github.com/puroman/reslope/pull/152))
 - **A phone app can sign you in through the system's browser sheet.** This is the server part; the app follows. ([details](docs/APP-SIGN-IN.md#on-a-phone), [#35](https://github.com/puroman/reslope/issues/35))
+
+### Changed
+
+- **The desktop app shows its own interface.** It no longer loads web pages from a server. The screens ship with the app, and a server is asked only for data and previews. ([details](apps/desktop/README.md#where-the-interface-comes-from), [#162](https://github.com/puroman/reslope/pull/162))
 
 ### Fixed
 
