@@ -132,6 +132,66 @@
         ]
       }
     },
+    "/api/v1/auth/app-session": {
+      "post": {
+        "operationId": "openAppSession",
+        "responses": {
+          "200": {
+            "description": "Sets the browser session cookie of the account that approved the app. It replaces the previous session of the same connection.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "HttpOnly browser session cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "account",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "account": {
+                      "type": "object",
+                      "required": [
+                        "id"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "expiresAt": {
+                      "type": "integer",
+                      "description": "Milliseconds since 1970. Use extends it, up to 90 days after the approval."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The access token is missing, expired or revoked, or a web page sent the request."
+          },
+          "403": {
+            "description": "The connection was approved without the session permission."
+          },
+          "429": {
+            "description": "Too many requests."
+          }
+        },
+        "security": [
+          {
+            "ArtifactBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/auth/logout": {
       "post": {
         "operationId": "endBrowserSession",
