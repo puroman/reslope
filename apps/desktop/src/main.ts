@@ -212,6 +212,8 @@ async function start() {
 
   window.contentView.addChildView(ownView.view);
   window.on("resize", arrange);
+  // On Linux no view has the keyboard after the window was minimised.
+  window.on("restore", () => front().webContents.focus());
   await Promise.all([ownView.load(), update()]);
 }
 
