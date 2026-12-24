@@ -85,7 +85,7 @@ function problems(table: Row[], gaps: Map<string, string>, code: Registered) {
     ...table.flatMap(row => commandsOf(row).filter(command => !exists(command, code))
       .map(command => `"${row.ability}" is covered by "${command}", which does not exist: bring the command back or name the one that replaces it.`)),
     ...missing(open, gaps.keys())
-      .map(ability => `"${ability}" is a new gap: add a command for it, because ${GAPS} only gets shorter.`),
+      .map(ability => `"${ability}" is a new gap: add a command for it, or, if the server part lands first, a line with the planned command in ${GAPS} and an issue.`),
     ...missing(gaps.keys(), open)
       .map(ability => `"${ability}" is no longer a gap in ${TABLE}: delete its line in ${GAPS}.`),
     ...[...gaps].filter(([, planned]) => !planned.includes("(") && planned.split(", ").every(command => exists(command, code)))

@@ -1,4 +1,5 @@
-# Abilities that have no command yet. This list only gets shorter: a new ability comes with its command.
+# Abilities that have no command yet. The aim is an empty list: a new ability comes with its command.
+# If the server part has to land first, add a line here in the same pull request, with the planned command, and open an issue for it.
 # When you add the command, write it in abilities.txt and delete the line here.
 #
 # ability | planned command (in brackets: what a command that exists already still lacks)
