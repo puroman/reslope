@@ -2,8 +2,8 @@ import { once } from "node:events";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { translatorFor } from "@reslope/contracts/i18n";
-import { app, BaseWindow, dialog, Menu, session, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
-import type { Screen } from "./app/calls";
+import { app, BaseWindow, dialog, Menu, nativeTheme, session, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
+import type { Screen, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
 import { read } from "./read";
 import { partition } from "./rules";
@@ -17,6 +17,8 @@ const isolated: WebPreferences = { sandbox: true, contextIsolation: true, nodeIn
 const mac = process.platform === "darwin";
 /** The height of the app's strip. The strip in app.css has the same. */
 const strip = 36;
+/** What shows before a page has drawn anything: `--background` in tokens.css. */
+const background = () => nativeTheme.shouldUseDarkColors ? "#000000" : "#fcfcfc";
 
 async function start() {
   const { values } = parseArgs({ options: { server: { type: "string" } }, strict: false });
@@ -25,14 +27,14 @@ async function start() {
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
 
   const views = new Map<string, WebContentsView>();
-  const down = new Set<string>();
+  const troubles = new Map<string, Trouble>();
   /** The ids that were in the list at the last update. */
   let listed: string[] = [];
   let shown: WebContentsView | undefined, covered = false;
   let found: Found | null = null, checks = 0;
 
   const window = new BaseWindow({
-    width: 1280, height: 860, minWidth: 480, minHeight: 360, title: "Reslope",
+    width: 1280, height: 860, minWidth: 480, minHeight: 360, title: "Reslope", backgroundColor: background(),
     ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 12 } }),
   });
   const ownView = createAppView(isolated, {
@@ -65,7 +67,6 @@ async function start() {
     retry: async () => {
       const id = (await servers.current())?.id;
       if (!id) return;
-      down.delete(id);
       views.get(id)?.webContents.reload();
       await update();
     },
@@ -73,10 +74,14 @@ async function start() {
 
   async function state() {
     const entries = await servers.entries();
-    return { servers: entries, down: entries.some(entry => entry.current && down.has(entry.id)), mac };
+    return { servers: entries, trouble: troubles.get(entries.find(entry => entry.current)?.id ?? "") ?? null, mac };
   }
 
-  const front = () => covered || !shown ? ownView.view : shown;
+  /** The app's own view says why there is no page to show. */
+  const front = () => {
+    const page = [...views].find(([id, view]) => view === shown && !troubles.has(id))?.[1];
+    return covered || !page ? ownView.view : page;
+  };
 
   /** Puts the current server above the app's own view, or below it while a menu or a screen is open. */
   function arrange() {
@@ -101,13 +106,15 @@ async function start() {
       const { id } = current;
       const view: WebContentsView = createServerView(isolated, current, {
         inFront: () => view === front(),
-        onReach: reached => {
-          if (reached === !down.has(id)) return;
-          if (reached) down.delete(id);
-          else down.add(id);
+        onTrouble: trouble => {
+          if (views.get(id) !== view) return;
+          if (trouble) troubles.set(id, trouble);
+          else troubles.delete(id);
+          if (view === shown) arrange();
           void state().then(ownView.sendState);
         },
       });
+      view.setBackgroundColor(background());
       view.webContents.on("before-input-event", shortcut);
       // A page that loads again after a crash takes the keyboard, even from behind.
       // Linux ignores a focus change made during the event, so it comes right after.
@@ -118,14 +125,14 @@ async function start() {
       view.webContents.on("destroyed", () => {
         if (window.isDestroyed() || views.get(id) !== view) return;
         views.delete(id);
-        down.add(id);
+        troubles.set(id, "down");
         window.contentView.removeChildView(view);
         if (shown !== view) return;
         shown = undefined;
         arrange();
         void state().then(ownView.sendState);
       });
-      down.delete(id);
+      troubles.set(id, "loading");
       views.set(id, view);
       window.contentView.addChildView(view, 0);
     }
@@ -141,7 +148,7 @@ async function start() {
   async function forget(id: string) {
     const view = views.get(id);
     views.delete(id);
-    down.delete(id);
+    troubles.delete(id);
     if (view) {
       window.contentView.removeChildView(view);
       const { webContents } = view;
@@ -209,6 +216,18 @@ async function start() {
       { role: "windowMenu" },
     ]));
   }
+
+  // Without this view there is no strip. A new one starts without a menu or a screen. The pause keeps a view that always fails from using all the time.
+  ownView.view.webContents.on("render-process-gone", () => setTimeout(async () => {
+    if (window.isDestroyed()) return;
+    covered = false;
+    await ownView.load();
+    arrange();
+  }, 200));
+  nativeTheme.on("updated", () => {
+    window.setBackgroundColor(background());
+    for (const view of views.values()) view.setBackgroundColor(background());
+  });
 
   window.contentView.addChildView(ownView.view);
   window.on("resize", arrange);
