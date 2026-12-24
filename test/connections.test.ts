@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createConnections, memoryStores } from "@reslope/connections";
+import { ConnectionError, createConnections, memoryStores } from "@reslope/connections";
 
 const baseUrl = "https://one.example.test/team";
 const account = { subject: "123", email: "a@example.test", displayName: "A" };
@@ -128,6 +128,21 @@ it("shares refresh only within one connection, retries failures and saves rotate
   expect(rotate).toHaveBeenCalledWith(tokens, a.baseUrl);
   expect(rotate).toHaveBeenCalledWith(tokens, b.baseUrl);
   expect(await book.readTokens(a.id)).toEqual(next);
+});
+
+it("tells the caller why a refresh failed, without the text of an unknown error", async () => {
+  const book = createConnections(memoryStores());
+  const { id } = await book.add(input, tokens);
+  const why = (error: Error) => book.refresh(id, async () => { throw error; }).catch(caught => ({ ...caught, message: caught.message }));
+  expect(await why(new ConnectionError("refresh", "Token refresh failed", { reason: "offline" })))
+    .toMatchObject({ code: "refresh", detail: { reason: "offline" } });
+  const unknown = await why(new Error(tokens.refreshToken));
+  expect(unknown).toMatchObject({ code: "refresh", message: "Token refresh failed", detail: undefined });
+  expect(JSON.stringify(unknown)).not.toContain(tokens.refreshToken);
+  await expect(book.refresh("unknown", async () => next)).rejects.toMatchObject({ code: "unknown", message: "Unknown connection" });
+  await book.removeTokens(id);
+  await expect(book.refresh(id, async () => next)).rejects.toMatchObject({ code: "no-tokens", message: "Missing tokens" });
+  expect(await book.get(id)).not.toBeNull();
 });
 
 it.each(["remove", "replace"] as const)("discards an outstanding refresh after %s", async action => {

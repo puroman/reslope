@@ -4,6 +4,8 @@ This page is for authors of a Reslope app for computers or phones. Identity prov
 
 To connect an agent or another tool, use [MCP](MCP.md) instead. Only the built-in client `reslope-app` can open a session.
 
+The apps in this repository use [`@reslope/connections/sign-in`](../packages/connections/README.md#sign-in-open-a-session-and-sign-out), which follows this page. Read on to change it or to write an app of your own.
+
 ## Three steps
 
 ### 1. Ask in the browser
