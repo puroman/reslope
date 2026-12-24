@@ -540,7 +540,7 @@ function publishing(s: Session) {
 type LinkState = "same" | "changed-here" | "newer-on-server" | "changed-on-both";
 
 function linking(s: Session) {
-  const { program, emit, client, base, out, err, json, choose, next } = s;
+  const { program, emit, client, base, out, err, json, choose, next, repair } = s;
   function sameServer(dir: string, link: Link) {
     if (!sameAddress(link.base, base())) usage(`${dir} is linked to ${link.base}. Pass --base ${link.base} or pull into a new folder.`);
   }
@@ -636,11 +636,13 @@ function linking(s: Session) {
         const files = digests(sentFiles(local, await packagePaths(c, site.kind)));
         await writeLink(dir, { base: base(), slug: site.slug, versionId, kind: site.kind, files });
       } catch (error) {
-        const values = { slug: site.slug, dir, message: (error as Error).message }, copy = next("pull", site.slug);
+        const values = { slug: site.slug, dir, message: (error as Error).message };
+        // A destination of its own: the slug alone could name a folder that is linked to something else.
+        const copy = repair("pull", site.slug, "./" + site.slug);
         unlinked = link
           ? new CliError(t("{slug} was saved, but the link file in {dir} was not updated: {message}\nOnce that is solved, link the folder to the new version with {command}. It drops what you changed in the folder since this push.",
             { ...values, command: next("pull --take-server", dir) }), EXIT.partly)
-          : new CliError(t("{slug} was saved, but {dir} is not linked to it: {message}\nDo not push the folder again: that would publish a second artifact. Get a linked copy with {copy}", { ...values, copy }), EXIT.partly, { next: copy });
+          : new CliError(t("{slug} was saved, but {dir} is not linked to it: {message}\nDo not push the folder again: that would publish a second artifact. Get a linked copy with {copy}", { ...values, copy: copy.line }), EXIT.partly, { next: copy.next });
       }
       emit({ ...described, slug: site.slug, kind: site.kind, versionId, created: !link, siteUrl: c.absolute(site.url) }, r => {
         out(`${r.created ? "Published" : "Updated"} ${r.slug}` + (r.versionId ? ": version " + r.versionId : ""));
