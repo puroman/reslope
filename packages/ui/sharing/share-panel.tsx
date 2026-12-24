@@ -57,11 +57,14 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
   const canManageSharing = Boolean(panel?.canManageSharing && mayManage), canManageMembers = Boolean(panel?.canManageMembers && mayManage);
   const link = useDocumentSharing(slug, open && canManageSharing, managedRequest);
   const policy = canManageSharing ? link.data?.policy : panel;
-  const audience = !independent && policy && !(canManageSharing && link.unavailable) ? accessAudience(policy) : undefined;
+  const refreshFailed = canManageSharing && link.unavailable && link.failed;
+  const audience = !independent && policy && !refreshFailed ? accessAudience(policy) : undefined;
   const busy = link.busy || savingPeople, reasonReady = !reason || reasonDraft.trim() === reason;
   const draft = audience && draftState && draftState.revision === link.data?.revision ? draftState.policy : null;
   const visibility = panel?.visibility ?? listedVisibility;
-  const passcode = canManageSharing && audience === "passcode" ? link.data?.passcode : null;
+  const needsPasscode = canManageSharing && (policy ?? panel)?.audience === "passcode";
+  const passcode = needsPasscode && !link.unavailable ? link.data?.passcode : null;
+  const copyDisabled = link.busy || (needsPasscode && !passcode);
   const linkText = () => shareClipboardText(
     new URL(path(independent?.path ?? linkPath ?? `/s/${encodeURIComponent(slug)}`), window.location.origin).href, passcode, t("Passcode"));
   const discardNotice = `share-discard-${slug}`;
@@ -151,11 +154,11 @@ export default function SharePanel({ slug, artifactTitle, visibility: listedVisi
             <span>{independent?.label ?? (audience && audienceText.hint(audience))}</span>
             {draft && <span>{t("Your unsaved link change isn't applied.")}</span>}
           </div>
-          <Button className="sharing-copy-button max-sm:grow" variant="primary" disabled={link.busy}
+          <Button className="sharing-copy-button max-sm:grow" variant="primary" disabled={copyDisabled}
             onClick={() => void copyText(linkText()).then(ok => setCopied(ok && (passcode ? "passcode" : "link")))}>
             <Link2 size={16} />{t(passcode ? "Copy link and passcode" : "Copy link")}
           </Button>
-          {copied === false && <Input aria-label={t("Artifact link")} value={linkText()} readOnly onFocus={event => event.currentTarget.select()} />}
+          {copied === false && !copyDisabled && <Input aria-label={t("Artifact link")} value={linkText()} readOnly onFocus={event => event.currentTarget.select()} />}
         </div>
         <ToastViewport className="unified-share-toasts max-sm:top-[max(1rem,env(safe-area-inset-top,0px))] max-sm:bottom-auto" />
       </>}>
