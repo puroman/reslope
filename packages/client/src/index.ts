@@ -173,16 +173,18 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
     hasFeature,
 
     /**
-     * Whether an app can sign in here. Ask before opening a browser: a server that is too old shows an error there
+     * Whether an app on this device can sign in here. Ask before opening a browser: a server that is too old shows an error there
      * and never returns to the app. "off" means that the server has no sign-in at all.
      */
-    async appSignIn(instance: PublicInstance, signal?: AbortSignal): Promise<"ready" | "off" | "too-old"> {
+    async appSignIn(instance: PublicInstance, device: "computer" | "phone", signal?: AbortSignal): Promise<"ready" | "off" | "too-old"> {
       if (!instance.signInEnabled) return "off";
+      if (device === "phone" && !await hasFeature(instance, "app-sign-in-phone", signal)) return "too-old";
       return await hasFeature(instance, "app-session", signal) ? "ready" : "too-old";
     },
 
     async instance(signal?: AbortSignal): Promise<PublicInstance> {
-      const data = await read("api/v1/instance", "Unable to load instance settings", { signal, credentials: "omit" });
+      const data = await read("api/v1/instance", "Unable to load instance settings",
+        { signal, credentials: "omit", redirect: "error" });
       if (typeof data?.displayName !== "string" || !data.displayName.trim()) throw new Error("Invalid public instance response");
       const analytics = browserAnalytics(data.analytics);
       return {
