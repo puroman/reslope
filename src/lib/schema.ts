@@ -62,7 +62,10 @@ async function applyMigrations(q: RbacQuery, dialect: Dialect, migrations: Migra
   const applied = await q("SELECT id,checksum,breaking FROM applied_migrations ORDER BY id");
   const known = new Set(migrations.map(({ id }) => id)), last = migrations.at(-1)?.id ?? "";
   for (const { id, breaking } of applied as { id: string; breaking: number }[]) {
-    // A newer release was here. Its additions do no harm unless it said so.
+    if (!known.has(id) && config.localMode) {
+      throw new UnsupportedSchemaError(`A newer version of Reslope has used this library (${id}). Open it with the newer app.`);
+    }
+    // A newer release was here. Its additions do no harm unless it said so, and hosted servers are upgraded one by one.
     if (!known.has(id) && (breaking || id < last)) {
       throw new UnsupportedSchemaError(`Another Reslope release changed this database (${id}), and this one cannot use it. Start the newer release or restore the backup from before the upgrade.`);
     }

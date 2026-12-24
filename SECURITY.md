@@ -40,10 +40,10 @@ Reslope shows HTML that somebody uploaded to other people. We assume that the up
 
 - In [local mode](docs/LOCAL-MODE.md), the server listens on `127.0.0.1` only and answers `400` unless `Host` is its exact name and port. This stops websites whose name points at your computer.
 - There is one owner and no sign-in page. The app that starts the server gets a proof over a private pipe and exchanges it once for the session. No setting turns this on for a hosted server.
-- The server cannot tell who holds the other end of that pipe, so it trusts the program that starts it.
+- The server cannot tell who holds the other end of that pipe, so it trusts the program that starts it. It stops when that program ends.
 - The server refuses a database that holds any other account, because credentials of that account would still work.
 - Uploaded pages stay hostile. The app's window must still keep them away from other programs on the computer, which the server cannot do.
-- Other programs of the same user are not kept out. They can read the library's files and the server's memory or environment.
+- Other programs of the same user are not kept out. They can read the library's files and the server's memory or environment. A program that can write to the database can also add an account while the server runs, and that account's session works until the next start refuses it.
 
 ### What the database holds
 
