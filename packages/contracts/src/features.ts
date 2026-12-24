@@ -1,3 +1,5 @@
+import type { PublicInstance } from "./instance";
+
 /**
  * What this server can do beyond 0.3.0, by name. `GET /api/v1/instance` lists the names, and an app asks for one
  * before it offers what needs it. Each line says what a client may rely on. Add a name together with a new address
@@ -13,3 +15,19 @@ export type ServerFeature = keyof typeof serverFeatures;
 
 /** The names as the server sends them. */
 export const featureNames = Object.keys(serverFeatures).sort();
+
+/** The entries of a list that look as they should, or nothing if a server sent no list. */
+function entries(value: unknown, pattern: RegExp) {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string" && pattern.test(entry)) : undefined;
+}
+
+/** What a server says about itself. An app shows the release to people, so a sentence must not pass as one. */
+export function serverVersion(data: { apiVersions?: unknown; release?: unknown; features?: unknown }): Pick<PublicInstance, "apiVersions" | "release" | "features"> {
+  const apiVersions = entries(data.apiVersions, /^\d{1,4}$/);
+  const features = entries(data.features, /^(?=.{1,64}$)[a-z\d]+(?:-[a-z\d]+)*$/);
+  return {
+    ...(apiVersions && { apiVersions }),
+    ...(typeof data.release === "string" && /^\d{1,5}(?:\.\d{1,5}){2}(?:-[a-z]{1,10}(?:\.\d{1,5})?)?$/.test(data.release) && { release: data.release }),
+    ...(features && { features }),
+  };
+}
