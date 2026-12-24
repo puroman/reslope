@@ -1,6 +1,6 @@
 import type { CommentAnchor, CommentComposerTarget, CommentScope, PreviewCommentCommand, PreviewCommentEvent, PreviewKey, PreviewPlace } from "@reslope/contracts/discussions/contracts";
 import type { bridgeAnchors, BridgeOptions, CanonicalPath } from "./anchors";
-import type { bridgeGeometry, Point } from "./geometry";
+import type { bridgeGeometry, Box, Point } from "./geometry";
 import type { bridgeOverlay } from "./overlay";
 import type { bridgeText } from "./text";
 
@@ -19,7 +19,7 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
   let markers: { threadId: string; anchor: CommentAnchor }[] = [], visible = false;
   let selecting = false, hovered: Element | null = null, pressed: Point & { element: Element } | null = null, swallowClick = false;
   let wording = { enabled: false, label: "" }, words: { range: Range; spoken: string } | null = null, pointer: Point | null = null;
-  let located: { threadId: string; anchor: CommentAnchor; shown: boolean } | null = null;
+  let located: { threadId: string; anchor: CommentAnchor; covered: { top: number; bottom: number }; shown: boolean } | null = null;
   /** The places the reader knows. */
   let reported = "";
   let frame = 0, locateTimer = 0, wordsTimer = 0;
@@ -40,13 +40,13 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
     const place = anchors.locate(located!.anchor);
     if (!place) return;
     located!.shown = true;
-    anchors.reveal(place); overlay.flash(true);
+    anchors.reveal(place, located!.covered); overlay.flash(true);
     clearTimeout(locateTimer); locateTimer = window.setTimeout(endLocation, flashMs);
     emit({ type: "located", threadId: located!.threadId, outcome: "exact" });
   }
-  function locate(threadId: string, anchor: CommentAnchor) {
+  function locate(threadId: string, anchor: CommentAnchor, covered = { top: 0, bottom: 0 }) {
     endLocation();
-    located = { threadId, anchor, shown: false };
+    located = { threadId, anchor, covered, shown: false };
     locateTimer = window.setTimeout(() => { emit({ type: "located", threadId, outcome: "missing" }); endLocation(); }, flashMs);
     reveal();
   }
@@ -57,9 +57,11 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
     const places = list.flatMap(({ threadId, anchor }): PreviewPlace[] => {
       const place = anchors.locate(anchor);
       if (!place) return [];
-      const box = place.box(), seen = geometry.overlap(box, anchors.area(place));
-      const [x, y, width, height, edge] = [box.left, box.top, box.width, box.height, anchors.edge(place)].map(Math.round);
-      return [{ threadId, x, y, width, height, edge, seen: seen.width >= 0 && seen.height >= 0 }];
+      const box = place.box(), inView = (area: Box) => { const { width, height } = geometry.overlap(box, area); return width >= 0 && height >= 0; };
+      // A page may have hundreds of comments, and this runs with every scroll. Only those in the window need a closer look.
+      const near = inView(anchors.view());
+      const [x, y, width, height, edge] = [box.left, box.top, box.width, box.height, near ? anchors.edge(place) : box.left + box.width].map(Math.round);
+      return [{ threadId, x, y, width, height, edge, seen: near && inView(anchors.area(place)) }];
     });
     const next = JSON.stringify(places);
     if (next === reported) return;
@@ -182,8 +184,8 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
     if (command.type === "text-selection") { wording = { enabled: command.enabled === true, label: String(command.label).slice(0, 80) }; offerWords(); }
     else if (command.type === "select") { stop(); selecting = true; overlay.select(true); }
     else if (command.type === "cancel") stop();
-    else if (command.type === "locate") locate(command.threadId, command.anchor);
-    else if (command.type === "markers" && Array.isArray(command.markers) && command.markers.length <= 101) {
+    else if (command.type === "locate") locate(command.threadId, command.anchor, command.covered);
+    else if (command.type === "markers" && Array.isArray(command.markers) && command.markers.length <= 320) {
       if (visible && !command.visible) endLocation();
       markers = command.markers; visible = Boolean(command.visible);
     }

@@ -115,6 +115,7 @@
     "./comments/core/feed": "./comments/core/feed.ts",
     "./comments/core/likes": "./comments/core/likes.ts",
     "./comments/core/panel": "./comments/core/panel.ts",
+    "./comments/core/overview": "./comments/core/overview.ts",
     "./comments/core/pins": "./comments/core/pins.ts",
     "./comments/core/placement": "./comments/core/placement.ts",
     "./comments/core/preview": "./comments/core/preview.ts",

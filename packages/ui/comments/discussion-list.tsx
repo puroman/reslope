@@ -154,22 +154,26 @@ export function ListHeading({ view, searching, onSearch, add, menu }: {
 }
 
 /** The views and filters of the list. */
-export function ListBar({ state, view, setView, filters, change, options, unread, searching, closeSearch }: {
-  state: FeedState; view: ListView; setView: (view: ListView) => void; filters: ListFilters; change: Change; options: ListOptions;
+export function ListBar({ state, counts, news, view, setView, filters, change, options, unread, searching, closeSearch }: {
+  state: FeedState;
+  /** All comments of each status, whatever the filters leave out. */
+  counts: FeedState["counts"];
+  /** Something other than a comment is new. */
+  news: boolean; view: ListView; setView: (view: ListView) => void; filters: ListFilters; change: Change; options: ListOptions;
   /** How many comments the reader has not read. */
   unread: number;
   searching: boolean; closeSearch: () => void;
 }) {
   const t = useT();
-  const { counts } = state, listed = view !== "activity", hidden = hiddenFilters(filters, options, t);
-  const tab = (name: ListView, label: string, count?: number) => <Pressable className={tabClass} aria-pressed={view === name} onClick={() => setView(name)}>
-    {t(label)}{count !== undefined && <span>{count}</span>}
+  const listed = view !== "activity", hidden = hiddenFilters(filters, options, t);
+  const tab = (name: ListView, label: string, count?: number, fresh = false) => <Pressable className={tabClass} aria-pressed={view === name} onClick={() => setView(name)}>
+    {t(label)}{count !== undefined && <span>{count}</span>}{fresh && <Dot label={t("New")} />}
   </Pressable>;
   const chip = (name: Exclude<ListFilters["tab"], "all">, children: ReactNode) =>
     <Button variant="ghost" size="xs" className={chipClass} pressed={filters.tab === name} onClick={() => change({ tab: filters.tab === name ? "all" : name })}>{children}</Button>;
   return <>
     <div className={cn("comment-tabs -mx-4 flex gap-4 border-b border-border px-4 font-medium", bodyText)} role="group" aria-label={t("Show")}>
-      {tab("open", "Open", counts?.open)}{tab("resolved", "Resolved", counts?.resolved)}{tab("activity", "Activity")}
+      {tab("open", "Open", counts?.open)}{tab("resolved", "Resolved", counts?.resolved)}{tab("activity", "Activity", undefined, news)}
     </div>
     {listed && searching && <SearchField search={filters.search} change={change} close={closeSearch} />}
     {listed && <div className="comment-chips flex flex-wrap gap-1.5 pt-2" role="group" aria-label={t("Filters")}>
@@ -247,15 +251,20 @@ const EMPTY = {
   all: ["No open comments", "Press C and click the page, or select some text."],
 } as const;
 
-export function DiscussionList({ feed, state, rows, filters, options, filePath, shownVersion, unread, selectedId, onChoose, onResolve }: {
-  feed: DiscussionFeed; state: FeedState; rows: CommentThreadDetail[]; filters: ListFilters; options: ListOptions; filePath: string; shownVersion: string;
+export function DiscussionList({ feed, state, counts, rows, filters, options, filePath, shownVersion, unread, selectedId, onChoose, onResolve }: {
+  feed: DiscussionFeed; state: FeedState; counts: FeedState["counts"]; rows: CommentThreadDetail[]; filters: ListFilters; options: ListOptions; filePath: string; shownVersion: string;
   unread: ReadonlySet<string>; selectedId?: string; onChoose: (detail: CommentThreadDetail) => void; onResolve: (detail: CommentThreadDetail) => void;
 }) {
   const t = useT();
   const { tab, ...others } = filters;
   const [title, hint] = hidesSome({ ...others, tab: "all" }) ? ["No comments match these filters.", "Try another keyword or clear the filters."]
     : tab === "all" && filters.status === "resolved" ? ["Nothing resolved yet", "Resolved comments stay here, and you can reopen them."] : EMPTY[tab];
+  const all = filters.status && counts?.[filters.status];
+  // The server does not count unread comments. Once all of them are here, the rows tell.
+  const matching = tab !== "unread" ? state.total : state.hasMore ? null : rows.length;
   return <div className="grid gap-0.5 py-2">
+    {state.drawn && hidesSome(filters) && typeof all === "number" && matching !== null &&
+      <p className={cn("comment-matching m-0 tabular-nums", quietText)} role="status">{t("{n} of {total}", { n: matching, total: all })}</p>}
     {rows.map(detail => <DiscussionRow key={detail.thread.id} detail={detail} options={options} filePath={filePath} shownVersion={shownVersion} query={filters.search}
       unread={unread.has(detail.thread.id)} selected={detail.thread.id === selectedId} busy={state.busy} onChoose={onChoose} onResolve={onResolve} />)}
     {!rows.length && !state.problem && state.drawn && state.access?.canRead && <div className={cn("comment-empty px-4 py-10 text-center text-(--color-text-secondary)", bodyText)}>

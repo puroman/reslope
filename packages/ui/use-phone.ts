@@ -30,7 +30,7 @@ export function useLow(): boolean {
     Keep in step with the last media query in floating-reader.css. */
 const SHEET_QUERY = `${PHONE_QUERY}, (max-height: 499px)`;
 const subscribeSheet = subscribeQuery(SHEET_QUERY);
-const isSheet = () => matches(SHEET_QUERY);
+export const isSheet = () => matches(SHEET_QUERY);
 export function useSheet(): boolean {
   return useSyncExternalStore(subscribeSheet, isSheet, () => false);
 }

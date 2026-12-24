@@ -59,7 +59,7 @@ const position = xy(z.number().finite()).optional();
 const previewEvent = <T extends string>(type: T) => z.strictObject({ type: z.literal(type) });
 const selection = { anchor: commentAnchorSchema, position };
 /** A reader shows and asks for at most this many comments in one page. */
-export const PREVIEW_MARKERS = 101;
+export const PREVIEW_MARKERS = 320;
 /** Shortcuts pressed inside the page. It can imitate every one, so none of them may change anything on the server. */
 export const PREVIEW_KEYS = ["comment", "next", "previous", "reply", "pins", "close"] as const;
 export type PreviewKey = typeof PREVIEW_KEYS[number];
@@ -81,7 +81,9 @@ export type PreviewCommentEvent = z.infer<typeof previewCommentEventSchema>;
 type Marker = { threadId: string; anchor: CommentAnchor };
 export type PreviewCommentCommand = Omit<PreviewCommentEvent, "event"> & {
   command: { type: "text-selection"; enabled: boolean; label: string } | { type: "select" } | { type: "cancel" }
-    | { type: "markers"; visible: boolean; markers: Marker[] } | ({ type: "locate" } & Marker);
+    | { type: "markers"; visible: boolean; markers: Marker[] } | ({ type: "locate";
+      /** How much of the window the reader's own bars and sheets cover. */
+      covered?: { top: number; bottom: number } } & Marker);
 };
 
 const mainPolicy = z.enum(["off", "login", "members"]);
@@ -168,6 +170,17 @@ export interface CommentThread extends Revision, LinkedResult {
 }
 /** `counts` holds the threads of each status that match the other filters. */
 export interface CommentPage<T> { total?: number; counts?: { open: number; resolved: number }; items: T[]; nextCursor: string | null }
+/** An open thread as its pin shows it. */
+export interface CommentOverviewItem {
+  id: string; versionId: string; versionNumber?: number; anchor: CommentAnchor;
+  /** The first message, with only the beginning of its text. */
+  root: Pick<CommentMessage, "authorUserId" | "authorDisplayName" | "authorAvatarUrl" | "createdAt" | "content">;
+  replies: number;
+  /** A version is linked as the answer, and the reader may link one. */
+  answered: boolean; canAssociateResult: boolean;
+}
+/** Every open thread, the most recent first and at most 300 of them, and how many there are of each status. */
+export interface CommentOverview { items: CommentOverviewItem[]; counts: { open: number; resolved: number } }
 interface ThreadPermissions {
   canReply: boolean; canAssociateResult?: boolean; canResolve: boolean; canReopen: boolean;
   messages: Record<string, { canEdit: boolean; canDelete: boolean }>;

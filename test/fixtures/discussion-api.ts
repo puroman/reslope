@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { CommentAttachment, CommentMessage, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentAttachment, CommentMessage, CommentOverviewItem, CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 
 const PEOPLE = { "u-ada": "Ada", "u-ben": "Ben", "u-cleo": "Cleo" } as Record<string, string>;
 const PAGE = 5;
@@ -69,6 +69,12 @@ export function discussionApi(now: number) {
       canAggregate: true, canManageSettings: true, canModerate: true, canResolveAny: true, canReadVersions: true }];
     if (id === "options") return [200, { versions: [{ id: "v2", entry: "index.html", createdAt: now, number: 2 }, { id: "v1", entry: "index.html", createdAt: now - 864e5, number: 1 }],
       shares: shares.map(item => ({ ...item, active: true, mode: "comment", source: "share", versionIds: ["v2"], createdAt: now })), authors: Object.entries(PEOPLE).map(([key, label]) => ({ id: key, label })) }];
+    if (id === "overview") {
+      const open = threads.filter(({ detail }) => detail.thread.resolution.status === "open").sort((a, b) => b.detail.thread.updatedAt - a.detail.thread.updatedAt);
+      return [200, { counts: { open: open.length, resolved: threads.length - open.length }, items: open.map(({ detail: { thread, space, originalVersion, permissions }, messages }): CommentOverviewItem => ({
+        id: thread.id, versionId: space.versionId, versionNumber: originalVersion?.number, anchor: thread.anchor, root: messages[0], replies: messages.length - 1,
+        answered: Boolean(thread.resultVersionId), canAssociateResult: Boolean(permissions.canAssociateResult) })) }];
+    }
     if (id === "unread") {
       if (method === "POST" && body.readerId !== viewer) return [viewer ? 409 : 401, {}];
       let since = readThrough.get(viewer) ?? Number(query.get("since") ?? now);
@@ -129,6 +135,7 @@ export function discussionApi(now: number) {
     if (!part) return [200, view(row)];
     if (part === "subscription") return [200, { following: true }];
     if (part === "status") {
+      if (body.expectedRevision !== row.detail.thread.revision) return [409, {}];
       touch();
       row.detail.thread.resolution = body.status === "open" ? { status: "open" } : { status: "resolved", resolvedBy: viewer, resolvedByDisplayName: PEOPLE[viewer], resolvedAt: now };
       return [200, row.detail.thread];
@@ -171,6 +178,11 @@ export function discussionApi(now: number) {
       const image: CommentAttachment = { id: `cat_${++ids}`, name: "figure.png", mimeType: "image/png", byteSize: PICTURE.length, width: 96, height: 64 };
       images.set(image.id, image);
       threads.find(({ detail }) => detail.thread.id === id)!.messages[index].attachments = [image];
+    },
+    /** Somebody else resolves a discussion. */
+    resolve: (id: string, who: string) => {
+      const row = threads.find(({ detail }) => detail.thread.id === id)!, { thread } = row.detail;
+      row.detail = { ...row.detail, thread: { ...thread, revision: thread.revision + 1, updatedAt: time(), resolution: { status: "resolved", resolvedBy: who, resolvedByDisplayName: PEOPLE[who], resolvedAt: time() } } };
     },
     like: (who: string, minutesAgo = 0) => { likes.unshift({ who, at: now - minutesAgo * 60_000 }); },
     publish: (who: string, minutesAgo = 0) => {
