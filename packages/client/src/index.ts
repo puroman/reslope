@@ -1,9 +1,10 @@
 import { artifactStatusSchema } from "@reslope/contracts/artifact-status";
 import { sharingAudiences } from "@reslope/contracts/sharing-policy";
 import type { EditorPage } from "@reslope/contracts/editor";
-import type { ArtifactMetadata, BrowserAuthorization, BrowserAccount, BrowserIdentity, BrowserNotificationTarget, BrowserShare } from "@reslope/contracts/browser";
+import type { ArtifactMetadata, BrowserAuthorization, BrowserAccount, BrowserIdentity, BrowserNotificationTarget, BrowserShare, PreviewAddress } from "@reslope/contracts/browser";
 import { commentScopeSchema } from "@reslope/contracts/discussions/contracts";
 import type { AnonymousFeedPage, ExploreFilters, ExplorePage, FeedFilters, FeedPage } from "@reslope/contracts/directory";
+import { serverVersion, type ServerFeature } from "@reslope/contracts/features";
 import { browserAnalytics, type PublicInstance } from "@reslope/contracts/instance";
 
 export class ArtifactApiError extends Error {
@@ -156,13 +157,39 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
     return response.json();
   }
 
+  async function hasFeature(instance: PublicInstance, feature: ServerFeature, signal?: AbortSignal): Promise<boolean> {
+    if (instance.features) return instance.features.includes(feature);
+    // Servers up to 0.3.2 list nothing, and these two came together in 0.3.1. The address takes only POST,
+    // so a GET changes nothing: 0.3.1 and 0.3.2 refuse the method, and 0.3.0 does not know the address.
+    if (feature !== "app-session" && feature !== "comments-overview") return false;
+    const { status } = await fetcher(new URL("api/v1/auth/app-session", base), { signal, credentials: "omit", redirect: "error" });
+    if (status === 405) return true;
+    if (status === 404) return false;
+    throw new ArtifactApiError(status, "Unable to find out what the server can do");
+  }
+
   return {
+    /** Whether the server can do something. Asks a server without a list once, without credentials. */
+    hasFeature,
+
+    /**
+     * Whether an app on this device can sign in here. Ask before opening a browser: a server that is too old shows an error there
+     * and never returns to the app. "off" means that the server has no sign-in at all.
+     */
+    async appSignIn(instance: PublicInstance, device: "computer" | "phone", signal?: AbortSignal): Promise<"ready" | "off" | "too-old"> {
+      if (!instance.signInEnabled) return "off";
+      if (device === "phone" && !await hasFeature(instance, "app-sign-in-phone", signal)) return "too-old";
+      return await hasFeature(instance, "app-session", signal) ? "ready" : "too-old";
+    },
+
     async instance(signal?: AbortSignal): Promise<PublicInstance> {
-      const data = await read("api/v1/instance", "Unable to load instance settings", { signal, credentials: "omit" });
+      const data = await read("api/v1/instance", "Unable to load instance settings",
+        { signal, credentials: "omit", redirect: "error" });
       if (typeof data?.displayName !== "string" || !data.displayName.trim()) throw new Error("Invalid public instance response");
       const analytics = browserAnalytics(data.analytics);
       return {
         displayName: data.displayName,
+        ...serverVersion(data),
         ...(analytics ? { analytics } : {}),
         ...(typeof data.signInEnabled === "boolean" ? { signInEnabled: data.signInEnabled } : {}),
         ...(Array.isArray(data.signInDomains) && data.signInDomains.every((domain: unknown) => typeof domain === "string")
@@ -310,6 +337,24 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
         ...(discussion && data.forkNeedsLogin === true ? { forkNeedsLogin: true } : {}),
         ...(publicCard && typeof data.cardImageKey === "string" ? { cardImageKey: data.cardImageKey } : {}),
         ...(visit ? { visit } : {}), ...(scope ? { discussion: scope } : {}) };
+    },
+
+    /** An address that shows one version without cookies. Pass the page's `binding` to renew it. Never log or share the result. */
+    async previewAddress(slug: string, { version, binding, ...options }: BrowserRequestOptions & {
+      version?: string;
+      binding?: string;
+    } = {}): Promise<PreviewAddress> {
+      const params = new URLSearchParams();
+      if (version) params.set("v", version);
+      if (binding !== undefined) params.set("binding", binding);
+      const data: PreviewAddress = await read(`api/v1/artifacts/${encodeURIComponent(slug)}/preview-address`, "Unable to open the artifact",
+        protectedRead(options), params);
+      const { url, versionId, expiresAt } = data ?? {}, opens = typeof url === "string" && URL.parse(url);
+      // The app loads this address, so it has to be a preview on the server that was asked.
+      if (!opens || opens.origin !== base.origin || opens.username || opens.password || !opens.pathname.startsWith(base.pathname + "api/preview/") ||
+          typeof versionId !== "string" || !versionId || typeof data.binding !== "string" || !data.binding ||
+          (binding !== undefined && data.binding !== binding) || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) throw new Error("Invalid preview address");
+      return { url: opens.href, versionId, binding: data.binding, expiresAt };
     },
 
     async artifact(slug: string, { version, readerHeaders, controls, ...options }: BrowserRequestOptions & {
