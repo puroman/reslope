@@ -33,7 +33,7 @@ export function Library({ signedIn }: { signedIn?: boolean }) {
       />
       <Report />
       {/* Takes the place of the search field. */}
-      <View className="absolute inset-x-4 h-12 justify-center rounded-full bg-muted px-5" style={{ bottom: bottom + 8 }}>
+      <View className="absolute inset-x-4 min-h-12 justify-center rounded-3xl bg-muted px-5" style={{ bottom: bottom + 8 }}>
         <Text className="text-base text-text-secondary">{`Search ${account}`}</Text>
       </View>
       {message && <Message key={message} text={message} above={56} stays={signedIn && message === "Signed in to Team"} onDone={() => setMessage(undefined)} />}
@@ -96,12 +96,14 @@ export function Reader({ sheet, dark }: { sheet?: "versions" | "half" | "full"; 
         {comments.map(({ who, when, spot, text, replies, unread }, index) => (
           <View key={who} className="flex-row gap-3 px-5 py-3">
             <View className={`size-8 items-center justify-center rounded-full ${avatars[index]}`} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-              <Text className="text-[13px]/[18px] font-medium text-on-avatar">{who[0]}</Text>
+              <Text allowFontScaling={false} className="text-[13px]/[18px] font-medium text-on-avatar">{who[0]}</Text>
             </View>
             <View className="flex-1 gap-1">
               <View className="flex-row items-center gap-2">
-                <Text className="text-[15px]/[20px] font-medium text-foreground">{who}</Text>
-                <Text className="flex-1 text-[13px]/[18px] text-text-secondary">{when}</Text>
+                <View className="flex-1 flex-row flex-wrap items-center gap-x-2">
+                  <Text className="text-[15px]/[20px] font-medium text-foreground">{who}</Text>
+                  <Text className="text-[13px]/[18px] text-text-secondary">{when}</Text>
+                </View>
                 {unread && <View accessible accessibilityLabel="Unread" className="size-2.5 rounded-full bg-brand" />}
               </View>
               {spot && <Text className="border-l-2 border-brand pl-2 text-[14px]/[20px] text-text-secondary">{spot}</Text>}

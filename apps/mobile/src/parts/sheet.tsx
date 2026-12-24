@@ -67,7 +67,8 @@ export function Sheet({ open, onClose, title, count, button, resizable, footer, 
                 {footer}
               </View>
             ) : (
-              <View testID={testID} collapsable={false}>
+              // Without a width of its own. Otherwise the longest line becomes the least width, and large text runs off the sheet.
+              <View testID={testID} collapsable={false} className="w-0 min-w-full">
                 <ScrollView className="grow-0" style={{ maxHeight: height * 0.75 }} alwaysBounceVertical={false}>{children}</ScrollView>
               </View>
             )}
