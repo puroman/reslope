@@ -1,0 +1,167 @@
+# Abilities that have no command yet. This list only gets shorter: a new ability comes with its command.
+# When you add the command, write it in abilities.txt and delete the line here.
+#
+# ability | planned command (in brackets: what a command that exists already still lacks)
+End this sign-in on the server too | logout (on the server too)
+See my upload and data limits | whoami (limits)
+See the server's name, version, sign-in options | server info
+List my personal tokens, with last use | tokens list
+Revoke a personal token | tokens revoke ID
+Create a named personal token for another program | tokens create NAME (approved like login)
+List connected apps and what they may do | apps list
+Disconnect an app | apps disconnect ID
+Publish with tags and a card in the same call | publish --tags --card
+Publish straight into a folder | publish --folder
+Publish without an account, keep the proof, claim it after signing in | publish --anonymous, claim
+List and edit what I published without an account | find --anonymous, edit (without an account)
+Edit on top of an earlier version | edit --from-version
+Look up the result of an operation key | uploads operation KEY
+List my uploads and their failures | uploads list
+See one upload | uploads status ID
+Retry a failed upload without sending it again | uploads retry ID
+Cancel an unfinished upload | uploads cancel ID
+Hand an upload to another machine (one-time ticket) | uploads handoff ID
+Copy a chosen version, or copy including its shared data | fork --version-id --with-data
+See whether data can be copied, and how much | fork --check
+Allow or forbid copying the data | set --data-copy on or off
+Transfer an artifact to another member | transfer SLUG --to EMAIL
+Get the agent skill, editor rule or project instructions as files | setup agent --write
+Get the set-up for connecting an agent, or the bookmark that publishes a page | setup mcp CLIENT, setup bookmark
+Search only current work, or include drafts | find WORDS --current, find WORDS --drafts
+Filter by kind, folder, unfiled or pinned; sort by title | find --kind --folder --pinned --sort
+List what others share with me | find --shared-with-me
+List what I share, or keep private | find --shared, find --private
+Find drafts and retired artifacts in my library | find --drafts --retired
+Inspect an earlier version: its files and details | info --version-id
+Download a public artifact without signing in | export (without a token)
+Download the original file byte for byte | export --original
+Download a version together with its data | export --with-data
+Save the picture of an artifact, to look at it without a browser | preview --save FILE
+Save the picture that chats show for a link | preview --save FILE --for link
+Open an artifact or version in the browser, or print its address | open SLUG --version-id --print
+Open a share link from its address alone: what it is, what it allows | info LINK (an address instead of a slug)
+Read through a passcode (main link or share link) | --passcode-file
+List a shared folder or library by its link | find --collection TOKEN
+Wait for a new version, or for a change of the data | versions wait SLUG
+What may I do with this artifact, and why | access explain SLUG
+See who made each version | versions list (author column)
+Compare two versions | versions diff SLUG A B
+Open to every signed-in person, not only the workspace | access set SLUG login
+Protect the main link with a passcode | access set SLUG passcode
+Read the main passcode again | access passcode SLUG --out FILE
+Replace the main passcode | access passcode SLUG --reset
+Turn comments on or off for one artifact | comments policy SLUG on or off
+Choose who may comment: signed-in readers or members | comments policy SLUG login or members
+See where the current access comes from | access show SLUG
+Follow the folder or default sharing again | access follow SLUG
+Stop all sharing at once | access stop SLUG
+See who has access | access people SLUG
+Give a person a role | access grant SLUG --to EMAIL --role ROLE
+Give the workspace or everyone a role | access grant SLUG --to workspace or everyone --role ROLE
+Appoint an artifact administrator | access grant SLUG --to EMAIL --role admin
+Change a role | access grant (same command replaces)
+Remove a role | access revoke SLUG --from EMAIL
+List the roles I can give | access roles SLUG
+List what I can manage | access managed
+Manage someone else's artifact with a reason | --reason TEXT
+Look up a person by name or address | people search TEXT
+List separate links | access links list
+Invite people when creating a link | access links create --to EMAIL
+Rename a link | access links update --label
+Change who can open a link | access links update --policy
+Change view, comment or edit on a link | access links update --mode
+Change or remove the expiry of a link | access links update --expires
+Fix a link to one version, or let it follow the newest | access links update --version
+Change the passcode of a link | access links update --new-passcode
+Add or remove people on a link | access links update --add --remove
+See who opened an artifact, and how often | views SLUG
+See what administrators did to an artifact | audit SLUG
+Create a folder | folders create NAME
+Rename a folder | folders rename ID NAME
+Delete a folder | folders delete ID
+Restore folders from a file | folders import FILE
+Save folders and what is in them to a file | folders export FILE
+List pinned artifacts | pins list
+Pin or unpin | pins add SLUG, pins remove SLUG
+See my sharing defaults and where they come from | defaults show
+Set or clear my default audience and comments | defaults set
+See which folders are shared | folders list (shared column)
+See how a folder or the library is shared, and its link | folders sharing ID or all
+Share a folder or the library, with a preview first | folders share ID --audience X --dry-run
+Stop sharing a folder or the library | folders unshare ID
+Delete a shared folder | folders delete ID --confirm
+Move artifacts when sharing changes with the move | set --folder --confirm
+Change access or comments of several artifacts at once | access set SLUG... AUDIENCE --dry-run
+See how several artifacts are shared, in one call | access show SLUG...
+Show or hide several artifacts in Discover | access set SLUG... --discover
+Move or delete several artifacts at once | set SLUG... --folder, delete SLUG... (several slugs)
+Search comments, or only those I took part in | comments list --query --participated
+Filter comments: unread, mentions me, answered, by author, over all links | comments list --unread --mentioned --answered --author
+Count comments, by place, author and version | comments summary SLUG
+What may I do in this discussion | access explain SLUG
+Collect open comments as one request for an agent | comments handoff SLUG
+Download an image from a comment | comments image
+Start a thread | comments add SLUG TEXT
+Comment on an exact place: a quote, a point in a picture, a page of a PDF | comments add --quote --at --page
+Reply | comments reply
+Edit my message | comments edit
+Delete a message | comments delete
+Resolve or reopen a thread | comments resolve, comments reopen
+Link the version that answers a comment | comments result
+Attach or discard an image | comments add --image FILE
+React to a message | comments react
+Follow or unfollow a thread | comments follow, comments unfollow
+See unread comments, mark them read | comments unread, comments mark-read
+Find people to mention | comments add --mention EMAIL
+Like or unlike, see likes | like SLUG, unlike SLUG
+See versions, likes and comments as one history | activity SLUG
+Read my notifications | notifications list
+Mark notifications read | notifications mark-read
+Look up the people behind the data | data profiles
+Update some fields, or replace text in a field | data update
+Delete a document | data delete
+Write several changes as one | data batch FILE
+Reserve a document for a time | data acquire
+See when the data last changed | data ls (updated line)
+See the full connector declaration before approval | connectors show
+Remove a connector's key or connection | connectors disconnect
+List my workspaces | workspace list
+See a workspace: artifacts, latest records | workspace show ID
+Rename a workspace | workspace rename ID NAME
+List members and what blocks their removal | workspace members list ID
+Add a member | workspace members add ID EMAIL
+Change a member's role | workspace members set ID EMAIL --role
+Remove a member | workspace members remove ID EMAIL
+See the workspace's sharing defaults | workspace defaults show ID
+Set the default audience and comments | workspace defaults set ID
+See and set whether viewers may edit | workspace defaults set ID --viewers
+Check whether an identifier is free | workspace create --dry-run
+Create a workspace with its first administrator | workspace create SLUG NAME --admin EMAIL
+Disable or enable a workspace | workspace disable ID, workspace enable ID
+Overview: accounts, artifacts, storage, warnings, runtime | admin status
+Read the administrator log | admin log
+Find accounts, with storage and workspaces | admin users list
+Disable an account, with a reason | admin users disable EMAIL --reason
+Enable an account | admin users enable EMAIL
+Change an account's default workspace | admin users set-workspace EMAIL ID
+Find any artifact: live, taken down, deleted, anonymous | admin artifacts list
+Take an artifact down, with a reason | admin artifacts take-down SLUG --reason
+Bring a taken-down artifact back | admin artifacts restore SLUG
+Delete any artifact, with a reason | admin artifacts delete SLUG --reason
+Recover a deleted artifact | admin artifacts undelete SLUG
+Give an ownerless artifact an owner | admin artifacts set-owner SLUG EMAIL
+Download any artifact with a recorded reason | export SLUG --reason
+Read the live settings and where each value comes from | admin config get
+Change live settings, or return one to the environment value | admin config set, admin config unset, admin apply FILE
+See the age of the preview key | admin preview-key status
+Replace the preview key | admin preview-key rotate
+List tag groups with their labels | admin tag-groups list
+Add a tag group | admin tag-groups add
+Remove a tag group | admin tag-groups remove
+Run maintenance: purge deleted | admin maintenance run purge-deleted
+Run maintenance: expire unclaimed | admin maintenance run expire-anonymous
+Run maintenance: prune the audit log | admin maintenance run prune-audit
+Run maintenance: sweep uploads | admin maintenance run sweep-uploads
+Run maintenance: index text | admin maintenance run backfill-text
+Find unused stored files, then remove them | admin maintenance run reconcile --dry-run
+Check that the server is up and ready | server info --check

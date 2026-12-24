@@ -65,6 +65,9 @@ remote MCP and Chromium against one artifact and version.
    `scripts/deploy/doctor.sh`.
 6. Use English for code, comments, commits and documentation. Get `t` from `useUi()`
    in `packages/ui/runtime.tsx` and wrap interface copy in `t("English text")`.
+7. Say how the command line covers a new route, live setting, agent tool or command: add it to
+   `cli/test/abilities.txt` and run `bun run generate:cli-coverage`, which also updates
+   [the readable list](docs/CLI-COVERAGE.md).
 
 ### Interface checks
 
