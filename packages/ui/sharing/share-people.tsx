@@ -54,7 +54,7 @@ export default function SharePeople({ panel, enabled, request, searchRef, search
 
   function subjectName({ person, subject, subjectName: known }: ShareBinding) {
     if (person) return nameOf(person);
-    if (subject.type === "everyone") return t("Everyone (including other workspaces)");
+    if (subject.type === "everyone") return t("Anyone, even without signing in");
     return known || t(subject.type === "tenant" ? "All members of this workspace" : "Workspace member");
   }
   function remainingAccess(access: Change["access"]) {
@@ -102,7 +102,12 @@ export default function SharePeople({ panel, enabled, request, searchRef, search
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step && event.key !== "Enter") return;
     event.preventDefault();
-    if (!step) { grant(hits[selected], event.metaKey || event.ctrlKey ? "editor" : "viewer"); return; }
+    if (!step) {
+      const hit = hits[selected];
+      if (event.metaKey || event.ctrlKey) grant(hit, "editor");
+      else if (!hit.binding && !hit.access.inheritedRole) grant(hit, "viewer");
+      return;
+    }
     const next = (selected + step + hits.length) % hits.length;
     setActive(next);
     document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: "nearest" });
