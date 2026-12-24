@@ -51,7 +51,8 @@ artifact.
 | `pdf` | The page (from 1), a point or rectangle on the unrotated page, and optionally a quote |
 
 The server takes the quoted text from the stored file. A quote that is not in the file is dropped, and
-so is text inside forms and hidden elements. PDFs above 40 MiB accept only `document` comments. A Word
+so is text inside forms and hidden elements. Of a long selection the comment keeps the beginning and the
+last words. PDFs above 40 MiB accept only `document` comments. A Word
 or PowerPoint comment points into the PDF made from it.
 
 A comment belongs to the version it was written for. When its quoted text, or its place in an image or
@@ -62,6 +63,15 @@ The artifact runs in a sandbox and never receives comment text, names or credent
 of the comments and answers with where they are on the page. The reader draws the pins over the frame
 itself. Everything the artifact sends counts as untrusted, so a shortcut pressed inside it can open a
 comment but never resolve one.
+
+## The panel and the card
+
+- While the comment panel is open, a comment opens inside it. The arrow at the top goes back to the same
+  place in the list. While the panel is closed, a comment opens in a card beside its place.
+- The card moves with its place and leaves with it. While you write, it stays at the edge of the window
+  and offers the way back to the place.
+- “Open in the panel” moves the conversation, and any text you have not sent, into the panel.
+- To hide the bar and the pins, choose “Hide controls” in the “…” menu.
 
 ## Keyboard shortcuts
 
@@ -78,7 +88,8 @@ comment but never resolve one.
 ## Images, mentions and reactions
 
 - **Images.** Up to four per message, PNG, JPEG or WebP, at most 5 MiB each. The server encodes them
-  again, which removes metadata. An upload that no message uses is removed after seven days.
+  again, which removes metadata. If one cannot be uploaded, you can try again or send the text without
+  it. An upload that no message uses is removed after seven days.
 - **Mentions.** You can mention people who can open that discussion now. On the main link these are the
   owner, people with a role on the artifact and people who wrote there. On a share link they are the
   owner and administrators, and people the link still admits who have a role or wrote there. Mentioning
