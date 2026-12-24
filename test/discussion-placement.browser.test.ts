@@ -277,6 +277,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await desk.page().goto(`${desk.origin()}/?comments=all&notification=${id}`);
     await shows("docs/notes.html in v2");
     await pointed();
+    await desk.page().locator('[aria-label="All comments"]').click();
     await desk.page().locator(".comment-summary ::-p-text(Older)").click();
     await original("Older");
     await shows("index.html in v1");
