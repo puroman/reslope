@@ -1,17 +1,6 @@
 import type { ViewerAccess, ViewerAccessChoice, ViewerAccessState } from "@reslope/contracts/sharing-policy";
 import type { RbacQuery } from "@/lib/rbac-store";
 
-/** Added after the frozen 0001 schema. An older server ignores both tables, so an upgrade can be rolled back. */
-const TABLES = [
-  `CREATE TABLE IF NOT EXISTS site_viewer_access (site_id TEXT PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE,
-    access TEXT NOT NULL CHECK (access IN ('edit','view')), updated_by TEXT, updated_at BIGINT NOT NULL)`,
-  `CREATE TABLE IF NOT EXISTS tenant_viewer_access (tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
-    access TEXT NOT NULL CHECK (access IN ('edit','view')), updated_by TEXT, updated_at BIGINT NOT NULL)`,
-];
-export async function installViewerAccess(q: RbacQuery): Promise<void> {
-  for (const table of TABLES) await q(table);
-}
-
 /** The artifact's own choice wins, then the organization's, then the installation's. */
 function resolve(site: unknown, tenant: unknown, installation: ViewerAccess): ViewerAccessState {
   const inherited = (tenant ?? installation) as ViewerAccess;

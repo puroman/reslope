@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **The database upgrades itself.** When a new release needs a change, the API makes it at startup, all steps or none, and keeps your data. After this upgrade you can still go back to 0.2.2. ([#65](https://github.com/puroman/reslope/pull/65))
+
 ### Changed
 
 - **Sidebar and top bars in the new look.** The bars are frosted glass, so content shows through as you scroll, and the notification bell is smaller to match the buttons beside it. ([#34](https://github.com/puroman/reslope/issues/34))
