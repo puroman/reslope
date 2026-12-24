@@ -54,7 +54,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 - The server checks before it does anything, and again in every step that saves something. If the session ends after something was saved, you do not get `session_ended`: the request succeeds or fails with another answer. Look at what is there before you repeat it.
 - Leave the header out of `GET /api/v1/auth/me` when you ask who is signed in, and out of `POST /api/v1/auth/app-session`, which opens the session.
 - The header gives no access. It can only make the server refuse.
-- Addresses outside `/api/v1` ignore it.
+- Addresses outside `/api/v1` ignore it, and so do servers up to 0.3.3. Check for the feature `expected-account`.
 - Without the header nothing changes.
 
 ## Public addresses

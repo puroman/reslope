@@ -62,7 +62,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing
     await open("folder");
     await audience("anyone");
     await page.click('summary[aria-label="More sharing options"]');
-    await button("Stop unified sharing").click();
+    await button("Stop folder sharing").click();
+    await shows("The folder link stops working for good.");
     await shows("Restoring defaults does not mean private.");
     await button("Continue").click();
     await button("Stop and restore").click();
@@ -74,8 +75,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing
     await open("all");
     await ready();
     await page.click('summary[aria-label="More sharing options"]');
-    await button("Stop unified sharing").click();
-    await shows("Stop all-sites sharing?");
+    await button("Stop library sharing").click();
+    await shows("The library link stops working for good.");
+    await shows("Stop library sharing?");
     await ready("button[type=submit]");
     const label = () => page.$eval("button[type=submit]", node => node.textContent);
     expect(await label()).toBe("Continue");
@@ -105,7 +107,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing
       await open(name);
       if (name !== "delete") {
         await page.locator('summary[aria-label="More sharing options"]').click();
-        await button("Stop unified sharing").click();
+        await button(name === "folder" ? "Stop folder sharing" : "Stop library sharing").click();
       }
       await shows("Restoring defaults does not mean private.");
       await page.waitForSelector("button[type=submit]:not(:disabled)");

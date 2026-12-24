@@ -228,13 +228,18 @@ it("changes nothing without the header", async () => {
 
 /** Ends the session before the nth call to the database. False when there were fewer. */
 async function endingAt(n: number, end: () => Promise<unknown>, work: () => Promise<Answer>) {
-  let calls = 0, fired = false;
+  let calls = 0, fired = false, ending: Promise<unknown> | undefined;
   hook.before = async () => {
     if (++calls !== n) return;
     fired = true;
-    await withoutExpectation(end);
+    await (ending = withoutExpectation(end));
   };
-  try { return { answer: await work(), fired }; } finally { hook.before = undefined; }
+  try {
+    const answer = await work();
+    // Work after a save does not hold up the answer, and can be what ends the session here.
+    await ending;
+    return { answer, fired };
+  } finally { hook.before = undefined; }
 }
 
 const table = app.routes.filter(({ method }) => !["ALL", "OPTIONS"].includes(method));
@@ -321,8 +326,8 @@ it("does not hold one person to the account that another one's app expects", asy
   const { slug } = (await send({ method: "POST", path: "artifacts", data: page }, ada.headers)).json;
   await send({ method: "PUT", path: `artifacts/${slug}/sharing`, data: { visibility: "public" } }, ada.headers);
   const write = (name: string, { headers }: Person, account?: string) => send({ method: "POST", path: `artifacts/${slug}/data/write`, data: observation(name) }, headers, account);
-  // The server saves these in one commit.
+  // The server can save these in one commit. SQLite always does.
   const answers = await Promise.all([write("a", ada, ada.id), write("b", ben), write("c", ben, ben.id), write("d", ben, ada.id)]);
   expect(answers.map(({ status, echo }) => [status, echo]), answers.map(answer => answer.text).join()).toEqual([[200, ada.id], [200, null], [200, ben.id], [401, null]]);
-  expect(new Set(answers.slice(0, 3).map(answer => answer.json.generation)).size).toBe(1);
+  if (config.dbDriver === "sqlite") expect(new Set(answers.slice(0, 3).map(answer => answer.json.generation)).size).toBe(1);
 });
