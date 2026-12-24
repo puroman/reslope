@@ -38,9 +38,9 @@ for (const mount of ["", "/migration"]) {
         const response = await fetch(url, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) });
         return { status: response.status, data: await response.json().catch(() => null) };
       }, publicUrl + path, method, body);
-      const published = await call(owner, "/api/sites", "POST", { mode: "folder", title: "Private folder", files, operationKey: randomUUID() });
+      const published = await call(owner, "/api/v1/artifacts", "POST", { mode: "folder", title: "Private folder", files, operationKey: randomUUID() });
       assert.equal(published.status, 200);
-      const site = "/api/sites/" + published.data.slug, address = publicUrl + "/s/" + published.data.slug;
+      const site = "/api/v1/artifacts/" + published.data.slug, address = publicUrl + "/s/" + published.data.slug;
       async function setAudience(audience: any) {
         const saved = await call(owner, site + "/main-sharing", "PUT", { action: "custom", policy: { audience, comments: true } });
         assert.equal(saved.status, 200);

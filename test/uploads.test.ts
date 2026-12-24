@@ -22,16 +22,16 @@ beforeEach(() => { vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "uploads-test"); __re
 afterEach(async () => { vi.restoreAllMocks(); vi.unstubAllEnvs(); __resetRateLimitForTests(); await resetUploadSessionsForTests(); });
 
 async function open(body: object = {}): Promise<string> {
-  const response = await openUpload(new Request(`${origin}/api/uploads`, { method: "POST", headers: token, body: JSON.stringify(body) }));
+  const response = await openUpload(new Request(`${origin}/api/v1/uploads`, { method: "POST", headers: token, body: JSON.stringify(body) }));
   expect(response.status).toBe(201);
   return (await response.json()).versionId;
 }
 const put = (id: string, path: string, body: BodyInit) => putFile(
-  new Request(`${origin}/api/uploads/${id}/files/${path}`, { method: "PUT", headers: token, body, duplex: "half" } as RequestInit),
+  new Request(`${origin}/api/v1/uploads/${id}/files/${path}`, { method: "PUT", headers: token, body, duplex: "half" } as RequestInit),
   { params: Promise.resolve({ versionId: id, relpath: path.split("/") }) },
 );
 const commit = (id: string, { body = "{}", query = "", headers = token as Headers } = {}) => commitUpload(
-  new Request(`${origin}/api/uploads/${id}/commit${query}`, { method: "POST", headers, body }),
+  new Request(`${origin}/api/v1/uploads/${id}/commit${query}`, { method: "POST", headers, body }),
   { params: Promise.resolve({ versionId: id }) },
 );
 async function uploaded(body: object = {}): Promise<string> {

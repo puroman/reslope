@@ -58,7 +58,7 @@ async function publish(page: Page, publicUrl: string, visibility: string) {
   const { slug, versionId } = await json(page, publicUrl + "/api/v1/publications", "POST", {
     title: "Runtime access fixture", visibility, html, capabilities,
   });
-  return { slug, versionId, api: publicUrl + "/api/sites/" + slug, url: publicUrl + "/s/" + slug };
+  return { slug, versionId, api: publicUrl + "/api/v1/artifacts/" + slug, url: publicUrl + "/s/" + slug };
 }
 
 async function assertReadOnly(child: any, { privatePath, viewerId = null, ownPath = privatePath }: { privatePath: any; viewerId?: any; ownPath?: any }) {
@@ -213,7 +213,7 @@ for (const mount of ["", "/migration"]) {
     assert.deepEqual(await child!.evaluate((names: any) => window.withoutSupport(names), unsupported), unsupported.map(() => null));
 
     async function apiRead(site: any, ip: any, method: any) {
-      return fetch(api.base + "/api/sites/" + site.slug + "/data" + (method === "GET" ? "" : "/read"), {
+      return fetch(api.base + "/api/v1/artifacts/" + site.slug + "/data" + (method === "GET" ? "" : "/read"), {
         method,
         headers: { "x-real-ip": ip, "content-type": "application/json" },
         ...(method === "POST" && { body: JSON.stringify({ action: "get", path: sharedPath }) }),

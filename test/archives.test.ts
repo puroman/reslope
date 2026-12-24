@@ -29,7 +29,7 @@ async function website(bytes: Uint8Array): Promise<{ status: number; body: { err
   const form = new FormData();
   form.set("mode", "zip");
   form.set("file", new Blob([new Uint8Array(bytes)]), "site.zip");
-  const response = await publish(new Request(`${origin}/api/sites`, { method: "POST", headers: token, body: form }));
+  const response = await publish(new Request(`${origin}/api/v1/artifacts`, { method: "POST", headers: token, body: form }));
   return { status: response.status, body: await response.json() };
 }
 async function pack(bytes: Uint8Array, name: string) {
@@ -119,7 +119,7 @@ describe.skipIf(process.env.ARCHIVE_INTEGRATION !== "1")("an archive published a
 
 it("refuses a file that would replace a folder of the same upload, and the other way round", async () => {
   vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "archives-test");
-  const opened = await openUpload(new Request(`${origin}/api/uploads`, { method: "POST", headers: token, body: "{}" }));
+  const opened = await openUpload(new Request(`${origin}/api/v1/uploads`, { method: "POST", headers: token, body: "{}" }));
   const { versionId } = await opened.json();
   const put = async (path: string) => (await putFile(new Request(origin, { method: "PUT", headers: token, body: "x" }), { params: Promise.resolve({ versionId, relpath: path.split("/") }) })).status;
   expect(await put("a")).toBe(200);

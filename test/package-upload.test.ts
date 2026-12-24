@@ -67,7 +67,7 @@ async function publish(files: Record<string, string> = atlas, options: {
     await store.writeFileToVersion(siteId, versionId, PACKAGE_ORIGINAL, original);
     await writePackageDirectory(siteId, versionId, packageMeta, "Atlas");
   }
-  const { slug, editToken } = await commitUploadedVersion(new Request(target ? origin : origin + "/api/uploads"), {
+  const { slug, editToken } = await commitUploadedVersion(new Request(target ? origin : origin + "/api/v1/uploads"), {
     entry: PACKAGE_ENTRY, session, packageMeta, ctx: testAudit(),
   });
   return {
@@ -155,7 +155,7 @@ describe("Links inside an uploaded page", () => {
     expect(packageReference(link, base, root)).toBe(expected);
   });
 
-  it.each(["../../../api/auth/me", "../../admin", "%2e%2e/../sites", "bad%xx"])("disables %s", link => {
+  it.each(["../../../api/v1/auth/me", "../../admin", "%2e%2e/../sites", "bad%xx"])("disables %s", link => {
     expect(packageReference(link, base, root)).toBe("about:blank");
   });
 
@@ -341,7 +341,7 @@ describe("Media on a package page", () => {
 });
 
 function fetchSource(slug: string, query = "", headers: HeadersInit = {}) {
-  return download(new Request(`${origin}/api/sites/${slug}/download${query}`, { headers }), context(slug));
+  return download(new Request(`${origin}/api/v1/artifacts/${slug}/download${query}`, { headers }), context(slug));
 }
 
 async function expectOriginal(response: Response) {
@@ -407,7 +407,7 @@ describe("Replacing a website with an archive", () => {
     const { owner, site, previous, current } = await replace(visibility);
     const headers = { cookie: owner.cookie };
     await expectOriginal(await fetchSource(site.slug, "", headers));
-    const url = `${origin}/api/sites/${site.slug}/comments/options`;
+    const url = `${origin}/api/v1/artifacts/${site.slug}/comments/options`;
     const response = await discussion.GET(new Request(url, { headers }), context(site.slug));
     expect(response.status).toBe(200);
     expect((await response.json()).versions).toEqual(expect.arrayContaining([
@@ -435,7 +435,7 @@ describe("Replacing a website with an archive", () => {
 });
 
 async function begin(body: object) {
-  const response = await start(new Request(origin + "/api/uploads", {
+  const response = await start(new Request(origin + "/api/v1/uploads", {
     method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body),
   }));
   expect(response.status).toBe(201);
@@ -450,7 +450,7 @@ describe("Receiving an archive over HTTP", () => {
     const { cookie, versionId } = await begin({ package: { source: "archive", name: "survey.zip" } });
     vi.stubEnv("RESLOPE_ARCHIVE_MAX_BYTES", limit);
     return (body: string, path = "original") => sendFile(new Request(
-      `${origin}/api/uploads/${versionId}/files/${path}`, { method: "PUT", headers: { origin, cookie }, body },
+      `${origin}/api/v1/uploads/${versionId}/files/${path}`, { method: "PUT", headers: { origin, cookie }, body },
     ), { params: Promise.resolve({ versionId, relpath: [path] }) });
   }
 

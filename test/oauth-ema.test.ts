@@ -284,7 +284,7 @@ describe("refusals", () => {
 
   it("refuses a disabled account", async () => {
     const user = await upsertUser({ authProvider: "oidc", providerSubject: `google-d-${run}`, email: at("dee"), emailVerified: true });
-    await disableUser(new Request(`${origin}/api/admin/users`), { kind: "token", userId: null }, user.id, "left the team");
+    await disableUser(new Request(`${origin}/api/v1/admin/users`), { kind: "token", userId: null }, user.id, "left the team");
     expect((await getUser(user.id))!.disabledAt).not.toBeNull();
     expect(await refused(assertion({ claims: { email: at("dee") } }))).toMatch(/disabled/);
   });
@@ -303,7 +303,7 @@ describe("refusals", () => {
 });
 
 describe("guests the sign-in policy lists by name", () => {
-  const bearerRequest = (token: string) => new Request(`${origin}/api/auth/me`, { headers: { authorization: `Bearer ${token}` } });
+  const bearerRequest = (token: string) => new Request(`${origin}/api/v1/auth/me`, { headers: { authorization: `Bearer ${token}` } });
   const reset = () => updateSettings({ signInPolicy: null, signInDomains: null, signInEmails: null }, null);
 
   it("auto-connects an allowlisted address as a guest who cannot see team artifacts; refuses everyone else", async () => {

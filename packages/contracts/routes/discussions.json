@@ -1,6 +1,6 @@
 {
   "paths": {
-    "/api/sites/{slug}/comments": {
+    "/api/v1/artifacts/{slug}/comments": {
       "get": {
         "operationId": "getDiscussionThreads",
         "summary": "Read discussion threads for a revision and entry",
@@ -73,7 +73,7 @@
         }
       }
     },
-    "/api/sites/{slug}/comments/aggregate": {
+    "/api/v1/artifacts/{slug}/comments/aggregate": {
       "get": {
         "operationId": "getDiscussionAggregate",
         "summary": "Read authorized threads across discussions",
@@ -109,7 +109,7 @@
         }
       }
     },
-    "/api/sites/{slug}/comments/options": {
+    "/api/v1/artifacts/{slug}/comments/options": {
       "get": {
         "operationId": "getDiscussionOptions",
         "summary": "Read available versions, discussions and authors",
@@ -145,7 +145,7 @@
         }
       }
     },
-    "/api/sites/{slug}/comments/permissions": {
+    "/api/v1/artifacts/{slug}/comments/permissions": {
       "get": {
         "operationId": "getDiscussionPermissions",
         "summary": "Read the effective discussion permissions",
@@ -181,7 +181,7 @@
         }
       }
     },
-    "/api/sites/{slug}/comments/unread": {
+    "/api/v1/artifacts/{slug}/comments/unread": {
       "get": {
         "operationId": "getDiscussionUnread",
         "summary": "Read the discussion read position",
@@ -251,7 +251,7 @@
         }
       }
     },
-    "/api/sites/{slug}/comments/mentions": {
+    "/api/v1/artifacts/{slug}/comments/mentions": {
       "get": {
         "operationId": "getDiscussionMentions",
         "summary": "Read available mention recipients",
@@ -287,7 +287,7 @@
         }
       }
     },
-    "/api/sites/{slug}/comments/attachments": {
+    "/api/v1/artifacts/{slug}/comments/attachments": {
       "post": {
         "operationId": "postDiscussionAttachments",
         "summary": "Create or update a draft image attachment",
@@ -323,7 +323,7 @@
         }
       }
     },
-    "/api/sites/{slug}/comments/attachments/{id}": {
+    "/api/v1/artifacts/{slug}/comments/attachments/{id}": {
       "get": {
         "operationId": "getDiscussionAttachment",
         "summary": "Read a discussion image attachment",
@@ -409,7 +409,7 @@
         }
       }
     },
-    "/api/sites/{slug}/comments/{threadId}/status": {
+    "/api/v1/artifacts/{slug}/comments/{threadId}/status": {
       "patch": {
         "operationId": "patchDiscussionStatus",
         "summary": "Update the resolution status of a thread",
@@ -453,7 +453,7 @@
         }
       }
     },
-    "/api/sites/{slug}/comments/{threadId}/subscription": {
+    "/api/v1/artifacts/{slug}/comments/{threadId}/subscription": {
       "get": {
         "operationId": "getDiscussionSubscription",
         "summary": "Read the caller\u2019s thread subscription",
@@ -539,7 +539,7 @@
         }
       }
     },
-    "/api/sites/{slug}/comments/{threadId}/messages/{messageId}": {
+    "/api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}": {
       "patch": {
         "operationId": "patchDiscussionMessage",
         "summary": "Update a discussion message",
@@ -641,7 +641,7 @@
         }
       }
     },
-    "/api/sites/{slug}/comments/{threadId}/messages/{messageId}/reactions": {
+    "/api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions": {
       "put": {
         "operationId": "putDiscussionReactions",
         "summary": "Set the caller\u2019s reaction to a message",
@@ -693,7 +693,7 @@
         }
       }
     },
-    "/api/sites/{slug}/likes": {
+    "/api/v1/artifacts/{slug}/likes": {
       "get": {
         "operationId": "getDiscussionLikes",
         "summary": "Read the artifact like state",

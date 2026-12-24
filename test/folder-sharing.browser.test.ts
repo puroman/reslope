@@ -246,7 +246,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing
     await audience("tenant");
     await button("Save settings").click();
     await shows("Sharing preferences saved");
-    expect(api.writes()).toMatchObject([{ path: "/api/tenants/t1/sharing-defaults", body: { audience: "tenant", comments: true } }]);
+    expect(api.writes()).toMatchObject([{ path: "/api/v1/tenants/t1/sharing-defaults", body: { audience: "tenant", comments: true } }]);
     api.setup({ tenant: null });
     await open("personal");
     await shows("Your default publishing tenant is unavailable.");

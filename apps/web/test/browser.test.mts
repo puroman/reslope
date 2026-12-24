@@ -16,7 +16,7 @@ test("the Live panel connects and disconnects Google Docs through browser consen
   await page.setViewport({ width: 1440, height: 900 });
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
   const reader = api.apiUrl + "/s/q3?panel=live";
-  const connectors = api.apiUrl + "/api/sites/q3/connectors";
+  const connectors = api.apiUrl + "/api/v1/artifacts/q3/connectors";
   const declarationHash = "a".repeat(64);
   let state = "needs_key";
   let choice = "canceled";
@@ -754,7 +754,7 @@ test("folder import requires a session and clears only the successfully imported
   const uploads: any[] = [];
   await page.setRequestInterception(true);
   page.on("request", async request => {
-    if (!request.url().endsWith("/api/me/folders/import")) return request.continue();
+    if (!request.url().endsWith("/api/v1/me/folders/import")) return request.continue();
     uploads.push(request.postData());
     if (uploads.length === 2) await write(shelf("Edited"));
     return request.respond({ status: uploads.length === 1 ? 503 : 200, contentType: "application/json", body: "{}" });
@@ -784,7 +784,7 @@ test("a refused sign-out keeps the session visible and allows retry", async t =>
   let attempts = 0;
   await page.setRequestInterception(true);
   page.on("request", request => {
-    if (!request.url().endsWith("/api/auth/logout")) return request.continue();
+    if (!request.url().endsWith("/api/v1/auth/logout")) return request.continue();
     assert.equal(request.method(), "POST");
     return request.respond({ contentType: "application/json", body: JSON.stringify({ ok: ++attempts > 1 }) });
   });

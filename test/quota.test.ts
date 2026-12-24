@@ -176,10 +176,10 @@ it("reports the same storage limit for staged and direct uploads by one browser"
   vi.stubEnv("RESLOPE_QUOTA_BYTES_PER_ANON", "5000");
   const cookie = "reslope_anon=anon_q";
   await paste({ anonOwnerId: "anon_q" }, 3000);
-  const opened = await OPEN_UPLOAD(post("/api/uploads", { title: "big" }, { cookie }));
+  const opened = await OPEN_UPLOAD(post("/api/v1/uploads", { title: "big" }, { cookie }));
   expect(opened.status).toBe(201);
   const { versionId } = await opened.json();
-  const root = `/api/uploads/${versionId}`;
+  const root = `/api/v1/uploads/${versionId}`;
   const bytes = new TextEncoder().encode(html(4000));
   const upload = new Request(origin + root + "/files/index.html", {
     method: "PUT", body: bytes,
@@ -192,7 +192,7 @@ it("reports the same storage limit for staged and direct uploads by one browser"
   expect(await staged.json()).toMatchObject({ code: "quota_exceeded", details: { kind: "bytes", limit: 5000 } });
   expect(await getUploadSession(versionId)).toBeNull();
 
-  const response = await CREATE(post("/api/sites", { mode: "paste", html: html(4000) }, { cookie }));
+  const response = await CREATE(post("/api/v1/artifacts", { mode: "paste", html: html(4000) }, { cookie }));
   expect(response.status).toBe(403);
   expect(await response.json()).toMatchObject({
     code: "quota_exceeded", details: { kind: "bytes", limit: 5000 }, error: expect.stringMatching(/Storage limit/),
@@ -395,7 +395,7 @@ describe("anonymous site expiry", () => {
     expect(anonymousExpiresAt(old)).toBe(old.updatedAt + day);
     expect(anonymousExpiresAt(owned)).toBeNull();
 
-    const request = new Request(origin + "/api/sites/" + fresh.slug, { headers: { "x-edit-token": fresh.editToken } });
+    const request = new Request(origin + "/api/v1/artifacts/" + fresh.slug, { headers: { "x-edit-token": fresh.editToken } });
     const response = await SITE_GET(request, { params: Promise.resolve({ slug: fresh.slug }) });
     const now = fresh.updatedAt + day;
     expect((await response.json()).site.expiresAt).toBe(now);
@@ -425,7 +425,7 @@ describe("anonymous site expiry", () => {
     vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "api-token");
     await paste({ anonOwnerId: "anon_r" });
     const task = "expire-anonymous";
-    const request = post("/api/admin/maintenance", { task }, { authorization: "Bearer api-token" });
+    const request = post("/api/v1/admin/maintenance", { task }, { authorization: "Bearer api-token" });
     const response = await MAINTENANCE(request);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ task, result: { expired: 0 } });

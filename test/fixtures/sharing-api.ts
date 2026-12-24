@@ -32,20 +32,20 @@ export function sharingApi() {
 
   function answer({ method, path, query, body, reason }: Call): [number, unknown] {
     const allowed = !panel.requiresManagementReason || Boolean(reason);
-    if (path === "/api/authorization/bindings") {
+    if (path === "/api/v1/authorization/bindings") {
       const { subject, roleId } = body as { subject: { id: string }; roleId: ShareRole };
       const added = binding(PEOPLE.find(row => row.id === subject.id)!, roleId);
       panel.bindings.push(added);
       return [200, added];
     }
-    if (path.startsWith("/api/authorization/bindings/")) {
+    if (path.startsWith("/api/v1/authorization/bindings/")) {
       const index = panel.bindings.findIndex(row => row.id === decodeURIComponent(path.split("/").at(-1)!));
       if (index < 0 || panel.bindings[index].revision !== body!.expectedRevision) return [409, { error: "Access changed" }];
       if (method === "DELETE") return [200, panel.bindings.splice(index, 1)[0]];
       panel.bindings[index] = { ...panel.bindings[index], roleId: body!.roleId as ShareRole, revision: panel.bindings[index].revision + 1 };
       return [200, panel.bindings[index]];
     }
-    if (path === "/api/users/search") return [200, { users: PEOPLE.filter(row => row.name!.toLowerCase().includes(query.get("q")!.toLowerCase()))
+    if (path === "/api/v1/users/search") return [200, { users: PEOPLE.filter(row => row.name!.toLowerCase().includes(query.get("q")!.toLowerCase()))
       .map(({ id, name, email }) => ({ id, displayName: name, email })) }];
     const resource = path.split("/")[4];
     if (resource === "comment-settings") {

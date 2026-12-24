@@ -1,6 +1,6 @@
 {
   "paths": {
-    "/api/sites/{slug}/connectors": {
+    "/api/v1/artifacts/{slug}/connectors": {
       "get": {
         "operationId": "listLiveConnectors",
         "tags": [
@@ -73,7 +73,7 @@
         }
       }
     },
-    "/api/sites/{slug}/connectors/{name}/secret": {
+    "/api/v1/artifacts/{slug}/connectors/{name}/secret": {
       "put": {
         "operationId": "setLiveConnectorKey",
         "tags": [
@@ -221,7 +221,7 @@
         }
       }
     },
-    "/api/sites/{slug}/connectors/{name}/approve": {
+    "/api/v1/artifacts/{slug}/connectors/{name}/approve": {
       "post": {
         "operationId": "approveLiveConnectorDeclaration",
         "tags": [
@@ -301,7 +301,7 @@
         }
       }
     },
-    "/api/sites/{slug}/connectors/{name}/run": {
+    "/api/v1/artifacts/{slug}/connectors/{name}/run": {
       "post": {
         "operationId": "runLiveConnector",
         "tags": [
@@ -409,7 +409,7 @@
         }
       }
     },
-    "/api/sites/{slug}/connectors/{name}/google": {
+    "/api/v1/artifacts/{slug}/connectors/{name}/google": {
       "post": {
         "operationId": "startGoogleDocsConnection",
         "tags": [
@@ -579,7 +579,7 @@
         }
       }
     },
-    "/api/sites/{slug}/connectors/{name}/linear": {
+    "/api/v1/artifacts/{slug}/connectors/{name}/linear": {
       "post": {
         "operationId": "startLinearConnection",
         "tags": [

@@ -67,7 +67,7 @@ for (const mount of ["", "/migration"]) {
 
     await signIn(owner, "owner");
     await signIn(guest, "guest");
-    const rawViewerId = (await request("/api/auth/me", "GET")).user.id;
+    const rawViewerId = (await request("/api/v1/auth/me", "GET")).user.id;
     const roleOnly = await publish({ title: "Roles only", visibility: "private", html });
     const plain = await render(owner, "/s/" + roleOnly.slug);
     assert.equal(await plain!.evaluate(async () => (await window.capabilities)[2]), null);
@@ -79,7 +79,7 @@ for (const mount of ["", "/migration"]) {
     });
     const capabilities = { db: {}, user: { scopes: ["profile", "email"] } };
     const site = await publish({ title: "Scoped identity", visibility: "private", html, capabilities });
-    const api = "/api/sites/" + site.slug;
+    const api = "/api/v1/artifacts/" + site.slug;
     const main = await render(owner, "/s/" + site.slug);
     const own = await main!.evaluate(() => window.readIdentity());
     assert.match(own.id, /^u_[\w-]{22}$/);

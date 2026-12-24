@@ -65,58 +65,58 @@ export function settingsBody(pathname: string, url: URL, actor: string | undefin
   if (actor !== "member" && actor !== "admin") return undefined;
   const admin = actor === "admin";
   const path = pathname.replace(/\/+$/, "");
-  if (path === "/api/tenants") return { tenants: admin ? tenants : tenants.filter(t => t.id === "init").map(t => ({ ...t, role: "member" })) };
-  const tenantRoute = /^\/api\/tenants\/([^/]+)\/(members|sharing-defaults|viewer-access)$/.exec(path);
+  if (path === "/api/v1/tenants") return { tenants: admin ? tenants : tenants.filter(t => t.id === "init").map(t => ({ ...t, role: "member" })) };
+  const tenantRoute = /^\/api\/v1\/tenants\/([^/]+)\/(members|sharing-defaults|viewer-access)$/.exec(path);
   if (tenantRoute?.[2] === "members") return { members };
   if (tenantRoute?.[2] === "viewer-access") return { choice: "inherit", effective: "edit", inherited: "edit", source: "installation" };
   if (tenantRoute?.[2] === "sharing-defaults") return { policy, tenantPolicy, inherited: false };
-  if (path === "/api/me/sharing/preferences") {
+  if (path === "/api/v1/me/sharing/preferences") {
     return { defaultTenant: { id: "init", name: "Sample Team", disabledAt: null }, policy, tenantPolicy, inherited: true };
   }
-  if (path === "/api/me/adopt") return { sites: [{ id: "site_a", slug: "a", title: "Competitor pricing" }, { id: "site_b", slug: "b", title: "Launch notes" }, { id: "site_c", slug: "c", title: "Scratch" }] };
-  if (path === "/api/me/tokens") {
+  if (path === "/api/v1/me/adopt") return { sites: [{ id: "site_a", slug: "a", title: "Competitor pricing" }, { id: "site_b", slug: "b", title: "Launch notes" }, { id: "site_c", slug: "c", title: "Scratch" }] };
+  if (path === "/api/v1/me/tokens") {
     return { tokens: [
       { id: "t1", name: "Laptop CLI", createdAt: NOW - 34 * DAY, lastUsedAt: NOW - DAY },
       { id: "t2", name: "CI · docs site", createdAt: NOW - 53 * DAY, lastUsedAt: null },
     ] };
   }
-  if (path === "/api/me/connections") {
+  if (path === "/api/v1/me/connections") {
     return { connections: [
       { id: "c1", clientId: "claude-code", clientName: "Claude Code", clientHost: null, scope: "artifacts:read artifacts:write", connectedAt: NOW - 24 * DAY, lastUsedAt: NOW - DAY },
       { id: "c2", clientId: "cursor", clientName: "Cursor", clientHost: "cursor.example", scope: "artifacts:read", connectedAt: NOW - 37 * DAY, lastUsedAt: null },
     ] };
   }
-  if (path === "/api/uploads/jobs") {
+  if (path === "/api/v1/uploads/jobs") {
     return { jobs: [
       { versionId: "ver_7f3a1c", title: "site-export.zip", targetSlug: null, status: "failed", stage: "extracting", processedFiles: 0, totalFiles: null, attempts: 1, retryable: false, error: "Too many files", expiresAt: NOW + DAY },
       { versionId: "ver_91bd02", title: "dist.zip", targetSlug: null, status: "processing", stage: "processing", processedFiles: 48, totalFiles: 120, attempts: 1, retryable: true, expiresAt: NOW + 2 * DAY },
       { versionId: "ver_c4e5f6", title: "handbook.pdf", targetSlug: null, status: "completed", stage: "completed", processedFiles: 1, totalFiles: 1, attempts: 1, retryable: false, result: { slug: "handbook" }, expiresAt: NOW + DAY },
     ] };
   }
-  if (path === "/api/authorization/resources") {
+  if (path === "/api/v1/authorization/resources") {
     return { resources: url.searchParams.get("type") === "tenant"
       ? [{ id: "design", name: "Design guild" }, { id: "init", name: "Sample Team" }]
       : [{ id: "s1", name: "Q3 pricing review", slug: "q3-pricing" }, { id: "s2", name: "Onboarding flow v2", slug: "onboarding-v2" }], nextCursor: null };
   }
-  if (path === "/api/authorization/bindings") return { bindings, nextCursor: null };
-  if (path === "/api/authorization/roles") return { roles: roles.map(id => ({ id })) };
-  if (path === "/api/authorization/subjects") {
+  if (path === "/api/v1/authorization/bindings") return { bindings, nextCursor: null };
+  if (path === "/api/v1/authorization/roles") return { roles: roles.map(id => ({ id })) };
+  if (path === "/api/v1/authorization/subjects") {
     return { subjects: [{ id: "u-jae", display_name: "Jae Lee", email: "jae@team.example" }, { id: "u-mira", display_name: "Mira Chen", email: "mira@team.example" }], nextCursor: null };
   }
-  if (!admin || !path.startsWith("/api/admin/")) return undefined;
-  if (path === "/api/admin/overview") {
+  if (!admin || !path.startsWith("/api/v1/admin/")) return undefined;
+  if (path === "/api/v1/admin/overview") {
     return {
       overview: { users: 214, disabledUsers: 6, sites: 3482, anonymousSites: 37, takenDownSites: 12, deletedSites: 9, byteTotal: 41.2 * 2 ** 30 },
       runtime: { lines: ["Version 0.5.0 (163848e)", "Database: PostgreSQL 18", "Storage: S3 (artifacts-prod)", "Document conversion: Gotenberg"], warnings: ["Document conversion is not configured: Office files are stored but not previewed until RESLOPE_GOTENBERG_URL is set."] },
       recent: log.slice(0, 3),
     };
   }
-  if (path === "/api/admin/users") return { users, total: 214, quota: { sites: 100, bytes: 5 * 2 ** 30 } };
-  if (path === "/api/admin/sites") return { sites, total: 3482 };
-  if (path === "/api/admin/settings") return { settings };
-  if (path === "/api/admin/log") return { entries: log };
-  if (path === "/api/admin/preview-key") return { revision: "r1", updatedAt: NOW - 20 * DAY };
-  if (path === "/api/admin/tag-groups") return { groups: [{ name: "project", label: "Project" }, { name: "type", label: "Type" }] };
-  if (path === "/api/admin/tenants/availability") return { slug: url.searchParams.get("slug"), available: true };
+  if (path === "/api/v1/admin/users") return { users, total: 214, quota: { sites: 100, bytes: 5 * 2 ** 30 } };
+  if (path === "/api/v1/admin/artifacts") return { sites, total: 3482 };
+  if (path === "/api/v1/admin/settings") return { settings };
+  if (path === "/api/v1/admin/log") return { entries: log };
+  if (path === "/api/v1/admin/preview-key") return { revision: "r1", updatedAt: NOW - 20 * DAY };
+  if (path === "/api/v1/admin/tag-groups") return { groups: [{ name: "project", label: "Project" }, { name: "type", label: "Type" }] };
+  if (path === "/api/v1/admin/tenants/availability") return { slug: url.searchParams.get("slug"), available: true };
   return undefined;
 }

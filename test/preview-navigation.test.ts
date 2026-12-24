@@ -22,7 +22,7 @@ describe("Addresses the reader can open", () => {
   });
 
   it.each([
-    ["/me?return_to=/api/auth/logout", "/me"],
+    ["/me?return_to=/api/v1/auth/logout", "/me"],
     ["/c/library?q=one+two&folder=root#comment=hidden", "/c/library?folder=root&q=one+two"],
     ["/c/library?q=one%7Ftwo", "/c/library"],
     ["/c/collection_123?folder=folder_1&q=hello%20world&return_to=https://evil.example", "/c/collection_123?folder=folder_1&q=hello+world"],
@@ -39,7 +39,7 @@ describe("Addresses the reader can open", () => {
   });
 
   it.each([
-    null, {}, "", "/me?value=" + "a".repeat(2048), "/api/auth/logout", "/oauth/authorize", "/s/site/edit", "/c/", "/c/../me",
+    null, {}, "", "/me?value=" + "a".repeat(2048), "/api/v1/auth/logout", "/oauth/authorize", "/s/site/edit", "/c/", "/c/../me",
     "/c/%2e%2e", "/c/site%2fedit", "//evil.example/c/site", "https://hub.example/c/site", "/c/site\\evil", "/c/site\n",
   ])("declines the internal destination %j", value => {
     expect(platformDestination(value)).toBeNull();
@@ -54,7 +54,7 @@ describe("Addresses the reader can open", () => {
 
   it.each([
     null, {}, "javascript:alert(1)", "data:text/html,x", "mailto:a@b.c", "https://u:p@claude.ai/",
-    "https://hub.example/api/auth/logout", "/relative", "https://claude.ai/\n", "https://x.example/" + "x".repeat(2048),
+    "https://hub.example/api/v1/auth/logout", "/relative", "https://claude.ai/\n", "https://x.example/" + "x".repeat(2048),
   ])("declines the external destination %j", value => {
     expect(externalDestination(value, host)).toBeNull();
   });
@@ -182,7 +182,7 @@ describe("Routing a link out of a mounted preview", () => {
   });
 
   it.each([
-    "/me", "/reslope/api/sites", "/reslope/me/other", "/reslope-other/me", "https://user:pass@hub.example/reslope/me",
+    "/me", "/reslope/api/v1/artifacts", "/reslope/me/other", "/reslope-other/me", "https://user:pass@hub.example/reslope/me",
   ])("leaves %s to the page", href => {
     expect(follow(href, mounted)).toEqual(unchanged);
   });
@@ -211,7 +211,7 @@ describe("Routing a link out of a mounted preview", () => {
   const ignore: [string, Attributes, Gesture][] = [
     [mounted + library, { download: "" }, {}], [mounted + library, {}, { altKey: true }],
     [mounted + library, {}, { cancelled: true }], [mounted + library, {}, { type: "auxclick", button: 2 }],
-    ["/reslope/api/auth/logout", {}, {}], ["mailto:team@example.com", {}, {}],
+    ["/reslope/api/v1/auth/logout", {}, {}], ["mailto:team@example.com", {}, {}],
     ["javascript:alert(1)", {}, {}], ["https://user:pass@claude.ai/", {}, {}],
     ["https://claude.ai/", { download: "" }, {}], ["https://claude.ai/", {}, { altKey: true }],
     ["https://claude.ai/", {}, { cancelled: true }],

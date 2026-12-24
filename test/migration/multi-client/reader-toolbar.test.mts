@@ -37,7 +37,7 @@ for (const mount of ["", "/migration"]) {
     await page.keyboard.press("Escape");
     await openReaderMore(page);
     await page.locator('.reader-pin[aria-label="Pin artifact"]').click();
-    await page.waitForFunction(async url => (await (await fetch(url)).json()).slugs.includes("fixture-public"), {}, publicUrl + "/api/me/pins");
+    await page.waitForFunction(async url => (await (await fetch(url)).json()).slugs.includes("fixture-public"), {}, publicUrl + "/api/v1/me/pins");
     await openPage(page, publicUrl + "/?scope=pinned");
     await page.waitForSelector('[data-artifact-id="fixture-public"]');
     await openPage(page, reader);
@@ -67,7 +67,7 @@ for (const mount of ["", "/migration"]) {
     await page.keyboard.press("Escape");
     await openReaderMore(page);
     await page.locator('.reader-pin[aria-label="Unpin artifact"]').click();
-    await page.waitForFunction(async url => !(await (await fetch(url)).json()).slugs.includes("fixture-public"), {}, publicUrl + "/api/me/pins");
+    await page.waitForFunction(async url => !(await (await fetch(url)).json()).slugs.includes("fixture-public"), {}, publicUrl + "/api/v1/me/pins");
 
     const anonymous = await signedOutContext(browser, publicUrl);
     try {

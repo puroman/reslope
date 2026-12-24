@@ -9,7 +9,7 @@ import { createPublishTokenSecret, hashTokenSecret } from "@/lib/publish-token";
 import { bearer, draft, home, member, post, separateAccounts } from "./fixtures/agent-account";
 
 separateAccounts();
-const identify = (headers?: HeadersInit) => account(new Request(home + "/api/auth/me", { headers }));
+const identify = (headers?: HeadersInit) => account(new Request(home + "/api/v1/auth/me", { headers }));
 
 it("a visitor can check sign-in status without credentials", async () => {
   const response = await identify();
@@ -33,8 +33,8 @@ it.each([false, true])("a saved personal key identifies its owner (short = %s)",
 
 describe.each([
   { action: "account lookup", send: identify },
-  { action: "pasted content", send: (headers: Record<string, string>) => publish(post(home + "/api/sites", draft, headers)) },
-  { action: "upload reservation", send: (headers: Record<string, string>) => upload(post(home + "/api/uploads", { title: draft.title }, headers)) },
+  { action: "pasted content", send: (headers: Record<string, string>) => publish(post(home + "/api/v1/artifacts", draft, headers)) },
+  { action: "upload reservation", send: (headers: Record<string, string>) => upload(post(home + "/api/v1/uploads", { title: draft.title }, headers)) },
 ])("$action", ({ send, action }) => {
   it.each(["short", "generated"])("an unfamiliar %s key suggests checking the deployment", async kind => {
     const response = await send(bearer(kind === "short" ? "ahp_other-server" : createPublishTokenSecret()));
@@ -47,7 +47,7 @@ describe.each([
     expect(await revokePublishToken(id, owner.id)).toBe(true);
     const response = await send(bearer(secret));
     expect(response.status).toBe(401);
-    expect(await response.json()).toMatchObject({ code: "token_revoked", error: expect.stringContaining("/api/device/start") });
+    expect(await response.json()).toMatchObject({ code: "token_revoked", error: expect.stringContaining("/api/v1/device/start") });
   });
 });
 
@@ -58,7 +58,7 @@ describe("published agent instructions", () => {
   });
   it("checks the environment before host-specific credentials and names the verification endpoint", () => {
     expect(guide).toMatch(/RESLOPE_TOKEN[\s\S]*tokens\/\$HOST/);
-    expect(guide).toContain('"$BASE/api/auth/me"');
+    expect(guide).toContain('"$BASE/api/v1/auth/me"');
   });
   it.each(["token_revoked", "token_unknown"])("documents recovery for %s", code => {
     expect(guide).toContain(code);

@@ -16,7 +16,7 @@ function Identity({ tenant }: { tenant: TenantRow }) {
 
 export default function TenantDetail({ tenantId }: { tenantId: string }) {
   const { t, Link } = useUi();
-  const list = useOrganisationList<{ tenants: TenantRow[] }>("/api/tenants");
+  const list = useOrganisationList<{ tenants: TenantRow[] }>("/api/v1/tenants");
   const tenant = list.data?.tenants.find(row => row.id === tenantId && manages(row));
   const problem = list.error || (list.data && !tenant ? "Tenant not found" : "");
   return <SettingsPage title={tenant?.name ?? t("Tenant management")} description={tenant ? <Identity tenant={tenant} /> : problem ? undefined : "\u00a0"}

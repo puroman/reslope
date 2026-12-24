@@ -25,6 +25,7 @@ import * as access from "@/lib/rbac-access";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { createSite } from "@/lib/sites";
 import { mintSession } from "@/lib/session";
+import { currentServer } from "./fixtures/current-server";
 
 const connectors = {
   status: {
@@ -47,7 +48,7 @@ function req(path: string, body?: unknown, key?: string): Request {
   return new Request(`http://localhost${path}`, { method: "POST", headers, body: JSON.stringify(body) });
 }
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
-const sitePath = (slug: string) => `/api/sites/${slug}`;
+const sitePath = (slug: string) => `/api/v1/artifacts/${slug}`;
 const declarationAction = "site.data.declaration.change";
 const declarationAudits = (siteId: string) => rbacQuery(
   "SELECT actor_id,target_id,action,reason FROM rbac_audit WHERE target_id=$1 AND action=$2", [siteId, declarationAction],
@@ -71,7 +72,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 it("publishes, inherits, replaces, clears, rolls back and forks capabilities with the actual content version", async () => {
   vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", token);
-  const first = await success(await publish(req("/api/sites", { mode: "paste", html: "<p>original</p>", capabilities: declaration })));
+  const first = await success(await publish(req("/api/v1/artifacts", { mode: "paste", html: "<p>original</p>", capabilities: declaration })));
   expect(first.capabilityWarnings).toEqual(warnings);
   const { slug } = first;
   const path = sitePath(slug);
@@ -129,7 +130,7 @@ it("rejects invalid connectors at publication", async () => {
     { body: { mode: "paste", html: "<p>status</p>", capabilities }, path: ["capabilities", ...connectorPath] },
     { body: multipart, path: connectorPath },
   ]) {
-    const result = await publish(req("/api/sites", body));
+    const result = await publish(req("/api/v1/artifacts", body));
     expect(result.status).toBe(400);
     expect(await result.json()).toMatchObject({ issues: [{ path }] });
   }
@@ -148,11 +149,11 @@ it("shows the attributed declaration change in the workspace audit and rolls bac
     body: JSON.stringify(body),
   });
   const tenantContext = { params: Promise.resolve({ tenantId: "init" }) };
-  const workspace = (cookie: string) => tenantDetails(new Request(origin + "/api/tenants/init", {
+  const workspace = (cookie: string) => tenantDetails(new Request(origin + "/api/v1/tenants/init", {
     headers: { cookie: cookie.split(";")[0] },
   }), tenantContext);
   const body = { mode: "paste", html: "<p>private content</p>" };
-  const created = await success(await publish(post("/api/sites", { ...body, capabilities: {} })));
+  const created = await success(await publish(post("/api/v1/artifacts", { ...body, capabilities: {} })));
   const site = (await getSiteBySlug(created.slug))!;
   expect(await declarationAudits(site.id)).toEqual([]);
   const path = `${sitePath(created.slug)}/versions?expected_version=${created.versionId}`;
@@ -194,13 +195,13 @@ it("shows the attributed declaration change in the workspace audit and rolls bac
 it("rejects invalid declarations, binds retry keys to them and commits only the winning edit", async () => {
   vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", token);
   const body = { mode: "paste", html: "<p>original</p>" };
-  expect((await publish(req("/api/sites", { ...body, capabilities: null }))).status).toBe(400);
+  expect((await publish(req("/api/v1/artifacts", { ...body, capabilities: null }))).status).toBe(400);
   const key = randomUUID();
-  const first = await success(await publish(req("/api/sites", body, key)));
+  const first = await success(await publish(req("/api/v1/artifacts", body, key)));
   const { slug } = first;
   await assertVersion(slug, first.versionId, {}, body.html);
-  expect((await publish(req("/api/sites", { ...body, capabilities: {} }, key))).status).toBe(409);
-  expect(await success(await publish(req("/api/sites", body, key)))).toEqual(first);
+  expect((await publish(req("/api/v1/artifacts", { ...body, capabilities: {} }, key))).status).toBe(409);
+  expect(await success(await publish(req("/api/v1/artifacts", body, key)))).toEqual(first);
   const siteId = (await getSiteBySlug(slug))!.id;
   expect(await declarationAudits(siteId)).toEqual([]);
 
@@ -221,7 +222,7 @@ it("rejects invalid declarations, binds retry keys to them and commits only the 
 
 it("keeps the current declaration when an edit uses historical content", async () => {
   vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", token);
-  const first = await success(await publish(req("/api/sites", { mode: "paste", html: "historical", capabilities: declaration })));
+  const first = await success(await publish(req("/api/v1/artifacts", { mode: "paste", html: "historical", capabilities: declaration })));
   const { slug } = first;
   const path = sitePath(slug);
   const cleared = await success(await edit(req(`${path}/edit?expected_version=${first.versionId}`, { content: "current", capabilities: {} }), params(slug)));
@@ -233,7 +234,7 @@ it("keeps the current declaration when an edit uses historical content", async (
 
 it("inherits the policy committed while an unguarded content edit was being prepared", async () => {
   vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", token);
-  const first = await success(await publish(req("/api/sites", { mode: "paste", html: "first", capabilities: declaration })));
+  const first = await success(await publish(req("/api/v1/artifacts", { mode: "paste", html: "first", capabilities: declaration })));
   const path = sitePath(first.slug);
   const commit = publication.commitVersion;
   const interleave = vi.spyOn(publication, "commitVersion").mockImplementationOnce(async (...args) => {
@@ -260,14 +261,14 @@ it("runs CLI publish, update, edit and export with a JSON declaration file", asy
   const page = join(dir, "index.html");
   const capabilitiesFile = join(dir, "declaration.json");
   const app = publicationRoutes(new AbortController().signal);
-  const client = new ReslopeClient({ baseUrl: "http://localhost", token, retries: 0, fetch: async (input, init) => {
+  const client = new ReslopeClient({ baseUrl: "http://localhost", token, retries: 0, fetch: currentServer(async (input, init) => {
     const request = new Request(input, init);
-    if (new URL(request.url).pathname === "/api/auth/me") return me(request);
+    if (new URL(request.url).pathname === "/api/v1/auth/me") return me(request);
     if (request.headers.get("content-type")?.includes("multipart/form-data")) {
       return app.fetch(new Request(request.url, { method: request.method, headers: request.headers, body: await request.arrayBuffer() }));
     }
     return app.fetch(request);
-  } });
+  }) });
   async function cli(args: string[], expectedCode = 0, json = true) {
     const out: string[] = [];
     const err: string[] = [];

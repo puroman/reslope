@@ -108,7 +108,7 @@ it("recognizes only the company member when two signed-in browsers visit the acc
   const visitor = await register("out", "Guest", guest);
   const accountRequest = async (id: string) => {
     const { cookie } = await mintSession(new Request(hub + "/"), id);
-    return new Request(hub + "/api/me", { headers: { cookie: cookie.split(";")[0] } });
+    return new Request(hub + "/api/v1/me", { headers: { cookie: cookie.split(";")[0] } });
   };
   const workBrowser = await accountRequest(colleague.id);
   const personalBrowser = await accountRequest(visitor.id);

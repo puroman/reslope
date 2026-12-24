@@ -92,7 +92,7 @@ documents, or up to 1,000 with `limit`. Continue with `cursor`.
 
 ## HTTP API
 
-Paths start with `/api/sites/<slug>`. Add `version_id` for a version other than the current one, and
+Paths start with `/api/v1/artifacts/<slug>`. Add `version_id` for a version other than the current one, and
 the share token as `X-Artifact-Share`. Bodies are JSON up to 1 MiB.
 
 | Request | Purpose |
@@ -127,7 +127,7 @@ holds a large block of JSON that would be better kept here.
 ## Copying an artifact
 
 A copy starts with no data. Choose **Copy eligible data**, or send `data: "copy"` with
-`POST /api/sites/<slug>/fork` or `reslope_fork`, to take along what you can read. Personal documents and everything
+`POST /api/v1/artifacts/<slug>/fork` or `reslope_fork`, to take along what you can read. Personal documents and everything
 under a `{self}` rule stay behind. The owner can turn copying off in **Data settings**.
 
 ## Storage

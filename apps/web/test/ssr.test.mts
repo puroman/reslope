@@ -252,7 +252,7 @@ test("anonymous, guest and forbidden feed states stay distinct", async t => {
   assert.match(visible, /reslope_read/);
   const missing = await fetch(web + "/no-such-page");
   assert.equal(missing.status, 404);
-  assert.ok((await missing.text()).includes(web + "/api/device/start"));
+  assert.ok((await missing.text()).includes(web + "/api/v1/device/start"));
   assert.doesNotMatch(deniedHtml, /Synthetic grant details|Team planning notes|data-sign-in/);
 
   const disabledApi = await startFixtureApi(t, { signInEnabled: false });
@@ -335,7 +335,7 @@ for (const basePath of ["", "/migration"]) {
       assert.equal(served.headers.get("location"), null);
       await served.text();
     }
-    for (const route of ["/api/auth/me", "/vendor/pdfjs/missing.js", "/_web/missing.js", "/favicon.ico"]) {
+    for (const route of ["/api/v1/auth/me", "/vendor/pdfjs/missing.js", "/_web/missing.js", "/favicon.ico"]) {
       const served = await request(basePath + route, "retired.example.test");
       assert.notEqual(served.status, 308, route);
       assert.equal(served.headers.get("location"), null);
@@ -560,7 +560,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(publicHtml, /<iframe[^>]+allow="fullscreen"/);
     assert.match(publicHtml, /__artifact_share=share-public/);
     assert.doesNotMatch(publicHtml, /raw private fixture source/);
-    const apiRead = api.requests.find(request => request.path === basePath + "/api/shares/share-public");
+    const apiRead = api.requests.find(request => request.path === basePath + "/api/v1/shares/share-public");
     assert.equal(apiRead!.search, "?version=ver-older&controls=discussion");
     assert.deepEqual(api.shareReads, [{
       token: "share-public", agent: "FixturePreviewbot/1.0", ip: "192.0.2.4", forwardedFor: "192.0.2.5", purpose: "preview",
@@ -577,7 +577,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(gatedHtml, /cookie jar/);
     assert.match(gatedHtml, /X-Artifact-Share/);
     assert.match(gatedHtml, /Incorrect passcode\. Please try again\./);
-    assert.match(gatedHtml, new RegExp(`action="${basePath}/api/shares/share-passcode/unlock"`));
+    assert.match(gatedHtml, new RegExp(`action="${basePath}/api/v1/shares/share-passcode/unlock"`));
     assert.doesNotMatch(gatedHtml, /Private share title|Confidential share description|<iframe/);
 
     const protectedLink = await fetch(base + "/v/share-passcode", {
@@ -591,7 +591,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(protectedHtml, /<h1[^>]*>Private share title<\/h1>/);
     assert.match(protectedHtml, /__artifact_version=ver-share/);
     assert.doesNotMatch(protectedHtml.split("</head>")[0], /Private share title|Confidential share description/);
-    const protectedRead = api.requests.filter(request => request.path === basePath + "/api/shares/share-passcode").at(-1);
+    const protectedRead = api.requests.filter(request => request.path === basePath + "/api/v1/shares/share-passcode").at(-1);
     assert.equal(protectedRead!.cookie, "fixture_share=admitted");
     assert.equal(protectedRead!.authorization, undefined);
 

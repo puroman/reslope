@@ -14,7 +14,7 @@ export function editFrameUrl(slug: string, baseVersionId?: string | null, reader
     ...(baseVersionId && { version: baseVersionId }),
     ...(readerBinding && { [dataRuntimeProtocol.readerBindingParam]: readerBinding }),
   }).toString();
-  return `/api/sites/${slug}/edit-frame${query && "?" + query}`;
+  return `/api/v1/artifacts/${slug}/edit-frame${query && "?" + query}`;
 }
 
 /** The page and the source must come from one version, or text would land in the wrong place. */
@@ -34,7 +34,7 @@ export interface FileWrite {
 
 /** Saves one file as a new version and returns its id. */
 export async function writeFile(request: typeof fetch, { slug, token, expected, ...body }: FileWrite, t: Translator = english): Promise<string | null> {
-  const response = await request(`/api/sites/${slug}/edit?expected_version=${encodeURIComponent(expected)}`, {
+  const response = await request(`/api/v1/artifacts/${slug}/edit?expected_version=${encodeURIComponent(expected)}`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(token && { "x-edit-token": token }) },
     body: JSON.stringify(body),

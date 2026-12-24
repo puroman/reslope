@@ -38,7 +38,7 @@ import { putUserSiteRole } from "./site-role";
 
 const origin = "https://audit.test";
 const json = { "content-type": "application/json" };
-const uploads = "/api/uploads";
+const uploads = "/api/v1/uploads";
 const tenants: string[] = [];
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -56,7 +56,7 @@ afterAll(async () => {
 });
 
 const params = <T extends object>(value: T) => ({ params: Promise.resolve(value) });
-const path = (slug: string) => "/api/sites/" + slug;
+const path = (slug: string) => "/api/v1/artifacts/" + slug;
 const raw = (suffix = "", init?: RequestInit) => new Request(origin + suffix, init);
 function browser(suffix: string, cookie = "", method = "GET", body?: object) {
   return raw(suffix, { method, headers: { cookie, origin, ...json }, body: JSON.stringify(body) });
@@ -169,7 +169,7 @@ it("redacts title and description on a disabled tenant's public share", async ()
     createdBy: owner.id, createdAnonId: null, label: null, versionId: null, expiresAt: null, passcodeHash: null });
   await sql("UPDATE tenants SET disabled_at=1 WHERE id='init'");
   expect(await canReadSite(browser("/"), await current())).toBe(false);
-  const response = await readShare(browser("/api/shares/" + token), params({ token }));
+  const response = await readShare(browser("/api/v1/shares/" + token), params({ token }));
   expect(JSON.stringify(await response.json())).not.toContain("SECRET");
 });
 it("hides the title on a private editor page", async () => {
@@ -187,7 +187,7 @@ it("refuses a cookie-backed form from an opaque origin", async () => {
   const { cookie } = await account(), body = new FormData();
   body.set("mode", "paste");
   body.set("html", "<html>forged creation</html>");
-  expect((await publish(raw("/api/sites", { method: "POST", headers: { cookie, origin: "null" }, body }))).status).toBe(401);
+  expect((await publish(raw("/api/v1/artifacts", { method: "POST", headers: { cookie, origin: "null" }, body }))).status).toBe(401);
 });
 it("distinguishes a rejected upload bearer", async () => {
   const req = raw(uploads + "/x/files/index.html", { headers: { authorization: "Bearer ahp_revoked" } });
@@ -217,7 +217,7 @@ it("retains the upload tenant through an MCP archive commit", async () => {
 const guestHtml = "<html>Anonymous</html>";
 it("returns an edit credential only for an anonymous upload", async () => {
   const owner = await account();
-  const submit = (cookie: string, html: string) => publish(browser("/api/sites", cookie, "POST", { mode: "paste", html }));
+  const submit = (cookie: string, html: string) => publish(browser("/api/v1/artifacts", cookie, "POST", { mode: "paste", html }));
   const response = await submit(owner.cookie, "<html>Owned</html>");
   expect(response.status).toBe(200);
   const saved = await response.json();
@@ -246,7 +246,7 @@ it.each(["cross-origin rename", "account claim"])("does not authorize %s with a 
   } else {
     const person = await account();
     const body = { accountId: person.id, siteIds: [site.id], tenantId: "init" };
-    expect((await adopt(browser("/api/me/adopt", cookie + "; " + person.cookie, "POST", body))).status).toBe(403);
+    expect((await adopt(browser("/api/v1/me/adopt", cookie + "; " + person.cookie, "POST", body))).status).toBe(403);
   }
   expect((await current()).ownerId).toBeNull();
 });

@@ -121,7 +121,7 @@ function CopyActions({ slug, shareToken, threadId, inOverview }: { slug: string;
       toast.showSuccess(t(done));
     } catch { toast.setNotice(t(failed)); }
   };
-  const context = async () => JSON.stringify(await commentRequest(path(`/api/sites/${site}/comments/${encodeURIComponent(threadId)}/agent-context`), shareToken), null, 2);
+  const context = async () => JSON.stringify(await commentRequest(path(`/api/v1/artifacts/${site}/comments/${encodeURIComponent(threadId)}/agent-context`), shareToken), null, 2);
   const action: ComponentProps<typeof Button> = { type: "button", variant: "ghost", size: "sm", className: menuButton };
   return <>
     <Button {...action} onClick={() => void copy(context,

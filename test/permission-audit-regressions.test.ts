@@ -52,7 +52,7 @@ async function shared(policy: "people" | "public" = "people", mode: "view" | "co
   await createShare({ id, siteId: site.id, tokenHash: hashToken(token), policy, mode, createdBy: owner.id,
     versionId: mode === "comment" ? site.currentVersionId : null, expiresAt: null, label: null, passcodeHash: null, createdAnonId: null });
   const context = { params: Promise.resolve({ shareId: id, slug: site.slug }) };
-  const url = origin + "/api/sites/" + site.slug + "/shares/" + id;
+  const url = origin + "/api/v1/artifacts/" + site.slug + "/shares/" + id;
   const credentials = { origin, cookie: owner.cookie };
   const request = (body: object) => new Request(url, { method: "PATCH", body: JSON.stringify(body),
     headers: { ...credentials, "content-type": "application/json" } });

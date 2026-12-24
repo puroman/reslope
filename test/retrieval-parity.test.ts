@@ -127,7 +127,7 @@ describe("retrieval transport parity", () => {
     const account = accountRoutes();
     const api = async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
-      return new URL(request.url).pathname === "/api/me/sites" ? account.fetch(request) : routes.fetch(request);
+      return new URL(request.url).pathname === "/api/v1/me/artifacts" ? account.fetch(request) : routes.fetch(request);
     };
     const client = new Client({ name: "retrieval-parity-listing", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(origin + "/mcp"), {
@@ -138,14 +138,14 @@ describe("retrieval transport parity", () => {
       },
     }));
     const httpPage = async (query: string) => {
-      const res = await api(origin + "/api/me/sites?" + query, { headers });
+      const res = await api(origin + "/api/v1/me/artifacts?" + query, { headers });
       expect(res.status).toBe(200);
       return res.json();
     };
     try {
       const args = { limit: 50 };
       await expectRetrievalParity(args, {
-        http: () => api(origin + "/api/me/sites?limit=50", { headers }),
+        http: () => api(origin + "/api/v1/me/artifacts?limit=50", { headers }),
         mcp: async a => CallToolResultSchema.parse(await client.callTool({ name: "reslope_find", arguments: a })),
         cli: async () => {
           const out: string[] = [], err: string[] = [];
@@ -179,10 +179,10 @@ describe("retrieval transport parity", () => {
       expect(new Set(rows.map(r => r.slug))).toEqual(new Set(slugs));
       const sorted = [...rows].sort((a, b) => b.updatedAt - a.updatedAt || (a.slug < b.slug ? -1 : 1));
       expect(rows).toEqual(sorted);
-      const legacy = await (await api(origin + "/api/me/sites", { headers })).json();
+      const legacy = await (await api(origin + "/api/v1/me/artifacts", { headers })).json();
       expect(legacy.owned).toHaveLength(120);
       expect(legacy).not.toHaveProperty("total");
-      const invalid = await api(origin + "/api/me/sites?limit=201", { headers });
+      const invalid = await api(origin + "/api/v1/me/artifacts?limit=201", { headers });
       expect(invalid.status).toBe(400);
     } finally {
       await client.close();
@@ -246,7 +246,7 @@ describe("retrieval transport parity", () => {
 
   it("gives text recovery to a reader before inspecting original files", async () => {
     const { site, version } = await fixture();
-    const path = origin + "/api/sites/" + site.slug + "/grep?q=needle";
+    const path = origin + "/api/v1/artifacts/" + site.slug + "/grep?q=needle";
     await flushTextIndexForTests();
     const list = vi.spyOn(getStorage(), "list");
     const res = await routes.request(path + "&in=source&file=unmatched.txt");
@@ -273,7 +273,7 @@ describe("retrieval transport parity", () => {
       mode: "view", versionId: version.id, expiresAt: null, passcodeHash: null, label: null,
       createdBy: site.ownerId, createdAnonId: null,
     });
-    const path = origin + "/api/sites/" + site.slug + "/grep?q=needle";
+    const path = origin + "/api/v1/artifacts/" + site.slug + "/grep?q=needle";
     const headers = { "x-artifact-share": token };
     expect((await routes.request(path)).status).toBe(404);
     expect((await routes.request(path, { headers })).status).toBe(200);
@@ -364,7 +364,7 @@ describe("retrieval read parity (C2)", () => {
     const api = async (input: RequestInfo | URL, init?: RequestInit) => routes.fetch(new Request(input, init));
     try {
       await expectRetrievalParity<Question>(question, {
-        http: async q => routes.request(`${origin}/api/sites/${q.slug}/text?file=${encodeURIComponent(q.file)}&offset=${q.offset}&max_chars=${q.maxChars}`, { headers }),
+        http: async q => routes.request(`${origin}/api/v1/artifacts/${q.slug}/text?file=${encodeURIComponent(q.file)}&offset=${q.offset}&max_chars=${q.maxChars}`, { headers }),
         mcp: async q => mcpClient.callTool({ name: "reslope_read", arguments: { slug: q.slug, file: q.file, offset: q.offset, max_chars: q.maxChars } }) as Promise<Pick<CallToolResult, "structuredContent" | "content">>,
         cli: async q => {
           const out: string[] = [];
@@ -375,7 +375,7 @@ describe("retrieval read parity (C2)", () => {
           return out.join("\n");
         },
       });
-      const assembledResponse = await routes.request(`${origin}/api/sites/${site.slug}/text?max_chars=5`, { headers });
+      const assembledResponse = await routes.request(`${origin}/api/v1/artifacts/${site.slug}/text?max_chars=5`, { headers });
       const assembled = await assembledResponse.json();
       expect(assembled.outline).toContainEqual({ file: "dir/notes.txt", source: "file", chars: 29 });
       const outlineOut: string[] = [];
@@ -385,10 +385,10 @@ describe("retrieval read parity (C2)", () => {
       expect(outlineCode).toBe(0);
       expect(JSON.parse(outlineOut.join("\n"))).toEqual(assembled.outline);
 
-      const grep = await (await routes.request(`${origin}/api/sites/${site.slug}/grep?q=NEEDLE`, { headers })).json();
+      const grep = await (await routes.request(`${origin}/api/v1/artifacts/${site.slug}/grep?q=NEEDLE`, { headers })).json();
       const locator = grep.matches[0].at as string;
       await expectRetrievalParity(locator, {
-        http: async at => routes.request(`${origin}/api/sites/${site.slug}/text?at=${encodeURIComponent(at)}&max_chars=6`, { headers }),
+        http: async at => routes.request(`${origin}/api/v1/artifacts/${site.slug}/text?at=${encodeURIComponent(at)}&max_chars=6`, { headers }),
         mcp: async at => CallToolResultSchema.parse(await mcpClient.callTool({
           name: "reslope_read", arguments: { slug: site.slug, at, max_chars: 6 },
         })),
@@ -401,7 +401,7 @@ describe("retrieval read parity (C2)", () => {
           return out.join("\n");
         },
       });
-      const body = await (await routes.request(`${origin}/api/sites/${site.slug}/text?file=dir%2Fnotes.txt&offset=5&max_chars=10`, { headers })).json();
+      const body = await (await routes.request(`${origin}/api/v1/artifacts/${site.slug}/text?file=dir%2Fnotes.txt&offset=5&max_chars=10`, { headers })).json();
       expect(body).toMatchObject({ versionId: version.id, text: "NEEDLE fir", at: "source:dir/notes.txt@5", next: "source:dir/notes.txt@15" });
     } finally {
       await mcpClient.close();

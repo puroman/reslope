@@ -6,7 +6,7 @@ type Request = { path: string; method: string };
 const marksRead = ({ path, method }: Request) => method === "POST" && path.endsWith("/unread");
 const marked = ({ body }: { body?: { messageIds?: string[]; through?: number } }) => body?.messageIds ?? [];
 const rest = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-const guestKey = 'reslope:comment-read:["/api/sites/demo/comments","aggregate","main","guest"]';
+const guestKey = 'reslope:comment-read:["/api/v1/artifacts/demo/comments","aggregate","main","guest"]';
 
 describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", () => {
   const { api, now, page: current, visit, comeBack, hurried, photograph } = discussionBrowser();

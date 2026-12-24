@@ -73,7 +73,7 @@ it("uses the external base for a version-specific archive URL", async () => {
   const base = "https://catalog.example.test";
   vi.stubEnv("RESLOPE_PUBLIC_URL", base);
   const archive = await owner.ok("export", { slug });
-  expect(archive.downloadUrl).toBe(base + "/api/sites/" + slug + "/export?version_id=" + archive.versionId);
+  expect(archive.downloadUrl).toBe(base + "/api/v1/artifacts/" + slug + "/export?version_id=" + archive.versionId);
 });
 
 it("keeps a failed range read in the operator log alone", async () => {
@@ -195,7 +195,7 @@ it("does not accept a staging identity as an anonymous deletion cookie", async (
   vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", operatorKey);
   const { slug } = await (await open(operatorKey)).ok("publish", { html, share: false });
   const cookie = "reslope_anon=mcp_" + sha256hex("Bearer " + operatorKey);
-  const request = new Request(origin + "/api/sites/" + slug, { method: "DELETE", headers: { origin, cookie } });
+  const request = new Request(origin + "/api/v1/artifacts/" + slug, { method: "DELETE", headers: { origin, cookie } });
   expect((await DELETE(request, { params: Promise.resolve({ slug }) })).status).not.toBe(200);
   expect(await getSiteBySlug(slug)).toBeTruthy();
 });
@@ -266,7 +266,7 @@ async function endpoints() {
   const sender = source(token);
   const { slug, versionId } = await callApi(sender, "publish", { body: { title, mode: "paste", html } });
   const context = { params: Promise.resolve({ slug }) };
-  const http = (method: string, body?: object, suffix = "", auth = token) => new Request(origin + "/api/sites/" + slug + suffix, {
+  const http = (method: string, body?: object, suffix = "", auth = token) => new Request(origin + "/api/v1/artifacts/" + slug + suffix, {
     method, headers: { ...bearer(auth), origin, "content-type": "application/json" }, body: JSON.stringify(body),
   });
   return { slug, versionId, http, context, sender, source };

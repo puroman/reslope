@@ -48,7 +48,7 @@ for (const mount of ["", "/migration"]) {
     assert.doesNotMatch(html, /Create personal token/);
     assert.equal(await page.$(createToken), null);
     assert.equal(await page.$(tokenList), null);
-    const anonymousJobs = await fetch(publicUrl + "/api/uploads/jobs");
+    const anonymousJobs = await fetch(publicUrl + "/api/v1/uploads/jobs");
     assert.equal(anonymousJobs.status, 200);
     assert.deepEqual(await anonymousJobs.json(), { jobs: [] });
     const signIn = await page.$eval(teamSignIn, a => a.href);
@@ -86,7 +86,7 @@ for (const mount of ["", "/migration"]) {
       return button?.checkVisibility() && !button.disabled ? button : null;
     }, {}, tokenTitles, name);
     const [revoked] = await Promise.all([
-      page.waitForResponse(r => r.url().startsWith(publicUrl + "/api/me/tokens/") && r.request().method() === "DELETE"),
+      page.waitForResponse(r => r.url().startsWith(publicUrl + "/api/v1/me/tokens/") && r.request().method() === "DELETE"),
       (revoke.asElement() as ElementHandle<Element>).click(),
     ]);
     assert.equal(revoked.status(), 200);
@@ -109,7 +109,7 @@ for (const mount of ["", "/migration"]) {
     const artifact = completed + ' ::-p-aria([name="View artifact"][role="link"])';
     await page.waitForSelector(artifact, { visible: true });
     const jobs = await page.evaluate(async path => {
-      const response = await fetch(path + "/api/uploads/jobs");
+      const response = await fetch(path + "/api/v1/uploads/jobs");
       return { status: response.status, states: (await response.json()).jobs.map((job: any) => job.status).sort() };
     }, path);
     assert.deepEqual(jobs, { status: 200, states: ["completed", "failed", "processing"] });
@@ -139,7 +139,7 @@ for (const mount of ["", "/migration"]) {
     await page.bringToFront();
     await page.locator('::-p-aria([name="Fixture Owner"][role="button"])').click();
     const [logout] = await Promise.all([
-      page.waitForResponse(r => r.url() === publicUrl + "/api/auth/logout" && r.request().method() === "POST"),
+      page.waitForResponse(r => r.url() === publicUrl + "/api/v1/auth/logout" && r.request().method() === "POST"),
       page.locator('::-p-aria([name="Sign out"][role="menuitem"])').click(),
     ]);
     assert.equal(logout.status(), 200);

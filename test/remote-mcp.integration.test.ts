@@ -77,7 +77,7 @@ describe.skipIf(!address || !credential)("installed API and CLI", () => {
   });
 
   test.each(["visitor", "operator"])("the retired claim route refuses a %s", async role => {
-    const response = await fetch(address + "/api/sites/unused/claim", {
+    const response = await fetch(address + "/api/v1/artifacts/unused/claim", {
       method: "POST", headers: role === "operator" ? { authorization } : {},
     });
     expect(response.status).toBe(410);
