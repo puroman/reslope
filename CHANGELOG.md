@@ -15,7 +15,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Changed
 
-- **Scripts and agents can rely on the exit codes and `--json` of the command line.** Each exit code has one meaning in every command, and a token the server does not accept always gives 3. With `--json`, standard output holds one JSON value or nothing, and an error is one line of JSON on standard error. **If you have scripts:** `grep` and `set` now exit with 1 for an artifact that does not exist, `whoami` exits with 3 for a refused token, `data import` exits with 5 when it stops halfway, and `skill --json` prints JSON. ([details](cli/README.md#exit-codes), [#179](https://github.com/puroman/reslope/issues/179))
+- **Scripts and agents can rely on the exit codes and `--json` of the command line.** Each exit code has one meaning in every command, and a token the server does not accept always gives 3. With `--json`, standard output holds one JSON value or nothing, and an error is one line of JSON on standard error. **If you have scripts:** `grep` and `set` now exit with 1 for an artifact that does not exist, `whoami` exits with 3 for a refused token, `data import` exits with 5 when it stops halfway, `update --title --description` exits with 5 when only the title was saved, and `skill --json` and `--help --json` print JSON. ([details](cli/README.md#exit-codes), [#179](https://github.com/puroman/reslope/issues/179))
 
 ### Fixed
 
