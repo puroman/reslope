@@ -1,5 +1,6 @@
 /* The frame that the reader and the notification view share: a bar over the preview. The comments set
    data-dock and draw into the bar, and their screens use these names without classes of their own. */
+@keyframes comment-pins-settle { 0%, 30% { opacity: 0; } }
 @layer components {
   .fs-viewer[data-floating] {
     --header-height: calc(var(--space-12) + var(--space-2) + env(safe-area-inset-top));
@@ -8,13 +9,23 @@
     --reader-left: max(var(--space-2), env(safe-area-inset-left));
     --reader-right: max(var(--space-2), env(safe-area-inset-right));
     background: var(--fs-canvas, var(--color-preview-light));
+    /* Where the room below the bar begins. The comments hang from it, so they rise when the bar slides away. */
+    --reader-top: var(--header-height);
   }
+  .fs-viewer[data-floating]:has(:where(.reader-header[data-tucked])) { --reader-top: env(safe-area-inset-top, 0px); }
+  .fs-viewer[data-floating]:has(:where(.reader-header[data-tucked] :focus-visible)) { --reader-top: var(--header-height); }
 
-  /* Docking narrows the stage once and slides it with a transform, so the artifact reflows a single
-     time and nothing below it shifts while the panel moves in. */
+  /* A docked panel takes room from the page. While it slides, the page keeps its full width and moves along by half of
+     the panel, which brings its middle to where it will stay. Only then does it become narrower, so its text wraps once.
+     `data-docking` marks that time, and "from" the instant before the way back, when the page takes its full width again. */
   [data-floating] .fs-stage-wrap { transition: translate var(--duration-base) var(--ease-out); }
-  [data-dock] .fs-stage-wrap { right: var(--activity-dock); }
-  [data-dock="left"] .fs-stage-wrap { translate: var(--activity-dock) 0; }
+  [data-dock="right"] .fs-stage-wrap { right: var(--activity-dock); }
+  [data-dock="left"] .fs-stage-wrap { left: var(--activity-dock); }
+  [data-dock][data-docking] .fs-stage-wrap { inset: 0; translate: calc(var(--activity-dock) / 2) 0; }
+  [data-dock="right"][data-docking] .fs-stage-wrap { translate: calc(var(--activity-dock) / -2) 0; }
+  [data-dock]:not([data-docking=""]) .fs-stage-wrap { transition: none; }
+  /* After a change of width the page needs a moment to tell where its comments are now. The pins fade in at their new places. */
+  [data-dock]:not([data-docking]) .comment-pins, [data-docking]:not([data-dock]) .comment-pins { animation: comment-pins-settle var(--duration-base) var(--ease-out); }
 
   .reader-header {
     position: fixed;
@@ -37,8 +48,13 @@
     .fs-viewer[data-floating] { --header-height: calc(var(--control-lg) + var(--space-1) + 1px + env(safe-area-inset-top)); }
     .reader-header { gap: 0; }
     .reader-engagement { gap: 0; min-width: 0; }
+  }
+  /* Where the comments open in a sheet. Keep in step with useSheet(). */
+  @media (max-width: 720px), (max-height: 499px) {
     [data-floating]:has(:where(.comment-workspace[data-thread="true"]) .activity-panel:where([data-detent="peek"])) .fs-stage-wrap { bottom: 48%; }
     [data-floating]:has(:where(.comment-workspace[data-thread="true"]) .activity-panel:where([data-detent="mini"])) .fs-stage-wrap { bottom: max(168px, 30%); }
+    /* Above the sheet and the keyboard, while the reader writes. */
+    [data-floating][data-typing] .fs-stage-wrap { inset: var(--typing-top) 0 auto; height: var(--typing-height); }
   }
   @media (forced-colors: active) {
     .reader-header { backdrop-filter: none; }

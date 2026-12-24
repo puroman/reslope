@@ -5,13 +5,12 @@ import type { Translator } from "@reslope/contracts/i18n";
 import { cn } from "../cn";
 import { Avatar, Button, Checkbox, Dot, Input, Popover, Pressable, Select } from "../design";
 import { smallText } from "../design/overlay";
-import { relTime } from "../rel-time";
-import { bodyText, headingText, inlineLink, quietText } from "./classes";
+import { bodyText, headingText, inlineLink, quietText, touchRow } from "./classes";
 import { CommentHighlight } from "./comment-highlight";
 import type { DiscussionFeed, FeedState } from "./core/feed";
 import { hidesSome, openOnes, type ListFilters } from "./core/view";
 import { useLocale, useT } from "./locale";
-import { commentAnchorLabel, commentQuote, commentText, repliesOf } from "./presentation";
+import { commentAnchorLabel, commentQuote, commentText, repliesOf, timeAgo } from "./presentation";
 
 /* A Pressable takes its text from what is around it, so the row of tabs sets size and weight. */
 const tabClass = cn("relative -mb-px inline-flex min-h-9 items-center gap-1 border-b-2 border-transparent text-(--color-text-secondary) hover:text-foreground sm:min-h-8",
@@ -135,32 +134,45 @@ function SearchField({ search, change, close }: { search: string; change: Change
   </div>;
 }
 
-/** The heading of the panel with the views and filters of the list. */
-export function ListHeader({ state, view, setView, filters, change, options, unread, menu }: {
-  state: FeedState; view: ListView; setView: (view: ListView) => void; filters: ListFilters; change: Change; options: ListOptions;
-  /** How many comments the reader has not read. */
-  unread: number;
+/** The heading of the panel. The panel puts its own buttons at the end of the line. */
+export function ListHeading({ view, searching, onSearch, add, menu }: {
+  view: ListView; searching: boolean; onSearch: () => void;
+  /** The button that starts a comment. */
+  add?: ReactNode;
   menu: ReactNode;
 }) {
   const t = useT();
-  const [searching, setSearching] = useState(filters.search !== "");
-  const { counts } = state, listed = view !== "activity", hidden = hiddenFilters(filters, options, t);
-  const tab = (name: ListView, label: string, count?: number) => <Pressable className={tabClass} aria-pressed={view === name} onClick={() => setView(name)}>
-    {t(label)}{count !== undefined && <span>{count}</span>}
+  return <div className="comment-panel-heading flex min-h-10 items-center justify-between gap-2 pe-16.5 sm:pe-14.5">
+    <h2 className={cn("m-0", headingText)}>{t("Comments")}</h2>
+    <div className={cn("flex", touchRow)}>
+      {add}
+      {view !== "activity" && <Button variant="ghost" size="sm" iconOnly className="comment-search-toggle" aria-label={t("Search")} aria-pressed={searching} onClick={onSearch}><Search /></Button>}
+      {menu}
+    </div>
+  </div>;
+}
+
+/** The views and filters of the list. */
+export function ListBar({ state, counts, news, view, setView, filters, change, options, unread, searching, closeSearch }: {
+  state: FeedState;
+  /** All comments of each status, whatever the filters leave out. */
+  counts: FeedState["counts"];
+  /** Something other than a comment is new. */
+  news: boolean; view: ListView; setView: (view: ListView) => void; filters: ListFilters; change: Change; options: ListOptions;
+  /** How many comments the reader has not read. */
+  unread: number;
+  searching: boolean; closeSearch: () => void;
+}) {
+  const t = useT();
+  const listed = view !== "activity", hidden = hiddenFilters(filters, options, t);
+  const tab = (name: ListView, label: string, count?: number, fresh = false) => <Pressable className={tabClass} aria-pressed={view === name} onClick={() => setView(name)}>
+    {t(label)}{count !== undefined && <span>{count}</span>}{fresh && <Dot label={t("New")} />}
   </Pressable>;
   const chip = (name: Exclude<ListFilters["tab"], "all">, children: ReactNode) =>
     <Button variant="ghost" size="xs" className={chipClass} pressed={filters.tab === name} onClick={() => change({ tab: filters.tab === name ? "all" : name })}>{children}</Button>;
-  const closeSearch = () => { setSearching(false); change({ search: "" }); };
   return <>
-    <div className="comment-panel-heading flex min-h-10 items-center justify-between gap-2 pe-16.5 sm:pe-14.5">
-      <h2 className={cn("m-0", headingText)}>{t("Comments")}</h2>
-      <div className="flex">
-        {listed && <Button variant="ghost" size="sm" iconOnly aria-label={t("Search")} aria-pressed={searching} onClick={() => { if (searching) closeSearch(); else setSearching(true); }}><Search /></Button>}
-        {menu}
-      </div>
-    </div>
     <div className={cn("comment-tabs -mx-4 flex gap-4 border-b border-border px-4 font-medium", bodyText)} role="group" aria-label={t("Show")}>
-      {tab("open", "Open", counts?.open)}{tab("resolved", "Resolved", counts?.resolved)}{tab("activity", "Activity")}
+      {tab("open", "Open", counts?.open)}{tab("resolved", "Resolved", counts?.resolved)}{tab("activity", "Activity", undefined, news)}
     </div>
     {listed && searching && <SearchField search={filters.search} change={change} close={closeSearch} />}
     {listed && <div className="comment-chips flex flex-wrap gap-1.5 pt-2" role="group" aria-label={t("Filters")}>
@@ -172,7 +184,7 @@ export function ListHeader({ state, view, setView, filters, change, options, unr
       <span className="min-w-0 flex-1 wrap-anywhere">{hidden.join(" · ")}</span>
       <Pressable className={cn(inlineLink, "flex-none")} onClick={event => {
         // This button goes away, so the keyboard moves on to the view it belongs to.
-        event.currentTarget.closest(".comment-panel-header")?.querySelector<HTMLElement>('.comment-tabs [aria-pressed="true"]')?.focus();
+        event.currentTarget.closest(".comment-panel")?.querySelector<HTMLElement>('.comment-tabs [aria-pressed="true"]')?.focus();
         change({ ...openOnes, status: filters.status, sort: filters.sort });
       }}>{t("Clear filters")}</Pressable>
     </div>}
@@ -197,7 +209,7 @@ const DiscussionRow = memo(function DiscussionRow({ detail, options, filePath, s
   const [first] = messages.items, last = messages.items.at(-1), number = versionOf(detail, options);
   const replies = messages.items.length > 1 || (messages.total ?? 1) > 1, name = first?.authorDisplayName || t("Participant");
   const notes = [
-    replies && (last && !messages.nextCursor ? t("{replies}, last {time}", { replies: repliesOf(detail, t), time: relTime(last.createdAt, t, locale) }) : repliesOf(detail, t)),
+    replies && (last && !messages.nextCursor ? t("{replies}, last {time}", { replies: repliesOf(detail, t), time: timeAgo(last.createdAt, t, locale, true) }) : repliesOf(detail, t)),
     space.versionId !== shownVersion && number !== undefined && t("Version {n}", { n: number }),
     space.entry.kind === "share" && options.shares.length > 0 && discussionOf(detail, options, t),
     anchor.filePath !== filePath && anchor.filePath,
@@ -205,9 +217,9 @@ const DiscussionRow = memo(function DiscussionRow({ detail, options, filePath, s
   return <div className="comment-row group/row relative -mx-2" data-selected={selected || undefined} data-unread={unread || undefined}>
     <Pressable className={rowClass} data-thread-id={id} aria-current={selected || undefined} onClick={() => onChoose(detail)}>
       <Avatar size="lg" decorative name={name} participantId={first?.authorUserId} src={first?.authorAvatarUrl} />
-      <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className={headClass}><b className="truncate font-medium">{name}</b>{first && <time className={cn("flex-none", noteClass)}>{relTime(first.createdAt, t, locale)}</time>}{unread && <Dot label={t("Unread")} />}</span>
-        <span className={cn("truncate", noteClass)}>{anchor.kind === "document" ? t("Whole page") : context.excerpt ? `“${commentQuote(context.excerpt, 120)}”` : commentAnchorLabel(anchor, null, t)}</span>
+      <span className="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
+        <span className={headClass}><b className="truncate font-medium">{name}</b>{first && <time className={cn("flex-none", noteClass)}>{timeAgo(first.createdAt, t, locale)}</time>}{unread && <Dot label={t("Unread")} />}</span>
+        <span className={cn("truncate", noteClass)}>{anchor.kind !== "document" && context.excerpt ? `“${commentQuote(context.excerpt, 120)}”` : commentAnchorLabel(anchor, null, t, 120)}</span>
         <span className="comment-summary-body line-clamp-2 wrap-anywhere whitespace-pre-line group-data-unread/row:font-medium"><CommentHighlight query={query} text={commentText(first, t)} /></span>
         {searchMatch && <span className={cn("wrap-anywhere", noteClass)}>{t("Matching comment or reply")} · <CommentHighlight text={searchMatch.excerpt} query={query} /></span>}
         {resultVersionId && resolution.status === "open" && <span className={cn("comment-summary-answer mt-0.5 flex items-center gap-1 justify-self-start rounded-full bg-(--color-success-subtle) py-0.5 ps-1 pe-2 font-medium text-success", smallText)}><CircleCheck size={14} />
@@ -238,21 +250,28 @@ const EMPTY = {
   all: ["No open comments", "Press C and click the page, or select some text."],
 } as const;
 
-export function DiscussionList({ feed, state, rows, filters, options, filePath, shownVersion, unread, selectedId, onChoose, onResolve }: {
-  feed: DiscussionFeed; state: FeedState; rows: CommentThreadDetail[]; filters: ListFilters; options: ListOptions; filePath: string; shownVersion: string;
+export function DiscussionList({ feed, state, counts, rows, filters, options, filePath, shownVersion, unread, selectedId, onChoose, onResolve, closed }: {
+  feed: DiscussionFeed; state: FeedState; counts: FeedState["counts"]; rows: CommentThreadDetail[]; filters: ListFilters; options: ListOptions; filePath: string; shownVersion: string;
   unread: ReadonlySet<string>; selectedId?: string; onChoose: (detail: CommentThreadDetail) => void; onResolve: (detail: CommentThreadDetail) => void;
+  /** What to tell a person who cannot start a comment here. */
+  closed?: string;
 }) {
   const t = useT();
   const { tab, ...others } = filters;
   const [title, hint] = hidesSome({ ...others, tab: "all" }) ? ["No comments match these filters.", "Try another keyword or clear the filters."]
     : tab === "all" && filters.status === "resolved" ? ["Nothing resolved yet", "Resolved comments stay here, and you can reopen them."] : EMPTY[tab];
+  const all = filters.status && counts?.[filters.status];
+  // The server does not count unread comments. Once all of them are here, the rows tell.
+  const matching = tab !== "unread" ? state.total : state.hasMore ? null : rows.length;
   return <div className="grid gap-0.5 py-2">
+    {state.drawn && hidesSome(filters) && typeof all === "number" && matching !== null &&
+      <p className={cn("comment-matching m-0 tabular-nums", quietText)} role="status">{t("{n} of {total}", { n: matching, total: all })}</p>}
     {rows.map(detail => <DiscussionRow key={detail.thread.id} detail={detail} options={options} filePath={filePath} shownVersion={shownVersion} query={filters.search}
       unread={unread.has(detail.thread.id)} selected={detail.thread.id === selectedId} busy={state.busy} onChoose={onChoose} onResolve={onResolve} />)}
     {!rows.length && !state.problem && state.drawn && state.access?.canRead && <div className={cn("comment-empty px-4 py-10 text-center text-(--color-text-secondary)", bodyText)}>
       <MessageCircle size={20} className="mx-auto mb-2 text-muted-foreground" />
       <h3 className={cn("mt-0 mb-1 text-foreground", headingText)}>{t(title)}</h3>
-      <p className="m-0">{t(hint)}</p>
+      <p className="m-0">{closed && title === EMPTY.all[0] ? closed : t(hint)}</p>
     </div>}
     <LoadMore feed={feed} state={state} waitingLabel />
   </div>;

@@ -42,7 +42,7 @@ export default function FollowDiscussion({ endpoint, shareToken }: { endpoint: s
   return <span className="discussion-follow grid">
     <Button variant="ghost" size="sm" className={menuButton} disabled={following === undefined && !failed && !busy} aria-disabled={busy || undefined} pressed={following ?? false} onClick={() => void press()}
       title={t(following ? "New replies notify you. Unfollow to stop reply notifications; mentions still notify you." : "Notify me about new replies")}>
-      <Icon size={14} />{t(following ? "Following" : "Follow discussion")}
+      <Icon size={16} />{t(following ? "Following" : "Follow discussion")}
     </Button>
     {failed && <small role="alert" className={cn(quietText, "text-destructive")}>{t("Could not update subscription.")}</small>}
   </span>;

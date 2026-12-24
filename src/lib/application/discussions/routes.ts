@@ -11,7 +11,7 @@ import { isCommentEmoji } from "@/lib/comments/emoji";
 import { assertNoCommentQuery, commentBody, commentResponse, queryObject, type CommentRouteContext } from "@/lib/comments/http";
 import {
   commentSite, commentUnread, createComment, getCommentDetail, getCommentPermissions, getMessages,
-  listAggregate, listComments, mutateMessage, replyComment, resolveComment, setCommentReaction,
+  listAggregate, listComments, mutateMessage, overviewComments, replyComment, resolveComment, setCommentReaction,
 } from "@/lib/comments/service";
 import { parseCreateComment } from "@/lib/comments/validation";
 import { filterChoices, scopeFor, suggestedPeople } from "./choices";
@@ -40,6 +40,8 @@ const booleanParam = z.enum(["true", "false"]).transform(value => value === "tru
 const unreadQuery = address.extend({
   aggregate: booleanParam, history: booleanParam, since: z.coerce.number().int().nonnegative().optional(),
 });
+const overviewQuery = address.extend({ aggregate: booleanParam, history: booleanParam })
+  .refine(({ shareId, aggregate, history }) => [shareId, aggregate, history].filter(Boolean).length < 2, "Choose a share, the history or all discussions");
 const readMark = address.extend({
   aggregate: z.boolean().optional(), history: z.boolean().optional(), readerId: commentIdSchema,
   messageIds: z.array(commentIdSchema).max(100).optional(), through: z.number().int().nonnegative().optional(),
@@ -62,6 +64,13 @@ export const threads = {
 };
 export const aggregate = {
   GET: route((request, { slug }) => listAggregate(request, slug, commentAggregateQuerySchema.parse(queryObject(request)))),
+};
+export const overview = {
+  GET: route(async (request, { slug }) => {
+    const { aggregate, history, ...place } = overviewQuery.parse(queryObject(request));
+    const scope = scopeFor((await commentSite(slug)).id, place);
+    return overviewComments(request, slug, scope, aggregate ? "aggregate" : history ? "history" : "version");
+  }),
 };
 export const options = { GET: withoutQuery(filterChoices) };
 export const permissions = {

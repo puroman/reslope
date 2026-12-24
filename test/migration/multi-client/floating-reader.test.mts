@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openPage, settleWelcome, signedOutContext, startClientHarness } from "./fixture.mts";
+import { hideReader, openPage, settleWelcome, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { TestContext } from "node:test";
 
 async function exerciseFloatingReader(t: TestContext, mount: string) {
@@ -109,7 +109,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
         await session.detach();
       }
     }
-    await page.locator(".reader-close").click();
+    await hideReader(page);
   }
   await page.locator(".reader-indicator").click();
   await page.setRequestInterception(true);
@@ -129,9 +129,9 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
     a.pause(); a.currentTime = 340;
   }));
   await capture("love");
-  await page.locator(".reader-toggle").click();
+  await hideReader(page);
   assert.equal(await page.$(".love-cloud"),null);
-  await page.locator(".reader-toggle").click();
+  await page.locator(".reader-indicator").click();
   assert.equal(await page.$eval(".quick-love",el => el.getAttribute("aria-pressed")),"true");
   await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
   for (const liked of ["false","true"]) {
@@ -142,12 +142,12 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
   await page.locator(comments).click();
   await write(wholePage, "General feedback");
-  await page.waitForSelector('.place-card [aria-label="Reply"]');
-  await write(atPlace, "Thread reply");
-  await shows(".place-card .comment-thread", "Thread reply");
-  await page.waitForSelector(".place-card .comment-message-menu");
-  await page.locator('.place-card [aria-label="Close comment"]').click();
-  await page.locator('.activity-tools [aria-label="Close comments"]').click();
+  await page.waitForSelector('.comment-panel [aria-label="Reply"]');
+  await write(wholePage, "Thread reply");
+  await shows(".comment-panel .comment-thread", "Thread reply");
+  await page.waitForSelector(".comment-panel .comment-message-menu");
+  assert.equal(await page.$(".place-card"), null);
+  await page.locator('.comment-panel [aria-label="All comments"]').click();
   await page.locator(".comment-start").click();
   await page.waitForSelector(".comment-selection");
   const frame = await (await page.$(".fs-frame"))!.contentFrame();
@@ -158,9 +158,9 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await write(atPlace, "Review this heading");
   const { thread } = await (await createdThread).json();
   const headingPin = `[data-pin="${thread.id}"]`;
-  await shows(".place-card .comment-thread", "Review this heading");
+  await shows(".comment-panel .comment-thread", "Review this heading");
   assert.equal(await page.$(".comment-notice"),null);
-  await page.locator('.place-card [aria-label="Close comment"]').click();
+  await page.locator('.activity-tools [aria-label="Close comments"]').click();
   await page.waitForSelector(".place-card", { hidden: true });
   await page.locator(headingPin).click();
   await page.waitForSelector(".place-card .thread-passage");

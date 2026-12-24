@@ -81,6 +81,16 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       expect(x + width).toBeLessThanOrEqual(792);
     });
 
+    it("selects no text while it is moved or resized", async () => {
+      await open();
+      await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+      const selected = () => page.evaluate(() => getSelection()!.toString());
+      await pull(header, -300, -200, free);
+      expect(await selected()).toBe("");
+      await pull('[data-handle="s"]', 0, 60);
+      expect(await selected()).toBe("");
+    });
+
     it("does not move when a control in the header is dragged", async () => {
       await open();
       const start = await box();
@@ -226,10 +236,75 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       expect(await mode()).toBe("mini");
       await pull(grabber, 0, -300);
       expect(await mode()).toBe("full");
-      await pull(grabber, 0, 300);
+      await pull(grabber, 0, 420);
       expect(await mode()).toBe("mini");
       await pull(grabber, 0, 90);
       expect(await page.$(panel)).toBeNull();
+    });
+
+    it("follows the finger from anywhere in its heading, and settles at the nearest height", async () => {
+      await open(phone);
+      const start = await box(), foot = phone.height;
+      await page.mouse.move(60, start.y + 44);
+      await page.mouse.down();
+      for (const by of [40, 100, -60, -200]) {
+        await page.mouse.move(60, start.y + 44 + by);
+        const { y, height } = await box();
+        expect([y, y + height]).toEqual([start.y + by, foot]);
+      }
+      await new Promise(resolve => setTimeout(resolve, 150));
+      await page.mouse.up();
+      await still();
+      expect([await mode(), await box()]).toEqual(["full", { x: 0, y: 45, width: 390, height: 799 }]);
+    });
+
+    it("slides to its height, and does not without motion", async () => {
+      await open(phone);
+      const sliding = () => page.$eval(panel, node => node.getAnimations().map(({ effect }) => effect!.getTiming().duration));
+      const release = async (by: number) => {
+        await pull(grabber, 0, by, { release: false });
+        await page.mouse.up();
+        await painted();
+        return sliding();
+      };
+      expect(await release(-90)).toEqual([]);
+      await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+      const durations = await release(90);
+      expect(new Set(durations)).toEqual(new Set([240]));
+    });
+
+    it("opens as a sheet in a low window, and fully when a phone is turned on its side", async () => {
+      await open(phone);
+      expect(await mode()).toBe("peek");
+      await page.setViewport({ width: 844, height: 390 });
+      await still();
+      expect([await mode(), (await box()).width]).toEqual(["full", 844]);
+    });
+
+    it("gives every control in the heading its own 44px of height, and none the place of another", async () => {
+      await page.setViewport({ ...phone, hasTouch: true, isMobile: true });
+      await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+      api.add("u-ben", "Please check the numbers.", { quote: "Release checklist" });
+      await visit();
+      await page.waitForSelector(".comment-summary");
+      await still();
+      /** How much height answers for an element, and whether its left and right edges are its own. */
+      const reach = (selector: string) => page.$eval(selector, node => {
+        const { left, right, top, bottom } = node.getBoundingClientRect(), x = (left + right) / 2;
+        const mine = (x: number, y: number) => node.contains(document.elementFromPoint(x, y));
+        let height = 0;
+        for (let y = Math.round(top) - 30; y < bottom + 30; y++) if (mine(x, y + 0.5)) height++;
+        // The edge between two rows of pixels may count twice.
+        return { height: Math.min(height, 44), edges: [left + 1, right - 1].every(x => mine(x, (top + bottom) / 2)) };
+      });
+      const right = { height: 44, edges: true };
+      expect(await reach(grabber)).toEqual(right);
+      for (const label of ["Search", "List options", "Expand comments", "Close comments"]) expect([label, await reach(`[aria-label="${label}"]`)]).toEqual([label, right]);
+      await page.$eval(".comment-summary", node => { (node as HTMLElement).click(); });
+      await page.waitForSelector(".thread-passage");
+      await still();
+      expect((await reach("button.thread-passage")).height).toBe(44);
+      for (const label of ["Next comment", "Comment options", "Close comments"]) expect([label, await reach(`[aria-label="${label}"]`)]).toEqual([label, right]);
     });
 
     it("leaves the page dimmed only while it is fully open", async () => {

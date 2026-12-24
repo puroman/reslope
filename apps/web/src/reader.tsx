@@ -11,7 +11,7 @@ import { ReaderArtifactStatus } from "./reader-artifact-status";
 import { stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
-import { Database, Link as LinkIcon, Link2, Ellipsis, Share, X, Library, ArrowLeft, House, Maximize, Copy, ExternalLink, FileUp, Loader2, Minimize2, Pencil, Pin, Radio, Settings2 } from "lucide-react";
+import { Database, Link as LinkIcon, Link2, Ellipsis, Share, X, Library, ArrowLeft, House, Maximize, Copy, ExternalLink, FileUp, Loader2, Minimize2, PanelTopClose, Pencil, Pin, Radio, Settings2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import LoginGate, { LockedAction, type GateAction } from "@reslope/ui/reader/login-gate";
 import SiteDeleteAction from "@reslope/ui/reader/site-delete-action";
@@ -154,6 +154,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const toggle = useRef<HTMLButtonElement>(null);
 
   const [tucked, setTucked] = useState(false);
+  /** The open comment is about something under the header. */
+  const [placeCovered, setPlaceCovered] = useState(false);
 
   const reveal = useCallback(() => {
     closePanels();
@@ -273,7 +275,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     directoryUrl={`/api/preview/${encodeURIComponent(slug)}/?${new URLSearchParams({
       __artifact_version: selectedVersion, __artifact_listing: "1", ...(shareToken ? { __artifact_share: shareToken } : {}),
       ...(binding && { [dataRuntimeProtocol.readerBindingParam]: binding }),
-    })}`} onNavigate={() => { setCard(null); toggle.current?.focus(); }} />;
+    })}`} onNavigate={() => { setCard(null); moreTrigger.current?.focus(); }} />;
   const exit = rememberedVersion ? route + "?" + new URLSearchParams({ version: rememberedVersion }) : route;
   const covered = !controls || Boolean(sharing) || panelOpen || dataDialog?.slug === slug;
   useFrameMessage(frameRef, data => {
@@ -371,6 +373,10 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       setCard(null);
     } catch { setMessage(t("Fullscreen is unavailable in this browser.")); }
   }}><Maximize aria-hidden="true" />{t("Toggle fullscreen")}</Button>;
+  const hideAction = <Button variant="menu" className="reader-menu-action reader-close" onClick={() => {
+    closePanels(); setCard(null); setControls(false);
+    requestAnimationFrame(() => toggle.current?.focus());
+  }}><PanelTopClose aria-hidden="true" />{t("Hide controls")}</Button>;
   const returnLabel = t(collectionHref ? "Back to collection" : "Back to previous page");
   const group = (...items: ReactNode[]) => items.some(Boolean)
     ? <div className={menuGroupClass}>{items.map((item, i) => <Fragment key={i}>{item}</Fragment>)}</div> : null;
@@ -401,7 +407,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     <div className="sr-only"><h1>{title}</h1>
       {artifact.description && <p data-artifact-description>{artifact.description}</p>}
     </div>
-    {controls ? <header id="reader-tools" className={headerClass} data-tucked={tucked && !card && !panelOpen || undefined} aria-label={t("Artifact actions")}>
+    {controls ? <header id="reader-tools" className={headerClass} data-tucked={(tucked || placeCovered) && !card && !panelOpen || undefined} aria-label={t("Artifact actions")}>
       <ButtonLink variant="ghost" size="sm" iconOnly href={collectionHref ?? previousHref} data-viewer-return aria-label={returnLabel}><ArrowLeft size={20} /></ButtonLink>
       <div className={headingClass}><strong className="truncate font-medium max-sm:text-[13px]/[18px] @max-[4ch]:hidden" title={title}>{title}</strong>{!phone && versionMenu}{freshness}</div>
       <ReaderPeople className="max-sm:hidden" participants={details?.participants} />
@@ -412,9 +418,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {domainAccess ? <span className="truncate" title={accessDescription}>{accessLabel}</span> : accessLabel ?? t("Share")}
       </Button>
       <Button variant="ghost" size="sm" iconOnly ref={moreTrigger} aria-label={t("More")} aria-expanded={card === "more" || card === "library"} onClick={() => { closePanels(); setCard(card === "more" ? null : "more"); }}><Ellipsis size={20} /></Button>
-      <Button variant="ghost" size="sm" iconOnly ref={toggle} className="reader-toggle reader-close" aria-expanded aria-label={t("Hide artifact actions")}
-        onClick={() => { closePanels(); setCard(null); setControls(false); requestAnimationFrame(() => toggle.current?.focus()); }}><X size={20} /></Button>
-    </header> : <ReaderIndicator toggle={toggle} slot={setIndicatorSlot} open={() => { reveal(); requestAnimationFrame(() => toggle.current?.focus()); }} />}
+    </header> : <ReaderIndicator toggle={toggle} slot={setIndicatorSlot} open={() => { reveal(); requestAnimationFrame(() => moreTrigger.current?.focus()); }} />}
     {comparison && <NativeDialog ref={comparisonDialog} className={comparisonClass} aria-label={t("Compare versions")} onClose={() => setComparison(undefined)}>
       <header className="flex h-12 flex-none items-center justify-between border-b border-input bg-card ps-4 pe-2 font-medium"><strong className="font-medium">{t("Compare versions")}</strong><Button variant="ghost" size="sm" iconOnly aria-label={t("Close")} onClick={() => comparisonDialog.current?.close()}><X size={16} /></Button></header>
       <div className="grid min-h-0 flex-1 gap-0.5 bg-border max-sm:grid-rows-2 sm:grid-cols-2">{comparison.map(v => <section key={v.id} className="flex min-h-0 min-w-0 flex-col bg-card">
@@ -464,7 +468,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
           </Button>,
         ))}
         {presenting && group(forkAction, copyLink)}
-        {group(!presenting && external, fullscreenAction)}
+        {group(!presenting && external, fullscreenAction, hideAction)}
         {group(!shareToken && <Button variant="menu" className="reader-menu-action" data-reader-library onClick={() => setCard("library")}><Library aria-hidden="true" />{t("Library")}</Button>,
           !shareToken && discussion?.userId && <ButtonLink variant="menu" className="reader-menu-action reader-home" href={path("/")}>
             <House aria-hidden="true" />{t("Home")}
@@ -480,7 +484,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       user: discussion.userId ? { id: discussion.userId } : null }, replaceBrowserUrl: replaceUrl }}>
       <CommentWorkspace key={JSON.stringify([discussion.siteId, version.id, discussion.shareId, discussion.userId])}
         visible={!panelOpen && controls && !card && !sharing}
-        floating={{ reveal, actionSlot, indicatorSlot, compare: setComparison }}
+        floating={{ reveal, actionSlot, indicatorSlot, compare: setComparison, onCover: setPlaceCovered }}
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}
         filePath={discussion.filePath} packagePaths={discussion.packagePaths} shareToken={shareToken}

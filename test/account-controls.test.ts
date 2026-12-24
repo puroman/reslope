@@ -157,3 +157,13 @@ it("distinguishes exact write scopes and encodes the connection id for removal",
   expect(host.textContent).toContain("Try later");
   expect(host.textContent).toContain("No applications are connected");
 });
+
+it.each([
+  ["openid artifacts:read session", "Full access"], ["artifacts:read artifacts:write session", "Full access"],
+  ["artifacts:read artifacts:write", "Read and change"], ["openid artifacts:read", "Read only"],
+])("shows a connection with %s as %s", async (scope, access) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ connections: [
+    { id: "a", clientName: "Reslope app", clientHost: null, scope, connectedAt: 1, lastUsedAt: null }] })));
+  await settings("connections");
+  expect(host.textContent).toContain(access + " · ");
+});

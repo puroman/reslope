@@ -127,6 +127,7 @@ export function publicationRoutes(shutdown: AbortSignal) {
     [`${item}/comments/agent-list`]: { GET: bySlug(discussion.agentList.GET) },
     [`${item}/comments`]: { GET: bySlug(discussion.threads.GET), POST: bySlug(discussion.threads.POST) },
     [`${item}/comments/aggregate`]: { GET: bySlug(discussion.aggregate.GET) },
+    [`${item}/comments/overview`]: { GET: bySlug(discussion.overview.GET) },
     [`${item}/comments/options`]: { GET: bySlug(discussion.options.GET) },
     [`${item}/comments/permissions`]: { GET: bySlug(discussion.permissions.GET) },
     [`${item}/comments/unread`]: { GET: bySlug(discussion.unread.GET), POST: bySlug(discussion.unread.POST) },

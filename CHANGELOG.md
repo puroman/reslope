@@ -4,9 +4,55 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+## 0.3.1 (2026-12-24)
+
+Comments got a full check of every button, gesture and state. A linked folder can now be updated in place.
+
 ### Added
 
 - **See where a linked folder stands, and update it in place.** `reslope status` says whether the folder or the artifact changed, and `reslope pull` brings the newer version into the folder. If both changed, it stops and you choose a side. The link file `.reslope.json` is no longer uploaded with the folder. ([details](cli/README.md#work-from-a-folder), [#67](https://github.com/puroman/reslope/issues/67))
+- **Apps can sign you in through your own browser** and then show Reslope in their window. This is the server part; the apps follow. ([details](docs/APP-SIGN-IN.md), [#35](https://github.com/puroman/reslope/issues/35))
+
+### Changed
+
+- **Comments open inside the panel while it is open.** The arrow goes back to the same place in the list. With the panel closed, a comment still opens in a card beside its place.
+- **One comment button in the bar instead of two.** It opens the panel, and the plus in the panel starts a comment. “Hide controls” moved from the bar to the “…” menu.
+- **Every open comment has its pin,** not only the ones the list has loaded, and “Next” goes through all of them. A search or a filter fades the other pins, and the list says how many comments match.
+- **The page moves only when it has to.** Opening a comment you can already see no longer scrolls the page, and otherwise it scrolls smoothly.
+- **Mention people without leaving the text.** Type `@`, go on with the name and press Enter.
+- **Drop images anywhere on the comments.** The place lights up while you drag.
+- **An unsent comment stays visible,** with a dashed pin at its place and a row at the top of the list.
+- **The comment panel slides in and out together with the page,** and the text wraps once, at the end. Cards, notices and the phone sheet also leave smoothly. With reduced motion, everything appears at once.
+- **One mark on the commented place instead of two,** in teal, also while you choose a place.
+- **“Link the version that answers this” opens a dialog,** and all rows of a comment's “…” menu look alike.
+
+### Fixed
+
+- **The comment panel fills the window when the bar slides away.** It left an empty strip above it.
+- **The comment box stays inside its card** after a long selection. The quote is one short line, and a press shows all of it.
+- **A comment on a long selection remembers its end,** so its highlight covers all of the text.
+- **A comment card stays beside its place** instead of jumping to a corner of the window.
+- **An image that cannot be uploaded no longer blocks a comment.** You can still close it or send the text without the image.
+- **Selecting text on the page no longer hides the bar,** and on a low phone screen the list and the message box have room.
+- **The bar no longer covers a commented place at the top of the page,** such as the page's own fixed menu. It steps aside while that comment is open.
+- **Comments say why you cannot write:** “Comments are off for this link.” or that they are not open to your account. A draft is mentioned only if you have one.
+- **Long names and quotes stay inside their row,** and the time is always visible. Times and “Whole page” read the same everywhere.
+- **The full emoji list shows whole columns** in the app's own colors, and says when it is loading.
+- **Moving the floating comment panel no longer selects its text.**
+- **No more grey pictures for people without a photo.** Every one has a clear color.
+- **The comment sheet on a phone follows your finger.** Drag it by its whole heading. It settles at the nearest height, a quick flick moves it one step, and a pull down past the lowest height closes it.
+- **You see what you comment on while the keyboard is open.** On a phone the sheet shrinks to the last message and the field, and the page scrolls to the commented place.
+- **Comments no longer cover each other on a tablet or a phone held sideways.** Either the panel or the card is open, and a low window gets the sheet.
+- **Back closes the open comment or the sheet.** The next Back leaves the artifact. Before, the first one did.
+- **The sheet handle and the quote above a comment are easier to tap,** and buttons side by side no longer take each other's taps.
+- **You see that a comment is being sent,** and what went wrong if it was not. The text stays, and “Retry” sends it again.
+- **Resolving a comment that someone else has just resolved** says so instead of showing an error.
+- **The dot on “Activity” stands on “Activity”.** The dot on the comment button now means unread comments only.
+- **The keyboard keeps its place in the comment list** after you close the search with Esc or resolve a comment.
+
+### Upgrade steps
+
+- Update the `api` and `web` images together. The API upgrades the database at startup. Before you go back to 0.3.0, read [what to do with the sessions of apps](docs/APP-SIGN-IN.md).
 
 ## 0.3.0 (2026-12-24)
 

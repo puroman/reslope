@@ -13,7 +13,7 @@ const hookAreas = [
 ];
 const hookNames = [
   "auth-(?:menu|slot)", "container", "data-freshness-label", "inline-upload-feedback", "overflow-menu(?:-scrim)?",
-  "place-card", "prose", "second", "show", "spin", "tag-(?:add-input|panel|trigger)", "toast",
+  "place-(?:card|return)", "prose", "second", "show", "spin", "tag-(?:add-input|panel|trigger)", "toast",
   // The edges of the comment panel that can be dragged.
   "[nesw]|[ns][ew]",
 ];

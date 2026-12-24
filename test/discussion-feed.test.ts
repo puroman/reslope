@@ -360,11 +360,22 @@ describe("changes", () => {
   it("keeps the message about a failed change until the next one", async () => {
     const { feed, source } = await started("ada", [row("a")]);
     source.setStatus.mockRejectedValueOnce(refusal(409));
-    await feed.setEnded(feed.getState().rows[0], true);
+    expect(await feed.setEnded(feed.getState().rows[0], true)).toBeNull();
     await tick(10_000);
     expect(feed.getState()).toMatchObject({ busy: false, problem: { from: "change", cause: { status: 409 } } });
     await feed.setEnded(feed.getState().rows[0], true);
     expect(feed.getState().problem).toBeNull();
+  });
+});
+
+describe("a change by somebody else", () => {
+  it("is no problem when they did the same", async () => {
+    const { feed, source } = await started("ada", [row("a")]);
+    source.setStatus.mockRejectedValueOnce(refusal(409));
+    source.thread.mockResolvedValueOnce(row("a", { status: "resolved" }));
+    expect(await feed.setEnded(feed.getState().rows[0], true)).toMatchObject({ already: true, thread: { resolution: { status: "resolved" } } });
+    // What they did is not this reader's to undo.
+    expect(feed.getState()).toMatchObject({ problem: null, undo: null, rows: [{ thread: { resolution: { status: "resolved" } } }] });
   });
 });
 

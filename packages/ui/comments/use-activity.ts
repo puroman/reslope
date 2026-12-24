@@ -1,10 +1,11 @@
 import { useEffect, useEffectEvent, useMemo, useSyncExternalStore, type RefObject } from "react";
 import type { ReaderVersion } from "@reslope/contracts/browser";
-import type { CommentScope } from "@reslope/contracts/discussions/contracts";
+import type { CommentOverview, CommentScope } from "@reslope/contracts/discussions/contracts";
 import { useUi } from "../runtime";
 import { commentRequest } from "./comment-client";
 import { createVersions, type VersionStamp } from "./core/activity";
 import { createLikes, type Likes } from "./core/likes";
+import { createOverview } from "./core/overview";
 import type { Poll } from "./core/poll";
 import { createUnread, nothingUnread, parseProgress, type ProgressStore, type Sight, type Unread } from "./core/unread";
 import { browserClock } from "./use-discussion-feed";
@@ -55,18 +56,45 @@ export function useUnread({ endpoint, scope, everyDiscussion, userId, shareToken
   useEffect(() => {
     if (!enabled) return;
     const listening = new AbortController(), { signal } = listening;
-    window.addEventListener("reslope:comment-mutation", event => {
-      const { endpoint: changed, phase } = (event as CustomEvent<{ endpoint: string; phase: string }>).detail;
-      if (changed !== endpoint) return;
-      unread.poll.discard();
-      if (phase === "end") unread.poll.soon();
-    }, { signal });
+    heedChanges(endpoint, unread.poll, signal);
     window.addEventListener("storage", event => { if (!userId && event.key === key && event.newValue) unread.progressChanged(); }, { signal });
     return () => listening.abort();
   }, [unread, enabled, endpoint, key, userId]);
   const known = useFollowed(unread), state = enabled ? known : nothingUnread;
   const threads = useMemo<ReadonlySet<string>>(() => new Set(state.messages.map(({ threadId }) => threadId)), [state]);
   return { ...state, threads, any: state.messages.length > 0 || state.hasMore, markAllRead: unread.markAllRead, see: unread.see };
+}
+
+/** Tells a poll when a change to the comments of this artifact starts and ends. */
+function heedChanges(endpoint: string, poll: Poll, signal: AbortSignal) {
+  window.addEventListener("reslope:comment-mutation", event => {
+    const { endpoint: changed, phase } = (event as CustomEvent<{ endpoint: string; phase: string }>).detail;
+    if (changed !== endpoint) return;
+    poll.discard();
+    if (phase === "end") poll.soon();
+  }, { signal });
+}
+
+/** Where every open comment is, and the totals. Null until the server has told. */
+export function useOverview({ endpoint, scope, everyDiscussion, shareToken, userId, enabled, open }: {
+  endpoint: string; scope: CommentScope; everyDiscussion: boolean; shareToken?: string; userId?: string | null; enabled: boolean; open: boolean;
+}) {
+  const { versionId, entry } = scope, shareId = entry.kind === "share" ? entry.shareId : undefined;
+  const overview = useMemo(() => {
+    const query = new URLSearchParams({ versionId, ...(shareId ? { shareId } : everyDiscussion ? { aggregate: "true" } : { history: "true" }) });
+    return createOverview(() => commentRequest<CommentOverview>(`${endpoint}/overview?${query}`, shareToken), browserClock);
+    // Another account may see other discussions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endpoint, versionId, shareId, everyDiscussion, shareToken, userId]);
+  usePoll(overview.poll, enabled, open);
+  useEffect(() => {
+    if (!enabled) return;
+    const listening = new AbortController();
+    heedChanges(endpoint, overview.poll, listening.signal);
+    return () => listening.abort();
+  }, [overview, enabled, endpoint]);
+  const known = useFollowed(overview);
+  return enabled ? known : null;
 }
 
 const LOOK = 400, STRIP = 80;

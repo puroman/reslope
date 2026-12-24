@@ -10,6 +10,8 @@ export class OauthError extends Error {
 export const SCOPE_READ = "artifacts:read", SCOPE_WRITE = "artifacts:write";
 export const SCOPES = [SCOPE_READ, SCOPE_WRITE];
 const identity = ["openid", "email"];
+/** Opens a full browser session. Only the server's own app may ask for it, so discovery leaves it out. */
+export const SCOPE_SESSION = "session";
 export const supported = SCOPES.concat(identity);
 export const parseScopeList = (value: string): string[] => value.match(/\S+/g) ?? [];
 
@@ -27,10 +29,10 @@ export function grantedScopes(value?: string | null) {
   return scopes.size ? Array.from(scopes) : SCOPES.slice();
 }
 
-export function apiGrantedScopes(value: string | null) {
+export function apiGrantedScopes(value: string | null, ownApp = false) {
   if (value === null) return [SCOPE_READ];
   const names = [...new Set(parseScopeList(value))];
-  return names.length && names.every(name => supported.includes(name)) ? names : null;
+  return names.length && names.every(name => supported.includes(name) || (ownApp && name === SCOPE_SESSION)) ? names : null;
 }
 
 export type Audience = "either" | "mcp";

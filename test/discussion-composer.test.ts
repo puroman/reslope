@@ -297,6 +297,19 @@ describe("sending", () => {
     expect(outbox.send).not.toHaveBeenCalled();
   });
 
+  it("sends the text without an image that was refused", async () => {
+    const composer = start();
+    composer.open(reply);
+    composer.type("Text");
+    composer.addImages([file()]);
+    uploads[0].refuse("image_invalid");
+    await settled();
+    expect(composer.getState()).toMatchObject({ uploading: false, uploads: [{ problem: "image_invalid" }] });
+    await composer.send();
+    expect(outbox.send).toHaveBeenCalledTimes(1);
+    expect(composer.getState()).toMatchObject({ target: null, uploads: [] });
+  });
+
   it("shows the newer comment before an edit replaces it", async () => {
     const composer = start(), newer = message("Theirs", 2);
     outbox.send.mockRejectedValueOnce(refusal(409));

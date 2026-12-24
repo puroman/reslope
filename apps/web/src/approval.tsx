@@ -48,6 +48,7 @@ function permission(scope: string, t: Translator) {
     case "artifacts:write": return { title: t("Change"), description: t("Publish new artifacts; update, share, roll back and delete existing ones") };
     case "openid": return { title: t("Identity"), description: t("Identify your account to the connected application") };
     case "email": return { title: t("Email"), description: t("Share your verified email address with the connected application") };
+    case "session": return { title: t("Full access"), description: t("Open Reslope in the app signed in as you, with everything your account can do") };
     default: return { title: scope };
   }
 }
