@@ -51,6 +51,11 @@ API
 - The archive reader dynamically links libarchive. Debian package copyright
   files live under /usr/share/doc in the runtime image.
 
+Desktop
+- The desktop app in apps/desktop runs on Electron, MIT, which includes Chromium and Node.js.
+  Nothing of it is in the server images or the CLI. The Electron download comes with its own
+  LICENSE and LICENSES.chromium.html.
+
 Source and packaging
 - The RAR fixtures are from libarchive v3.8.2. See test/fixtures/archives/LICENSE
   and test/fixtures/archives/README.md.

@@ -6,7 +6,7 @@ import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
 import type { LiveNextSteps, SiteKind } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
-type Identity = { id: string; email: string };
+type Identity = { id: string; email: string | null };
 type Grant = { status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
 type Ticket = { versionId: string; files: Tree; owner: string | null; slug?: string; title?: string };
 type Edition = { createdAt: number; id: string; source: string; files: Tree };
@@ -107,6 +107,9 @@ export class Library {
   shares: Link[] = [];
   requests: { method: string; path: string; auth: string | null }[] = [];
   approveAfterPolls = 1;
+  /** Who the next device sign-in approves. A server reports no email for an account without a verified one. */
+  loginEmail: string | null = "dev@example.com";
+  loginId = "account_without_email";
   rateLimitNext = 0;
   liveNextSteps?: (slug: string) => LiveNextSteps;
   private receipts = new Map<string, unknown>();
@@ -126,8 +129,9 @@ export class Library {
     if (grant.status === "consumed") fail(400, "This authorization has already been redeemed");
     if (grant.status === "pending" && ++grant.attempts < this.approveAfterPolls) return json({ status: "pending" });
     grant.status = "consumed";
-    const email = "dev@example.com";
-    grant.token = this.token(email);
+    const email = this.loginEmail;
+    grant.token = this.token(email ?? "");
+    if (email === null) this.tokens.set(grant.token, { id: this.loginId, email });
     return json({ user: { email }, status: "approved", token: grant.token });
   }
 

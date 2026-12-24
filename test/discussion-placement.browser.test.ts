@@ -9,7 +9,7 @@ const LOST = "The original position could not be found. Read the saved context; 
 const SLOW = "The preview is still loading. Comment positioning will continue when it is ready.";
 
 /** Pages that take part in commenting, except "silent.html". A held page is sent once `release` is called, and a page with a slow picture has loaded after `finish`. `bar` gives the page a fixed bar of its own. */
-const previews = { asked: [] as string[], held: null as null | Promise<void>, release: () => {}, slowPicture: false, bar: false, finish: () => {} };
+const previews = { asked: [] as string[], held: null as null | Promise<void>, release: () => {}, slowPicture: false, bar: false, goesOn: false, finish: () => {} };
 const holdPreviews = () => { previews.held = new Promise(resolve => { previews.release = () => { previews.held = null; resolve(); }; }); };
 
 function servePreview(request: IncomingMessage, response: ServerResponse) {
@@ -31,7 +31,7 @@ function servePreview(request: IncomingMessage, response: ServerResponse) {
     response.end(`<!doctype html><head>${bridge}</head><body style="margin:0;font:16px sans-serif">${previews.bar ? '<nav style="position:fixed;top:0;height:44px"><b id="menu">Site menu</b></nav>' : ""}<main style="padding:80px 40px">
       <h1>${file} in ${version}</h1><a href="next.html?__artifact_version=${version}">Next</a><p style="margin:0 0 900px">Quarterly figures for the field team.</p>
       <canvas data-comment-page="2" data-comment-file="report.pdf" width="300" height="200" style="background:#dde"></canvas>
-      ${previews.slowPicture ? '<img src="slow.png">' : ""}</main>`);
+      ${previews.slowPicture ? '<img src="slow.png">' : ""}${previews.goesOn ? '<p style="height:900px">More</p>' : ""}</main>`);
   });
   return true;
 }
@@ -40,7 +40,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const desk = discussionBrowser("test/fixtures/placement-screen.tsx", servePreview);
   const { api } = desk;
   beforeEach(async () => {
-    previews.asked.length = 0; previews.release(); previews.slowPicture = false; previews.bar = false;
+    previews.asked.length = 0; previews.release(); previews.slowPicture = false; previews.bar = previews.goesOn = false;
     // The page tells once that it brought the place into view.
     await desk.page().evaluateOnNewDocument(() => window.addEventListener("message", ({ data }) => {
       if (data?.event?.type === "located" && data.event.outcome === "exact") Object.assign(window, { pointed: true });
@@ -331,9 +331,8 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
 
   describe("the docked panel", () => {
     const stage = () => desk.page().evaluate(() => {
-      const page = document.querySelector<HTMLElement>("[data-floating]")!, { left, width } = document.querySelector(".fs-frame")!.getBoundingClientRect();
-      const panel = document.querySelector(".activity-panel")?.getBoundingClientRect();
-      return { moving: page.dataset.docking !== undefined, left, width, panel: panel?.left ?? null };
+      const { left, top, width, height } = document.querySelector(".fs-frame")!.getBoundingClientRect();
+      return { page: [left, top, width, height], panel: document.querySelector(".activity-panel")?.getBoundingClientRect().left ?? null };
     });
     /** Runs every transition at this part of its speed, or stops them all where they are. */
     const speed = async (playbackRate: number) => {
@@ -343,36 +342,50 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     };
     const press = (label: string) => desk.page().$eval(`[aria-label="${label}"]`, node => { (node as HTMLElement).click(); });
 
-    it("moves together with the page, which changes its width once, and turns around where it is", async () => {
+    it("slides over the page, which stays as it is, and turns around where it is", async () => {
       await arrive();
+      const { page } = await stage();
+      expect(page[2]).toBe(1280);
       await speed(.1);
       await press("Comments");
-      await expect.poll(async () => (await stage()).left).toBeLessThan(-20);
+      await expect.poll(async () => (await stage()).panel).toBeLessThan(1240);
+      await speed(0);
       const half = await stage();
-      expect(half).toMatchObject({ moving: true, width: 1280 });
+      expect(half.page).toEqual(page);
       expect(half.panel).toBeGreaterThan(900);
-      // The page goes half as far as the panel, on the same curve.
-      expect(Math.abs((1280 - half.panel!) / 2 + half.left)).toBeLessThan(2);
       await press("Close comments");
+      await desk.painted();
       const back = await stage();
-      expect(back.width).toBe(1280);
-      expect(Math.abs(back.left - half.left)).toBeLessThan(40);
-      expect(Math.abs(back.panel! - half.panel!)).toBeLessThan(80);
+      expect(back.page).toEqual(page);
+      expect(Math.abs(back.panel! - half.panel!)).toBeLessThan(5);
       await speed(1);
-      await expect.poll(stage).toEqual({ moving: false, left: 0, width: 1280, panel: null });
+      await expect.poll(stage).toEqual({ page, panel: null });
       await press("Comments");
-      await expect.poll(stage).toEqual({ moving: false, left: 0, width: 900, panel: 900 });
+      await expect.poll(stage).toEqual({ page, panel: 900 });
     });
 
     it("is there at once, and gone at once, for a reader who wants less motion", async () => {
       await desk.page().emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
       await arrive();
+      const { page } = await stage();
       await press("Comments");
       await desk.painted();
-      expect(await stage()).toEqual({ moving: false, left: 0, width: 900, panel: 900 });
+      expect(await stage()).toEqual({ page, panel: 900 });
       await press("Close comments");
       await desk.painted();
-      expect(await stage()).toEqual({ moving: false, left: 0, width: 1280, panel: null });
+      expect(await stage()).toEqual({ page, panel: null });
+    });
+
+    it("leaves the pins in reach that it would cover", async () => {
+      const id = comment("Marked");
+      await arrive();
+      const right = () => desk.page().$eval(`[data-pin="${id}"]`, node => node.getBoundingClientRect().right);
+      const before = await right();
+      expect(before).toBeGreaterThan(900);
+      await press("Comments");
+      await expect.poll(right).toBeLessThanOrEqual(900);
+      await press("Close comments");
+      await expect.poll(right).toBe(before);
     });
 
     it("lets nothing be pressed while a card leaves", async () => {
@@ -489,6 +502,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
 
   it("makes the sheet small above the keyboard and scrolls the place into what is left", async () => {
     const page = desk.page(), id = comment("About the chart. ".repeat(60), { at: "page" });
+    previews.goesOn = true;
     await page.setViewport({ width: 390, height: 844 });
     await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
     const keyboard = await desk.withKeyboard();
@@ -500,7 +514,8 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     const sheet = (await (await page.$(".activity-panel"))!.boundingBox())!;
     expect(sheet.y + sheet.height).toBe(844 - 336);
     expect(sheet.height).toBeLessThan(300);
-    // The place is between the bar and the sheet.
+    // The page keeps its size, and the place is between the bar and the sheet.
+    expect(await page.$eval(".fs-frame", node => node.getBoundingClientRect().height)).toBe(844);
     const mark = () => page.$eval(".comment-pin-place", node => node.getBoundingClientRect().top).catch(() => -1);
     await expect.poll(mark).toBeGreaterThan(49);
     expect(await mark()).toBeLessThan(sheet.y - 40);
@@ -514,11 +529,11 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await page.setViewport({ width: 390, height: 844 });
     await keyboard(0);
     await page.waitForSelector('.activity-panel:not([data-detent="typing"])');
-    expect(await page.$("[data-typing]")).toBeNull();
   });
 
   it("does the same for a new comment on a phone", async () => {
     const page = desk.page();
+    previews.goesOn = true;
     await page.setViewport({ width: 390, height: 844 });
     const keyboard = await desk.withKeyboard();
     await arrive();
