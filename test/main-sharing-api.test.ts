@@ -29,7 +29,7 @@ async function publish(title: string, provider?: string) {
   const owner = user ? { ownerId: user.id } : { anonOwnerId: guest };
   const { site } = await createSite({ mode: "paste", html: "<h1>" + title + "</h1>" }, owner);
   const cookie = user?.cookie ?? "__Host-reslope_anon=" + guest;
-  const endpoint = origin + "/api/sites/" + site.slug + "/main-sharing";
+  const endpoint = origin + "/api/v1/artifacts/" + site.slug + "/main-sharing";
   const context = { params: Promise.resolve({ slug: site.slug }) };
   const headers = { origin, cookie, "content-type": "application/json" };
   const request = (method: string, data?: object, url = endpoint) =>

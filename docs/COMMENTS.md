@@ -109,7 +109,7 @@ Unsent text stays in the browser tab for up to seven days. It is stored per acco
 
 ## HTTP API
 
-All paths start with `/api/sites/<slug>`. Send a share link's token in the `x-artifact-share` header.
+All paths start with `/api/v1/artifacts/<slug>`. Send a share link's token in the `x-artifact-share` header.
 Responses are private and never cached. Bodies are JSON up to 64 KiB, and unknown query parameters are
 refused.
 

@@ -80,7 +80,7 @@ export function DeviceActivationPage({ identity, basename, initialCode, t }: Dev
     event.preventDefault();
     if (disabled) return;
     setSubmission({ state: "sending" });
-    setSubmission(await submitCode(mountedPath(basename, "/api/device/approve"), code, t));
+    setSubmission(await submitCode(mountedPath(basename, "/api/v1/device/approve"), code, t));
   }
 
   function back() {

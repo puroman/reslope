@@ -13,11 +13,11 @@ browserAccounts();
 function signOutRequest(cookie?: string) {
   const headers = new Headers({ origin });
   if (cookie !== undefined) headers.set("cookie", cookie);
-  return new Request(origin + process.env.RESLOPE_BASE_PATH + "/api/auth/logout", { method: "POST", headers });
+  return new Request(origin + process.env.RESLOPE_BASE_PATH + "/api/v1/auth/logout", { method: "POST", headers });
 }
 
 function proxied(cookie: string) {
-  return new Request("http://gateway.example" + process.env.RESLOPE_BASE_PATH + "/api/auth/logout", {
+  return new Request("http://gateway.example" + process.env.RESLOPE_BASE_PATH + "/api/v1/auth/logout", {
     method: "POST", headers: { "x-forwarded-proto": "https", origin, cookie },
   });
 }
@@ -74,7 +74,7 @@ it("clears secure cookies and revokes the proxied login", async () => {
 
 it("keeps the session when a sandbox tries to sign out", async () => {
   const login = await signIn((await member()).id);
-  const request = new Request(origin + "/api/auth/logout", { method: "POST", headers: { cookie: login.credential, origin: "null" } });
+  const request = new Request(origin + "/api/v1/auth/logout", { method: "POST", headers: { cookie: login.credential, origin: "null" } });
   const result = await logout(request);
   expect(result.status).toBe(401);
   expect(result.headers.getSetCookie()).toEqual([]);
@@ -87,7 +87,7 @@ it("opts this browser out for 400 days without contacting the provider", async (
   const network = vi.fn();
   vi.stubGlobal("fetch", network);
   async function preference(cookie?: string) {
-    const request = new Request(origin + "/work/api/auth/me");
+    const request = new Request(origin + "/work/api/v1/auth/me");
     if (cookie !== undefined) request.headers.set("cookie", cookie);
     return (await (await whoAmI(request)).json()).autoLogin;
   }

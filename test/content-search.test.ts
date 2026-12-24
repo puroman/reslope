@@ -37,7 +37,7 @@ it("ranks all-term coverage across files, then quoted phrases, then weighted pas
   const spread = await make({ "index.html": "<p>orchard</p>", "other.txt": "meteor" });
   const phrase = await make({ "index.html": "<p>orchard meteor</p>" });
   const title = await make({ "index.html": "<p>Unrelated prose</p>" }, "Orchard meteor");
-  const response = await SEARCH(new Request(base + "/api/search?q=%22orchard%20meteor%22"));
+  const response = await SEARCH(new Request(base + "/api/v1/search?q=%22orchard%20meteor%22"));
   expect(response.status).toBe(200);
   const answer: FindAnswer & { results: { snippet: string }[] } = await response.json();
   expect(answer.results.map(hit => hit.slug)).toEqual([title.site.slug, phrase.site.slug, spread.site.slug, partial.site.slug]);
@@ -50,11 +50,11 @@ it("ranks all-term coverage across files, then quoted phrases, then weighted pas
   }
   expect(JSON.stringify(answer).length).toBeLessThanOrEqual(DEFAULT_RETRIEVAL_BUDGETS.findChars);
 
-  const first: FindAnswer = await (await SEARCH(new Request(base + "/api/search?q=orchard%20meteor&limit=2&passages=0"))).json();
+  const first: FindAnswer = await (await SEARCH(new Request(base + "/api/v1/search?q=orchard%20meteor&limit=2&passages=0"))).json();
   expect(first.results).toHaveLength(2);
   expect(first.results.every(hit => hit.matches.length === 0)).toBe(true);
   expect(first).toMatchObject({ omitted: 2, next: expect.any(String) });
-  const next: FindAnswer = await (await SEARCH(new Request(base + "/api/search?q=orchard%20meteor&limit=2&passages=0&cursor=" + first.next))).json();
+  const next: FindAnswer = await (await SEARCH(new Request(base + "/api/v1/search?q=orchard%20meteor&limit=2&passages=0&cursor=" + first.next))).json();
   expect(next.results).toHaveLength(2);
   expect(new Set([...first.results, ...next.results].map(hit => hit.slug)).size).toBe(4);
 });
@@ -71,7 +71,7 @@ it("applies reader-source policy to discoverability, extracted reads and grep wh
   const { site } = await make({ "index.html": "<p>Open visible flame</p>", "notes.js": "Scriptlike hidden sapphire" }, undefined, owner.id);
   expect((await readContentIndex(site.id))?.files.find(file => file.path === "notes.js")?.gate).toBe("source");
   const ctx = { params: Promise.resolve({ slug: site.slug }) };
-  const root = base + "/api/sites/" + site.slug;
+  const root = base + "/api/v1/artifacts/" + site.slug;
   const open = await searchSites(undefined, "sapphire", 10);
   expect(open).toHaveLength(1);
   const at = open[0].matches![0].at;
@@ -117,7 +117,7 @@ it("locates late passages, returns changed on a revised file, and excludes text 
   const at = parseLocator(loc.at);
   expect(at).toMatchObject({ scope: "text", kind: "file", path: "index.html" });
   const ctx = { params: Promise.resolve({ slug: site.slug }) };
-  const read = () => TEXT(new Request(base + "/api/sites/" + site.slug + "/text?at=" + encodeURIComponent(loc.at)), ctx);
+  const read = () => TEXT(new Request(base + "/api/v1/artifacts/" + site.slug + "/text?at=" + encodeURIComponent(loc.at)), ctx);
   expect((await (await read()).json()).text).toContain("citrine forecast");
   await editSite(site.slug, { path: "index.html", content: "<p>" + "some filler ".repeat(25) + "opal forecast</p>" }, testAudit());
   await flushAfterResponseForTests();
@@ -133,11 +133,11 @@ it("admits a private fixed share for text without listing it through find", asyn
     versionId: version.id, expiresAt: null, passcodeHash: null, label: null, createdBy: null, createdAnonId: null,
   });
   const headers = { "x-artifact-share": token };
-  const url = base + "/api/sites/" + site.slug + "/text";
+  const url = base + "/api/v1/artifacts/" + site.slug + "/text";
   const read = await TEXT(new Request(url, { headers }), { params: Promise.resolve({ slug: site.slug }) });
   expect(read.status).toBe(200);
   expect((await read.json()).text).toContain("Restricted fjord fixture");
-  const search = await SEARCH(new Request(base + "/api/search?q=fjord", { headers }));
+  const search = await SEARCH(new Request(base + "/api/v1/search?q=fjord", { headers }));
   expect(search.status).toBe(200);
   expect((await search.json()).results).toEqual([]);
 });
@@ -150,7 +150,7 @@ it("maps indexed escape sequences back to their stored passage and locator", asy
   const [match] = hit.matches!;
   expect(match.file).toBe("label.js");
   expect(match.snippet).toContain(String.raw`caf\u00e9 mar&#x62;le`);
-  const response = await TEXT(new Request(base + "/api/sites/" + site.slug + "/text?at=" + encodeURIComponent(match.at)),
+  const response = await TEXT(new Request(base + "/api/v1/artifacts/" + site.slug + "/text?at=" + encodeURIComponent(match.at)),
     { params: Promise.resolve({ slug: site.slug }) });
   expect(response.status).toBe(200);
   expect((await response.json()).text).toBe(match.snippet);

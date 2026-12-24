@@ -33,18 +33,18 @@ const moved = "http://archive.example.org/lab";
 const proof = () => randomBytes(48).toString("base64url");
 const endpoint = (path: string) => base() + path;
 const request = (path: string, headers?: HeadersInit) => new Request(endpoint(path), { headers });
-const me = (key: string) => account(request("/api/auth/me", bearer(key)));
+const me = (key: string) => account(request("/api/v1/auth/me", bearer(key)));
 const info = (key: string) => profile(request("/oauth/userinfo", bearer(key)));
 const discover = () => authorizationServer(request("/.well-known/oauth-authorization-server"));
 const enroll = (...redirect_uris: string[]) => register.POST(post(endpoint("/oauth/register"), { redirect_uris }));
 const owned = (user: Member) => listSitesByOwner(user.id);
 const showApps = async (user: Member) => {
-  const response = await listConnections(request("/api/me/connections", user.headers));
+  const response = await listConnections(request("/api/v1/me/connections", user.headers));
   expect(response.status).toBe(200);
   return (await response.json()).connections as { id: string; scope: string; clientName: string }[];
 };
 const remove = (user: Member, id: string) => disconnect(
-  new Request(endpoint("/api/me/connections/" + id), { method: "DELETE", headers: user.headers }),
+  new Request(endpoint("/api/v1/me/connections/" + id), { method: "DELETE", headers: user.headers }),
   { params: Promise.resolve({ id }) },
 );
 
@@ -108,7 +108,7 @@ async function refused(response: Response, error: string, status = 400) {
 
 async function suspend(user: Member) {
   vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "fixture-admin");
-  await disableUser(request("/api/admin/users", bearer("fixture-admin")), { kind: "token", userId: null }, user.id, "Account closed");
+  await disableUser(request("/api/v1/admin/users", bearer("fixture-admin")), { kind: "token", userId: null }, user.id, "Account closed");
 }
 
 function advance(seconds: number) {
@@ -495,7 +495,7 @@ describe("identity, reading and publishing are separate permissions", () => {
     await refused(await info("ahp_unissued"), "invalid_token", 401);
   });
   it("UserInfo rejects a personal credential", async () => {
-    const result = await personal(post(endpoint("/api/me/tokens"), { name: "Data logger" }, user.headers));
+    const result = await personal(post(endpoint("/api/v1/me/tokens"), { name: "Data logger" }, user.headers));
     expect(result.status).toBe(201);
     await refused(await info((await result.json()).token), "invalid_token", 401);
   });
@@ -555,7 +555,7 @@ describe("identity, reading and publishing are separate permissions", () => {
     expect(await response.json()).toMatchObject({ code: "insufficient_scope", scope: read });
   });
   it.each([identity, read + " " + identity])("blocks a REST publication under %s", async scope => {
-    const response = await publish(post(endpoint("/api/sites"), draft, bearer(await key(scope))));
+    const response = await publish(post(endpoint("/api/v1/artifacts"), draft, bearer(await key(scope))));
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ code: "insufficient_scope" });
   });
@@ -576,14 +576,14 @@ describe("identity, reading and publishing are separate permissions", () => {
   });
   it("even an editor cannot mint personal credentials", async () => {
     const headers = { ...bearer(await key(editing)), origin: base() };
-    expect((await personal(post(endpoint("/api/me/tokens"), { name: "Export" }, headers))).status).toBe(401);
+    expect((await personal(post(endpoint("/api/v1/me/tokens"), { name: "Export" }, headers))).status).toBe(401);
   });
   it("a connected editor cannot enumerate other applications", async () => {
-    expect((await listConnections(request("/api/me/connections", bearer(await key(editing))))).status).toBe(401);
+    expect((await listConnections(request("/api/v1/me/connections", bearer(await key(editing))))).status).toBe(401);
   });
   it("a connected editor cannot approve a terminal", async () => {
     const headers = { ...bearer(await key(editing)), origin: base() };
-    expect((await deviceApprove(post(endpoint("/api/device/approve"), { user_code: "0000-0000" }, headers))).status).toBe(401);
+    expect((await deviceApprove(post(endpoint("/api/v1/device/approve"), { user_code: "0000-0000" }, headers))).status).toBe(401);
   });
 });
 
@@ -632,7 +632,7 @@ describe("managing connected applications", () => {
   });
   it("keeps a personal key usable alongside an authorized application", async () => {
     const user = await member(), app = installation();
-    const { token } = await (await personal(post(endpoint("/api/me/tokens"), { name: "Plotter" }, user.headers))).json();
+    const { token } = await (await personal(post(endpoint("/api/v1/me/tokens"), { name: "Plotter" }, user.headers))).json();
     expect((await rpc(token)).status).toBe(200);
     await app.link(user);
     expect((await rpc(app.memory.credentials!.access_token)).status).toBe(200);

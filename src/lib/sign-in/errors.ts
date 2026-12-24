@@ -28,6 +28,6 @@ export function rejectBearer(personal: boolean, status: string): never {
   if (status === "expired") throw new TokenRejectedError("token_expired", "Access expired. Refresh the token or reconnect your MCP client.");
   const revoked = status === "revoked";
   const reason = revoked ? "The account revoked this token." : "Unrecognized token. It may belong to a different deployment.";
-  const action = personal ? "Request a new token here with POST /api/device/start." : "Reconnect your MCP client.";
+  const action = personal ? "Request a new token here with POST /api/v1/device/start." : "Reconnect your MCP client.";
   throw new TokenRejectedError(revoked ? "token_revoked" : "token_unknown", reason + " " + action + " To publish anonymously, omit Authorization.");
 }

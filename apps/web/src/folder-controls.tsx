@@ -25,7 +25,7 @@ export function FolderControls({ folder, local, onRenamed, onDeleted }: {
       if (local) {
         const next = renameFolder(parseFolders(readLocal(FOLDERS_KEY)), folder.id, name);
         if (!writeLocal(FOLDERS_KEY, serializeFolders(next))) throw new Error(t("Failed to load"));
-      } else await json(`/api/me/folders/${encodeURIComponent(folder.id)}`, { method: "PATCH", body: { name } });
+      } else await json(`/api/v1/me/folders/${encodeURIComponent(folder.id)}`, { method: "PATCH", body: { name } });
       close();
       onRenamed();
     } catch (failure) {

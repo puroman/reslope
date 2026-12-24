@@ -28,7 +28,7 @@ test("workspace lifecycle dialog and reader use the mounted API", { timeout: 90_
     });
     if (response.ok) window.dispatchEvent(new Event("reslope:official-changed"));
     return response.status;
-  }, `${publicUrl}/api/sites/${original.slug}/official`, versionId);
+  }, `${publicUrl}/api/v1/artifacts/${original.slug}/official`, versionId);
   assert.equal(await setOfficial(null), 200);
   await page.waitForSelector(".reader-artifact-official", { hidden: true });
   assert.equal(await setOfficial(original.versionId), 200);
@@ -57,7 +57,7 @@ test("workspace lifecycle dialog and reader use the mounted API", { timeout: 90_
   await page.waitForSelector('[role="dialog"] select');
   await page.select('[role="dialog"] select', "superseded");
   await page.locator('::-p-aria([name="Replacement artifact slug"])').fill(replacement.slug);
-  const saved = page.waitForResponse(response => response.url().endsWith(`/api/sites/${original.slug}/lifecycle`) && response.request().method() === "PUT");
+  const saved = page.waitForResponse(response => response.url().endsWith(`/api/v1/artifacts/${original.slug}/lifecycle`) && response.request().method() === "PUT");
   await page.locator('::-p-aria([name="Save status"][role="button"])').click();
   assert.equal((await saved).status(), 200);
   await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes("Superseded"), {}, row);

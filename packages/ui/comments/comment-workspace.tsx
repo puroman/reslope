@@ -146,7 +146,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const changeFilters = useCallback((change: Partial<ListFilters>) => setListFilters(before => ({ ...before, ...change })), []);
   /** Activity tells about every comment, whatever the list leaves out. */
   const filters = useMemo<ListFilters>(() => view === "activity" ? { ...openOnes, status: "" } : { ...listFilters, status: view }, [view, listFilters]);
-  const endpoint = appPath(`/api/sites/${encodeURIComponent(slug)}/comments`);
+  const endpoint = appPath(`/api/v1/artifacts/${encodeURIComponent(slug)}/comments`);
   const unreadRef = useRef<ReadonlySet<string>>(new Set());
   const { feed, source, state } = useDiscussionFeed({ endpoint, shareToken, viewerId: viewerUserId, scope, filters,
     page: {

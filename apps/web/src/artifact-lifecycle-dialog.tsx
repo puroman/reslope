@@ -16,7 +16,7 @@ export function ArtifactLifecycleDialog({ slug, title, onClose, onSaved, restore
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const form = useRef<HTMLFormElement>(null);
-  const base = `/api/sites/${encodeURIComponent(slug)}`;
+  const base = `/api/v1/artifacts/${encodeURIComponent(slug)}`;
   useEffect(() => {
     const controller = new AbortController();
     void (async () => {

@@ -26,7 +26,7 @@ async function page() {
   const { site: { slug, id } } = await createSite({ mode: "paste", html: "<h1>Review copy</h1>" }, { ownerId });
   const { cookie } = await mintSession(anonymous(), ownerId);
   const owner = { cookie, origin };
-  const path = "/api/sites/" + slug + "/main-sharing";
+  const path = "/api/v1/artifacts/" + slug + "/main-sharing";
   const context = route({ slug });
   function sharing(headers: Record<string, string>, method = "GET", body?: unknown) {
     return new Request(origin + path, {
@@ -278,7 +278,7 @@ it.each([["member only", false], ["matching default", true]] as const)("the firs
 it("a first visit from the same origin can unlock the main link without a cookie", async () => {
   const { site, passcode, visit } = await protectedPage();
   const { slug } = site;
-  const submission = new Request(origin + "/api/sites/" + slug + "/main-sharing/unlock", {
+  const submission = new Request(origin + "/api/v1/artifacts/" + slug + "/main-sharing/unlock", {
     method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ passcode }),
   });
   expect(submission.headers.has("cookie")).toBe(false);

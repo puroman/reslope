@@ -127,7 +127,7 @@ describe("A publisher fails after saving its result inside the transaction", () 
   it("restores the title, version and audit history of an edited site", async () => {
     const { site, version } = await opening();
     const history = await listAudit(site.id);
-    const editRequest = await attempt("/api/sites/" + site.slug + "/edit", { content: "Extra performance" });
+    const editRequest = await attempt("/api/v1/artifacts/" + site.slug + "/edit", { content: "Extra performance" });
     const response = await edit(editRequest.request, { params: Promise.resolve({ slug: site.slug }) });
     expect(response.status).toBe(500);
     expect(editRequest.recorded).toHaveBeenCalledExactlyOnceWith({ creating: false, state: "completed", audits: history.length + 1 });
@@ -139,7 +139,7 @@ describe("A publisher fails after saving its result inside the transaction", () 
   });
 
   it("leaves no site, version, audit or comment settings after a refused creation", async () => {
-    const { request, pending, recorded, expectReleased } = await attempt("/api/sites", {
+    const { request, pending, recorded, expectReleased } = await attempt("/api/v1/artifacts", {
       mode: "paste", html: "<h1>Premiere</h1>", official: true,
     });
     expect((await create(request)).status).toBe(500);

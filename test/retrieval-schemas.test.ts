@@ -89,7 +89,7 @@ it("renders the same locator continuation for MCP, CLI, and HTTP", () => {
   });
   expect(renderRetrievalCliCall(recovery)).toBe(`reslope read sample --at='${at}'`);
   expect(renderRetrievalHttpCall(recovery)).toEqual({
-    method: "GET", path: "/api/sites/sample/text?" + new URLSearchParams({ at }),
+    method: "GET", path: "/api/v1/artifacts/sample/text?" + new URLSearchParams({ at }),
   });
 });
 
@@ -102,9 +102,9 @@ it("preserves connection settings in read continuations", () => {
 it("renders library and artifact grep with the requested case and scope", () => {
   const library = { op: "grep", args: { q: "-a'b", case: false } } satisfies RetrievalCall;
   expect(renderRetrievalCliCall(library)).toBe("reslope grep -i -- '-a'\\''b'");
-  expect(renderRetrievalHttpCall(library)).toEqual({ method: "GET", path: "/api/grep?q=-a%27b&case=0" });
+  expect(renderRetrievalHttpCall(library)).toEqual({ method: "GET", path: "/api/v1/grep?q=-a%27b&case=0" });
   expect(renderRetrievalHttpCall({ op: "grep", args: { slug: "a/b", q: "one", in: "source" } })).toEqual({
-    method: "GET", path: "/api/sites/a%2Fb/grep?q=one&in=source",
+    method: "GET", path: "/api/v1/artifacts/a%2Fb/grep?q=one&in=source",
   });
 });
 
@@ -113,7 +113,7 @@ it("renders patch edits and their version guard", () => {
   expect(renderRetrievalMcpCall(call)).toEqual({ name: "reslope_edit", arguments: patch });
   expect(renderRetrievalCliCall(call)).toBe("reslope edit sample example.txt --expected-version=ver_example --old=first --new=''");
   expect(renderRetrievalHttpCall(call)).toEqual({
-    method: "POST", path: "/api/sites/sample/edit?expected_version=ver_example",
+    method: "POST", path: "/api/v1/artifacts/sample/edit?expected_version=ver_example",
     body: { path: patch.path, edits: patch.edits },
   });
 });
@@ -121,15 +121,15 @@ it("renders patch edits and their version guard", () => {
 it("renders find with repeated tag filters", () => {
   const call = { op: "find", args: { query: "one two", tags: ["a", "b"], include_drafts: true } } satisfies RetrievalCall;
   expect(renderRetrievalCliCall(call)).toBe("reslope find 'one two' --tag=a --tag=b --include-drafts");
-  expect(renderRetrievalHttpCall(call)).toEqual({ method: "GET", path: "/api/search?q=one+two&tag=a&tag=b&include_drafts=1" });
+  expect(renderRetrievalHttpCall(call)).toEqual({ method: "GET", path: "/api/v1/search?q=one+two&tag=a&tag=b&include_drafts=1" });
 });
 
 it("renders a listing through its HTTP collection", () => {
   expect(renderRetrievalHttpCall({ op: "find", args: { cursor: "a+b" } })).toEqual({
-    method: "GET", path: "/api/me/sites?cursor=a%2Bb",
+    method: "GET", path: "/api/v1/me/artifacts?cursor=a%2Bb",
   });
   expect(renderRetrievalHttpCall({ op: "find", args: { scope: "public" } })).toEqual({
-    method: "GET", path: "/api/sites",
+    method: "GET", path: "/api/v1/artifacts",
   });
 });
 

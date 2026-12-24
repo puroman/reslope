@@ -8,7 +8,7 @@ type State = { value?: LiveStatus; problem?: "failed" | "unavailable" };
 export function useConnectors(slug: string) {
   const { request } = useUi();
   const [state, setState] = useState<State>({});
-  const root = `/api/sites/${encodeURIComponent(slug)}/connectors`;
+  const root = `/api/v1/artifacts/${encodeURIComponent(slug)}/connectors`;
   const open = useRef(false);
   const read = useCallback(async (): Promise<State> => {
     const response = await request(root, { cache: "no-store", redirect: "error" }).catch(() => null);

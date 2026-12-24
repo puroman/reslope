@@ -45,7 +45,7 @@ async function fixture() {
   const owner = await account();
   const { site } = await createSite({ mode: "paste", html: "Connectors", capabilities }, { ownerId: owner.user.id });
   const request = (method = "GET", path = "/connectors", body?: unknown, headers: HeadersInit = {}, slug = site.slug) =>
-    app.request(`${origin}/api/sites/${slug}${path}`, {
+    app.request(`${origin}/api/v1/artifacts/${slug}${path}`, {
       method,
       headers: { origin, cookie: owner.cookie, "content-type": "application/json", ...headers },
       body: JSON.stringify(body),
@@ -234,7 +234,7 @@ it("redacts invalid bodies and rejects keys shorter than 16 characters", async (
   const f = await fixture();
   const path = "/connectors/events/secret";
   const { declarationHash } = await status(await f.request());
-  const url = `${origin}/api/sites/${f.site.slug}${path}`;
+  const url = `${origin}/api/v1/artifacts/${f.site.slug}${path}`;
   const malformed = await app.request(url, { method: "PUT", headers: { origin, cookie: f.owner.cookie }, body: key });
   expect(malformed.status).toBe(400);
   expect(await malformed.text()).not.toContain(key);

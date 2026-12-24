@@ -78,7 +78,7 @@ it.skipIf(!api || !token)("a second CLI process retrieves the committed gallery 
     expect(relay.sent).toEqual(first);
     const { slug } = JSON.parse(output.stdout);
     expect(slug).toBeTruthy();
-    const info = await fetch(api + "/api/sites/" + slug, { headers: { authorization: "Bearer " + token } });
+    const info = await fetch(api + "/api/v1/artifacts/" + slug, { headers: { authorization: "Bearer " + token } });
     expect(info.status).toBe(200);
     expect((await info.json()).files).toHaveLength(109);
   } finally {

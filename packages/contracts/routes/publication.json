@@ -151,7 +151,7 @@
         }
       }
     },
-    "/api/uploads/jobs": {
+    "/api/v1/uploads/jobs": {
       "get": {
         "operationId": "listUploadJobs",
         "summary": "List recent package processing tasks visible to this browser or account",
@@ -192,7 +192,7 @@
         }
       }
     },
-    "/api/sites/{slug}/export": {
+    "/api/v1/artifacts/{slug}/export": {
       "get": {
         "operationId": "exportArtifactVersion",
         "summary": "Download an authorized version's original files or read its export manifest",

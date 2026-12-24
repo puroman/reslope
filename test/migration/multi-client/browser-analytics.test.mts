@@ -112,7 +112,7 @@ for (const mount of ["", "/migration"]) {
     const authenticated = page.waitForNavigation({ waitUntil: "domcontentloaded" });
     await page.click('button[name=account][value=owner]');
     await authenticated;
-    const opaqueId = await page.evaluate(async url => (await (await fetch(url)).json()).user.id, publicUrl + "/api/auth/me");
+    const opaqueId = await page.evaluate(async url => (await (await fetch(url)).json()).user.id, publicUrl + "/api/v1/auth/me");
     await findEvent(capture, "$identify", (args: any) => args.distinct_id === opaqueId);
 
     await openPage(page, publicUrl + "/");
@@ -127,7 +127,7 @@ for (const mount of ["", "/migration"]) {
 
     const granted = await page.evaluate(async base => {
       const slug = location.pathname.split("/").at(-1);
-      const share = await fetch(base + "/api/sites/" + slug + "/shares", {
+      const share = await fetch(base + "/api/v1/artifacts/" + slug + "/shares", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ policy: "public", mode: "view" }),
       });

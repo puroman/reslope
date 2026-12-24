@@ -19,7 +19,7 @@ export default function PeoplePicker({ people, disabled, onChange }: {
   const [invalid, setInvalid] = useState(false);
   const [invited, setInvited] = useState<string | null>(null);
   const search = useCallback(async (term: string, signal: AbortSignal) =>
-    (await sharingRequest<{ users: Account[] }>(request, `/api/users/search?q=${encodeURIComponent(term)}`, { signal })).users, [request]);
+    (await sharingRequest<{ users: Account[] }>(request, `/api/v1/users/search?q=${encodeURIComponent(term)}`, { signal })).users, [request]);
   const { hits, searching, failed } = useMemberSearch(query, search);
   const offered = hits.filter(({ id }) => !people.some(person => person.userId === id));
   const problem = invalid ? "Enter a full email address, or pick someone from the search results above" : failed ? "Request failed" : null;

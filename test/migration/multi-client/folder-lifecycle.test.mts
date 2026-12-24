@@ -38,7 +38,7 @@ for (const mount of ["", "/migration"]) {
       }
       await signIn(owner, publicUrl, mount, "owner");
       await signIn(outsider, publicUrl, mount, "collaborator");
-      const url = publicUrl + "/api/me/folders";
+      const url = publicUrl + "/api/v1/me/folders";
       const shelf = async (page = owner) => (await browserRequest(page, url)).data;
       const setup = await browserRequest(owner, url, "POST", { name: "Keep account assignment" });
       assert.equal(setup.status, 201);
@@ -63,7 +63,7 @@ for (const mount of ["", "/migration"]) {
         ],
         assign: { [first.slug]: "local-imported-folder", [movable.slug]: "local-account-name", [foreign.slug]: "local-imported-folder" },
       };
-      await openPage(imported, publicUrl + "/api/auth/me");
+      await openPage(imported, publicUrl + "/api/v1/auth/me");
       await imported.evaluate((key, value) => localStorage.setItem(key, JSON.stringify(value)), localKey, localShelf);
       await signIn(imported, publicUrl, mount, "owner", "/for-agents");
       await imported.waitForFunction(key => localStorage.getItem(key) === null, { timeout: 8_000 }, localKey);
@@ -74,13 +74,13 @@ for (const mount of ["", "/migration"]) {
       assert.equal(state.assign[first.slug], accountFolder.id);
       assert.equal(state.assign[movable.slug], accountFolder.id);
       assert.equal(state.assign[foreign.slug], undefined);
-      const outsiderPath = "/api/me/folders/" + folder.id;
+      const outsiderPath = "/api/v1/me/folders/" + folder.id;
       assert.equal((await browserRequest(outsider, publicUrl + outsiderPath, "PATCH", { name: "Forbidden" })).status, 404);
       assert.equal((await browserRequest(outsider, publicUrl + outsiderPath, "DELETE")).status, 404);
 
       step = "file the artifact in the imported folder";
       const row = '[data-artifact-id="' + movable.slug + '"]';
-      const moveUrl = publicUrl + "/api/me/sharing/move";
+      const moveUrl = publicUrl + "/api/v1/me/sharing/move";
       const move = { slugs: [movable.slug], folderId: folder.id };
       const preview = await browserRequest(imported, moveUrl, "POST", move);
       assert.equal(preview.status, 200);

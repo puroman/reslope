@@ -68,7 +68,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
     if (dialog?.kind !== "delete") return;
     const failed: string[] = [];
     for (const id of dialog.slugs) {
-      const response = await request(`/api/sites/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
+      const response = await request(`/api/v1/artifacts/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
       if (!response || (!response.ok && response.status !== 404)) failed.push(id);
     }
     if (failed.length) {

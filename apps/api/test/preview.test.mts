@@ -5,7 +5,7 @@ import { readJson, startPublicationFixture } from "./publication-fixture.mts";
 
 test("the standalone artifact page can read metadata and sandboxed preview bytes", async t => {
   const { http } = await startPublicationFixture(t);
-  const published = await http("/api/sites", {
+  const published = await http("/api/v1/artifacts", {
     method: "POST",
     body: {
       title: "Private preview",
@@ -19,7 +19,7 @@ test("the standalone artifact page can read metadata and sandboxed preview bytes
   });
   assert.equal(published.status, 200, await published.clone().text());
   const { slug, versionId } = await published.json();
-  const site = "/api/sites/" + slug + "?view=metadata";
+  const site = "/api/v1/artifacts/" + slug + "?view=metadata";
   const metadata = await http(site);
   assert.equal(metadata.status, 200);
   const body = await metadata.json();
@@ -60,7 +60,7 @@ test("only authorized human reader projections record a direct opening", { timeo
   const published = await readJson(await http("/api/v1/publications", {
     method: "POST", body: { title: "Reader audit fixture", html: "<p>Raw fixture content</p>", visibility: "private" },
   }), 200);
-  const path = `/api/sites/${published.slug}`;
+  const path = `/api/v1/artifacts/${published.slug}`;
   const reader = `${path}?view=reader&version=${published.versionId}`;
   const metadata = await readJson(await http(`${path}?view=metadata`, { headers: { "user-agent": "Metadata lookup" } }), 200);
   assert.equal((await http(reader, { method: "HEAD", headers: { "user-agent": "Head check" } })).status, 200);

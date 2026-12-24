@@ -22,6 +22,7 @@ import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { exportSiteZip } from "@/lib/sites";
 import { ReslopeClient } from "../cli/src/client";
 import { publishPath, updateFromPath } from "../cli/src/publish";
+import { currentServer } from "./fixtures/current-server";
 import { tarFixture } from "./tar-fixture";
 
 const baseUrl = "http://localhost";
@@ -57,12 +58,12 @@ async function endpoint(profile: Profile = "current") {
 
   const route: typeof fetch = async (url, init) => {
     const request = new Request(url, init);
-    const [, , resource, id, action, ...rest] = new URL(request.url).pathname.split("/");
+    const [, , , resource, id, action, ...rest] = new URL(request.url).pathname.split("/");
     requests.push(action || resource);
     switch (resource) {
       case "auth": return capabilities(request);
       case "operations": return operation(request, params({ key: decodeURIComponent(id) }));
-      case "sites": {
+      case "artifacts": {
         if (request.method === "GET") return siteInfo(request, params({ slug: id }));
         const body = await request.arrayBuffer();
         if (faults.gateway) return new Response("proxy error", { status: 413 });
@@ -101,7 +102,7 @@ async function endpoint(profile: Profile = "current") {
     }
   };
 
-  const client = () => new ReslopeClient({ fetch: route, baseUrl, token, retries: 0 });
+  const client = () => new ReslopeClient({ fetch: currentServer(route), baseUrl, token, retries: 0 });
   const album = join(home, "album");
   async function add(path: string, data: string | Uint8Array) {
     const destination = join(album, path);
@@ -155,7 +156,7 @@ describe("Continuing a transfer with a new CLI client", () => {
     const { versionId } = desk;
     const body = "<h1>Red cliffs</h1>";
     expect(body.length).toBe(cover.length);
-    const request = new Request(`${baseUrl}/api/uploads/${versionId}/files/index.html`, {
+    const request = new Request(`${baseUrl}/api/v1/uploads/${versionId}/files/index.html`, {
       method: "PUT", headers: { authorization: "Bearer " + desk.token, origin: baseUrl }, body,
     });
     expect((await file(request, params({ versionId, relpath: ["index.html"] }))).status).toBe(200);
@@ -251,7 +252,7 @@ describe("Choosing a route from the server's capabilities", () => {
     const desk = await endpoint();
     vi.stubEnv("RESLOPE_MAX_FILES", "2100");
     vi.stubEnv("RESLOPE_ONE_SHOT_LIMIT", "10000000");
-    const advertised = await identity(new Request(baseUrl + "/api/auth/me"));
+    const advertised = await identity(new Request(baseUrl + "/api/v1/auth/me"));
     expect((await advertised.json()).uploadLimits.maxFiles).toBe(2100);
     await desk.gallery(2001, 1);
     const { site } = await desk.publish();
@@ -272,7 +273,7 @@ describe("Choosing a route from the server's capabilities", () => {
     vi.stubEnv("RESLOPE_INLINE_UPLOAD_MAX_BYTES", "500");
     await desk.gallery();
     expect((await desk.publish()).route).toBe("chunked");
-    expect(desk.requests).toContain("sites");
+    expect(desk.requests).toContain("artifacts");
     expect(desk.transfers).toHaveLength(3);
   });
 
@@ -313,7 +314,7 @@ describe("Choosing a route from the server's capabilities", () => {
 
 describe.skipIf(process.env.ARCHIVE_INTEGRATION !== "1")("Sending a complete archive", () => {
   async function downloaded(slug: string, token: string) {
-    const request = new Request(baseUrl + "/api/sites/" + slug + "/download", {
+    const request = new Request(baseUrl + "/api/v1/artifacts/" + slug + "/download", {
       headers: { authorization: "Bearer " + token },
     });
     const response = await download(request, params({ slug }));

@@ -8,7 +8,7 @@ it("keeps an old shared visit on its exact version for reading, preview and meta
   const [entry] = parseRecent('[{"slug":"bird","shareToken":"red/blue","versionId":"a b"}]');
   expect(recentHref(entry)).toBe("/v/red%2Fblue?version=a%20b");
   expect(recentPreview(entry)).toBe("/api/preview/bird?thumb=1&share=red%2Fblue&v=a+b");
-  expect(metadata(entry)).toBe("/api/shares/red%2Fblue?view=metadata&version=a+b");
+  expect(metadata(entry)).toBe("/api/v1/shares/red%2Fblue?view=metadata&version=a+b");
 });
 
 it("keeps a recent entrance separate from the recommended version", () => {

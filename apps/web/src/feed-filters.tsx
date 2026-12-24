@@ -65,7 +65,7 @@ export function FeedFilters({ listing, close, change, recent, recentCount, creat
     setSaving(true);
     setError("");
     try {
-      const result = await json<{ folder: { id: string } }>("/api/me/folders", { method: "POST", body: { name } });
+      const result = await json<{ folder: { id: string } }>("/api/v1/me/folders", { method: "POST", body: { name } });
       selectFolder(result.folder.id);
     } catch (failure) {
       setError(t("The change was not saved to your account: {error}", { error: failure instanceof Error ? failure.message : t("Failed to load") }));

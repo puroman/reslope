@@ -50,7 +50,7 @@ test("Data Beta browses, exports and restores authorized data in the reader", { 
     title: "Harbor cleanup", html, visibility: "public",
     capabilities: { db: { rules: [{ path: "shifts/historical", read: "owner" }] } },
   });
-  const endpoint = "/api/sites/" + site.slug;
+  const endpoint = "/api/v1/artifacts/" + site.slug;
   const literal = '<img src="/data-panel-literal" onerror="window.dataPanelInjected=1">';
   const writes = [
     { path: "shifts/morning", data: { crew: "Shoreline", seats: 12, note: literal } },
@@ -186,9 +186,9 @@ test("Data Beta browses, exports and restores authorized data in the reader", { 
     await capture(page, "after-denied-" + label);
   }
 
-  const { data: identity } = await request(viewer, "/api/auth/me");
+  const { data: identity } = await request(viewer, "/api/v1/auth/me");
   const { rows: [{ id: siteId }] } = await database.pool.query("SELECT id FROM sites WHERE slug=$1", [site.slug]);
-  const { data: binding, status: grantStatus } = await request(owner, "/api/authorization/bindings", {
+  const { data: binding, status: grantStatus } = await request(owner, "/api/v1/authorization/bindings", {
     resource: { type: "site", id: siteId }, subject: { type: "user", id: identity.user.id }, roleId: "editor",
   });
   assert.ok(grantStatus >= 200 && grantStatus < 300);
@@ -201,7 +201,7 @@ test("Data Beta browses, exports and restores authorized data in the reader", { 
   assert.equal(await viewer.$(panel + " button::-p-text(current)"), null);
   await capture(viewer, "after-authorized-editor");
   const revoked = await owner.evaluate(async ({ publicUrl, binding }) =>
-    (await fetch(publicUrl + "/api/authorization/bindings/" + binding.id, {
+    (await fetch(publicUrl + "/api/v1/authorization/bindings/" + binding.id, {
       method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedRevision: binding.revision }),
     })).status, { publicUrl, binding });
   assert.equal(revoked, 200);

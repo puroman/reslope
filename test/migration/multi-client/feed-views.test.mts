@@ -80,7 +80,7 @@ for (const mount of mounts) {
     const manage = (method: any, versionId?: string) => page.evaluate(async (url, method, versionId) => {
       const { officialRevision } = await (await fetch(url)).json();
       return (await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify({ versionId, expectedRevision: officialRevision }) })).status;
-    }, publicUrl + "/api/sites/" + slug + "/official", method, versionId);
+    }, publicUrl + "/api/v1/artifacts/" + slug + "/official", method, versionId);
     const remove = async () => {
       await trigger!.click();
       await page.locator('[role=menu][data-open] ::-p-aria([name="Remove official designation"][role="menuitem"])').click();
@@ -111,7 +111,7 @@ for (const mount of mounts) {
     assert.equal(await manage("PUT", versionId), 200);
     const edited = await page.evaluate(async url => (await fetch(url, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: "<h1>Next review</h1>" }),
-    })).ok, publicUrl + "/api/sites/" + slug + "/edit?expected_version=" + versionId);
+    })).ok, publicUrl + "/api/v1/artifacts/" + slug + "/edit?expected_version=" + versionId);
     assert.ok(edited);
     await page.hover(row);
     await page.locator(row + ' button[aria-label="Pin artifact"]').click();

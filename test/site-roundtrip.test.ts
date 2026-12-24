@@ -124,7 +124,7 @@ it.each(["current ID", "no precondition"])("saves a single file with %s", async 
 });
 
 function post(site: Site, route: "versions" | "edit", input: object, base?: string) {
-  const url = new URL("https://x/api/sites/" + site.slug + "/" + route);
+  const url = new URL("https://x/api/v1/artifacts/" + site.slug + "/" + route);
   if (base !== undefined) url.searchParams.set("expected_version", base);
   const request = new Request(url, {
     method: "POST", body: JSON.stringify(input),

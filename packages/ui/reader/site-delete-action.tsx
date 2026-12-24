@@ -21,7 +21,7 @@ export default function SiteDeleteAction({ slug, title, onDeleted }: {
         confirmLabel={t("Delete site")}
         danger
         onConfirm={async () => {
-          const res = await request(`/api/sites/${encodeURIComponent(slug)}`, { method: "DELETE" });
+          const res = await request(`/api/v1/artifacts/${encodeURIComponent(slug)}`, { method: "DELETE" });
           if (!res.ok && res.status !== 404) throw new Error(t("Failed to delete"));
           void forgetRecent(slug);
           onDeleted();

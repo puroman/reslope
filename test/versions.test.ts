@@ -154,7 +154,7 @@ describe("publication budget", () => {
     const { site, original, edited } = await revise("RL2");
     const address = { "x-real-ip": "203.0.113.9" };
     limit("1");
-    const response = await publish(new Request("http://x/api/sites", {
+    const response = await publish(new Request("http://x/api/v1/artifacts", {
       method: "POST", headers: { "content-type": "application/json", ...address },
       body: JSON.stringify({ mode: "paste", html: page("RL2b", "z") }),
     }));
@@ -166,7 +166,7 @@ describe("publication budget", () => {
 });
 
 function anonymousHistory(slug: string) {
-  const request = new Request("http://localhost/api/sites/" + slug + "/versions");
+  const request = new Request("http://localhost/api/v1/artifacts/" + slug + "/versions");
   return history(request, context(slug));
 }
 

@@ -7,7 +7,7 @@ import AuthorizationForm, { resourceQuery, roleLabel, type Binding, type Change,
 import { failureText, sharingRequest, withReason } from "./sharing-request";
 import { usePages } from "./use-pages";
 
-const BINDINGS = "/api/authorization/bindings";
+const BINDINGS = "/api/v1/authorization/bindings";
 const SUBJECTS: Record<Subject["type"], string> = {
   user: "Individual member", tenant: "All members of this workspace", everyone: "Anonymous visitors can only read",
 };

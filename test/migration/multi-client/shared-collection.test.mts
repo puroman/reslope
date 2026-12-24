@@ -30,14 +30,14 @@ for (const mount of ["", "/migration"]) {
       ["folder", "q"].every((name, at) => new URLSearchParams(location.search).get(name) === wanted[at]), {}, folder, q);
 
     await signInAs(owner, publicUrl, "owner");
-    const { folder } = await send(owner, publicUrl + "/api/me/folders", { name: "Research" });
+    const { folder } = await send(owner, publicUrl + "/api/v1/me/folders", { name: "Research" });
     const publish = (title: string, html = `<h1>${title}</h1>`) => send(owner, publicUrl + "/api/v1/publications", { title, visibility: "private", html });
     for (const title of ["Field report", "Field map"]) {
       const { slug } = await publish(title);
-      await send(owner, publicUrl + "/api/me/folders/assignments", { slug, folderId: folder.id }, "PUT");
+      await send(owner, publicUrl + "/api/v1/me/folders/assignments", { slug, folderId: folder.id }, "PUT");
     }
     await publish("Budget report");
-    const scopes = publicUrl + "/api/me/sharing/scopes";
+    const scopes = publicUrl + "/api/v1/me/sharing/scopes";
     const everything = { folderId: null, enabled: true, policy: { audience: "login", comments: false } };
     const { confirmation } = await send(owner, scopes, everything);
     await send(owner, scopes, { ...everything, confirmation });
@@ -109,7 +109,7 @@ for (const mount of ["", "/migration"]) {
     await reader.setViewport(desktop);
 
     await reader.setRequestInterception(true);
-    const fail = (request: any) => new URL(request.url()).pathname.includes("/api/collections/") ? request.respond({ status: 503, body: "{}" }) : request.continue();
+    const fail = (request: any) => new URL(request.url()).pathname.includes("/api/v1/collections/") ? request.respond({ status: 503, body: "{}" }) : request.continue();
     reader.on("request", fail);
     await reader.reload();
     const again = await reader.waitForSelector(".ds-banner:has([role=alert]) " + button("Try again"));
@@ -118,7 +118,7 @@ for (const mount of ["", "/migration"]) {
     await again!.click();
     await shows(reader, ["Field report"]);
 
-    await send(owner, publicUrl + "/api/me/folders/" + folder.id, undefined, "DELETE");
+    await send(owner, publicUrl + "/api/v1/me/folders/" + folder.id, undefined, "DELETE");
     await reader.reload();
     await shows(reader, ["Field report", "Budget report"]);
     await filters(reader, null, "report");

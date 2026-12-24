@@ -24,7 +24,7 @@ function summary(slug: string, item: CommentThreadDetail) {
     authorUserId: root?.authorUserId ?? thread.createdBy, authorDisplayName: root?.authorDisplayName ?? null,
     summary: characters ? characters.slice(0, 500).join("") || fallback : null,
     attachmentCount, summaryTruncated: (characters?.length ?? 0) > 500, rootDeleted: root?.content.state === "deleted",
-    contextPath: `/api/sites/${encodeURIComponent(slug)}/comments/${encodeURIComponent(thread.id)}/agent-context`,
+    contextPath: `/api/v1/artifacts/${encodeURIComponent(slug)}/comments/${encodeURIComponent(thread.id)}/agent-context`,
   };
 }
 

@@ -24,7 +24,7 @@ export async function POST(request: Request, context: Context): Promise<Response
     if (!name || !archiveFormat(name)) return json({ error: "Shell upload takes one archive: start the upload with package {source: \"archive\", name: \"site.zip\"}" }, 400);
     if (files.length) return json({ error: "This upload already holds its archive; publish it with upload_id" }, 409);
     const { ticket, expiresAt } = await mintUploadHandoff(request, versionId, ownerKey);
-    const url = `${requestBase(request)}/api/uploads/${encodeURIComponent(versionId)}/handoff`;
+    const url = `${requestBase(request)}/api/v1/uploads/${encodeURIComponent(versionId)}/handoff`;
     return json({
       uploadId: versionId, method: "PUT", url, headers: { "X-Upload-Ticket": ticket }, archiveName: name, maxBytes: limits.archiveMaxBytes,
       expiresAt: new Date(expiresAt).toISOString(), singleUse: true, ...handoffCommands(name, url, ticket),
