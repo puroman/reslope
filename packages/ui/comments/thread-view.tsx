@@ -4,7 +4,7 @@ import type { CommentMessage, CommentThreadDetail } from "@reslope/contracts/dis
 import { cn } from "../cn";
 import { Button, Dot, Menu, MenuItem, Popover, Pressable } from "../design";
 import { useUi } from "../runtime";
-import { besideAvatar, bodyText, inlineLink, messageTool, quietText } from "./classes";
+import { besideAvatar, bodyText, inlineLink, messageTool, quietText, touchRow } from "./classes";
 import { CommentAuthor } from "./comment-author";
 import { CommentBody } from "./comment-body";
 import { commentRequest } from "./comment-client";
@@ -13,7 +13,7 @@ import { useLocale, useT } from "./locale";
 import { commentAnchorLabel, commentAnchorSource, timeAgo } from "./presentation";
 import { ReactionPicker, Reactions } from "./reactions";
 
-const passageClass = cn("thread-passage m-0 block max-w-full truncate border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-[13px]/[18px] sm:text-xs/4");
+const passageClass = cn("thread-passage m-0 block max-w-full border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-[13px]/[18px] sm:text-xs/4");
 /* They show with the pointer or the keyboard on them, and stay while one of their menus is open. */
 const toolsClass = cn("absolute top-0 right-0 flex rounded-lg bg-card",
   "[@media(hover:hover)]:[&:not(:hover>*,:focus-within,:has([open],[aria-expanded=true]))]:opacity-0");
@@ -76,8 +76,10 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
 
   return <article className="comment-conversation comment-thread">
     {thread.anchor.kind !== "document" && actions.locate
-      ? <Pressable className={passageClass} title={`${t("View location")} · ${commentAnchorSource(thread.anchor, t)}`} onClick={actions.locate}>{passage}</Pressable>
-      : <p className={passageClass}>{passage}</p>}
+      ? <Pressable className={cn(passageClass, "pointer-coarse:py-1")} title={`${t("View location")} · ${commentAnchorSource(thread.anchor, t)}`} onClick={actions.locate}>
+        {/* The button itself must not cut off its touch area. */}
+        <span className="block truncate">{passage}</span></Pressable>
+      : <p className={cn(passageClass, "truncate")}>{passage}</p>}
     {elsewhere && number !== undefined && <div className={cn("comment-original-version mt-1.5", quietText)}>
       {t("Written on version {n}", { n: number })}
       {actions.openOriginal && <Pressable className={inlineLink} onClick={actions.openOriginal}>{t("Open version {n}", { n: number })}</Pressable>}
@@ -137,7 +139,7 @@ export function ThreadHeader({ detail, source, at, count, busy, menu, onStep, on
 }) {
   const t = useT(), { permissions, thread } = detail;
   const resolved = thread.resolution.status === "resolved";
-  return <header className={cn("flex flex-none items-center gap-0.5 border-b border-border p-1.5", onBack && "min-h-10 py-0 pe-18 sm:min-h-12")}>
+  return <header className={cn("flex flex-none items-center gap-0.5 border-b border-border p-1.5", touchRow, onBack && "comment-panel-header min-h-12 touch-none py-0 pe-18 in-data-[mode=float]:cursor-grab in-data-[mode=sheet]:min-h-10.5 in-data-[mode=sheet]:pt-0.5")}>
     {onBack && <Button variant="ghost" size="sm" iconOnly aria-label={t("All comments")} onClick={onBack}><ArrowLeft /></Button>}
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Previous comment")} title={`${t("Previous comment")} (P)`} disabled={at < 1} onClick={() => onStep(-1)}><ChevronUp /></Button>
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Next comment")} title={`${t("Next comment")} (N)`} disabled={at < 0 || at >= count - 1} onClick={() => onStep(1)}><ChevronDown /></Button>

@@ -341,6 +341,82 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await showsRow("Budget figures");
   });
 
+  it("keeps the keyboard in the list after a row is resolved: on the next row, or on the list after the last", async () => {
+    api.add("u-ben", "Budget figures"); api.add("u-cleo", "Chart colours", { minutesAgo: 2 });
+    await open();
+    await showsRow("Chart colours");
+    const resolve = async (name: string) => { await page.focus(`[aria-label="Resolve comment by ${name}"]`); await page.keyboard.press("Enter"); };
+    await resolve("Ben");
+    await page.waitForFunction(() => document.activeElement?.textContent?.includes("Chart colours") && document.activeElement.matches(".comment-summary"));
+    await resolve("Cleo");
+    await page.waitForFunction(() => document.activeElement?.matches(".comment-panel-content"));
+  });
+
+  it("returns the keyboard to the search button when the search closes", async () => {
+    api.add("u-ben", "Budget figures");
+    await open();
+    for (const close of [() => page.keyboard.press("Escape"), () => page.locator('[aria-label="Close search"]').click()]) {
+      await page.locator('[aria-label="Search"]').click();
+      await page.waitForSelector(".comment-search:focus");
+      await close();
+      await page.waitForSelector(".comment-search", { hidden: true });
+      expect(await focused()).toBe("Search");
+    }
+  });
+
+  describe("Back", () => {
+    const back = () => page.evaluate(() => { window.history.back(); });
+    const steps = () => page.evaluate(() => window.history.length);
+    const hash = () => page.evaluate(() => window.location.hash);
+    const gone = () => page.waitForFunction(() => window.location.href === "about:blank");
+    const away = (selector: string) => page.waitForSelector(selector, { hidden: true });
+    const row = (id: string) => page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
+    const inHistory = () => page.evaluate(() => (window.history.state as { commentStep?: { open: boolean } } | null)?.commentStep?.open ?? null);
+
+    it("closes the comment, whichever was read last, and leaves the next time", async () => {
+      const first = api.add("u-ben", "Budget figures"), second = api.add("u-cleo", "Chart colours", { minutesAgo: 2 });
+      await open();
+      const before = await steps();
+      await row(first);
+      await page.waitForSelector(".comment-conversation");
+      await page.locator('[aria-label="Next comment"]').click();
+      await expect.poll(hash).toBe(`#comment=${second}`);
+      expect(await steps()).toBe(before + 1);
+      await back();
+      await page.waitForSelector(".comment-summary");
+      expect([await hash(), await page.$(".comment-conversation")]).toEqual(["", null]);
+      await back();
+      await gone();
+    });
+
+    it("leaves at once after a button closed the comment, and opens it again with a new step", async () => {
+      const id = api.add("u-ben", "Budget figures");
+      await open();
+      for (let n = 0; n < 2; n++) {
+        await row(id);
+        await page.waitForSelector(".comment-conversation");
+        await expect.poll(inHistory).toBe(true);
+        await page.locator('[aria-label="All comments"]').click();
+        await away(".comment-conversation");
+        await expect.poll(inHistory).toBe(false);
+      }
+      await back();
+      await gone();
+    });
+
+    it("closes the sheet on a phone together with the comment in it", async () => {
+      const id = api.add("u-ben", "Budget figures");
+      await page.setViewport({ width: 390, height: 844 });
+      await open();
+      await row(id);
+      await page.waitForSelector(".comment-conversation");
+      await back();
+      await away(".activity-panel");
+      await back();
+      await gone();
+    });
+  });
+
   it("copies a request for an agent that names the picked comments", async () => {
     const first = api.add("u-ben", "Budget figures"), done = api.add("u-cleo", "Chart colours", { minutesAgo: 2 });
     for (const id of [first, done]) api.alter(id, detail => { detail.permissions.canAssociateResult = true; });

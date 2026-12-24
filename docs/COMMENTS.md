@@ -86,6 +86,8 @@ comment but never resolve one.
 | `Ctrl` or `⌘` + `Enter` | Send |
 | `Esc` | One step back. Unsent text is kept. |
 
+Back in the browser closes the open comment, on a phone the whole sheet. The next Back leaves the artifact.
+
 ## Images, mentions and reactions
 
 - **Images.** Up to four per message, PNG, JPEG or WebP, at most 5 MiB each. The server encodes them

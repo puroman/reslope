@@ -31,6 +31,12 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The full emoji list shows whole columns** in the app's own colors, and says when it is loading.
 - **Moving the floating comment panel no longer selects its text.**
 - **No more grey pictures for people without a photo.** Every one has a clear color.
+- **The comment sheet on a phone follows your finger.** Drag it by its whole heading. It settles at the nearest height, a quick flick moves it one step, and a pull down past the lowest height closes it.
+- **You see what you comment on while the keyboard is open.** On a phone the sheet shrinks to the last message and the field, and the page scrolls to the commented place.
+- **Comments no longer cover each other on a tablet or a phone held sideways.** Either the panel or the card is open, and a low window gets the sheet.
+- **Back closes the open comment or the sheet.** The next Back leaves the artifact. Before, the first one did.
+- **The sheet handle and the quote above a comment are easier to tap,** and buttons side by side no longer take each other's taps.
+- **The keyboard keeps its place in the comment list** after you close the search with Esc or resolve a comment.
 
 ## 0.3.0 (2026-12-24)
 

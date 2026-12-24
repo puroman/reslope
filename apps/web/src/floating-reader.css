@@ -48,8 +48,13 @@
     .fs-viewer[data-floating] { --header-height: calc(var(--control-lg) + var(--space-1) + 1px + env(safe-area-inset-top)); }
     .reader-header { gap: 0; }
     .reader-engagement { gap: 0; min-width: 0; }
+  }
+  /* Where the comments open in a sheet. Keep in step with useSheet(). */
+  @media (max-width: 720px), (max-height: 499px) {
     [data-floating]:has(:where(.comment-workspace[data-thread="true"]) .activity-panel:where([data-detent="peek"])) .fs-stage-wrap { bottom: 48%; }
     [data-floating]:has(:where(.comment-workspace[data-thread="true"]) .activity-panel:where([data-detent="mini"])) .fs-stage-wrap { bottom: max(168px, 30%); }
+    /* Above the sheet and the keyboard, while the reader writes. */
+    [data-floating][data-typing] .fs-stage-wrap { inset: var(--typing-top) 0 auto; height: var(--typing-height); }
   }
   @media (forced-colors: active) {
     .reader-header { backdrop-filter: none; }
