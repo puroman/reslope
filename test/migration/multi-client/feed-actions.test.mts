@@ -123,7 +123,7 @@ for (const mount of mounts) {
     await writeFile(file, "<h1>Updated from the feed</h1>");
     const [picker] = await Promise.all([
       page.waitForFileChooser(),
-      named(page, dialog, "Choose file / ZIP / RAR / 7z / TAR / TAR.GZ / TGZ", "button").click(),
+      named(page, dialog, "Choose file", "button").click(),
     ]);
     await picker.accept([file]);
     await named(page, dialog, "Publish new version", "button").click();

@@ -35,6 +35,8 @@ export default function VersionUpload({ target: { slug, title, kind, canOfficial
   // After an unknown outcome only the same upload may be repeated, so the form stays locked.
   const busy = percent !== null, unclear = problem?.kind === "unknown", locked = busy || unclear;
   const canClose = !busy || job !== null, isDocument = kind === "document";
+  // The server lets an archive or a folder replace only a folder artifact.
+  const isPage = kind === "single";
   const leave = useUploadLeaveGuard(!canClose, false, t);
   const { picker, browseFiles, browseFolder } = useFilePicker(choose);
 
@@ -109,13 +111,13 @@ export default function VersionUpload({ target: { slug, title, kind, canOfficial
       <p className="m-0 font-medium">{names ? t("{count} files selected", { count: files.files.length }) : t("Choose the complete new version")}</p>
       {names && <small className={cn("text-muted-foreground", smallText)}>{names} · {(sizeOf(files) / 2 ** 20).toFixed(1)} MB</small>}
       <div className="mt-3 flex flex-wrap justify-center gap-2">
-        <Button className="whitespace-normal" disabled={locked} onClick={() => isDocument ? browseFiles(DOCUMENTS) : browseFiles(PAGES, ARCHIVES)}>{t("Choose file / ZIP / RAR / 7z / TAR / TAR.GZ / TGZ")}</Button>
-        {!isDocument && <Button disabled={locked} onClick={browseFolder}>{t("Choose folder")}</Button>}
+        <Button className="whitespace-normal" disabled={locked} onClick={() => isDocument ? browseFiles(DOCUMENTS) : isPage ? browseFiles(PAGES) : browseFiles(PAGES, ARCHIVES)}>{t(isPage ? "Choose file" : "Choose file / ZIP / RAR / 7z / TAR / TAR.GZ / TGZ")}</Button>
+        {!isDocument && !isPage && <Button disabled={locked} onClick={browseFolder}>{t("Choose folder")}</Button>}
       </div>
     </div>
     {picker}
     <div className={cn("grid gap-1 text-(--color-text-secondary)", smallText)}>
-      <p className="m-0">{t("To preserve empty folders reliably, upload an archive.")}</p>
+      {!isPage && <p className="m-0">{t("To preserve empty folders reliably, upload an archive.")}</p>}
       <p className="m-0">{t("This replaces the complete content. Old files missing from this upload will not be included.")}</p>
     </div>
     {canOfficial && <label className={checkLabel}><Checkbox checked={official} disabled={locked} onChange={event => setOfficial(event.target.checked)} /> {t("Set as official version after uploading")}</label>}
