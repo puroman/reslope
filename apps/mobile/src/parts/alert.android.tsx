@@ -6,8 +6,9 @@ import type { AlertProps } from "./alert";
 import { Host } from "./host";
 
 /** Material's dialog. React Native's own alert is the older Android one, without the theme. */
-export function Alert({ title, message, action, danger, onAction, onCancel, testID }: AlertProps) {
+export function Alert({ open, title, message, action, danger, onAction, onCancel, testID }: AlertProps) {
   const colors = useColors();
+  if (!open) return null;
   return (
     <Host style={{ position: "absolute" }} matchContents>
       <AlertDialog onDismissRequest={onCancel} modifiers={testID ? [id(testID)] : undefined}>

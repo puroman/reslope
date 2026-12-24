@@ -59,9 +59,7 @@ export function Account({ server: { name, host, person, email, version }, signin
         ]} />
         <Group rows={[{ title: "Sign out", kind: "danger", onPress: () => setAsking(true) }]} />
       </GroupedPage>
-      {asking && (
-        <Alert testID={marker} title={`Sign out of ${name}?`} message="6 offline copies will be deleted from this phone." action="Sign out" danger onAction={close} onCancel={close} />
-      )}
+      <Alert open={asking} testID={marker} title={`Sign out of ${name}?`} message="6 offline copies will be deleted from this phone." action="Sign out" danger onAction={close} onCancel={close} />
     </>
   );
 }

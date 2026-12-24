@@ -1,8 +1,9 @@
-import { useEffect, useEffectEvent } from "react";
-import { Alert as NativeAlert } from "react-native";
+import { Alert as NativeAlert, Button, Host, Spacer, Text } from "@expo/ui/swift-ui";
 import { t } from "@/i18n";
 
 export interface AlertProps {
+  /** Set it to false in both callbacks. */
+  open: boolean;
   title: string;
   message: string;
   /** The label of the button beside Cancel. */
@@ -15,17 +16,21 @@ export interface AlertProps {
   testID?: string;
 }
 
-/** The system's alert with Cancel and one action. It opens when it is drawn, and again when it asks something else: leave
-    it out in both callbacks. No code can close it, neither this one nor Expo's, so an answer to an old one does nothing. */
-export function Alert({ title, message, action, danger, onAction, onCancel }: AlertProps) {
-  const answer = useEffectEvent((agreed: boolean) => (agreed ? onAction : onCancel)());
-  useEffect(() => {
-    let current = true;
-    NativeAlert.alert(title, message, [
-      { text: t("Cancel"), style: "cancel", onPress: () => { if (current) answer(false); } },
-      { text: action, style: danger ? "destructive" : "default", onPress: () => { if (current) answer(true); } },
-    ]);
-    return () => { current = false; };
-  }, [title, message, action, danger]);
-  return null;
+/** The system's alert with Cancel and one action. It closes with its screen, but stays open over another screen that is
+    pushed on top. Keep it drawn while it is closed: iOS leaves an open one on the screen if only this part goes away.
+    iOS also goes on showing the old text if the text changes while it is open. */
+export function Alert({ open, title, message, action, danger, onAction, onCancel }: AlertProps) {
+  return (
+    <Host style={{ position: "absolute" }} pointerEvents="none">
+      <NativeAlert title={title} isPresented={open}>
+        {/* SwiftUI shows an alert only from a view. */}
+        <NativeAlert.Trigger><Spacer /></NativeAlert.Trigger>
+        <NativeAlert.Message><Text>{message}</Text></NativeAlert.Message>
+        <NativeAlert.Actions>
+          <Button label={t("Cancel")} role="cancel" onPress={onCancel} />
+          <Button label={action} role={danger ? "destructive" : "default"} onPress={onAction} />
+        </NativeAlert.Actions>
+      </NativeAlert>
+    </Host>
+  );
 }
