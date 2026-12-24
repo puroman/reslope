@@ -1,6 +1,6 @@
 // Takes pictures of sample states on running devices and puts them beside the prototype's. README.md has the command.
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
@@ -29,22 +29,26 @@ async function shoot(system, command, states, out) {
   const widths = {};
   // A session that is already open keeps its keyboard.
   await device("close").catch(() => {});
-  for (const mode of [...modes].reverse()) {
-    await device("settings", "appearance", mode);
-    for (const state of states) {
-      await device("open", app, `${app}:/state/${state}`, "--relaunch", "--no-snapshot", ...open);
-      let shown;
-      for (const end = Date.now() + 30_000; ; await pause(300)) {
-        shown = sample(await device("snapshot", "--json", "--raw").catch(() => ""));
-        if (shown?.state === state) break;
-        if (shown) throw new Error(`${system}: the app has no state "${state}". Its screen lists the ones it has.`);
-        if (Date.now() > end) throw new Error(`${system}: "${state}" did not open. Is this a development build, and is \`expo start\` running?`);
+  try {
+    for (const mode of ["dark", "light"]) {
+      await device("settings", "appearance", mode);
+      for (const state of states) {
+        await device("open", app, `${app}:/state/${state}`, "--relaunch", "--no-snapshot", ...open);
+        let shown;
+        for (const end = Date.now() + 30_000; ; await pause(300)) {
+          shown = sample(await device("snapshot", "--json", "--raw").catch(() => ""));
+          if (shown?.state === state) break;
+          if (shown) throw new Error(`${system}: the app has no state "${state}". Its screen lists the ones it has.`);
+          if (Date.now() > end) throw new Error(`${system}: "${state}" did not open. Is this a development build, and is \`expo start\` running?`);
+        }
+        await device("wait", "stable", "500", "5000");
+        await device("screenshot", join(out, "app", `${state}-${mode}-${system}.png`), "--normalize-status-bar", ...screenshot);
+        widths[state] = shown.width;
+        console.log(`${system} ${mode} ${state}`);
       }
-      await device("wait", "stable", "500", "5000");
-      await device("screenshot", join(out, "app", `${state}-${mode}-${system}.png`), "--normalize-status-bar", ...screenshot);
-      widths[state] = shown.width;
-      console.log(`${system} ${mode} ${state}`);
     }
+  } finally {
+    await device("settings", "appearance", "light");
   }
   return widths;
 }
@@ -57,8 +61,11 @@ async function pair(state, mode, system, points, { prototypes, out }) {
   const file = `${state}-${mode}-${system}.png`;
   const [width, height] = await size(join(out, "app", file));
   const ours = `<figure><img src="app/${file}" width="${points}" height="${height * points / width}" alt=""><figcaption>App</figcaption></figure>`;
-  const [w, h] = await copyFile(join(prototypes, file), join(out, "prototype", file)).then(() => size(join(out, "prototype", file)), () => []);
-  if (!w) return `${ours}<p>The prototype has no picture of this state for ${systems[system].name}.</p>`;
+  try { await copyFile(join(prototypes, file), join(out, "prototype", file)); } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return `${ours}<p>The prototype has no picture of this state for ${systems[system].name}.</p>`;
+  }
+  const [w, h] = await size(join(out, "prototype", file));
   const { frame, density } = prototype;
   return `${ours}<figure><div style="width:${w / density - 2 * frame}px;height:${h / density - 2 * frame}px"><img src="prototype/${file}" width="${w / density}" style="margin:-${frame}px" alt=""></div><figcaption>Prototype</figcaption></figure>`;
 }
@@ -92,5 +99,11 @@ const folders = { out: resolve(values.out), prototypes: resolve(values.prototype
 const repository = fileURLToPath(new URL("../../..", import.meta.url));
 if (!relative(repository, folders.out).startsWith("..")) throw new Error("--out has to be a folder outside the repository");
 for (const name of ["app", "prototype"]) await mkdir(join(folders.out, name), { recursive: true });
-const taken = await Promise.all(devices.map(async system => [system, await shoot(system, values[system], states, folders.out)]));
+await readdir(folders.prototypes); // Stops here if the folder is mistyped.
+// A run that fails leaves no page with old and new pictures.
+for (const state of states) await rm(join(folders.out, `${state}.html`), { force: true });
+// Waits for both, so that a failure on one does not leave the other in dark mode.
+const runs = await Promise.allSettled(devices.map(async system => [system, await shoot(system, values[system], states, folders.out)]));
+for (const { reason } of runs) if (reason) throw reason;
+const taken = runs.map(({ value }) => value);
 for (const state of states) console.log(await page(state, taken, folders));
