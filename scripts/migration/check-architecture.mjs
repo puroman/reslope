@@ -33,6 +33,7 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
     "src/lib/viewing/package-directory.ts", "@reslope/contracts/package-contract", "@reslope/contracts/package-job"],
   "src/lib/errors.ts": [], "packages/contracts/src/portable": [],
   "packages/connections/src": [], "apps/desktop/src/rules.ts": ["@reslope/connections"],
+  "apps/desktop/src/servers": ["@reslope/connections"],
   "src/lib/requests": ["src/lib/errors.ts", "src/lib/types.ts", "zod"],
   "src/lib/storage/rules": ["src/lib/errors.ts", "src/lib/types.ts"],
   "packages/contracts/src/catalog": ["packages/contracts/src/sharing-policy.ts", "packages/contracts/src/artifact-status.ts"],
@@ -136,6 +137,8 @@ function violation(importer, specifier) {
     return;
   }
   if (to === from) return;
+  // The desktop app wraps its text like the web interface. It takes nothing else from the contracts.
+  if (from === "apps/desktop" && specifier === "@reslope/contracts/i18n") return;
   if (to && !owners[from].includes(to)) return `${from} cannot depend on ${to}`;
   if (to && !named) return "cross-workspace imports must use a package export";
   if (target && !to && !inside(target, "node_modules")) {
@@ -228,6 +231,9 @@ for (const [file, source] of [
   ["packages/connections/src/probe.ts", 'import("react-native")'],
   ["packages/connections/src/probe.ts", 'export const store = localStorage'],
   ["apps/desktop/src/rules.ts", 'import { shell } from "electron"'],
+  ["apps/desktop/src/servers/probe.ts", 'import { net } from "electron"'],
+  ["apps/desktop/src/servers/probe.ts", 'export const read = (address: string) => fetch(address)'],
+  ["apps/desktop/src/probe.ts", 'import { API_VERSION } from "@reslope/contracts/api-paths"'],
   ["apps/desktop/src/probe.ts", 'import { Button } from "@reslope/ui/design"'],
   ["apps/web/src/probe.ts", 'import type X from "../../../packages/core/src/domain"'],
   ["packages/contracts/src/portable/probe.ts", 'export * from "zod"'],

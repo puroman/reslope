@@ -1,0 +1,45 @@
+import type { Problem } from "../servers/check";
+import type { Entry } from "../servers/list";
+
+export type Screen = "add" | "servers";
+
+export interface State {
+  servers: Entry[];
+  /** The current server gave no answer. */
+  down: boolean;
+  mac: boolean;
+}
+
+/** Everything that the app's own view can ask for. Server views have none of this. */
+export interface Calls {
+  state(): Promise<State>;
+  /** Puts the app's own view above the server, for a menu or a screen, or back below it. */
+  cover(on: boolean): Promise<void>;
+  open(id: string): Promise<void>;
+  /** Asks the address whether it is a Reslope server. Nothing is added yet. */
+  check(address: string, allowInsecureHttp: boolean): Promise<{ name: string } | { problem: Problem; address: string }>;
+  /** Adds the server that the last check found. */
+  add(): Promise<void>;
+  remove(id: string): Promise<void>;
+  retry(): Promise<void>;
+}
+
+export interface Bridge extends Calls {
+  onState(listener: (state: State) => void): void;
+  /** The menu bar or a number key asks for a screen, or for the server itself. */
+  onShow(listener: (screen: Screen | null) => void): void;
+}
+
+const id = (value: unknown) => typeof value === "string" && value.length <= 100;
+const flag = (value: unknown) => typeof value === "boolean";
+
+/** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
+export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
+  state: [], cover: [flag], open: [id], check: [value => typeof value === "string" && value.length <= 2000, flag],
+  add: [], remove: [id], retry: [],
+};
+
+export function validArguments(name: keyof Calls, values: unknown[]) {
+  const checks = calls[name];
+  return values.length === checks.length && checks.every((check, index) => check(values[index]));
+}
