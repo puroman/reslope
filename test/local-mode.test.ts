@@ -7,6 +7,9 @@ import { prepareLocalOwner } from "@/lib/application/identity/local-owner";
 import { enterLocalMode } from "@/lib/config";
 import { closeDbForTests, rbacQuery } from "@/lib/db";
 import { getUser, setUserDisabled } from "@/lib/db-accounts";
+import { PostgresStore } from "@/lib/db-postgres";
+import { SqliteStore } from "@/lib/db-sqlite";
+import { MIGRATIONS } from "@/lib/migrations";
 import { describeRuntime } from "@/lib/runtime";
 import { policy, refreshSettings } from "@/lib/settings";
 import { bearer, draft, member, separateAccounts, signInEnabled } from "./fixtures/agent-account";
@@ -157,6 +160,31 @@ describe("server", () => {
       headers: { ...session, origin, "content-type": "application/json" }, body: JSON.stringify({ name: "Terminal" }) });
     const { token } = await reply.json();
     expect((await (await start()).create(bearer(token))).status).toBe(200);
+  });
+
+  it("upgrades the owner's library, keeps what is in it and ends the earlier session", async () => {
+    const older = await start(), session = await older.enter();
+    const { slug } = await (await older.create({ ...session, origin })).json();
+    const reply = await older.send("/api/v1/me/tokens", { method: "POST",
+      headers: { ...session, origin, "content-type": "application/json" }, body: JSON.stringify({ name: "Terminal" }) });
+    const { token } = await reply.json();
+    const table = async (name: string) => (await rbacQuery(`SELECT * FROM ${name}`, [])).map(row => JSON.stringify(row)).sort();
+    const kept = ["versions", "publish_tokens"], before = await Promise.all(kept.map(table));
+    expect(before.map(rows => rows.length)).toEqual([1, 1]);
+    await closeDbForTests();
+
+    const newer = { id: "9001-color", sql: "ALTER TABLE sites ADD COLUMN color TEXT; UPDATE sites SET color='green';" };
+    const { prototype } = process.env.RESLOPE_DB_DRIVER === "postgres" ? PostgresStore : SqliteStore;
+    const init = prototype.init;
+    vi.spyOn(prototype, "init").mockImplementation(function (this: PostgresStore & SqliteStore) { return init.call(this, [...MIGRATIONS, newer]); });
+    const { send, create } = await start();
+    expect(await rbacQuery("SELECT slug,title,color FROM sites", [])).toEqual([{ slug, title: draft.title, color: "green" }]);
+    expect(await Promise.all(kept.map(table))).toEqual(before);
+    expect((await send("/account", { headers: session })).status).toBe(401);
+    const found = await send(`/api/v1/artifacts/${slug}/grep?q=observations&in=source`, { headers: bearer(token) });
+    expect(found.status).toBe(200);
+    expect((await found.json()).matches).toMatchObject([{ file: "index.html", before: "<h1>Field <em>", match: "observations" }]);
+    expect((await create(bearer(token))).status).toBe(200);
   });
 
   it("does not end the running session before the port is taken", async () => {

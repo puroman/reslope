@@ -7,10 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
-import test from "node:test";
-import { disposableDatabase, root } from "./fixture.mts";
+import test, { type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { disposableDatabase, root, until } from "./fixture.mts";
 
-function launch(env: NodeJS.ProcessEnv, stdio: StdioOptions = ["ignore", "pipe", "pipe", "pipe"]) {
+function launch(env: NodeJS.ProcessEnv, stdio: StdioOptions = ["pipe", "pipe", "pipe", "pipe"]) {
   const child = spawn(process.execPath, ["scripts/local-server.mjs"], { cwd: root, env: { NODE_ENV: "production", ...env }, stdio });
   let log = "";
   for (const stream of [child.stdout!, child.stderr!]) stream.on("data", data => { log += data; });
@@ -89,7 +90,7 @@ test("local mode serves one owner on one loopback port", async t => {
   assert.equal(token.status, 201);
   assert.equal((await post({ authorization: "Bearer " + (await token.json() as { token: string }).token })).status, 200);
 
-  const rival = launch({ ...env, RESLOPE_PUBLIC_URL: first.url });
+  const rival = launch({ ...env, RESLOPE_DATA_DIR: join(parent, "other"), RESLOPE_PUBLIC_URL: first.url });
   assert.deepEqual(await rival.exited, [1, null]);
   assert.equal((await signedIn(first.url)).status, 200, "A start that cannot take the port leaves the session alone");
 
@@ -122,11 +123,94 @@ test("local mode serves one owner on one loopback port", async t => {
 
 test("local mode refuses to start without a private pipe or with hosted settings", async () => {
   const env = { RESLOPE_DATABASE_URL: "postgres://127.0.0.1:1/none", RESLOPE_DATA_DIR: join(tmpdir(), "local-mode-unused") };
-  const bare = launch(env, ["ignore", "pipe", "pipe"]);
+  const bare = launch(env, ["pipe", "pipe", "pipe"]);
   assert.deepEqual(await bare.exited, [1, null]);
   assert.match(bare.log(), /pipe on file descriptor 3/);
 
   const hosted = launch({ ...env, RESLOPE_OIDC_ISSUER: "https://login.example.org", RESLOPE_PUBLIC_URL: "https://studio.example.org", RESLOPE_CREATE_POLICY: "open" });
   assert.deepEqual(await hosted.exited, [1, null]);
   for (const name of ["RESLOPE_OIDC_ISSUER", "RESLOPE_PUBLIC_URL", "RESLOPE_CREATE_POLICY"]) assert.match(hosted.log(), new RegExp(name));
+});
+
+async function library(t: TestContext) {
+  const database = await disposableDatabase();
+  t.after(database.close);
+  const data = await mkdtemp(join(tmpdir(), "local-mode-"));
+  t.after(() => rm(data, { recursive: true, force: true }));
+  return { database, env: { RESLOPE_DATABASE_URL: database.url, RESLOPE_DATA_DIR: data } };
+}
+const running = (pid: number) => { try { return process.kill(pid, 0); } catch { return false; } };
+
+test("one server at a time runs on a library, and a dead one leaves nothing to clean up", async t => {
+  const { env } = await library(t);
+  const first = await open(env);
+  t.after(first.stop);
+  const cookie = (await first.exchange()).headers.get("set-cookie")!.split(";")[0];
+
+  const second = launch(env);
+  t.after(second.stop);
+  assert.deepEqual(await Promise.race([second.exited, delay(15_000, "still running", { ref: false })]), [1, null]);
+  assert.match(second.log(), /Another Reslope server is using this library/);
+  assert.equal((await fetch(first.url, { headers: { cookie } })).status, 200, "The first session goes on");
+
+  first.child.kill("SIGKILL");
+  await first.exited;
+  const third = await open(env);
+  t.after(third.stop);
+  assert.equal((await third.exchange()).status, 200);
+  // An app that is opened again at once starts its server while the old one is still stopping.
+  third.child.kill("SIGTERM");
+  const fourth = await open(env);
+  t.after(fourth.stop);
+  assert.deepEqual(await third.exited, [0, null], third.log());
+  assert.equal((await fourth.exchange()).status, 200);
+});
+
+test("the server stops when the app that started it dies, ready or not", async t => {
+  const { database, env } = await library(t);
+  // Stands in for the app. Only this process holds the other ends of the server's pipes.
+  const app = `const server = require("node:child_process").spawn(process.execPath, ["scripts/local-server.mjs"], { stdio: ["pipe", "pipe", "pipe", "pipe"] });
+    console.log(server.pid);
+    server.stdio[3].once("data", () => console.log("ready"));
+    setInterval(() => {}, 1000);`;
+  async function abandon(readyFirst: boolean) {
+    const parent = spawn(process.execPath, ["-e", app], { cwd: root, env: { NODE_ENV: "production", ...env }, stdio: ["ignore", "pipe", "inherit"] });
+    const lines = createInterface({ input: parent.stdout })[Symbol.asyncIterator]();
+    const pid = Number((await lines.next()).value);
+    t.after(() => { if (running(pid)) process.kill(pid, "SIGKILL"); });
+    if (readyFirst) assert.equal((await lines.next()).value, "ready");
+    else await until(async () => (await database.pool.query("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted")).rowCount, "the server to wait");
+    parent.kill("SIGKILL");
+    const killed = Date.now();
+    await until(() => !running(pid), "the server to stop by itself");
+    assert.ok(Date.now() - killed < 3000);
+  }
+  await abandon(true);
+
+  const upgrading = await database.pool.connect();
+  await upgrading.query("SELECT pg_advisory_lock(4127713)");
+  try { await abandon(false); } finally { upgrading.release(true); }
+  await (await open(env)).stop();
+});
+
+test("a stop ends within a known time even when a worker hangs", async t => {
+  const { database, env } = await library(t);
+  const server = await open(env);
+  t.after(() => { server.child.kill("SIGKILL"); });
+  const blocker = await database.pool.connect();
+  await blocker.query("BEGIN; LOCK TABLE package_jobs IN ACCESS EXCLUSIVE MODE");
+  try {
+    await until(async () => (await blocker.query("SELECT 1 FROM pg_locks WHERE NOT granted")).rowCount, "the package worker to hang");
+    server.child.kill("SIGTERM");
+    const stopped = await Promise.race([server.exited, delay(8000, "still running", { ref: false })]);
+    assert.deepEqual(stopped, [1, null], server.log());
+    assert.match(server.log(), /grace period expired/);
+  } finally { blocker.release(true); }
+  await (await open(env)).stop();
+});
+
+test("local mode refuses to start without a pipe on standard input", async () => {
+  const server = launch({ RESLOPE_DATABASE_URL: "postgres://127.0.0.1:1/none", RESLOPE_DATA_DIR: join(tmpdir(), "local-mode-unused") }, ["ignore", "pipe", "pipe", "pipe"]);
+  assert.deepEqual(await server.exited, [1, null]);
+  assert.match(server.log(), /pipe on standard input/);
 });

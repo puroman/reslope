@@ -1,4 +1,6 @@
-import { closeSync, fstatSync, writeSync } from "node:fs";
+import { closeSync, fstatSync, mkdirSync, writeSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { prepareLocalOwner } from "@/lib/application/identity/local-owner";
 import { config } from "@/lib/config";
 import type { Handler } from "./http/bun";
@@ -10,22 +12,44 @@ type CreateWebHandler = (options: { apiBaseUrl: string; fetch: ReturnType<typeof
 
 /** The parent process opens this pipe. Arguments, the environment, files and logs can be read by others. */
 const channel = 3;
-function assertChannel() {
-  let open = false;
+/** An app waits for its server to stop, so this is shorter than the hosted limit. Work cut off is rolled back or tried again. */
+const stopLimit = 5_000;
+
+function isPipe(descriptor: number) {
   try {
-    const stat = fstatSync(channel);
+    const stat = fstatSync(descriptor);
     // On macOS an event queue of the runtime takes the free number. It looks like a pipe without an inode.
-    open = stat.isSocket() || (stat.isFIFO() && stat.ino !== 0);
-  } catch { /* Nothing was inherited. */ }
-  if (!open) throw new Error(`Local mode must be started by an app that opens a pipe on file descriptor ${channel}.`);
+    return stat.isSocket() || (stat.isFIFO() && stat.ino !== 0);
+  } catch { return false; } // Nothing was inherited.
+}
+
+/**
+ * One server per library. SQLite locks the file through the system, which lets go when the process ends in any way.
+ * The wait covers a server that is still stopping when its app is opened again.
+ */
+function lockLibrary() {
+  mkdirSync(config.dataDir, { recursive: true });
+  const lock = new DatabaseSync(join(config.dataDir, "server.lock"), { timeout: stopLimit + 1_000 });
+  try {
+    lock.exec("BEGIN EXCLUSIVE");
+  } catch (error) {
+    if ((error as { errcode?: number }).errcode !== 5) throw error; // SQLITE_BUSY
+    throw new Error("Another Reslope server is using this library. Quit it first.");
+  }
+  process.once("exit", () => lock.close()); // Keeps the lock from being collected as garbage.
 }
 
 /** Runs the API and the web app for one owner on one loopback port. */
 export function startLocalServer(createWebHandler: CreateWebHandler) {
   return startServer(() => {
-    assertChannel();
+    if (!isPipe(channel)) throw new Error(`Local mode must be started by an app that opens a pipe on file descriptor ${channel}.`);
+    if (!isPipe(0)) throw new Error("Local mode must be started by an app that keeps a pipe on standard input open.");
+    // The system closes the app's end of this pipe when the app is gone, however it ended.
+    let stop: () => void = () => process.exit(1);
+    process.stdin.on("error", () => {}).on("close", () => stop()).resume().unref();
     process.umask(0o077);
     applyLocalSettings();
+    lockLibrary();
     let owner: Awaited<ReturnType<typeof prepareLocalOwner>>;
     let api: Handler;
     let answer: Handler = () => new Response("Starting", { status: 503 });
@@ -45,6 +69,8 @@ export function startLocalServer(createWebHandler: CreateWebHandler) {
         writeSync(channel, JSON.stringify({ url: origin, proof: owner.proof }) + "\n");
         closeSync(channel);
       },
+      started(end) { stop = end; },
+      stopLimit,
     };
   });
 }
