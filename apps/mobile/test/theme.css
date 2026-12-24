@@ -1,3 +1,3 @@
-/* The app's stylesheet, with two classes that a test reads. */
+/* The app's stylesheet, with the classes that a test reads. */
 @import "../src/global.css";
-@source inline("bg-background shadow-md");
+@source inline("bg-background shadow-md font-sans font-mono");
