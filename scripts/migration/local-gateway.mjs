@@ -1,8 +1,6 @@
 import { once } from "node:events";
 import { createServer, request as forward } from "node:http";
-
-const agentDocuments = new Set(["/for-agents.md", "/for-agents/guide.md", "/for-agents/AGENTS.md",
-  "/for-agents/skill.zip", "/for-agents/cursor-rule.mdc", "/llms.txt", "/AGENTS.md"]);
+import { apiOwns } from "../../apps/api/src/http/api-paths.ts";
 
 export async function startLocalGateway({ basePath = "", port = 0, onRequest } = {}) {
   let upstreams = {};
@@ -12,12 +10,7 @@ export async function startLocalGateway({ basePath = "", port = 0, onRequest } =
       return;
     }
     const { pathname } = new URL(request.url, origin);
-    const path = pathname.startsWith(basePath + "/") ? pathname.slice(basePath.length) : "";
-    const api = pathname.startsWith("/.well-known/") || path.startsWith("/api/") || agentDocuments.has(path) || path === "/mcp" || path.startsWith("/.well-known/") ||
-      path === "/v1/access/auth/oauth/callback" || path.startsWith("/vendor/pdfjs/") ||
-      /^\/(?:s|v)\/[^/]+\/og-image\.png$/.test(path) ||
-      (path.startsWith("/oauth/") && path !== "/oauth/authorize");
-    const backend = api ? "api" : "web";
+    const backend = apiOwns(pathname, basePath) ? "api" : "web";
     const upstream = upstreams[backend];
     if (!upstream) {
       response.writeHead(503).end();

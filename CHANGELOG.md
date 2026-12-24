@@ -6,6 +6,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Added
 
+- **The server can run for one person on their own computer.** Local mode needs no sign-in provider and answers only on that computer. This is the server part of the desktop app. ([details](docs/LOCAL-MODE.md), [#35](https://github.com/puroman/reslope/issues/35))
 - **Use several servers and accounts from the command line.** `reslope login` adds a connection, `reslope accounts` lists, switches and removes them, and `--account` uses another one for a single call or MCP relay. Your current sign-in carries over. ([details](cli/README.md#several-servers-and-accounts), [#35](https://github.com/puroman/reslope/issues/35))
 
 ## 0.3.1 (2026-12-24)

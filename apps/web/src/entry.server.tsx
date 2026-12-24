@@ -40,6 +40,8 @@ const assets = new Map(Object.values(manifest).flatMap(({ file, css, assets }) =
 
 type WebOptions = {
   apiBaseUrl?: string;
+  /** Reaches the API without a connection when both run in one process. */
+  fetch?: typeof fetch;
   basePath?: string;
   publicUrl?: string;
 };
@@ -130,11 +132,12 @@ type WebRequest = {
 
 export function createWebHandler({
   apiBaseUrl,
+  fetch: apiFetch,
   basePath = process.env.RESLOPE_BASE_PATH ?? "",
   publicUrl = process.env.RESLOPE_PUBLIC_URL,
 }: WebOptions = {}) {
   const apiBaseUrlValue = readWebApiBaseUrl(apiBaseUrl);
-  const apiClient = createArtifactClient({ baseUrl: apiBaseUrlValue });
+  const apiClient = createArtifactClient({ baseUrl: apiBaseUrlValue, fetch: apiFetch });
   const indexingEnabled = process.env.RESLOPE_INDEXING?.trim().toLowerCase() !== "off";
   const configuredHsts = process.env.RESLOPE_HSTS?.trim();
   const hsts = configuredHsts?.toLowerCase() === "off" ? null : configuredHsts || "max-age=31536000";

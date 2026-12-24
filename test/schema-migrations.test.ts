@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { enterLocalMode } from "@/lib/config";
 import { PostgresStore } from "@/lib/db-postgres";
 import { SqliteStore } from "@/lib/db-sqlite";
 import { MIGRATIONS, type Migration } from "@/lib/migrations";
@@ -38,6 +39,7 @@ beforeEach(async () => {
   };
 });
 afterEach(async () => {
+  enterLocalMode(false);
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   await cleanUp();
@@ -135,4 +137,60 @@ it("runs the statements written for this database", async () => {
   await open([{ id: "9001-split", sql: { postgres: table("for_postgres"), sqlite: table("for_sqlite") } }], async db => {
     expect(await db.rbacQuery(`SELECT * FROM ${postgres ? "for_postgres" : "for_sqlite"}`)).toEqual([]);
   });
+});
+
+/** Every row and column, read past the store, because opening a store may upgrade the database. */
+async function everything() {
+  let query: (sql: string) => unknown[] | Promise<unknown[]>, close: () => unknown;
+  if (postgres) {
+    const { default: pg } = await import("pg");
+    const url = new URL(process.env.RESLOPE_DATABASE_URL!);
+    const client = new pg.Client({ connectionString: url.href });
+    await client.connect();
+    await client.query(`SET search_path TO ${url.searchParams.get("search_path")}`); // Only Bun's driver reads it from the address.
+    query = async sql => (await client.query(sql)).rows;
+    close = () => client.end();
+  } else {
+    const { DatabaseSync } = await import("node:sqlite");
+    const file = new DatabaseSync(join(process.env.RESLOPE_DATA_DIR!, "sites.sqlite"));
+    query = sql => file.prepare(sql).all();
+    close = () => file.close();
+  }
+  try {
+    const tables = await query(postgres ? "SELECT tablename AS name FROM pg_tables WHERE schemaname=current_schema() ORDER BY 1"
+      : "SELECT name FROM sqlite_master WHERE type='table' AND sql NOT LIKE 'CREATE VIRTUAL%' ORDER BY 1") as { name: string }[];
+    const content: Record<string, string[]> = {};
+    for (const { name } of tables) content[name] = (await query(`SELECT * FROM "${name}"`)).map(row => JSON.stringify(row)).sort();
+    return content;
+  } finally { await close(); }
+}
+const account = (subject: string, provider: string, guestSince: number | null) =>
+  `INSERT INTO users(id,auth_provider,provider_subject,email_verified,guest_since,created_at,updated_at)
+   VALUES('usr_${subject}','${provider}','${subject}',${postgres ? "false" : 0},${guestSince},1,1)`;
+
+it("changes nothing in a hosted database that local mode refuses", async () => {
+  await open(MIGRATIONS, async db => {
+    await db.rbacQuery(account("guest", "oidc", 5));
+    await db.rbacQuery(account("member", "oidc", null));
+    await db.rbacQuery(site("theirs"));
+  });
+  const before = await everything();
+  expect(before.users).toHaveLength(2);
+  expect(before.users.join()).toContain('"guest_since":5');
+  expect(before.applied_migrations).toHaveLength(released.length);
+  enterLocalMode();
+  await expect(start([...MIGRATIONS, color])).rejects.toThrow("other accounts");
+  expect(await everything()).toEqual(before);
+});
+
+it("creates and upgrades a local owner's database", async () => {
+  enterLocalMode();
+  await open(MIGRATIONS, async db => {
+    await db.rbacQuery(account("owner", "local", null));
+    await db.rbacQuery(site("mine"));
+  });
+  await open([...MIGRATIONS, color], async db => {
+    expect(await db.rbacQuery("SELECT color FROM sites")).toEqual([{ color: "green" }]);
+  });
+  expect(await ids([...MIGRATIONS, color])).toEqual([...released, color.id]);
 });

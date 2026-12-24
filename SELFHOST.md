@@ -1,6 +1,6 @@
 # Install Reslope on one server
 
-Docker Compose runs the API, the web app and a Caddy gateway on one machine. For several replicas, see [DEPLOY.md](DEPLOY.md).
+Docker Compose runs the API, the web app and a Caddy gateway on one machine. For several replicas, see [DEPLOY.md](DEPLOY.md). For an app that runs Reslope for one person on their own computer, see [local mode](docs/LOCAL-MODE.md).
 
 ## Requirements
 

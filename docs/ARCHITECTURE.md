@@ -10,7 +10,7 @@ agent, CLI, MCP ─┴─▶ gateway ─┬─▶ web (apps/web) ──▶ API (
                                                       └─ local disk or S3
 ```
 
-The web app renders pages and gets everything from the API. The API holds no state between requests when files are in S3, so it can run as several replicas.
+The web app renders pages and gets everything from the API. The API holds no state between requests when files are in S3, so it can run as several replicas. In [local mode](LOCAL-MODE.md), one process answers for both on one loopback port.
 
 ## Where things are
 
