@@ -281,6 +281,105 @@
           }
         }
       }
+    },
+    "/api/v1/artifacts/{slug}/preview-address": {
+      "get": {
+        "operationId": "readPreviewAddress",
+        "summary": "Get an address that shows one version in an app's web view",
+        "description": "The address works without cookies and is a secret until it ends. Send the web session cookie. A bearer token is refused.",
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "v",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact version. Omit for the one the person would see."
+          },
+          {
+            "in": "query",
+            "name": "binding",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The binding from an earlier answer, to renew the address of an open page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An address for one version and its files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewAddress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The binding is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "const": "invalid_binding"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request carries a bearer token instead of a web session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "const": "session_required"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The artifact or version is unavailable to this person, or does not exist."
+          }
+        }
+      }
     }
   },
   "securitySchemes": {
@@ -1020,6 +1119,34 @@
           "items": {
             "$ref": "#/components/schemas/CapabilityWarning"
           }
+        }
+      }
+    },
+    "PreviewAddress": {
+      "type": "object",
+      "required": [
+        "url",
+        "versionId",
+        "binding",
+        "expiresAt"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "description": "Opens the version without cookies. Keep it out of logs and share sheets."
+        },
+        "versionId": {
+          "type": "string"
+        },
+        "binding": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Send it back to renew the address."
+        },
+        "expiresAt": {
+          "type": "integer",
+          "description": "When the address ends, in milliseconds since 1970. Losing access ends it sooner."
         }
       }
     }

@@ -10,6 +10,7 @@ import {
   checkServedVersion, editFrameUrl, FRAME_BLOCKED_MESSAGE, readFrameStats, statsCopy, unmappableNotice, VERSION_DRIFT_MESSAGE,
   writebackNotice, type FrameStats,
 } from "./editing";
+import { HtmlFrame } from "./html-frame";
 import { useEditorServices } from "./runtime";
 
 const READY_DEADLINE_MS = 8000;
@@ -206,7 +207,7 @@ export default function VisualEditor(props: VisualEditorProps) {
     <div className="visual-editor flex min-h-0 flex-1 flex-col">
       <div className="visual-editor-stage relative min-h-0 flex-1 bg-(--color-preview-light)">
         {page && (
-          <iframe key={page.nonce} ref={frame} className="visual-editor-frame size-full border-0 bg-(--color-preview-light)" title={t("Visual editing")} srcDoc={page.html}
+          <HtmlFrame key={page.nonce} ref={frame} className="visual-editor-frame size-full border-0 bg-(--color-preview-light)" title={t("Visual editing")} html={page.html}
             sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"
             onLoad={() => { if (phase !== "ready") connect(); }} />
         )}

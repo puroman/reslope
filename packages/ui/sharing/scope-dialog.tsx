@@ -17,7 +17,7 @@ const endpoint = "/api/v1/me/sharing/scopes";
 
 function heading(folder: boolean, deleting: boolean, stopping: boolean, review: ScopePreview | null) {
   if (deleting) return ["Delete folder?", review ? "Delete folder" : "Continue"];
-  if (stopping) return [folder ? "Stop folder sharing?" : "Stop all-sites sharing?", review ? "Stop and restore" : "Continue"];
+  if (stopping) return [folder ? "Stop folder sharing?" : "Stop library sharing?", review ? "Stop and restore" : "Continue"];
   if (!review) return [folder ? "Share folder" : "Share all sites", "Save"];
   if (review.scope.enabled) return ["Review sharing changes", "Save changes"];
   return [folder ? "Enable folder sharing?" : "Enable all-sites sharing?", "Enable sharing"];
@@ -74,7 +74,7 @@ export default function ScopeSharingDialog({ folderId, deleting = false, onSaved
     <summary className={cn(disclosure, "size-11 justify-center p-0 hover:bg-accent sm:size-8")} aria-label={t("More sharing options")}><MoreHorizontal size={16} className="rotate-0!" /></summary>
     <div className={cn(overlaySurface, "absolute end-0 top-full z-(--layer-popover) mt-1 grid min-w-50 p-1")}>
       <Button variant="menu" onClick={({ currentTarget }) => { reveal(true); currentTarget.closest("details")?.removeAttribute("open"); }}>{t("Show link")}</Button>
-      <Button variant="menu" className="text-destructive" onClick={() => stop(true)}>{t("Stop unified sharing")}</Button>
+      <Button variant="menu" className="text-destructive" onClick={() => stop(true)}>{t(folderId ? "Stop folder sharing" : "Stop library sharing")}</Button>
     </div>
   </details>;
   const unchanged = t("Independent sharing links and direct grants remain unchanged.");
@@ -92,7 +92,10 @@ export default function ScopeSharingDialog({ folderId, deleting = false, onSaved
         {editing && <PolicyFields includeOrganization={saved.canSelectOrganization} value={policy}
           onChange={next => { change(next); mark(false); announce(""); }} />}
         {review && <ImpactPreview preview={review} />}
-        {stopping && <Banner icon={<TriangleAlert size={16} />} tone="warning">{t("Restoring defaults does not mean private. Some documents may remain accessible.")}</Banner>}
+        {stopping && <Banner icon={<TriangleAlert size={16} />} tone="warning">
+          {saved.enabled && <>{t(folderId ? "The folder link stops working for good." : "The library link stops working for good.")} </>}
+          {t("Restoring defaults does not mean private. Some documents may remain accessible.")}
+        </Banner>}
         {!stopping && review && !review.scope.enabled && <Banner icon={<Info size={16} />}>{replacing}</Banner>}
         {deleting && <p className={hint}>{t("Documents will not be deleted. They will move to Unfiled.")}</p>}
         {!editing ? <p className={hint}>{unchanged}</p> : <details className="scope-rules border-t border-border pt-1">

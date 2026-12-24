@@ -12,6 +12,30 @@ The number in `/api/v1` is the API version. Every answer from the API has a `Res
 
 Within a version, public addresses stay, and answers can gain fields. Ignore fields you don't know.
 
+### What a server can do
+
+`GET /api/v1/instance` also has the server's `release` and a list of `features`. A feature is something that 0.3.0 could not do and that an app needs to know about before it offers it:
+
+| Name | What you can rely on |
+| --- | --- |
+| `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
+| `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
+| `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
+| `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
+
+**If you write a client:**
+
+- Ask for a feature by its name. Never compare releases: `release` is for people, for example to say which server needs an update.
+- Ignore names you don't know, and treat a missing name as something the server can't do.
+- A name says what the release can do, not how the server is set up. Whether people can sign in is in `signInEnabled`.
+- Servers up to 0.3.2 have neither field. To tell them apart, send `GET /api/v1/auth/app-session` without credentials. A 405 means 0.3.1 or 0.3.2, which have `app-session` and `comments-overview`. A 404 means 0.3.0, which has neither. None of the three has any other name in the table.
+- Check for `app-session` before you open a browser to sign in, and on a phone for `app-sign-in-phone` too. A 0.3.0 server shows “Unknown application” there and never returns to the app.
+
+**If you change the server:**
+
+- A new address that an app calls needs a new name in [`features.ts`](../packages/contracts/src/features.ts) and in the table above. So does a new ability of an existing address, if an app has to know about it first.
+- Within `v1`, never remove a name or give it a new meaning. If the behavior changes, add another name.
+
 **Before 0.3** the addresses were `/api/sites/…`, `/api/me/sites` and `/api/…` without a version. They work until 0.4 and answer with a `Link` header that names the new address. To move, use `/api/v1/artifacts/…`, `/api/v1/me/artifacts` and `/api/v1/…`. The field names in requests and answers are the same.
 
 ## Public addresses
@@ -20,7 +44,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 
 | Address | What it does |
 | --- | --- |
-| `GET /api/v1/instance` | Name, sign-in options and the API versions this server speaks |
+| `GET /api/v1/instance` | Name, sign-in options, release, features and the API versions this server speaks |
 | `GET /api/v1/auth/me` | Who you are, and the limits for uploads and data |
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
@@ -46,6 +70,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `GET, PUT /api/v1/artifacts/<slug>/tags` | Its tags |
 | `GET, PUT /api/v1/artifacts/<slug>/description` | Its description |
 | `GET, PUT, DELETE /api/v1/artifacts/<slug>/preview` | Its picture in lists |
+| `GET /api/v1/artifacts/<slug>/preview-address` | [Show a version in an app](#show-a-version-in-an-app) |
 | `POST /api/v1/artifacts/<slug>/ownership` | Give it to another owner |
 | `GET /api/v1/operations/<key>` | The result of a write sent with `Idempotency-Key` |
 
@@ -97,7 +122,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `GET /api/v1/artifacts/<slug>/comments/aggregate` | All discussions a manager may see |
 | `GET, POST /api/v1/artifacts/<slug>/comments/unread` | Unread messages; mark them read |
 | `GET /api/v1/artifacts/<slug>/comments/permissions` | What you may do |
-| `GET /api/v1/artifacts/<slug>/comments/overview` | Where all open threads are, and the totals |
+| `GET /api/v1/artifacts/<slug>/comments/overview` | Totals of the open threads, and where the 300 most recently updated ones are. Needs `versionId` |
 | `GET /api/v1/artifacts/<slug>/comments/options` | Filter choices |
 | `GET /api/v1/artifacts/<slug>/comments/mentions` | People you can mention |
 | `POST /api/v1/artifacts/<slug>/comments/attachments` | Add an image |
@@ -143,6 +168,46 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `GET /api/v1/admin/artifacts` | Every artifact on the server |
 | `POST /api/v1/admin/artifacts/<slug>/owner` | Give one to another owner |
 | `POST /api/v1/admin/reconcile` | Clean up files no version uses |
+
+## Show a version in an app
+
+A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/preview-address` gives it an address that works without one, for one version and its files. Send the person's [web session](APP-SIGN-IN.md) as the cookie. `v` picks a version; without it you get the one the person would see.
+
+```json
+{
+  "url": "https://your-server/api/preview/q3~v3.…/",
+  "versionId": "ver_…",
+  "binding": "5f0c1c1e-…",
+  "expiresAt": 1798144200000
+}
+```
+
+Check that `url` is on the server you asked, as `previewAddress` in `packages/client` does, and load it in the web view. The page stays in the same [sandbox](../SECURITY.md#uploaded-pages) as in the web app.
+
+**The address is a secret, like a link.** Anyone who has it can open that version until it ends. Keep it out of logs, crash reports, analytics and share sheets. To share an artifact, use its normal link.
+
+**Renew it before `expiresAt`** (milliseconds since 1970). Ask again with `v=<versionId>&binding=<binding>` and put the new address into the page's `<base>`. The page stays where it is, and files it loads from then on use the new address:
+
+```js
+const base = document.querySelector("base");
+base.href = base.href.replace(oldUrl, newUrl);
+```
+
+Files that a script or stylesheet loads relative to its own address still use the old one. If they fail after the old address ends, load the new `url`.
+
+**When it ends.** After 30 minutes, or when the session ends as far as the server knows now, if that is sooner. `expiresAt` says which. Access can end sooner, for example when a share link or the app's connection runs out. If the address answers 404, ask for a new one: that answer says whether the person may still open it. The server also checks each request, so the address stops at once when:
+
+- the person signs out, or the app opens a new session for the same connection;
+- the person loses access, or the artifact is deleted or taken down;
+- a newer version is published and the person may not open older ones.
+
+A version that is public and current opens for everyone, so its address does not depend on a session. You get one without signing in, and it survives a sign-out. It ends when a newer version is published, unless the old one stays open to everyone as the official version. This is also so for the owner, who can then ask for a new address for the old version.
+
+| Answer | Meaning |
+| --- | --- |
+| `400` `invalid_binding` | Send `binding` exactly as you got it, or leave it out |
+| `403` `session_required` | The request has an `Authorization: Bearer` header. A token is refused, because the address would end when the token is renewed |
+| `404` | No such artifact or version, no access, or nobody is signed in. The answer does not say which. A taken-down artifact answers this too, except to its owner and moderators |
 
 ## Addresses that never move
 

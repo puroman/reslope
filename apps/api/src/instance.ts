@@ -1,6 +1,8 @@
 import { publicInstance } from "@reslope/core/instance";
 import { API_VERSION } from "@reslope/contracts/api-paths";
+import { featureNames } from "@reslope/contracts/features";
 import { config } from "@/lib/config";
+import { release } from "@/lib/release";
 import { outsidersMaySignIn } from "@/lib/sign-in-policy";
 
 export function readInstance(): Response {
@@ -16,5 +18,5 @@ export function readInstance(): Response {
       signInProvider: /accounts\.google\.com/.test(config.oidc.issuer) ? "google" : undefined,
     }),
     guestSignInEnabled: signInEnabled && outsidersMaySignIn(),
-  }), apiVersions: [API_VERSION] });
+  }), apiVersions: [API_VERSION], release, features: featureNames });
 }

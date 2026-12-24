@@ -13,7 +13,7 @@ export function OpenLibrary({ initialAddress = "" }: { initialAddress?: string }
   const [typing, setTyping] = useState(false);
   const address = typed.trim();
   // Checking the server, its messages and the sign-in come with the next piece.
-  const submit = () => { if (address) void addServer(address).catch(() => {}); };
+  const submit = () => { if (address) void addServer(address); };
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5 pb-6" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={{ paddingTop: top + (typing ? 24 : 64) }}>
