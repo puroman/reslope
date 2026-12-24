@@ -8,6 +8,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 - **A phone app can sign you in through the system's browser sheet.** This is the server part; the app follows. ([details](docs/APP-SIGN-IN.md#on-a-phone), [#35](https://github.com/puroman/reslope/issues/35))
 
+### Fixed
+
+- **The desktop app recovers when a page stops or does not let go.** It says when a page stopped working and loads it again, and a page can no longer block a reload, its removal or the end of the app. A page that takes a while shows "Loading…" instead of a white window, and the keyboard focus stays where you need it. ([#138](https://github.com/puroman/reslope/pull/138))
+
 ## 0.3.2 (2026-12-24)
 
 The bar and every panel now lie over the artifact and no longer move it.
