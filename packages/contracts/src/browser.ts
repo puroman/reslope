@@ -36,6 +36,8 @@ export interface BrowserIdentity {
 /** Public profile and navigation privileges for the signed-in header. */
 export interface BrowserAccount {
   oidcEnabled: boolean;
+  /** The only account of a local server. There is nothing to sign out to and no other account. */
+  localOwner?: boolean;
   isAdmin: boolean;
   user: { id: string; displayName: string | null; email: string | null; avatarUrl: string | null } | null;
 }
