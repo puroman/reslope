@@ -26,7 +26,9 @@
       "additionalProperties": false,
       "required": [
         "displayName",
-        "apiVersions"
+        "apiVersions",
+        "release",
+        "features"
       ],
       "properties": {
         "displayName": {
@@ -37,6 +39,15 @@
           "type": "array",
           "description": "The API versions this server speaks, as in /api/v1.",
           "items": { "type": "string" }
+        },
+        "release": {
+          "type": "string",
+          "description": "The release this server runs, for people to read. Ask for a feature instead of comparing it. Servers up to 0.3.2 leave it out."
+        },
+        "features": {
+          "type": "array",
+          "description": "Sorted names of what this server can do beyond 0.3.0. docs/API.md explains each. Ignore names you do not know. Servers up to 0.3.2 leave it out.",
+          "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }
         },
         "analytics": {
           "type": "object",

@@ -16,7 +16,7 @@ bun run --cwd apps/api start
 
 | Method | Path | Operation |
 | --- | --- | --- |
-| GET | `/api/v1/instance` | Public display name and available sign-in options |
+| GET | `/api/v1/instance` | Public display name, sign-in options, release and features |
 | GET | `/api/v1/feed` | Authorized account directory with filters and zero-based 12-item pages |
 | GET | `/api/v1/explore` | Public directory with search, sorting and pagination |
 | POST | `/api/v1/publications` | Publish content and apply requested metadata and main-link access |
