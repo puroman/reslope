@@ -21,6 +21,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
+| `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
 
 **If you write a client:**
 
@@ -181,7 +182,7 @@ A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/previe
 }
 ```
 
-Load `url` in the web view. The page stays in the same [sandbox](../SECURITY.md#uploaded-pages) as in the web app.
+Check that `url` is on the server you asked, as `previewAddress` in `packages/client` does, and load it in the web view. The page stays in the same [sandbox](../SECURITY.md#uploaded-pages) as in the web app.
 
 **The address is a secret, like a link.** Anyone who has it can open that version until it ends. Keep it out of logs, crash reports, analytics and share sheets. To share an artifact, use its normal link.
 
@@ -194,13 +195,13 @@ base.href = base.href.replace(oldUrl, newUrl);
 
 Files that a script or stylesheet loads relative to its own address still use the old one. If they fail after the old address ends, load the new `url`.
 
-**When it ends.** After 30 minutes, or when the session ends as far as the server knows now, if that is sooner. `expiresAt` says which. The server also checks each request, so the address stops at once when:
+**When it ends.** After 30 minutes, or when the session ends as far as the server knows now, if that is sooner. `expiresAt` says which. Access can end sooner, for example when a share link or the app's connection runs out. If the address answers 404, ask for a new one: that answer says whether the person may still open it. The server also checks each request, so the address stops at once when:
 
 - the person signs out, or the app opens a new session for the same connection;
 - the person loses access, or the artifact is deleted or taken down;
 - a newer version is published and the person may not open older ones.
 
-A version that is public and current opens for everyone, so its address does not depend on a session. You get one without signing in, and it survives a sign-out. It ends when a newer version is published, also for the owner, who can then ask for a new address for the old version.
+A version that is public and current opens for everyone, so its address does not depend on a session. You get one without signing in, and it survives a sign-out. It ends when a newer version is published, unless the old one stays open to everyone as the official version. This is also so for the owner, who can then ask for a new address for the old version.
 
 | Answer | Meaning |
 | --- | --- |

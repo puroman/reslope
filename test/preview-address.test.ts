@@ -284,9 +284,20 @@ describe("the client", () => {
     await expect(app.previewAddress(slug)).rejects.toMatchObject({ status: 404 });
   });
 
-  it.each([{ url: "javascript:alert(1)" }, { url: "/api/preview/a~k/" }, { versionId: "" }, { binding: 1 }, { expiresAt: "soon" }])("refuses an answer with %j", async change => {
-    const answer = { url: "https://studio.example.org/api/preview/a~k/", versionId: "v", binding: randomUUID(), expiresAt: 1, ...change };
+  it.each([
+    { url: "javascript:alert(1)" }, { url: "/api/preview/a~k/" }, { url: "http://other.example.org/api/preview/a~k/" }, { url: "https://studio.example.org/api/preview/a~k/" },
+    { url: "http://a:b@studio.example.org/api/preview/a~k/" }, { url: "http://studio.example.org/api/preview/../../oauth/authorize" },
+    { versionId: "" }, { binding: 1 }, { binding: "" }, { expiresAt: "soon" }, { expiresAt: -1 },
+  ])("refuses an answer with %j", async change => {
+    const answer = { url: "http://studio.example.org/api/preview/a~k/", versionId: "v", binding: randomUUID(), expiresAt: 1, ...change };
     await expect(client(async () => Response.json(answer)).previewAddress("a")).rejects.toThrow("Invalid preview address");
+  });
+
+  it("refuses a renewal that answers for another page", async () => {
+    const binding = randomUUID(), answer = { url: "http://studio.example.org/api/preview/a~k/", versionId: "v", binding, expiresAt: 1 };
+    const app = client(async () => Response.json(answer));
+    expect(await app.previewAddress("a", { binding })).toEqual(answer);
+    await expect(app.previewAddress("a", { binding: randomUUID() })).rejects.toThrow("Invalid preview address");
   });
 });
 

@@ -349,9 +349,11 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       if (binding !== undefined) params.set("binding", binding);
       const data: PreviewAddress = await read(`api/v1/artifacts/${encodeURIComponent(slug)}/preview-address`, "Unable to open the artifact",
         protectedRead(options), params);
-      const { url, versionId, expiresAt } = data ?? {};
-      if (typeof url !== "string" || !/^https?:$/.test(URL.parse(url)?.protocol ?? "") || typeof versionId !== "string" || !versionId ||
-          typeof data.binding !== "string" || !Number.isFinite(expiresAt)) throw new Error("Invalid preview address");
+      const { url, versionId, expiresAt } = data ?? {}, opens = typeof url === "string" && URL.parse(url);
+      // The app loads this address, so it has to be a preview on the server that was asked.
+      if (!opens || opens.origin !== base.origin || opens.username || opens.password || !opens.pathname.startsWith(base.pathname + "api/preview/") ||
+          typeof versionId !== "string" || !versionId || typeof data.binding !== "string" || !data.binding ||
+          (binding !== undefined && data.binding !== binding) || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) throw new Error("Invalid preview address");
       return { url, versionId, binding: data.binding, expiresAt };
     },
 

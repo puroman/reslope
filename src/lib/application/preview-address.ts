@@ -24,7 +24,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     const access = site && await authorizePreview(request, site, null, false, binding);
     const grant = access && await readScopedPreviewKey(access.key, site);
     const session = grant?.sessionId ? await resolveSession(request) : null;
-    if (!grant || (grant.sessionId && !session)) return privateJson({ error: "site not found" }, 404);
+    if (!grant || (grant.sessionId && session?.id !== grant.sessionId)) return privateJson({ error: "site not found" }, 404);
     const answer: PreviewAddress = {
       url: new URL(previewBaseHref(site.slug, access.key), requestBase(request)).href,
       versionId: access.versionId,
