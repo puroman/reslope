@@ -5,13 +5,12 @@ import type { Translator } from "@reslope/contracts/i18n";
 import { cn } from "../cn";
 import { Avatar, Button, Checkbox, Dot, Input, Popover, Pressable, Select } from "../design";
 import { smallText } from "../design/overlay";
-import { relTime } from "../rel-time";
 import { bodyText, headingText, inlineLink, quietText, touchRow } from "./classes";
 import { CommentHighlight } from "./comment-highlight";
 import type { DiscussionFeed, FeedState } from "./core/feed";
 import { hidesSome, openOnes, type ListFilters } from "./core/view";
 import { useLocale, useT } from "./locale";
-import { commentAnchorLabel, commentQuote, commentText, repliesOf } from "./presentation";
+import { commentAnchorLabel, commentQuote, commentText, repliesOf, timeAgo } from "./presentation";
 
 /* A Pressable takes its text from what is around it, so the row of tabs sets size and weight. */
 const tabClass = cn("relative -mb-px inline-flex min-h-9 items-center gap-1 border-b-2 border-transparent text-(--color-text-secondary) hover:text-foreground sm:min-h-8",
@@ -210,7 +209,7 @@ const DiscussionRow = memo(function DiscussionRow({ detail, options, filePath, s
   const [first] = messages.items, last = messages.items.at(-1), number = versionOf(detail, options);
   const replies = messages.items.length > 1 || (messages.total ?? 1) > 1, name = first?.authorDisplayName || t("Participant");
   const notes = [
-    replies && (last && !messages.nextCursor ? t("{replies}, last {time}", { replies: repliesOf(detail, t), time: relTime(last.createdAt, t, locale) }) : repliesOf(detail, t)),
+    replies && (last && !messages.nextCursor ? t("{replies}, last {time}", { replies: repliesOf(detail, t), time: timeAgo(last.createdAt, t, locale, true) }) : repliesOf(detail, t)),
     space.versionId !== shownVersion && number !== undefined && t("Version {n}", { n: number }),
     space.entry.kind === "share" && options.shares.length > 0 && discussionOf(detail, options, t),
     anchor.filePath !== filePath && anchor.filePath,
@@ -218,9 +217,9 @@ const DiscussionRow = memo(function DiscussionRow({ detail, options, filePath, s
   return <div className="comment-row group/row relative -mx-2" data-selected={selected || undefined} data-unread={unread || undefined}>
     <Pressable className={rowClass} data-thread-id={id} aria-current={selected || undefined} onClick={() => onChoose(detail)}>
       <Avatar size="lg" decorative name={name} participantId={first?.authorUserId} src={first?.authorAvatarUrl} />
-      <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className={headClass}><b className="truncate font-medium">{name}</b>{first && <time className={cn("flex-none", noteClass)}>{relTime(first.createdAt, t, locale)}</time>}{unread && <Dot label={t("Unread")} />}</span>
-        <span className={cn("truncate", noteClass)}>{anchor.kind === "document" ? t("Whole page") : context.excerpt ? `“${commentQuote(context.excerpt, 120)}”` : commentAnchorLabel(anchor, null, t)}</span>
+      <span className="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
+        <span className={headClass}><b className="truncate font-medium">{name}</b>{first && <time className={cn("flex-none", noteClass)}>{timeAgo(first.createdAt, t, locale)}</time>}{unread && <Dot label={t("Unread")} />}</span>
+        <span className={cn("truncate", noteClass)}>{anchor.kind !== "document" && context.excerpt ? `“${commentQuote(context.excerpt, 120)}”` : commentAnchorLabel(anchor, null, t, 120)}</span>
         <span className="comment-summary-body line-clamp-2 wrap-anywhere whitespace-pre-line group-data-unread/row:font-medium"><CommentHighlight query={query} text={commentText(first, t)} /></span>
         {searchMatch && <span className={cn("wrap-anywhere", noteClass)}>{t("Matching comment or reply")} · <CommentHighlight text={searchMatch.excerpt} query={query} /></span>}
         {resultVersionId && resolution.status === "open" && <span className={cn("comment-summary-answer mt-0.5 flex items-center gap-1 justify-self-start rounded-full bg-(--color-success-subtle) py-0.5 ps-1 pe-2 font-medium text-success", smallText)}><CircleCheck size={14} />
@@ -251,9 +250,11 @@ const EMPTY = {
   all: ["No open comments", "Press C and click the page, or select some text."],
 } as const;
 
-export function DiscussionList({ feed, state, counts, rows, filters, options, filePath, shownVersion, unread, selectedId, onChoose, onResolve }: {
+export function DiscussionList({ feed, state, counts, rows, filters, options, filePath, shownVersion, unread, selectedId, onChoose, onResolve, closed }: {
   feed: DiscussionFeed; state: FeedState; counts: FeedState["counts"]; rows: CommentThreadDetail[]; filters: ListFilters; options: ListOptions; filePath: string; shownVersion: string;
   unread: ReadonlySet<string>; selectedId?: string; onChoose: (detail: CommentThreadDetail) => void; onResolve: (detail: CommentThreadDetail) => void;
+  /** What to tell a person who cannot start a comment here. */
+  closed?: string;
 }) {
   const t = useT();
   const { tab, ...others } = filters;
@@ -270,7 +271,7 @@ export function DiscussionList({ feed, state, counts, rows, filters, options, fi
     {!rows.length && !state.problem && state.drawn && state.access?.canRead && <div className={cn("comment-empty px-4 py-10 text-center text-(--color-text-secondary)", bodyText)}>
       <MessageCircle size={20} className="mx-auto mb-2 text-muted-foreground" />
       <h3 className={cn("mt-0 mb-1 text-foreground", headingText)}>{t(title)}</h3>
-      <p className="m-0">{t(hint)}</p>
+      <p className="m-0">{closed && title === EMPTY.all[0] ? closed : t(hint)}</p>
     </div>}
     <LoadMore feed={feed} state={state} waitingLabel />
   </div>;

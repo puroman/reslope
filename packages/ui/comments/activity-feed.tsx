@@ -6,7 +6,7 @@ import { Avatar, Button, Pressable, touchLink } from "../design";
 import { smallText } from "../design/overlay";
 import { useUi } from "../runtime";
 import { activityLines, type Activity, type ActivityLine } from "./core/activity";
-import { commentAnchorLabel, repliesOf } from "./presentation";
+import { commentAnchorLabel, commentText, repliesOf, timeAgo } from "./presentation";
 import { bodyText, microText } from "./classes";
 import type { ActivityVersion } from "./use-activity";
 
@@ -17,16 +17,9 @@ const rowClass = cn("activity-row group/row relative -mx-2 flex min-h-8 w-[calc(
 const iconClass = "w-8 flex-none self-center sm:w-7";
 const noteClass = cn(smallText, "text-(--color-text-secondary)");
 
-/** How long ago, in one short word. */
-function age(at: number, now: string) {
-  const minutes = Math.floor((Date.now() - at) / 60_000);
-  if (minutes < 1) return now;
-  if (minutes < 60) return `${minutes}m`;
-  return minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
-}
 function When({ at }: { at: number }) {
   const { t, locale } = useUi(), date = new Date(at);
-  return <time className={cn("ms-auto whitespace-nowrap tabular-nums", noteClass)} dateTime={date.toISOString()} title={date.toLocaleString(locale)}>{age(at, t("now"))}</time>;
+  return <time className={cn("ms-auto whitespace-nowrap tabular-nums", noteClass)} dateTime={date.toISOString()} title={date.toLocaleString(locale)}>{timeAgo(at, t, locale)}</time>;
 }
 
 function DiscussionLine({ detail, fresh, onChoose }: { detail: CommentThreadDetail; fresh: boolean; onChoose: () => void }) {
@@ -39,13 +32,14 @@ function DiscussionLine({ detail, fresh, onChoose }: { detail: CommentThreadDeta
   ];
   return <Pressable className={cn(rowClass, "hover:bg-accent")} data-new={fresh || undefined} data-thread-id={thread.id} onClick={onChoose}>
     <Avatar className="activity-avatar self-start" name={first?.authorDisplayName ?? ""} participantId={first?.authorUserId} src={first?.authorAvatarUrl} size="lg" decorative />
-    <span className="grid min-w-0 flex-1 gap-0.5 wrap-anywhere">
+    <span className="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
       <span className="flex items-baseline gap-1.5">
-        <b className="font-medium">{first?.authorDisplayName || t("Participant")}</b>
-        {thread.anchor.kind !== "document" && <small className={cn("truncate", noteClass)}>{commentAnchorLabel(thread.anchor, thread.context.excerpt, t)}</small>}
+        <b className="min-w-0 truncate font-medium">{first?.authorDisplayName || t("Participant")}</b>
+        {/* The place gives way first, and the name only when nothing of the place is left. */}
+        <small className={cn("min-w-0 shrink-[999] truncate", noteClass)}>{commentAnchorLabel(thread.anchor, thread.context.excerpt, t)}</small>
         <When at={thread.updatedAt} />
       </span>
-      <span>{first?.content.state === "visible" ? first.content.body : t("Deleted message")}</span>
+      <span className="line-clamp-2 wrap-anywhere whitespace-pre-line">{commentText(first, t)}</span>
       <small className={cn("empty:hidden", noteClass)}>{notes.filter(Boolean).join(" · ")}</small>
     </span>
   </Pressable>;

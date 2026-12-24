@@ -42,7 +42,7 @@
   --color-success-subtle: color-mix(in oklch, var(--success) 12%, transparent);
   --color-danger-subtle: color-mix(in oklch, var(--destructive) 12%, transparent);
   --color-scrim: oklch(14.1% 0.005 286 / .32);
-  --color-avatar-0: oklch(44.2% 0.015 286);
+  --color-avatar-0: oklch(51.8% 0.226 324);
   --color-avatar-1: oklch(51.1% 0.230 277);
   --color-avatar-2: oklch(51.1% 0.086 186);
   --color-avatar-3: oklch(55.5% 0.146 49);
@@ -103,7 +103,7 @@ html[data-theme="dark"] {
   --color-success-subtle: color-mix(in oklch, var(--success) 18%, transparent);
   --color-danger-subtle: color-mix(in oklch, var(--destructive) 18%, transparent);
   --color-scrim: oklch(0% 0 0 / .6);
-  --color-avatar-0: oklch(44.2% 0.015 286);
+  --color-avatar-0: oklch(51.8% 0.226 324);
   --color-avatar-1: oklch(51.1% 0.230 277);
   --color-avatar-2: oklch(51.1% 0.086 186);
   --color-avatar-3: oklch(55.5% 0.146 49);
@@ -165,7 +165,7 @@ html[data-theme="dark"] {
     --color-success-subtle: color-mix(in oklch, var(--success) 18%, transparent);
     --color-danger-subtle: color-mix(in oklch, var(--destructive) 18%, transparent);
     --color-scrim: oklch(0% 0 0 / .6);
-    --color-avatar-0: oklch(44.2% 0.015 286);
+    --color-avatar-0: oklch(51.8% 0.226 324);
     --color-avatar-1: oklch(51.1% 0.230 277);
     --color-avatar-2: oklch(51.1% 0.086 186);
     --color-avatar-3: oklch(55.5% 0.146 49);
