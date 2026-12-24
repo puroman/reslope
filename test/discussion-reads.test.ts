@@ -92,7 +92,10 @@ it("tells where every open comment is, for the threads that the viewer can open"
   const all = (await overview(owner.cookie)).body;
   expect(all.items.map(({ id }: { id: string }) => id).sort()).toEqual([main.detail.thread.id, hidden.thread.id].sort());
   expect((await overview(owner.cookie, `shareId=${hidden.share.id}`)).body.counts).toEqual({ open: 1, resolved: 0 });
-  expect((await overview("")).status).toBe((await overview("", "history=true")).status);
+  // A guest who may read the main discussion gets that one, and not the list of all discussions.
+  expect((await overview("")).status).toBe(404);
+  const guest = (await overview("", "history=true")).body;
+  expect(guest.items.map(({ id }: { id: string }) => id)).toEqual([main.detail.thread.id]);
   expect((await overview(owner.cookie, "aggregate=true&history=true")).status).toBe(400);
 });
 
