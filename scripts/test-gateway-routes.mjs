@@ -41,9 +41,9 @@ export async function assertGatewayRoutes(base, request = fetch) {
   assert.equal((await shellPage(endpoint, request)).page, "authorize", `${endpoint} must render the consent page`);
   assert.equal(token, `${base}/oauth/token`, "Advertised token endpoint");
 
-  const me = await request(`${base}/api/auth/me`, { redirect: "manual" });
-  assert.equal(me.status, 200, `${base}/api/auth/me`);
-  assert.match(me.headers.get("content-type") ?? "", /^application\/json/, `${base}/api/auth/me must reach the API`);
+  const me = await request(`${base}/api/v1/auth/me`, { redirect: "manual" });
+  assert.equal(me.status, 200, `${base}/api/v1/auth/me`);
+  assert.match(me.headers.get("content-type") ?? "", /^application\/json/, `${base}/api/v1/auth/me must reach the API`);
   const tokenGet = await request(token, { redirect: "manual" });
   assert.notEqual(tokenGet.headers.get("content-type"), SHELL_MEDIA_TYPE, `${token} must reach the API`);
   assert.doesNotMatch(tokenGet.headers.get("content-type") ?? "", /^text\/html/, `${token} must reach the API, not web`);

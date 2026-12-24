@@ -1,58 +1,64 @@
-import "./upload-surfaces.css";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ClipboardPaste, FileArchive, FileCode2, FileUp, FolderUp, Loader2, Plus, type LucideIcon } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
+import { cn } from "../cn";
 import ConfirmDialog from "../confirm-dialog";
-import { Button, Dialog, Pressable, Progress } from "../design";
-import MoreMenu from "../more-menu";
+import { Button, Dialog, Progress, Tooltip } from "../design";
+import { overlaySurface } from "../design/overlay";
 import { useUi } from "../runtime";
-import { usePhone } from "../use-phone";
-import BookmarkletLink from "./bookmarklet-link";
 import { browserUploads } from "./browser-uploads";
 import { droppedFiles, isEmpty, packageFor, type Picked } from "./core/files";
-import { UploadProblem } from "./core/problem";
-import type { Upload } from "./core/publish";
+import type { UploadProblem } from "./core/problem";
 import { ARCHIVES, DOCUMENTS, PAGES, useFilePicker } from "./file-picker";
 import { PageDrop } from "./page-drop";
-import { PasteDialog } from "./paste-dialog";
 import { problemFrom, ProblemNotice, quotaTitle } from "./problem-notice";
 import type { PublishActions } from "./publish-actions";
 import { UploadConfirmation, type UploadChoice } from "./upload-confirmation";
 import { useUploadLeaveGuard } from "./upload-leave-guard";
 
-type NewPage = Pick<Upload, "content" | "title">;
+const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-(--layer-overlay) grid w-max max-w-[min(27.5rem,calc(100%-2rem))] gap-2 p-3 text-base/6 sm:text-sm/5",
+  // A problem alone is its own card.
+  "has-[>.ds-banner:only-child]:border-0 has-[>.ds-banner:only-child]:p-0", overlaySurface);
 
-/** The upload button of the feed: every way to publish a new page, and what happens to it afterwards. */
-export function FeedUpload({ write, published, renderJob }: PublishActions & { renderJob: (versionId: string) => ReactNode }) {
-  const { t, path, Link } = useUi(), phone = usePhone();
+const UploadContext = createContext<{ busy: boolean; browse: () => void } | null>(null);
+
+/** Opens the file dialog of the FeedUpload around it. In a top bar a phone shows only the plus. */
+export function UploadButton({ bar }: { bar?: boolean }) {
+  const { t } = useUi(), upload = useContext(UploadContext);
+  if (!upload) throw new Error("UploadButton belongs inside FeedUpload");
+  const button = <Button data-ui-action="upload" disabled={upload.busy} onClick={upload.browse}
+    {...(bar ? { size: "sm", className: "home-upload-trigger flex-none max-sm:w-8 max-sm:px-0" } : { variant: "primary" })}>
+    <Plus size={16} aria-hidden="true" /><span className={cn(bar && "max-sm:sr-only")}>{t("Upload")}</span>
+  </Button>;
+  return bar ? <Tooltip side="bottom" label={t("Upload a file. Drop a folder on the page, or zip it.")}>{button}</Tooltip> : button;
+}
+
+/** Publishes new pages: the state of an upload and what is shown about it. It stays mounted around the library,
+    while its buttons come and go with each view. */
+export function FeedUpload({ write, published, renderJob, children }: PublishActions & { renderJob: (versionId: string) => ReactNode; children: ReactNode }) {
+  const { t, path } = useUi();
   const [uploads] = useState(() => browserUploads(write, t, path("/")));
-  const [asking, setAsking] = useState<NewPage | null>(null);
+  const [asking, setAsking] = useState<Picked | null>(null);
   const [sending, setSending] = useState<{ resumable: boolean; done: number; total: number } | null>(null);
   const [previous, setPrevious] = useState<{ answer: (show: boolean | null) => void } | null>(null);
   const [problem, setProblem] = useState<UploadProblem | null>(null);
   const [job, setJob] = useState<string | null>(null);
-  const [pasting, setPasting] = useState(false), [pasted, setPasted] = useState({ title: "", html: "" });
   const busy = sending !== null;
   const leave = useUploadLeaveGuard(busy, Boolean(sending?.resumable), t);
-  const { picker, browseFiles, browseFolder } = useFilePicker(ask);
+  const { picker, browseFiles } = useFilePicker(ask);
 
-  function ask(files: Picked) { if (!isEmpty(files)) setAsking({ content: files }); }
+  function ask(files: Picked) { if (!isEmpty(files)) setAsking(files); }
   async function drop(transfer: DataTransfer) {
     try { ask(await droppedFiles(transfer, t)); } catch (error) { setProblem(problemFrom(error, t("Upload failed"))); }
   }
-  function paste(open: boolean) { setPasting(open); setProblem(null); }
-  function publishPasted() {
-    if (pasted.html.trim()) setAsking({ content: pasted.html, title: pasted.title.trim() });
-    else setProblem(new UploadProblem("refused", t("Paste some HTML first")));
-  }
 
-  async function send(page: NewPage, choice: UploadChoice) {
-    const resumable = typeof page.content !== "string" && packageFor(page.content)?.source === "archive";
+  async function send(content: Picked, choice: UploadChoice) {
+    const resumable = packageFor(content)?.source === "archive";
     setJob(null);
     setProblem(null);
     setSending({ resumable, done: 0, total: 0 });
     try {
-      const result = await uploads.publish({ ...page, ...choice }, {
+      const result = await uploads.publish({ content, ...choice }, {
         progress: (done, total) => setSending({ resumable, done, total }),
         confirmPrevious: () => new Promise(answer => setPrevious({ answer })),
       });
@@ -67,51 +73,28 @@ export function FeedUpload({ write, published, renderJob }: PublishActions & { r
     setSending(null);
   }
 
-  const way = (Icon: LucideIcon, label: string, open: () => void, action?: "upload") =>
-    <Pressable data-ui-action={action} role="menuitem" className="upload-menu-item" onClick={open}><Icon size={14} /> {label}</Pressable>;
-  const ways = <>
-    {way(FileCode2, t("A file (HTML, PDF, Office, zip)"), browseAny, "upload")}
-    {way(FolderUp, t("A folder"), browseFolder, "upload")}
-    {way(FileArchive, t("An archive (ZIP, RAR, 7z, TAR, TAR.GZ, TGZ)"), () => browseFiles(ARCHIVES), "upload")}
-    {way(ClipboardPaste, t("Paste HTML"), () => paste(true))}
-    <Link role="menuitem" className="upload-menu-item" href="/?scope=owned&intent=update"><FileUp size={14} aria-hidden="true" /> {t("Update an existing artifact →")}</Link>
-    <BookmarkletLink />
-  </>;
-  function browseAny() { browseFiles(PAGES, DOCUMENTS, ARCHIVES, "application/zip"); }
-
-  const trigger = <>
-    <Plus size={16} className="app-upload-icon" aria-hidden="true" /><Plus size={20} className="app-upload-fab-icon" aria-hidden="true" />
-    <span className="app-upload-text">{t("Upload")}</span>
-  </>;
-  return <div className="app-upload">
-    {/* A phone has room for one button, so it opens every way in. */}
-    {phone ? <MoreMenu label={t("Upload")} iconOnly buttonClassName="home-upload-trigger" buttonContent={trigger} disabled={busy}>{ways}</MoreMenu> : <>
-      <Button data-ui-action="upload" variant="ghost" className="home-upload-trigger" disabled={busy} onClick={browseAny}>{trigger}</Button>
-      <MoreMenu label={t("More upload options")} iconOnly buttonClassName="home-upload-more" buttonContent={<ChevronDown size={14} aria-hidden="true" />} disabled={busy}>{ways}</MoreMenu>
-    </>}
+  return <UploadContext value={{ busy, browse: () => browseFiles(PAGES, DOCUMENTS, ARCHIVES, "application/zip") }}>
+    {children}
     {picker}
     <PageDrop busy={busy} dropped={files => void drop(files)} />
 
-    {pasting ? <PasteDialog page={pasted} change={setPasted} busy={busy} publish={publishPasted} close={() => paste(false)}>
-      {leave.hint}
-      {problem && <ProblemNotice problem={problem} />}
-    </PasteDialog> : problem?.quota ? <Dialog open size="wide" title={t(quotaTitle(problem.quota))} onOpenChange={open => { if (!open) setProblem(null); }}
+    {problem?.quota ? <Dialog open size="wide" title={t(quotaTitle(problem.quota))} onOpenChange={open => { if (!open) setProblem(null); }}
       footer={<Button onClick={() => setProblem(null)}>{t("Close")}</Button>}>
       <ProblemNotice problem={problem} titled={false} />
-    </Dialog> : (sending || job || problem) && createPortal(<aside className="inline-upload-feedback">
-      {sending && <p className="inline-upload-status" role="status"><Loader2 size={16} className="spin" aria-hidden="true" />{t("Publishing…")}</p>}
+    </Dialog> : (sending || job || problem) && createPortal(<aside className={feedbackClass}>
+      {sending && <p className="m-0 flex items-center gap-2 font-medium" role="status"><Loader2 size={16} className="spin flex-none text-(--color-text-secondary)" aria-hidden="true" />{t("Publishing…")}</p>}
       {job && renderJob(job)}
       {sending && sending.total > 0 && <Progress label={t("Uploading…")} value={sending.done} max={sending.total} />}
       {leave.hint}
       {problem && <ProblemNotice problem={problem} />}
     </aside>, document.body)}
 
-    {asking && <UploadConfirmation onClose={choice => { setAsking(null); if (choice) void send(asking, choice); }} />}
+    {asking && <UploadConfirmation content={asking} onClose={choice => { setAsking(null); if (choice) void send(asking, choice); }} />}
     {previous && <ConfirmDialog title={t("Previous upload found")}
       body={t("This browser cannot verify whether the selected file matches the previous submitted upload. View that task, or upload the selected file as a new task.")}
       confirmLabel={t("View previous task")} cancelLabel={t("Upload selected file")}
       onConfirm={async () => previous.answer(true)} onDismiss={() => { previous.answer(null); setPrevious(null); }}
       onClose={() => { previous.answer(false); setPrevious(null); }} />}
     {leave.dialog}
-  </div>;
+  </UploadContext>;
 }

@@ -31,7 +31,7 @@ The listener answers `GET /healthz` at its root, independent of the application 
 
 The runtime entry is `apps/web/server.mjs`. Package it with `apps/web/dist/server/entry.server.js` and the full `apps/web/dist/client/` directory, including its `.vite/manifest.json`. The SSR bundle uses React, React DOM, React Router and marked at runtime. Vite builds the bundles. The build works at any supported mount.
 
-Route `/`, `/explore`, `/me`, `/c/*`, `/for-agents`, `/for-agents/reference`, `/oauth/authorize`, `/activate`, `/publish`, `/s/*`, `/v/*`, and `/_web/assets/*` to web with the configured prefix. Route mounted `/api/*` and `/oauth/decision` to the API on the same public origin. Forward the request's `Accept` header on page routes. Document requests receive HTML, and hydrated React Router requests use `application/vnd.reslope.shell+json` on the same routes. The asset namespace serves hashed browser scripts and styles. Web returns 404 for an unknown shell route and 502 when a required API operation fails.
+Route `/`, `/explore`, `/me`, `/c/*`, `/for-agents`, `/for-agents/reference`, `/oauth/authorize`, `/activate`, `/s/*`, `/v/*`, and `/_web/assets/*` to web with the configured prefix. Route mounted `/api/*` and `/oauth/decision` to the API on the same public origin. Forward the request's `Accept` header on page routes. Document requests receive HTML, and hydrated React Router requests use `application/vnd.reslope.shell+json` on the same routes. The asset namespace serves hashed browser scripts and styles. Web returns 404 for an unknown shell route and 502 when a required API operation fails.
 
 ## Browser verification
 
@@ -49,14 +49,10 @@ The web listener forwards the browser session and normalized request scheme to a
 
 ## Authorization and artifact preview
 
-The API resolves the OAuth request through `/api/v1/oauth/authorize`. The gateway must supply trusted `X-Real-IP` or `X-Forwarded-For` for OAuth rate limits, including for visitors who have yet to sign in. The consent page submits the API-issued request ID to `/oauth/decision` as a native form. Device activation resolves the current browser account through `/api/auth/me` and sends the entered code to `/api/device/approve`. Keep both write routes on the browser's public origin so the API can verify the request origin.
+The API resolves the OAuth request through `/api/v1/oauth/authorize`. The gateway must supply trusted `X-Real-IP` or `X-Forwarded-For` for OAuth rate limits, including for visitors who have yet to sign in. The consent page submits the API-issued request ID to `/oauth/decision` as a native form. Device activation resolves the current browser account through `/api/v1/auth/me` and sends the entered code to `/api/v1/device/approve`. Keep both write routes on the browser's public origin so the API can verify the request origin.
 
-The artifact page requests metadata from `/api/sites/:slug?view=metadata` and embeds the authorized version through `/api/preview/:slug/`. Forward preview requests, their query parameters and their cookie headers to the API. The sandboxed iframe uses an opaque origin, and the API checks the read grant when serving preview bytes.
-
-## Publish HTML
-
-Signed-in users can publish from Home or `/publish`. The form sends HTML and the chosen access level to the mounted `/api/v1/publications` endpoint. A successful publication opens `/s/:slug`. If the API saves the version but cannot apply a setting, the form links to the saved artifact and retries that publication with the same request and idempotency key. Keep the page open while retrying.
+The artifact page requests metadata from `/api/v1/artifacts/:slug?view=metadata` and embeds the authorized version through `/api/preview/:slug/`. Forward preview requests, their query parameters and their cookie headers to the API. The sandboxed iframe uses an opaque origin, and the API checks the read grant when serving preview bytes.
 
 ## Shared links
 
-`/v/:token` uses the API's `/api/shares/:token` decision for the selected version and renders only the authorized preview. Route `/api/shares/:token/unlock` to the same-origin API so the native form can establish a reader cookie. The gateway should preserve the browser's `User-Agent` and speculative-load headers, and set trusted client addresses for share view counts. Share responses use `private, no-store` and `noindex, nofollow`. Public share cards may include artifact metadata. Protected cards use generic text even after the reader gains access.
+`/v/:token` uses the API's `/api/v1/shares/:token` decision for the selected version and renders only the authorized preview. Route `/api/v1/shares/:token/unlock` to the same-origin API so the native form can establish a reader cookie. The gateway should preserve the browser's `User-Agent` and speculative-load headers, and set trusted client addresses for share view counts. Share responses use `private, no-store` and `noindex, nofollow`. Public share cards may include artifact metadata. Protected cards use generic text even after the reader gains access.

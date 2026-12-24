@@ -42,7 +42,7 @@ export function browserAccounts({ oidc = false } = {}) {
 
 export const member = () => upsertUser({ authProvider: "oidc", providerSubject: randomUUID() });
 export const pair = (line: string) => line.split(";")[0];
-export const visit = (cookie?: string) => new Request(origin + "/api/auth/me", {
+export const visit = (cookie?: string) => new Request(origin + "/api/v1/auth/me", {
   headers: cookie === undefined ? {} : { cookie },
 });
 export const identify = (...cookies: string[]) => resolveSession(visit(cookies.join("; ")));

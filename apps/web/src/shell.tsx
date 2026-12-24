@@ -1,9 +1,8 @@
 import { SITE_NAME } from "@reslope/contracts/brand-card";
-import "./shell.css";
 import { RouterLink } from "./router-link";
 import { FileX, LockKeyhole, Search, Server } from "lucide-react";
 import { useCallback, useContext, useMemo } from "react";
-import { Link, NavLink, useLoaderData, useLocation } from "react-router";
+import { useLoaderData, useLocation } from "react-router";
 import { EditorPage } from "./editor-page";
 import { ArtifactPage } from "./reader";
 import { NotificationTargetPage } from "./notification-target";
@@ -27,12 +26,12 @@ import { Document, DocumentContext } from "./document";
 import { translator } from "./i18n";
 import { mountedPath } from "./paths";
 import { isAccountRoute, type AccountRoute, type ShellPage } from "./presentation";
-import { PublishPage } from "./publish-page";
-import { ThemeProvider, ThemeToggle } from "@reslope/ui/theme";
+import { ThemeProvider } from "@reslope/ui/theme";
 import { ButtonLink, ConfirmProvider, FocusCard, LucideProvider, ToastRegion, TooltipProvider } from "@reslope/ui/design";
+import { scrollClass } from "@reslope/ui/feed/classes";
+import { UploadButton } from "@reslope/ui/upload/feed-upload";
 import { UiProvider } from "@reslope/ui/runtime";
 import { useViewerNavigation } from "@reslope/ui/reader/viewer-navigation";
-
 
 function isAccountPage(data: ShellPage): data is Extract<ShellPage, { page: AccountRoute }> {
   return isAccountRoute(data.page);
@@ -53,7 +52,6 @@ export function Shell() {
   const collectionParam = new URLSearchParams(search).get("collection");
   const collectionToken = collectionParam && /^[A-Za-z0-9_-]{1,200}$/.test(collectionParam) ? collectionParam : null;
   const recovery = data.page === "reader-denied" || data.page === "reader-version-missing" ? data : null;
-  const isReader = recovery || data.page === "artifact" || data.page === "main-passcode" || data.page === "notification-target" || (data.page === "share" && data.share.kind === "read");
   const guide = data.page === "agent-setup" || data.page === "agent-reference" ? data : null;
   const accountPage = isAccountPage(data) ? data : null;
   const receiver = data.page === "publish-from-page" ? data : null;
@@ -73,7 +71,6 @@ export function Shell() {
     gone: { title: t("Artifact unavailable"), description: t("This artifact is no longer available.") },
     unavailable: { title: t("Failed to load"), description: t("The service is temporarily unavailable.") },
   };
-  const isFocus = data.page === "authorize" || (data.page === "share" && data.share.kind !== "read");
   const error = Object.hasOwn(errors, data.page) ? errors[data.page as keyof typeof errors] : undefined;
 
   return (
@@ -82,24 +79,8 @@ export function Shell() {
       <FolderSync signInEnabled={Boolean(data.instance?.signInEnabled)} />
       {data.instance?.analytics && <BrowserAnalyticsMount analytics={data.instance.analytics} basePath={basePath} signInEnabled={Boolean(data.instance.signInEnabled)} />}
       <WelcomeNotice />
-      {data.page !== "home" && !publicDirectory && data.page !== "editor" && data.page !== "collection" && !activation && !isReader && !workspace && !isFocus && !error && <header className="top-bar">
-        <div className="top-bar-inner">
-          <Link className="wordmark" to="/">
-            <span className="brand-mark" aria-hidden="true" />
-            <span>{name}</span>
-          </Link>
-          <nav className="navigation" aria-label={t("Navigation")}>
-            <NavLink to="/" end>{t("Home")}</NavLink>
-            <NavLink to="/explore">{t("Explore")}</NavLink>
-            <NavLink to="/for-agents">{t("Setup")}</NavLink>
-          </nav>
-          <div className="settings">
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>}
       {data.page === "editor" ? <EditorPage data={data} /> : workspace ? <WorkspaceLayout account={workspace.account} section={adminPage ? "admin" : undefined}
-        headerCenter={adminTitle ? <span className="settings-header-title">{t(adminTitle)}</span> : undefined}>
+        headerCenter={adminTitle ? <span className="truncate text-base font-medium sm:text-sm">{t(adminTitle)}</span> : undefined}>
         {adminPage ? <AdminPage key={adminPage.account.user?.id ?? "operator"} data={adminPage} /> : receiver ? <PageReceiver /> : guide ? <AgentPage data={guide} /> : accountPage && <AccountPage key={accountPage.account.user?.id ?? "guest"} data={accountPage} />}
       </WorkspaceLayout> : activation ? <PublicWorkspace signInEnabled={activation.identity.oidcEnabled} landing={false}>
         <DeviceActivationPage key={activation.code} identity={activation.identity} initialCode={activation.code} basename={base} t={t} />
@@ -111,20 +92,16 @@ export function Shell() {
           {listing && <Directory key={pathname + search} listing={listing} t={t} />}
 
         </> : <>
-          <AppHead title={t("Your artifacts")} />
-          <div className="app-scroll"><section className="intro">
-            <p>{t("A shared home for published pages, reports, and documents.")}</p>
-            <div className="intro-actions">
-              <Link className="action" to="/explore">{t("Browse public artifacts")}</Link>
-            </div>
+          <AppHead title={t("Your artifacts")} actions={<UploadButton bar />} />
+          <div className={scrollClass}><section className="m-4 grid justify-items-start gap-4 rounded-xl border border-border bg-card p-6 shadow-(--shadow-xs) sm:m-6">
+            <p className="m-0 text-(--color-text-secondary)">{t("A shared home for published pages, reports, and documents.")}</p>
+            <ButtonLink variant="primary" component={RouterLink} href="/explore">{t("Browse public artifacts")}</ButtonLink>
           </section></div>
         </>}
       </FeedWorkspace> : data.page === "collection" ? <Collection token={data.token} basename={base} t={t}
         signInEnabled={Boolean(data.instance?.signInEnabled)} /> : data.page === "main-passcode" ? <MainPasscodePage page={data} basename={base} t={t} />
-        : recovery ? <ReaderRecoveryPage page={recovery} basename={base} t={t} /> : <main id="main" tabIndex={-1} className={data.page === "artifact" || data.page === "notification-target" || (data.page === "share" && data.share.kind === "read") ? undefined : "focus-main"}>
+        : recovery ? <ReaderRecoveryPage page={recovery} basename={base} t={t} /> : <main id="main" tabIndex={-1}>
         {data.page === "authorize" && <AuthorizationPage result={data.authorization} basename={base} t={t} />}
-        {data.page === "publish" && <PublishPage signedIn={data.signedIn} signInEnabled={data.signInEnabled}
-          guestSignInEnabled={data.instance?.guestSignInEnabled} basename={base} t={t} />}
         {data.page === "share" && <SharePage page={data} basename={base} t={t} />}
         {data.page === "artifact" && <ArtifactPage key={JSON.stringify([data.artifact.slug, data.artifact.management?.viewerId])}
           artifact={data.artifact} previewFile={data.previewFile} collection={collectionToken ?? undefined} readerBinding={data.readerBinding} />}

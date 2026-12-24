@@ -29,10 +29,10 @@ function requestsAt(origin: string) {
   }
 
   const find = (q: string, headers?: HeadersInit, limit?: string) =>
-    search(request("/api/search", limit ? { q, limit } : { q }, headers));
+    search(request("/api/v1/search", limit ? { q, limit } : { q }, headers));
 
   const text = (slug: string, headers?: HeadersInit, fields = {}) =>
-    read(request(`/api/sites/${slug}/text`, fields, headers), { params: Promise.resolve({ slug }) });
+    read(request(`/api/v1/artifacts/${slug}/text`, fields, headers), { params: Promise.resolve({ slug }) });
 
   return { find, text };
 }

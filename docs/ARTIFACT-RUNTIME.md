@@ -28,7 +28,7 @@ available here. Always handle `null`. Pages also run where nothing answers, such
 There `window.reslope` itself is missing. `window.claude.use` is the same function, for pages written for
 Claude.
 
-Declare capabilities when you publish, with the `capabilities` field or `--capabilities <file>`. A capability
+Declare capabilities when you publish, with the `capabilities` field, `--capabilities <file>` or a [`reslope.json`](RESLOPE-JSON.md) in the folder. A capability
 works only if the version being shown and the current version both declare it.
 
 | Name | Declare | Gives |
@@ -144,7 +144,7 @@ The result is `{status: "saved"}`, or the call rejects with:
 
 `src/lib/artifact-data-runtime.ts` is added to each page before its own scripts. It sends JSON-RPC
 messages to the reader (`apps/web/src/artifact-host.ts`), which accepts them only from its own frame and calls
-`/api/sites/<slug>/data/*` with the visitor's session or share link. The page never sees either of them. The
+`/api/v1/artifacts/<slug>/data/*` with the visitor's session or share link. The page never sees either of them. The
 messages are typed in `packages/contracts/src/artifact-data-runtime.ts`.
 
 A page's files are served under a key that is valid for 30 minutes. After that, files the page has not

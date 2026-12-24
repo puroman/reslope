@@ -1,7 +1,8 @@
 import { useId, useState, type FormEvent } from "react";
+import { dialogForm } from "../account/classes";
+import { cn } from "../cn";
 import { Banner, Button, Dialog, Field, Input, Textarea } from "../design";
 import { useUi } from "../runtime";
-import "./admin.css";
 
 type Props = {
   open: boolean; title: string; body: string; confirmLabel: string;
@@ -35,7 +36,7 @@ export default function ReasonDialog({ open, title, body, confirmLabel, reasonRe
   </>;
   return <Dialog open={open} title={title} description={body} disablePointerDismissal footer={buttons}
     onOpenChange={visible => { if (!visible && !busy) close(); }}>
-    <form className="admin-form" id={id} onSubmit={submit}>
+    <form className={cn("admin-form", dialogForm)} id={id} onSubmit={submit}>
       <Field label={inputLabel ?? (reasonRequired ? t("Reason (required)") : t("Reason (optional)"))}>
         {inputType === "email"
           ? <Input autoFocus required type="email" maxLength={254} value={text} onChange={e => edit(e.target.value)} />

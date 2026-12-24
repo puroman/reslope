@@ -20,7 +20,7 @@ Imagine an agent prepares a weekly sales report. It publishes the HTML privately
 
 | Task | Features |
 | --- | --- |
-| Publish | Paste HTML, upload a site directory or ZIP, or share a PDF, Word document or slide deck. Set `RESLOPE_WITH_GOTENBERG=on` for Office previews. |
+| Publish | Upload an HTML file, a site directory or ZIP, or share a PDF, Word document or slide deck. Set `RESLOPE_WITH_GOTENBERG=on` for Office previews. |
 | Find work | Search titles and extracted text, filter by tag and organize artifacts in folders. |
 | Review | Leave [comments](docs/COMMENTS.md), mention teammates and retrieve feedback from an agent. |
 | Manage revisions | Compare work against earlier versions, roll back or pin an [official version](docs/OFFICIAL-VERSIONS.md). |
@@ -85,7 +85,7 @@ All automated checks pass on it, including 5,211 unit tests and 1,740 tests on P
 
 - **CLI** · [Install the command](cli/README.md#from-checkout-to-first-report), sign in to an OIDC-enabled server with `reslope login --base https://your-host.example`, then use `reslope publish report.html` and `reslope find weekly`.
 - **MCP** · Connect a client to `https://your-host.example/mcp` or run `reslope mcp` over stdio. See [authentication and examples](docs/MCP.md).
-- **HTTP** · Open `/for-agents.md` on your server for its publishing instructions, access policy and API examples.
+- **HTTP** · Open `/for-agents.md` on your server for its publishing instructions, access policy and API examples. The [address list](docs/API.md) says which addresses stay stable.
 
 ## Customize your instance
 

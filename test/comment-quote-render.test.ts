@@ -23,7 +23,7 @@ function preview(surface: string, excerpt: string) {
     feed: {} as never, state: { drawn: true, busy: false, hasMore: false, problem: null } as never, rows: [detail], filters: noFilters,
     options: { versions: [], shares: [], authors: [] }, filePath: "index.html", shownVersion: "v1", unread: new Set<string>(), onChoose: idle, onResolve: idle }));
   const actions = { edit: idle, remove: idle, react: idle, locate: idle, toggleResolved: idle, moreReplies: idle };
-  return render(createElement(ThreadView, { detail, actions, busy: false, endpoint: "/api/sites/test/comments" }));
+  return render(createElement(ThreadView, { detail, actions, busy: false, endpoint: "/api/v1/artifacts/test/comments" }));
 }
 
 it("quotes a whole-file comment compactly in the thread and names the page in the list", () => {
@@ -39,11 +39,11 @@ const body = '`code` [link](https://example.com) <img src=x onerror=alert(1)>';
 it.each([undefined, "plain"] as const)("leaves formatting syntax visible for %s messages", format => {
   const markup = render(createElement(CommentBody, format ? { body, format } : { body }));
   expect(markup).toContain("`code` [link]");
-  expect(markup).not.toMatch(/<code>|<a |<img/);
+  expect(markup).not.toMatch(/<code|<a |<img/);
 });
 it("permits code and isolated links while escaping embedded HTML", () => {
   const markup = render(createElement(CommentBody, { body, format: "lightweight" }));
-  expect(markup).toContain("<code>code</code>");
+  expect(markup).toMatch(/<code class="[^"]*">code<\/code>/);
   expect(markup).toContain('rel="noopener noreferrer"');
   expect(markup).toContain("&lt;img");
   expect(markup).not.toContain("<img");

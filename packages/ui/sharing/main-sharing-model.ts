@@ -1,3 +1,4 @@
+import type { CommentSettings } from "@reslope/contracts/discussions/contracts";
 import type { SharingPolicy, SharingState, ViewerAccessState } from "@reslope/contracts/sharing-policy";
 
 type Audience = SharingPolicy["audience"];
@@ -12,6 +13,13 @@ export type DocumentSharingState = SharingState & {
   canStop: boolean;
   follow: Pick<SharingState, "policy" | "source" | "sourceId" | "sourceName"> | null;
 };
+
+export type MainDiscussion = CommentSettings & { readerAccess: boolean };
+
+/** The discussion is not open to every reader, so its owner also chooses who can comment. */
+export function keepsDiscussion({ mainPolicy, readerAccess }: MainDiscussion) {
+  return !readerAccess || mainPolicy === "members";
+}
 
 const isOpen = (audience: Audience) => audience === "anyone" || audience === "public";
 

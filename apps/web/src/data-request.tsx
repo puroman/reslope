@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 import { outcome } from "./data-view";
+import { panelNote } from "./reader-panel";
 
 /** Asks for artifact data. Resolves to null when no answer came. */
 export const askData = (request: typeof fetch, url: string, signal: AbortSignal, body?: string) => request(url, {
@@ -31,9 +32,9 @@ export function useData<T>(url: string, body: string | undefined, onRefused: () 
 
 export function DataPending({ failed, retry }: { failed?: boolean; retry: () => void }) {
   const { t } = useUi();
-  if (!failed) return <p role="status">{t("Loading data…")}</p>;
-  return <div className="reader-data-status">
-    <p role="alert">{t("Could not load artifact data.")}</p>
+  if (!failed) return <p className={panelNote} role="status">{t("Loading data…")}</p>;
+  return <div>
+    <p className={panelNote} role="alert">{t("Could not load artifact data.")}</p>
     <Button size="sm" onClick={retry}>{t("Retry")}</Button>
   </div>;
 }

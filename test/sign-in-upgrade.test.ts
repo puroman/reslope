@@ -22,7 +22,7 @@ async function prepare() {
   const interactive = await mintSession(browser(), user.id, { oidcSid: "existing" });
   const automatic = await mintSession(browser(), user.id, { automatic: true });
   const { anonId, cookie } = ensureAnonId(browser());
-  const issued = await app.request(origin + "/api/me/tokens", { method: "POST", headers: {
+  const issued = await app.request(origin + "/api/v1/me/tokens", { method: "POST", headers: {
     origin, cookie: pair(interactive.cookie), "content-type": "application/json",
   }, body: JSON.stringify({ name: "Fixture" }) });
   expect(issued.status).toBe(201);
@@ -54,7 +54,7 @@ async function resume(fixture: Awaited<ReturnType<typeof prepare>>, setFlow: (qu
     await expect(finish()).rejects.toThrow();
   }
   const both = [interactive, automatic].map(s => pair(s.cookie)).join("; ");
-  const logout = await app.request(origin + "/api/auth/logout", { method: "POST", headers: { origin, cookie: both } });
+  const logout = await app.request(origin + "/api/v1/auth/logout", { method: "POST", headers: { origin, cookie: both } });
   expect(logout.status).toBe(200);
   for (const { cookie } of [interactive, automatic]) expect(await resolveSession(browser(pair(cookie)))).toBeNull();
 }

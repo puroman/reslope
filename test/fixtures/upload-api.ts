@@ -51,7 +51,7 @@ export function uploadApi() {
       const exchange = { method: request.method, path: pathname, key: request.headers.get("idempotency-key") };
       log.push(exchange);
       const run = async () => {
-        if (request.method === "GET" && pathname.startsWith("/api/uploads/")) await runNextPackageJob();
+        if (request.method === "GET" && pathname.startsWith("/api/v1/uploads/")) await runNextPackageJob();
         return app.fetch(request);
       };
       const rule = rules.find(({ match, times }) => times > 0 && match(exchange));

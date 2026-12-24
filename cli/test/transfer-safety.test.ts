@@ -118,9 +118,9 @@ it("does not pack a file replaced by a symlink after walking", async () => {
 function transport(onPut: (body: string) => Promise<void>) {
   return new ReslopeClient({ baseUrl, token: "sample-token", sleep: async () => {}, fetch: async (url, init) => {
     const path = new URL(String(url)).pathname;
-    if (path.startsWith("/api/sites/")) return Response.json({ kind: "single" });
-    if (path === "/api/auth/me") return Response.json({ user: { id: "owner" } });
-    if (path.startsWith("/api/operations/")) return Response.json({ code: "operation_not_found" }, { status: 404 });
+    if (path.startsWith("/api/v1/artifacts/")) return Response.json({ kind: "single" });
+    if (path === "/api/v1/auth/me") return Response.json({ user: { id: "owner" } });
+    if (path.startsWith("/api/v1/operations/")) return Response.json({ code: "operation_not_found" }, { status: 404 });
     if (init?.method === "PUT") await onPut(await new Request(url, init).text());
     return Response.json({ slug: "sample", versionId: "v", url: "/s/sample", files: [] });
   } });
@@ -188,7 +188,7 @@ it("refuses an ancestor swapped for a link after walking a package", async () =>
 
 it("retains authentication across a redirect within one origin", async () => {
   const source = await listen((req, res) => {
-    if (req.url === "/api/auth/me") res.writeHead(307, { location: "/canonical/me" }).end();
+    if (req.url === "/api/v1/auth/me") res.writeHead(307, { location: "/canonical/me" }).end();
     else res.end(JSON.stringify({ operator: req.headers.authorization === "Bearer fixture" }));
   });
   try {

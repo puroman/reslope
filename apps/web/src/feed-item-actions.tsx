@@ -3,8 +3,7 @@ import { FOLDERS_KEY, parseFolders, serializeFolders, createFolder, newFolderId,
 import { usePins } from "@reslope/ui/feed/use-pins";
 import { useEffect, useMemo, useRef, useState, type AnchorHTMLAttributes } from "react";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
-import { FileUp } from "lucide-react";
-import { Button, useToast } from "@reslope/ui/design";
+import { useToast } from "@reslope/ui/design";
 import FeedActionsMenu from "@reslope/ui/feed-actions-menu";
 import { useSiteActions } from "@reslope/ui/site-actions";
 import { useUi } from "@reslope/ui/runtime";
@@ -45,7 +44,7 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
     if (pinning.current) return;
     pinning.current = true;
     try {
-      await json("/api/me/pins/" + encodeURIComponent(item.id), { method: item.pinned ? "DELETE" : "PUT" });
+      await json("/api/v1/me/pins/" + encodeURIComponent(item.id), { method: item.pinned ? "DELETE" : "PUT" });
       await revalidator.revalidate();
     } catch {
       actions.flash(t(item.pinned ? "Could not unpin. Try again." : "Could not pin. Try again."));
@@ -64,15 +63,15 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
     setBusy(true);
     try {
       if (name) {
-        const { folder } = await json<{ folder: { id: string } }>("/api/me/folders", { method: "POST", body: { name } });
+        const { folder } = await json<{ folder: { id: string } }>("/api/v1/me/folders", { method: "POST", body: { name } });
         folderId = folder.id;
         refresh();
       }
       const body = { slugs: [item.id], folderId };
-      const preview = await json<SharingPreview>("/api/me/sharing/move", { method: "POST", body });
+      const preview = await json<SharingPreview>("/api/v1/me/sharing/move", { method: "POST", body });
       if (preview.items.length || name) setMove({ ...body, preview });
       else {
-        await json("/api/me/sharing/move", { method: "POST", body: { ...body, confirmation: preview.confirmation } });
+        await json("/api/v1/me/sharing/move", { method: "POST", body: { ...body, confirmation: preview.confirmation } });
         actions.flash(t("Moved to {name}", { name: folders.find(folder => folder.id === folderId)?.name ?? t("Unfiled") }));
         refresh();
       }
@@ -90,10 +89,6 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
         onLifecycle={permissions?.canManageLifecycle ? anchor => setLifecycle({ item, anchor }) : undefined}
         onMove={id => void fileIn(item, id)} onNewFolder={name => void fileIn(item, null, name)} />;
   }
-  function picker(item: Item) {
-    return item.permissions?.canEditContent && <Button size="sm" className="lib-update-pick" data-persist onClick={() => setUpload(item)}
-      aria-label={t("Upload a new version of {title}", { title: item.title })}><FileUp size={14} aria-hidden="true" />{t("Upload new version")}</Button>;
-  }
   const dialogs = <>
     {lifecycle && <ArtifactLifecycleDialog key={lifecycle.item.id} slug={lifecycle.item.id} title={lifecycle.item.title}
       onClose={() => setLifecycle(null)} onSaved={() => { actions.flash(t("Artifact status saved")); refresh(); }} restoreFocus={lifecycle.anchor} />}
@@ -107,5 +102,5 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
       body={t("This site will no longer be accessible. Its files are retained temporarily according to the server's retention policy.")}
       confirmLabel={t("Delete site")} onConfirm={actions.confirmDelete} onClose={actions.cancelDelete} />}
   </>;
-  return { render, picker, dialogs, togglePin, share: (item: Item, anchor: HTMLElement) => setSharing({ item, anchor }) };
+  return { render, dialogs, togglePin, share: (item: Item, anchor: HTMLElement) => setSharing({ item, anchor }) };
 }

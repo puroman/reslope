@@ -28,13 +28,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
     const css = built + [
       "packages/ui/design/tokens.css",
       "apps/web/src/floating-reader.css",
-      "packages/ui/sharing/sharing-surfaces.css",
-      "packages/ui/comments/comment-workspace.css",
-      "packages/ui/comments/simple-thread.css",
-      "packages/ui/comments/activity-feed.css",
-      "packages/ui/comments/activity-panel.css",
-      "packages/ui/comments/quick-comment.css",
-      "packages/ui/comments/love-button.css",
       "packages/ui/reader/reader.css",
       "apps/web/src/base.css",
     ].map(file => readFileSync(file, "utf8")).join("\n");
@@ -79,7 +72,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
   });
 
   it("shows one focus outline per field, including compound searches", async () => {
-    for (const wrapper of ["ds-search", "share-pick-input", "field"]) {
+    for (const wrapper of ["ds-search", "field"]) {
       const styles = await page.evaluate((className, control) => {
         const field = document.createElement("div");
         field.className = className;
@@ -95,30 +88,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
         field.remove();
         return focus;
       }, wrapper, control);
-      expect(styles, wrapper).toEqual({ outlines: wrapper !== "share-pick-input" ? ["none", "solid"] : ["solid", "none"], shadowChanged: false });
+      expect(styles, wrapper).toEqual({ outlines: ["none", "solid"], shadowChanged: false });
     }
-  });
-
-  it("outlines the reader composer pill while typing and the button when tabbing", async () => {
-    await page.evaluate(control => {
-      const host = document.createElement("div");
-      host.className = "fs-viewer";
-      host.dataset.floating = "";
-      host.innerHTML = `
-        <div class="comment-workspace">
-          <div class="quick-comment">
-            <textarea class="${control} quick-comment-input" aria-label="Comment"></textarea>
-            <button aria-label="Comments"></button>
-          </div>
-        </div>`;
-      document.body.append(host);
-    }, control);
-    const outlines = () => page.$$eval(".quick-comment, .quick-comment > *",
-      elements => elements.map(element => getComputedStyle(element).outlineStyle));
-    await page.focus(".quick-comment textarea");
-    expect(await outlines()).toEqual(["solid", "none", "none"]);
-    await page.keyboard.press("Tab");
-    expect(await outlines()).toEqual(["none", "none", "solid"]);
   });
 
   const tooltip = () => page.evaluate(() => document.querySelector(".ds-legacy-tooltip")?.textContent ?? null);
@@ -130,7 +101,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
     expect(await page.$$eval(".segmented button[title]", (els) => els.length)).toBe(0);
     const { ring, expected } = await page.evaluate(() => {
       const sample = document.createElement("span");
-      sample.style.color = "var(--color-focus-outline)";
+      sample.style.color = "var(--ring)";
       document.body.append(sample);
       const expected = getComputedStyle(sample).color;
       sample.remove();

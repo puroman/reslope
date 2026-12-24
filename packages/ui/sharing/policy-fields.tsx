@@ -2,8 +2,10 @@ import { Building2, Globe, LockKeyhole, Users } from "lucide-react";
 import { useId } from "react";
 import { accessAudiences, type SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { Field, Label, Select, SettingsRow, Switch } from "../design";
+import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
+import { stack } from "./classes";
 import SharingHelp from "./sharing-help";
 
 const ICONS: Partial<Record<SharingPolicy["audience"], typeof Globe>> = { private: LockKeyhole, tenant: Building2, login: Users };
@@ -41,12 +43,12 @@ export default function PolicyFields({ value, disabled = false, includeOrganizat
     <SettingsRow label={label} hint={hint}>{select}</SettingsRow>
     <SettingsRow label={commentsLabel} hint={commentsHint}><Switch {...toggle} /></SettingsRow>
   </>;
-  return <div className="scope-policy-fields">
-    <Field label={label} hint={hint} className="scope-audience-field">
-      <div className="scope-audience-select"><Icon size={16} aria-hidden="true" />{select}</div>
+  return <div className={cn(stack, "gap-3")}>
+    <Field label={label} hint={hint} className="[&>.ds-label]:text-base/6 [&>.ds-label]:text-foreground sm:[&>.ds-label]:text-sm/5">
+      <div className="flex items-center gap-2 [&>select]:min-w-0 [&>select]:flex-1"><Icon size={16} aria-hidden="true" className="flex-none text-(--color-text-secondary)" />{select}</div>
     </Field>
-    <div className="scope-toggle">
-      <span><Label htmlFor={comments}>{commentsLabel}</Label><SharingHelp label={commentsLabel}>{commentsHint}</SharingHelp></span>
+    <div className="flex items-center justify-between gap-2">
+      <span className="flex items-center gap-2"><Label className="text-base/6 text-foreground sm:text-sm/5" htmlFor={comments}>{commentsLabel}</Label><SharingHelp label={commentsLabel}>{commentsHint}</SharingHelp></span>
       <Switch id={comments} {...toggle} />
     </div>
   </div>;

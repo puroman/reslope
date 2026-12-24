@@ -14,7 +14,7 @@ type ListProps<T extends Entry> = {
 
 export default function AccessList<T extends Entry>({ resource, label, empty, count, describe, action, failure, children }: ListProps<T>) {
   const { request, t, locale } = useUi();
-  const endpoint = "/api/me/" + resource;
+  const endpoint = "/api/v1/me/" + resource;
   const [entries, setEntries] = useState<T[]>();
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<string>();

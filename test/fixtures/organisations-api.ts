@@ -30,12 +30,12 @@ export function organisationsApi() {
       siteCount: member.site_count, tenantId: member.is_default ? "design" : "init", memberships: [{ id: "init", name: "Sample Team" }, { id: "design", name: "Design guild" }] }));
   }
   function answer({ method, path, query, body }: Call): [number, unknown] {
-    const [, , area, id, part] = path.split("/");
-    if (path === "/api/admin/tenants/availability") {
+    const [, , , area, id, part] = path.split("/");
+    if (path === "/api/v1/admin/tenants/availability") {
       const slug = query.get("slug")!;
       return [200, { slug, available: !organisations.some(row => row.slug === slug) }];
     }
-    if (path === "/api/admin/users") return [200, { users: users(), total: members.length, quota: { sites: 0, bytes: 0 } }];
+    if (path === "/api/v1/admin/users") return [200, { users: users(), total: members.length, quota: { sites: 0, bytes: 0 } }];
     if (area !== "tenants") return [200, { ok: true }];
     if (part === "viewer-access") return [200, { choice: body?.viewerAccess ?? "inherit", effective: "edit", inherited: "edit", source: "installation" }];
     if (part === "sharing-defaults") return [200, { policy, tenantPolicy: policy, inherited: false }];

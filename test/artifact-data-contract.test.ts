@@ -3,7 +3,7 @@ import api from "../packages/contracts/routes/artifact-data.json";
 import { DATA_BATCH_MAX_WRITES, DATA_RECEIPT_WINDOW_MS } from "@reslope/contracts/artifact-data";
 import { dataReadRequest, dataWriteRequest } from "@reslope/contracts/artifact-data-http";
 
-const data = "/api/sites/{slug}/data";
+const data = "/api/v1/artifacts/{slug}/data";
 
 it("documents the data routes and validates OpenAPI examples with the shared request contracts", () => {
   const read = api.paths[`${data}/read`].post;

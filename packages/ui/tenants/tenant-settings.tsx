@@ -7,13 +7,13 @@ import { ListError, useOrganisationList } from "./use-organisation-list";
 
 export default function TenantSettings() {
   const { t } = useUi();
-  return <SettingsPage title={t("Tenant settings")}><div className="tenant-settings"><ManagedTenants /></div></SettingsPage>;
+  return <SettingsPage title={t("Tenant settings")}><div className="tenant-settings grid gap-8"><ManagedTenants /></div></SettingsPage>;
 }
 
 function ManagedTenants() {
   const { t, Link } = useUi();
   const [choice, choose] = useState("");
-  const list = useOrganisationList<{ tenants: TenantRow[] }>("/api/tenants");
+  const list = useOrganisationList<{ tenants: TenantRow[] }>("/api/v1/tenants");
   if (list.error) return <ListError error={list.error} saved={list.saved} retry={list.refresh} />;
   if (!list.data) return <Skeleton height="var(--control-lg)" />;
 

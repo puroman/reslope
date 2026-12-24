@@ -1,10 +1,12 @@
-import "./account.css";
 import type { PackageJobStatus as Job } from "@reslope/contracts/package-job";
 import { ArrowRight, FileArchive } from "lucide-react";
 import { useState } from "react";
+import { ActionsHeading } from "../admin/actions-heading";
 import { formatWhen } from "../admin/format";
+import { cn } from "../cn";
 import { Banner, Button, ButtonLink, Chip, Segmented, SettingsItem, SettingsRows, SettingsToolbar, Table, TableSkeleton } from "../design";
 import { useUi } from "../runtime";
+import { code, errorText, subLine } from "./classes";
 import { jobNotice, stageLabel, taskState, unreadJob } from "./job-stages";
 import type { PackageJobsModel } from "./use-package-jobs";
 
@@ -15,12 +17,16 @@ const states = {
   failed: { tone: "danger", notice: "Unread failed uploads" },
 } as const;
 
+/** A round mark in the color of the task's `data-job-state`. */
+const stateDot = "before:size-1.5 before:flex-none before:rounded-full before:bg-current before:content-[''] data-[job-state=completed]:before:bg-success data-[job-state=failed]:before:bg-destructive";
+const textLink = "inline-flex items-center gap-1.5 whitespace-nowrap text-foreground underline-offset-2";
+
 export function PackageTaskBadge({ model }: Tasks) {
   const { t } = useUi();
   const attention = jobNotice(model.jobs, model.receipts);
   if (attention === null) return null;
   const text = t(states[attention].notice);
-  return <span className="job-badge" data-job-state={attention} role="img" aria-label={text} title={text} />;
+  return <span className={cn("job-badge ms-1.5 inline-flex items-center", stateDot)} data-job-state={attention} role="img" aria-label={text} title={text} />;
 }
 
 function Task({ model, job, compact }: Tasks & { job: Job; compact?: boolean }) {
@@ -44,25 +50,25 @@ function Task({ model, job, compact }: Tasks & { job: Job; compact?: boolean }) 
     </ButtonLink>;
   }
   if (compact) return <>
-    <span className="package-upload-message" data-job-state={state} role="status">
-      <span className="package-upload-title" title={title}>{title}</span><span>{stage}</span>
+    <span className={cn("inline-flex max-w-full min-w-0 items-center gap-2", stateDot)} data-job-state={state} role="status">
+      <span className="package-upload-title max-w-[min(240px,35vw)] truncate" title={title}>{title}</span><span className="flex-none">{stage}</span>
     </span>
     {action}
   </>;
 
   return <tr data-job-id={versionId}>
-    <th className="job-name" scope="row">
-      <span className="job-title"><FileArchive aria-hidden="true" size={16} />{title}</span>
-      <span className="job-meta">{t("Upload ID")}: <code>{versionId}</code></span>
-      {state === "failed" && <span className="job-meta">{t(job.error || "Package processing failed")}</span>}
-      {state !== "completed" && targetSlug && <span className="job-meta">{t("The existing version remains available.")}</span>}
+    <th scope="row" data-wrap="">
+      <span className="flex min-w-40 sm:min-w-32 items-center gap-2 wrap-anywhere"><FileArchive className="flex-none text-muted-foreground" aria-hidden="true" size={16} />{title}</span>
+      <span className={subLine}>{t("Upload ID")}: <code className={code}>{versionId}</code></span>
+      {state === "failed" && <span className={subLine}>{t(job.error || "Package processing failed")}</span>}
+      {state !== "completed" && targetSlug && <span className={subLine}>{t("The existing version remains available.")}</span>}
     </th>
-    <td className="job-state"><div className="job-state-stack">
-      <Chip tone={states[state].tone} data-job-state={state}>{stage}</Chip>
-      {recovery && <span className="job-meta">{recovery}</span>}
-      {state === "running" && job.totalFiles !== null && <span className="job-meta">{t("{done} / {total} files", { total: job.totalFiles, done: job.processedFiles })}</span>}
+    <td data-wrap=""><div className="grid justify-items-start gap-1 py-2">
+      <Chip tone={states[state].tone} className={stateDot} data-job-state={state}>{stage}</Chip>
+      {recovery && <span className={subLine}>{recovery}</span>}
+      {state === "running" && job.totalFiles !== null && <span className={subLine}>{t("{done} / {total} files", { total: job.totalFiles, done: job.processedFiles })}</span>}
     </div></td>
-    <td className="job-when">{state === "completed" ? "—" : formatWhen(expiresAt, locale)}</td>
+    <td>{state === "completed" ? "—" : formatWhen(expiresAt, locale)}</td>
     <td>{action}</td>
   </tr>;
 }
@@ -72,7 +78,7 @@ export default function PackageJobs({ model }: Tasks) {
   const [filter, select] = useState("all");
   const options = Object.entries({ all: "All", running: "Processing uploads", failed: "Failed", completed: "Completed" })
     .map(([value, text]) => ({ value, label: t(text) }));
-  const columns = [t("Upload"), t("Status"), t("Available for recovery until"), <span className="sr-only" key="actions">{t("Actions")}</span>];
+  const columns = [t("Upload"), t("Status"), t("Available for recovery until"), <ActionsHeading key="actions" />];
   const rows = model.jobs.filter(job => filter === "all" || filter === taskState(job));
   const label = t("Upload tasks");
 
@@ -110,7 +116,7 @@ export default function PackageJobs({ model }: Tasks) {
 
   let content;
   if (!model.loaded) content = <TableSkeleton label={label} columns={columns} rows={3} />;
-  else if (rows.length) content = <Table aria-label={label} className="job-table">
+  else if (rows.length) content = <Table aria-label={label} className="[&_tbody_th]:py-2 [&_th[scope=col]]:whitespace-normal">
     <thead><tr>{columns.map((heading, column) => <th scope="col" key={column}>{heading}</th>)}</tr></thead>
     <tbody ref={watch}>{rows.map(job => <Task key={job.versionId} job={job} model={model} />)}</tbody>
   </Table>;
@@ -122,16 +128,18 @@ export default function PackageJobs({ model }: Tasks) {
   </>;
 }
 
+const hint = "package-upload-hint mt-2 mb-0 flex flex-wrap items-baseline gap-x-3 gap-y-2 text-base text-muted-foreground sm:gap-x-4 sm:gap-y-1.5 sm:text-sm";
+
 export function PackageUploadHint({ versionId, model }: Tasks & { versionId: string }) {
   const { t, Link } = useUi();
   const current = model.jobs.find(job => job.versionId === versionId);
   if (!current && !model.error) return null;
-  const more = <Link className={current ? "job-link" : undefined} href="/account?tab=uploads">
+  const more = <Link className={textLink} href="/account?tab=uploads">
     {t("View tasks")}<ArrowRight size={14} aria-hidden="true" />
   </Link>;
-  return current ? <div className="package-upload-hint">
+  return current ? <div className={hint}>
     <Task compact model={model} job={current} />
     {more}
-    {model.error && <span role="alert">{t(model.error)}</span>}
-  </div> : <p className="package-upload-hint" role="status">{t(model.error)} {more}</p>;
+    {model.error && <span role="alert" className={errorText}>{t(model.error)}</span>}
+  </div> : <p className={hint} role="status">{t(model.error)} {more}</p>;
 }

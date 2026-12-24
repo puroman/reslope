@@ -2,7 +2,6 @@ import namedColors from "color-name";
 
 const colorLiteral = /#[\da-f]{3,4}\b|#[\da-f]{6}(?:[\da-f]{2})?\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\s*\(/i;
 const colorProperty = /color|^(?:background|fill|stroke|border|outline|shadow)$/i;
-const legacyClass = /(?:^|\s)(?:btn|icon-btn|shell-icon-btn|glass-dot-btn|hm-tabs?|kind-chip|auth-chip|pin-chip|tag-chip|menu-item|menu-sep|more-menu|quiet-select|title-input|avatar-img|ui-dialog-[\w-]+|ui-tooltip(?:-[\w-]+)?)(?=\s|$)/;
 const nativeControls = new Set(["button", "input", "textarea", "select", "dialog"]);
 const blockingDialogs = new Set(["alert", "confirm", "prompt"]);
 
@@ -151,18 +150,17 @@ const plugin = {
         }
       },
     }), true),
-    "use-components": rule("Use a design catalogue component instead of this control or legacy class.", (context, report) => {
-      const catalogue = context.options[0]?.catalogue;
+    "use-components": rule("Use a design catalogue component instead of this control or ds class.", (context, report) => {
+      if (context.options[0]?.catalogue) return {};
       return {
         JSXOpeningElement(node) {
-          if (catalogue) return;
           if (node.name.type === "JSXIdentifier" && nativeControls.has(node.name.name)) report(node.name);
           if (node.attributes.some(attr => attr.type === "JSXAttribute" && nameOf(attr.name) === "popover")) report(node);
         },
         JSXAttribute(node) {
           if (nameOf(node.name) !== "className") return;
           classLiterals(context, node.value?.type === "JSXExpressionContainer" ? node.value.expression : node.value, (part, classes) => {
-            if (legacyClass.test(classes) || (!catalogue && /(?:^|\s)ds-[\w-]+/.test(classes))) report(part);
+            if (/(?:^|\s)ds-[\w-]+/.test(classes)) report(part);
           });
         },
       };

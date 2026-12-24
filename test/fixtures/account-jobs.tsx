@@ -1,7 +1,6 @@
 import "@reslope/ui/design/tokens.css";
 import "../../apps/web/src/base.css";
 import "../../apps/web/src/fonts.css";
-import "../../apps/web/src/shell.css";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider, useSearchParams } from "react-router";
 import { translatorFor } from "@reslope/contracts/i18n";

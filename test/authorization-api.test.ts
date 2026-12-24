@@ -21,7 +21,7 @@ import { putUserSiteRole } from "./site-role";
 
 afterEach(closeDbForTests);
 const origin = "https://authorization.example";
-const address = origin + "/api/authorization/bindings";
+const address = origin + "/api/v1/authorization/bindings";
 const target = (id: string) => ({ params: Promise.resolve({ id }) });
 const ids = (rows: { id: string }[]) => rows.map(row => row.id);
 const everyone = { type: "everyone" };

@@ -6,7 +6,7 @@ import {
 } from "@reslope/ui/editor/editing";
 
 describe("Starting a visual edit", () => {
-  const route = "/api/sites/logbook/edit-frame";
+  const route = "/api/v1/artifacts/logbook/edit-frame";
   it("uses the plain route when the revision is omitted or explicitly undefined", () => {
     expect(editFrameUrl("logbook")).toBe(route);
     expect(editFrameUrl("logbook", undefined)).toBe(route);

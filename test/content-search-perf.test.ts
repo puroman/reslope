@@ -42,7 +42,7 @@ it.runIf(Boolean(process.env.RESLOPE_DATABASE_URL && process.env.CONTENT_SEARCH_
           expect(hits[0].files[0].path).toMatch(/^part-\d+\.txt$/);
           if (sample > 0) timings[i].push(elapsed);
           const httpStart = performance.now();
-          const response = await search(new Request("https://bench.example.test/api/search?limit=20&q=" + encodeURIComponent(query)));
+          const response = await search(new Request("https://bench.example.test/api/v1/search?limit=20&q=" + encodeURIComponent(query)));
           const answer = await response.json();
           const duration = performance.now() - httpStart;
           expect(response.status).toBe(200);

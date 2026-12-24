@@ -1,5 +1,7 @@
-import { Inbox } from "lucide-react";
-import { Banner, Button, Checkbox, EmptyState, useConfirm, useToast } from "@reslope/ui/design";
+import { Inbox, UploadCloud } from "lucide-react";
+import { Button, Checkbox, EmptyState, useConfirm, useToast } from "@reslope/ui/design";
+import { cn } from "@reslope/ui/cn";
+import { scrollClass, toolbarClass } from "@reslope/ui/feed/classes";
 import { SharingFilters } from "@reslope/ui/feed/filter-fields";
 import { PinnedStrip } from "@reslope/ui/feed/pinned-strip";
 import { EmptySearchResults } from "@reslope/ui/feed/empty-search-results";
@@ -14,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { countText } from "@reslope/contracts/i18n";
 import { useUi } from "@reslope/ui/runtime";
 import { SelectionBar, SelectionToggle } from "@reslope/ui/feed-selection";
+import { UploadButton } from "@reslope/ui/upload/feed-upload";
 import MoveSharingDialog from "@reslope/ui/sharing/move-dialog";
 import BulkSharingDialog from "@reslope/ui/sharing/bulk-dialog";
 import ConfirmDialog from "@reslope/ui/confirm-dialog";
@@ -24,6 +27,11 @@ import { DIRECTORY_PAGE_SIZE } from "@reslope/contracts/directory";
 import { useRevalidator, useSearchParams } from "react-router";
 import type { translator } from "./i18n";
 import type { Presentation } from "./presentation";
+
+const optionClass = "inline-flex cursor-pointer items-center gap-2 text-base whitespace-nowrap sm:text-sm";
+const pickClass = "lib-pick relative inline-grid cursor-pointer place-items-center";
+/* The box sits on a small plate, so it shows on a dark cover as well as on a light one. */
+const cardPick = "-m-2 size-11 before:absolute before:inset-2.5 before:rounded-md before:border before:border-input before:bg-(--glass-strong)";
 
 export function Directory({ listing, t, recent }: { listing: Presentation; recent?: RecentShelf; t: ReturnType<typeof translator> }) {
   const [params, setParams] = useSearchParams();
@@ -41,9 +49,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const [message, setMessage] = useState("");
   useEffect(() => { if (message) showToast({ title: message, type: "success" }); }, [message, showToast]);
   const folderId = "folder" in query && folders?.some(folder => folder.id === query.folder) ? query.folder : null;
-  const updatePicking = query.scope === "owned" && params.get("intent") === "update";
   const canSelect = Boolean(listing.viewer) && "folder" in query && query.scope !== "public" &&
-    !updatePicking &&
     (query.scope === "owned" || query.scope === "collab" || query.folder !== "all");
   const selected = items.filter(item => selecting && checked.includes(item.id));
   const slugs = selected.map(item => item.id);
@@ -62,7 +68,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
     if (dialog?.kind !== "delete") return;
     const failed: string[] = [];
     for (const id of dialog.slugs) {
-      const response = await request(`/api/sites/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
+      const response = await request(`/api/v1/artifacts/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
       if (!response || (!response.ok && response.status !== 404)) failed.push(id);
     }
     if (failed.length) {
@@ -88,7 +94,9 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
 
   const hasTextOrKindFilter = Boolean(query.q.trim()) || query.kind !== "all";
   const hasActiveFilter = hasTextOrKindFilter || query.includeDrafts || query.includeRetired || ("folder" in query && query.folder !== "all");
-  const showPins = !recent && query.scope === "feed" && !hasActiveFilter && !query.tags.length;
+  const unfiltered = !recent && !hasActiveFilter && !query.tags.length;
+  const showPins = unfiltered && query.scope === "feed";
+  const isEmptyLibrary = unfiltered && !total && (query.scope === "feed" || query.scope === "owned");
   function clearFilters() {
     const next = new URLSearchParams(params);
     for (const key of ["q", "kind", "folder", "page", "include_drafts", "include_retired"]) next.delete(key);
@@ -96,7 +104,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   }
 
   function selectionBox(item: Presentation["items"][number]) {
-    return canSelect && selecting && <label className="lib-pick"><Checkbox aria-label={t("Select {title}", { title: item.title })} checked={checked.includes(item.id)}
+    return canSelect && selecting && <label className={cn(pickClass, view === "list" ? "-m-1.5 size-7 pointer-coarse:-m-3.5 pointer-coarse:size-11" : cardPick)}><Checkbox aria-label={t("Select {title}", { title: item.title })} checked={checked.includes(item.id)}
       onChange={event => setChecked(event.target.checked ? [...checked, item.id] : checked.filter(id => id !== item.id))} /></label>;
   }
 
@@ -149,26 +157,28 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
               onRenamed={afterChange} onDeleted={() => change("folder", "")} />}
           {canSelect && <SelectionToggle active={selecting} onClick={toggleSelection} />}
           {recent && recent.items.length > 0 && <Button variant="ghost" size="sm" onClick={() => void clearHistory()}>{t("Clear history")}</Button>}
-          <DisplayMenu view={view} setView={setView} sort={query.sort} setSort={sort => change("sort", sort)}
+          <UploadButton bar />
+          <DisplayMenu selection={canSelect ? { active: selecting, toggle: toggleSelection } : undefined} view={view} setView={setView} sort={query.sort} setSort={sort => change("sort", sort)}
             pageSize={pageSize} setPageSize={size => change("pageSize", size)} />
         </>} />
-      {"sharing" in query && query.scope === "owned" && listing.sharingCounts && <div className="app-toolbar"><SharingFilters counts={listing.sharingCounts}
+      {"sharing" in query && query.scope === "owned" && listing.sharingCounts && <div className={toolbarClass}><SharingFilters counts={listing.sharingCounts}
         value={query.sharing} select={value => change("sharing", value === "all" ? "" : value)} /></div>}
-      {!recent && !listing.anonymous && (query.scope === "feed" || query.scope === "collab" || query.scope === "public") && <div className="app-toolbar">
-        <label><Checkbox checked={Boolean(query.includeDrafts)} onChange={event => change("include_drafts", event.target.checked ? "1" : "")} /> {t("Include drafts")}</label>
-        {!query.q && !query.tags.length && <label><Checkbox checked={Boolean(query.includeRetired)} onChange={event => change("include_retired", event.target.checked ? "1" : "")} /> {t("Include retired")}</label>}
+      {!recent && !listing.anonymous && (query.scope === "feed" || query.scope === "collab" || query.scope === "public") && <div className={toolbarClass}>
+        <label className={optionClass}><Checkbox checked={Boolean(query.includeDrafts)} onChange={event => change("include_drafts", event.target.checked ? "1" : "")} />{t("Include drafts")}</label>
+        {!query.q && !query.tags.length && <label className={optionClass}><Checkbox checked={Boolean(query.includeRetired)} onChange={event => change("include_retired", event.target.checked ? "1" : "")} />{t("Include retired")}</label>}
       </div>}
-      <div className="app-scroll" ref={scroller}>
+      <div className={scrollClass} ref={scroller}>
         {showPins && listing.pinnedSites && <PinnedStrip items={listing.pinnedSites} SiteLink={FeedLink}
           onUnpin={site => void itemActions.togglePin({ id: site.slug, pinned: true })} />}
-        {updatePicking && <div className="lib-notice"><Banner announce="polite" actions={<Button size="sm" onClick={() => change("intent", "")}>{t("Cancel")}</Button>}>
-          {t("Choose the artifact to update. Its new version keeps the same link.")}</Banner></div>}
         {recent && !recent.ready ? <ResultsSkeleton /> : items.length > 0 ? <FeedResults view={view} items={items} selected={slugs} actions={itemActions}
           tagGroups={listing.tagGroups?.map(({ name }) => name) ?? []} toggleTag={tag => change("tag", query.tags.includes(tag) ? query.tags.filter(t => t !== tag) : [...query.tags, tag])}
-          selectionBox={selectionBox} updatePicking={updatePicking} removeRecent={recent?.remove} canPin={Boolean(listing.viewer || listing.anonymous)} /> : query.scope === "owned" && "sharing" in query && query.sharing !== "all" ? <EmptyState icon={<Inbox />} heading="h3"
+          selectionBox={selectionBox} removeRecent={recent?.remove} canPin={Boolean(listing.viewer || listing.anonymous)} /> : query.scope === "owned" && "sharing" in query && query.sharing !== "all" ? <EmptyState icon={<Inbox />} heading="h3"
           title={t("No sites match this sharing filter")} actions={<Button onClick={() => change("sharing", "")}>{t("Show all sharing states")}</Button>} />
         : hasTextOrKindFilter ? <EmptySearchResults query={query.q} onClear={clearFilters} />
         : recent && !recent.items.length ? <EmptyState icon={<Inbox />} heading="h3" title={t("No view history yet")}>{t("Artifacts you open in this browser appear here.")}</EmptyState>
+        : isEmptyLibrary ? <EmptyState icon={<UploadCloud />} heading="h3" title={t("Nothing here yet")} actions={<UploadButton />}>
+          <p className="m-0 max-sm:hidden">{t("Upload a file, or drop a file or a whole folder anywhere on this page. Web pages, PDF, Word, PowerPoint and archives such as ZIP work.")}</p>
+          <p className="m-0 sm:hidden">{t("Upload a web page, PDF, Word, PowerPoint or an archive such as ZIP. To upload a folder, zip it first.")}</p></EmptyState>
         : <EmptyState icon={<Inbox />} heading="h3" title={t("No artifacts found")} />}
         {(query.page > 0 || totalPages > 1) && <Pager page={query.page} pages={totalPages} onPage={changePage} />}
       </div>

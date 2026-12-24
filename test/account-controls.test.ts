@@ -130,13 +130,13 @@ it("shows a new token once, clears it on dismissal and revokes only the selected
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await click("Create personal token");
-  expect(fetch).toHaveBeenCalledWith("/team/api/me/tokens", expect.objectContaining({ method: "POST", body: JSON.stringify({ name: row.name }) }));
+  expect(fetch).toHaveBeenCalledWith("/team/api/v1/me/tokens", expect.objectContaining({ method: "POST", body: JSON.stringify({ name: row.name }) }));
   expect(host.textContent.split(sample)).toHaveLength(2);
   expect(host.textContent).toContain("Never used");
   await click("Dismiss token");
   expect(host.innerHTML.includes(sample)).toBe(false);
   await click("Revoke token");
-  expect(fetch).toHaveBeenCalledWith("/team/api/me/tokens/example", { method: "DELETE" });
+  expect(fetch).toHaveBeenCalledWith("/team/api/v1/me/tokens/example", { method: "DELETE" });
   expect(host.textContent).toContain("No tokens yet");
   expect(host.innerHTML.includes(sample) || JSON.stringify(log.mock.calls).includes(sample)).toBe(false);
 });
@@ -153,7 +153,7 @@ it("distinguishes exact write scopes and encodes the connection id for removal",
   expect(host.textContent).toContain("Read and change");
   expect(host.textContent).toContain("Read only");
   await click("Disconnect");
-  expect(fetch).toHaveBeenCalledWith("/team/api/me/connections/a%2Fb%3F", { method: "DELETE" });
+  expect(fetch).toHaveBeenCalledWith("/team/api/v1/me/connections/a%2Fb%3F", { method: "DELETE" });
   expect(host.textContent).toContain("Try later");
   expect(host.textContent).toContain("No applications are connected");
 });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cn } from "../cn";
 import { Banner, Button, ButtonLink, SettingsItem, SettingsPage, SettingsRows } from "../design";
 import { useUi } from "../runtime";
 import { useAccountLookup } from "./account-lookup";
@@ -12,7 +13,7 @@ type Outcome = "saving" | "changed" | { added: number } | { error: string };
 export default function ClaimArtifacts(props: Props) {
   const { t } = useUi();
   return <SettingsPage title={t("Add browser-created artifacts to my account")}>
-    <div className="claim-artifacts"><Transfer key={props.accountId} {...props} /></div>
+    <div className="claim-artifacts grid gap-3"><Transfer key={props.accountId} {...props} /></div>
   </SettingsPage>;
 }
 
@@ -22,8 +23,8 @@ function Transfer({ accountId, onClaimed }: Props) {
   const pending = useRef(false);
   const lookup = useAccountLookup(accountId ?? "anonymous", useCallback(async () => {
     const [drafts, preferences] = await Promise.all([
-      json<{ sites: Draft[] }>("/api/me/adopt"),
-      json<{ defaultTenant: Destination | null }>("/api/me/sharing/preferences"),
+      json<{ sites: Draft[] }>("/api/v1/me/adopt"),
+      json<{ defaultTenant: Destination | null }>("/api/v1/me/sharing/preferences"),
     ]);
     return { sites: drafts.sites, tenant: preferences.defaultTenant };
   }, [json]));
@@ -42,7 +43,7 @@ function Transfer({ accountId, onClaimed }: Props) {
     pending.current = true;
     setOutcome("saving");
     try {
-      const { adopted } = await json<{ adopted: number }>("/api/me/adopt", { method: "POST", body: { accountId, tenantId, siteIds } });
+      const { adopted } = await json<{ adopted: number }>("/api/v1/me/adopt", { method: "POST", body: { accountId, tenantId, siteIds } });
       if (!pending.current) return;
       setOutcome({ added: adopted });
       onClaimed();
@@ -77,6 +78,6 @@ function Transfer({ accountId, onClaimed }: Props) {
       {t("They will belong to your account and move to your default tenant: {name}.", { name: tenant.name })}</Banner>
     : <Banner tone="danger">{t("Your default publishing tenant is unavailable. Contact an administrator.")}</Banner>}
     <SettingsRows>{sites.map(({ slug, title }) => <SettingsItem key={slug} title={title} />)}</SettingsRows>
-    <div className="claim-actions"><ButtonLink href="/account" component={Link}>{t("Cancel")}</ButtonLink></div>
+    <div className="flex justify-end"><ButtonLink href="/account" component={Link}>{t("Cancel")}</ButtonLink></div>
   </>;
 }

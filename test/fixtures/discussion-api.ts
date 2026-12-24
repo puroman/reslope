@@ -55,7 +55,7 @@ export function discussionApi(now: number) {
     permissions: { ...detail.permissions, messages: grants(messages.slice(0, PAGE)) } });
 
   function answer({ method, path, query }: Exchange, body: Record<string, never>): [number, unknown] {
-    const [, , , , resource, id, part, messageId, reactions] = path.split("/");
+    const [, , , , , resource, id, part, messageId, reactions] = path.split("/");
     if (resource === "likes") {
       const mine = likes.findIndex(({ who }) => who === viewer);
       if (method === "PUT" && body.liked !== mine >= 0) { if (mine < 0) likes.unshift({ who: viewer, at: time() }); else likes.splice(mine, 1); }
@@ -64,7 +64,6 @@ export function discussionApi(now: number) {
     }
     if (resource === "versions") return [200, { versions: versions.map(({ id, number, at, who }, index) =>
       ({ id, number, createdAt: at, current: index === 0, fileCount: 1, source: "edit", actor: { id: who, name: PEOPLE[who], own: who === viewer } })) }];
-    if (resource === "comment-settings") return [200, { mainPolicy: "login", readerAccess: false }];
     if (resource !== "comments") return [404, {}];
     if (id === "permissions") return [200, { userId: viewer || null, isAuthenticated: Boolean(viewer), needsLogin: false, canRead: true, canCreate: true, canReply: true,
       canAggregate: true, canManageSettings: true, canModerate: true, canResolveAny: true, canReadVersions: true }];

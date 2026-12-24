@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Button, Dialog } from "@reslope/ui/design";
 import SharingMore from "@reslope/ui/sharing/sharing-more";
 import "@reslope/ui/design/tokens.css";
-import "../../packages/ui/sharing/sharing-surfaces.css";
 
 function Fixture() {
   const [selected, setSelected] = useState("");

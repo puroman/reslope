@@ -1,34 +1,84 @@
 import { createHash, randomBytes } from "node:crypto";
 import { config } from "./config";
 import { syncGuestMarkers } from "./guest-markers";
+import { MIGRATIONS, type Migration } from "./migrations";
 import type { RbacQuery } from "./rbac-store";
-import { EDITOR_MANAGEMENT_PERMISSIONS } from "./rbac";
-import { installViewerAccess } from "./sharing/viewer-access";
+
+export type Dialect = "postgres" | "sqlite";
+export type Migrations = readonly Migration[];
+
+const BASELINE = "0001-reslope";
 
 export class UnsupportedSchemaError extends Error {
-  constructor() {
-    super("Unsupported database schema. Reslope 0.1 requires a fresh database or a matching Reslope backup.");
+  constructor(message = "Unsupported database schema. Reslope 0.1 requires a fresh database or a matching Reslope backup.", options?: ErrorOptions) {
+    super(message, options);
   }
 }
 
-export async function initializeSchema(q: RbacQuery, schema: string, install: () => void | Promise<void>) {
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+interface Setup {
+  dialect: Dialect;
+  /** The schema of 0.1, which every database starts from. */
+  baseline: string;
+  /** Tests bring their own. */
+  migrations?: Migrations;
+  /** Runs several statements in the open transaction. */
+  run: (sql: string) => unknown;
+}
+
+/** Creates or upgrades the database. The caller holds the lock and the transaction, so a failure changes nothing. */
+export async function initializeSchema(q: RbacQuery, { dialect, baseline, migrations = MIGRATIONS, run }: Setup) {
   await q("CREATE TABLE IF NOT EXISTS schema_migrations (id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at BIGINT NOT NULL)");
-  const rows = await q("SELECT id,checksum FROM schema_migrations");
-  const checksum = createHash("sha256").update(schema).digest("hex");
-  if (!rows.length) {
-    await install();
+  const rows = await q("SELECT id,checksum FROM schema_migrations"), fresh = !rows.length;
+  if (fresh) {
+    await run(baseline);
     await q("INSERT INTO artifact_data_identity_secret(id,secret) VALUES('active',$1)", [randomBytes(32).toString("hex")]);
-    await q("INSERT INTO schema_migrations(id,checksum,applied_at) VALUES('0001-reslope',$1,$2)", [checksum, Date.now()]);
-  } else if (rows.length !== 1 || rows[0].id !== "0001-reslope" || rows[0].checksum !== checksum) {
+    await q("INSERT INTO schema_migrations(id,checksum,applied_at) VALUES($1,$2,$3)", [BASELINE, sha256(baseline), Date.now()]);
+  } else if (rows.length !== 1 || rows[0].id !== BASELINE || rows[0].checksum !== sha256(baseline)) {
     throw new UnsupportedSchemaError();
   }
+
+  for (const id of await applyMigrations(q, dialect, migrations, run)) {
+    if (!fresh) console.info(`[database] applied migration ${id}`);
+  }
   await syncGuestMarkers(q, config.allowedEmailDomains);
-  await syncEditorPermissions(q);
-  await installViewerAccess(q);
 }
 
-/** Grants added after the frozen 0001 catalog; idempotent on every start. */
-export async function syncEditorPermissions(q: RbacQuery) {
-  for (const permission of EDITOR_MANAGEMENT_PERMISSIONS)
-    await q("INSERT INTO role_permissions(role_id,permission_code) VALUES('editor',$1) ON CONFLICT DO NOTHING", [permission]);
+/**
+ * 0.2 refuses a second row in schema_migrations, so later changes have their own table and 0.2 can still be started again.
+ * The reference stops a restore of a backup from before this table, which would keep these rows and undo the changes.
+ */
+async function applyMigrations(q: RbacQuery, dialect: Dialect, migrations: Migrations, run: Setup["run"]) {
+  await q(`CREATE TABLE IF NOT EXISTS applied_migrations (id TEXT PRIMARY KEY, checksum TEXT NOT NULL, breaking INTEGER NOT NULL,
+    applied_at BIGINT NOT NULL, baseline TEXT NOT NULL REFERENCES schema_migrations(id))`);
+  const applied = await q("SELECT id,checksum,breaking FROM applied_migrations ORDER BY id");
+  const known = new Set(migrations.map(({ id }) => id)), last = migrations.at(-1)?.id ?? "";
+  for (const { id, breaking } of applied as { id: string; breaking: number }[]) {
+    // A newer release was here. Its additions do no harm unless it said so.
+    if (!known.has(id) && (breaking || id < last)) {
+      throw new UnsupportedSchemaError(`Another Reslope release changed this database (${id}), and this one cannot use it. Start the newer release or restore the backup from before the upgrade.`);
+    }
+  }
+
+  const added: string[] = [];
+  for (const { id, sql, breaking } of migrations) {
+    const text = typeof sql === "string" ? sql : sql[dialect], checksum = sha256(text);
+    const done = applied.find(row => row.id === id);
+    if (done) {
+      if (done.checksum !== checksum) throw new UnsupportedSchemaError(`Migration ${id} differs from the one this database was upgraded with. Start an official Reslope release.`);
+      continue;
+    }
+    try {
+      await run(text);
+    } catch (cause) {
+      // Driver messages can quote stored rows. The code is enough to look the problem up.
+      const code = cause instanceof Error && "code" in cause ? ` (${cause.code})` : "";
+      throw new UnsupportedSchemaError(`Database migration ${id} failed${code}. Nothing was changed.`, { cause });
+    }
+    await q("INSERT INTO applied_migrations(id,checksum,breaking,applied_at,baseline) VALUES($1,$2,$3,$4,$5)",
+      [id, checksum, breaking ? 1 : 0, Date.now(), BASELINE]);
+    added.push(id);
+  }
+  return added;
 }

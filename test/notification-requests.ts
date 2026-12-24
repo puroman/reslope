@@ -9,7 +9,7 @@ async function answer<T>(response: Response | Promise<Response>): Promise<T> {
   return body;
 }
 const get = (request: Request, query: Record<string, string> = {}) =>
-  new Request(`${new URL(request.url).origin}/api/notifications?${new URLSearchParams(query)}`, { headers: request.headers });
+  new Request(`${new URL(request.url).origin}/api/v1/notifications?${new URLSearchParams(query)}`, { headers: request.headers });
 const post = (request: Request, body: unknown) =>
   new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify(body) });
 

@@ -1,6 +1,5 @@
 import { RouterLink } from "./router-link";
 import { Button, ButtonLink, Field, FocusCard, Input } from "@reslope/ui/design";
-import "./focus-pages.css";
 import { ReaderAccessDenied, ReaderVersionMissing } from "@reslope/ui/reader/access-notice";
 import MainPasscodeForm from "@reslope/ui/reader/main-passcode-entry";
 import { ForgetUnavailableVisit } from "./recent-directory";
@@ -9,6 +8,7 @@ import type { BrowserIdentity } from "@reslope/contracts/browser";
 import { useState } from "react";
 import { SignInLinks } from "./approval";
 import { LockKeyhole, UserX, FileX } from "lucide-react";
+import { focusFeedback, focusStack } from "./focus-classes";
 import type { translator } from "./i18n";
 import { loginPath, mountedPath } from "./paths";
 import type { ShellPage } from "./presentation";
@@ -26,7 +26,7 @@ function ReaderRecoveryActions({ identity, basename, t, primary = true }: { iden
       const target = location.pathname + location.search + location.hash;
       const href = loginPath(target) + (switchAccount ? "&switch_account=1" : "");
       if (switchAccount) {
-        const logout = await fetch(mountedPath(basename, "/api/auth/logout"), { method: "POST", credentials: "same-origin", cache: "no-store" });
+        const logout = await fetch(mountedPath(basename, "/api/v1/auth/logout"), { method: "POST", credentials: "same-origin", cache: "no-store" });
         if (!logout.ok || (await logout.json()).ok !== true) throw new Error("Sign-out failed");
       }
       location.assign(mountedPath(basename, href));
@@ -45,7 +45,7 @@ function ReaderRecoveryActions({ identity, basename, t, primary = true }: { iden
 
 export function MainPasscodePage({ page, basename, t }: { page: Extract<ShellPage, { page: "main-passcode" }>; basename: string; t: Translator }) {
   const { slug, version, error, identity } = page;
-  const action = mountedPath(basename, `/api/sites/${encodeURIComponent(slug)}/main-sharing/unlock`);
+  const action = mountedPath(basename, `/api/v1/artifacts/${encodeURIComponent(slug)}/main-sharing/unlock`);
   return <MainPasscodeForm action={action} homeHref={mountedPath(basename, "/")} version={version} error={error}
     label={identity.user?.email || identity.user?.displayName} signInEnabled={identity.oidcEnabled} t={t}>
     <ReaderRecoveryActions identity={identity} basename={basename} t={t} primary={false} />
@@ -84,12 +84,12 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
     };
     return <FocusCard title={t("Enter the passcode")}
       description={t("The person who shared this link protected it with a passcode.")}>
-      <form method="post" className="focus-page-stack" action={mountedPath(basename, `/api/shares/${encodeURIComponent(token)}/unlock${versionQuery}`)}>
+      <form method="post" className={focusStack} action={mountedPath(basename, `/api/v1/shares/${encodeURIComponent(token)}/unlock${versionQuery}`)}>
         <Field label={t("Passcode")}>
           <Input name="passcode" autoComplete="off" spellCheck={false} required maxLength={64}
             aria-invalid={!!unlockError} aria-describedby="share-passcode-feedback" />
         </Field>
-        <div className="focus-page-feedback" id="share-passcode-feedback">{unlockError && <span role="alert">{messages[unlockError]}</span>}</div>
+        <div className={focusFeedback} id="share-passcode-feedback">{unlockError && <span role="alert">{messages[unlockError]}</span>}</div>
         <Button type="submit" variant="primary" size="lg">{t("View")}</Button>
       </form>
     </FocusCard>;
@@ -98,8 +98,8 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
     const returnTo = `/v/${encodeURIComponent(token)}${versionQuery}`;
     return <FocusCard title={t("Sign in to view")} glyph={<LockKeyhole size={20} />}
       description={t("Sign in with your account to open this shared artifact.")}>
-      {instance?.signInEnabled ? <div className="focus-page-stack"><SignInLinks returnTo={returnTo} t={t} /></div>
-        : <p>{t("This deployment has no sign-in configured yet. Ask the person who shared it for a different link.")}</p>}
+      {instance?.signInEnabled ? <div className={focusStack}><SignInLinks returnTo={returnTo} t={t} /></div>
+        : <p className="m-0">{t("This deployment has no sign-in configured yet. Ask the person who shared it for a different link.")}</p>}
     </FocusCard>;
   }
   const forbidden = share.kind === "forbidden";

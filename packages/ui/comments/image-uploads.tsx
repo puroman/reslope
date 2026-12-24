@@ -1,7 +1,10 @@
 import { useRef, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ImagePlus, X } from "lucide-react";
-import { Input, Pressable } from "../design";
+import { cn } from "../cn";
+import { Button, Input } from "../design";
+import { smallText } from "../design/overlay";
+import { composerTool, errorText, microText } from "./classes";
 import { CommentImage } from "./comment-images";
 import type { Composer, ComposerState } from "./core/composer";
 import { IMAGE_TYPES, MOST_IMAGES, type Upload } from "./core/images";
@@ -27,27 +30,28 @@ export function ImageUploads({ composer, writing, endpoint, shareToken, disabled
   const take = (away: () => void) => { flushSync(away); add.current?.focus(); };
   const progress = ({ percent, problem }: Upload) => problem ? t(problems[problem]) : percent === 100 ? t("Processing image…") : t("Uploading {percent}%", { percent });
   return <>
-    {imageRefusal && <p role="alert" className="comment-error">{t(refusals[imageRefusal])}</p>}
-    {images.length + uploads.length > 0 && <div className="comment-upload-list">
-      {images.map(image => <div key={image.id} className="comment-upload-item">
+    {imageRefusal && <p role="alert" className={cn("comment-error basis-full px-2", errorText)}>{t(refusals[imageRefusal])}</p>}
+    {images.length + uploads.length > 0 && <div className="my-2 flex basis-full flex-wrap gap-2 px-1">
+      {images.map(image => <div key={image.id} className="comment-upload-item relative pointer-coarse:grid pointer-coarse:grid-cols-[auto_44px] pointer-coarse:items-start pointer-coarse:gap-1">
         <CommentImage attachment={image} endpoint={endpoint} shareToken={shareToken} />
-        {resized.includes(image.id) && <small role="status">{t("Resized to fit the image limit")}</small>}
-        <Pressable className="comment-upload-remove" disabled={disabled} aria-label={t("Remove image")}
-          onClick={() => take(() => composer.removeImage(image))}><X size={14} /></Pressable>
+        {resized.includes(image.id) && <small role="status" className={cn("mt-1 block max-w-28 text-muted-foreground pointer-coarse:col-span-full pointer-coarse:row-start-2", microText)}>{t("Resized to fit the image limit")}</small>}
+        <Button variant="secondary" size="xs" iconOnly disabled={disabled} aria-label={t("Remove image")}
+          className="comment-upload-remove absolute -top-2 -right-2 rounded-full dark:bg-card dark:hover:bg-accent pointer-coarse:static pointer-coarse:col-start-2 pointer-coarse:row-start-1 pointer-coarse:size-11"
+          onClick={() => take(() => composer.removeImage(image))}><X size={14} /></Button>
       </div>)}
-      {uploads.map(upload => <div key={upload.id} className="comment-upload-pending">
-        <span title={upload.name}>{upload.name}</span><small role={upload.problem ? "alert" : "status"}>{progress(upload)}</small>
-        {upload.problem ? <Pressable onClick={() => composer.retryUpload(upload.id)}>{t("Retry")}</Pressable>
-          : <progress max={100} value={upload.percent} aria-label={t("Image upload progress")} />}
-        <Pressable aria-label={t("Remove image")} onClick={() => take(() => composer.cancelUpload(upload.id))}><X size={14} /></Pressable>
+      {uploads.map(upload => <div key={upload.id} className={cn("comment-upload-pending flex w-full min-w-0 flex-wrap items-center gap-1.5 rounded-lg border border-border p-2", smallText)}>
+        <span className="min-w-0 flex-1 truncate" title={upload.name}>{upload.name}</span><small className={upload.problem ? "text-destructive" : "text-muted-foreground"} role={upload.problem ? "alert" : "status"}>{progress(upload)}</small>
+        {upload.problem ? <Button variant="ghost" size="xs" className="pointer-coarse:min-h-11" onClick={() => composer.retryUpload(upload.id)}>{t("Retry")}</Button>
+          : <progress className="order-1 h-1 w-full accent-brand" max={100} value={upload.percent} aria-label={t("Image upload progress")} />}
+        <Button variant="ghost" size="xs" iconOnly className="pointer-coarse:size-11" aria-label={t("Remove image")} onClick={() => take(() => composer.cancelUpload(upload.id))}><X size={14} /></Button>
       </div>)}
     </div>}
-    <div className="comment-image-tools">
+    <div className="flex flex-1 items-center">
       {children}
       <Input ref={picker} type="file" accept={IMAGE_TYPES.join()} multiple hidden aria-label={t("Attach images")}
         onChange={event => { composer.addImages([...event.target.files ?? []]); event.target.value = ""; }} />
-      <Pressable ref={add} disabled={disabled || images.length + uploads.length >= MOST_IMAGES} aria-label={t("Attach images")}
-        title={t("Paste a screenshot or attach an image")} onClick={() => picker.current?.click()}><ImagePlus size={16} /></Pressable>
+      <Button variant="ghost" size="sm" iconOnly className={composerTool} ref={add} disabled={disabled || images.length + uploads.length >= MOST_IMAGES} aria-label={t("Attach images")}
+        title={t("Paste a screenshot or attach an image")} onClick={() => picker.current?.click()}><ImagePlus /></Button>
     </div>
   </>;
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { stripTypeScriptTypes } from "node:module";
 import puppeteer, { type Browser, type Frame, type Page } from "puppeteer-core";
+import { transformWithOxc } from "vite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { injectVisualEditor, PREVIEW_SANDBOX_CSP } from "@/lib/preview";
 import { framePage } from "@/lib/viewing/page";
@@ -36,7 +36,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Following fragments in a sandboxed doc
   }
 
   beforeAll(async () => {
-    const bridge = stripTypeScriptTypes(readFileSync(new URL("../apps/web/src/reader-preview-location.ts", import.meta.url), "utf8"));
+    const bridge = (await transformWithOxc(readFileSync(new URL("../apps/web/src/reader-preview-location.ts", import.meta.url), "utf8"), "reader-preview-location.ts")).code;
     server = createServer((request, response) => {
       const path = request.url!;
       if (path === "/reader-bridge.js") {

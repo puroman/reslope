@@ -23,7 +23,7 @@ for (const mount of process.env.RESLOPE_MULTI_CLIENT_URL ? [""] : ["", "/migrati
         if (!response.ok) throw new Error(route + " " + response.status);
         return response.json();
       }
-      const { folder } = await post("/api/me/folders", { name: title });
+      const { folder } = await post("/api/v1/me/folders", { name: title });
       const slugs = [];
       for (const suffix of ["A", "B"]) {
         const { slug } = await post("/api/v1/publications", { title: title + " " + suffix, visibility: "private", html: "<h1>Selection fixture</h1>" });
@@ -60,7 +60,7 @@ for (const mount of process.env.RESLOPE_MULTI_CLIENT_URL ? [""] : ["", "/migrati
     await page.waitForSelector(deleteDialog, { visible: true });
     await click(deleteDialog + " footer button", "Cancel");
     await page.waitForSelector(deleteDialog, { hidden: true });
-    const assignments = () => page.evaluate(async path => (await (await fetch(path + "/api/me/folders")).json()).assign, path);
+    const assignments = () => page.evaluate(async path => (await (await fetch(path + "/api/v1/me/folders")).json()).assign, path);
     async function openMove() {
       await click(bar + " button", "Move documents");
       const destination = await page.waitForSelector(dialog + " select", { visible: true });

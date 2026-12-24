@@ -18,7 +18,7 @@ export function useSiteActions(tokens: Readonly<Record<string, string | undefine
     announce(message);
     window.setTimeout(() => announce(null), 2400);
   }, []);
-  const endpoint = (id: string) => "/api/sites/" + id;
+  const endpoint = (id: string) => "/api/v1/artifacts/" + id;
   const open = (id: string) => "/s/" + id;
 
   async function copyLink(id: string, href?: string) {

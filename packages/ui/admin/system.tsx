@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { AdminLogEntry } from "@reslope/contracts/admin";
+import { code } from "../account/classes";
+import { cn } from "../cn";
 import { Banner, Button, SearchField, SettingsItem, SettingsItemSkeleton, SettingsPage, SettingsRows, SettingsSection, SettingsToolbar, TableSkeleton, useConfirm } from "../design";
 import { useUi } from "../runtime";
 import ActionLog from "./action-log";
 import { useAdminData } from "./use-admin-data";
-import "./admin.css";
 
 const operations = [
   ["purge-deleted", "Purge deleted sites past retention"],
@@ -27,8 +28,8 @@ export default function AdminSystemPage() {
   const [failure, fail] = useState("");
   const params = new URLSearchParams({ limit: "200" });
   if (filter.trim()) params.set("target", filter.trim());
-  const log = useAdminData<{ entries: AdminLogEntry[] }>(`/api/admin/log?${params}`);
-  const overview = useAdminData<{ runtime: { lines: string[] } }>("/api/admin/overview");
+  const log = useAdminData<{ entries: AdminLogEntry[] }>(`/api/v1/admin/log?${params}`);
+  const overview = useAdminData<{ runtime: { lines: string[] } }>("/api/v1/admin/overview");
   const error = failure || overview.error || log.error;
 
   async function execute(job: Operation) {
@@ -41,7 +42,7 @@ export default function AdminSystemPage() {
     try {
       let indexed = 0;
       for (let pass = 1; pass <= 40; pass++) {
-        const { result } = await json<{ result: { indexed: number; remaining: number } }>("/api/admin/maintenance",
+        const { result } = await json<{ result: { indexed: number; remaining: number } }>("/api/v1/admin/maintenance",
           { method: "POST", body: { task, dryRun } });
         if (task !== "backfill-text") {
           report(`${task}${dryRun ? " (" + t("dry run") + ")" : ""}: ${JSON.stringify(result)}`);
@@ -58,7 +59,7 @@ export default function AdminSystemPage() {
   return <SettingsPage title={t("System")}>
     <SettingsSection title={t("Runtime")}>
       <SettingsRows aria-busy={!overview.data || undefined}>
-        {overview.data?.runtime.lines.map(text => <SettingsItem key={text} title={<span className="admin-line">{text}</span>} />)
+        {overview.data?.runtime.lines.map(text => <SettingsItem key={text} title={<span className={cn("admin-line font-normal", code)}>{text}</span>} />)
           ?? Array.from({ length: 4 }, (_, index) => <SettingsItemSkeleton key={index} description={false} />)}
       </SettingsRows>
     </SettingsSection>
@@ -68,7 +69,7 @@ export default function AdminSystemPage() {
           {running === job && <Loader2 className="spin" aria-hidden="true" />}{t("Run")}
         </Button>
       </SettingsItem>)}</SettingsRows>
-      {result && <Banner announce="polite"><code className="admin-code">{result}</code></Banner>}
+      {result && <Banner announce="polite"><code className={code}>{result}</code></Banner>}
       {error && <Banner tone="danger" announce="assertive">{error}</Banner>}
     </SettingsSection>
     <SettingsSection title={t("Action log")}>

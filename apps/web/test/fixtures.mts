@@ -200,8 +200,6 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
   const unlocks: any[] = [];
   const shareReads: any[] = [];
   const artifactReads: any[] = [];
-  const publications: any[] = [];
-  const savedPublications = new Map();
   const shareOwner = { id: "synthetic-private-user-id", name: "Sam Kim", email: "sam@example.test", avatarUrl: null };
   const sharePeople = [
     { id: "ana", name: "Ana Ruiz", email: "ana@example.test", avatarUrl: null },
@@ -321,7 +319,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         issuer, authorization_endpoint: issuer + "/oauth/authorize", token_endpoint: issuer + "/oauth/token",
       }));
     }
-    if (url.pathname === apiPath + "/api/auth/me") {
+    if (url.pathname === apiPath + "/api/v1/auth/me") {
       const userId = actor === "guest" ? "synthetic-private-guest-id" : actor === "admin" ? "synthetic-private-admin-id" : "synthetic-private-user-id";
       const feedIdentity = url.searchParams.get("controls") === "feed" && actor
         ? { identityDigest: createHash("sha256").update(userId).digest("hex") }
@@ -334,7 +332,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       }));
     }
     if (request.method === "POST" &&
-      ["/oauth/decision", "/api/device/approve"].some(path => url.pathname === apiPath + path)) {
+      ["/oauth/decision", "/api/v1/device/approve"].some(path => url.pathname === apiPath + path)) {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
       const body = Buffer.concat(chunks).toString("utf8");
@@ -356,8 +354,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       response.setHeader("content-type", "text/html");
       return response.end("<h1>Fixture callback</h1>");
     }
-    const shareMatch = /^([^/]+)(\/unlock)?$/.exec(url.pathname.slice((apiPath + "/api/shares/").length));
-    if (url.pathname.startsWith(apiPath + "/api/shares/") && shareMatch && !(readerFixture && shareMatch[1] === "reader-share")) {
+    const shareMatch = /^([^/]+)(\/unlock)?$/.exec(url.pathname.slice((apiPath + "/api/v1/shares/").length));
+    if (url.pathname.startsWith(apiPath + "/api/v1/shares/") && shareMatch && !(readerFixture && shareMatch[1] === "reader-share")) {
       const [, token, unlock] = shareMatch;
       if (unlock && request.method === "POST") {
         const chunks = [];
@@ -392,26 +390,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         version: { id: requestedVersion ?? "ver-share" }, source: "raw private fixture source",
       } : { kind }));
     }
-    if (url.pathname === apiPath + "/api/v1/publications" && request.method === "POST") {
-      const chunks = [];
-      for await (const chunk of request) chunks.push(chunk);
-      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-      const key = request.headers["idempotency-key"];
-      const origin = request.headers.origin;
-      publications.push({ body, key, origin });
-      if (origin !== `http://${request.headers.host}` || !actor) return response.writeHead(403).end("{}");
-      if (!key || !body.title || !body.html) return response.writeHead(400).end("{}");
-      if (body.title === "Too large") return response.writeHead(413).end("{}");
-      const saved = savedPublications.get(key);
-      if (saved && JSON.stringify(body) !== JSON.stringify(saved.body)) return response.writeHead(409).end("{}");
-      const slug = saved?.slug ?? `web-${savedPublications.size + 1}`;
-      if (!saved) savedPublications.set(key, { body, slug });
-      const result = { slug, title: body.title, versionId: "web-version", kind: "single" };
-      const visibilityError = body.visibility === "team" && !saved ? "Synthetic access failure" : undefined;
-      return response.end(JSON.stringify({ ...result, visibilityError }));
-    }
-    if (url.pathname === apiPath + "/api/sites/public-a/official" || url.pathname === apiPath + "/api/sites/public-a/versions"
-        || (focusSurfaces && url.pathname === apiPath + "/api/sites/team-a/versions")) {
+    if (url.pathname === apiPath + "/api/v1/artifacts/public-a/official" || url.pathname === apiPath + "/api/v1/artifacts/public-a/versions"
+        || (focusSurfaces && url.pathname === apiPath + "/api/v1/artifacts/team-a/versions")) {
       const versions = ["ver-current", "ver-prior"].map((id, index) => ({
         id, number: 2 - index, current: index === 0, official: false,
         source: "upload", fileCount: 1, createdAt: 1_700_000_000_000 - 1000 * index,
@@ -426,9 +406,9 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       const requested = url.searchParams.get("version");
       const version = readerVersions.find(item => item.id === requested) ?? readerVersions[0];
       const route = url.pathname.slice(apiPath.length);
-      if (route === "/api/shares/reader-share") return read({ kind: "read", slug: "q3", title: readerTitle,
+      if (route === "/api/v1/shares/reader-share") return read({ kind: "read", slug: "q3", title: readerTitle,
         description: readerDescription, artifactKind: "single", mode: "view", version, publicCard: false });
-      if (route === "/api/sites/q3") return read({ slug: "q3", title: readerTitle, description: readerDescription,
+      if (route === "/api/v1/artifacts/q3") return read({ slug: "q3", title: readerTitle, description: readerDescription,
         kind: "single", version, discussion, editorAction: "edit",
         ...(actor && liveSetup && { liveSetup: true }),
         ...(actor && { management: { visibility: "private", viewerId: readerUser, emailDomains: [] } }),
@@ -439,7 +419,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       if (route === "/api/preview/q3/") {
         return response.writeHead(200, { "content-type": "text/html", "content-security-policy": "sandbox allow-scripts" }).end(readerPreview);
       }
-      if (route === "/api/sites/q3/edit-frame" && actor) {
+      if (route === "/api/v1/artifacts/q3/edit-frame" && actor) {
         const nonce = "fixture-reader-editor";
         const editorPreview = readerPreview.replace("</body>", `<script>
           addEventListener("message", event => {
@@ -452,7 +432,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
           [EDITOR_NONCE_HEADER]: nonce, [EDITOR_VERSION_HEADER]: version.id,
         }).end(editorPreview);
       }
-      if (route === "/api/sites/q3/editor") return read(requested ? { mode: "source", source: {
+      if (route === "/api/v1/artifacts/q3/editor") return read(requested ? { mode: "source", source: {
         slug: "q3", title: readerTitle, kind: "single", entry: "index.html", versionId: version.id,
         latestVersionId: readerVersions[0].id, canEdit: true, canPickVersion: true, connectSrc: [],
         files: [{ path: "index.html", content: readerPreview, editable: true }],
@@ -460,23 +440,23 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         slug: "q3", title: readerTitle, kind: "single", versions: readerVersions,
         currentVersionId: readerVersions[0].id, currentEntry: "index.html", notice: null,
       } });
-      if (route === "/api/sites/q3/official" || route === "/api/sites/q3/versions") {
+      if (route === "/api/v1/artifacts/q3/official" || route === "/api/v1/artifacts/q3/versions") {
         return read({ versions: readerVersions.map(item => ({ ...item, actor: creator })),
           currentVersionId: readerVersions[0].id, officialVersionId: readerVersions[0].id, canManage: false });
       }
-      if (route === "/api/sites/q3/comments/permissions") return read({
+      if (route === "/api/v1/artifacts/q3/comments/permissions") return read({
         canRead: true, canCreate: !!actor, canReply: !!actor, canReadVersions: !!actor,
         userId: discussion.userId, isAuthenticated: !!actor, needsLogin: false,
       });
-      if (route === "/api/sites/q3/comments/unread") return read({
+      if (route === "/api/v1/artifacts/q3/comments/unread") return read({
         initialized: true, since: request.method === "POST" ? Date.now() : readerTime - 1800000,
         snapshotAt: Date.now(), hasMore: false, messages: [],
       });
-      if (route === "/api/sites/q3/comments/pricing-example") return read(readerThread);
-      if (route === "/api/sites/q3/comments" || route === "/api/sites/q3/comments/aggregate") {
+      if (route === "/api/v1/artifacts/q3/comments/pricing-example") return read(readerThread);
+      if (route === "/api/v1/artifacts/q3/comments" || route === "/api/v1/artifacts/q3/comments/aggregate") {
         return read({ items: [readerThread], total: 1, nextCursor: null });
       }
-      if (route === "/api/sites/q3/likes") return read({ count: 2, liked: false, activity: [
+      if (route === "/api/v1/artifacts/q3/likes") return read({ count: 2, liked: false, activity: [
         { ...creator, id: "like-jae", createdAt: readerArrival || readerTime - 3600000 },
         { id: "like-ana", name: "Ana Ruiz", own: false, createdAt: readerTime - 7200000 },
       ] });
@@ -484,7 +464,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     if (focusSurfaces && request.method === "HEAD" && url.pathname === apiPath + "/api/preview/team-a") {
       return response.writeHead(200).end();
     }
-    if (focusSurfaces && url.pathname === apiPath + "/api/notifications") {
+    if (focusSurfaces && url.pathname === apiPath + "/api/v1/notifications") {
       const items = [
         { id: "mention", createdAt: 1_700_000_000_000, readAt: null, mentioned: true, excerpt: "Could you review the final numbers?" },
         { id: "reply", createdAt: 1_699_999_000_000, readAt: 1_700_000_000_000, mentioned: false, excerpt: "I updated the planning notes." },
@@ -493,26 +473,26 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       return response.end(JSON.stringify(url.searchParams.has("badge") ? { hasUnread: true }
         : { items: url.searchParams.has("unread") ? items.filter(item => !item.readAt) : items, nextCursor: null }));
     }
-    if (focusSurfaces && url.pathname === apiPath + "/api/me/sharing/scopes") {
+    if (focusSurfaces && url.pathname === apiPath + "/api/v1/me/sharing/scopes") {
       return response.end(JSON.stringify({
         policy: { audience: "tenant", comments: true }, enabled: true, canSelectOrganization: true,
         name: "Work", eligible: 12, following: 11, custom: 1, excluded: 0, revision: 1, url: "/c/example",
       }));
     }
-    if (focusSurfaces && request.method === "POST" && url.pathname === apiPath + "/api/sites") {
+    if (focusSurfaces && request.method === "POST" && url.pathname === apiPath + "/api/v1/artifacts") {
       for await (const chunk of request) { void chunk; }
       await delay(1600);
       return response.writeHead(413).end(JSON.stringify({ code: "quota_exceeded",
         details: { kind: "bytes", used: 800_000, limit: 1_000_000, requested: 250_000 } }));
     }
-    if (focusSurfaces && url.pathname === apiPath + "/api/uploads/dr7-old") {
+    if (focusSurfaces && url.pathname === apiPath + "/api/v1/uploads/dr7-old") {
       return response.end(JSON.stringify({ versionId: "dr7-old", status: "queued" }));
     }
     const previewSharing = { items: [], unchanged: 1, excluded: 0, snapshot: "fixture-snapshot", confirmation: "fixture-confirmation" };
-    if (focusSurfaces && ["/api/me/sharing/batch", "/api/me/sharing/move"].some(path => url.pathname === apiPath + path)) {
+    if (focusSurfaces && ["/api/v1/me/sharing/batch", "/api/v1/me/sharing/move"].some(path => url.pathname === apiPath + path)) {
       return response.end(JSON.stringify(previewSharing));
     }
-    if (focusSurfaces && url.pathname.startsWith(apiPath + "/api/authorization/bindings")) {
+    if (focusSurfaces && url.pathname.startsWith(apiPath + "/api/v1/authorization/bindings")) {
       response.setHeader("content-type", "application/json");
       if (actor !== "member") return response.writeHead(403).end(JSON.stringify({ error: "Forbidden" }));
       const method = request.method;
@@ -542,8 +522,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       found.revision++;
       return response.end(JSON.stringify(found));
     }
-    if (focusSurfaces && url.pathname.startsWith(apiPath + "/api/sites/")) {
-      const siteRoute = url.pathname.slice((apiPath + "/api/sites/").length);
+    if (focusSurfaces && url.pathname.startsWith(apiPath + "/api/v1/artifacts/")) {
+      const siteRoute = url.pathname.slice((apiPath + "/api/v1/artifacts/").length);
       const readerErrors: Record<string, [number, string]> = {
         "passcode-required": [403, "main_passcode_required"], "access-denied": [403, "reader_forbidden"],
         "missing-version": [404, "reader_version_missing"], "unavailable-artifact": [410, "gone"],
@@ -588,7 +568,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       if (actor && action === "shares") return response.end(JSON.stringify({ shares: [] }));
       if (actor && action === "views") return response.end(JSON.stringify({ views: [] }));
     }
-    const sitePrefix = apiPath + "/api/sites/";
+    const sitePrefix = apiPath + "/api/v1/artifacts/";
     if (url.pathname.startsWith(sitePrefix)) {
       const slug = url.pathname.slice(sitePrefix.length);
       const view = url.searchParams.get("view");
@@ -598,11 +578,6 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         ip: request.headers["x-real-ip"], purpose: request.headers["sec-purpose"],
         dnt: request.headers.dnt, gpc: request.headers["sec-gpc"], authorization: request.headers.authorization,
       });
-      const published = [...savedPublications.values()].find(site => site.slug === slug);
-      if (published && actor) {
-        return response.end(JSON.stringify({ slug, title: published.body.title, description: published.body.description ?? null,
-          kind: "single", version: { id: "web-version" } }));
-      }
       const site = publicSites.find(site => site.slug === slug) ??
         (actor ? memberSites.find(site => site.slug === slug) : undefined);
       if (!site) return response.writeHead(404).end("{}");
@@ -616,14 +591,6 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
           siteId: "folder", userId: actor === "member" ? "synthetic-private-user-id" : null, oidcEnabled: false, shareId: null, filePath: "index.html", packagePaths: true,
         } }),
       }));
-    }
-    if (actor && url.pathname.startsWith(apiPath + "/api/preview/web-")) {
-      const slug = url.pathname.slice((apiPath + "/api/preview/").length, -1);
-      const publication = [...savedPublications.values()].find(site => site.slug === slug);
-      if (!publication || url.searchParams.get("__artifact_version") !== "web-version") return response.writeHead(404).end("{}");
-      response.setHeader("content-type", "text/html");
-      response.setHeader("content-security-policy", "sandbox allow-scripts");
-      return response.end(publication.body.html);
     }
     if (url.pathname === apiPath + "/api/preview/shared-a/") {
       const token = url.searchParams.get("__artifact_share");
@@ -686,7 +653,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         tagCounts: fixtureTags.map(tag => ({ tag, count: listing.total })),
       }));
     }
-    if (url.pathname === apiPath + "/api/collections/launch") {
+    if (url.pathname === apiPath + "/api/v1/collections/launch") {
       const items = designSites.filter(site => site.folderId === "launch" || site.slug === "tokens" || site.slug === "res");
       return response.end(JSON.stringify({
         state: "ready", name: "Launch", owner: "Sam Kim",
@@ -714,7 +681,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
   await once(server, "listening");
   return {
     apiUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}${apiPath}`,
-    requests, approvals, publications, unlocks, shareReads, artifactReads, shareWrites,
+    requests, approvals, unlocks, shareReads, artifactReads, shareWrites,
     refuseNextShareWrite() { rejectShareWrite = true; },
     routeWeb(origin: string) { webOrigin = origin; },
     addReaderActivity() { readerArrival = Date.now(); },

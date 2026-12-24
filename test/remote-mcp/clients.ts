@@ -10,11 +10,12 @@ import { getSiteBySlug } from "@/lib/db-sites";
 import { callApi, type Operation } from "@/lib/mcp/api";
 import { GET, POST } from "@/lib/mcp/transport";
 import { isolatePostgres } from "../fixtures/isolated-postgres";
+import { currentServer } from "../fixtures/current-server";
 import { updateSiteVisibility } from "../fixtures/stored";
 import { review } from "./feedback";
 import { account, directory, member, open, origin, rpc, tokenUrl } from "./session";
 
-const filingUrl = origin + "/api/me/folders";
+const filingUrl = origin + "/api/v1/me/folders";
 const admin = "operator-shelf";
 async function folder(headers: HeadersInit, name: string) {
   const reply = await create(new Request(filingUrl, { method: "POST", headers, body: JSON.stringify({ name }) }));
@@ -57,8 +58,8 @@ it.each(["folders", "move"])("denies operator use of personal %s", async action 
 });
 
 const paths: Record<string, Operation> = {
-  "/api/sites": "public_list", "/api/me/sites": "list", "/api/me/folders": "folders",
-  "/api/me/folders/assignments": "move", "/api/auth/me": "whoami",
+  "/api/v1/artifacts": "public_list", "/api/v1/me/artifacts": "list", "/api/v1/me/folders": "folders",
+  "/api/v1/me/folders/assignments": "move", "/api/v1/auth/me": "whoami",
 };
 const actions: Record<string, Operation> = {
   edit: "edit", text: "read", "agent-list": "comments_list", "agent-context": "comment_context", messages: "comment_messages",
@@ -66,7 +67,7 @@ const actions: Record<string, Operation> = {
 const dispatch: typeof fetch = async (input, init) => {
   const request = new Request(input, init);
   const { pathname, searchParams } = new URL(request.url);
-  const [, , group, slug, feature, threadId, action] = pathname.split("/");
+  const [, , , group, slug, feature, threadId, action] = pathname.split("/");
   const siteOp = actions[action ?? threadId ?? feature] ?? (feature === "comments" ? "comment_read" : "get");
   const name = paths[pathname] ?? (group === "operations" ? "operation_status" : siteOp);
   try {
@@ -89,7 +90,7 @@ async function cli(credential: string) {
     const lines: string[] = [], errors: string[] = [];
     const code = await run(["--json", "--base", origin, ...args], {
       out: text => lines.push(text), err: text => errors.push(text), stdin: async () => "",
-    }, (baseUrl, token) => new ReslopeClient({ baseUrl, token, fetch: dispatch, retries: 0 }));
+    }, (baseUrl, token) => new ReslopeClient({ baseUrl, token, fetch: currentServer(dispatch), retries: 0 }));
     expect(code, errors.join("\n")).toBe(status);
     if (!status) return JSON.parse(lines.at(-1)!);
   };

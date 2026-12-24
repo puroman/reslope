@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { openChromium, openReaderMore, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
@@ -13,7 +16,7 @@ test("the Live panel connects and disconnects Google Docs through browser consen
   await page.setViewport({ width: 1440, height: 900 });
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
   const reader = api.apiUrl + "/s/q3?panel=live";
-  const connectors = api.apiUrl + "/api/sites/q3/connectors";
+  const connectors = api.apiUrl + "/api/v1/artifacts/q3/connectors";
   const declarationHash = "a".repeat(64);
   let state = "needs_key";
   let choice = "canceled";
@@ -74,7 +77,7 @@ test("the Live panel connects and disconnects Google Docs through browser consen
   await shot("mobile-disconnected");
 });
 
-test("keeps the workspace upload draft when the rail or viewport changes", { timeout: 30_000 }, async t => {
+test("keeps the file chosen for upload and moves Select into Display when the bar becomes narrow", { timeout: 30_000 }, async t => {
   const api = await startFixtureApi(t);
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
   const browser = await openChromium(t);
@@ -82,41 +85,40 @@ test("keeps the workspace upload draft when the rail or viewport changes", { tim
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
   assert.equal((await page.goto(api.apiUrl + "/?scope=owned"))!.status(), 200);
-  const openPaste = async () => {
-    await page.click('.app-upload button[aria-label="More upload options"]');
-    await page.locator('::-p-aria(Paste HTML[role="menuitem"])').click();
-    await page.waitForSelector("#paste-html", { visible: true });
-  };
-  const title = "Upload draft";
-  const html = "<h1>Draft markup</h1>";
-  await openPaste();
-  await page.type("#paste-title", title);
-  await page.type("#paste-html", html);
-  await page.locator('::-p-aria(Cancel[role="button"])').click();
-  await page.waitForSelector("#paste-html", { hidden: true });
+  const directory = await mkdtemp(join(tmpdir(), "artifact-web-upload-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const file = join(directory, "report.html");
+  await writeFile(file, "<h1>Chosen page</h1>");
+  const confirmation = '::-p-aria([name="Confirm upload"][role="dialog"])';
 
   await page.click('button[aria-controls="feed-filters"]');
   await page.waitForSelector('.app-shell[data-rail="closed"]');
-  await openPaste();
-  assert.equal(await page.$eval("#paste-title", input => (input as HTMLInputElement).value), title);
-  assert.equal(await page.$eval("#paste-html", input => (input as HTMLInputElement).value), html);
+  const upload = '.app-head ::-p-aria([name="Upload"][role="button"])';
+  const barButtons = () => page.$$eval(".app-head button", buttons => buttons.filter(button => button.checkVisibility()).map(button => button.textContent || button.getAttribute("aria-label")));
+  const labels = await barButtons();
+  assert.deepEqual(labels.slice(labels.indexOf("Select")).slice(0, 3), ["Select", "Upload", "Display"]);
+  const chooser = page.waitForFileChooser();
+  await page.click(upload);
+  await (await chooser).accept([file]);
+  await page.waitForSelector(confirmation, { visible: true });
 
   await page.setViewport({ width: 390, height: 844 });
-  const phoneUpload = '.app-upload button[aria-label="Upload"]';
-  await page.waitForSelector(phoneUpload, { visible: true });
-  assert.equal(await page.$eval("#paste-title", input => (input as HTMLInputElement).value), title);
-  assert.equal(await page.$eval("#paste-html", input => (input as HTMLInputElement).value), html);
-  assert.equal(await page.$$eval(".app-upload", nodes => nodes.length), 1);
-  assert.equal(await page.$('.app-upload button[aria-label="More upload options"]'), null);
+  await page.waitForSelector(confirmation, { visible: true });
   await page.locator('::-p-aria(Cancel[role="button"])').click();
-  await page.waitForSelector("#paste-html", { hidden: true });
-  await page.click(".lib-select-toggle");
-  await page.waitForSelector(".lib-selbar");
-  await page.waitForSelector(phoneUpload, { hidden: true });
-  assert.equal(await page.$eval(phoneUpload, button => {
-    button.focus();
-    return button === document.activeElement;
-  }), false);
+  await page.waitForSelector(confirmation, { hidden: true });
+
+  const phoneLabels = await barButtons();
+  assert.ok(phoneLabels.includes("Upload") && !phoneLabels.includes("Select"), phoneLabels.join());
+  assert.equal(await page.$eval(".home-upload-trigger", button => button.getBoundingClientRect().width), 32, "a phone shows only the plus");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  const phoneChooser = page.waitForFileChooser();
+  await page.click(upload);
+  await (await phoneChooser).cancel();
+  await page.click(".lib-display");
+  await page.locator('[role="dialog"][aria-label="Display"] ::-p-aria([name="Select"][role="button"])').click();
+  await page.waitForSelector(".lib-selbar", { visible: true });
+  await page.waitForSelector('[role="dialog"][aria-label="Display"]', { hidden: true });
+  assert.ok(await page.$("[data-artifact-id] input[type=checkbox]"));
 });
 
 for (const basePath of ["", "/team/artifacts"]) {
@@ -360,73 +362,6 @@ for (const basePath of ["", "/team/artifacts"]) {
 }
 
 for (const basePath of ["", "/team/artifacts"]) {
-  test(`Chromium publishes HTML and opens it at ${basePath || "/"}`, { timeout: 30_000 }, async t => {
-    const api = await startFixtureApi(t, { apiPath: basePath });
-    api.routeWeb(await startWeb(t, api.apiUrl, { basePath, publicUrl: api.apiUrl }));
-    const browser = await openChromium(t);
-    const page = await browser.newPage();
-    page.setDefaultTimeout(6000);
-
-    const anonymous = await page.goto(api.apiUrl + "/publish");
-    assert.equal(anonymous!.status(), 200);
-    assert.equal(anonymous!.headers()["cache-control"], "private, no-store");
-    assert.equal(anonymous!.headers()["x-robots-tag"], "noindex, nofollow");
-    assert.equal(await page.$("main textarea"), null);
-    assert.equal(await page.$eval("main a[data-sign-in='team']", link => link.pathname), basePath + "/api/auth/login");
-
-    await browser.defaultBrowserContext().setCookie({
-      name: "reslope_session", value: "member", domain: new URL(api.apiUrl).hostname,
-    });
-    await page.goto(api.apiUrl + "/");
-    await page.waitForFunction(() => !document.getElementById("web-state"));
-    assert.equal(await page.$('head meta[name="robots"]'), null);
-    await page.evaluate(() => { window.publishNavigation = "same document"; });
-    await page.goto(api.apiUrl + "/publish");
-    await page.waitForSelector("main textarea[name=html]");
-    assert.equal(page.url(), api.apiUrl + "/publish");
-    assert.equal(await page.evaluate(() => window.publishNavigation), undefined);
-    assert.equal(await page.$eval('head meta[name="robots"]', meta => meta.content), "noindex, nofollow");
-    assert.equal(await page.$eval("main select[name=visibility]", select => select.value), "private");
-
-    const html = "<h2 id=web-proof>Published HTML preview</h2>";
-    await page.type("main textarea[name=html]", html);
-    await page.type("main textarea[name=description]", "Published by the browser");
-    await page.type("main input[name=title]", "Too large");
-    await page.click("main button[type=submit]");
-    await page.waitForSelector("main [role=alert]");
-    assert.match(await page.$eval("main [role=alert]", alert => alert.textContent), /exceeds the upload limit/);
-    assert.equal(await page.$eval("main textarea[name=html]", field => field.value), html);
-    assert.equal(page.url(), api.apiUrl + "/publish");
-
-    await page.$eval("main input[name=title]", input => input.select());
-    await page.type("main input[name=title]", "Published web fixture");
-    if (basePath) await page.select("main select[name=visibility]", "team");
-    await page.click("main button[type=submit]");
-    if (basePath) {
-      await page.waitForSelector("main [data-publication-saved]");
-      assert.match(await page.$eval("main [data-publication-saved]", notice => notice.textContent), /HTML was published.*access/);
-      assert.equal(await page.$eval("main [data-publication-saved] a", link => link.href), api.apiUrl + "/s/web-1");
-      await page.click("main [data-publication-saved] button");
-    }
-    await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Published web fixture");
-    assert.equal(page.url(), api.apiUrl + "/s/web-1");
-    assert.equal(await page.$eval("main [data-artifact-description]", desc => desc.textContent), "Published by the browser");
-    assert.equal(await page.$eval("main [data-artifact-version]", version => (version as HTMLElement).dataset.artifactVersion), "web-version");
-    const frame = await (await page.waitForSelector("main iframe"))!.contentFrame();
-    await frame!.waitForSelector("#web-proof");
-    assert.equal(await frame!.$eval("#web-proof", heading => heading.textContent), "Published HTML preview");
-    assert.equal(await page.$("#web-proof"), null);
-    assert.equal(api.publications.length, basePath ? 3 : 2);
-    const saved = api.publications.at(-1);
-    assert.match(saved.key, /^[a-f0-9]{32}$/);
-    assert.notEqual(api.publications[0].key, saved.key);
-    if (basePath) assert.deepEqual(api.publications[1], saved);
-    assert.deepEqual(saved.body, { html, title: "Published web fixture", description: "Published by the browser", visibility: basePath ? "team" : "private" });
-    assert.equal(saved.origin, new URL(api.apiUrl).origin);
-  });
-}
-
-for (const basePath of ["", "/team/artifacts"]) {
   test(`Chromium reads and unlocks versioned share links at ${basePath || "/"}`, { timeout: 30_000 }, async t => {
     const api = await startFixtureApi(t, { apiPath: basePath });
     api.routeWeb(await startWeb(t, api.apiUrl, { basePath, publicUrl: api.apiUrl }));
@@ -589,17 +524,23 @@ test("the reader dot snaps, persists and reopens activity without resizing the i
   assert.match(await page.$eval(".indicator-peek", node => node.textContent), /Jae Lee liked this/);
   await page.locator(".reader-indicator").click();
   await page.locator('.reader-engagement [aria-label="Comments"]').click();
-  await page.waitForSelector('.activity-panel[data-mode="float"]');
+  await page.locator(".comment-tabs ::-p-text(Activity)").click();
   await page.waitForSelector(".activity-row[data-thread-id]");
+  const place = async (label: string) => {
+    await page.locator('[aria-label="Panel position"]').click();
+    await page.locator(`[role="menuitemradio"] ::-p-text(${label})`).click();
+  };
+  await place("Floating");
+  await page.waitForSelector('.activity-panel[data-mode="float"]');
   const bounds = async () => (await (await page.$(".fs-frame"))!.boundingBox());
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
-  await page.locator('[aria-label="Dock panel"]').click();
+  await place("Left side");
   await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="left"]');
   assert.equal((await bounds())!.x, 380);
-  await page.locator('[aria-label="Switch side"]').click();
+  await place("Right side");
   await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="right"]');
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 900, height: 800 });
-  await page.locator('[aria-label="Float panel"]').click();
+  await place("Floating");
   await page.locator('.activity-panel [aria-label="Close comments"]').click();
   await page.locator(".reader-close").click();
   await page.waitForSelector('.reader-indicator[data-side="left"]');
@@ -813,7 +754,7 @@ test("folder import requires a session and clears only the successfully imported
   const uploads: any[] = [];
   await page.setRequestInterception(true);
   page.on("request", async request => {
-    if (!request.url().endsWith("/api/me/folders/import")) return request.continue();
+    if (!request.url().endsWith("/api/v1/me/folders/import")) return request.continue();
     uploads.push(request.postData());
     if (uploads.length === 2) await write(shelf("Edited"));
     return request.respond({ status: uploads.length === 1 ? 503 : 200, contentType: "application/json", body: "{}" });
@@ -843,7 +784,7 @@ test("a refused sign-out keeps the session visible and allows retry", async t =>
   let attempts = 0;
   await page.setRequestInterception(true);
   page.on("request", request => {
-    if (!request.url().endsWith("/api/auth/logout")) return request.continue();
+    if (!request.url().endsWith("/api/v1/auth/logout")) return request.continue();
     assert.equal(request.method(), "POST");
     return request.respond({ contentType: "application/json", body: JSON.stringify({ ok: ++attempts > 1 }) });
   });

@@ -144,7 +144,7 @@ async function fullView(request: Request, { site, version, session }: View): Pro
   };
   if (!permissions.canReadSource) {
     if (requested !== null) {
-      return json({ error: "Reading source files needs edit access to this artifact. GET /api/sites/<slug>/text returns its readable text.", code: "source_access_required" }, 403);
+      return json({ error: "Reading source files needs edit access to this artifact. GET /api/v1/artifacts/<slug>/text returns its readable text.", code: "source_access_required" }, 403);
     }
     // A package lists its files in its metadata, and those names are part of the source.
     return privateJson({ ...metadata, version: { ...metadata.version, packageMeta: undefined }, sourceAccess: false });

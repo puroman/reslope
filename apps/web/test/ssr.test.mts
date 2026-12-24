@@ -94,7 +94,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(exploreResponse.headers.get("content-language"), "en");
     assert.doesNotMatch(exploreResponse.headers.get("set-cookie") ?? "", /reslope_locale_url=/);
     const explore = await exploreResponse.text();
-    assert.match(explore, /<h1 class="app-heading" tabindex="-1">Explore<\/h1>/);
+    assert.match(explore, /<h1 class="app-heading [^"]*" tabindex="-1">Explore<\/h1>/);
     assert.match(explore, /<title>Explore — Sample Workspace<\/title>/);
     assert.ok(explore.includes(`href="https://example.test${basePath}/explore"`));
 
@@ -114,10 +114,9 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.equal(collection.headers.get("x-robots-tag"), "noindex, nofollow");
     assert.equal(collection.headers.get("cache-control"), "private, no-store");
     const collectionHtml = await collection.text();
-    assert.match(collectionHtml, /class="lib-grid"[^>]*aria-busy="true"/);
-    assert.match(collectionHtml, /class="lib-collection"/);
-    assert.match(collectionHtml, /class="app-head lib-collection-bar"/);
-    assert.doesNotMatch(collectionHtml, /class="top-bar"/);
+    assert.match(collectionHtml, /class="lib-grid [^>]*aria-busy="true"/);
+    assert.match(collectionHtml, /class="lib-collection /);
+    assert.match(collectionHtml, /class="app-head lib-collection-bar /);
     assert.ok(collectionHtml.includes(`aria-label="Sample Workspace home"`));
     assert.doesNotMatch(collectionHtml, /Owned 00|Fixture folder/);
 
@@ -131,6 +130,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     const missingHtml = await missing.text();
     assert.match(missingHtml, /<h1[^>]*>Page not found<\/h1>/);
     assert.ok(missingHtml.includes(`href="${basePath || "/"}"`));
+    assert.equal((await fetch(base + "/publish")).status, 404);
     const notices = await fetch(base + "/_web/THIRD-PARTY.txt");
     assert.equal(notices.status, 200);
     assert.match(await notices.text(), /SIL OPEN FONT LICENSE/i);
@@ -223,6 +223,19 @@ test("anonymous, guest and forbidden feed states stay distinct", async t => {
   const guestState = JSON.parse(guest.match(/<script id="web-state" type="application\/json">([^<]+)<\/script>/)![1]);
   assert.equal(guestState.hydration.loaderData.home.presentation.viewer.guest, true);
   assert.match(guest, /data-result-count="0"/);
+  assert.match(guest, /<h3[^>]*>Nothing here yet<\/h3>.*<p class="[^"]*max-sm:hidden">Upload a file, or drop a file or a whole folder anywhere on this page\..*<p class="[^"]*sm:hidden">Upload a web page, .* To upload a folder, zip it first\./s);
+  const uploads = (html: string) => html.match(/data-ui-action="upload"/g)?.length;
+  assert.equal(uploads(guest), 2, "the top bar and the empty library both have the button");
+  const listed = async (query: string) => (await fetch(web + "/?" + query, { headers: { cookie: "reslope_session=guest" } })).text();
+  assert.match(await listed("scope=owned"), /Nothing here yet/);
+  assert.match(await listed("scope=owned&intent=update"), /Nothing here yet/);
+  for (const query of ["scope=pinned", "scope=owned&kind=single", "scope=feed&tag=project%3Aalpha"]) {
+    const other = await listed(query);
+    assert.doesNotMatch(other, /Nothing here yet/, query);
+    assert.equal(uploads(other), 1, query);
+  }
+  const setup = await (await fetch(web + "/for-agents")).text();
+  assert.match(setup, /Publish a page from your browser<\/h2>.*Drag this button to your bookmarks bar\..*<a [^>]*draggable="true"[^>]*>.*Publish this page<\/a>/s);
   assert.doesNotMatch(guest, /data-sign-in|Team planning notes|synthetic-private-user-id|synthetic-private-guest-id/);
 
   const denied = await fetch(web, { headers: { cookie: "reslope_session=denied" } });
@@ -239,7 +252,7 @@ test("anonymous, guest and forbidden feed states stay distinct", async t => {
   assert.match(visible, /reslope_read/);
   const missing = await fetch(web + "/no-such-page");
   assert.equal(missing.status, 404);
-  assert.ok((await missing.text()).includes(web + "/api/device/start"));
+  assert.ok((await missing.text()).includes(web + "/api/v1/device/start"));
   assert.doesNotMatch(deniedHtml, /Synthetic grant details|Team planning notes|data-sign-in/);
 
   const disabledApi = await startFixtureApi(t, { signInEnabled: false });
@@ -322,7 +335,7 @@ for (const basePath of ["", "/migration"]) {
       assert.equal(served.headers.get("location"), null);
       await served.text();
     }
-    for (const route of ["/api/auth/me", "/vendor/pdfjs/missing.js", "/_web/missing.js", "/favicon.ico"]) {
+    for (const route of ["/api/v1/auth/me", "/vendor/pdfjs/missing.js", "/_web/missing.js", "/favicon.ico"]) {
       const served = await request(basePath + route, "retired.example.test");
       assert.notEqual(served.status, 308, route);
       assert.equal(served.headers.get("location"), null);
@@ -547,7 +560,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(publicHtml, /<iframe[^>]+allow="fullscreen"/);
     assert.match(publicHtml, /__artifact_share=share-public/);
     assert.doesNotMatch(publicHtml, /raw private fixture source/);
-    const apiRead = api.requests.find(request => request.path === basePath + "/api/shares/share-public");
+    const apiRead = api.requests.find(request => request.path === basePath + "/api/v1/shares/share-public");
     assert.equal(apiRead!.search, "?version=ver-older&controls=discussion");
     assert.deepEqual(api.shareReads, [{
       token: "share-public", agent: "FixturePreviewbot/1.0", ip: "192.0.2.4", forwardedFor: "192.0.2.5", purpose: "preview",
@@ -564,7 +577,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(gatedHtml, /cookie jar/);
     assert.match(gatedHtml, /X-Artifact-Share/);
     assert.match(gatedHtml, /Incorrect passcode\. Please try again\./);
-    assert.match(gatedHtml, new RegExp(`action="${basePath}/api/shares/share-passcode/unlock"`));
+    assert.match(gatedHtml, new RegExp(`action="${basePath}/api/v1/shares/share-passcode/unlock"`));
     assert.doesNotMatch(gatedHtml, /Private share title|Confidential share description|<iframe/);
 
     const protectedLink = await fetch(base + "/v/share-passcode", {
@@ -578,7 +591,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(protectedHtml, /<h1[^>]*>Private share title<\/h1>/);
     assert.match(protectedHtml, /__artifact_version=ver-share/);
     assert.doesNotMatch(protectedHtml.split("</head>")[0], /Private share title|Confidential share description/);
-    const protectedRead = api.requests.filter(request => request.path === basePath + "/api/shares/share-passcode").at(-1);
+    const protectedRead = api.requests.filter(request => request.path === basePath + "/api/v1/shares/share-passcode").at(-1);
     assert.equal(protectedRead!.cookie, "fixture_share=admitted");
     assert.equal(protectedRead!.authorization, undefined);
 
@@ -623,7 +636,7 @@ for (const basePath of ["", "/migration"]) {
     assert.match(account, /<h1 class="ds-settings-title [^"]*">[A-Za-z][^<]*<\/h1>/);
     assert.ok(account.includes(basePath + "/?scope=owned"));
     const notifications = await (await fetch(base + "/notifications", signedIn)).text();
-    assert.match(notifications, /<h1>Notification center<\/h1>/);
+    assert.match(notifications, /<h1 class="[^"]*">Notification center<\/h1>/);
     assert.match(notifications, /aria-label="Filter notifications"/);
 
     const openApi = await startFixtureApi(t, { signInEnabled: false });

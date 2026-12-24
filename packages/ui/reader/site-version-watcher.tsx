@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { X } from "lucide-react";
 import { PREVIEW_INTERACTION_EVENT } from "@reslope/contracts/browser";
+import { cn } from "../cn";
 import { Button, Pressable } from "../design";
 import { useUi } from "../runtime";
 import { REFRESH_APPLIED_EVENT, requestArtifactRefresh } from "./artifact-refresh";
@@ -8,6 +9,9 @@ import { useFrameMessage } from "./frame-message";
 import { followVersions, type NewVersion } from "./version-feed";
 
 export const AUTO_NOTE_MS = 6_000;
+
+const noticeClass = cn("version-toast fixed bottom-[max(1.2rem,env(safe-area-inset-bottom))] left-1/2 z-(--layer-toast) flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3",
+  "box-border rounded-xl border border-border bg-(--color-tooltip) py-2 ps-4 pe-3 text-base/6 font-medium text-(--color-on-tooltip) shadow-(--shadow-md) sm:text-sm/5");
 
 /** Tells the reader about a new version. Those who edit the artifact get it at once, others when they ask. */
 export default function SiteVersionWatcher({ slug, versionId, frameRef, autoRefresh = false }: {
@@ -22,9 +26,9 @@ export default function SiteVersionWatcher({ slug, versionId, frameRef, autoRefr
   const dismiss = () => setFresh(undefined);
   const announce = useEffectEvent((version: NewVersion) => setFresh({ ...version, applied: autoRefresh && requestArtifactRefresh(version.id, true) }));
   const follow = useEffectEvent(() => followVersions({
-    stream: path(`/api/sites/${slug}/events?${new URLSearchParams({ version: versionId })}`), shown: versionId, report: version => announce(version),
+    stream: path(`/api/v1/artifacts/${slug}/events?${new URLSearchParams({ version: versionId })}`), shown: versionId, report: version => announce(version),
     latest: async () => {
-      const answer = await request(`/api/sites/${slug}/versions`, { cache: "no-store" }).catch(() => null);
+      const answer = await request(`/api/v1/artifacts/${slug}/versions`, { cache: "no-store" }).catch(() => null);
       const body = answer?.ok ? await answer.json().catch(() => null) : null;
       return { id: body?.currentVersionId, ended: [401, 403, 404].includes(answer?.status ?? 0) };
     },
@@ -56,9 +60,9 @@ export default function SiteVersionWatcher({ slug, versionId, frameRef, autoRefr
 
   if (!fresh) return null;
   const label = fresh.number ? t("Artifact updated to v{n}", { n: fresh.number }) : t("Artifact updated");
-  return <div ref={notice} className="version-toast" role="status">
-    <span>{fresh.applied ? t("{label}, refreshed for you", { label }) : label}</span>
-    {!fresh.applied && <Button variant="primary" size="sm" onClick={() => { if (requestArtifactRefresh(fresh.id)) dismiss(); }}>{t("Refresh to view")}</Button>}
-    <Pressable className="version-toast-dismiss" aria-label={t("Dismiss")} onClick={dismiss}><X size={16} aria-hidden="true" /></Pressable>
+  return <div ref={notice} className={noticeClass} role="status">
+    <span className="min-w-0 wrap-anywhere">{fresh.applied ? t("{label}, refreshed for you", { label }) : label}</span>
+    {!fresh.applied && <Button variant="primary" size="sm" className="flex-none" onClick={() => { if (requestArtifactRefresh(fresh.id)) dismiss(); }}>{t("Refresh to view")}</Button>}
+    <Pressable className="grid size-8 flex-none place-items-center rounded-md outline-current hover:bg-current/12" aria-label={t("Dismiss")} onClick={dismiss}><X size={16} aria-hidden="true" /></Pressable>
   </div>;
 }

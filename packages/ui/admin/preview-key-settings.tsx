@@ -12,17 +12,17 @@ export function PreviewKeySettings() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   useEffect(() => {
-    json<Status>("/api/admin/preview-key").then(setStatus).catch((e: Error) => setError(e.message));
+    json<Status>("/api/v1/admin/preview-key").then(setStatus).catch((e: Error) => setError(e.message));
   }, [json]);
   async function rotate() {
     if (!status) return;
     setBusy(true); setError(""); setSaved(false);
     try {
-      setStatus(await json<Status>("/api/admin/preview-key", { method: "POST", body: { revision: status.revision } }));
+      setStatus(await json<Status>("/api/v1/admin/preview-key", { method: "POST", body: { revision: status.revision } }));
       setSaved(true);
     } catch (e) {
       setError((e as Error).message);
-      try { setStatus(await json<Status>("/api/admin/preview-key")); } catch { /* keep showing the first error */ }
+      try { setStatus(await json<Status>("/api/v1/admin/preview-key")); } catch { /* keep showing the first error */ }
     } finally { setBusy(false); }
   }
   return <SettingsSection aria-labelledby="preview-key-heading" title={<span id="preview-key-heading">{t("Preview access key")}</span>}

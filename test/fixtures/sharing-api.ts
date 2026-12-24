@@ -1,5 +1,5 @@
 import type { ShareAccess, ShareBinding, SharePanelData, SharePerson, ShareRole } from "@reslope/contracts/share-panel";
-import type { DocumentSharingState } from "@reslope/ui/sharing/main-sharing-model";
+import type { DocumentSharingState, MainDiscussion } from "@reslope/ui/sharing/main-sharing-model";
 import type { ShareListItem } from "@reslope/ui/sharing/share-model";
 import { recordedApi, type Call } from "./recorded-api";
 
@@ -15,7 +15,7 @@ export const shareLink = (id: string, change: Partial<ShareListItem> = {}): Shar
 
 /** An in-memory sharing API for one artifact owned by Ada. Tests can hold, refuse and inspect its calls. */
 export function sharingApi() {
-  let panel: SharePanelData, main: DocumentSharingState, comments: { mainPolicy: string; readerAccess: boolean };
+  let panel: SharePanelData, main: DocumentSharingState, comments: MainDiscussion;
   let links: ShareListItem[], views: object[];
   function reset() {
     links = [shareLink("client", { label: "Client review", mode: "comment", expiresAt: NOW + 7 * DAY })];
@@ -32,23 +32,29 @@ export function sharingApi() {
 
   function answer({ method, path, query, body, reason }: Call): [number, unknown] {
     const allowed = !panel.requiresManagementReason || Boolean(reason);
-    if (path === "/api/authorization/bindings") {
+    if (path === "/api/v1/authorization/bindings") {
       const { subject, roleId } = body as { subject: { id: string }; roleId: ShareRole };
       const added = binding(PEOPLE.find(row => row.id === subject.id)!, roleId);
       panel.bindings.push(added);
       return [200, added];
     }
-    if (path.startsWith("/api/authorization/bindings/")) {
+    if (path.startsWith("/api/v1/authorization/bindings/")) {
       const index = panel.bindings.findIndex(row => row.id === decodeURIComponent(path.split("/").at(-1)!));
       if (index < 0 || panel.bindings[index].revision !== body!.expectedRevision) return [409, { error: "Access changed" }];
       if (method === "DELETE") return [200, panel.bindings.splice(index, 1)[0]];
       panel.bindings[index] = { ...panel.bindings[index], roleId: body!.roleId as ShareRole, revision: panel.bindings[index].revision + 1 };
       return [200, panel.bindings[index]];
     }
-    if (path === "/api/users/search") return [200, { users: PEOPLE.filter(row => row.name!.toLowerCase().includes(query.get("q")!.toLowerCase()))
+    if (path === "/api/v1/users/search") return [200, { users: PEOPLE.filter(row => row.name!.toLowerCase().includes(query.get("q")!.toLowerCase()))
       .map(({ id, name, email }) => ({ id, displayName: name, email })) }];
-    const resource = path.split("/")[4];
-    if (resource === "comment-settings") return [200, comments];
+    const resource = path.split("/")[5];
+    if (resource === "comment-settings") {
+      if (method === "PATCH") {
+        comments = { ...comments, ...body };
+        main = { ...main, policy: { ...main.policy, comments: comments.mainPolicy !== "off" }, source: "manual", revision: main.revision + 1 };
+      }
+      return [200, comments];
+    }
     if (resource === "main-sharing") {
       if (!allowed) return [403, { error: "Reason required" }];
       if (method === "GET") return [200, main];
@@ -58,6 +64,7 @@ export function sharingApi() {
           : body!.action === "follow" ? main.follow!.policy : main.policy;
       main = { ...main, policy, revision: main.revision + 1, passcode: policy.audience === "passcode" ? `code-${main.revision}` : null };
       panel.audience = policy.audience;
+      if (policy.comments !== (comments.mainPolicy !== "off")) comments = { ...comments, mainPolicy: policy.comments ? "login" : "off" };
       return [200, { policy, source: main.source, sourceId: null, sourceName: null, revision: main.revision, pending: false, passcode: main.passcode }];
     }
     if (resource === "sharing") {
@@ -67,7 +74,7 @@ export function sharingApi() {
       return [200, { ...panel, bindings: panel.bindings.map(row => ({ ...row, access: access(row.subject.id!) })), bindingCount: panel.bindings.length,
         canManageSharing: panel.canManageSharing && allowed, canManageMembers: panel.canManageMembers && allowed }];
     }
-    if (resource === "shares") return answerLinks(method, path.split("/").slice(5), body);
+    if (resource === "shares") return answerLinks(method, path.split("/").slice(6), body);
     if (resource === "views") return [200, { views, summary: { windowMs: 7 * DAY, opens: views.length, uniqueViewers: views.length, lastViewedAt: views.length ? NOW - 60_000 : null } }];
     if (resource === "versions") return [200, { versions: [{ id: "v2", number: 2, createdAt: NOW - DAY, official: true }, { id: "v1", number: 1, createdAt: NOW - 2 * DAY }] }];
     return [404, {}];
@@ -106,7 +113,7 @@ export function sharingApi() {
   const { calls, writes, refuse, hold, handle, reset: start } = recordedApi(answer, reset);
   return {
     calls, writes, refuse, hold, handle, reset: start,
-    setup(change: { panel?: Partial<SharePanelData>; main?: Partial<DocumentSharingState>; comments?: Partial<typeof comments>; links?: ShareListItem[]; views?: object[] }) {
+    setup(change: { panel?: Partial<SharePanelData>; main?: Partial<DocumentSharingState>; comments?: Partial<MainDiscussion>; links?: ShareListItem[]; views?: object[] }) {
       Object.assign(panel, change.panel);
       Object.assign(main, change.main);
       Object.assign(comments, change.comments);

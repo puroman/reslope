@@ -4,7 +4,6 @@ import { useUi } from "../runtime";
 import type { Resource } from "./authorization-form";
 import AuthorizationPanel from "./authorization-panel";
 import { usePages } from "./use-pages";
-import "./authorization.css";
 
 type Found = { id: string; name: string; slug?: string };
 
@@ -15,7 +14,7 @@ export default function AuthorizationConsole() {
   const [term, setTerm] = useState("");
   const [selected, setSelected] = useState<Found | null>(null);
   const [draft, setDraft] = useState(""), [reason, setReason] = useState("");
-  const { rows, error, loading, more } = usePages<Found>(request, `/api/authorization/resources?type=${type}&q=${encodeURIComponent(term)}`, "resources");
+  const { rows, error, loading, more } = usePages<Found>(request, `/api/v1/authorization/resources?type=${type}&q=${encodeURIComponent(term)}`, "resources");
   const found = rows ?? [], listed = !selected || found.some(({ id }) => id === selected.id) ? found : [selected, ...found];
   return <SettingsPage title={t("Authorization")} description={t("Choose a site or workspace, then assign roles to its members or a wider audience.")}>
     {error && <Banner tone="danger" announce="assertive">{error}</Banner>}
@@ -39,13 +38,13 @@ export default function AuthorizationConsole() {
         </SettingsControls>
       </SettingsRow>
     </SettingsRows>
-    <form className="authorization-reason" onSubmit={event => { event.preventDefault(); setReason(draft.trim()); }}>
+    <form className="authorization-reason grid min-w-0 gap-3" onSubmit={event => { event.preventDefault(); setReason(draft.trim()); }}>
       <SettingsRows>
         <SettingsRow label={t("Management reason")}>
           <Input required maxLength={500} value={draft} onChange={event => setDraft(event.target.value)} placeholder={t("Why are you changing access?")} />
         </SettingsRow>
       </SettingsRows>
-      <div className="authorization-actions"><Button type="submit" variant="primary" disabled={!selected || !draft.trim()}>{t("Manage authorization")}</Button></div>
+      <div className="flex flex-wrap justify-end gap-2"><Button type="submit" variant="primary" disabled={!selected || !draft.trim()}>{t("Manage authorization")}</Button></div>
     </form>
     {selected && reason && <AuthorizationPanel key={`${type}:${selected.id}:${reason}`} resource={{ type, id: selected.id }} reason={reason} />}
   </SettingsPage>;

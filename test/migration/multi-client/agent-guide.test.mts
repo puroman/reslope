@@ -63,7 +63,7 @@ for (const mount of process.env.RESLOPE_MULTI_CLIENT_URL ? [""] : ["", "/migrati
       await page.waitForFunction(() => (document.querySelector("#mcp-access-token") as HTMLInputElement)?.value.length > 0);
       const usable = await page.evaluate(async path => {
         const token = (document.querySelector("#mcp-access-token")! as HTMLInputElement).value;
-        const response = await fetch(path + "/api/auth/me", { credentials: "omit", headers: { authorization: "Bearer " + token } });
+        const response = await fetch(path + "/api/v1/auth/me", { credentials: "omit", headers: { authorization: "Bearer " + token } });
         return response.ok && Boolean((await response.json()).user);
       }, path);
       assert.equal(usable, true, "the token printed by the form authenticates independently");
@@ -79,16 +79,16 @@ for (const mount of process.env.RESLOPE_MULTI_CLIENT_URL ? [""] : ["", "/migrati
       await page.waitForSelector("#mcp .connection-token-value ~ [role=alert]");
     } finally {
       const revoked = await page.evaluate(async (path, name) => {
-        const list = await fetch(path + "/api/me/tokens");
+        const list = await fetch(path + "/api/v1/me/tokens");
         const own = (await list.json()).tokens.find((token: any) => token.name === name);
         if (!own) return false;
-        return (await fetch(path + "/api/me/tokens/" + encodeURIComponent(own.id), { method: "DELETE" })).ok;
+        return (await fetch(path + "/api/v1/me/tokens/" + encodeURIComponent(own.id), { method: "DELETE" })).ok;
       }, path, name);
       assert.equal(revoked, true);
     }
     assert.equal(await page.evaluate(async path => {
       const token = (document.querySelector("#mcp-access-token")! as HTMLInputElement).value;
-      return (await fetch(path + "/api/auth/me", { credentials: "omit", headers: { authorization: "Bearer " + token } })).status;
+      return (await fetch(path + "/api/v1/auth/me", { credentials: "omit", headers: { authorization: "Bearer " + token } })).status;
     }, path), 401);
     await openPage(page, guide + "?lang=zh-CN");
     assert.equal(await page.$eval("html", el => el.lang), "en");

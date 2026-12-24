@@ -101,7 +101,7 @@ it("returns the new site's URL and rejects a second request for an absent slug",
 
 const forwarded = { "x-forwarded-proto": "https" };
 const browser = { ...forwarded, origin: "https://x" };
-const endpoint = (slug: string) => "https://x/api/sites/" + slug;
+const endpoint = (slug: string) => "https://x/api/v1/artifacts/" + slug;
 
 async function signIn(providerSubject: string) {
   const user = await upsertUser({ providerSubject, authProvider: "t" });

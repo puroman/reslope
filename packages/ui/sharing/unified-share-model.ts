@@ -21,7 +21,7 @@ export function shareClipboardText(url: string, passcode: string | null | undefi
 /** Creates, changes or, without a role, removes one direct grant. */
 export async function writeShareBinding(request: typeof fetch, siteId: string, subject: ShareBinding["subject"],
   current: ShareBinding | null, roleId: ShareRole | null) {
-  const grants = "/api/authorization/bindings";
+  const grants = "/api/v1/authorization/bindings";
   if (!current) return roleId && sharingRequest<ShareBinding>(request, grants, { method: "POST", body: { resource: { type: "site", id: siteId }, subject, roleId } });
   const grant = `${grants}/${encodeURIComponent(current.id)}`, expectedRevision = current.revision;
   if (roleId) return sharingRequest<ShareBinding>(request, grant, { method: "PATCH", body: { roleId, expectedRevision } });

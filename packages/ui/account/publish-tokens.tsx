@@ -16,7 +16,7 @@ function NewToken({ refresh }: { refresh: () => void }) {
     <TokenCreate framed onCreated={value => { reveal(value); refresh(); }} />
     {secret && <Banner actions={dismiss} announce="polite" tone="success"
       title={t("Copy this token now. It is shown only once; revoke it here when no longer needed.")}>
-      <CommandBlock command={secret} />
+      <div className="mt-2"><CommandBlock command={secret} /></div>
     </Banner>}
   </>;
 }

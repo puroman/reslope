@@ -124,7 +124,7 @@ it("waits for explicit approval, refuses redirects and never displays the respon
   await submit();
   await submit();
   expect(send).toHaveBeenCalledTimes(1);
-  expect(send).toHaveBeenCalledWith("/team/api/device/approve", {
+  expect(send).toHaveBeenCalledWith("/team/api/v1/device/approve", {
     method: "POST", redirect: "error", credentials: "same-origin",
     headers: { "content-type": "application/json" }, body: JSON.stringify({ user_code: code }),
   });

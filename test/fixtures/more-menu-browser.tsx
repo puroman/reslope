@@ -13,7 +13,7 @@ function ActionRail() {
     <div id="trigger-rail" style={rail}>
       <div id="trigger-track" style={track}>
         <MoreMenu iconOnly label="Actions">
-          {labels.map(label => <button key={label} className="menu-item" role="menuitem">{label}</button>)}
+          {labels.map(label => <button key={label} role="menuitem">{label}</button>)}
         </MoreMenu>
       </div>
     </div>

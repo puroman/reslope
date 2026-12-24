@@ -221,11 +221,8 @@ export function createWebHandler({
         const instance = await apiClient.instance(signal).catch(() => undefined);
         return data<ShellPage>({ page, locale, instance, authorization }, { headers });
       }
-      if (page === "activate" || page === "publish") {
+      if (page === "activate") {
         const [identity, instance] = await Promise.all([apiClient.browserIdentity(browser), apiClient.instance(signal).catch(() => undefined)]);
-        if (page === "publish") {
-          return data<ShellPage>({ page, locale, instance, signedIn: identity.user !== null, signInEnabled: identity.oidcEnabled }, { headers });
-        }
         return data<ShellPage>({ page, locale, instance, identity, code: url.searchParams.get("code") ?? "" }, { headers });
       }
       if (page === "collection") {
@@ -404,7 +401,7 @@ export function createWebHandler({
       responseHeaders.set("X-Frame-Options", approvalPage ? "DENY" : "SAMEORIGIN");
       responseHeaders.set("Content-Security-Policy", approvalPage ? "frame-ancestors 'none'" : "frame-ancestors 'self'");
       if (approvalPage) responseHeaders.set("Referrer-Policy", "same-origin");
-      const noIndex = !indexingEnabled || adminPage || approvalPage || routeId === "editor" || isAccountRoute(routeId) || routeId === "notification-target" || routeId === "artifact" || routeId === "publish" || routeId === "share" || routeId === "collection";
+      const noIndex = !indexingEnabled || adminPage || approvalPage || routeId === "editor" || isAccountRoute(routeId) || routeId === "notification-target" || routeId === "artifact" || routeId === "share" || routeId === "collection";
       const robots = noIndex ? "noindex, nofollow" : undefined;
       if (robots) responseHeaders.set("X-Robots-Tag", robots);
 

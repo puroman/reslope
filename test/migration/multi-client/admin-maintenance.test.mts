@@ -40,8 +40,8 @@ for (const mount of ["", "/migration"]) {
     await signIn(owner, publicUrl, mount, "owner");
     const oldFile = await orphan(directory, "maintenance-old");
     const inFlight = await orphan(directory, "maintenance-recent", false);
-    const maintenanceUrl = publicUrl + "/api/admin/maintenance";
-    const reconcileUrl = publicUrl + "/api/admin/reconcile";
+    const maintenanceUrl = publicUrl + "/api/v1/admin/maintenance";
+    const reconcileUrl = publicUrl + "/api/v1/admin/reconcile";
     const payload = { task: "reconcile", dryRun: true };
 
     await openPage(owner, publicUrl + "/admin/system");

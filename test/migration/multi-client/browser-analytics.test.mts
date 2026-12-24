@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { gunzipSync } from "node:zlib";
@@ -8,7 +10,6 @@ import { mountPath, openPage, startClientHarness } from "./fixture.mts";
 import type { TestContext } from "node:test";
 import type { Page } from "puppeteer-core";
 import type { AddressInfo } from "node:net";
-import type { ElementHandle } from "puppeteer-core";
 
 const posthogKey = "phc_local_fixture";
 
@@ -90,7 +91,7 @@ for (const mount of ["", "/migration"]) {
   test(`PostHog respects browser privacy settings at ${mount || "/"}`, { timeout: 60_000 }, async t => {
     if (process.env.RESLOPE_MULTI_CLIENT_URL) return t.skip("Requires synthetic analytics configuration");
     const capture = await localCapture(t);
-    const { browser, oidc, publicUrl } = await startClientHarness(t, mount, {
+    const { browser, directory, oidc, publicUrl } = await startClientHarness(t, mount, {
       seedFeed: true,
       analytics: { posthogKey, posthogHost: capture.host },
     });
@@ -111,25 +112,22 @@ for (const mount of ["", "/migration"]) {
     const authenticated = page.waitForNavigation({ waitUntil: "domcontentloaded" });
     await page.click('button[name=account][value=owner]');
     await authenticated;
-    const opaqueId = await page.evaluate(async url => (await (await fetch(url)).json()).user.id, publicUrl + "/api/auth/me");
+    const opaqueId = await page.evaluate(async url => (await (await fetch(url)).json()).user.id, publicUrl + "/api/v1/auth/me");
     await findEvent(capture, "$identify", (args: any) => args.distinct_id === opaqueId);
 
     await openPage(page, publicUrl + "/");
-    await page.locator(".home-upload-more").click();
-    const paste = await page.waitForFunction(() =>
-      [...document.querySelectorAll("[role=menuitem]")].find(el => el.textContent.trim() === "Paste HTML"));
-    await (paste.asElement() as ElementHandle<Element>).click();
-    await paste.dispose();
-    await page.locator("#paste-title").fill("Local analytics fixture");
-    await page.locator("#paste-html").fill("<h1>Local analytics fixture</h1>");
-    await page.locator(".paste-panel [data-ui-action=upload]").click();
+    const file = join(directory, "analytics.html");
+    await writeFile(file, "<title>Local analytics fixture</title><h1>Local analytics fixture</h1>");
+    const chooser = page.waitForFileChooser();
+    await page.locator(".home-upload-trigger").click();
+    await (await chooser).accept([file]);
     await page.locator('::-p-aria([name="Confirm upload"][role="dialog"]) ::-p-aria([name="Upload"][role="button"])').click();
     await page.waitForFunction(mount => location.pathname.startsWith(mount + "/s/") && /\/s\/[^/]+$/.test(location.pathname), {}, mount);
     await findEvent(capture, "$pageview", (args: any) => args.$current_url.includes(publicUrl + "/s/"));
 
     const granted = await page.evaluate(async base => {
       const slug = location.pathname.split("/").at(-1);
-      const share = await fetch(base + "/api/sites/" + slug + "/shares", {
+      const share = await fetch(base + "/api/v1/artifacts/" + slug + "/shares", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ policy: "public", mode: "view" }),
       });

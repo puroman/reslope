@@ -15,6 +15,10 @@ Web
   helper, the control styles in packages/ui/design, the shadow and motion classes of the
   overlays and the skeleton animation follow T3 Code, Copyright 2026 T3 Tools Inc., MIT.
   See licenses/t3code.txt and https://github.com/pingdotgg/t3code.
+- T3 Code takes components from coss ui. The inset highlights, translucent fills, disabled
+  opacity and touch area of the controls, and the status tints of the chip and banner, come
+  from there, Copyright 2025 coss.com and Origin UI, MIT.
+  See licenses/coss-ui.txt and https://github.com/cosscom/ui.
 - Tailwind CSS, Copyright Tailwind Labs, Inc., MIT. Its notice stays in the built stylesheet.
 - Inter Variable and Inter Variable Italic from inter-ui, SIL OFL 1.1.
 - Lucide React, ISC, including the Feather-derived icons under MIT.

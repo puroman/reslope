@@ -1,0 +1,31 @@
+import type { Dialect } from "./schema";
+
+/** One change to the database after the 0001 baseline. Once released it is never edited, renumbered or removed. */
+export interface Migration {
+  /** Four digits and a name. Migrations run in this order. */
+  id: string;
+  /** Runs in one transaction with the others, so it cannot contain COMMIT or CREATE INDEX CONCURRENTLY. */
+  sql: string | Record<Dialect, string>;
+  /** The previous release cannot work with the result. It then refuses to start instead of damaging data. */
+  breaking?: true;
+}
+
+export const MIGRATIONS: readonly Migration[] = [
+  {
+    // 0.2.2 created these tables on every start, so they can exist already.
+    id: "0002-viewer-access",
+    sql: `CREATE TABLE IF NOT EXISTS site_viewer_access (site_id TEXT PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE,
+  access TEXT NOT NULL CHECK (access IN ('edit','view')), updated_by TEXT, updated_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS tenant_viewer_access (tenant_id TEXT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+  access TEXT NOT NULL CHECK (access IN ('edit','view')), updated_by TEXT, updated_at BIGINT NOT NULL);`,
+  },
+  {
+    // 0.2.2 added these grants on every start too.
+    id: "0003-editor-management",
+    sql: `INSERT INTO role_permissions(role_id,permission_code) VALUES
+  ('editor','site.rename'),('editor','site.version.rollback'),('editor','site.version.official.manage'),
+  ('editor','site.lifecycle.manage'),('editor','site.sharing.manage'),('editor','site.members.manage'),
+  ('editor','site.audit.read'),('editor','comment.moderate'),('editor','comment.aggregate')
+  ON CONFLICT DO NOTHING;`,
+  },
+];
