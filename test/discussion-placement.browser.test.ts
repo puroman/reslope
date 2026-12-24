@@ -80,7 +80,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   }
   const follow = (id: string) => desk.page().evaluate(id => { window.location.hash = "comment=" + id; }, id);
   const opened = (body: string) => desk.page().waitForFunction(body =>
-    [...document.querySelectorAll(".place-card .comment-body")].some(node => node.textContent === body), {}, body);
+    [...document.querySelectorAll(".comment-conversation .comment-body")].some(node => node.textContent === body), {}, body);
 
   /** Opens the version that the comment on screen was written on. */
   async function original(body: string) {
@@ -288,12 +288,17 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const pin = (id: string) => `[data-pin="${id}"]`;
   const pins = () => desk.page().$$eval("[data-pin]", nodes => nodes.length);
   const inPage = async () => (await frame()).evaluate(() => document.documentElement.outerHTML);
-  const writing = ".place-card .comment-composer";
+  const bar = '.reader-header [aria-label="Comments"]', writing = ".place-card .comment-composer";
   const quote = () => desk.page().$eval(writing + " .comment-quote-text", node => node.textContent).catch(() => null);
   const arrive = async () => {
     await desk.arrive();
-    await desk.page().waitForSelector(".comment-start");
+    await desk.page().waitForSelector(bar);
     await shows("index.html in v2");
+  };
+  /** Starts a comment with the button in the panel. */
+  const begin = async () => {
+    if (!await desk.page().$(".comment-panel")) await desk.page().locator(bar).click();
+    await desk.page().locator(".comment-start").click();
   };
 
   it("opens the comment whose pin is pressed, and tells the page neither its text nor who wrote it", async () => {
@@ -304,19 +309,36 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(await inPage()).not.toMatch(/Marked|Ben/);
   });
 
-  it("stands beside the place, follows it, and waits while it is out of sight", async () => {
+  it("stands beside the place, follows it, and leaves and returns with it", async () => {
     const page = desk.page(), id = comment("Marked");
-    await link(id);
-    await opened("Marked");
-    await page.waitForSelector(pin(id));
+    await arrive();
+    await page.locator(pin(id)).click();
+    await page.waitForSelector(".place-card");
     const top = (selector: string) => page.$eval(selector, node => Math.round(node.getBoundingClientRect().top));
+    const scroll = async (y: number) => { await (await frame()).evaluate(y => scrollTo(0, y), y); };
     const [card, mark] = [await top(".place-card"), await top(pin(id))];
-    await (await frame()).evaluate(() => scrollTo(0, 60));
+    await scroll(60);
     await expect.poll(() => top(pin(id))).toBe(mark - 60);
     await expect.poll(() => top(".place-card")).toBeLessThan(card);
+    await scroll(700);
+    await page.waitForSelector(".place-card[data-away]");
+    await page.locator(".place-return").click();
+    await page.waitForSelector(".place-card:not([data-away])");
+    await page.waitForSelector(pin(id));
+  });
+
+  it("keeps a card on the screen while the reader writes in it", async () => {
+    const page = desk.page();
+    await arrive();
+    await begin();
+    await (await frame()).locator("p").click();
+    await page.locator(writing + " textarea").fill("About the figures");
     await (await frame()).evaluate(() => scrollTo(0, 700));
-    await page.waitForSelector(pin(id), { hidden: true });
-    expect(await page.$(".place-card")).not.toBeNull();
+    await page.waitForSelector("[data-pin]", { hidden: true });
+    await desk.painted();
+    const { y, height } = (await (await page.$(".place-card"))!.boundingBox())!;
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y + height).toBeLessThanOrEqual(page.viewport()!.height);
   });
 
   it("keeps a comment on a newer version while its words are still there", async () => {
@@ -333,13 +355,13 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("opens a comment just written on an element when its pin is pressed", async () => {
     const page = desk.page();
     await arrive();
-    await page.locator(".comment-start").click();
+    await begin();
     await (await frame()).locator("p").click();
     await page.locator(writing + " textarea").fill("About the figures");
     await page.locator(writing + ' button[type="submit"]').click();
     await opened("About the figures");
-    await page.locator('[aria-label="Close comment"]').click();
-    await page.waitForSelector(".place-card", { hidden: true });
+    await page.locator('[aria-label="Close comments"]').click();
+    await page.waitForSelector(".comment-conversation", { hidden: true });
     await page.locator("[data-pin]").click();
     await opened("About the figures");
   });
@@ -353,7 +375,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await opened("Marked");
     await (await frame()).focus("a");
     await desk.page().keyboard.press("Escape");
-    await desk.page().waitForSelector(".place-card", { hidden: true });
+    await desk.page().waitForSelector(".comment-conversation", { hidden: true });
     await (await frame()).focus("a");
     await desk.page().keyboard.press("c");
     await (await frame()).waitForSelector("html[data-artifact-comment-select]");
@@ -361,7 +383,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
 
   it("starts a comment on the element that the reader chooses, or none after Escape", async () => {
     const choose = async () => {
-      await desk.page().locator(".comment-start").click();
+      await begin();
       await (await frame()).waitForSelector("html[data-artifact-comment-select]");
     };
     await arrive();
@@ -382,7 +404,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     // Until the page has answered, a comment is about the whole page and nothing is chosen.
     await (await frame()).waitForSelector("[data-artifact-comment-overlay]");
     await desk.painted();
-    await desk.page().locator(".comment-start").click();
+    await begin();
     await (await frame()).waitForSelector("html[data-artifact-comment-select]");
     previews.finish();
     await expect.poll(async () => (await frame()).evaluate(() => document.readyState)).toBe("complete");

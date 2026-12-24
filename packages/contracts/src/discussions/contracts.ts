@@ -38,7 +38,8 @@ const region = z.discriminatedUnion("kind", [
   z.strictObject({ ...kind("point"), point }), z.strictObject({ ...kind("rect"), rect }),
 ]);
 const surrounding = z.string().max(200).optional();
-const quote = z.strictObject({ exact: required(COMMENT_LIMITS.quote), prefix: surrounding, suffix: surrounding }).optional();
+/** A passage above the limit is kept as its beginning, `exact`, and its last words, `end`. */
+const quote = z.strictObject({ exact: required(COMMENT_LIMITS.quote), end: required(200).optional(), prefix: surrounding, suffix: surrounding }).optional();
 const filePath = required(1024);
 // Draft keys include the serialized anchor. Keep kind, version, path and coordinates in order.
 const target = <K extends string>(name: K) => ({ ...kind(name), schemaVersion, filePath });

@@ -291,6 +291,21 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
     });
   });
 
+  it("keeps the beginning and the end of a passage that is too long, and finds all of it again", async () => {
+    const lines = Array.from({ length: 90 }, (_, n) => `<p>Paragraph ${n + 1} says something that is about sixty letters long.</p>`).join("");
+    const page = await reader(`<main><h1>Report</h1><section>${lines}</section><p>After</p></main>`);
+    const anchor = await page.quote("section") as Extract<CommentAnchor, { kind: "html" }>;
+    expect(anchor.quote!.exact.length).toBeLessThanOrEqual(2000);
+    expect(anchor.quote!.exact).toMatch(/^Paragraph 1 says/);
+    expect(anchor.quote!.end).toMatch(/Paragraph 90 says something that is about sixty letters long\.$/);
+    expect(await page.locate(anchor)).toBe("exact");
+    await page.show(anchor);
+    const section = await page.frame.$eval("section", node => Math.round(node.getBoundingClientRect().height));
+    expect((await page.places())[0].height).toBeGreaterThan(section * .95);
+    await page.frame.$eval("section p:last-child", node => { node.textContent = "Rewritten"; });
+    expect(await page.locate(anchor)).toBe("missing");
+  });
+
   it("offers a comment where a drag ends, including a backwards selection", async () => {
     const { page, frame, send } = await reader('<p style="margin:100px;font:24px monospace">A sentence long enough to drag across</p>');
     await send({ type: "text-selection", enabled: true, label: "Add comment" });
