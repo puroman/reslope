@@ -75,6 +75,7 @@ comment but never resolve one.
   comments at that place, and “Next” and “Previous” go through all of them in page order.
 - A search or a filter fades the pins it leaves out, and the list says how many comments match.
 - The page scrolls to a comment only when its place is out of view or covered.
+- If the commented place lies under the bar, the bar steps aside while that comment is open.
 - To hide the bar and the pins, choose “Hide controls” in the “…” menu.
 
 ## Keyboard shortcuts

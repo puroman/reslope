@@ -4,13 +4,12 @@ import { PenLine, Plus } from "lucide-react";
 import { cn } from "../cn";
 import { Avatar, Dot, Menu, MenuItem, Pressable } from "../design";
 import { overlaySurface } from "../design/overlay";
-import { relTime } from "../rel-time";
 import type { Pin } from "./core/overview";
 import { DRAFT_PLACE, pinSpots } from "./core/pins";
 import { bodyText, microText, quietText } from "./classes";
 import { useLocale, useT } from "./locale";
 import { usePlaces } from "./place-card";
-import { commentText, draftText, repliesLabel } from "./presentation";
+import { commentText, draftText, repliesLabel, timeAgo } from "./presentation";
 import type { CommentPlaces } from "./use-comment-preview";
 
 /* The page keeps its own colors in both themes, and most pages are light, so its marks look the same in both. */
@@ -69,7 +68,7 @@ export function CommentPins({ places, pins, faint, selectedId, shownVersion, unr
         {face}
         {here.length > 1 && <b className={cn(markClass, "bg-(--color-avatar-2)")}>{here.length}</b>}
         {fresh && <span className="absolute -top-0.5 -right-0.5 flex rounded-full bg-(--color-preview-light) p-0.5"><Dot label={t("Unread")} /></span>}
-        {other && here.length === 1 && <small className={cn(markClass, "bg-(--color-avatar-0)")}>{t("v{n}", { n: other })}</small>}
+        {other && here.length === 1 && <small className={cn(markClass, "bg-(--color-tooltip)")}>{t("v{n}", { n: other })}</small>}
       </>;
       const active = ids.includes(selectedId ?? "") || undefined;
       return <span key={key} className={pinClass} data-active={active} data-resolved={here.every(({ resolved }) => resolved) || undefined}
@@ -79,7 +78,7 @@ export function CommentPins({ places, pins, faint, selectedId, shownVersion, unr
         </Menu> : <>
           <Pressable className={cn("peer", pinFace, draft && draftFace)} data-pin={key} aria-label={label} aria-expanded={Boolean(active)} onClick={() => onChoose(pin)}>{marks}</Pressable>
           {!active && <span className={previewClass} data-left={x > frame.clientWidth / 2 || undefined} aria-hidden="true">
-            <span className={quietText}><b className={cn("font-medium text-foreground", bodyText)}>{name(pin)}</b> {root && relTime(root.createdAt, t, locale)}</span>
+            <span className={quietText}><b className={cn("font-medium text-foreground", bodyText)}>{name(pin)}</b> {root && timeAgo(root.createdAt, t, locale)}</span>
             <span className="line-clamp-3 wrap-anywhere">{says(pin)}</span>
             {(pin.replies > 0 || pin.more) && <small className={quietText}>{repliesLabel(pin, t)}</small>}
           </span>}

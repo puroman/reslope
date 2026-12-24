@@ -25,6 +25,8 @@ export function discussionApi(now: number) {
   const receipts = new Set<string>();
   let ids = 0;
   let viewer = "u-ada";
+  /** What this reader may do beyond or below the usual. */
+  let allowed: Record<string, boolean> = {};
 
   const message = (threadId: string, author: string, body: string, at: number, isRoot = false): CommentMessage => ({
     id: `m${++ids}`, threadId, authorUserId: author, authorDisplayName: PEOPLE[author], isRoot,
@@ -66,7 +68,7 @@ export function discussionApi(now: number) {
       ({ id, number, createdAt: at, current: index === 0, fileCount: 1, source: "edit", actor: { id: who, name: PEOPLE[who], own: who === viewer } })) }];
     if (resource !== "comments") return [404, {}];
     if (id === "permissions") return [200, { userId: viewer || null, isAuthenticated: Boolean(viewer), needsLogin: false, canRead: true, canCreate: true, canReply: true,
-      canAggregate: true, canManageSettings: true, canModerate: true, canResolveAny: true, canReadVersions: true }];
+      canAggregate: true, canManageSettings: true, canModerate: true, canResolveAny: true, canReadVersions: true, ...allowed }];
     if (id === "options") return [200, { versions: [{ id: "v2", entry: "index.html", createdAt: now, number: 2 }, { id: "v1", entry: "index.html", createdAt: now - 864e5, number: 1 }],
       shares: shares.map(item => ({ ...item, active: true, mode: "comment", source: "share", versionIds: ["v2"], createdAt: now })), authors: Object.entries(PEOPLE).map(([key, label]) => ({ id: key, label })) }];
     if (id === "overview") {
@@ -196,6 +198,10 @@ export function discussionApi(now: number) {
       const { messages } = threads.find(({ detail }) => detail.thread.id === id)!;
       for (let n = 0; n < count; n++) messages.push(message(id, author, "From the near future", now + 300_000 + n));
     },
+    /** Changes what the reader may do. */
+    allow: (rights: Record<string, boolean>) => { allowed = rights; },
+    /** Gives one person another name in all messages so far. */
+    rename: (who: string, name: string) => { for (const m of threads.flatMap(({ messages }) => messages)) if (m.authorUserId === who) m.authorDisplayName = name; },
     /** Adds people who can be mentioned. */
     invite: (...names: string[]) => { guests.push(...names); },
     share: (label: string) => { shares.push({ id: `share-${++ids}`, label }); return shares.at(-1)!.id; },
@@ -211,7 +217,7 @@ export function discussionApi(now: number) {
     reset() {
       for (const list of [threads, log, rules, shares, guests, likes, versions]) list.length = 0;
       images.clear(); sent.clear(); readThrough.clear(); receipts.clear();
-      ids = 0; viewer = "u-ada";
+      ids = 0; viewer = "u-ada"; allowed = {};
     },
     count: (match: (exchange: Exchange) => boolean) => log.filter(match).length,
     /** Answers the next matching requests with this HTTP status. */

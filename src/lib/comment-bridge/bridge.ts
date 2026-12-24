@@ -13,7 +13,7 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
   // Captured before the page runs: a script may declare its own `parent`.
   const reader = window.parent;
   const geometry = geometryPart(), anchors = anchorsPart(options, canonicalPath, geometry, textPart());
-  const overlay = overlayPart(flashMs, geometry, anchors.view);
+  const overlay = overlayPart(geometry, anchors.view);
 
   let channel: { id: string; scope: CommentScope } | null = null;
   let markers: { threadId: string; anchor: CommentAnchor }[] = [], visible = false;
@@ -29,7 +29,7 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
   }
   const schedule = () => { frame ||= requestAnimationFrame(paint); };
 
-  function endLocation() { clearTimeout(locateTimer); located = null; overlay.flash(false); schedule(); }
+  function endLocation() { clearTimeout(locateTimer); located = null; schedule(); }
   function stop() {
     selecting = false; pressed = hovered = null; dropWords(); endLocation();
     overlay.select(false); overlay.outline(null);
@@ -40,7 +40,7 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
     const place = anchors.locate(located!.anchor);
     if (!place) return;
     located!.shown = true;
-    anchors.reveal(place, located!.covered); overlay.flash(true);
+    anchors.reveal(place, located!.covered);
     clearTimeout(locateTimer); locateTimer = window.setTimeout(endLocation, flashMs);
     emit({ type: "located", threadId: located!.threadId, outcome: "exact" });
   }
@@ -74,8 +74,7 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
     overlay.mount();
     if (located && !located.shown) reveal();
     report();
-    if (selecting) { if (!pressed) overlay.outline(hovered && anchors.shown(hovered)); }
-    else overlay.outline(located && anchors.locate(located.anchor)?.box() || null);
+    if (selecting && !pressed) overlay.outline(hovered && anchors.shown(hovered));
   }
 
   // Selecting text never takes events from the page. Only our own button sends the selected words.
