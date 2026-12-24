@@ -85,12 +85,13 @@ async function until(ready: () => boolean, ms: number) {
   for (const end = Date.now() + ms; !ready() && Date.now() < end;) await pause(20);
   return ready();
 }
-async function eventually<T>(read: () => Promise<T>, expected: T) {
+async function eventually<T>(read: () => Promise<T>, expected: T, ms = 10_000) {
   let seen = await read();
-  for (const end = Date.now() + 10_000; !isDeepStrictEqual(seen, expected) && Date.now() < end; seen = await read()) await pause(50);
+  for (const end = Date.now() + ms; !isDeepStrictEqual(seen, expected) && Date.now() < end; seen = await read()) await pause(50);
   assert.deepEqual(seen, expected);
 }
-const profile = mkdtempSync(join(tmpdir(), "reslope-desktop-"));
+const profiles = mkdtempSync(join(tmpdir(), "reslope-desktop-"));
+let profile = join(profiles, "first");
 let app: ChildProcess, neighbourAddress: string, installationsAddress: string;
 
 const neighbour = createServer((request, response) => {
@@ -195,7 +196,7 @@ after(async () => {
   pages.close();
   installations.close();
   neighbour.close();
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profiles, { recursive: true, force: true });
 });
 
 it("keeps every request away from another local port", async () => {
@@ -282,9 +283,31 @@ const pagesName = () => "127.0.0.1:" + (pages.address() as AddressInfo).port;
 /** Starts the app and waits for its own view. A script sent to a page that is still loading can get lost. */
 async function startAgain() {
   start();
-  await eventually(() => ask("loading", 0).catch(() => true), false);
+  await eventually(() => ask("loading", 0).catch(() => true), false, 45_000);
+}
+/** Starts the app afresh with Team and Studio, so that a page that dies in one test cannot fail the next. View 1 is Team, behind Studio in view 2. */
+async function startWithServers() {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  loads.length = downloads.length = 0;
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({
+    connections: ["Team", "Studio"].map(label => ({ id: label, baseUrl: `${installationsAddress}/${label}`, allowInsecureHttp: true, label, createdAt: 1 })),
+  }));
+  await startAgain();
+  await eventually(() => ask("order"), [0, 1]);
+  await drawn(1);
+  await switchTo(2, "Studio", 1, 2);
+  await drawn(2);
+}
+/** Switches with the keyboard and waits until the strip shows the name. A click before that can get lost, because the strip is drawn again. */
+async function switchTo(place: number, name: string, from: number, view: number) {
+  await ask("key", from, String(place), [modifier]);
+  await eventually(() => ask("order"), [0, view]);
+  await eventually(() => shows(".switch b"), name);
 }
 const modifier = process.platform === "darwin" ? "meta" : "control";
+/** The names in the file, which the next start reads. */
+const readList = () => JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).connections.map((item: { label: string }) => item.label);
 const names = () => ask("run", 0, `[...document.querySelectorAll(".conn")].map(row => row.querySelector("b").innerText + (row.ariaChecked === "true" ? "*" : ""))`);
 
 it("explains why an address cannot be added", async () => {
@@ -329,21 +352,21 @@ it("adds servers and switches without loading a page again", async () => {
   await drawn(3);
   await ask("key", 3, "J", [modifier]);
   await eventually(() => ask("run", 3, "window.saw"), "j");
-  await ask("key", 3, "1", [modifier]);
-  await eventually(() => ask("order"), [0, 2]);
+  await switchTo(1, "Team", 3, 2);
   await click(".switch");
   await eventually(names, ["Team*", "Studio", pagesName()]);
   await click(".conn", "Studio");
   await eventually(() => ask("order"), [0, 3]);
-  await ask("key", 3, "3", [modifier]);
-  await eventually(() => ask("order"), [0, 1]);
+  await switchTo(3, pagesName(), 3, 1);
   for (const view of [1, 2, 3]) assert.equal(await ask("run", view, "window.kept"), view, "The page was loaded again");
   assert.equal(await ask("run", 3, "window.saw"), "j", "The page saw the app's own keys");
   assert.deepEqual(loads, ["Team", "Studio"]);
+  assert.deepEqual(readList(), ["Team", "Studio"]);
 });
 
 it("keeps dialogs of a page away from the window", async () => {
-  for (const view of [1, 3]) {
+  await startWithServers();
+  for (const view of [1, 2]) {
     const went = ask("run", view, "alert('Sign in again'); confirm('Sure?')");
     assert.equal(await Promise.race([went, pause(5000).then(() => "blocked")]), false);
     assert.equal(await ask("enabled"), true);
@@ -351,37 +374,32 @@ it("keeps dialogs of a page away from the window", async () => {
 });
 
 it("leaves the keyboard where it is when a page below loads again", async () => {
-  await ask("key", 1, "2", [modifier]);
-  await eventually(() => ask("order"), [0, 3]);
+  await startWithServers();
   await click(".switch");
   await click(".menu button", "Add server");
-  await eventually(() => ask("order"), [3, 0]);
-  await pause(300);
-  const focused = () => Promise.all([0, 2, 3].map(view => ask("run", view, "document.hasFocus()")));
-  const before = await focused();
-  // Without a window manager, as in CI, no page may have the focus at all.
-  if (process.platform === "darwin") assert.deepEqual(before, [true, false, false]);
-  for (const [view, place] of [[2, "Team"], [3, "Studio"]] as const) {
+  await eventually(() => ask("order"), [2, 0]);
+  const focused = () => Promise.all([0, 1, 2].map(view => ask("run", view, "document.hasFocus()")));
+  await eventually(focused, [true, false, false]);
+  for (const [view, place] of [[1, "Team"], [2, "Studio"]] as const) {
     for (const again of ["itself", "crash"]) {
       const count = loads.length;
       if (again === "itself") await ask("run", view, "void location.reload()");
       else {
         await ask("crash", view);
-        await pause(300);
         await ask("reload", view);
       }
       await eventually(async () => loads.slice(count), [place]);
       await eventually(() => ask("loading", view), false);
       await pause(300);
-      assert.deepEqual(await focused(), before, `${place} took the keyboard (${again})`);
+      assert.deepEqual(await focused(), [true, false, false], `${place} took the keyboard (${again})`);
     }
   }
   assert.equal(await ask("run", 0, "document.activeElement.id"), "address");
-  await click(".btn.ghost", "Cancel");
 });
 
 it("keeps a click and the focus when a message arrives in between", async () => {
-  await ask("key", 3, ",", [modifier]);
+  await startWithServers();
+  await ask("key", 2, ",", [modifier]);
   const state = await ask("run", 0, "reslope.state()");
   for (const down of [false, true, false]) {
     const point = await pointOf("[aria-label='Remove Team']");
@@ -396,29 +414,27 @@ it("keeps a click and the focus when a message arrives in between", async () => 
     await click(".dialog .btn", "Cancel");
     await eventually(() => shows("#remove"), null);
   }
-  await click(".back");
 });
 
 it("refuses a download from a page that is not in front", async () => {
+  await startWithServers();
   const download = (view: number) => ask("run", view, `void Object.assign(document.createElement("a"), { href: location.href.replace(/[/]?$/, "/file"), download: "" }).click()`);
-  await download(2);
+  await download(1);
   await eventually(async () => downloads, ["Team refused"]);
-  await download(3);
+  await download(2);
   await eventually(async () => downloads, ["Team refused", "Studio allowed"]);
-  await ask("key", 3, ",", [modifier]);
-  await eventually(() => ask("order"), [3, 0]);
-  await download(3);
+  await ask("key", 2, ",", [modifier]);
+  await eventually(() => ask("order"), [2, 0]);
+  await download(2);
   await eventually(async () => downloads, ["Team refused", "Studio allowed", "Studio refused"]);
-  await click(".back");
-  await ask("key", 3, "3", [modifier]);
-  await eventually(() => ask("order"), [0, 1]);
 });
 
 it("gives the app's calls to its own view only", async () => {
+  await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
   assert.deepEqual(own, ["add", "check", "cover", "onShow", "onState", "open", "remove", "retry", "state"]);
-  for (const view of [1, 2, 3]) {
+  for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
   }
@@ -427,6 +443,7 @@ it("gives the app's calls to its own view only", async () => {
 });
 
 it("keeps the app's own view on its own files", async () => {
+  await startWithServers();
   const address = await ask("address", 0);
   const before = arrived.length;
   await ask("run", 0, `void (location.href = ${JSON.stringify(neighbourAddress + "/own")})`);
@@ -438,50 +455,45 @@ it("keeps the app's own view on its own files", async () => {
 });
 
 it("removes a server and what the app stored for it", async () => {
-  // This page goes on writing until its process ends. Timers would be too slow, because a hidden page gets one turn a second.
-  await ask("run", 2, `{
-    const { port1, port2 } = new MessageChannel();
-    port1.onmessage = () => {
-      document.cookie = "again=1";
-      port2.postMessage(0);
-    };
-    port1.onmessage();
-  }`);
-  await eventually(() => ask("cookies", 2), 1);
-  await ask("key", 1, ",", [modifier]);
+  await startWithServers();
+  await ask("run", 1, `void (document.cookie = "left=1")`);
+  await eventually(() => ask("cookies", 1), 1);
+  await ask("key", 2, ",", [modifier]);
   await click("[aria-label='Remove Team']");
   assert.match(await shows(".dialog"), /^Remove Team\?/);
   await click(".btn.danger", "Remove");
-  await eventually(() => ask("closed", 2), true);
-  await eventually(() => ask("cookies", 2), 0);
-  await pause(300);
-  assert.equal(await ask("cookies", 2), 0);
+  await eventually(() => ask("closed", 1), true);
+  // Each time after the page's process has ended, and again for the cookie that came late.
+  await eventually(() => ask("cleared"), [true, true]);
+  await eventually(() => ask("cookies", 1), 0);
   await eventually(() => ask("run", 0, "document.activeElement.innerText.trim()"), "Add server");
   await click(".back");
 
   // This one has closed itself, so there is no view left to clear.
   await addServer(installationsAddress + "/Brief");
   await click(".btn.primary", "Open Brief");
-  await eventually(() => ask("order"), [0, 4]);
-  await drawn(4);
-  await ask("run", 4, `document.cookie = "left=1"; void window.close()`);
-  await eventually(() => ask("closed", 4), true);
-  assert.equal(await ask("cookies", 4), 1);
+  await eventually(() => ask("order"), [0, 3]);
+  await drawn(3);
+  await switchTo(1, "Studio", 3, 2);
+  await click(".switch");
+  await eventually(names, ["Studio*", "Brief"]);
+  await switchTo(2, "Brief", 0, 3);
+  await ask("run", 3, `document.cookie = "left=1"; void window.close()`);
+  await eventually(() => ask("closed", 3), true);
+  assert.equal(await ask("cookies", 3), 1);
   await ask("key", 0, ",", [modifier]);
   await click("[aria-label='Remove Brief']");
   await click(".btn.danger", "Remove");
-  await eventually(() => ask("cookies", 4), 0);
-  await ask("key", 0, "2", [modifier]);
-  await eventually(() => ask("order"), [0, 1]);
-  await click(".switch");
-  await eventually(names, ["Studio", pagesName() + "*"]);
-  await ask("key", 0, "1", [modifier]);
-  await eventually(() => ask("order"), [0, 3]);
+  await eventually(async () => (await ask("cleared")).length, 4);
+  await eventually(() => ask("cookies", 3), 0);
+  await eventually(() => shows(".dialog"), null);
+  assert.deepEqual(readList(), ["Studio"]);
 });
 
 it("keeps the list for the next start, and explains a server that is gone", async () => {
+  await startWithServers();
   await stop();
-  assert.deepEqual(JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).connections.map((item: { label: string }) => item.label), ["Studio"]);
+  assert.deepEqual(readList(), ["Team", "Studio"]);
   const before = loads.length;
   await startAgain();
   await eventually(() => ask("order").catch(() => null), [0, 1]);
@@ -503,6 +515,7 @@ it("keeps the list for the next start, and explains a server that is gone", asyn
 });
 
 it("starts with an empty list when the file is damaged, and keeps the file", async () => {
+  await startWithServers();
   const file = join(profile, "servers.json"), damaged = readFileSync(file, "utf8").slice(0, -20);
   await stop();
   writeFileSync(file, damaged);
@@ -516,6 +529,7 @@ it("starts with an empty list when the file is damaged, and keeps the file", asy
 
 it("says when the list comes from a newer version of the app, and leaves it alone", async () => {
   await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
   writeFileSync(join(profile, "servers.json"), '{"version":2}');
   start();
   await once(app, "exit");

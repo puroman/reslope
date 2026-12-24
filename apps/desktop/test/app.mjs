@@ -1,4 +1,5 @@
 // Starts the built app. Links are reported to the test instead of opening the system browser, and the test can look into each view.
+import { once } from "node:events";
 import { app, BaseWindow, dialog, shell } from "electron";
 
 shell.openExternal = async address => { process.send({ opened: address }); };
@@ -12,11 +13,25 @@ app.on("session-created", session => session.on("will-download", (event, item) =
     if (!event.defaultPrevented) item.cancel();
   });
 }));
+/** The sessions whose page's process has ended, and for each clearing whether that came first. */
+const ended = new Set(), cleared = [];
+/** One cookie arrives after the first clearing, like one that the page wrote just before its end. */
+app.on("session-created", session => {
+  const clear = session.clearData.bind(session);
+  let late = true;
+  session.clearData = async () => {
+    cleared.push(ended.has(session));
+    await clear();
+    if (late) await session.cookies.set({ url: "http://127.0.0.1", name: "late", value: "1" });
+    late = false;
+  };
+});
 /** The app's own view first, then the servers in the order in which they were opened. */
 const views = [], sessions = [];
 app.on("web-contents-created", (_event, contents) => {
   const view = views.push(contents) - 1;
   sessions.push(contents.session);
+  contents.on("render-process-gone", () => ended.add(sessions[view]));
   contents.on("before-mouse-event", (_event, { type, x, y, button }) => process.send({ note: `view ${view} ${type} ${button} ${x},${y}` }));
 });
 
@@ -37,11 +52,16 @@ const actions = {
   preload: view => views[view]._getPreloadScript()?.filePath ?? null,
   /** Sends the app's own view the message that the main process sends when something changed. */
   sendState: state => views[0].send("state", state),
-  crash: view => views[view].forcefullyCrashRenderer(),
+  async crash(view) {
+    const gone = once(views[view], "render-process-gone");
+    views[view].forcefullyCrashRenderer();
+    await gone;
+  },
   reload: view => views[view].reload(),
   loading: view => views[view].isLoading(),
   enabled: () => BaseWindow.getAllWindows()[0].isEnabled(),
   cookies: async view => (await sessions[view].cookies.get({})).length,
+  cleared: () => cleared,
   closed: view => views[view].isDestroyed(),
   /** The views from back to front, without hidden ones. */
   order: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.getVisible()).map(view => views.indexOf(view.webContents)),

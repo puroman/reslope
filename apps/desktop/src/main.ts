@@ -110,7 +110,10 @@ async function start() {
       });
       view.webContents.on("before-input-event", shortcut);
       // A page that loads again after a crash takes the keyboard, even from behind.
-      view.webContents.on("focus", () => { if (view !== front()) front().webContents.focus(); });
+      // Linux ignores a focus change made during the event, so it comes right after.
+      view.webContents.on("focus", () => setImmediate(() => {
+        if (!window.isDestroyed() && view !== front()) front().webContents.focus();
+      }));
       // A page can close itself. "Try again" and the next switch to this server open it again.
       view.webContents.on("destroyed", () => {
         if (window.isDestroyed() || views.get(id) !== view) return;
@@ -149,7 +152,9 @@ async function start() {
       }
       webContents.close();
     }
-    await session.fromPartition(partition({ id })).clearData();
+    // What the page wrote just before its end can arrive after the first clearing.
+    const stored = session.fromPartition(partition({ id }));
+    do await stored.clearData(); while ((await stored.cookies.get({})).length);
   }
 
   function go(place: number) {

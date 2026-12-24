@@ -76,4 +76,4 @@ bun run --cwd apps/desktop test
 bun run --cwd apps/desktop test:electron
 ```
 
-`test:electron` opens a real window for a few seconds. A hostile page in it tries to get out, in the window and in a frame like the reader's. Then the test adds servers, switches between them, removes one and starts the app again. On Linux without a screen, put `xvfb-run -a` in front.
+`test:electron` starts the app several times and opens a real window each time. It takes up to a minute. A hostile page in it tries to get out, in the window and in a frame like the reader's. Then the test adds servers, switches between them, removes one and starts the app again. On Linux without a screen, put `xvfb-run -a` in front.
