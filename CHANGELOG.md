@@ -6,11 +6,6 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Added
 
-- **A server says which release it runs and what it can do.** `GET /api/v1/instance` has `release` and `features`, so an app can tell before it offers something whether the server is new enough. ([details](docs/API.md#what-a-server-can-do), [#35](https://github.com/puroman/reslope/issues/35))
-- **The web interface can run from files inside an app.** `bun run --cwd apps/web build:desktop` builds it. The page then asks a server only for data and previews. This is a part of the desktop app, which does not show it yet. ([details](apps/web/README.md#interface-of-the-desktop-app), [#152](https://github.com/puroman/reslope/pull/152))
-- **The editor, "Publish this page" and passcodes work in that interface.** Approvals of other apps and devices open in your browser. ([details](apps/web/README.md#interface-of-the-desktop-app), [#165](https://github.com/puroman/reslope/pull/165))
-- **A phone app can sign you in through the system's browser sheet.** This is the server part; the app follows. ([details](docs/APP-SIGN-IN.md#on-a-phone), [#35](https://github.com/puroman/reslope/issues/35))
-- **An app can show an artifact in a web view without cookies.** `GET /api/v1/artifacts/<slug>/preview-address` gives it an address for one version, valid for up to 30 minutes, and a new one before the old one ends. ([details](docs/API.md#show-a-version-in-an-app), [#35](https://github.com/puroman/reslope/issues/35))
 - **`rslp` is a short second name for `reslope` on the command line.** It has the same commands, connections and output. ([details](cli/README.md#from-checkout-to-first-report))
 
 ### Changed
@@ -20,8 +15,24 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Fixed
 
 - **`reslope push` saves the description together with `--visibility`.** Before, it was dropped without a word. ([#180](https://github.com/puroman/reslope/issues/180))
-- **The desktop app reads more addresses the way you mean them.** For `r7k2.localhost:4777`, a name that local mode recommends, it now uses `http` and asks you first, instead of trying `https`. An address with another scheme, such as `ftp:/team.example.test`, is now always refused. ([#136](https://github.com/puroman/reslope/issues/136))
-- **The desktop app recovers when a page stops or does not let go.** It says when a page stopped working and loads it again, and a page can no longer block a reload, its removal or the end of the app. A page that takes a while shows "Loading…" instead of a white window, and the keyboard focus stays where you need it. ([#138](https://github.com/puroman/reslope/pull/138))
+
+## 0.3.3 (2026-12-24)
+
+The Share dialog now shows who can open a link and keeps the access you chose. This release also adds server support and components for the desktop and phone apps still in development.
+
+### Added
+
+- **Apps can check what a server supports.** `GET /api/v1/instance` reports the server’s `release` and lists its `features` so apps can check support before offering a feature. ([details](docs/API.md#what-a-server-can-do), [#35](https://github.com/puroman/reslope/issues/35))
+- **The server supports phone sign-in.** A phone app can sign you in through the system browser sheet. ([details](docs/APP-SIGN-IN.md#on-a-phone), [#35](https://github.com/puroman/reslope/issues/35))
+- **Apps can show an artifact in a web view without cookies.** `GET /api/v1/artifacts/<slug>/preview-address` returns an address for one version, valid for up to 30 minutes. Apps can request a new address before the old one expires. ([details](docs/API.md#show-a-version-in-an-app), [#35](https://github.com/puroman/reslope/issues/35))
+- **The desktop interface can run from local files.** `bun run --cwd apps/web build:desktop` builds an interface that requests only data and previews from the server. The desktop app does not display it yet. ([details](apps/web/README.md#interface-of-the-desktop-app), [#152](https://github.com/puroman/reslope/pull/152))
+- **The desktop interface supports the editor, “Publish this page” and passcodes.** Approvals for other apps and devices open in your browser. ([details](apps/web/README.md#interface-of-the-desktop-app), [#165](https://github.com/puroman/reslope/pull/165))
+
+### Fixed
+
+- **Share preserves existing access when you press Enter in the people search.** “Try again” repeats the last failed change. New links keep the settings you submitted, and Share no longer guesses who can open a link. ([#157](https://github.com/puroman/reslope/issues/157))
+- **The desktop app asks before using HTTP for local addresses.** For names like `r7k2.localhost:4777`, which local mode recommends, it asks to use HTTP instead of trying HTTPS. It always rejects other schemes such as `ftp:/team.example.test`. ([#136](https://github.com/puroman/reslope/issues/136))
+- **The desktop app reports and reloads a page that stops working.** A page can no longer block a reload, its own removal or quitting the app. Slow pages show “Loading…” instead of a blank window, and keyboard focus stays in place. ([#138](https://github.com/puroman/reslope/pull/138))
 
 ## 0.3.2 (2026-12-24)
 
