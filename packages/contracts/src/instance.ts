@@ -19,6 +19,12 @@ export function browserAnalytics(value: unknown): BrowserAnalytics | undefined {
 
 export interface PublicInstance {
   displayName: string;
+  /** The versions of the API, as in /api/v1. */
+  apiVersions?: string[];
+  /** For people to read. Never compare it: ask for a feature instead. Missing up to 0.3.2. */
+  release?: string;
+  /** Names from `@reslope/contracts/features`, and from newer servers also others. Missing up to 0.3.2. */
+  features?: string[];
   analytics?: BrowserAnalytics;
   signInEnabled?: boolean;
   guestSignInEnabled?: boolean;

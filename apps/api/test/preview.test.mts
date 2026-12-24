@@ -26,7 +26,7 @@ test("the standalone artifact page can read metadata and sandboxed preview bytes
   assert.deepEqual(Object.keys(body).sort(), ["description", "kind", "slug", "status", "title", "version"]);
   assert.deepEqual(body.version, { id: versionId });
   assert.equal(body.status.lifecycle.state, "active");
-  assert.deepEqual(body.status.selected, { versionId, role: "latest" });
+  assert.deepEqual(body.status.selected, { versionId, role: "latest", number: 1 });
   assert.equal((await http(site, { token: null })).status, 404);
   assert.equal((await http(site + "&version=absent")).status, 404);
 
