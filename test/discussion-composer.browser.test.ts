@@ -156,7 +156,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await sendByKeyboard();
     await page.waitForFunction(() => document.querySelector(".comment-conversation")!.textContent!.includes("In section two"));
     await painted();
-    expect(await focused()).toContain("thread-scroll");
+    // The next answer can follow at once.
+    expect(await focused()).toBe("Reply");
+    await page.keyboard.type("And in three");
+    expect(await value(reply)).toBe("And in three");
   });
 
   it("saves no draft for an edit that changed nothing", async () => {
