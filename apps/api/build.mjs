@@ -6,9 +6,9 @@ const external = Object.keys(dependencies).filter(name => !name.startsWith("@res
 
 // Bun maps stack traces from its own bundles back to the source files.
 const result = await Bun.build({
-  entrypoints: [resolve(workspace, "src/server.ts")],
+  entrypoints: [resolve(workspace, "src/server.ts"), resolve(workspace, "src/local.ts")],
   outdir: resolve(workspace, "dist"),
-  naming: "server.mjs",
+  naming: "[name].mjs",
   target: "bun",
   sourcemap: "linked",
   metafile: true,

@@ -68,7 +68,11 @@ export function environmentValue<K extends SettingKey>(key: K): PolicySettings[K
   return environmentSettings[key].fromEnv() as PolicySettings[K];
 }
 const defaults = policyView(environmentValue);
+let local = false;
+/** Called by the local entry only. No setting can switch a hosted server into local mode. */
+export function enterLocalMode(on = true) { local = on; }
 export const config = {
+  get localMode() { return local; },
   get createPolicy() { return defaults.createPolicy; },
   get anonymousSites() { return defaults.anonymousSites; },
   get defaultVisibility() { return defaults.defaultVisibility; },

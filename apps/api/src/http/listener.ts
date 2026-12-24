@@ -1,4 +1,4 @@
-import { API_VERSION, API_VERSION_HEADER, currentApiPath } from "@reslope/contracts/api-paths";
+import { API_VERSION, API_VERSION_HEADER } from "@reslope/contracts/api-paths";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import { requestBase } from "@/lib/public-base";
 import { Hono } from "hono";
@@ -11,6 +11,7 @@ import { PUT as writeFile } from "@/lib/application/upload-file";
 import * as uploadHandoff from "@/lib/application/upload-handoff";
 import { GET as uploadStatus } from "@/lib/application/upload-status";
 import { POST as openUpload } from "@/lib/application/uploads";
+import { routePath } from "./api-paths";
 import { agentDocumentRoutes } from "./agent-document-routes";
 import { previewRoutes } from "./preview-routes";
 import { accountRoutes } from "./account-routes";
@@ -25,12 +26,7 @@ import { readInstance } from "../instance";
 
 export function routes(basePath: string, shutdown: AbortSignal) {
   // Addresses from before 0.3 reach the same handlers until 0.4. Issue 76 lists what to remove then.
-  const app = new Hono({
-    getPath(request) {
-      const path = getPath(request);
-      return path.startsWith(basePath + "/api/") ? basePath + currentApiPath(path.slice(basePath.length)) : path;
-    },
-  });
+  const app = new Hono({ getPath: request => routePath(request, basePath) });
   app.use(async (c, next) => {
     await next();
     if (/^\/api\/v\d/.test(c.req.path.slice(basePath.length))) {

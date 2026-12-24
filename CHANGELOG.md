@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **The server can run for one person on their own computer.** Local mode needs no sign-in provider and answers only on that computer. This is the server part of the desktop app. ([details](docs/LOCAL-MODE.md), [#35](https://github.com/puroman/reslope/issues/35))
+
 ## 0.3.1 (2026-12-24)
 
 Comments got a full check of every button, gesture and state. A linked folder can now be updated in place.

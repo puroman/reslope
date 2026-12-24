@@ -62,7 +62,7 @@ function useAccountMenu() {
 
 export default function AccountButton({ account, variant, configured, path, hasSessionHint, loginHref, logoutAuth, refreshAuth, Link }: Props) {
   const { t, path: mounted } = useUi();
-  const { user, loading, error, oidcEnabled, isAdmin } = account;
+  const { user, loading, error, oidcEnabled, localOwner, isAdmin } = account;
   const avatar = variant === "avatar";
   const { trigger, container, open, toggle, close } = useAccountMenu();
   const [exit, setExit] = useState<"idle" | "pending" | "failed">("idle");
@@ -85,7 +85,7 @@ export default function AccountButton({ account, variant, configured, path, hasS
     </span>;
   }
   if (!user && error) return <Button size="sm" onClick={() => refreshAuth()}>{t("Retry account check")}</Button>;
-  if (!configured && !oidcEnabled) return avatar ? <span aria-hidden="true" className="auth-slot" /> : null;
+  if (!configured && !oidcEnabled && !localOwner) return avatar ? <span aria-hidden="true" className="auth-slot" /> : null;
   if (!user) return signIn();
 
   async function leave(switchAccount: boolean) {
@@ -123,10 +123,12 @@ export default function AccountButton({ account, variant, configured, path, hasS
       {item("/notifications", Bell, t("Notification center"))}
       {isAdmin && item("/admin", ShieldCheck, t("Admin"))}
       <div className="p-1"><ThemeMenuChoices /></div>
-      <hr className="-mx-1 my-1 h-px border-0 bg-border" />
-      {action(true, User2, t("Switch account"))}
-      {exit === "failed" && <p role="alert" className={cn(errorText, "px-2 py-1")}>{t("Could not sign out. Please try again.")}</p>}
-      {action(false, LogOut, t("Sign out"))}
+      {!localOwner && <>
+        <hr className="-mx-1 my-1 h-px border-0 bg-border" />
+        {action(true, User2, t("Switch account"))}
+        {exit === "failed" && <p role="alert" className={cn(errorText, "px-2 py-1")}>{t("Could not sign out. Please try again.")}</p>}
+        {action(false, LogOut, t("Sign out"))}
+      </>}
     </div>}
   </div>;
   return avatar ? <span className={cn(slot, pictureSlot)}>{control}</span> : control;
