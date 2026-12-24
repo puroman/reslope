@@ -2,23 +2,18 @@ import type { bridgeGeometry, Box, Point } from "./geometry";
 
 /**
  * Everything the bridge draws on the page. `revert` keeps the page's own button styles off it. The reader draws the pins
- * over the frame, because they show who commented.
+ * and the commented place over the frame. While a place is being picked its mark is here, and it looks the same.
  */
-export function bridgeOverlay(flashMs: number, geometry: ReturnType<typeof bridgeGeometry>, view: () => Box) {
-  const pink = "#dd287e";
+export function bridgeOverlay(geometry: ReturnType<typeof bridgeGeometry>, view: () => Box) {
+  const teal = "#23988f", brand = "#76ded340";
   const layer = document.createElement("div"), highlight = document.createElement("div"), style = document.createElement("style");
   layer.dataset.artifactCommentOverlay = "true";
   layer.style.cssText = "all:revert;position:fixed;inset:0;pointer-events:none;z-index:2147483646;overflow:hidden";
-  highlight.style.cssText = `all:revert;position:absolute;border:2px solid ${pink};border-radius:8px;display:none`;
+  highlight.style.cssText = `all:revert;position:absolute;box-sizing:border-box;border-bottom:2px solid ${teal};border-radius:4px 4px 0 0;background:${brand};display:none`;
   layer.append(highlight);
-  const bubble = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M7 24l-2 5 7-3c13 4 22-12 12-20C13-3 0 8 5 19z" fill="white" stroke="${pink}" stroke-width="2" stroke-linejoin="round"/><path d="M11 14h10m-5-5v10" stroke="${pink}" stroke-width="2" stroke-linecap="round"/></svg>`;
+  const bubble = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path d="M7 24l-2 5 7-3c13 4 22-12 12-20C13-3 0 8 5 19z" fill="white" stroke="${teal}" stroke-width="2" stroke-linejoin="round"/><path d="M11 14h10m-5-5v10" stroke="${teal}" stroke-width="2" stroke-linecap="round"/></svg>`;
   // An embedded frame would take the press for itself.
-  style.textContent = `html[data-artifact-comment-select],html[data-artifact-comment-select] *{cursor:url("data:image/svg+xml,${encodeURIComponent(bubble)}") 5 29,crosshair!important}html[data-artifact-comment-select] :is(iframe,embed,object){pointer-events:none!important}@keyframes artifact-comment-locate{0%,33.333%{opacity:1}100%{opacity:0}}`;
-  function fade(element: HTMLElement) {
-    element.style.animation = "none";
-    void element.offsetWidth; // An animation starts again only after the page has seen it end.
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) element.style.animation = `artifact-comment-locate ${flashMs}ms linear both`;
-  }
+  style.textContent = `html[data-artifact-comment-select],html[data-artifact-comment-select] *{cursor:url("data:image/svg+xml,${encodeURIComponent(bubble)}") 5 29,crosshair!important}html[data-artifact-comment-select] :is(iframe,embed,object){pointer-events:none!important}`;
   function button(css: string) {
     const element = document.createElement("button"); element.type = "button";
     element.style.cssText = `all:revert;position:absolute;pointer-events:auto;cursor:pointer;${css}`;
@@ -53,10 +48,6 @@ export function bridgeOverlay(flashMs: number, geometry: ReturnType<typeof bridg
     outline(box: Box | null) {
       highlight.style.display = box ? "block" : "none";
       if (box) { move(highlight, box.left, box.top); highlight.style.width = `${box.width}px`; highlight.style.height = `${box.height}px`; }
-    },
-    /** Starts, or with false ends, the fading outline of a located comment. */
-    flash(on: boolean) {
-      if (on) fade(highlight); else highlight.style.animation = "none";
     },
   };
 }

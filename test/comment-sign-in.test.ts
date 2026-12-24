@@ -17,13 +17,14 @@ it("signing in from a draft returns to the same comment thread in a new tab", ()
   vi.stubGlobal("window", { location: window.location, parent: outer, top: outer });
   const onRefresh = vi.fn();
   const prompt = document.createElement("template");
-  prompt.innerHTML = renderToStaticMarkup(createElement(CommentSignIn, { onRefresh }));
+  prompt.innerHTML = renderToStaticMarkup(createElement(CommentSignIn, { onRefresh, draft: true }));
 
   const link = prompt.content.querySelector("a")!;
   expect(link.getAttribute("href")).toBe("/api/auth/login?return_to=%2Fv%2Fexample%3Fcomments%3Dall%23t1");
   expect(link).toMatchObject({ target: "_blank", rel: "noreferrer" });
   expect(prompt.content.querySelector("button")).toMatchObject({ type: "button", textContent: "Refresh access" });
   expect(prompt.content.textContent).toContain("Your draft stays here.");
+  expect(renderToStaticMarkup(createElement(CommentSignIn, { onRefresh }))).not.toContain("draft");
   expect(onRefresh).not.toHaveBeenCalled();
 });
 

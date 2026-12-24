@@ -134,7 +134,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await open("&select");
     await page.locator(".comment-start").click();
     await page.waitForSelector(".comment-selection");
-    expect(await page.$(".comment-panel")).toBeNull();
+    await page.waitForSelector(".comment-panel", { hidden: true });
     await pick("Release checklist");
     await page.waitForSelector(".comment-composer-sheet textarea");
     await page.type(".comment-composer-sheet textarea", "Too long");
@@ -398,7 +398,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await openThread(id);
     const author = async () => {
       await page.waitForSelector(".comment-conversation .comment-author b");
-      return text(".comment-conversation .comment-author b");
+      return text(".comment-conversation .comment-author span:has(> b)");
     };
     expect(await author()).toContain("(you)");
     await page.type(reply, "My unfinished answer");

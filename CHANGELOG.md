@@ -13,6 +13,9 @@ This file lists the changes people notice in each release: what is new, what is 
 
 - **Comments open inside the panel while it is open.** The arrow goes back to the same place in the list. With the panel closed, a comment still opens in a card beside its place.
 - **One comment button in the bar instead of two.** It opens the panel, and the plus in the panel starts a comment. “Hide controls” moved from the bar to the “…” menu.
+- **The comment panel slides in and out together with the page,** and the text wraps once, at the end. Cards, notices and the phone sheet also leave smoothly. With reduced motion, everything appears at once.
+- **One mark on the commented place instead of two,** in teal, also while you choose a place.
+- **“Link the version that answers this” opens a dialog,** and all rows of a comment's “…” menu look alike.
 
 ### Fixed
 
@@ -22,6 +25,12 @@ This file lists the changes people notice in each release: what is new, what is 
 - **A comment card stays beside its place** instead of jumping to a corner of the window.
 - **An image that cannot be uploaded no longer blocks a comment.** You can still close it or send the text without the image.
 - **Selecting text on the page no longer hides the bar,** and on a low phone screen the list and the message box have room.
+- **The bar no longer covers a commented place at the top of the page,** such as the page's own fixed menu. It steps aside while that comment is open.
+- **Comments say why you cannot write:** “Comments are off for this link.” or that they are not open to your account. A draft is mentioned only if you have one.
+- **Long names and quotes stay inside their row,** and the time is always visible. Times and “Whole page” read the same everywhere.
+- **The full emoji list shows whole columns** in the app's own colors, and says when it is loading.
+- **Moving the floating comment panel no longer selects its text.**
+- **No more grey pictures for people without a photo.** Every one has a clear color.
 - **The comment sheet on a phone follows your finger.** Drag it by its whole heading. It settles at the nearest height, a quick flick moves it one step, and a pull down past the lowest height closes it.
 - **You see what you comment on while the keyboard is open.** On a phone the sheet shrinks to the last message and the field, and the page scrolls to the commented place.
 - **Comments no longer cover each other on a tablet or a phone held sideways.** Either the panel or the card is open, and a low window gets the sheet.

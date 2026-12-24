@@ -8,13 +8,14 @@ import { barEnd } from "./place-card";
 export function useRoomToWrite(workspace: RefObject<HTMLElement | null>, typing: boolean, reveal: () => void) {
   const show = useEffectEvent(reveal);
   useEffect(() => {
-    const page = workspace.current?.closest<HTMLElement>("[data-floating]"), sheet = workspace.current?.querySelector(".activity-panel, .comment-composer-sheet");
+    const page = workspace.current?.closest<HTMLElement>("[data-floating]"), sheet = workspace.current?.querySelector<HTMLElement>(":is(.activity-panel, .comment-composer-sheet):not([data-leaving] *)");
     const area = window.visualViewport;
     if (!typing || !page || !sheet || !area) return;
     const measure = () => {
       const top = Math.max(barEnd(sheet), area.offsetTop);
       page.style.setProperty("--typing-top", `${top}px`);
-      page.style.setProperty("--typing-height", `${Math.max(0, sheet.getBoundingClientRect().top - top)}px`);
+      // Where the sheet comes to rest, also while it still slides in.
+      page.style.setProperty("--typing-height", `${Math.max(0, sheet.offsetTop - top)}px`);
     };
     measure();
     page.dataset.typing = "";

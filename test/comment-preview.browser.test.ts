@@ -329,7 +329,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Comments inside the sandbox", () => {
     await frame.click("a");
     expect((await receive("selected")).anchor.kind).toBe("html");
   });
-  it("withdraws hidden places at once and outlines a later one-off location for a moment", async () => {
+  it("withdraws hidden places at once and reports a later one-off location for a moment", async () => {
     const pin = { threadId: "stop", anchor: link }, box = layer + " > div";
     await pins([pin]);
     await locate(link);
@@ -338,11 +338,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Comments inside the sandbox", () => {
     await placed(places => !places.length);
     await locate(link);
     await placed(places => places.length === 1);
-    await frame.waitForFunction(selector => {
-      const { display, opacity } = getComputedStyle(document.querySelector(selector)!);
-      return display === "block" && Number(opacity) < .8;
-    }, {}, box);
+    // The reader marks the place over the frame, so a second mark in the page would lie under it.
+    expect(await frame.$eval(box, node => getComputedStyle(node).display)).toBe("none");
     await placed(places => !places.length);
-    await frame.waitForFunction(selector => document.querySelector<HTMLElement>(selector)!.style.display === "none", {}, box);
   });
 });
