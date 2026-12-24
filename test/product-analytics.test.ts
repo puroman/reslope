@@ -246,6 +246,12 @@ describe("MCP and REST shape", () => {
     expect(normalizeApiRoute("/api/v1/shares/s3cr3t-token")).toEqual({ route: "/api/v1/shares/:id", slug: null });
     expect(normalizeApiRoute("/api/v1/uploads/ver_1/files/a/b.html")).toEqual({ route: "/api/v1/uploads/:id/files/:path", slug: null });
   });
+
+  it("leaves the key of a preview address out", () => {
+    for (const mark of ["~", "%7E"]) {
+      expect(normalizeApiRoute(`/api/preview/my-report${mark}v3.s3cr3t/index.html`)).toMatchObject({ slug: "my-report" });
+    }
+  });
 });
 
 describe("browser URL scrubbing", () => {

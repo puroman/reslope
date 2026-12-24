@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { disposableDatabase, startApi, until } from "./fixture.mts";
+import { featureNames } from "@reslope/contracts/features";
+import { disposableDatabase, root, startApi, until } from "./fixture.mts";
 import { feedAccounts, seedFeedFixture, startFeedOidcFixture } from "./feed-fixture.mts";
 import type { Page } from "puppeteer-core";
 import type { Pool } from "pg";
@@ -32,6 +33,10 @@ async function issueOAuthToken(pool: Pool, userId: any, resource: any, scope: st
   );
   return token;
 }
+
+/** What the built server says about itself. The number comes from the root package.json, not from this workspace. */
+const { version: release } = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
+const build = { apiVersions: ["1"], release, features: featureNames };
 
 const slugs = (page: { sites: any[] }) => page.sites.map((site: any) => site.slug);
 
@@ -214,7 +219,7 @@ test("listening feed preserves the authorized directory and public browse", { ti
       }
     }
     assert.deepEqual(await json(await request("/api/v1/instance", credentials), 200),
-      { displayName: "Fixture Hub", signInEnabled: true, guestSignInEnabled: true, signInDomains: ["team.example.test"], apiVersions: ["1"] });
+      { displayName: "Fixture Hub", signInEnabled: true, guestSignInEnabled: true, signInDomains: ["team.example.test"], ...build });
     assert.equal((await fetch(new URL("/api/v1/feed", api.base))).status, 404);
   });
 
@@ -265,7 +270,7 @@ test("listening feed preserves the authorized directory and public browse", { ti
     api = await startApi(env);
     assert.equal((await request("/healthz")).status, 200);
     assert.deepEqual(await json(await request("/api/v1/instance"), 200),
-      { displayName: "Fixture Hub", signInEnabled: false, guestSignInEnabled: false, apiVersions: ["1"] });
+      { displayName: "Fixture Hub", signInEnabled: false, guestSignInEnabled: false, ...build });
     const login = await request("/api/auth/login", { redirect: "manual" });
     assert.match((await json(login, 400)).error, /Set RESLOPE_PUBLIC_URL to configure the callback/);
   });
