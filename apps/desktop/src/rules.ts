@@ -98,7 +98,7 @@ export function mayUse(permission: string, page: { main: boolean; origin: string
   return page.main && page.origin === origin && ["clipboard-sanitized-write", "fullscreen"].includes(permission);
 }
 
-/** The browser session of a connection. Its id is made by the connection list and never contains typed text. */
-export function partition({ id }: Pick<Connection, "id">) {
-  return "connection-" + id;
+/** The browser session of a connection. Its id is made by the connection list and never contains typed text. Only a server that stays in the list keeps it between starts. */
+export function partition({ id }: Pick<Connection, "id">, kept: boolean) {
+  return (kept ? "persist:" : "") + "connection-" + id;
 }

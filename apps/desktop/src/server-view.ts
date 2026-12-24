@@ -3,7 +3,7 @@ import { session, WebContentsView, type WebPreferences } from "electron";
 import type { Trouble } from "./app/calls";
 import { guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
-import { destination, partition, serverOf } from "./rules";
+import { destination, mayInterfaceRequest, serverOf } from "./rules";
 
 interface Host {
   /** Called with null when the page can be shown. */
@@ -12,8 +12,14 @@ interface Host {
   inFront(): boolean;
   /** Whether the server answers. */
   reached(): Promise<boolean>;
+  /** Makes sure that the person of this connection is signed in. Null if it has no person. */
+  session(): Promise<SessionState | null>;
+  /** The interface asks for a sign-in, and the connection has no person. */
   signIn(): void;
 }
+
+/** `renewed` is a new session, so what the page has loaded so far was for nobody. */
+export type SessionState = "ready" | "renewed" | Exclude<Trouble, "loading" | "ended">;
 
 export interface ServerView {
   view: WebContentsView;
@@ -22,8 +28,8 @@ export interface ServerView {
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, { onTrouble, inFront, reached, signIn }: Host): ServerView {
-  const own = session.fromPartition(partition(connection)), server = serverOf(connection);
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, inFront, reached, session: personsSession, signIn }: Host): ServerView {
+  const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
   let prepared: { address: string } | null = null;
@@ -32,7 +38,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
   const contents = view.webContents;
-  guardContents(contents, server, signIn);
+  guardContents(contents, server, () => void checkSession().then(person => { if (!person) signIn(); }));
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
   };
@@ -48,6 +54,33 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     onTrouble(next);
   };
   const show = () => { if (drawn && answered) set(null); };
+
+  /** The last page load was for a new session. If the page needs one again, its cookie does not stay, and loading once more would not help. */
+  let renewed = false;
+  function settle(result: SessionState) {
+    if (result === "renewed" && !renewed) {
+      renewed = true;
+      return reload();
+    }
+    if (result === "ready") renewed = false;
+    if (result === "ready" || result === "renewed") {
+      answered = true;
+      return show();
+    }
+    answered = false;
+    turn++;
+    set(result);
+  }
+  /** Runs when the interface seems to be signed out. Resolves to false if the connection has no person. */
+  async function checkSession() {
+    const mine = turn, result = await personsSession();
+    if (result && result !== "ready" && mine === turn && !contents.isDestroyed()) settle(result);
+    return result !== null;
+  }
+  own.webRequest.onCompleted(({ statusCode, url, frame }) => {
+    // Only for the interface itself, and not again while the app says what is wrong.
+    if (statusCode === 401 && frame && !frame.parent && mayInterfaceRequest(url, server) && (!trouble || trouble === "loading")) void checkSession();
+  });
 
   let disarm = () => {};
   /** Answers one page load from the app's files. The answer, the end of all loads, the end of the view, the next load or a few seconds end it. */
@@ -79,11 +112,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     // A page that is shown stays while the next one loads.
     if (trouble) set("loading");
     arrived = drawn = answered = false;
-    void reached().then(yes => {
-      if (mine !== turn) return;
-      answered = yes;
-      if (yes) show();
-      else set("down");
+    void personsSession().then(async result => {
+      const next = result ?? (await reached() ? "ready" : "down");
+      if (mine === turn && !contents.isDestroyed()) settle(next);
     });
   });
   contents.on("did-navigate", () => { arrived = true; });
@@ -115,6 +146,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   // The promise is of no use: it also fails when the load before this one was stopped.
   const open = (address: string) => { contents.loadURL(address).catch(() => {}); };
   const home = connection.baseUrl + "/";
+  const reload = () => {
+    turn++;
+    open(isPage(contents.getURL()) ? contents.getURL() : home);
+  };
   open(home);
-  return { view, reload: () => open(isPage(contents.getURL()) ? contents.getURL() : home) };
+  return { view, reload };
 }

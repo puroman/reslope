@@ -11,6 +11,14 @@ function damaged(json: string) {
   } catch { return true; }
 }
 
+/** Replaces a file in one step, so that a crash never leaves half of it. Only this user can read it. */
+export async function replaceFile(path: string, content: string | Buffer) {
+  await mkdir(dirname(path), { recursive: true });
+  const next = path + ".next";
+  await writeFile(next, content, { mode: 0o600 });
+  await rename(next, path);
+}
+
 /** Keeps the list of servers in one file. It holds addresses and names, and no secrets. */
 export function fileStore(path: string): ConnectionStore {
   return {
@@ -25,12 +33,6 @@ export function fileStore(path: string): ConnectionStore {
       await rename(path, `${path}.damaged-${randomUUID()}`);
       return null;
     },
-    // A rename replaces the file in one step, so a crash never leaves half a list.
-    async write(json) {
-      await mkdir(dirname(path), { recursive: true });
-      const next = path + ".next";
-      await writeFile(next, json, { mode: 0o600 });
-      await rename(next, path);
-    },
+    write: json => replaceFile(path, json),
   };
 }

@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const at = path => join(import.meta.dirname, path);
-const icons = ["arrow-left", "check", "chevron-right", "chevrons-up-down", "circle-alert", "circle-arrow-up", "cloud-off", "globe", "loader-circle",
-  "lock-open", "plus", "server", "settings", "trash"];
+const icons = ["arrow-left", "check", "chevron-right", "chevrons-up-down", "circle-alert", "circle-arrow-up", "circle-x", "cloud-off", "globe",
+  "key-round", "loader-circle", "lock-open", "plus", "server", "settings", "trash", "user-round-check"];
 
 /** Bundles the main process, which Electron runs with its own Node.js, and the app's own view with its preload script. Adds the web interface. */
 export async function build() {
@@ -15,7 +15,7 @@ export async function build() {
   await Bun.build({ entrypoints: [at("src/app/preload.ts")], outdir: at("dist/app"), target: "node", format: "cjs", external: ["electron"], naming: "[name].cjs" });
   await Bun.build({ entrypoints: [at("src/app/page.ts")], outdir: at("dist/app"), target: "browser", format: "iife",
     define: { ICONS: JSON.stringify(Object.fromEntries(drawings)) } });
-  for (const name of ["index.html", "app.css"]) await copyFile(at("src/app/" + name), at("dist/app/" + name));
+  for (const name of ["index.html", "returned.html", "app.css"]) await copyFile(at("src/app/" + name), at("dist/app/" + name));
   await copyFile(fileURLToPath(import.meta.resolve("@reslope/ui/design/tokens.css")), at("dist/app/tokens.css"));
   const web = Bun.spawnSync([process.execPath, "run", "build:desktop"], { cwd: at("../web"), stdout: "ignore", stderr: "pipe" });
   if (!web.success) throw new Error("The web interface was not built\n" + web.stderr);

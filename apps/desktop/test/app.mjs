@@ -1,11 +1,33 @@
 // Starts the built app. Links are reported to the test instead of opening the system browser, and the test can look into each view.
 import { once } from "node:events";
-import { app, BaseWindow, dialog, Menu, nativeTheme, shell, WebContentsView } from "electron";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { existsSync, watch } from "node:fs";
+import { join } from "node:path";
+import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, shell, WebContentsView } from "electron";
 
 // Not the theme of the computer, so that colours are the same everywhere.
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
 
 shell.openExternal = async address => { process.send({ opened: address }); };
+clipboard.writeText = text => { process.send({ copied: text }); };
+app.focus = () => note("to the front");
+/** When some things happened, for tests about their order. */
+const steps = [], note = step => steps.push({ step, at: Date.now() });
+/** The keychain of the person at this computer is never used. Linux has a password store for tests, and elsewhere this key takes its place. */
+if (process.platform === "linux") safeStorage.setUsePlainTextEncryption(!process.argv.includes("--no-keychain"));
+else {
+  const key = Buffer.alloc(32, 7);
+  safeStorage.isEncryptionAvailable = () => !process.argv.includes("--no-keychain");
+  safeStorage.encryptString = text => {
+    const start = randomBytes(12), cipher = createCipheriv("aes-256-gcm", key, start);
+    const body = Buffer.concat([cipher.update(text), cipher.final()]);
+    return Buffer.concat([start, cipher.getAuthTag(), body]);
+  };
+  safeStorage.decryptString = file => {
+    const cipher = createDecipheriv("aes-256-gcm", key, file.subarray(0, 12)).setAuthTag(file.subarray(12, 28));
+    return Buffer.concat([cipher.update(file.subarray(28)), cipher.final()]).toString();
+  };
+}
 dialog.showErrorBox = (title, text) => { process.send({ box: `${title} ${text}` }); };
 /** Downloads are reported and then dropped, so that no window asks where to save them. */
 app.on("session-created", session => session.on("will-download", (event, item) => {
@@ -24,6 +46,7 @@ app.on("session-created", session => {
   let late = true;
   session.clearData = async () => {
     cleared.push(ended.has(session));
+    note("cleared");
     await clear();
     if (late) await session.cookies.set({ url: "http://127.0.0.1", name: "late", value: "1" });
     late = false;
@@ -57,12 +80,40 @@ app.on("session-created", ({ webRequest, protocol }) => {
   };
 });
 for (const fault of ["unhandledRejection", "uncaughtExceptionMonitor"]) process.on(fault, error => process.send({ fault: String(error?.stack ?? error) }));
+/** Notes when the file with a sign-in goes away. */
+const folder = join(app.getPath("userData"), "sign-ins");
+const watchFiles = setInterval(() => {
+  if (!existsSync(folder)) return;
+  clearInterval(watchFiles);
+  watch(folder, (_event, name) => { if (name && !name.endsWith(".next") && !existsSync(join(folder, name))) note("secret deleted"); });
+}, 50);
 /** The app's own view first, then the servers in the order in which they were opened. */
 const views = [], sessions = [];
+/** Everything that the main process and a page said to each other. */
+const spoken = [];
 app.on("web-contents-created", (_event, contents) => {
+  // Pages in a transparent window still count as visible. Nobody at this computer has to see it.
+  if (process.platform === "darwin" && !views.length) {
+    const window = BaseWindow.getAllWindows()[0];
+    window.setOpacity(0);
+    window.setIgnoreMouseEvents(true);
+  }
+  const { handle } = contents.ipc, { send } = contents;
+  contents.ipc.handle = (name, answer) => handle.call(contents.ipc, name, async (event, ...values) => {
+    const result = await answer(event, ...values);
+    spoken.push(JSON.stringify([name, values, result]));
+    return result;
+  });
+  contents.send = (...values) => {
+    spoken.push(JSON.stringify(values));
+    send.apply(contents, values);
+  };
   const view = views.push(contents) - 1;
   sessions.push(contents.session);
-  contents.on("render-process-gone", () => ended.add(sessions[view]));
+  contents.on("render-process-gone", () => {
+    ended.add(sessions[view]);
+    note("page ended");
+  });
   if (view) contents.on("did-navigate", (_event, address) => process.send({ load: address }));
   contents.on("before-mouse-event", (_event, { type, x, y, button }) => process.send({ note: `view ${view} ${type} ${button} ${x},${y}` }));
 });
@@ -130,6 +181,12 @@ const actions = {
   minimized: () => BaseWindow.getAllWindows()[0].isMinimized(),
   cookies: async view => (await sessions[view].cookies.get({})).length,
   cleared: () => cleared,
+  steps: () => steps,
+  spoken: () => spoken.join("\n"),
+  /** The names of the cookies in a view's session, and whether they outlive the app. */
+  jar: async view => (await sessions[view].cookies.get({})).map(({ name, httpOnly, session }) => `${name} ${httpOnly ? "http-only" : ""} ${session ? "session" : "kept"}`),
+  /** The person's session cookie gets lost, as after a long time. */
+  loseCookies: view => sessions[view].clearStorageData({ storages: ["cookies"] }),
   closed: view => views[view].isDestroyed(),
   /** The views from back to front, without hidden ones. */
   order: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.getVisible()).map(view => views.indexOf(view.webContents)),
