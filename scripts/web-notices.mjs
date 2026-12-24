@@ -4,7 +4,7 @@ const client = new URL("apps/web/dist/client/", root);
 const read = path => readFileSync(new URL(path, root), "utf8").trim();
 const bundled = JSON.parse(read(new URL("licenses.json", client)));
 if (!bundled.length) throw Error("No bundled dependency licenses");
-const sections = ["LICENSE", "NOTICE", "licenses/shadcn-ui.txt", "licenses/t3code.txt", "node_modules/inter-ui/LICENSE.txt"].map(read);
+const sections = ["LICENSE", "NOTICE", "licenses/shadcn-ui.txt", "licenses/t3code.txt", "licenses/coss-ui.txt", "node_modules/inter-ui/LICENSE.txt"].map(read);
 for (const { name, version, identifier, text } of bundled) {
   if (!text?.trim()) throw Error("Missing license for " + name);
   sections.push(name + "@" + version + " (" + identifier + ")\n\n" + text.trim());
