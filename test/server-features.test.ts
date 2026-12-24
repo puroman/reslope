@@ -19,6 +19,7 @@ const fits = (instance: unknown) => new AjvJsonSchemaValidator().getValidator(co
 const behind: Record<Exclude<ServerFeature, "app-sign-in-phone">, string> = {
   "app-session": "POST /api/v1/auth/app-session",
   "comments-overview": "GET /api/v1/artifacts/:slug/comments/overview",
+  "preview-address": "GET /api/v1/artifacts/:slug/preview-address",
 };
 
 it("has a route behind every name", () => {
@@ -34,7 +35,7 @@ it("lets sign-in return to the phone app", async () => {
 });
 
 it("explains every name in docs/API.md", () => {
-  const rows = [...readFileSync("docs/API.md", "utf8").matchAll(/^\| `([a-z\d-]+)` \| (.+) \|$/gm)].map(([, name, line]) => [name, line]);
+  const rows = [...readFileSync("docs/API.md", "utf8").matchAll(/^\| `([a-z][a-z\d-]+)` \| (.+) \|$/gm)].map(([, name, line]) => [name, line]);
   expect(rows).toEqual(Object.entries(serverFeatures).sort());
 });
 
