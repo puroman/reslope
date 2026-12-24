@@ -100,6 +100,18 @@ function acceptPackages(server: FakeServer) {
     return Response.json({ ...await reply.json(), uploadLimits: { maxBytes: 1e8, maxFileBytes: 1e8, maxFiles: 100, packagePaths: 1 } });
   };
 }
+/** The current server checks a folder in a job after it accepted the upload, and reports a conflict there. */
+function failJobs(server: FakeServer, error: string) {
+  const respond = server.state.respond.bind(server.state);
+  server.state.respond = async request => {
+    const { pathname } = new URL(request.url), id = pathname.match(/\/uploads\/([^/]+)\/commit$/)?.[1];
+    if (id) return Response.json({ versionId: id, status: "failed", retryable: false, stage: "failed", processedFiles: 0, totalFiles: 0, error });
+    if (/\/uploads\/[^/]+$/.test(pathname)) return Response.json({ status: "failed", retryable: false, stage: "failed", processedFiles: 0, totalFiles: 0, error });
+    const reply = await respond(request);
+    if (!pathname.endsWith("/auth/me") || !reply.ok) return reply;
+    return Response.json({ ...await reply.json(), uploadLimits: { maxBytes: 1e8, maxFileBytes: 1e8, maxFiles: 100, packagePaths: 1, packageUploads: 1, asyncPackages: 1 } });
+  };
+}
 /** What the CLI 0.3.0 wrote. */
 function forget(dir: string) {
   const { files: _, ...old } = link(dir);
@@ -274,4 +286,15 @@ it("pulls in the current folder when nothing is named", async ({ dir, server }) 
     expect((await cli(0, "status")).json()).toMatchObject({ state: "same", dir: "." });
   } finally { process.chdir(home); }
   expect(readFileSync(join(folder, "index.html"), "utf8")).toBe("Theirs");
+});
+
+it("recognises a conflict that a package job reports", async ({ dir, server }) => {
+  const cli = connected(server), folder = site(join(dir, "report"), "Draft");
+  const { slug } = (await cli(0, "push", folder)).json();
+  site(folder, "Mine");
+  failJobs(server, "Not accepted");
+  expect((await cli(1, "push", folder)).error).toMatch(/Not accepted/);
+  const theirs = publish(server, slug, { "index.html": "Theirs", "style.css": "" });
+  site(folder, "Mine again");
+  expect((await cli(4, "push", folder)).error).toContain("newer version " + theirs);
 });

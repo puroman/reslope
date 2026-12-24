@@ -5,7 +5,7 @@ import { format } from "node:util";
 import { Command, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
-import { ApiError, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CreatedSite,
+import { ApiError, PackageError, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CreatedSite,
   type Me, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
 import { clearToken, readToken, resolveBaseUrl } from "./config.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
@@ -432,11 +432,18 @@ function linking(s: Session) {
       if (!link && flags.expectedVersion !== undefined) usage("--expected-version needs a linked folder");
       // Recorded before the upload: an edit made meanwhile then counts as a change.
       const local = await localFiles(dir, await packagePaths(c, link?.kind));
+      const expectedVersion = flags.expectedVersion ?? link?.versionId;
       const site = link
-        ? await updateFromPath(c, link.slug, await pushTarget(dir, link.kind), { expectedVersion: flags.expectedVersion ?? link.versionId, visibility: flags.visibility, onProgress })
-          .catch((error: unknown) => {
-            if (error instanceof ApiError && error.status === 409)
-              throw new CliError(t("{slug} has a newer version {id} than this folder. See where the folder stands with reslope status {dir}. Take the newer version with reslope pull {dir}, or put this folder on top of it with reslope push --expected-version {id} {dir}.", { slug: link.slug, id: error.currentVersionId ?? "<id>", dir }), 4);
+        ? await updateFromPath(c, link.slug, await pushTarget(dir, link.kind), { expectedVersion, visibility: flags.visibility, onProgress })
+          .catch(async (error: unknown) => {
+            let conflict = error instanceof ApiError && error.status === 409 ? error.currentVersionId ?? "<id>" : undefined;
+            // A package is checked after the upload, and its failure does not name the reason.
+            if (error instanceof PackageError) {
+              const { version } = await c.getSite(link.slug);
+              if (version.id !== expectedVersion) conflict = version.id;
+            }
+            if (conflict)
+              throw new CliError(t("{slug} has a newer version {id} than this folder. See where the folder stands with reslope status {dir}. Take the newer version with reslope pull {dir}, or put this folder on top of it with reslope push --expected-version {id} {dir}.", { slug: link.slug, id: conflict, dir }), 4);
             throw error;
           })
         : (await publishPath(c, dir, { title: flags.title, visibility: flags.visibility, onProgress })).site;
