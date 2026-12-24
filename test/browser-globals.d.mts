@@ -21,7 +21,6 @@ declare global {
     pollNow: any;
     previewState: any;
     publish: any;
-    publishNavigation: any;
     readAgain: any;
     readData: any;
     readIdentity: any;

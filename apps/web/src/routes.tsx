@@ -28,7 +28,6 @@ export function routes(load: Load): RouteObject[] {
     { id: "agent-setup", path: "/for-agents", caseSensitive: true, loader: loader("agent-setup"), Component: Shell },
     { id: "agent-reference", path: "/for-agents/reference", caseSensitive: true, loader: loader("agent-reference"), Component: Shell },
     { id: "publish-from-page", path: "/publish-from-page", caseSensitive: true, loader: loader("publish-from-page"), Component: Shell },
-    { id: "publish", path: "/publish", caseSensitive: true, loader: loader("publish"), Component: Shell },
     { id: "collection", path: "/c/:token", caseSensitive: true, loader: loader("collection"), Component: Shell },
     { id: "share", path: "/v/:token", caseSensitive: true, loader: loader("share"), Component: Shell },
     { id: "comments", path: "/s/:slug/comments", caseSensitive: true, loader: ({ request, params }) => {
