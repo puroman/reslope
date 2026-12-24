@@ -1,0 +1,87 @@
+import { FieldGroup, Icon, ListItem, RNHostView, Text } from "@expo/ui";
+import { Box, LazyColumn, Row as ComposeRow, Switch } from "@expo/ui/jetpack-compose";
+import { clickable, fillMaxSize, fillMaxWidth, toggleable } from "@expo/ui/jetpack-compose/modifiers";
+import type { ReactElement, ReactNode } from "react";
+import { useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColors, type Colors } from "@/theme";
+import type { GroupProps, Row } from "./groups";
+import { Host } from "./host";
+import { icons } from "./icons";
+
+// A text among Compose's parts takes no style from the part around it.
+const body = { fontSize: 16, lineHeight: 24 };
+const small = { fontSize: 14, lineHeight: 20 };
+
+export function GroupedPage({ top, children }: { top?: ReactElement; children: ReactNode }) {
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <Host style={{ flex: 1 }}>
+      {/* `FieldGroup` would take our `Group` for a row, so this is its list with the sections in it. */}
+      <LazyColumn verticalArrangement={{ spacedBy: 24 }} contentPadding={{ start: 16, end: 16, top: 8, bottom: bottom + 24 }} modifiers={[fillMaxSize()]}>
+        {top && <Box contentAlignment="center" modifiers={[fillMaxWidth()]}><RNHostView matchContents>{top}</RNHostView></Box>}
+        {children}
+      </LazyColumn>
+    </Host>
+  );
+}
+
+export function Group({ title, footer, rows }: GroupProps) {
+  const colors = useColors();
+  // A value beside its title leaves large text no room.
+  const stacked = useWindowDimensions().fontScale > 1.3;
+  return (
+    <FieldGroup.Section>
+      {title && (
+        <FieldGroup.SectionHeader>
+          <Text textStyle={{ ...small, fontWeight: "500", color: colors["accent-text"] }}>{title}</Text>
+        </FieldGroup.SectionHeader>
+      )}
+      {/* The section rounds its corners by a row's place, and knows a row only as a `ListItem` of its own. */}
+      {rows.map(row => listItem(row, colors, stacked))}
+      {footer && (
+        <FieldGroup.SectionFooter>
+          <Text textStyle={{ ...small, color: colors["muted-foreground"] }}>{footer}</Text>
+        </FieldGroup.SectionFooter>
+      )}
+    </FieldGroup.Section>
+  );
+}
+
+function listItem(row: Row, colors: Colors, stacked: boolean) {
+  const card = { containerColor: colors.card };
+  if ("on" in row) {
+    return (
+      <ListItem
+        key={row.title}
+        colors={card}
+        // The whole row is the switch, so TalkBack reads one thing: name, state and role.
+        modifiers={[toggleable(row.on, () => row.onChange(!row.on), { role: "switch" })]}
+        trailing={<Switch value={row.on} />}
+      >
+        <Text textStyle={{ ...body, color: colors.foreground }}>{row.title}</Text>
+      </ListItem>
+    );
+  }
+  const { title, icon, kind, opens, onPress } = row;
+  const [subtitle, value] = stacked ? [row.subtitle ?? row.value] : [row.subtitle, row.value];
+  const color = kind === "action" ? colors["accent-text"] : kind === "danger" ? colors.destructive : colors.foreground;
+  const quiet = colors["muted-foreground"];
+  return (
+    <ListItem
+      key={title}
+      colors={card}
+      modifiers={onPress && [clickable(onPress)]}
+      leading={icon && <Icon name={icons[icon]} size={24} color={color} />}
+      supportingText={subtitle && <Text textStyle={{ ...small, color: quiet }}>{subtitle}</Text>}
+      trailing={(value || opens === "choice" || opens === "browser") && (
+        <ComposeRow verticalAlignment="center" horizontalArrangement={{ spacedBy: 8 }}>
+          {value && <Text textStyle={{ ...body, color: quiet }}>{value}</Text>}
+          {(opens === "choice" || opens === "browser") && <Icon name={opens === "choice" ? icons.choice : icons.external} size={opens === "choice" ? 24 : 20} color={quiet} />}
+        </ComposeRow>
+      )}
+    >
+      <Text textStyle={{ ...body, fontWeight: kind === "danger" ? "400" : "500", color }}>{title}</Text>
+    </ListItem>
+  );
+}

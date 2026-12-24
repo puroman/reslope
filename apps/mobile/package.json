@@ -14,6 +14,8 @@
     "shots": "bun scripts/shots.mjs"
   },
   "dependencies": {
+    "@expo/material-symbols": "0.1.1",
+    "@expo/ui": "~58.2.1",
     "@reslope/connections": "0.0.0",
     "@reslope/contracts": "0.0.0",
     "expo": "~58.1.5",
@@ -23,6 +25,7 @@
     "expo-router": "~58.1.2",
     "expo-splash-screen": "~58.0.16",
     "expo-status-bar": "~58.0.6",
+    "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
     "react": "19.3.0",
     "react-native": "0.88.2",
