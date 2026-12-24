@@ -87,7 +87,7 @@ export default function AnchoredWorkspace(props: AnchoredWorkspaceProps) {
       onDismissInitialThread={dismiss}
       onStartSelection={bridge.ready ? bridge.select : undefined} onCancelSelection={bridge.cancel} selectionActive={bridge.isSelecting}
       selectedAnchor={bridge.selectedAnchor} selectionPosition={bridge.selectionPosition} onTextSelectionChange={bridge.setTextSelection}
-      onLocateThread={show} onOpenOriginal={showOriginal} places={bridge.places} shortcuts={shortcuts} onMarkersChange={markersChanged}
+      onLocateThread={show} onRevealPlace={bridge.locate} onOpenOriginal={showOriginal} places={bridge.places} shortcuts={shortcuts} onMarkersChange={markersChanged}
       locationNotice={<>
         {bridge.locationResult === "missing" && <p className={noticeClass} role="status">{t(carried ? GONE : LOST)}</p>}
         {notice && <p className={noticeClass} role="status">

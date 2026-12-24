@@ -13,7 +13,7 @@ import { UiProvider } from "@reslope/ui/runtime";
 const comments = { slug: "demo", filePath: "index.html", packagePaths: true, scope: { siteId: "site", versionId: "v2", entry: { kind: "main" as const } } };
 const session = {
   auth: { user: { id: "u-ada" }, oidcEnabled: true, loading: false },
-  replaceBrowserUrl: (url: string | URL) => window.history.replaceState(null, "", url),
+  replaceBrowserUrl: (url: string | URL) => window.history.replaceState(window.history.state, "", url),
 };
 const words = (text: string, values?: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? match));

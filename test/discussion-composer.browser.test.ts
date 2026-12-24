@@ -195,6 +195,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.waitForSelector(".comment-composer .comment-login");
     await send();
     await closed();
+    await page.locator('[aria-label="All comments"]').click();
     await write("Next");
     expect(await page.$(".comment-composer .comment-login")).toBeNull();
   });
@@ -314,6 +315,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await send();
     await closed();
     expect(api.posted()).toMatchObject([{ body: "Reply from last week", clientRequestId: REQUEST }]);
+    await page.locator('[aria-label="All comments"]').click();
+    await page.waitForSelector(saved);
     expect(await page.$$eval(saved + " a", links => links.map(link => link.textContent))).toEqual(
       expect.arrayContaining(["Resume saved draft: Comment from last week", "Resume saved draft: Without a position in its key"]));
   });

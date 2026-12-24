@@ -33,7 +33,7 @@ const returnClass = cn("place-return fixed left-(--return-left) z-[calc(var(--la
   "data-[to=up]:top-[calc(var(--reader-top,0px)+var(--space-2))] data-[to=down]:bottom-2 animate-[place-card-enter_var(--duration-fast)_var(--ease-out)]");
 
 /** Where the bar ends now. It moves while it comes and goes. */
-const barEnd = (card: HTMLElement) => Math.max(0, card.closest("[data-floating]")?.querySelector(".reader-header")?.getBoundingClientRect().bottom ?? 0);
+export const barEnd = (card: Element) => Math.max(0, card.closest("[data-floating]")?.querySelector(".reader-header")?.getBoundingClientRect().bottom ?? 0);
 
 /** A card over the page that stands next to one place, follows it, and leaves and returns with it. */
 export function PlaceCard({ places, id, position, label, stays, onReturn, children }: {
