@@ -85,18 +85,48 @@ review the change in the app (409). After a successful publish retry only the fa
 ## Work from a folder
 
 `push` and `pull` link a local folder to one artifact through a `.reslope.json` file in that folder.
-The link file is hidden, so it is never uploaded. An artifact can also describe itself in a visible
+The link file stays on your computer: it is never uploaded and holds no token. An artifact can also describe itself in a visible
 [`reslope.json`](../docs/RESLOPE-JSON.md), which is uploaded with the other files.
 
 ```bash
 reslope push dist/ --title "Q3 dashboard"   # first push creates the artifact and links dist/
 reslope push dist/                          # later pushes add a new version at the same address
 reslope pull YOUR_SLUG q3/                  # download into a new folder and link it
+reslope status q3/                          # has the folder or the artifact changed?
+reslope pull q3/                            # bring the newer version into the linked folder
 ```
 
-`push` sends the version it last saw, so it never overwrites someone else's newer version. If the
-artifact has moved on, it exits with code 4: pull into a new folder, merge your changes and push from
-there. A linked folder only pushes to the server it was linked on.
+`status` changes nothing and gives one of four answers (`state` with `--json`):
+
+| Answer | `state` | What to do |
+| --- | --- | --- |
+| The same | `same` | Nothing |
+| Changed here | `changed-here` | `reslope push` publishes your changes |
+| Newer on the server | `newer-on-server` | `reslope pull` brings the new version in |
+| Changed on both sides | `changed-on-both` | Choose a side, see below |
+
+Without a folder name, `push`, `pull` and `status` use the current folder. `pull` with one name
+updates that folder if it is linked, and otherwise downloads the artifact with that slug.
+
+**When both sides changed,** nothing merges. `pull` replaces nothing, lists the files you changed and
+exits with code 4. `push` also exits with code 4 when the artifact has moved on. Then choose:
+
+- **The server's side:** `reslope pull --take-server`. Your changes in the folder are lost, including
+  files you added.
+- **Your side:** `reslope push --expected-version <id>` with the server's version from `status`. Your
+  folder becomes the next version, and theirs stays in the version history. If someone publishes
+  again in between, the push is refused again.
+- **Some of both:** `reslope pull <slug> other/` downloads their version next to yours. Copy what you
+  need into your folder, then publish your side.
+
+`pull` removes files that the new version no longer has, but never hidden files. If it cannot finish,
+it puts your files back. If it is killed halfway, your earlier files are in a `.reslope-pull-…` folder
+inside the linked one.
+
+To notice changes, the link file records a SHA-256 of each file at the last push or pull. Only files a
+push would send count, and empty folders do not. A folder linked by version 0.3.0 has no such record,
+so `status` and `pull` download the linked version to compare until the next push or pull that updates
+the folder. A linked folder only works with the server it was linked on.
 
 ## Read and revise
 
