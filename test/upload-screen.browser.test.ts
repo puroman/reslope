@@ -8,6 +8,7 @@ import { build } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
 import { createSite, replaceSiteContent } from "@/lib/sites";
+import type { UploadInput } from "@/lib/types";
 import { folderFiles, testAudit } from "./helpers";
 import { tailwind } from "./fixtures/tailwind";
 import { isPost, isPut, uploadApi } from "./fixtures/upload-api";
@@ -324,18 +325,52 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
   });
 
   describe("a new version", () => {
-    const open = async () => {
-      const { site } = await createSite({ mode: "folder", files: folderFiles({ "index.html": "<h1>First</h1>" }) }, { anonOwnerId: "anon_owner" });
+    const FOLDER: UploadInput = { mode: "folder", files: folderFiles({ "index.html": "<h1>First</h1>" }) };
+    const open = async (content: UploadInput = FOLDER) => {
+      const { site } = await createSite(content, { anonOwnerId: "anon_owner" });
       await page.browserContext().setCookie({ name: "reslope_anon", value: "anon_owner", domain: "127.0.0.1", path: "/", httpOnly: true, secure: false, expires: -1 } as never);
-      await page.goto(`${origin}/version?slug=${site.slug}`);
+      await page.goto(`${origin}/version?slug=${site.slug}&kind=${site.kind}`);
       return site;
     };
     const versions = async (siteId: string) => Number((await rbacQuery("SELECT COUNT(*) AS n FROM versions WHERE site_id=$1", [siteId]))[0].n);
     const enabled = (label: string) => page.waitForFunction(wanted => [...document.querySelectorAll<HTMLButtonElement>(".ds-dialog-foot button")]
       .some(button => button.textContent === wanted && !button.disabled), {}, label);
     const send = async (label = "Publish new version") => { await enabled(label); await press(label); };
-    const pickArchive = (file: string) => pick(() => press("Choose file / ZIP / RAR / 7z / TAR / TAR.GZ / TGZ"), file);
+    const ANY_FILE = "Choose file / ZIP / RAR / 7z / TAR / TAR.GZ / TGZ";
+    const pickArchive = (file: string) => pick(() => press(ANY_FILE), file);
     const pickFolder = (name: string) => pick(() => press("Choose folder"), name);
+
+    const choices = () => page.$$eval(".version-file-picker button", buttons => buttons.map(button => button.textContent));
+    const accepted = async (label: string) => {
+      await Promise.all([page.waitForFileChooser(), press(label)]);
+      return page.$eval('[role="dialog"] input[type=file]', input => (input as HTMLInputElement).accept);
+    };
+
+    it("offers only a page for an artifact made from one file", async () => {
+      const site = await open({ mode: "paste", html: "<h1>First</h1>" });
+      await enabled("Cancel");
+      expect(await choices()).toEqual(["Choose file"]);
+      expect(await page.$eval('[role="dialog"]', dialog => dialog.textContent)).not.toContain("upload an archive");
+      expect(await accepted("Choose file")).toBe(".html,.htm");
+      await pick(() => press("Choose file"), await save("second.html", "<h1>Second</h1>"));
+      await send();
+      await says("New version published");
+      expect(await versions(site.id)).toBe(2);
+    });
+
+    it("offers a page, an archive or a folder for a folder artifact", async () => {
+      await open();
+      await enabled("Cancel");
+      expect(await choices()).toEqual([ANY_FILE, "Choose folder"]);
+      expect(await accepted(ANY_FILE)).toBe(".html,.htm,.zip,.rar,.7z,.tar,.tar.gz,.tgz");
+    });
+
+    it("offers only a document for a document", async () => {
+      await page.goto(`${origin}/version?slug=document&kind=document`);
+      await enabled("Cancel");
+      expect(await choices()).toEqual([ANY_FILE]);
+      expect(await accepted(ANY_FILE)).toBe(".pdf,.pptx,.ppt,.docx,.doc");
+    });
 
     it("is published once when the answer is lost, and keeps the keyboard in the dialog", async () => {
       const site = await open();
