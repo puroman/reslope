@@ -230,7 +230,8 @@ let covered = false, drawn: ReturnType<typeof showing> = null;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
   const name = showing(), dialog = removeDialog();
-  const under = [strip(), name && screens[name]()].filter(part => part !== null);
+  // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
+  const under = [strip(), name ? screens[name]() : h("div")];
   if (dialog) for (const part of under) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(dialog ? [dialog] : [])];
