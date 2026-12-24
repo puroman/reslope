@@ -85,22 +85,6 @@ const gripPlace: Record<Edge, string> = {
   sw: cn("sw left-0 cursor-nesw-resize", inCorner), se: cn("se right-0 cursor-nwse-resize", inCorner),
 };
 
-/** Lets a panel at this side of the page have its room, or gives the page its full width back. The result stops waiting for the end. */
-function makeRoom(page: HTMLElement, side: Side | null) {
-  const stage = page.querySelector<HTMLElement>(".fs-stage-wrap");
-  if ((page.dataset.dock ?? null) === side) return;
-  if (page.dataset.dock && page.dataset.docking === undefined) {
-    page.dataset.docking = "from";
-    stage?.getBoundingClientRect(); // The browser has to see it there before it can move on.
-  }
-  page.dataset.docking = "";
-  if (side) page.dataset.dock = side; else { delete page.dataset.dock; page.style.removeProperty("--activity-dock"); }
-  let current = true;
-  const arrived = () => { if (current) delete page.dataset.docking; }, moves = stage?.getAnimations() ?? [];
-  if (moves.length) void Promise.allSettled(moves.map(move => move.finished)).then(arrived); else arrived();
-  return () => { current = false; };
-}
-
 /** Holds the discussions: docked to a side or floating on a wide screen, and a sheet at the bottom of a phone or a low window. */
 export function ActivityPanel({ children, close, thread, typing }: {
   children: ReactNode; close: () => void;
@@ -146,18 +130,14 @@ export function ActivityPanel({ children, close, thread, typing }: {
 
   const docked = dockWidth(size.dock, room), limits = dockLimits(room);
   const taken = sheet || leaving ? null : side;
-  const pageAround = () => root.current?.closest<HTMLElement>("[data-floating]");
   useLayoutEffect(() => {
-    if (taken) pageAround()?.style.setProperty("--activity-dock", `${docked}px`);
+    // The panel lies over the page. Cards, pins and notices stay clear of it.
+    const page = root.current?.closest<HTMLElement>("[data-floating]");
+    if (!page || !taken) return;
+    page.dataset.dock = taken;
+    page.style.setProperty("--activity-dock", `${docked}px`);
+    return () => { delete page.dataset.dock; page.style.removeProperty("--activity-dock"); };
   }, [taken, docked]);
-  useLayoutEffect(() => {
-    const page = pageAround();
-    return page ? makeRoom(page, taken) : undefined;
-  }, [taken]);
-  useLayoutEffect(() => {
-    const page = pageAround();
-    return () => { delete page?.dataset.dock; delete page?.dataset.docking; page?.style.removeProperty("--activity-dock"); };
-  }, []);
 
   /** One gesture runs at a time; a second finger or button does not start another. */
   const pulling = useRef(false);

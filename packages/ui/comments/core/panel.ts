@@ -52,7 +52,7 @@ export function dockWidth(wanted: number, room: Room) {
   const { least, most } = dockLimits(room);
   return between(least, wanted, most);
 }
-/** A docked panel leaves the page readable. In a narrower window the panel floats at first. */
+/** A docked panel leaves enough of the page in sight. In a narrower window the panel floats at first. */
 const ROOMY = 1000;
 export const isRoomy = (width: number) => width >= ROOMY;
 export const parseSide = (text: string | null, room: Room): Side | null =>
@@ -62,7 +62,7 @@ export const sideAt = (x: number, room: Room): Side | null => x < DOCK_ZONE ? "l
 /** How high the sheet on a phone stands. */
 export type SheetStep = "mini" | "peek" | "full";
 export const toggled = (step: SheetStep): SheetStep => step === "full" ? "peek" : "full";
-/** The heights at which the sheet can rest, from the lowest. Keep in step with its classes and with floating-reader.css. */
+/** The heights at which the sheet can rest, from the lowest. Keep in step with its classes. */
 export function sheetHeights(windowHeight: number, most: number): { step: SheetStep; height: number }[] {
   const mini = Math.min(most, Math.max(168, windowHeight * 0.3)), peek = Math.min(most, windowHeight * 0.48);
   // In a low window the two lowest are almost the same.

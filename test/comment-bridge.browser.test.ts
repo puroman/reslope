@@ -194,6 +194,20 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       expect(await page.top("#target")).toBeGreaterThan(before);
       expect(await page.places()).toMatchObject([{ y: expect.closeTo(await page.top("#target"), 0) }]);
     });
+    it("keeps a place inside the area that scrolls sideways", async () => {
+      const page = await reader('<div id="area" style="width:500px;overflow:auto"><table><tr>' + '<td><div style="width:200px">Cell</div></td>'.repeat(4) + '<td id="target"><div style="width:200px">Last cell</div></td></tr></table></div>');
+      await page.frame.$eval("#area", node => { node.scrollLeft = 9999; });
+      const anchor = await page.pick("#target");
+      await page.show(anchor);
+      expect((await page.places())[0]!.edge).toBeLessThanOrEqual(500);
+      await page.frame.$eval("#area", node => { node.scrollLeft -= 100; });
+      await page.settle();
+      const [cut] = await page.places();
+      expect(cut!.x + cut!.width).toBe(500); expect(cut!.edge).toBe(500);
+      await page.frame.$eval("#area", node => { node.scrollLeft = 0; });
+      await page.settle();
+      expect(await page.places()).toEqual([]);
+    });
     it("waits for a target that the page renders after loading", async () => {
       const page = await reader('<main id="app" style="padding-top:2000px"></main>');
       const anchor: CommentAnchor = { kind: "html", schemaVersion: 1, filePath: "index.html", selector: "html>body:nth-of-type(1)>main:nth-of-type(1)>p:nth-of-type(1)", quote: { exact: "Rendered later" }, viewport: { width: 800, height: 600 } };

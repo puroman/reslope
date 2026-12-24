@@ -8,7 +8,7 @@ import type { Pin } from "./core/overview";
 import { DRAFT_PLACE, pinSpots } from "./core/pins";
 import { bodyText, microText, quietText } from "./classes";
 import { useLocale, useT } from "./locale";
-import { usePlaces } from "./place-card";
+import { dockOf, usePlaces } from "./place-card";
 import { commentText, draftText, repliesLabel, timeAgo } from "./presentation";
 import type { CommentPlaces } from "./use-comment-preview";
 
@@ -46,11 +46,22 @@ export function CommentPins({ places, pins, faint, selectedId, shownVersion, unr
   // The frame may be replaced at any time, and with it the element around it.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setStage(places.frame()?.parentElement ?? null); });
+  const [, setDocked] = useState("");
+  useEffect(() => {
+    const page = stage?.closest<HTMLElement>("[data-floating]");
+    if (!page) return;
+    const look = () => setDocked(JSON.stringify(dockOf(page))), watching = new MutationObserver(look);
+    watching.observe(page, { attributes: true, attributeFilter: ["data-dock", "style"] });
+    look();
+    return () => watching.disconnect();
+  }, [stage]);
   const known = useMemo(() => new Map(pins.map(pin => [pin.id, pin])), [pins]);
   if (!stage || !frame) return null;
+  // A docked panel lies over the page. A pin that would be under it stands at its edge.
+  const dock = dockOf(frame), room = dock?.side === "right" ? Math.min(frame.clientWidth, innerWidth - dock.width - frame.getBoundingClientRect().left) : frame.clientWidth;
   const drawn = all.filter(({ threadId }) => threadId === DRAFT_PLACE || threadId === selectedId || (shown && known.has(threadId)));
   const active = drawn.find(({ threadId }) => threadId === DRAFT_PLACE) ?? drawn.find(({ threadId }) => threadId === selectedId);
-  const spots = pinSpots(drawn, { width: frame.clientWidth, height: frame.clientHeight });
+  const spots = pinSpots(drawn, { width: room, height: frame.clientHeight });
   const name = ({ draft, root }: Pin) => draft ? t("Draft") : root?.authorDisplayName || t("Participant");
   const says = ({ draft, root }: Pin) => draft ? draftText(draft, t) : commentText(root, t);
   return createPortal(<div className={cn("comment-workspace comment-pins group/pins pointer-events-none absolute top-(--pin-top) left-0 z-(--layer-raised) h-(--pin-height) w-full overflow-hidden", teal, bodyText)} data-passive={passive || undefined}
@@ -77,7 +88,7 @@ export function CommentPins({ places, pins, faint, selectedId, shownVersion, unr
           {here.map(item => <MenuItem key={item.id} label={name(item)} description={says(item).slice(0, 90)} onClick={() => onChoose(item)} />)}
         </Menu> : <>
           <Pressable className={cn("peer", pinFace, draft && draftFace)} data-pin={key} aria-label={label} aria-expanded={Boolean(active)} onClick={() => onChoose(pin)}>{marks}</Pressable>
-          {!active && <span className={previewClass} data-left={x > frame.clientWidth / 2 || undefined} aria-hidden="true">
+          {!active && <span className={previewClass} data-left={x > room / 2 || undefined} aria-hidden="true">
             <span className={quietText}><b className={cn("font-medium text-foreground", bodyText)}>{name(pin)}</b> {root && timeAgo(root.createdAt, t, locale)}</span>
             <span className="line-clamp-3 wrap-anywhere">{says(pin)}</span>
             {(pin.replies > 0 || pin.more) && <small className={quietText}>{repliesLabel(pin, t)}</small>}

@@ -4,6 +4,14 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Changed
+
+- **The artifact stays still.** The comment panel, the data panel, the sheet on a phone and the notice of an old or retired version now lie over the artifact, like the bar. Before, they made it narrower or shorter, or moved it.
+
+### Fixed
+
+- **A pin on a wide table stays with its table.** In an area that scrolls sideways, the pin could stand in another part of the page.
+
 ## 0.3.1 (2026-12-24)
 
 Comments got a full check of every button, gesture and state. A linked folder can now be updated in place.
