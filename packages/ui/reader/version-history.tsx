@@ -60,7 +60,7 @@ function Versions({ slug, collection, permissions, onUpload, onBeforeRollback, o
     {shown && <Banner tone="danger" announce="assertive">{shown}</Banner>}
     {data?.versions.map((version, index) => <div key={version.id} className={cn("ver-row flex flex-col gap-2 rounded-xl border border-input bg-background px-4 py-3", version.current && "is-current border-ring shadow-xs")}>
       <div className="flex items-center gap-2">
-        <span className="ver-num text-[17px]/6 font-semibold tabular-nums sm:text-base/6">v{version.number ?? data.versions.length - index}</span>
+        <span className="ver-num text-[17px]/6 font-semibold tracking-(--tracking-tight) tabular-nums sm:text-base/6">v{version.number ?? data.versions.length - index}</span>
         <Chip>{t(SOURCE_LABEL[version.source] ?? version.source)}</Chip>
         {version.official && <Chip className="bg-(--color-accent-subtle) text-foreground">{t("Official version")}</Chip>}
         {version.current && <Chip tone="success" className="ms-auto">{t("Current")}</Chip>}

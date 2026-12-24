@@ -1,4 +1,4 @@
 /* A phone has no room for the bell, so the account picture carries the mark. The picture belongs to AccountButton. */
 @media (max-width: 720px) {
-  .site-header:has(:where(.notification-badge)) .account-trigger .avatar { box-shadow: 0 0 0 var(--space-0-5) var(--color-bg), 0 0 0 var(--space-1) var(--color-accent); }
+  .site-header:has(:where(.notification-badge)) .account-trigger .avatar { box-shadow: 0 0 0 var(--space-0-5) var(--background), 0 0 0 var(--space-1) var(--brand); }
 }
