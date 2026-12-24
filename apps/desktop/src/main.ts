@@ -145,9 +145,11 @@ async function start() {
     if (view) {
       window.contentView.removeChildView(view);
       const { webContents } = view;
-      if (webContents.getOSProcessId()) {
+      const pid = webContents.getOSProcessId();
+      if (pid) {
         const ended = once(webContents, "render-process-gone");
-        webContents.forcefullyCrashRenderer();
+        // Not a forced crash, because on Linux the process can take many seconds to end after one.
+        try { process.kill(pid, "SIGKILL"); } catch { /* It has just ended by itself. */ }
         await ended;
       }
       webContents.close();

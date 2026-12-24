@@ -54,7 +54,7 @@ const actions = {
   sendState: state => views[0].send("state", state),
   async crash(view) {
     const gone = once(views[view], "render-process-gone");
-    views[view].forcefullyCrashRenderer();
+    process.kill(views[view].getOSProcessId(), "SIGKILL");
     await gone;
   },
   reload: view => views[view].reload(),
