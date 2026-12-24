@@ -254,9 +254,13 @@ export class Library {
       case "DELETE ":
         page.deleted = true;
         return json({ slug, deleted: true });
-      case "GET export": return new Response(new Uint8Array(zipSync(head.files)), {
-        headers: { "content-type": "application/zip", "x-artifact-version": head.id },
-      });
+      case "GET export": {
+        const asked = query.get("version_id"), edition = asked ? page.versions.find(row => row.id === asked) : head;
+        if (!edition) fail(404, "version not accessible");
+        return new Response(new Uint8Array(zipSync(edition.files)), {
+          headers: { "content-type": "application/zip", "x-artifact-version": edition.id },
+        });
+      }
       case "POST shares": return this.link(page, url.origin, await request.json());
       case "DELETE shares": {
         const index = this.shares.findIndex(link => link.token === item && link.slug === slug);
