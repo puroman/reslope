@@ -6,6 +6,7 @@ import { Header } from "@/parts/header";
 import { Icon } from "@/parts/icon";
 import { icons, type IconName } from "@/parts/icons";
 import { servers } from "./data";
+import { useMarker } from "./marker";
 
 // These show the parts as the prototype uses them. The real screens replace them. A row whose screen does not exist does nothing.
 const nothing = () => {};
@@ -38,6 +39,7 @@ export function Settings() {
 export function Account({ server: { name, host, person, email, version }, signingOut }: { server: typeof servers.team; signingOut: boolean }) {
   const [asking, setAsking] = useState(signingOut);
   const close = () => setAsking(false);
+  const marker = useMarker("accounts-signout");
   return (
     <>
       <Header title={name} />
@@ -58,7 +60,7 @@ export function Account({ server: { name, host, person, email, version }, signin
         <Group rows={[{ title: "Sign out", kind: "danger", onPress: () => setAsking(true) }]} />
       </GroupedPage>
       {asking && (
-        <Alert title={`Sign out of ${name}?`} message="6 offline copies will be deleted from this phone." action="Sign out" danger onAction={close} onCancel={close} />
+        <Alert testID={marker} title={`Sign out of ${name}?`} message="6 offline copies will be deleted from this phone." action="Sign out" danger onAction={close} onCancel={close} />
       )}
     </>
   );

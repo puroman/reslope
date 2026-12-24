@@ -45,12 +45,12 @@ mock.module("@expo/ui/swift-ui", () => ({
 }));
 mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
   ["accessibilityHidden", "background", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "scrollContentBackground", "scrollEdgeEffectStyle"].map(name => [name, nothing])));
-const dialog = ({ onDismissRequest, children }) => createElement("div", { role: "alertdialog", onClick: event => { if (event.target === event.currentTarget) onDismissRequest(); } }, children);
+const dialog = ({ modifiers = [], onDismissRequest, children }) => createElement("div", { ...Object.assign({}, ...modifiers), role: "alertdialog", onClick: event => { if (event.target === event.currentTarget) onDismissRequest(); } }, children);
 mock.module("@expo/ui/jetpack-compose", () => ({
   Host: box, Box: box, LazyColumn: box, Row: box, Switch: () => null, Text: text, TextButton: button,
   AlertDialog: Object.assign(dialog, { Title: heading, Text: box, DismissButton: box, ConfirmButton: box }),
 }));
 mock.module("@expo/ui/jetpack-compose/modifiers", () => ({
-  clickable: onClick => ({ onClick }), fillMaxSize: nothing, fillMaxWidth: nothing,
+  clickable: onClick => ({ onClick }), fillMaxSize: nothing, fillMaxWidth: nothing, testID: id => ({ "data-testid": id }),
   toggleable: (on, onClick, { role }) => ({ "aria-checked": on, onClick, role }),
 }));

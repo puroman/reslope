@@ -69,8 +69,8 @@ describe("alert", () => {
   });
 
   it("takes a tap beside Android's dialog for Cancel", async () => {
-    await draw(<androidAlert.Alert {...props} />);
-    const dialog = document.querySelector("[role=alertdialog]")!;
+    await draw(<androidAlert.Alert {...props} testID="ask" />);
+    const dialog = document.querySelector("[role=alertdialog][data-testid=ask]")!;
     assert.equal(dialog.textContent, "Sign out?Copies go.CancelSign out");
     await press(dialog);
     for (const button of buttons()) await press(button);

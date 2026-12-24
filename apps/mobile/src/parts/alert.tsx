@@ -11,6 +11,8 @@ export interface AlertProps {
   danger?: boolean;
   onAction: () => void;
   onCancel: () => void;
+  /** Android only. */
+  testID?: string;
 }
 
 /** The system's alert with Cancel and one action. It opens when it is drawn: leave it out again in both callbacks. */
