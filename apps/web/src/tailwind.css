@@ -24,8 +24,8 @@
 /* Glass comes from tokens that already turn solid. This is for the few fills that are transparent by themselves. */
 @custom-variant solid (@media (prefers-reduced-transparency: reduce));
 
-/* Reference only: utilities point at the tokens and no second --color-* or --radius-* reaches the page,
-   where the old names mean something else (--color-accent is the brand color there). */
+/* Reference only: utilities point at the tokens, so no second --color-* or --radius-* reaches the page.
+   --radius-md and --radius-lg of the tokens are other steps than the utilities of that name. */
 @theme inline reference {
   --font-sans: var(--font-ui);
   --font-mono: var(--font-mono);
