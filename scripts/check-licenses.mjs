@@ -24,7 +24,7 @@ assert.ok(!readdirSync(pdf + "wasm").some(file => file.startsWith("quickjs-eval.
 const client = "apps/web/dist/client/";
 const notices = read(client + "THIRD-PARTY.txt");
 const bundled = json(client + "licenses.json");
-for (const file of ["LICENSE", "NOTICE", "licenses/shadcn-ui.txt", "licenses/t3code.txt", "node_modules/inter-ui/LICENSE.txt"])
+for (const file of ["LICENSE", "NOTICE", "licenses/shadcn-ui.txt", "licenses/t3code.txt", "licenses/coss-ui.txt", "node_modules/inter-ui/LICENSE.txt"])
   assert.ok(notices.includes(read(file).trim()), file);
 for (const { name, text } of bundled) assert.ok(text.trim() && notices.includes(text.trim()), name);
 const assets = readdirSync(client + "assets").filter(file => file.endsWith(".woff2"));
