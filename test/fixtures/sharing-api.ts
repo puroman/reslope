@@ -47,7 +47,7 @@ export function sharingApi() {
     }
     if (path === "/api/v1/users/search") return [200, { users: PEOPLE.filter(row => row.name!.toLowerCase().includes(query.get("q")!.toLowerCase()))
       .map(({ id, name, email }) => ({ id, displayName: name, email })) }];
-    const resource = path.split("/")[4];
+    const resource = path.split("/")[5];
     if (resource === "comment-settings") {
       if (method === "PATCH") {
         comments = { ...comments, ...body };
@@ -74,7 +74,7 @@ export function sharingApi() {
       return [200, { ...panel, bindings: panel.bindings.map(row => ({ ...row, access: access(row.subject.id!) })), bindingCount: panel.bindings.length,
         canManageSharing: panel.canManageSharing && allowed, canManageMembers: panel.canManageMembers && allowed }];
     }
-    if (resource === "shares") return answerLinks(method, path.split("/").slice(5), body);
+    if (resource === "shares") return answerLinks(method, path.split("/").slice(6), body);
     if (resource === "views") return [200, { views, summary: { windowMs: 7 * DAY, opens: views.length, uniqueViewers: views.length, lastViewedAt: views.length ? NOW - 60_000 : null } }];
     if (resource === "versions") return [200, { versions: [{ id: "v2", number: 2, createdAt: NOW - DAY, official: true }, { id: "v1", number: 1, createdAt: NOW - 2 * DAY }] }];
     return [404, {}];

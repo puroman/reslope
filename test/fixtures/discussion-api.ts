@@ -55,7 +55,7 @@ export function discussionApi(now: number) {
     permissions: { ...detail.permissions, messages: grants(messages.slice(0, PAGE)) } });
 
   function answer({ method, path, query }: Exchange, body: Record<string, never>): [number, unknown] {
-    const [, , , , resource, id, part, messageId, reactions] = path.split("/");
+    const [, , , , , resource, id, part, messageId, reactions] = path.split("/");
     if (resource === "likes") {
       const mine = likes.findIndex(({ who }) => who === viewer);
       if (method === "PUT" && body.liked !== mine >= 0) { if (mine < 0) likes.unshift({ who: viewer, at: time() }); else likes.splice(mine, 1); }
