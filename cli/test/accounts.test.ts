@@ -217,6 +217,14 @@ it("gives no token to another path or scheme on a listed host, and signs nothing
   expect((await select({ base: "http://shelf.example.test" }))?.token).toBeNull();
 });
 
+it("says so when logout has no token to remove for an address", async ({ server }) => {
+  const { command, json } = terminal();
+  await signedIn(server.url + "/a", server.token("ann@example.com"), { email: "ann@example.com" });
+  expect((await command(0, "--base", server.url + "/b", "logout")).text).toBe("No token is stored for this address.");
+  expect(await json("--base", server.url + "/b", "logout")).toEqual({ signedIn: false, removed: false });
+  expect(await json("--base", server.url + "/a", "logout")).toEqual({ signedIn: false });
+});
+
 /** For a host with listed connections, `tokens/<host>` holds the current one's token if it is there, and nothing otherwise. */
 function expectCopies(dir: string) {
   const { connections, currentId } = JSON.parse(saved(dir, "connections.json"));

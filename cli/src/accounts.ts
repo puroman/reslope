@@ -143,7 +143,10 @@ export async function select({ account, base, folder, stored }: Request): Promis
 export const loginServer = async (account?: string, base?: string) =>
   account === undefined ? serverFor(base) : (await byName(account, base)).baseUrl;
 
-/** The single `token` file of the first versions names no server. Settled once, it is never read for another one. */
+/**
+ * The single `token` file of the first versions names no server. Creating the list settles it, and from then
+ * on it is never read. Until then it goes to the first server that looks for it, as before.
+ */
 function settleSingleToken() {
   const { baseUrl } = readStoredConfig();
   if (baseUrl && URL.canParse(baseUrl)) storedToken(baseUrl); // Moves it under the saved server, if that has none.
@@ -235,8 +238,11 @@ export async function removeAccount(reference: string) {
 /**
  * Forgets one connection's token and keeps it in the list, so `reslope login` can renew it. Without a
  * connection, forgets what an earlier version stored, unless the host has one: that is another path or scheme.
+ * Returns false for such an address, which has nothing to forget.
  */
 export async function signOut(baseUrl: string, id?: string) {
   if (id) await change(() => secrets.remove(id));
-  else if (!await onHost(baseUrl)) clearToken(baseUrl);
+  else if (await onHost(baseUrl)) return false;
+  else clearToken(baseUrl);
+  return true;
 }

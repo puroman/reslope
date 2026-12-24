@@ -93,6 +93,8 @@ Limits:
 - Tokens that earlier versions saved for servers with no connection still work with `--base`. They
   are listed after you sign in there.
 - Another path, or `http` instead of `https`, on a connected host gets no token. Sign in to it.
+- A single `token` file from the first versions with no saved server is used for, and stored under,
+  the first address you pass with `--base`, as before.
 - If your server reports no email, the first `login` after the take-over adds a second connection.
   Remove the old one.
 
