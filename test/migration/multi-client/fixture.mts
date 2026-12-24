@@ -60,7 +60,7 @@ export async function openPage(page: Page, url: string) {
   return response;
 }
 
-export { openReaderMore, revealReader } from "../../../apps/web/test/chromium.mts";
+export { hideReader, openReaderMore, revealReader } from "../../../apps/web/test/chromium.mts";
 
 export async function settleWelcome(page: Page) {
   await page.waitForSelector(".toast[data-notice=welcome]", { visible: true });

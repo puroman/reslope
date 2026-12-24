@@ -4,6 +4,20 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Changed
+
+- **Comments open inside the panel while it is open.** The arrow goes back to the same place in the list. With the panel closed, a comment still opens in a card beside its place.
+- **One comment button in the bar instead of two.** It opens the panel, and the plus in the panel starts a comment. “Hide controls” moved from the bar to the “…” menu.
+
+### Fixed
+
+- **The comment panel fills the window when the bar slides away.** It left an empty strip above it.
+- **The comment box stays inside its card** after a long selection. The quote is one short line, and a press shows all of it.
+- **A comment on a long selection remembers its end,** so its highlight covers all of the text.
+- **A comment card stays beside its place** instead of jumping to a corner of the window.
+- **An image that cannot be uploaded no longer blocks a comment.** You can still close it or send the text without the image.
+- **Selecting text on the page no longer hides the bar,** and on a low phone screen the list and the message box have room.
+
 ## 0.3.0 (2026-12-24)
 
 The new look now covers every screen, uploading takes one button, the API has addresses with a version, and the database upgrades itself.
