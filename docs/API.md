@@ -46,6 +46,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `GET, PUT /api/v1/artifacts/<slug>/tags` | Its tags |
 | `GET, PUT /api/v1/artifacts/<slug>/description` | Its description |
 | `GET, PUT, DELETE /api/v1/artifacts/<slug>/preview` | Its picture in lists |
+| `GET /api/v1/artifacts/<slug>/preview-address` | [Show a version in an app](#show-a-version-in-an-app) |
 | `POST /api/v1/artifacts/<slug>/ownership` | Give it to another owner |
 | `GET /api/v1/operations/<key>` | The result of a write sent with `Idempotency-Key` |
 
@@ -143,6 +144,46 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `GET /api/v1/admin/artifacts` | Every artifact on the server |
 | `POST /api/v1/admin/artifacts/<slug>/owner` | Give one to another owner |
 | `POST /api/v1/admin/reconcile` | Clean up files no version uses |
+
+## Show a version in an app
+
+A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/preview-address` gives it an address that works without one, for one version and its files. Send the person's [web session](APP-SIGN-IN.md) as the cookie. `v` picks a version; without it you get the one the person would see.
+
+```json
+{
+  "url": "https://your-server/api/preview/q3~v3.…/",
+  "versionId": "ver_…",
+  "binding": "5f0c1c1e-…",
+  "expiresAt": 1798144200000
+}
+```
+
+Load `url` in the web view. The page stays in the same [sandbox](../SECURITY.md#uploaded-pages) as in the web app.
+
+**The address is a secret, like a link.** Anyone who has it can open that version until it ends. Keep it out of logs, crash reports, analytics and share sheets. To share an artifact, use its normal link.
+
+**Renew it before `expiresAt`** (milliseconds since 1970). Ask again with `v=<versionId>&binding=<binding>` and put the new address into the page's `<base>`. The page stays where it is, and files it loads from then on use the new address:
+
+```js
+const base = document.querySelector("base");
+base.href = base.href.replace(oldUrl, newUrl);
+```
+
+Files that a script or stylesheet loads relative to its own address still use the old one. If they fail after the old address ends, load the new `url`.
+
+**When it ends.** After 30 minutes, or when the session ends as far as the server knows now, if that is sooner. `expiresAt` says which. The server also checks each request, so the address stops at once when:
+
+- the person signs out, or the app opens a new session for the same connection;
+- the person loses access, or the artifact is deleted or taken down;
+- a newer version is published and the person may not open older ones.
+
+A version that is public and current opens for everyone, so its address does not depend on a session. You get one without signing in, and it survives a sign-out. It ends when a newer version is published, also for the owner, who can then ask for a new address for the old version.
+
+| Answer | Meaning |
+| --- | --- |
+| `400` `invalid_binding` | Send `binding` exactly as you got it, or leave it out |
+| `403` `session_required` | The request has an `Authorization: Bearer` header. A token is refused, because the address would end when the token is renewed |
+| `404` | No such artifact or version, no access, or nobody is signed in. The answer does not say which. A taken-down artifact answers this too, except to its owner and moderators |
 
 ## Addresses that never move
 

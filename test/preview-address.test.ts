@@ -1,0 +1,314 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { rbacQuery } from "@/lib/db";
+import { insertPublishToken } from "@/lib/db-accounts";
+import { sha256hex } from "@/lib/crypto";
+import { __setAnalyticsSinkForTests } from "@/lib/product-analytics";
+import type { PreviewAddress } from "@reslope/contracts/browser";
+import { routes } from "../apps/api/src/http/listener";
+import { createArtifactClient } from "../packages/client/src/index";
+import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
+import { apps, base, callback, moveTo } from "./fixtures/oauth-app";
+
+separateAccounts();
+apps();
+beforeEach(() => moveTo("http://studio.example.org"));
+
+type Headers = Record<string, string>;
+const minute = 60_000;
+/** The whole API, as the gateway reaches it. */
+const send = async (path: string, init?: RequestInit) =>
+  routes(process.env.RESLOPE_BASE_PATH ?? "", new AbortController().signal).request(path.startsWith("http") ? path : base() + path, init);
+async function call(user: Member, method: string, path: string, body?: unknown) {
+  const reply = await send(path, { method, headers: { ...user.headers, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  expect(reply.status, `${method} ${path}`).toBeLessThan(300);
+  return reply;
+}
+const pages = (name: string) => ({ mode: "folder", files: [
+  { path: "index.html", content: `<!doctype html><html><head></head><body>${name} page<img src="a.png"></body></html>` },
+  { path: "a.png", content: `${name} picture` }, { path: "clip.mp4", content: "0123456789" }, { path: "notes/more.html", content: `${name} notes` },
+] });
+async function publish(owner: Member, visibility: "private" | "team" | "public" = "private") {
+  const { slug, versionId } = await (await call(owner, "POST", "/api/v1/artifacts", { title: "Survey", ...pages("First") })).json();
+  if (visibility !== "private") await share(owner, slug, visibility);
+  return { slug, versionId } as { slug: string; versionId: string };
+}
+const share = (owner: Member, slug: string, visibility: string) => call(owner, "PUT", `/api/v1/artifacts/${slug}/sharing`, { visibility });
+const replace = async (owner: Member, slug: string) =>
+  (await (await call(owner, "POST", `/api/v1/artifacts/${slug}/versions`, pages("Second"))).json()).versionId as string;
+
+const ask = (slug: string, headers: Headers = {}, query = "") => send(`/api/v1/artifacts/${slug}/preview-address${query}`, { headers });
+async function address(slug: string, headers: Headers = {}, query = ""): Promise<PreviewAddress> {
+  const reply = await ask(slug, headers, query);
+  expect(reply.status).toBe(200);
+  return reply.json();
+}
+/** What the web view does: no cookie, no Authorization. */
+const open = async (url: string, file = "") => (await send(url + file)).status;
+async function ends(url: string, act: () => Promise<unknown>) {
+  for (const file of ["", "a.png"]) expect(await open(url, file)).toBe(200);
+  await act();
+  for (const file of ["", "a.png"]) expect(await open(url, file)).toBe(404);
+}
+
+/** Signs an app in as `user`. Each call of `session` opens a new session for the same connection. */
+async function appOf(user: Member) {
+  const verifier = randomBytes(32).toString("base64url"), app = { client_id: "reslope-app", redirect_uri: "dev.reslope.app:/signed-in" };
+  const code = (await callback(user, new URLSearchParams({ ...app, response_type: "code", scope: "openid artifacts:read session", resource: base() + "/api", state: "s",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" }))).searchParams.get("code")!;
+  const exchange = async (fields: Headers) => (await send("/oauth/token", { method: "POST", body: new URLSearchParams({ client_id: app.client_id, ...fields }) })).json();
+  const tokens = await exchange({ grant_type: "authorization_code", redirect_uri: app.redirect_uri, code, code_verifier: verifier });
+  return {
+    token: tokens.access_token as string,
+    renew: () => exchange({ grant_type: "refresh_token", refresh_token: tokens.refresh_token }),
+    async session() {
+      const reply = await send("/api/v1/auth/app-session", { method: "POST", headers: bearer(tokens.access_token) });
+      expect(reply.status).toBe(200);
+      return { cookie: reply.headers.get("set-cookie")!.split(";")[0] };
+    },
+  };
+}
+
+const seen = async (reply: Response) => ({ status: reply.status, headers: [...reply.headers], body: await reply.text() });
+
+describe("who gets an address", () => {
+  it("answers another account, nobody, an unknown artifact and a version out of reach alike", async () => {
+    const [owner, other] = [await member(), await member()];
+    const secret = await publish(owner), team = await publish(owner, "team");
+    await replace(owner, team.slug);
+    const unknown = await seen(await ask("missing", other.headers));
+    expect(unknown).toMatchObject({ status: 404, body: '{"error":"site not found"}' });
+    expect(new Map(unknown.headers).get("cache-control")).toBe("private, no-store");
+    expect(await seen(await ask(secret.slug, other.headers))).toEqual(unknown);
+    expect(await seen(await ask(secret.slug, other.headers, "?v=" + secret.versionId))).toEqual(unknown);
+    expect(await seen(await ask(secret.slug))).toEqual(unknown);
+    expect((await ask(team.slug, other.headers)).status).toBe(200);
+    expect(await seen(await ask(team.slug, other.headers, "?v=" + team.versionId))).toEqual(unknown);
+    expect(await seen(await ask(team.slug, other.headers, "?v=missing"))).toEqual(unknown);
+    expect(await seen(await ask(team.slug, owner.headers, "?v=" + secret.versionId))).toEqual(unknown);
+  });
+
+  it("gives nobody an address for a public artifact, with a key and a fixed version", async () => {
+    const owner = await member(), { slug, versionId } = await publish(owner, "public");
+    const answer = await address(slug);
+    expect(answer.versionId).toBe(versionId);
+    expect(answer.url).toContain(`/api/preview/${slug}~v3.`);
+    expect(await open(answer.url)).toBe(200);
+    await ends(answer.url, () => share(owner, slug, "private"));
+  });
+
+  it("gives a version that is not current only to someone who may see it", async () => {
+    const [owner, reader] = [await member(), await member()], { slug, versionId: first } = await publish(owner, "team");
+    const second = await replace(owner, slug);
+    const { url, versionId } = await address(slug, owner.headers, "?v=" + first);
+    expect(versionId).toBe(first);
+    expect(await (await send(url)).text()).toContain("First page");
+    expect((await address(slug, reader.headers, "?v=" + second)).versionId).toBe(second);
+    expect((await ask(slug, reader.headers, "?v=" + first)).status).toBe(404);
+  });
+
+  it.each(["private", "team", "public"] as const)("after a takedown of a %s artifact answers the owner and tells nobody else that it exists", async visibility => {
+    vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator");
+    const [owner, reader] = [await member(), await member()], { slug } = await publish(owner, visibility);
+    const before = visibility === "private" ? null : await address(slug, reader.headers);
+    const taken = await send("/api/v1/admin/artifacts/" + slug, { method: "PATCH",
+      headers: { ...bearer("operator"), "content-type": "application/json" }, body: JSON.stringify({ takenDown: true, reason: "Under review" }) });
+    expect(taken.status).toBe(200);
+    if (before) expect(await open(before.url)).toBe(410);
+
+    const page = async (headers: Headers) => (await send(`/api/preview/${slug}/`, { headers })).status;
+    expect(await page(owner.headers)).toBe(200);
+    expect(await open((await address(slug, owner.headers)).url)).toBe(200);
+    // The preview page answers these people with 410, also when they never had access.
+    for (const headers of [reader.headers, {}] as Headers[]) {
+      expect(await page(headers)).toBe(410);
+      expect(await seen(await ask(slug, headers))).toEqual(await seen(await ask("missing", headers)));
+    }
+  });
+
+  it("asks for a session instead of any token, also for an unknown artifact", async () => {
+    const owner = await member(), { slug } = await publish(owner), personal = "ahp_" + "p".repeat(43);
+    await insertPublishToken({ id: sha256hex(personal), userId: owner.id, name: "Laptop", createdAt: Date.now() });
+    const { token } = await appOf(owner);
+    for (const key of [token, personal, "unknown"]) for (const name of [slug, "missing"]) {
+      const reply = await ask(name, { ...owner.headers, ...bearer(key) });
+      expect(reply.status).toBe(403);
+      expect(await reply.json()).toEqual({ code: "session_required", error: expect.stringContaining("/api/v1/auth/app-session") });
+    }
+  });
+});
+
+describe("what an address opens", () => {
+  it("opens exactly its version and that version's files", async () => {
+    const owner = await member(), { slug, versionId } = await publish(owner), other = await publish(owner);
+    const second = await replace(owner, slug);
+    const [old, current] = [await address(slug, owner.headers, "?v=" + versionId), await address(slug, owner.headers)];
+    expect([old.versionId, current.versionId]).toEqual([versionId, second]);
+    const text = async (url: string) => (await send(url)).text();
+    expect(await text(old.url)).toContain("First page");
+    expect(await text(old.url + "a.png")).toBe("First picture");
+    expect(await text(old.url + "notes/more.html")).toContain("First notes");
+    expect(await text(current.url)).toContain("Second page");
+    expect(await text(current.url + "a.png")).toBe("Second picture");
+
+    // An address with a key takes no version from its query.
+    for (const name of ["v", "__artifact_version"]) {
+      expect(await text(`${old.url}?${name}=${second}`)).toContain("First page");
+      expect(await text(`${old.url}a.png?${name}=${second}`)).toBe("First picture");
+    }
+    expect(await open(old.url, "missing.png")).toBe(404);
+    expect(await open(old.url.replace(slug + "~", other.slug + "~"))).toBe(404);
+    expect(await open(old.url.replace(/~.*/, "/"))).toBe(404);
+    const key = old.url.split("~")[1].slice(0, -1);
+    expect((await ask(`${slug}~${key}`)).status).toBe(404);
+    expect((await send(`/api/v1/artifacts/${slug}?view=metadata`, { headers: bearer(key) })).status).toBe(404);
+  });
+
+  it("sends the page with the headers the web viewer gets", async () => {
+    const owner = await member(), { slug, versionId } = await publish(owner);
+    const { url, binding } = await address(slug, owner.headers), frame = { "sec-fetch-dest": "iframe" };
+    const query = `?__artifact_version=${versionId}&__artifact_data_reader=${binding}`;
+    for (const file of ["", "a.png", "clip.mp4", "notes/more.html", "missing.png"]) {
+      const [app, web] = [await send(url + file, { headers: frame }), await send(`/api/preview/${slug}/${file}${query}`, { headers: { ...frame, ...owner.headers } })];
+      expect([app.status, [...app.headers]], file).toEqual([web.status, [...web.headers]]);
+    }
+    const page = await send(url);
+    expect(Object.fromEntries(page.headers)).toMatchObject({
+      "content-security-policy": "sandbox allow-downloads allow-forms allow-modals allow-popups allow-scripts", "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff", "cache-control": "private, no-store",
+    });
+    expect(await page.text()).toContain(binding);
+  });
+
+  it("keeps the mount path", async () => {
+    moveTo("https://studio.example.org/team");
+    const owner = await member("https://studio.example.org/team"), { slug } = await publish(owner);
+    const { url } = await address(slug, owner.headers);
+    expect(url).toMatch(new RegExp(`^https://studio\\.example\\.org/team/api/preview/${slug}~v3\\.[\\w-]+/$`));
+    expect(await (await send(url)).text()).toContain(`<base href="${new URL(url).pathname}">`);
+    expect(await open(url, "a.png")).toBe(200);
+  });
+});
+
+describe("renewal", () => {
+  it("keeps the binding and gives a new address while the old one still works", async () => {
+    const owner = await member(), { slug, versionId } = await publish(owner), first = await address(slug, owner.headers);
+    const next = await address(slug, owner.headers, `?v=${versionId}&binding=${first.binding}`);
+    expect(next).toMatchObject({ versionId, binding: first.binding });
+    expect(next.url).not.toBe(first.url);
+    for (const { url } of [first, next]) expect(await open(url)).toBe(200);
+    expect((await address(slug, owner.headers)).binding).not.toBe(first.binding);
+  });
+
+  it.each(["", "reader", randomUUID() + "0", "00000000-0000-1000-8000-000000000000", "%22%3E%3Cscript%3E"])("refuses the binding %j", async binding => {
+    const owner = await member(), { slug } = await publish(owner);
+    for (const name of [slug, "missing"]) {
+      const reply = await ask(name, owner.headers, "?binding=" + binding);
+      expect(reply.status).toBe(400);
+      expect(await reply.json()).toMatchObject({ code: "invalid_binding" });
+    }
+  });
+});
+
+describe("when an address ends", () => {
+  it("ends when the person signs out", async () => {
+    const owner = await member(), { slug } = await publish(owner), { url } = await address(slug, owner.headers);
+    await ends(url, () => call(owner, "POST", "/api/v1/auth/logout"));
+  });
+
+  it("outlives a renewed token and ends with a new session of the same connection", async () => {
+    const owner = await member(), { slug } = await publish(owner), app = await appOf(owner);
+    const { url } = await address(slug, await app.session());
+    await app.renew();
+    expect(await open(url)).toBe(200);
+    const fresh = await appOf(owner), second = await address(slug, await fresh.session());
+    await ends(second.url, () => fresh.session());
+    expect(await open(url)).toBe(200);
+  });
+
+  it("ends when the person loses access", async () => {
+    const [owner, reader] = [await member(), await member()], { slug } = await publish(owner, "team");
+    const { url } = await address(slug, reader.headers);
+    await ends(url, () => share(owner, slug, "private"));
+  });
+
+  it.each(["private", "public"] as const)("ends when a %s artifact is deleted", async visibility => {
+    const owner = await member(), { slug } = await publish(owner, visibility), { url } = await address(slug, owner.headers);
+    await ends(url, () => call(owner, "DELETE", "/api/v1/artifacts/" + slug));
+  });
+
+  it("for a public artifact does not depend on the session, as in the web viewer, but on the version being current", async () => {
+    const owner = await member(), { slug, versionId } = await publish(owner, "public"), { url } = await address(slug, owner.headers);
+    await ends(url, () => replace(owner, slug));
+    const old = await address(slug, owner.headers, "?v=" + versionId), current = await address(slug, owner.headers);
+    await ends(old.url, () => call(owner, "POST", "/api/v1/auth/logout"));
+    expect(await open(current.url)).toBe(200);
+  });
+
+  it.each(["private", "public"] as const)("ends a %s address after 30 minutes, at the moment it names", async visibility => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const owner = await member(), { slug } = await publish(owner, visibility), start = Date.now();
+    const { url, expiresAt } = await address(slug, owner.headers);
+    expect(expiresAt).toBe(start + 30 * minute);
+    vi.setSystemTime(expiresAt - 1);
+    await ends(url, async () => vi.setSystemTime(expiresAt));
+    expect(await open((await address(slug, owner.headers)).url)).toBe(200);
+  });
+
+  it.each(["expires_at", "absolute_expires_at"])("names the end of a session that is nearer (%s)", async column => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const owner = await member(), { slug } = await publish(owner), until = Date.now() + 10 * minute;
+    // A session near its last day is not extended any more.
+    await rbacQuery("UPDATE sessions SET absolute_expires_at=$1 WHERE id=$2", [column === "expires_at" ? until + 1 : until, owner.session.id]);
+    await rbacQuery("UPDATE sessions SET expires_at=$1 WHERE id=$2", [column === "expires_at" ? until : until + minute, owner.session.id]);
+    const { url, expiresAt } = await address(slug, owner.headers);
+    expect(expiresAt).toBe(until);
+    vi.setSystemTime(until - 1);
+    await ends(url, async () => vi.setSystemTime(until));
+  });
+});
+
+describe("the client", () => {
+  const client = (fetch: (url: string, init: RequestInit) => Promise<Response>) =>
+    createArtifactClient({ baseUrl: base(), fetch: ((url: URL, init: RequestInit) => fetch(url.href, init)) as typeof globalThis.fetch });
+
+  it("gets and renews an address with the session it is given", async () => {
+    const owner = await member(), { slug, versionId } = await publish(owner);
+    const credential = { cookie: owner.headers.cookie, protocol: "http" as const }, inits: RequestInit[] = [];
+    const app = client((url, init) => { inits.push(init); return send(url, init); });
+    const first = await app.previewAddress(slug, { credential }), next = await app.previewAddress(slug, { credential, version: versionId, binding: first.binding });
+    expect(next).toMatchObject({ versionId, binding: first.binding });
+    expect(await open(next.url)).toBe(200);
+    for (const init of inits) expect(init).toMatchObject({ credentials: "omit", redirect: "error" });
+    await expect(app.previewAddress(slug, { credential, binding: "x" })).rejects.toMatchObject({ status: 400, code: "invalid_binding" });
+    await expect(app.previewAddress(slug)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it.each([{ url: "javascript:alert(1)" }, { url: "/api/preview/a~k/" }, { versionId: "" }, { binding: 1 }, { expiresAt: "soon" }])("refuses an answer with %j", async change => {
+    const answer = { url: "https://studio.example.org/api/preview/a~k/", versionId: "v", binding: randomUUID(), expiresAt: 1, ...change };
+    await expect(client(async () => Response.json(answer)).previewAddress("a")).rejects.toThrow("Invalid preview address");
+  });
+});
+
+it("writes no part of an answer to a log or to analytics", async () => {
+  const written: unknown[] = [];
+  for (const method of ["log", "info", "warn", "error", "debug"] as const) vi.spyOn(console, method).mockImplementation((...line) => void written.push(line));
+  for (const stream of [process.stdout, process.stderr]) vi.spyOn(stream, "write").mockImplementation(line => { written.push(String(line)); return true; });
+  vi.stubEnv("RESLOPE_POSTHOG_KEY", "phc_example");
+  const events: { event: string; properties: Headers }[] = [];
+  __setAnalyticsSinkForTests({ capture: message => events.push(message as never), identify: message => events.push(message as never) });
+  try {
+    const owner = await member(), { slug } = await publish(owner), { url, binding } = await address(slug, owner.headers);
+    await address(slug, owner.headers, "?binding=" + binding);
+    for (const path of ["", "a.png", "missing.png", "..%5Csecret"]) await send(url + path);
+    await call(owner, "DELETE", "/api/v1/artifacts/" + slug);
+    await send(url);
+    await vi.waitFor(() => expect(events.length).toBeGreaterThan(0));
+    const seen = JSON.stringify([written, events]);
+    expect(seen).not.toContain(url.split("~")[1].slice(0, -1));
+    expect(seen).not.toContain(binding);
+  } finally {
+    __setAnalyticsSinkForTests(null);
+    vi.restoreAllMocks();
+  }
+});
