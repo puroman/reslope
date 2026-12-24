@@ -37,7 +37,7 @@ curl https://your-server/oauth/token \
   -d code=CODE -d code_verifier=VERIFIER
 ```
 
-You get an access token for one hour and a refresh token. To learn whose account it is, call `/oauth/userinfo` with the access token. If you expected another account, stop here.
+You get an access token for one hour and a refresh token. To learn whose account it is, call `/oauth/userinfo` with the access token. If you expected another account, send the new refresh token to `/oauth/revoke` as in [Sign-out](#keep-it-working) and stop. Otherwise that account keeps an open connection that nobody uses.
 
 ### 3. Open the session
 
@@ -66,8 +66,8 @@ The steps are the same, with these differences:
 
 - **Return address.** Use exactly `dev.reslope.app:/signed-in`, with one slash, in steps 1 and 2. Nothing listens on a port. Register the scheme `dev.reslope.app` for the app. The answer arrives as `dev.reslope.app:/signed-in?code=…&state=…&iss=…`. Check `state` and `iss` as in step 2.
 - **Browser.** Open the request in the system's browser sheet: `ASWebAuthenticationSession` on iOS, a Custom Tab on Android. Never use an embedded web view. The app could read the password there, and identity providers refuse it.
-- **Second account.** Open the `switch_account=1` address from step 1 in the same sheet. Otherwise the sheet may go on with the account that is already signed in. Compare the account from `/oauth/userinfo` before you keep the tokens.
-- **Another app can claim the scheme,** because phones do not reserve it for one app. If it catches the answer, it gets a code that is useless without the verifier, which never leaves your app. If it starts its own request, the person still sees the approval page, which appears every time and gives a warning.
+- **Second account.** Open the `switch_account=1` address from step 1 in the same sheet. Otherwise the sheet may go on with the account that is already signed in. The person can still pick the same account again, so compare the account as in step 2.
+- **Another app can claim the scheme,** because phones do not reserve it for one app. If it catches the answer, it gets a code that is useless without the verifier, which your app sends only to the server. If it starts its own request, the person still sees the approval page, which appears every time and gives a warning.
 
 ## Keep it working
 

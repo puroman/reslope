@@ -247,3 +247,12 @@ it.each([[phone.redirect_uri, app.redirect_uri], [app.redirect_uri, phone.redire
   expect(reply.status).toBe(400);
   expect(await reply.json()).toMatchObject({ error: "invalid_grant" });
 });
+
+it.each([["cursor://app.example.org/path", "cursor://app.example.org"], ["com.example.mobile:/login", "com.example.mobile"]])("names %s as %s on the approval page", async (redirect_uri, returnHost) => {
+  const { session } = await member();
+  const reply = await register.POST(new Request(url("/oauth/register"), { method: "POST",
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: [redirect_uri] }) }));
+  const { client_id } = await reply.json();
+  expect(await prepareAuthorization(ask("x".repeat(43), { client_id, redirect_uri, scope: "openid artifacts:read" }), session, base()))
+    .toMatchObject({ kind: "consent", returnKind: "native", returnHost });
+});
