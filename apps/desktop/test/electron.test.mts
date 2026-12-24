@@ -286,12 +286,12 @@ async function startAgain() {
   await eventually(() => ask("loading", 0).catch(() => true), false, 45_000);
 }
 /** Starts the app afresh with Team and Studio, so that a page that dies in one test cannot fail the next. View 1 is Team, behind Studio in view 2. */
-async function startWithServers() {
+async function startWithServers(path = "") {
   await stop();
   profile = mkdtempSync(join(profiles, "next-"));
   loads.length = downloads.length = 0;
   writeFileSync(join(profile, "servers.json"), JSON.stringify({
-    connections: ["Team", "Studio"].map(label => ({ id: label, baseUrl: `${installationsAddress}/${label}`, allowInsecureHttp: true, label, createdAt: 1 })),
+    connections: ["Team", "Studio"].map(label => ({ id: label, baseUrl: `${installationsAddress}/${label}${path}`, allowInsecureHttp: true, label, createdAt: 1 })),
   }));
   await startAgain();
   await eventually(() => ask("order"), [0, 1]);
@@ -305,6 +305,17 @@ async function switchTo(place: number, name: string, from: number, view: number)
   await eventually(() => ask("order"), [0, view]);
   await eventually(() => shows(".switch b"), name);
 }
+/** The smallest window. Resolves when the app's own view has taken its size. */
+async function makeSmall() {
+  await ask("size", 480, 360);
+  await eventually(() => ask("run", 0, "innerWidth <= 480 && innerHeight <= 360"), true);
+}
+/** The buttons that cannot be clicked, because they lie outside the view or under something else. */
+const outOfReach = (selector: string) => ask("run", 0, `[...document.querySelectorAll(${JSON.stringify(selector)})].filter(button => {
+  const { left, top, right, bottom } = button.getBoundingClientRect();
+  const reached = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+  return left < 0 || top < 0 || right > innerWidth || bottom > innerHeight || !button.contains(reached);
+}).map(button => button.innerText + " " + JSON.stringify(button.getBoundingClientRect()))`);
 const modifier = process.platform === "darwin" ? "meta" : "control";
 /** The names in the file, which the next start reads. */
 const readList = () => JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).connections.map((item: { label: string }) => item.label);
@@ -395,6 +406,30 @@ it("leaves the keyboard where it is when a page below loads again", async () => 
     }
   }
   assert.equal(await ask("run", 0, "document.activeElement.id"), "address");
+});
+
+// Needs a window manager, which a bare Xvfb has not. If Openbox is missing, the test fails.
+it("gives the keyboard back when a minimised window returns", { skip: process.platform !== "linux" && "Only Linux takes it away" }, async () => {
+  const manager = spawn("openbox", { stdio: "ignore" });
+  await once(manager, "spawn");
+  try {
+    await startWithServers();
+    const focused = () => Promise.all([0, 1, 2].map(view => ask("run", view, "document.hasFocus()")));
+    const returns = async (expected: boolean[]) => {
+      await eventually(focused, expected);
+      await ask("minimize");
+      await eventually(async () => [await ask("minimized"), ...await focused()], [true, false, false, false]);
+      await ask("restore");
+      await eventually(() => ask("minimized"), false);
+      await eventually(focused, expected);
+    };
+    await returns([false, false, true]);
+    await click(".switch");
+    await click(".menu button", "Add server");
+    await eventually(() => ask("order"), [2, 0]);
+    await returns([true, false, false]);
+    assert.equal(await ask("run", 0, "document.activeElement.id"), "address");
+  } finally { manager.kill(); }
 });
 
 it("keeps a click and the focus when a message arrives in between", async () => {
@@ -488,6 +523,33 @@ it("removes a server and what the app stored for it", async () => {
   await eventually(() => ask("cookies", 3), 0);
   await eventually(() => shows(".dialog"), null);
   assert.deepEqual(readList(), ["Studio"]);
+});
+
+it("keeps both buttons in view when a server with a long address is removed", async () => {
+  await startWithServers("/project".repeat(62));
+  await makeSmall();
+  await ask("key", 2, ",", [modifier]);
+  await click("[aria-label='Remove Team']");
+  await eventually(() => ask("run", 0, "document.querySelectorAll('.dialog .btn').length"), 2);
+  assert.deepEqual(await outOfReach(".dialog .btn"), []);
+  // The end of the text can still be read.
+  await ask("run", 0, "document.querySelector('.dialog li:last-child').scrollIntoView({ block: 'end' })");
+  assert.deepEqual(await outOfReach(".dialog .btn, .dialog li:last-child span"), []);
+});
+
+it("fits a long name on the screen after a server was added", async () => {
+  await startWithServers();
+  await makeSmall();
+  const name = "W".repeat(60);
+  await addServer(installationsAddress + "/" + name);
+  await eventually(() => shows("h1"), "Signing in isn’t available yet");
+  await ask("run", 0, "document.querySelector('.btn.primary').scrollIntoView({ block: 'end' })");
+  assert.deepEqual(await outOfReach(".btn.primary, .back"), []);
+  assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll("body, .center, .card, .card *, .strip, .strip *")]
+    .filter(({ scrollWidth, clientWidth }) => clientWidth && scrollWidth > clientWidth)
+    .filter(element => getComputedStyle(element).textOverflow !== "ellipsis").map(({ className, tagName }) => tagName + "." + className)`), []);
+  await click(".btn.primary", "Open " + name);
+  await eventually(() => ask("order"), [0, 3]);
 });
 
 it("keeps the list for the next start, and explains a server that is gone", async () => {

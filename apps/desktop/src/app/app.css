@@ -29,12 +29,13 @@ svg { flex: none; display: block; }
 .switch b { font: var(--ui-strong); }
 .switch span { color: var(--color-text-secondary); font: var(--small); }
 .switch[data-alone] b { color: var(--color-text-secondary); font: var(--ui); }
+.back > span { overflow: hidden; text-overflow: ellipsis; }
 .back { gap: 6px; color: var(--color-text-secondary); font: var(--ui-strong); }
 .back:hover { color: var(--foreground); }
 
 .center, .page { flex: 1; min-height: 0; background: var(--background); }
 .center { overflow-y: auto; display: grid; place-items: center; padding: 32px; }
-.card { width: min(440px, 100%); display: grid; gap: 16px; }
+.card { width: min(440px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .card h1 { font: 600 18px/26px var(--font-ui); overflow-wrap: anywhere; }
 .card > p, .lead { color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .glyph { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-xs); }
@@ -64,7 +65,7 @@ svg { flex: none; display: block; }
 .pick b { display: block; font: 500 14px/20px var(--font-ui); }
 .pick small { color: var(--color-text-secondary); font: var(--ui); }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 32px; padding: 0 11px; border: 1px solid var(--input); border-radius: 8px; background: var(--control); font: var(--ui-strong); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 32px; padding: 6px 11px; border: 1px solid var(--input); border-radius: 8px; background: var(--control); font: var(--ui-strong); overflow-wrap: anywhere; }
 .btn:hover { background: var(--control-hover); }
 .btn.primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground); box-shadow: var(--shadow-xs); }
 .btn.primary:hover { background: color-mix(in oklch, var(--primary) 88%, transparent); }
@@ -114,10 +115,12 @@ svg { flex: none; display: block; }
 .what b { flex: none; max-width: 60%; font: var(--ui-strong); }
 .what small { color: var(--color-text-secondary); font: var(--small); line-height: 18px; }
 
-.scrim { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; padding: 24px; background: var(--color-scrim); -webkit-app-region: no-drag; }
-.dialog { width: min(420px, 100%); display: grid; gap: 12px; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: var(--shadow-lg); }
+.scrim { position: fixed; inset: 0; z-index: 2; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 24px; background: var(--color-scrim); -webkit-app-region: no-drag; }
+/* A long name or address scrolls above the buttons, which always stay in view. */
+.dialog { width: min(420px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: var(--shadow-lg); }
+.dialog .body { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .dialog h2 { font: 600 15px/22px var(--font-ui); overflow-wrap: anywhere; }
 .dialog ul { display: grid; gap: 8px; color: var(--color-text-secondary); font: var(--ui); }
 .dialog li { display: flex; gap: 9px; }
 .dialog li svg { margin-top: 1px; color: var(--muted-foreground); }
-.dialog .acts { justify-content: flex-end; margin-top: 4px; }
+.dialog .acts { flex: none; justify-content: flex-end; margin-top: 4px; }

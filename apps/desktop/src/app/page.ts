@@ -168,7 +168,7 @@ function strip() {
   const server = current();
   if (screen) {
     return h("header", { class: "strip" }, h("button", { type: "button", class: "back", click: () => go(null) }, icon("arrow-left", 14),
-      server ? t("Back to {name}", { name: server.name }) : t("Back")));
+      h("span", {}, server ? t("Back to {name}", { name: server.name }) : t("Back"))));
   }
   const alone = state.servers.length < 2;
   return h("header", { class: "strip" }, h("button", { type: "button", class: "switch", "data-alone": alone, "aria-haspopup": "menu",
@@ -209,9 +209,9 @@ function removeDialog() {
     document.querySelector<HTMLElement>("[data-first]")?.focus();
   };
   return h("div", { class: "scrim" }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "remove" },
-    h("h2", { id: "remove" }, t("Remove {name}?", { name: server.name })), h("p", { class: "lead" }, server.address),
-    h("ul", {}, h("li", {}, icon("server"), t("The artifacts stay on the server.")),
-      h("li", {}, icon("trash"), t("What this app stored for this server on this computer is removed too, such as your sign-in and cookies."))),
+    h("div", { class: "body" }, h("h2", { id: "remove" }, t("Remove {name}?", { name: server.name })), h("p", { class: "lead" }, server.address),
+      h("ul", {}, h("li", {}, icon("server"), t("The artifacts stay on the server.")),
+        h("li", {}, icon("trash"), t("What this app stored for this server on this computer is removed too, such as your sign-in and cookies.")))),
     h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(t("Remove"), "btn danger", () => {
       close();
       void app.remove(server.id);
