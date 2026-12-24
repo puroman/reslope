@@ -2,9 +2,9 @@
 html { scroll-behavior: smooth; }
 body { margin: 0;
   overflow-x: hidden;
-  color: var(--color-text);
+  color: var(--foreground);
   font: var(--type-page);
-  background: var(--color-bg);
+  background: var(--background);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased; }
 img, svg, canvas, iframe { display: block; max-width: 100%; }
@@ -18,7 +18,7 @@ img, svg, canvas, iframe { display: block; max-width: 100%; }
   top: 0.75rem;
   left: 0.75rem;
   padding: var(--space-2) var(--space-3);
-  background: var(--color-bg-subtle);
+  background: var(--muted);
   transform: translateY(-200%);
 }
 
@@ -44,7 +44,7 @@ img, svg, canvas, iframe { display: block; max-width: 100%; }
   a { color: inherit; text-underline-offset: .2em; }
   button, input, textarea, select { font: inherit; color: inherit; }
   button { cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--color-focus-outline); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
   /* The label is the touch target of the box inside it. */
   @media (pointer: coarse) {
@@ -54,9 +54,9 @@ img, svg, canvas, iframe { display: block; max-width: 100%; }
   /* Inputs on the workspace surface use the quiet field treatment. Specific controls
      such as the search box and reader composer supply their own background and border. */
   html:root:where(:not(:has(.fs-viewer))) :where(select, textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file])) {
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     border-color: var(--color-border-field);
-    background-color: var(--color-bg-subtle);
+    background-color: var(--muted);
   }
-  html:root:where(:not(:has(.fs-viewer))) :where(input[type=checkbox], input[type=radio]) { accent-color: var(--color-text); }
+  html:root:where(:not(:has(.fs-viewer))) :where(input[type=checkbox], input[type=radio]) { accent-color: var(--foreground); }
 }

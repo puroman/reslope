@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MoreHorizontal } from "lucide-react";
+import { cn } from "./cn";
 import { Button } from "./design/button";
 import { Pressable } from "./design/pressable";
 import { Tooltip } from "./design/tooltip-primitive";
@@ -74,7 +75,7 @@ export default function MoreMenu(props: Props) {
   const target = useSyncExternalStore(subscribe, host, () => null);
   const Trigger = catalogue ? Button : Pressable;
   const appearance = catalogue ? { variant: "ghost" as const, size: "sm" as const } : {};
-  const className = buttonClassName ?? (iconOnly && !catalogue ? "more-button icon-only" : "more-button");
+  const className = buttonClassName ?? cn("more-button text-muted-foreground", iconOnly && !catalogue && "inline-grid place-items-center");
   const classes = ["overflow-menu", phone && "is-sheet", catalogue && "catalogue-more"].filter(Boolean).join(" ");
   const style = phone || !position ? undefined : {
     "--menu-left": position.left + "px", "--menu-top": position.top + "px",

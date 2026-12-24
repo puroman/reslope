@@ -101,7 +101,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Workspace primitives in the browser", 
     expect(await page.$$eval(".segmented button[title]", (els) => els.length)).toBe(0);
     const { ring, expected } = await page.evaluate(() => {
       const sample = document.createElement("span");
-      sample.style.color = "var(--color-focus-outline)";
+      sample.style.color = "var(--ring)";
       document.body.append(sample);
       const expected = getComputedStyle(sample).color;
       sample.remove();

@@ -33,7 +33,7 @@ test("checks WCAG AA text contrast against the rendered palette", () => {
 const block = (css, selector) => css.slice(css.indexOf(selector + " {")).match(/\{([^}]*)\}/)[1];
 const values = css => Object.fromEntries([...css.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
 
-test("writes the shadcn names in both themes and keeps the old names on them", () => {
+test("writes the shadcn names in both themes and no second name for the same color", () => {
   const css = generate().files["tokens.css"];
   for (const selector of [":root", 'html[data-theme="dark"]']) {
     const theme = values(block(css, selector));
@@ -42,12 +42,9 @@ test("writes the shadcn names in both themes and keeps the old names on them", (
       assert.match(theme[name + "-foreground"], /^oklch/, name);
     }
     for (const name of ["background", "foreground", "border", "input", "ring", "sidebar-border", "sidebar-ring"]) assert.match(theme[name], /^oklch/, name);
-    assert.equal(theme["color-bg"], "var(--background)");
-    assert.equal(theme["color-bg-hover"], "var(--accent)");
-    assert.equal(theme["color-accent"], "var(--brand)");
     for (const [name, value] of Object.entries(theme)) {
-      const source = value.match(/^var\(--([\w-]+)\)$/)?.[1];
-      if (source) assert.ok(source in theme, `--${name} points at a missing --${source}`);
+      assert.doesNotMatch(value, /^var\(--[\w-]+\)$/, `--${name} is an alias`);
+      for (const [, source] of value.matchAll(/var\(--([\w-]+)\)/g)) assert.ok(source in theme, `--${name} uses a missing --${source}`);
     }
   }
 });
