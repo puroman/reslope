@@ -14,7 +14,7 @@ export const lifecycleChangeSchema = z.discriminatedUnion("state", [
 export const artifactStatusSchema = z.object({
   lifecycle: z.object({ state: lifecycleStateSchema, reason: lifecycleReasonSchema.optional(), replacement: replacement.optional() }),
   official: z.object({ versionId: z.string(), number: z.number().int().positive() }).nullable(),
-  selected: z.object({ versionId: z.string(), role: z.enum(["official", "latest", "other"]) }).optional(),
+  selected: z.object({ versionId: z.string(), role: z.enum(["official", "latest", "other"]), number: z.number().int().positive().optional() }).optional(),
   recommended: z.object({ slug: z.string(), versionId: z.string(), basis: z.enum(["official", "latest", "replacement"]) }).nullable(),
   draft: z.boolean().optional(),
   revision: revision.optional(),
