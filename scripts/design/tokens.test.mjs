@@ -8,6 +8,7 @@ test("emits deterministic stylesheets for the approved palette", () => {
   assert.deepEqual(files, generate().files);
   for (const [name, contents] of Object.entries(files)) {
     assert.equal(contents, readFileSync(new URL(`../../packages/ui/design/${name}`, import.meta.url), "utf8"));
+    if (name === "native.css") continue;
     assert.match(contents, /html\[data-theme="dark"\]\s*\{\s*--background:\s*oklch\(0\.0% 0\.000 0\)/);
     assert.match(contents, /--type-body:/);
   }
@@ -61,4 +62,38 @@ test("takes the installation's accent color for the brand and the focus ring onl
   const [ours, theirs] = [undefined, { accent: "#b45309" }].map(settings => values(block(generate(settings).files["tokens.css"], ":root")));
   const changed = Object.keys(ours).filter(name => ours[name] !== theirs[name]);
   assert.deepEqual(changed, ["ring", "sidebar-ring", "brand"]);
+});
+
+// `apps/mobile/test/theme.test.mts` compiles this file with Uniwind.
+const native = generate().files["native.css"];
+
+test("gives an iPhone the web's colors and shadows, and Android the same but for its surfaces", () => {
+  const web = generate().files["tokens.css"];
+  const systems = ["ios", "android"].map(system => values(block(native, `@variant ${system}`)));
+  const [light, dark] = [["light", ":root"], ["dark", 'html[data-theme="dark"]']].map(([mode, selector]) => {
+    const tokens = values(block(web, selector));
+    const expected = Object.fromEntries(Object.entries(tokens)
+      .filter(([name]) => !/^(chevron|glass|glass-strong)$/.test(name))
+      .map(([name, value]) => [/^(color|shadow)-/.test(name) ? name : `color-${name}`, value.replace(/var\(--([\w-]+)\)/g, (_, source) => tokens[source])]));
+    const shared = values(block(native, `@variant ${mode}`));
+    const [ios, android] = systems.map(system => Object.fromEntries(Object.entries(shared)
+      .map(([name, value]) => [name, value.replace(/var\(--([\w-]+)\)/, (_, source) => system[source])])));
+    assert.deepEqual(ios, { ...expected, "color-sheet": expected["color-card"] });
+    for (const name of ["background", "muted", "bg-active", "sheet"]) assert.notEqual(android[`color-${name}`], ios[`color-${name}`], `${mode} ${name}`);
+    assert.equal(android["color-foreground"], ios["color-foreground"]);
+    return ios;
+  });
+  assert.deepEqual(Object.keys(light), Object.keys(dark));
+  assert.notEqual(light["color-background"], dark["color-background"]);
+});
+
+test("gives native screens the web's radii and phone type", () => {
+  const theme = values(block(native, "@theme"));
+  const tailwind = readFileSync(new URL("../../apps/web/src/tailwind.css", import.meta.url), "utf8");
+  for (const [, step, sign, offset] of tailwind.matchAll(/--radius-(\w+): (?:calc\()?var\(--radius\)(?: ([+-]) (\d+)px\))?;/g)) {
+    assert.equal(theme[`radius-${step}`], `${8 + Number((sign ?? "+") + (offset ?? 0))}px`, step);
+  }
+  assert.equal(theme.spacing, "4px");
+  const sizes = ["2xs", "xs", "base", "lg", "2xl", "3xl"].map(step => `${theme[`text-${step}`]}/${theme[`text-${step}--line-height`]}`);
+  assert.deepEqual(sizes, ["11px/16px", "13px/18px", "16px/24px", "17px/24px", "24px/32px", "30px/36px"]);
 });

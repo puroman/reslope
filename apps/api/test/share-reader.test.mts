@@ -29,7 +29,7 @@ test("standalone shared readers authorize the snapshot and keep protected cards 
     artifactKind: "single", mode: "view", version: { id: first.versionId }, publicCard: true, cardImageKey: null,
     status: {
       lifecycle: { state: "active" }, official: null, recommended: null, draft: false,
-      selected: { versionId: first.versionId, role: "other" },
+      selected: { versionId: first.versionId, role: "other", number: 1 },
     },
   });
   const views = async () => (await pool.query("SELECT ip FROM share_views WHERE share_id=$1", [publicLink.share.id])).rows;

@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "build": "bun ../../node_modules/typescript-compiler/bin/tsc --noEmit && bun --bun vite build && bun --bun vite build --ssr src/entry.server.tsx && bun ../../scripts/web-notices.mjs",
+    "build:desktop": "bun --bun vite build --config vite.desktop.config.ts && bun ../../scripts/web-notices.mjs desktop",
     "start": "bun server.mjs",
     "test:ssr": "bun test --timeout 120000 ./test/ssr.test.mts ../../test/migration/gateway/routes.test.mts",
-    "test:browser": "bun test --timeout 120000 ./test/browser.test.mts"
+    "test:browser": "bun test --timeout 120000 ./test/browser.test.mts",
+    "test:desktop": "bun run build:desktop && bun test --timeout 120000 ./test/desktop-files.test.mts ../../test/migration/desktop/interface.test.mts ../../test/migration/desktop/frames.test.mts"
   },
   "dependencies": {
     "@reslope/client": "0.0.0",
@@ -16,16 +18,16 @@
     "inter-ui": "4.1.1",
     "lucide-react": "1.42.0",
     "posthog-js": "1.455.4",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
     "react-router": "8.5.3",
     "marked": "^18.0.12"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "26.1.1",
-    "@types/react": "19.2.18",
-    "@types/react-dom": "19.2.7",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "puppeteer-core": "25.19.0",
     "tailwindcss": "4.3.5",
     "vite": "8.4.3"

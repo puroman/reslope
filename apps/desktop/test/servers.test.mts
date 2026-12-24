@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { it } from "node:test";
+import { memoryStores } from "@reslope/connections";
+import { createServers } from "../src/servers/list";
+import { fileStore } from "../src/store";
+
+const found = (name: string, baseUrl = `https://${name.toLowerCase()}.example.test`) => ({ baseUrl, allowInsecureHttp: false, name });
+const names = async (servers: Awaited<ReturnType<typeof createServers>>) =>
+  (await servers.entries()).map(({ name, current }) => name + (current ? "*" : ""));
+
+it("opens what was added, and switches by place", async () => {
+  const servers = await createServers(memoryStores().store);
+  assert.equal(await servers.current(), null);
+  await servers.add(found("Team"));
+  await servers.add(found("Studio"));
+  assert.deepEqual(await names(servers), ["Team", "Studio*"]);
+  assert.equal((await servers.openAt(1))?.label, "Team");
+  assert.deepEqual(await names(servers), ["Team*", "Studio"]);
+  assert.equal(await servers.openAt(3), null);
+  assert.equal(await servers.open("unknown"), null);
+  assert.deepEqual(await names(servers), ["Team*", "Studio"]);
+});
+
+it("lists an address once", async () => {
+  const servers = await createServers(memoryStores().store);
+  await servers.addForThisRun("https://team.example.test/");
+  assert.deepEqual((await servers.entries()).map(({ name, saved }) => [name, saved]), [["team.example.test", false]]);
+  await servers.add(found("Team"));
+  await servers.add(found("Studio"));
+  await servers.add(found("Team"));
+  await servers.addForThisRun("https://team.example.test");
+  assert.deepEqual(await names(servers), ["Team*", "Studio"]);
+  assert.ok((await servers.entries()).every(entry => entry.saved));
+});
+
+it("opens the first server left after the current one is removed", async () => {
+  const servers = await createServers(memoryStores().store);
+  await servers.add(found("Team"));
+  await servers.add(found("Studio"));
+  await servers.addForThisRun("http://127.0.0.1:4310");
+  await servers.remove((await servers.current())!.id);
+  assert.deepEqual(await names(servers), ["Team*", "Studio"]);
+  await servers.remove((await servers.entries())[1].id);
+  assert.deepEqual(await names(servers), ["Team*"]);
+  await servers.remove((await servers.current())!.id);
+  assert.equal(await servers.current(), null);
+});
+
+it("keeps the list and the choice between starts, without servers of one run", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "reslope-servers-"));
+  try {
+    const path = join(folder, "new", "servers.json");
+    const first = await createServers(fileStore(path));
+    await first.add(found("Team"));
+    await first.add(found("Studio"));
+    await first.openAt(1);
+    await first.addForThisRun("http://127.0.0.1:4310");
+    assert.deepEqual(await names(await createServers(fileStore(path))), ["Team*", "Studio"]);
+    assert.deepEqual(await readdir(join(folder, "new")), ["servers.json"]);
+    assert.equal((await stat(path)).mode & 0o777, 0o600);
+    assert.doesNotMatch(await readFile(path, "utf8"), /token|secret|4310/i);
+  } finally { await rm(folder, { recursive: true }); }
+});
+
+it("puts a damaged list aside and starts with an empty one", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "reslope-servers-"));
+  try {
+    const path = join(folder, "servers.json");
+    for (const [index, damaged] of ['{"version":1,"connections":[{"id"', "", "null", '{"version":1}'].entries()) {
+      await writeFile(path, damaged);
+      const servers = await createServers(fileStore(path));
+      assert.deepEqual(await servers.entries(), []);
+      await servers.add(found("Team"));
+      const aside = (await readdir(folder)).filter(name => name !== "servers.json");
+      assert.equal(aside.length, index + 1);
+      assert.ok((await Promise.all(aside.map(name => readFile(join(folder, name), "utf8")))).includes(damaged));
+    }
+  } finally { await rm(folder, { recursive: true }); }
+});
+
+it("does not replace a list that it cannot read", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "reslope-servers-"));
+  try {
+    const newer = join(folder, "newer.json");
+    await writeFile(newer, '{"version":2}');
+    await assert.rejects(createServers(fileStore(newer)));
+    await assert.rejects(createServers(fileStore(folder)));
+    assert.equal(await readFile(newer, "utf8"), '{"version":2}');
+  } finally { await rm(folder, { recursive: true }); }
+});

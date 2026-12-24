@@ -15,7 +15,9 @@ jobs:
         run: bun run check:commit-msg "${{ github.event.pull_request.base.sha }}"
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile --cwd cli
-      - run: bun audit --prod && bun audit --prod --cwd cli
+      # Both advisories are in minimatch 10, which Expo's fingerprint tool uses on a developer's computer. No version in its range
+      # has the fix. Remove them when Expo moves to minimatch 11.
+      - run: bun audit --prod --ignore=GHSA-g3hv-75wg-m249 --ignore=GHSA-c859-jr93-m5j4 && bun audit --prod --cwd cli
       - run: sh scripts/check-cli-install.sh
       - run: bun run check:readme && bun run check:tokens && bun run generate:openapi && bun run check:architecture
       - run: bun run typecheck && bun run lint
@@ -29,8 +31,16 @@ jobs:
           E2E_CHROME: /usr/bin/google-chrome
       - run: bun run --cwd cli test
       - run: bun run --cwd apps/web test:ssr
+      - run: bun run --cwd apps/web test:desktop
+        env:
+          E2E_CHROME: /usr/bin/google-chrome
+          E2E_CHROME_NO_SANDBOX: 1
       - run: bun run --cwd apps/desktop typecheck && bun run --cwd apps/desktop test
+      # Expo's command line runs on the Node.js of the runner image.
+      - run: bun run --cwd apps/mobile typecheck && bun run --cwd apps/mobile test && bun run --cwd apps/mobile bundle
       - run: make test-pg
+      # Openbox is for the test that minimises the window.
+      - run: sudo apt-get install -y --no-install-recommends openbox
       # Ubuntu blocks the user namespaces that Chromium's sandbox needs. The test must run with that sandbox.
       # This step stays last, because it lifts the limit for the rest of the job.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:electron

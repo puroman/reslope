@@ -3,6 +3,7 @@ import { Link2, Loader2, TriangleAlert } from "lucide-react";
 import { cn } from "../cn";
 import { Banner, Button, Field, FocusCard, Input } from "../design";
 import { smallText } from "../design/overlay";
+import { HtmlFrame } from "../editor/html-frame";
 import { useUi } from "../runtime";
 import { browserUploads } from "./browser-uploads";
 import { isFromOpener, missingLocalAssets, parseIncomingPage, type IncomingPage } from "./incoming-page";
@@ -56,7 +57,7 @@ function ConfirmPage({ page, write, published }: PublishActions & { page: Incomi
     </Field>
     {missing.length > 0 && <MissingFiles paths={missing} />}
     {/* SECURITY: scripts run without allow-same-origin, so the page cannot reach the platform. */}
-    <div className="aspect-video w-full overflow-clip rounded-xl border border-border"><iframe className="size-full border-0" title={t("Preview")} sandbox="allow-scripts" srcDoc={page.html} /></div>
+    <div className="aspect-video w-full overflow-clip rounded-xl border border-border"><HtmlFrame className="size-full border-0" title={t("Preview")} sandbox="allow-scripts" html={page.html} /></div>
     <div className={cn("upload-error-slot min-h-5 text-destructive", smallText)} role="status">{error}</div>
     <div className="pfp-actions flex flex-wrap justify-center gap-2">
       <Button data-ui-action="upload" variant="primary" disabled={busy} onClick={() => void publish()}>
