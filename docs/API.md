@@ -34,6 +34,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 **If you change the server:**
 
 - A new address that an app calls needs a new name in [`features.ts`](../packages/contracts/src/features.ts) and in the table above. So does a new ability of an existing address, if an app has to know about it first.
+- A new address also needs a line in `cli/test/abilities.txt`, which says [how the command line covers it](CLI-COVERAGE.md).
 - Within `v1`, never remove a name or give it a new meaning. If the behavior changes, add another name.
 
 **Before 0.3** the addresses were `/api/sites/…`, `/api/me/sites` and `/api/…` without a version. They work until 0.4 and answer with a `Link` header that names the new address. To move, use `/api/v1/artifacts/…`, `/api/v1/me/artifacts` and `/api/v1/…`. The field names in requests and answers are the same.
