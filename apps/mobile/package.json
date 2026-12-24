@@ -8,6 +8,8 @@
     "types": "bun --bun uniwind generate-artifacts --css ./src/global.css --dts ./src/uniwind-types.d.ts",
     "typecheck": "bun run types && bun ../../node_modules/typescript-compiler/bin/tsc --project tsconfig.json",
     "test": "bun test --preload ./test/setup.mjs ./test",
+    "build:ios": "expo prebuild --platform ios && xcodebuild -workspace ios/Reslope.xcworkspace -scheme Reslope -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build",
+    "build:android": "expo prebuild --platform android && cd android && ./gradlew :app:assembleDebug",
     "bundle": "expo export --platform ios --platform android --output-dir dist"
   },
   "dependencies": {
@@ -16,7 +18,9 @@
     "expo": "~58.1.5",
     "expo-constants": "~58.0.16",
     "expo-linking": "~58.0.18",
+    "expo-navigation-bar": "~58.0.4",
     "expo-router": "~58.1.2",
+    "expo-splash-screen": "~58.0.16",
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
     "react": "19.3.0",
