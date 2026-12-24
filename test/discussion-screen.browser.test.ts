@@ -288,6 +288,52 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     expect(await text(".comment-summary-answer")).toBe("Answered in version 2");
   });
 
+  it("keeps the totals while the list is filtered, and says how many match", async () => {
+    api.add("u-ben", "Budget figures", { minutesAgo: 2 });
+    api.add("u-cleo", "Chart colours");
+    await open();
+    await showsRow("Budget figures");
+    await page.locator(".comment-chips ::-p-text(Mentions)").click();
+    await page.waitForSelector(".comment-empty");
+    expect(await text(".comment-matching")).toBe("0 of 2");
+    expect(await text(".comment-tabs button:first-child")).toBe("Open2");
+    expect(await text('[aria-label="Comments"][aria-expanded]')).toBe("2");
+  });
+
+  it("walks through comments that the list has not loaded", async () => {
+    for (let n = 1; n <= 7; n++) api.add("u-ben", `Note ${n}`, { minutesAgo: n });
+    await open();
+    await showsRow("Note 5");
+    await page.locator(".comment-summary").click();
+    await page.waitForFunction(() => document.querySelector(".thread-count")?.textContent === "1 of 7");
+    for (let n = 1; n < 7; n++) {
+      await page.keyboard.press("n");
+      await page.waitForFunction(n => document.querySelector(".comment-conversation .comment-body")?.textContent === `Note ${n}`, {}, n + 1);
+    }
+  });
+
+  it("says who resolved a comment first", async () => {
+    const id = api.add("u-cleo", "Chart colours");
+    await open();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
+    await page.waitForSelector(".comment-conversation");
+    api.resolve(id, "u-ben");
+    await press("Resolve");
+    await page.waitForSelector('.comment-notice[data-success="true"]');
+    expect(await text('.comment-notice[data-success="true"]')).toBe("Already resolved by Ben");
+    expect(await page.$(".comment-error, .comment-notice-action")).toBeNull();
+  });
+
+  it("marks news that is no comment on its own tab", async () => {
+    api.add("u-ada", "Chart colours", { minutesAgo: 60 });
+    api.lookedAt(30);
+    api.publish("u-ben", 5);
+    await open();
+    await showsRow("Chart colours");
+    await page.waitForSelector('.comment-tabs button:last-child [aria-label="New"]');
+    expect(await page.$('[aria-label="Comments"][aria-expanded] [aria-label="Unread"]')).toBeNull();
+  });
+
   it("resolves a discussion, goes on with the next one and undoes it", async () => {
     const first = api.add("u-ben", "Budget figures"), second = api.add("u-cleo", "Chart colours", { minutesAgo: 2 });
     const opened = () => page.evaluate(() => new URLSearchParams(window.location.hash.slice(1)).get("comment"));

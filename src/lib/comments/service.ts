@@ -12,7 +12,7 @@ import type {
   CommentSettings,
   CommentEmoji,
 } from "@reslope/contracts/discussions/contracts";
-import { listThreads, readMessages, readResultOptions, readThread } from "@/lib/discussions/threads";
+import { listThreads, overviewThreads, readMessages, readResultOptions, readThread } from "@/lib/discussions/threads";
 import { unreadMessages, type ReadProgress, type UnreadArguments } from "@/lib/discussions/unread";
 import {
   assertCanCreate, createThread, deleteMessage, editMessage, linkResult, react, reply, setResolution,
@@ -59,6 +59,7 @@ function read<Args extends unknown[], Result>(operation: (q: Query, viewer: Disc
 export const getCommentDetail = read(readThread);
 export const getMessages = read(readMessages);
 export const listComments = read(listThreads);
+export const overviewComments = read(overviewThreads);
 export const commentResultOptions = read(async (q, viewer, id: string) => ({ versions: await readResultOptions(q, viewer, id) }));
 
 export async function listAggregate(

@@ -46,6 +46,9 @@ export function draftKey({ kind, scope, anchor, threadId = "", messageId = "" }:
     ...(anchor ? [fingerprint(JSON.stringify(commentAnchorSchema.parse(anchor)))] : [])]);
 }
 
+/** A short name for a draft that says nothing about it. */
+export const draftId = (draft: Draft) => fingerprint(draftKey(draft));
+
 /** Whether a draft may be shown on this page. The main page also offers drafts for older versions and for shares it manages. */
 export function mayResume(draft: Draft, here: CommentScope, { everyDiscussion, versions }: { everyDiscussion: boolean; versions: boolean }) {
   if (!hasContent(draft)) return false;

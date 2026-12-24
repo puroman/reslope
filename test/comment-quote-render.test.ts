@@ -20,7 +20,7 @@ function preview(surface: string, excerpt: string) {
   } as unknown as CommentThreadDetail;
   const idle = vi.fn();
   if (surface === "list") return render(createElement(DiscussionList, {
-    feed: {} as never, state: { drawn: true, busy: false, hasMore: false, problem: null } as never, rows: [detail], filters: noFilters,
+    feed: {} as never, state: { drawn: true, busy: false, hasMore: false, problem: null } as never, counts: null, rows: [detail], filters: noFilters,
     options: { versions: [], shares: [], authors: [] }, filePath: "index.html", shownVersion: "v1", unread: new Set<string>(), onChoose: idle, onResolve: idle }));
   const actions = { edit: idle, remove: idle, react: idle, locate: idle, toggleResolved: idle, moreReplies: idle };
   return render(createElement(ThreadView, { detail, actions, busy: false, endpoint: "/api/v1/artifacts/test/comments" }));
