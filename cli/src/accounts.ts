@@ -1,0 +1,248 @@
+/**
+ * The connections this machine holds, one account on one server each. `connections.json` lists them and
+ * `credentials/<id>` holds each token.
+ *
+ * Earlier versions keep their token in `tokens/<host>` and the server in `config.json`. The first run without a
+ * list takes those over. From then on the list is the only truth for a server with a connection, and every change
+ * writes the old files to match: for a host with listed connections, `tokens/<host>` holds the current
+ * connection's token when the current one is on that host, and nothing otherwise.
+ */
+import { existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { clearToken, configDir, hostKey, readStoredConfig, resolveBaseUrl, save, storedToken, writeStoredConfig, writeToken } from "./config.js";
+import { createConnections, type Account, type Connection, type SecretStore } from "./connections/index.js";
+import { server } from "./connections/server.js";
+import { oneLine, t } from "./i18n.js";
+
+export class AccountError extends Error { override name = "AccountError"; }
+
+export interface Selection {
+  baseUrl: string;
+  token: string | null;
+  /** The listed connection the call acts as. Absent with RESLOPE_TOKEN and for a server that is not listed. */
+  connection?: { id: string; name: string; current: boolean };
+}
+
+const listFile = () => join(configDir(), "connections.json");
+const secretFile = (id: string) => join(configDir(), "credentials", id);
+
+function read(path: string) {
+  try { return readFileSync(path, "utf8"); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
+}
+
+const secrets: SecretStore = {
+  async read(id) { const raw = read(secretFile(id)); return raw ? JSON.parse(raw) : null; },
+  async write(id, secret) { save(secretFile(id), JSON.stringify(secret)); },
+  async remove(id) { rmSync(secretFile(id), { force: true }); },
+};
+const book = () => createConnections({
+  secrets, store: { async read() { return read(listFile()); }, async write(json) { save(listFile(), json); } },
+});
+
+/** Two agents can run the command line at once, and the list is rewritten as a whole. */
+async function locked<T>(work: () => Promise<T>) {
+  const path = join(configDir(), "connections.lock");
+  mkdirSync(configDir(), { recursive: true, mode: 0o700 });
+  for (const until = Date.now() + 15_000;;) {
+    try { mkdirSync(path); break; }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || Date.now() > until) throw error;
+      // Left behind by a process that was killed.
+      try { if (Date.now() - statSync(path).mtimeMs > 10_000) rmdirSync(path); } catch { /* Released meanwhile. */ }
+      await delay(25);
+    }
+  }
+  try { return await work(); }
+  finally { rmdirSync(path); }
+}
+
+function normalize(url: string) {
+  try { return server(url, true).baseUrl; }
+  catch { return undefined; }
+}
+export const sameAddress = (a: string, b: string) => (normalize(a) ?? a) === (normalize(b) ?? b);
+
+const tokenOf = async (row: Connection) => (await book().readTokens(row.id).catch(() => null))?.accessToken ?? null;
+const nameOf = (row: Connection, rows: Connection[]) => rows.filter(other => other.label === row.label).length > 1 ? row.id : row.label;
+/** No list, or one that cannot be read, leaves a call working from the old files. */
+const listed = () => book().list().catch(() => []);
+
+function ambiguous(what: string, found: Connection[], rows: Connection[]): never {
+  throw new AccountError([
+    t("{what} matches several connections. Choose one with --account <name>:", { what }),
+    ...found.map(row => oneLine(`  ${nameOf(row, rows)}  ${row.account.email ?? t("(unknown account)")}  ${row.baseUrl}`)),
+  ].join("\n"));
+}
+
+/** A name, or an account, server address or host that only one connection has. */
+async function find(reference: string) {
+  const rows = await book().list();
+  let found = rows.filter(row => row.label === reference || row.id === reference);
+  const address = normalize(reference);
+  if (!found.length) found = rows.filter(row =>
+    row.account.email === reference || row.baseUrl === address || new URL(row.baseUrl).host === reference);
+  if (found.length > 1) ambiguous(reference, found, rows);
+  if (!found.length) throw new AccountError(t("No connection named {name}. List them with reslope accounts.", { name: reference }));
+  return found[0];
+}
+
+async function byName(account: string, base?: string) {
+  if (base !== undefined) throw new AccountError(t("Use --account or --base, not both"));
+  return find(account);
+}
+
+const onServer = async (url: string) => {
+  const address = normalize(url);
+  return (await listed()).filter(row => row.baseUrl === address);
+};
+const onHost = async (url: string) => (await listed()).some(row => hostKey(row.baseUrl) === hostKey(url));
+
+/** The server a call goes to when it names none: the current connection's. */
+async function serverFor(base?: string) {
+  const current = base || process.env.RESLOPE_URL ? null : await book().current().catch(() => null);
+  return current?.baseUrl ?? resolveBaseUrl(base);
+}
+
+async function chosen(row: Connection, baseUrl: string): Promise<Selection> {
+  const rows = await book().list(), current = await book().current();
+  return { baseUrl, token: await tokenOf(row), connection: { id: row.id, name: nameOf(row, rows), current: row.id === current?.id } };
+}
+
+export interface Request {
+  account?: string;
+  base?: string;
+  /** The server a linked folder belongs to. */
+  folder?: string;
+  /** Ignore RESLOPE_TOKEN, to act on what is stored. */
+  stored?: boolean;
+}
+
+/** Which server and token one call uses. Nothing is returned when no server is configured. */
+export async function select({ account, base, folder, stored }: Request): Promise<Selection | undefined> {
+  const override = stored ? undefined : process.env.RESLOPE_TOKEN;
+  if (account !== undefined) {
+    const row = await byName(account, base);
+    if (override) throw new AccountError(t("--account uses that connection's own token. Unset RESLOPE_TOKEN to use it."));
+    return chosen(row, row.baseUrl);
+  }
+  // RESLOPE_URL and RESLOPE_TOKEN keep a call on their server, whatever a folder says.
+  const linked = folder && !base && !process.env.RESLOPE_URL && !override && (await onServer(folder)).length ? folder : undefined;
+  const baseUrl = linked ?? await serverFor(base);
+  if (!baseUrl) return;
+  if (override) return { baseUrl, token: override };
+  const rows = await onServer(baseUrl);
+  // The old files serve only a host with no connection at all: another path or scheme on a listed one gets no token.
+  if (!rows.length) return { baseUrl, token: await onHost(baseUrl) ? null : storedToken(baseUrl) };
+  const current = await book().current();
+  const row = rows.find(row => row.id === current?.id) ?? (rows.length > 1 ? ambiguous(baseUrl, rows, await book().list()) : rows[0]);
+  return chosen(row, baseUrl);
+}
+
+export const loginServer = async (account?: string, base?: string) =>
+  account === undefined ? serverFor(base) : (await byName(account, base)).baseUrl;
+
+/**
+ * The single `token` file of the first versions names no server. Creating the list settles it, and from then
+ * on it is never read. Until then it goes to the first server that looks for it, as before.
+ */
+function settleSingleToken() {
+  const { baseUrl } = readStoredConfig();
+  if (baseUrl && URL.canParse(baseUrl)) storedToken(baseUrl); // Moves it under the saved server, if that has none.
+  rmSync(join(configDir(), "token"), { force: true });
+}
+
+/** Renews the connection of this account on this server, or adds one, and makes it current. */
+async function keep(baseUrl: string, token: string, user: Account) {
+  // A server sends null for what it does not know.
+  const account = { subject: user.subject || undefined, email: user.email || undefined };
+  const list = book(), rows = await list.list();
+  if (!rows.length) settleSingleToken();
+  // Without an id or an email to compare, nothing is replaced.
+  const same = ({ subject, email }: Account) => subject && account.subject ? subject === account.subject
+    : !!email && email === account.email;
+  let row = rows.find(row => row.baseUrl === baseUrl && same(row.account));
+  if (row) await list.replaceTokens(row.id, { accessToken: token });
+  else {
+    const { hostname } = new URL(baseUrl);
+    const host = /^([\d.]+|\[.*\]|localhost)$/.test(hostname) ? hostname : hostname.split(".")[0];
+    const user = account.email?.split("@")[0].replace(/[^\w.+-]/g, "");
+    const stem = user ? user + "@" + host : host;
+    let label = stem;
+    for (let n = 2; rows.some(row => row.label === label); n++) label = stem + "-" + n;
+    row = await list.add({ baseUrl, account, label, allowInsecureHttp: true }, { accessToken: token });
+  }
+  await list.setCurrent(row.id);
+  return row.label;
+}
+
+/** Writes the old files to match the list. `before` holds the servers it had, so that a removed one is cleared too. */
+async function mirror(before: string[]) {
+  const rows = await book().list(), current = await book().current();
+  const token = current && await tokenOf(current);
+  for (const url of [...before, ...rows.map(row => row.baseUrl)])
+    if (!token || hostKey(url) !== hostKey(current.baseUrl)) clearToken(url);
+  if (token) writeToken(current.baseUrl, token);
+  writeStoredConfig({ baseUrl: current?.baseUrl, email: current?.account.email });
+}
+
+/** Every change to the list goes through here. */
+const change = <T>(work: () => Promise<T>) => locked(async () => {
+  const before = (await book().list()).map(row => row.baseUrl);
+  const result = await work();
+  await mirror(before);
+  return result;
+});
+
+/** Runs before every command. It does something only until there is a list. */
+export async function takeOver() {
+  const { baseUrl: saved, email } = readStoredConfig();
+  const baseUrl = saved && normalize(saved);
+  if (!baseUrl || existsSync(listFile())) return;
+  // A settings folder that cannot be written leaves the call working from the old files.
+  try {
+    await locked(async () => {
+      const token = !existsSync(listFile()) && storedToken(saved);
+      if (!token) return;
+      await keep(baseUrl, token, { email });
+      await mirror([]);
+    });
+  } catch { /* See above. */ }
+}
+
+export function signedIn(baseUrl: string, token: string, user: { id?: string; email?: string | null } = {}) {
+  return change(() => keep(server(baseUrl, true).baseUrl, token, { subject: user.id, email: user.email ?? undefined }));
+}
+
+export async function accounts() {
+  const rows = await book().list(), current = await book().current();
+  return Promise.all(rows.map(async row => ({
+    name: nameOf(row, rows), baseUrl: row.baseUrl, email: row.account.email ?? null,
+    current: row.id === current?.id, signedIn: !!await tokenOf(row),
+  })));
+}
+
+export async function useAccount(reference: string) {
+  const { id } = await find(reference);
+  await change(() => book().setCurrent(id));
+  return (await accounts()).find(row => row.current)!;
+}
+
+export async function removeAccount(reference: string) {
+  const row = await find(reference), name = nameOf(row, await book().list());
+  await change(() => book().remove(row.id));
+  return { removed: name, current: (await accounts()).find(row => row.current)?.name ?? null };
+}
+
+/**
+ * Forgets one connection's token and keeps it in the list, so `reslope login` can renew it. Without a
+ * connection, forgets what an earlier version stored, unless the host has one: that is another path or scheme.
+ * Returns false for such an address, which has nothing to forget.
+ */
+export async function signOut(baseUrl: string, id?: string) {
+  if (id) await change(() => secrets.remove(id));
+  else if (await onHost(baseUrl)) return false;
+  else clearToken(baseUrl);
+  return true;
+}

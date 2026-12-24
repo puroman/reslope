@@ -17,7 +17,7 @@ function load(path: string) {
   catch { return null; }
 }
 
-function save(path: string, contents: string) {
+export function save(path: string, contents: string) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const temp = path + "." + randomUUID();
   try {
@@ -41,8 +41,10 @@ function legacy(base: string) {
   catch { return; }
 }
 
-export function readToken(base: string): string | null {
-  const current = process.env.RESLOPE_TOKEN || load(credential(base));
+export const readToken = (base: string) => process.env.RESLOPE_TOKEN || storedToken(base);
+
+export function storedToken(base: string): string | null {
+  const current = load(credential(base));
   if (current) return current;
   const path = legacy(base);
   const token = path && load(path);
