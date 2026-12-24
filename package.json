@@ -10,6 +10,7 @@
     "dev": "bun scripts/migration/local-stack.mjs",
     "build": "bun run --cwd apps/api build && bun run --cwd apps/web build",
     "start": "make up",
+    "prelint": "bun run --cwd apps/mobile types",
     "lint": "bun lint --threads=4 . && bun run lint:css",
     "typecheck": "bun node_modules/typescript-compiler/bin/tsc --noEmit && bun node_modules/typescript-compiler/bin/tsc --noEmit -p tsconfig.tests.json",
     "test": "bun --bun vitest run",
@@ -73,7 +74,9 @@
     "vitest": "4.1.12"
   },
   "overrides": {
-    "postcss": "8.5.28"
+    "postcss": "8.5.28",
+    "@tailwindcss/node": "4.3.5",
+    "@tailwindcss/oxide": "4.3.5"
   },
   "license": "MIT",
   "repository": {
