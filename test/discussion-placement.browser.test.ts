@@ -433,6 +433,47 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(await page.$("::-p-text(Later)")).not.toBeNull();
   });
 
+  it("counts every open comment at a place, also those that the list has not loaded", async () => {
+    for (let n = 1; n <= 7; n++) comment(`Note ${n}`);
+    await desk.open();
+    await desk.page().waitForSelector('[data-pin][aria-label="7 comments here"]');
+    expect(await desk.page().$$eval(".comment-summary", rows => rows.length)).toBe(5);
+  });
+
+  it("keeps the pins that a filter leaves out, only fainter", async () => {
+    comment("On the heading");
+    await desk.open();
+    await desk.page().waitForSelector("[data-pin]");
+    await desk.page().locator(".comment-chips ::-p-text(Mentions)").click();
+    await desk.page().waitForSelector(".comment-pin[data-faint] [data-pin]");
+    await desk.page().locator('[aria-label="Close comments"]').click();
+    await desk.page().waitForSelector(".comment-pin:not([data-faint]) [data-pin]");
+  });
+
+  it("leaves a mark at the place of a text that was not sent", async () => {
+    const page = desk.page();
+    await arrive();
+    await begin();
+    await (await frame()).locator("p").click();
+    await page.locator(writing + " textarea").fill("Half a thought");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".place-card", { hidden: true });
+    const mark = '[data-pin][aria-label="Unsent comment: Half a thought"]';
+    await page.locator(mark).click();
+    await page.waitForFunction(where => document.querySelector<HTMLTextAreaElement>(where + " textarea")?.value === "Half a thought", {}, writing);
+    expect(await page.$(mark)).toBeNull();
+  });
+
+  it("does not move the page for a comment that is in view already", async () => {
+    const id = comment("On the heading");
+    await arrive();
+    await (await frame()).evaluate(() => scrollTo(0, 5));
+    await desk.page().locator(pin(id)).click();
+    await opened("On the heading");
+    await pointed();
+    expect(await (await frame()).evaluate(() => scrollY)).toBe(5);
+  });
+
   it("keeps a comment on a newer version while its words are still there", async () => {
     const id = comment("Still true", { version: "v1", quote: "Quarterly figures" });
     api.alter(id, detail => { (detail.thread.anchor as { selector: string }).selector = "p"; });

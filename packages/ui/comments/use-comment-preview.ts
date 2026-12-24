@@ -3,6 +3,7 @@ import type { CommentScope, PreviewKey, PreviewPlace } from "@reslope/contracts/
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { browserRandomId } from "../browser-random-id";
 import { useUi } from "../runtime";
+import { isSheet } from "../use-phone";
 import { createPreview } from "./core/preview";
 import { previewAlreadyLoaded, resetPreviewLoad } from "./preview-load";
 import { browserClock } from "./use-discussion-feed";
@@ -37,6 +38,11 @@ export function useCommentPreview({ frameRef, scope, generation = 0, packagePath
       post: message => frame.contentWindow?.postMessage(message, "*"),
       canonical: path => canonicalPreviewPath(path, packagePaths),
       pressed: key => pressed(key),
+      covered() {
+        const { top, height } = frame.getBoundingClientRect(), page = frame.closest<HTMLElement>("[data-floating]"), bar = page?.querySelector(".reader-header");
+        // The sheet with the comment takes the lower half. While someone types in it, the frame ends above it.
+        return { top: Math.max(0, Math.round((bar?.getBoundingClientRect().bottom ?? 0) - top)), bottom: isSheet() && page?.dataset.typing === undefined ? Math.round(height / 2) : 0 };
+      },
       inWindow({ x, y }) {
         const { left, top, width, height } = frame.getBoundingClientRect(), { clientWidth, clientHeight } = frame;
         const inside = (at: number, shown: number, own: number) => Math.max(0, Math.min(shown, at * shown / (own || shown)));

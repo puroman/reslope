@@ -101,7 +101,7 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
       if (place === undefined) {
         place = findHtml(anchor);
         // Only our own positional selectors: any attribute can change what another selector matches.
-        if (found.size < 200 && /^(html>)?((\w|-|\\.)+:nth-of-type\(\d+\)>?)+$/.test(anchor.selector)) found.set(key, place);
+        if (found.size < 400 && /^(html>)?((\w|-|\\.)+:nth-of-type\(\d+\)>?)+$/.test(anchor.selector)) found.set(key, place);
       }
       return place && visible(place.element) ? place : null;
     }
@@ -128,15 +128,18 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
     const { right } = block.getBoundingClientRect(), { left, width } = place.box();
     return Math.max(right, left + width);
   }
-  function reveal(place: Place) {
-    const bring = (scroller: Element | Window, frame: Box, always = false) => {
-      const box = place.box();
-      const outside = box.top < frame.top || box.top >= frame.top + frame.height;
+  /** Scrolls a place into view, and leaves the page alone when the reader can see it already. `covered`: what lies over the window. */
+  function reveal(place: Place, covered: { top: number; bottom: number }) {
+    const bring = (scroller: Element | Window, frame: Box, behavior: ScrollBehavior) => {
+      const box = place.box(), needed = Math.min(box.height, 24);
+      const outside = box.top < frame.top || box.top + needed > frame.top + frame.height;
       const aside = box.left + box.width <= frame.left || box.left >= frame.left + frame.width;
-      scroller.scrollBy({ top: always || outside ? box.top - frame.top - frame.height / 3 : 0, left: aside ? box.left - frame.left - frame.width / 3 : 0, behavior: "instant" });
+      if (outside || aside) scroller.scrollBy({ top: outside ? box.top - frame.top - frame.height / 3 : 0, left: aside ? box.left - frame.left - frame.width / 3 : 0, behavior });
     };
-    for (let node = place.element.parentElement; node && node !== document.scrollingElement; node = node.parentElement) bring(node, node.getBoundingClientRect());
-    bring(window, view(), true);
+    // The window only knows where the place is once everything inside it has moved.
+    for (let node = place.element.parentElement; node && node !== document.scrollingElement; node = node.parentElement) bring(node, node.getBoundingClientRect(), "instant");
+    bring(window, { left: 0, top: covered.top, width: width(), height: Math.max(0, height() - covered.top - covered.bottom) },
+      matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
   }
 
   return { view, bounds, shown, measured, capture, captureText, locate, area, edge, reveal, changed: () => found.clear(),

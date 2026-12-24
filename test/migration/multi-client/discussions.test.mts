@@ -154,7 +154,6 @@ for (const mount of mounts) {
     assert.notEqual(restored, versionId);
     await openPage(page, reader + "?comments=all");
     await page.waitForSelector(`[data-artifact-version="${restored}"]`);
-    await page.locator(".comment-draft-recovery summary").click();
     await page.locator(".comment-draft-recovery a").click();
     await page.waitForFunction(body => (document.querySelector(".comment-composer textarea") as HTMLInputElement)?.value === body, {}, draft);
     assert.equal(await page.$eval("[data-artifact-version]", el => (el as HTMLElement).dataset.artifactVersion), versionId);
