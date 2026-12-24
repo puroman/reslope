@@ -3,10 +3,13 @@ import type { Entry } from "../servers/list";
 
 export type Screen = "add" | "servers";
 
+/** Why a server's page cannot be shown: it has not arrived yet, the server gave no answer, or the page's process ended. */
+export type Trouble = "loading" | "down" | "ended";
+
 export interface State {
   servers: Entry[];
-  /** The current server gave no answer. */
-  down: boolean;
+  /** About the page of the current server. */
+  trouble: Trouble | null;
   mac: boolean;
 }
 

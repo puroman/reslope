@@ -13,6 +13,7 @@ The first start downloads Electron. Then choose **Add a server** and enter the a
 
 - **Adding.** The app reads `/api/v1/instance` before it adds anything. It waits 10 seconds at most, reads 64 KB at most, sends no cookies and follows no redirects. The server must run Reslope 0.3.0 or newer. For plain `http:` to another computer the app asks you first, and until you agree it sends nothing.
 - **Switching.** Use the menu at the top, or Cmd+1 to Cmd+9 (Ctrl on Linux and Windows). The page you leave stays open and is not loaded again.
+- **When there is no page.** The app says that the page is loading, that the server can't be reached, or that the page stopped working, and offers to load it again.
 - **Removing.** Open **Settings** in the same menu. This also deletes what the app stored for that server on this computer.
 - **For one run.** `dev -- --server https://artifacts.example.com` opens a server without keeping it in the list.
 
@@ -43,6 +44,7 @@ A server shows pages that other people uploaded, and [we assume that the uploade
 | **Permissions** | Copying to the clipboard and full screen, for the server's own pages, because “Copy link” and the reader's full screen need them | Everything else, and everything for uploaded pages: notifications, location, camera, microphone, reading the clipboard, devices |
 | **Downloads** | From the page in front | From a page behind another one, or behind a menu or a screen of the app |
 | **Dialogs** | None | `alert` and `confirm` do nothing, in uploaded pages too, because a dialog would cover the whole window. Electron has no `prompt` |
+| **Asking before leaving** | None | A page cannot ask "Leave without saving?" or stop a reload, its removal or the end of the app. Text that was not saved is lost |
 
 Pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to them.
 
@@ -68,6 +70,8 @@ A page can still use WebRTC to open a bare connection to a port on this computer
 
 A page can call `print()`, even from behind another one. The system's print dialog then opens over the app. Electron has no setting that stops it.
 
+Until a page has drawn something, the window shows the background of the light or dark theme. A page of the server that sets no background of its own keeps that colour, so in the dark theme its text can be hard to read. Uploaded pages are not affected, because the reader gives them a white background.
+
 ## Checks
 
 ```sh
@@ -76,4 +80,4 @@ bun run --cwd apps/desktop test
 bun run --cwd apps/desktop test:electron
 ```
 
-`test:electron` starts the app several times and opens a real window each time. It takes up to a minute. A hostile page in it tries to get out, in the window and in a frame like the reader's. Then the test adds servers, switches between them, removes one and starts the app again. On Linux without a screen, put `xvfb-run -a` in front. One test there needs Openbox, a window manager.
+`test:electron` starts the app several times and opens a real window each time. It takes up to a minute. A hostile page in it tries to get out, in the window and in a frame like the reader's. Then the test adds servers, switches between them, removes one, ends the processes of pages and starts the app again. On Linux without a screen, put `xvfb-run -a` in front. One test there needs Openbox, a window manager.

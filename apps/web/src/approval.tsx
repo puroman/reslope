@@ -56,12 +56,13 @@ function permission(scope: string, t: Translator) {
 function destinationWarning(kind: Consent["returnKind"], t: Translator) {
   switch (kind) {
     case "loopback": return t("That address is on your own computer. Continue only if you started this connection yourself.");
-    case "native": return t("That address opens an application on your computer. Continue only if you started this connection yourself.");
+    case "native": return t("That address opens an app on this device, and another app could claim it. Continue only if you started this connection yourself.");
     case "web": return t("Only allow connections you started yourself.");
   }
 }
 
 function Permissions({ request, t }: { request: Consent; t: Translator }) {
+  const host = request.returnHost;
   return <>
     <Rows aria-label={t("Requested permissions")} className="w-full">
       {request.scopes.map(scope => <Row key={scope} {...permission(scope, t)}>
@@ -70,7 +71,9 @@ function Permissions({ request, t }: { request: Consent; t: Translator }) {
     </Rows>
     <div className={focusStack}>
       <Banner icon={<TriangleAlert size={16} />} tone="warning">{destinationWarning(request.returnKind, t)}</Banner>
-      <p className="m-0 text-center text-[13px]/[18px] text-muted-foreground sm:text-xs/4">{t("After you decide you will be sent back to {host}.", { host: request.returnHost })}</p>
+      <p className="m-0 text-center text-[13px]/[18px] text-muted-foreground sm:text-xs/4">{request.returnKind === "native"
+        ? t("After you decide you will be sent back to an app on this device ({host}).", { host })
+        : t("After you decide you will be sent back to {host}.", { host })}</p>
     </div>
   </>;
 }
