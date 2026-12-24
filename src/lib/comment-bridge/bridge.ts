@@ -59,9 +59,11 @@ export function startCommentBridge(options: BridgeOptions, canonicalPath: Canoni
       if (!place) return [];
       const box = place.box(), inView = (area: Box) => { const { width, height } = geometry.overlap(box, area); return width >= 0 && height >= 0; };
       // A page may have hundreds of comments, and this runs with every scroll. Only those in the window need a closer look.
-      const near = inView(anchors.view());
-      const [x, y, width, height, edge] = [box.left, box.top, box.width, box.height, near ? anchors.edge(place) : box.left + box.width].map(Math.round);
-      return [{ threadId, x, y, width, height, edge, seen: near && inView(anchors.area(place)) }];
+      const near = inView(anchors.view()), area = near ? anchors.area(place) : box, seen = near && inView(area);
+      // An area that scrolls sideways cuts off what stands beside it.
+      const left = seen ? Math.max(box.left, area.left) : box.left, end = area.left + area.width, right = box.left + box.width;
+      const [x, y, width, height, edge] = [left, box.top, (seen ? Math.min(right, end) : right) - left, box.height, seen ? Math.min(anchors.edge(place), end) : right].map(Math.round);
+      return [{ threadId, x, y, width, height, edge, seen }];
     });
     const next = JSON.stringify(places);
     if (next === reported) return;

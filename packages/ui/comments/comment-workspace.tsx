@@ -34,7 +34,7 @@ import { Exit } from "./exit";
 import FollowDiscussion from "./follow-discussion";
 import { useT } from "./locale";
 import { LoveButton } from "./love-button";
-import { PlaceCard } from "./place-card";
+import { barRest, PlaceCard } from "./place-card";
 import { SavedDrafts } from "./saved-drafts";
 import { useCommentSession } from "./session";
 import { DeleteConfirm, ThreadHeader, ThreadView } from "./thread-view";
@@ -155,9 +155,7 @@ function useCovered(places: CommentPlaces | undefined, id: string | undefined) {
   const { subscribe, getState } = places ?? nowhere;
   const covered = () => {
     const place = id && getState().find(({ threadId }) => threadId === id), frame = places?.frame();
-    const bar = frame?.closest("[data-floating]")?.querySelector<HTMLElement>(".reader-header");
-    // A strip above the page already keeps it clear of the bar.
-    return Boolean(place && place.seen && bar && frame!.offsetTop === 0 && place.y + place.height / 2 < bar.offsetHeight);
+    return Boolean(place && place.seen && frame && place.y + place.height / 2 < barRest(frame));
   };
   return useSyncExternalStore(subscribe, covered, () => false);
 }
@@ -698,7 +696,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const inThread = target && target.kind !== "create" && target.thread.thread.id === selected?.thread.id ? target : null;
   /** A reply or a new comment is written in a sheet above the keyboard. */
   const typing = visible && sheet && keyboard && (pinned !== null || inThread?.kind === "reply");
-  useRoomToWrite(workspaceRef, typing, () => {
+  useRoomToWrite(typing, () => {
     const marker = pinned ? { threadId: DRAFT_PLACE, anchor: pinned } : selected && { threadId: selected.thread.id, anchor: selected.thread.anchor };
     if (marker && places?.getState().some(({ threadId }) => threadId === marker.threadId)) props.onRevealPlace?.(marker);
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });

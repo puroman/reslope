@@ -66,6 +66,11 @@ comment but never resolve one.
 
 ## The panel and the card
 
+- The artifact always fills the window. The bar, the panel, the cards and the sheet on a phone lie over it and
+  never move it or change its size. To see what a docked panel covers, close it, move it to the other side or let it float.
+- On a phone the page scrolls so that you see the commented place above the sheet. At the very end of a page nothing is
+  left to scroll, so the sheet can cover the place. The quote above the message shows what the comment is about.
+- Pins that a docked panel would cover stand at its edge. In an area of the page that scrolls, a pin stays with its area.
 - While the comment panel is open, a comment opens inside it. The arrow at the top goes back to the same
   place in the list. While the panel is closed, a comment opens in a card beside its place.
 - The card moves with its place and leaves with it. While you write, it stays at the edge of the window
