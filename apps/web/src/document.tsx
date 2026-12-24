@@ -4,6 +4,7 @@ import { previewLoadTrackerScript } from "@reslope/ui/comments/preview-load";
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import type { HydrationState } from "react-router";
 import { translator } from "./i18n";
+import { pageTitle } from "./page-title";
 import type { ShellPage } from "./presentation";
 import { THEME_INIT_SCRIPT, INITIAL_THEME_COLOR } from "@reslope/ui/theme";
 import { mountedPath } from "./paths";
@@ -35,39 +36,8 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
   const name = brand.displayName;
   const share = data.page === "share" ? data.share : undefined;
   const publicShare = share?.kind === "read" && share.publicCard ? share : undefined;
-  const shareTitle = publicShare?.title ?? t(share?.kind === "gone" ? "This link is no longer valid" : "Protected content");
   const shareDescription = publicShare ? publicShare.description
     : share?.kind === "gone" ? null : t("Protected content for link recipients.");
-  const headings = {
-    editor: data.page === "editor" && data.editor.mode !== "denied"
-      ? t("Edit {title}", { title: data.editor.mode === "source" ? data.editor.source.title : data.editor.picker.title })
-      : t("Access denied"),
-    account: t("Account"),
-    notifications: t("Notification center"),
-    "notification-target": t("Notifications"),
-    claim: t("Add browser-created artifacts to my account"),
-    tenants: t("Tenant settings"),
-    "admin-console": t("Administration"),
-    "sharing-preferences": t("Sharing preferences"),
-    authorization: t("Authorization"),
-    "agent-setup": t("Publish skill — for AI / agents"),
-    "agent-reference": t("Full publishing guide"),
-    home: name,
-    explore: t("Explore"),
-    authorize: t("Connect an application"),
-    activate: t("Device authorization"),
-    "main-passcode": t("Enter the passcode"),
-    "reader-denied": t("Access denied"),
-    "reader-version-missing": t("Version not found"),
-    "publish-from-page": t("Publish the page you are looking at — {siteName}", { siteName: name }),
-    collection: t("Collection"),
-    share: shareTitle,
-    artifact: data.page === "artifact" ? data.artifact.title : "",
-    gone: t("Artifact unavailable"),
-    "not-found": t("Page not found"),
-    forbidden: t("Access denied"),
-    unavailable: t("Failed to load"),
-  };
   const descriptions = {
     editor: null,
     account: null,
@@ -96,7 +66,7 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
     forbidden: t("You do not have access to this page."),
     unavailable: t("The service is temporarily unavailable."),
   };
-  const title = data.page === "home" ? name : data.page === "publish-from-page" ? headings[data.page] : `${headings[data.page]} — ${name}`;
+  const title = pageTitle(data, t);
   const description = descriptions[data.page];
   const robots = data.robots ?? (data.page === "unavailable" ? "noindex" : undefined);
   const publicCard = data.page === "artifact" && data.artifact.publicCard

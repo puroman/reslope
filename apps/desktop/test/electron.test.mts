@@ -419,9 +419,13 @@ it("leaves the keyboard where it is when a page below loads again", async () => 
 // Needs a window manager, which a bare Xvfb has not. If Openbox is missing, the test fails.
 it("gives the keyboard back when a minimised window returns", { skip: process.platform !== "linux" && "Only Linux takes it away" }, async () => {
   // Openbox runs the command when it manages the windows. Before that, a request to minimise is lost.
-  // It ends at once if the desktop has a window manager already.
-  const manager = spawn("openbox", ["--startup", "echo ready"], { stdio: ["ignore", "pipe", "ignore"] });
-  await Promise.race([once(manager.stdout, "data"), once(manager, "exit")]);
+  // It can print other lines earlier. It ends at once if the desktop has a window manager already.
+  const manager = spawn("openbox", ["--startup", "echo manages-windows"], { stdio: ["ignore", "pipe", "ignore"] });
+  let said = "";
+  const manages = new Promise<void>(done => manager.stdout.on("data", part => {
+    if ((said += part).split("\n").includes("manages-windows")) done();
+  }));
+  await Promise.race([manages, once(manager, "exit")]);
   try {
     await startWithServers();
     const focused = () => Promise.all([0, 1, 2].map(view => ask("run", view, "document.hasFocus()")));
