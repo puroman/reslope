@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { mayNavigate, mayRequest, opensInBrowser, partition } from "../src/rules.ts";
+import { mayNavigate, mayRequest, mayUse, opensInBrowser, partition } from "../src/rules.ts";
 
 const hosted = "https://pages.example.test";
 const local = "http://127.0.0.1:4310";
@@ -97,6 +97,19 @@ describe("The server itself", () => {
   it("never shows a page's own blob in the window", () => {
     assert.equal(mayNavigate("blob:" + local + "/5f3c", local, { main: true, address: local + "/" }), false);
   });
+});
+
+it("gives only the server's own page a permission, and only to copy and to fill the screen", () => {
+  for (const permission of ["clipboard-sanitized-write", "fullscreen"]) {
+    assert.equal(mayUse(permission, { main: true, origin: local }, local), true, permission);
+    // A frame, an uploaded page alone in the window, and another port.
+    assert.equal(mayUse(permission, { main: false, origin: local }, local), false, permission);
+    assert.equal(mayUse(permission, { main: true, origin: "null" }, local), false, permission);
+    assert.equal(mayUse(permission, { main: true, origin: "http://127.0.0.1:4311" }, local), false, permission);
+  }
+  for (const permission of ["clipboard-read", "notifications", "geolocation", "media", "midi", "openExternal", "local-network-access", "unknown"]) {
+    assert.equal(mayUse(permission, { main: true, origin: local }, local), false, permission);
+  }
 });
 
 it("gives two connections to one server two sessions, named by their ids", async () => {

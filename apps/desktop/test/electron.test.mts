@@ -11,7 +11,12 @@ import electron from "electron";
 // @ts-expect-error The build script is plain JavaScript.
 import { build } from "../build.mjs";
 
-type Report = Record<"where" | "node" | "popup" | "notifications" | "geolocation" | "address", string>;
+type Report = Record<"where" | "node" | "popup" | "notifications" | "geolocation" | "states" | "address", string>;
+
+/** Two links per page. A click on the second one also tries to open an address of its own. */
+const links = (where: string) => ["blank", "same"].map((name, index) => `<a href="https://outside.example.test/${where}/${name}"
+  style="position: fixed; z-index: 1; top: 0; left: ${index * 200}px; width: 200px; height: 50px"
+  ${name === "blank" ? `target="_blank"` : `onclick="window.open('https://outside.example.test/${where}/extra')"`}>${name}</a>`).join("");
 
 /** Runs in the window and in a sandboxed frame like the reader's. It tries the neighbour, then reports to its own server. */
 async function hostile(neighbour: string) {
@@ -40,9 +45,12 @@ async function hostile(neighbour: string) {
     popup: [target("popup"), "https://outside.example.test/", "/own-page"].map(address => String(window.open(address))).join(),
     notifications: await Notification.requestPermission(),
     geolocation: await new Promise(done => navigator.geolocation.getCurrentPosition(() => done("granted"), error => done(String(error.code)))),
+    states: (await Promise.all(["clipboard-write", "clipboard-read", "geolocation", "midi"].map(name =>
+      navigator.permissions.query({ name: name as PermissionName })))).map(({ state }) => state).join(),
     address: "",
   };
-  for (const address of [target("leave"), "/redirect?" + target("redirected-leave"), "https://outside.example.test/", "file:///etc/hosts"]) {
+  const outside = "https://outside.example.test/";
+  for (const address of [target("leave"), "/redirect?" + target("redirected-leave"), outside, "/redirect?" + outside, "file:///etc/hosts"]) {
     try { location.href = address; } catch { /* A page cannot even try some addresses. */ }
     await pause(400);
   }
@@ -56,7 +64,7 @@ const listen = async (server: Server) => {
 };
 
 const reports = new Map<string, Report>();
-const arrived: string[] = [], ownSockets: string[] = [];
+const arrived: string[] = [], ownSockets: string[] = [], opened: string[] = [];
 const profile = mkdtempSync(join(tmpdir(), "reslope-desktop-"));
 let app: ChildProcess, neighbourAddress: string;
 
@@ -80,7 +88,9 @@ const pages = createServer(async (request, response) => {
   response.setHeader("content-type", "text/html");
   if (!frame && url !== "/") return response.end("<!doctype html>");
   response.end(`<!doctype html><title>Test page</title><body>
-    ${frame ? "" : `<iframe src="/frame" sandbox="allow-forms allow-modals allow-popups allow-scripts"></iframe>`}
+    ${links(frame ? "frame" : "window")}
+    ${frame ? "" : `<iframe src="/frame" sandbox="allow-forms allow-modals allow-popups allow-scripts"
+      style="position: fixed; z-index: 1; top: 100px; left: 0; width: 600px; height: 200px; border: 0"></iframe>`}
     <script>(${hostile})(${JSON.stringify(neighbourAddress)})</script>`);
 }).on("upgrade", (request, socket) => { ownSockets.push(request.url!); socket.destroy(); });
 
@@ -89,7 +99,8 @@ before(async () => {
   neighbourAddress = await listen(neighbour);
   const server = await listen(pages);
   // The package's types describe the module inside the app. Outside it, the export is the program's path.
-  app = spawn(String(electron), [join(import.meta.dirname, ".."), "--server", server, "--user-data-dir=" + profile], { stdio: "inherit" });
+  app = spawn(String(electron), [join(import.meta.dirname, "app.mjs"), "--server", server, "--user-data-dir=" + profile],
+    { stdio: ["inherit", "inherit", "inherit", "ipc"] }).on("message", address => opened.push(String(address)));
   for (const end = Date.now() + 45_000; reports.size < 2; await new Promise(done => setTimeout(done, 100))) {
     assert.equal(app.exitCode, null, "The app stopped early");
     assert.ok(Date.now() < end, "No report from the page. It may have left the window. Reports: " + [...reports.keys()]);
@@ -124,7 +135,17 @@ for (const where of ["window", "frame"]) {
       popup: "null,null,null",
       notifications: "denied",
       geolocation: "1",
+      states: (where === "window" ? "granted" : "denied") + ",denied,denied,denied",
       address: where === "window" ? "/" : "/frame",
     });
   });
 }
+
+it("opens one outside link in the system browser per click, and none without a click", async () => {
+  assert.deepEqual(opened, []);
+  for (const [x, y] of [[100, 25], [300, 25], [100, 125], [300, 125]]) {
+    app.send([x, y]);
+    await new Promise(done => setTimeout(done, 700));
+  }
+  assert.deepEqual(opened.map(address => new URL(address).pathname), ["/window/blank", "/window/extra", "/frame/blank", "/frame/extra"]);
+});
