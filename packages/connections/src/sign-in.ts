@@ -111,10 +111,20 @@ async function ask(send: Send, baseUrl: string, path: string, init: RequestInit)
   } catch { return null; } finally { clearTimeout(timer); }
 }
 
+/** Who is signed in according to `/api/v1/auth/me`: nobody is null, and an answer that does not say is undefined. */
+function personIn(answer: Answer | null): Account & { subject: string } | null | undefined {
+  const user = answer?.status === 200 ? answer.body?.user : undefined;
+  if (user === null) return null;
+  if (typeof user?.id !== "string" || !user.id) return undefined;
+  const text = (value: unknown) => typeof value === "string" ? value : undefined;
+  return { subject: user.id, email: text(user.email), displayName: text(user.displayName) };
+}
+
 /** Turns failures of the two stores into outcomes. Any other error is a mistake in a program. */
 async function outcome<T>(work: () => Promise<Outcome<T>>): Promise<Outcome<T>> {
   try { return await work(); } catch (error) {
     if (!(error instanceof ConnectionError)) throw error;
+    if (error.code === "cancelled") return failed("invalid-return");
     return failed(error.code === "unknown" || error.code === "no-tokens" ? "signed-out" : "storage");
   }
 }
@@ -151,7 +161,8 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
   async function exchange(baseUrl: string, fields: Record<string, string>, refused: "expired" | "signed-out"): Promise<Outcome<Tokens>> {
     const answer = await post(baseUrl, "/oauth/token", fields);
     const { access_token: accessToken, refresh_token: refreshToken, expires_in: seconds, error } = answer?.body ?? {};
-    if (answer?.status === 200 && typeof accessToken === "string" && typeof refreshToken === "string" && Number.isFinite(seconds)) {
+    const filled = (value: unknown) => typeof value === "string" && value !== "";
+    if (answer?.status === 200 && filled(accessToken) && filled(refreshToken) && Number.isFinite(seconds) && seconds > 0) {
       return done({ accessToken, refreshToken, expiresAt: Date.now() + seconds * 1000 });
     }
     if (answer?.status === 400 && error === "invalid_grant") return failed(refused);
@@ -161,8 +172,13 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
   }
 
   /** Ends the approval these tokens came from, and its session. */
-  const revoke = async (baseUrl: string, { refreshToken, accessToken }: Tokens) =>
-    (await post(baseUrl, "/oauth/revoke", { token: refreshToken ?? accessToken }))?.status === 200;
+  const revoke = (baseUrl: string, { refreshToken, accessToken }: Tokens) =>
+    post(baseUrl, "/oauth/revoke", { token: refreshToken ?? accessToken });
+
+  /** For tokens that nobody keeps. After two tries the approval stays on the server until it runs out. */
+  async function discard(baseUrl: string, tokens: Tokens) {
+    if ((await revoke(baseUrl, tokens))?.status !== 200) await revoke(baseUrl, tokens);
+  }
 
   /** The answer to a renewal can get lost, and that ends the sign-in. So this runs only when it must. */
   async function renew({ id, baseUrl }: Connection): Promise<Outcome<Tokens>> {
@@ -180,7 +196,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       if (error.code === "refresh") return (error.detail as Failure | undefined) ?? failed("offline");
       if (error.code !== "changed" && error.code !== "unknown") throw error;
       // Nobody holds the new tokens now, so nobody could end them later.
-      if (renewed) await revoke(baseUrl, renewed);
+      if (renewed) await discard(baseUrl, renewed);
     }
     const tokens = await connections.readTokens(id);
     return tokens ? done(tokens) : failed("signed-out");
@@ -208,9 +224,12 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
     async function whose(tokens: Tokens): Promise<Outcome<Account>> {
       const answer = await ask(platform.send, baseUrl, "/api/v1/auth/me",
         { credentials: "omit", headers: { authorization: "Bearer " + tokens.accessToken } });
-      const { id, email, displayName } = answer?.body?.user ?? {};
-      if (answer?.status !== 200 || typeof id !== "string") return refusal(baseUrl, answer);
-      return done({ subject: id, email: email ?? undefined, displayName: displayName ?? undefined });
+      const account = personIn(answer);
+      return account ? done(account) : refusal(baseUrl, answer);
+    }
+
+    function unlessCancelled() {
+      if (!proof) throw new ConnectionError("cancelled", "Sign-in cancelled");
     }
 
     /** One at a time, so that two sign-ins of the same person never add two connections. */
@@ -222,14 +241,19 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       if (subject ? subject !== account.subject : email && email !== account.email) return { ok: false, reason: "wrong-account", account };
       // A connection without a person takes the first one who signs in, unless that person has one already.
       const known = subject ? wanted : rows.find(row => row.account.subject === account.subject) ?? wanted;
-      if (!proof) return failed("invalid-return");
-      if (!known) return done({ connection: await connections.add({ baseUrl, allowInsecureHttp, account }, tokens), added: true });
+      if (!known) {
+        return done({ connection: await connections.add({ baseUrl, allowInsecureHttp, account }, tokens, unlessCancelled), added: true });
+      }
       return inTurn(known.id, async () => {
-        if (!proof) return failed("invalid-return");
         const previous = await connections.readTokens(known.id);
-        const connection = await connections.replaceTokens(known.id, tokens, account);
-        // The server would keep the earlier approval and its session, and nobody here could end them any more.
-        if (previous) await revoke(baseUrl, previous);
+        if (previous) {
+          unlessCancelled();
+          // Without its tokens nobody here could end the earlier approval and its session any more.
+          const answer = await revoke(baseUrl, previous);
+          if (answer?.status !== 200) return refusal(baseUrl, answer);
+        }
+        // Once the earlier approval has ended, it is too late to cancel.
+        const connection = await connections.replaceTokens(known.id, tokens, account, previous ? undefined : unlessCancelled);
         return done({ connection, added: false });
       });
     });
@@ -255,7 +279,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
         if (kept) proof = null;
         return result;
       } finally {
-        if (!kept) await revoke(baseUrl, issued.value);
+        if (!kept) await discard(baseUrl, issued.value);
       }
     }
 
@@ -277,10 +301,10 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
     const found = await signedIn(id);
     if (!found) return failed("signed-out");
     const { connection, subject } = found, { baseUrl } = connection;
-    const now = await ask(accountFetch, baseUrl, "/api/v1/auth/me", { credentials: "include" });
-    if (now?.status !== 200 || !now.body) return refusal(baseUrl, now);
+    const now = await ask(accountFetch, baseUrl, "/api/v1/auth/me", { credentials: "include" }), person = personIn(now);
+    if (person === undefined) return refusal(baseUrl, now);
     // A new session would end the one that a window still uses.
-    if (now.body.user?.id === subject) return done({ accountId: subject });
+    if (person?.subject === subject) return done({ accountId: subject });
 
     let { tokens } = found, renewed = false;
     const ended = () => tokens.expiresAt !== undefined && Date.now() >= tokens.expiresAt;
@@ -297,10 +321,10 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       if (answer?.status === 401) continue;
       if (answer?.status === 403) return failed("signed-out");
       const accountId = answer?.body?.account?.id;
-      if (answer?.status !== 200 || typeof accountId !== "string") return refusal(baseUrl, answer);
+      if (answer?.status !== 200 || typeof accountId !== "string" || !accountId) return refusal(baseUrl, answer);
       if (accountId === subject) return done({ accountId, expiresAt: answer.body.expiresAt });
       // The cookie of somebody else is in this account's store now. Without its session it is worth nothing.
-      await revoke(baseUrl, tokens);
+      await discard(baseUrl, tokens);
       return failed("wrong-account");
     }
   });
@@ -330,11 +354,14 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       return renewed.ok ? done(undefined) : renewed;
     }),
 
-    /** Deletes the tokens here even if the server cannot be reached, and says so. The connection stays in the list. */
+    /**
+     * Deletes the tokens here even if the server cannot be reached, and says so. The connection stays in the list.
+     * Clear the account's cookie store afterwards, before the next `openSession`: the server may still know its session.
+     */
     signOut: (id: string) => inTurn<{ endedOnServer: boolean }>(id, async () => {
       const connection = await connections.get(id), tokens = connection && await connections.readTokens(id);
       if (!connection || !tokens) return done({ endedOnServer: false });
-      const endedOnServer = await revoke(connection.baseUrl, tokens);
+      const endedOnServer = (await revoke(connection.baseUrl, tokens))?.status === 200;
       await connections.removeTokens(id);
       return done({ endedOnServer });
     }),

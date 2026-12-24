@@ -74,8 +74,11 @@ in the program throw, such as an invalid server address in `start`.
   `connectionId`. To add another account, pass `chooseAccount: true`. The address
   works until `finish` succeeds or you call `cancel()`. An attempt lives in memory:
   if the app was closed meanwhile, drop the return and start again.
-- **`finish`** renews the connection if the person already has one on this server
-  and ends its earlier approval. Its session ends too, so call `openSession` next.
+- **`finish`** renews the connection if the person already has one on this server.
+  It first ends the earlier approval and its session, so call `openSession` next. If
+  the server does not confirm that, nothing changes here: open the address again.
+- **An approval nobody keeps**, for example of a wrong account, is ended too. If the
+  server fails twice, it stays under **Connected applications** until it runs out.
 - **`openSession`** is safe at any time. It first asks whether the session is still
   good and then opens nothing. `expiresAt` is there only for a new session. Calls
   for one connection at the same time share the result.
@@ -92,6 +95,9 @@ What the app has to supply:
 - **`platform.send`**, a `fetch` without a cookie store, and an **`accountFetch`** for
   each connection with a cookie store of its own. Both must obey `redirect: "error"`
   and must not add an `Origin` header, or the server refuses to open a session.
+- **An empty cookie store after every `signOut`**, also an offline one, and before the
+  next `openSession`. The server may still know the old session, and a later sign-out
+  would not end it.
 - **`secrets`** in the system's keychain or secure store, one small entry for each
   connection.
 

@@ -6,10 +6,11 @@ import { server } from "./server";
  * - `no-tokens`: the connection is signed out.
  * - `changed`: it was removed or got other tokens during a refresh. The refreshed ones were not saved.
  * - `refresh`: the refresh itself failed. `detail` is what the refresh gave as the reason.
+ * - `cancelled`: the caller no longer wanted the change just before it was made.
  * - `storage`: one of the two stores failed, or holds something this version must not touch.
  */
 export class ConnectionError extends Error {
-  readonly code: "unknown" | "no-tokens" | "changed" | "refresh" | "storage";
+  readonly code: "unknown" | "no-tokens" | "changed" | "refresh" | "cancelled" | "storage";
   readonly detail?: unknown;
   constructor(code: ConnectionError["code"], message: string, detail?: unknown) {
     super(message);

@@ -50,12 +50,14 @@ export function createConnections({ store, secrets, now = Date.now, createId = (
     return storage(() => secrets.write(item.id, { baseUrl: item.baseUrl, tokens: { ...tokens } }));
   }
 
-  function add(input: ConnectionInput, tokens?: Tokens) {
+  /** `beforeWrite` runs after the last read and can throw to stop the change. */
+  function add(input: ConnectionInput, tokens?: Tokens, beforeWrite?: () => void) {
     return run(async state => {
       const item = connection(input, createId(), now());
       if (state.connections.some(row => row.id === item.id) || await storage(() => secrets.read(item.id))) {
         throw new ConnectionError("storage", "Connection id already in use");
       }
+      beforeWrite?.();
       state.connections.push(item);
       state.currentId ??= item.id;
       if (tokens) await write(item, tokens);
@@ -75,14 +77,16 @@ export function createConnections({ store, secrets, now = Date.now, createId = (
       return { item, tokens: await read(item) };
     }).then(async ({ item, tokens }) => {
       if (!tokens) throw new ConnectionError("no-tokens", "Missing tokens");
-      let next: Tokens;
+      let next: Tokens | undefined, failure: unknown;
       try { next = await rotate(tokens, item.baseUrl); } catch (error) {
-        throw error instanceof ConnectionError ? error : new ConnectionError("refresh", "Token refresh failed");
+        failure = error instanceof ConnectionError ? error : new ConnectionError("refresh", "Token refresh failed");
       }
       await run(state => {
         if (refreshing.get(id) !== pending || requireConnection(state, id).baseUrl !== item.baseUrl) {
           throw new ConnectionError("changed", "Connection changed during refresh");
         }
+        // A failure says nothing about tokens that arrived meanwhile, so the check above comes first.
+        if (!next) throw failure;
         return write(item, next);
       });
     }).finally(() => {
@@ -117,15 +121,16 @@ export function createConnections({ store, secrets, now = Date.now, createId = (
       await save(state);
     }),
     readTokens: (id: string) => run(state => read(requireConnection(state, id))),
-    /** With an account, also brings the person's details up to date. */
-    replaceTokens: (id: string, tokens: Tokens, account?: Account) => run(async state => {
-      const item = requireConnection(state, id);
-      await read(item);
-      if (account) {
-        Object.assign(item, connection({ ...item, account }, id, item.createdAt, now()));
-        await save(state);
-      }
+    /** With an account, also brings the person's details up to date. Both change or neither. For `beforeWrite` see `add`. */
+    replaceTokens: (id: string, tokens: Tokens, account?: Account, beforeWrite?: () => void) => run(async state => {
+      const item = requireConnection(state, id), previous = await read(item);
+      if (account) Object.assign(item, connection({ ...item, account }, id, item.createdAt, now()));
+      beforeWrite?.();
       await write(item, tokens);
+      if (account) try { await save(state); } catch (error) {
+        await (previous ? write(item, previous) : storage(() => secrets.remove(id)));
+        throw error;
+      }
       refreshing.delete(id);
       return item;
     }),
