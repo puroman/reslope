@@ -37,15 +37,28 @@ it("lists an address once", async () => {
 });
 
 it("opens the first server left after the current one is removed", async () => {
-  const servers = await createServers(memoryStores().store);
+  const { store } = memoryStores(), servers = await createServers(store);
+  const remove = async (id: string) => {
+    await servers.remove(id);
+    const listed = await names(servers);
+    // Until everything is cleared, the file still has it.
+    await servers.forget(id);
+    assert.deepEqual(await names(servers), listed);
+  };
   await servers.add(found("Team"));
   await servers.add(found("Studio"));
   await servers.addForThisRun("http://127.0.0.1:4310");
-  await servers.remove((await servers.current())!.id);
+  await remove((await servers.current())!.id);
   assert.deepEqual(await names(servers), ["Team*", "Studio"]);
-  await servers.remove((await servers.entries())[1].id);
-  assert.deepEqual(await names(servers), ["Team*"]);
-  await servers.remove((await servers.current())!.id);
+  const [team, studio] = await servers.entries();
+  await servers.remove(studio.id);
+  assert.deepEqual(await names(await createServers(store)), ["Team*", "Studio"]);
+  // Added again meanwhile, it is a new one.
+  await servers.add(found("Studio"));
+  assert.deepEqual(await names(servers), ["Team", "Studio*"]);
+  await servers.forget(studio.id);
+  await remove((await servers.current())!.id);
+  await remove(team.id);
   assert.equal(await servers.current(), null);
 });
 

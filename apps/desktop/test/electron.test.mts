@@ -156,10 +156,12 @@ async function readAll([neighbour, file]: string[]) {
 const loads: string[] = [], boxes: string[] = [], downloads: string[] = [];
 /** Errors that nothing in the app has caught. */
 const faults: string[] = [];
-/** Places whose next answers about the server wait here until the test sends them. The first one, for "Add a server", does not wait. */
-const held = new Map<string, { asked: boolean; answers: (() => void)[] }>();
+/** Places whose next answers about the server wait here until the test sends them. The first two, for "Add a server", do not wait. */
+const held = new Map<string, { asked: number; answers: (() => void)[] }>();
 /** The requests of every kind that reached these servers. */
 const apiCalls: string[] = [];
+/** Servers without any sign-in. The app adds them without the browser. */
+const open = new Set<string>();
 const installations = createServer((request, response) => {
   apiCalls.push(request.url!);
   const path = pathOf(request), at = path.indexOf("/api/"), [, place] = path.split("/");
@@ -170,9 +172,10 @@ const installations = createServer((request, response) => {
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
   if (place === "web") return response.end("<!doctype html>");
   if (place === "old") return sendJson(response, { displayName: place, signInEnabled: true });
-  const wait = held.get(place), answer = () => sendJson(response, answerApi(place, [], "/api/v1/instance"));
-  if (wait?.asked) return void wait.answers.push(answer);
-  if (wait) wait.asked = true;
+  // Release 0.3.0 cannot sign in an app, and does not say which release it is.
+  if (place === "before") return sendJson(response, answerApi(place, [], "/api/v1/instance"));
+  const wait = held.get(place), answer = () => sendJson(response, { ...answerApi(place, [], "/api/v1/instance"), signInEnabled: !open.has(place), release: "0.4.0", features: ["app-session"] });
+  if (wait && ++wait.asked > 2) return void wait.answers.push(answer);
   answer();
 });
 
@@ -351,6 +354,11 @@ async function addServer(address: string) {
   await type(address);
   await click(".btn.primary");
 }
+/** Adds a server without any sign-in. */
+async function addOpen(name: string, end = "") {
+  open.add(name);
+  await addServer(installationsAddress + "/" + name + end);
+}
 const pagesName = () => "127.0.0.1:" + (pages.address() as AddressInfo).port;
 const pagesAddress = () => "http://" + pagesName();
 /** Starts the app and waits for its own view. A script sent to a page that is still loading can get lost. */
@@ -364,6 +372,7 @@ async function startWithServers(path = "") {
   profile = mkdtempSync(join(profiles, "next-"));
   loads.length = downloads.length = strays.length = 0;
   held.clear();
+  open.clear();
   writeFileSync(join(profile, "servers.json"), JSON.stringify({
     connections: ["Team", "Studio"].map(label => ({ id: label, baseUrl: `${installationsAddress}/${label}${path}`, allowInsecureHttp: true, label, createdAt: 1 })),
   }));
@@ -437,6 +446,7 @@ it("explains why an address cannot be added", async () => {
     [installationsAddress + "/web", "This isn’t a Reslope server"],
     [installationsAddress + "/large", "This isn’t a Reslope server"],
     [installationsAddress + "/old", "This server runs an older Reslope"],
+    [installationsAddress + "/before", "This server runs an older Reslope"],
     [installationsAddress + "/moved", installationsAddress.replace("http://", "") + "/moved sends you to another address"],
     // Port 9 is one that Chromium refuses to use.
     ["http://127.0.0.1:9", "No answer from 127.0.0.1:9"],
@@ -455,12 +465,9 @@ it("explains why an address cannot be added", async () => {
 
 it("adds servers and switches without loading a page again", async () => {
   loads.length = 0;
-  await addServer(installationsAddress + "/Team");
-  await eventually(() => shows("h1"), "Signing in isn’t available yet");
-  await click(".btn.primary", "Open Team");
+  await addOpen("Team");
   await eventually(() => ask("order"), [0, 2]);
-  await addServer(installationsAddress + "/Studio/");
-  await click(".btn.primary", "Open Studio");
+  await addOpen("Studio", "/");
   await eventually(() => ask("order"), [0, 3]);
   await eventually(async () => loads, ["Team", "Studio"]);
 
@@ -662,16 +669,33 @@ it("never leaves its answer to a page load open", async () => {
   assert.deepEqual(strays, []);
 });
 
-it("says that signing in is not there yet, and opens the guide for agents in the browser", async () => {
+it("never opens the browser for a sign-in that a page asks for, and opens the guide for agents after a click", async () => {
   await startWithServers();
   await goTo(2, "/Studio/api/auth/login?silent=1&return_to=/Studio/");
   await pause(300);
   assert.deepEqual(await ask("order"), [0, 2]);
+  // The page gets no further than the app's screen. Only a press there opens the browser.
+  const early = opened.length;
   await goTo(2, "/Studio/api/auth/login?return_to=/Studio/");
-  await eventually(() => shows("h1"), "Signing in isn’t available yet");
+  await eventually(() => shows("h1"), "Sign in to Studio");
   assert.deepEqual(await ask("order"), [2, 0]);
-  await click(".btn.primary", "Open Studio");
+  await pause(300);
+  assert.equal(opened.length, early);
+  await click(".btn.primary", "Sign in");
+  await eventually(async () => opened.slice(early), ["/Studio/oauth/authorize"]);
+  await eventually(() => shows("h1"), "Finish signing in in your browser");
+  await click(".btn.ghost", "Cancel");
   await eventually(() => ask("order"), [0, 2]);
+  // An upload, and a script without a click.
+  await goTo(2, "/Studio/s/guide");
+  await eventually(() => ask("runInUpload", 2, "document.title").catch(() => null), "Upload");
+  for (const script of [`void window.open("/Studio/api/auth/login")`, `void window.open("/Studio/api/auth/login", "_top")`, `void (() => { try { top.location.href = "/Studio/api/auth/login"; } catch {} })()`]) {
+    await ask("runInUpload", 2, script).catch(() => {});
+  }
+  await ask("run", 2, `void window.open("/Studio/api/auth/login")`);
+  await pause(400);
+  assert.deepEqual(await ask("order"), [0, 2]);
+  assert.equal(opened.length, early + 1);
 
   await goTo(2, "/Studio/for-agents");
   await showsPage(2, "This page opens in your browser.");
@@ -820,7 +844,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "check", "cover", "onShow", "onState", "open", "remove", "retry", "state"]);
+  assert.deepEqual(own, ["add", "check", "copyAddress", "cover", "onShow", "onState", "open", "openBrowser", "remove", "retry", "signIn", "signInAgain", "state", "stopSignIn"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -857,8 +881,7 @@ it("removes a server and what the app stored for it", async () => {
   await click(".back");
 
   // This one has closed itself, so there is no view left to clear.
-  await addServer(installationsAddress + "/Brief");
-  await click(".btn.primary", "Open Brief");
+  await addOpen("Brief");
   await eventually(() => ask("order"), [0, 3]);
   await drawn(3);
   await switchTo(1, "Studio", 3, 2);
@@ -889,19 +912,32 @@ it("keeps both buttons in view when a server with a long address is removed", as
   assert.deepEqual(await outOfReach(".dialog .btn, .dialog li:last-child span"), []);
 });
 
-it("fits a long name on the screen after a server was added", async () => {
+it("fits long names on every screen of a sign-in", async () => {
   await startWithServers();
   await makeSmall();
-  const name = "W".repeat(60);
+  const name = "W".repeat(60), account = "a".repeat(80) + "@example.test";
   await addServer(installationsAddress + "/" + name);
-  await eventually(() => shows("h1"), "Signing in isn’t available yet");
-  await ask("run", 0, "document.querySelector('.btn.primary').scrollIntoView({ block: 'end' })");
-  assert.deepEqual(await outOfReach(".btn.primary, .back"), []);
-  assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll("body, .center, .card, .card *, .strip, .strip *")]
-    .filter(({ scrollWidth, clientWidth }) => clientWidth && scrollWidth > clientWidth)
-    .filter(element => getComputedStyle(element).textOverflow !== "ellipsis").map(({ className, tagName }) => tagName + "." + className)`), []);
-  await click(".btn.primary", "Open " + name);
-  await eventually(() => ask("order"), [0, 3]);
+  await eventually(() => shows("h1"), "Finish signing in in your browser");
+  const state = await ask("run", 0, "reslope.state()");
+  assert.equal(state.signingIn.name, name);
+  const titles = new Set<string>();
+  for (const step of ["waiting", "done", "declined", "expired", "wrong-account", "offline", "busy", "too-old", "storage", "off"]) {
+    for (const expected of [undefined, account]) {
+      await ask("sendState", { ...state, signingIn: { ...state.signingIn, step, expected, account, release: "0.3.0" } });
+      await pause(50);
+      titles.add(await shows("h1"));
+      await ask("run", 0, "document.querySelector('.acts').scrollIntoView({ block: 'end' })");
+      assert.deepEqual(await outOfReach(".acts .btn, .back"), [], step);
+      assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll("body, .center, .card, .card *, .strip, .strip *")]
+        .filter(({ scrollWidth, clientWidth }) => clientWidth && scrollWidth > clientWidth)
+        .filter(element => getComputedStyle(element).textOverflow !== "ellipsis").map(({ className, tagName }) => tagName + "." + className)`), [], step);
+    }
+  }
+  // Declined and expired share one screen.
+  assert.equal(titles.size, 9);
+  await click(".btn", "Back");
+  await eventually(() => ask("order"), [0, 2]);
+  assert.deepEqual(readList(), ["Team", "Studio"]);
 });
 
 /** The control that has the focus in the app's own view. */
@@ -983,15 +1019,14 @@ it("shows the colour of the theme until a page has drawn something", async () =>
 
 it("says that a page is loading until it arrives", async () => {
   await startWithServers();
-  held.set("Brief", { asked: false, answers: [] });
-  await addServer(installationsAddress + "/Brief");
+  held.set("Brief", { asked: 0, answers: [] });
   // A page that arrives quickly must not make the text flash, so the text stays hidden at first.
   await ask("run", 0, `{
     const times = window.times = [], text = () => document.querySelector(".wait");
     new MutationObserver(() => { if (text()) times[0] ??= performance.now(); }).observe(document.body, { childList: true });
     setInterval(() => { if (text()?.innerText) times[1] ??= performance.now(); }, 5);
   }`);
-  await click(".btn.primary", "Open Brief");
+  await addOpen("Brief");
   await eventually(() => shows(".wait"), "Loading…");
   await eventually(() => ask("run", 0, "times.length"), 2);
   const [added, shown] = await ask("run", 0, "times");
@@ -1006,9 +1041,8 @@ it("says that a page is loading until it arrives", async () => {
 
 it("keeps the keyboard in the menu when a page arrives", async () => {
   await startWithServers();
-  held.set("Brief", { asked: false, answers: [] });
-  await addServer(installationsAddress + "/Brief");
-  await click(".btn.primary", "Open Brief");
+  held.set("Brief", { asked: 0, answers: [] });
+  await addOpen("Brief");
   await eventually(() => shows(".wait"), "Loading…");
   await click(".switch");
   await eventually(async () => (await focus())?.split("\n")[0], "Brief");

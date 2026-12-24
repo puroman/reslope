@@ -179,7 +179,8 @@ it("gives two connections to one server two sessions, named by their ids", async
   const connections = createConnections(memoryStores());
   const first = await connections.add({ baseUrl: hosted, label: "../persist:shared" });
   const second = await connections.add({ baseUrl: hosted, label: "../persist:shared" });
-  assert.notEqual(partition(first), partition(second));
-  assert.equal(partition(first), "connection-" + first.id);
-  assert.equal(partition(await connections.current() ?? second), partition(first));
+  assert.notEqual(partition(first, true), partition(second, true));
+  assert.equal(partition(first, true), "persist:connection-" + first.id);
+  assert.equal(partition(first, false), "connection-" + first.id);
+  assert.equal(partition(await connections.current() ?? second, true), partition(first, true));
 });

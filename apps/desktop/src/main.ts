@@ -1,16 +1,22 @@
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { createSignIn } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
-import { app, BaseWindow, dialog, Menu, nativeTheme, session, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
+import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
 import { registerInterface } from "./interface";
+import { listen } from "./listener";
+import { askSignIn, fetchIn, platform } from "./network";
 import { read } from "./read";
 import { partition } from "./rules";
-import { createServerView, type ServerView } from "./server-view";
-import { checkServer, type Found } from "./servers/check";
+import { secretFiles } from "./secrets";
+import { createServerView, type ServerView, type SessionState } from "./server-view";
+import { checkServer, shortAddress, type Found } from "./servers/check";
 import { createServers } from "./servers/list";
+import { createSignInFlow, nameOf, type Target } from "./sign-in/flow";
 import { fileStore } from "./store";
 
 const t = translatorFor("en");
@@ -18,13 +24,16 @@ const isolated: WebPreferences = { sandbox: true, contextIsolation: true, nodeIn
 const mac = process.platform === "darwin";
 /** The height of the app's strip. The strip in app.css has the same. */
 const strip = 36;
+const day = 86_400_000;
 /** What shows before a page has drawn anything: `--background` in tokens.css. */
 const background = () => nativeTheme.shouldUseDarkColors ? "#000000" : "#fcfcfc";
 
 async function start() {
   const { values } = parseArgs({ options: { server: { type: "string" } }, strict: false });
   await app.whenReady();
-  const servers = await createServers(fileStore(join(app.getPath("userData"), "servers.json")));
+  const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
+  const servers = await createServers(fileStore(join(data, "servers.json")), secrets);
+  const signIn = createSignIn({ connections: servers.kept, platform });
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
 
   const views = new Map<string, ServerView>();
@@ -32,7 +41,9 @@ async function start() {
   /** The ids that were in the list at the last update. */
   let listed: string[] = [];
   let shown: WebContentsView | undefined, covered = false;
-  let found: Found | null = null, checks = 0;
+  let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0;
+  /** Servers whose removal still goes on. */
+  let leaving: Promise<unknown> = Promise.resolve();
 
   const window = new BaseWindow({
     width: 1280, height: 860, minWidth: 480, minHeight: 360, title: "Reslope", backgroundColor: background(),
@@ -52,13 +63,21 @@ async function start() {
       found = null;
       const result = await checkServer(address, allowInsecureHttp, read);
       if (!("found" in result)) return result;
-      if (turn === checks) found = result.found;
-      return { name: result.found.name };
+      const { baseUrl, name } = result.found;
+      const answer = await askSignIn(baseUrl).catch(() => null);
+      if (answer?.can !== "ready" && answer?.can !== "off") {
+        return { problem: answer ? "old" : "unreachable", address: shortAddress(result.found), release: answer?.release };
+      }
+      const canSignIn = answer.can === "ready";
+      if (turn === checks) found = { ...result.found, signIn: canSignIn };
+      return { name, signIn: canSignIn };
     },
     add: async () => {
       if (!found) throw new Error("No server was found");
-      await servers.add(found);
+      const server = found;
       found = null;
+      if (server.signIn) return beginSignIn(server);
+      await servers.add(server);
       await update();
     },
     remove: async id => {
@@ -71,11 +90,86 @@ async function start() {
       views.get(id)?.reload();
       await update();
     },
+    signIn: async () => {
+      const current = await servers.current();
+      if (current) await beginSignIn({ ...current, name: current.label });
+    },
+    signInAgain: () => flow.retry(),
+    openBrowser: async () => {
+      const address = flow.browser();
+      if (address) await shell.openExternal(address);
+    },
+    copyAddress: async () => {
+      const address = flow.browser();
+      if (address) clipboard.writeText(address);
+    },
+    stopSignIn: async () => {
+      signIns++;
+      flow.stop();
+    },
   });
+
+  const returned = readFileSync(join(import.meta.dirname, "app/returned.html"), "utf8");
+  // Only the calls of the app's own view start it. A server's view can do no more than ask for the screen with the button.
+  const flow = createSignInFlow({
+    signIn,
+    canKeep: secrets.available,
+    ask: ({ baseUrl }) => askSignIn(baseUrl),
+    listen: arrive => listen(returned, async address => {
+      const right = await arrive(address);
+      if (right) toFront();
+      return right;
+    }),
+    openBrowser: address => void shell.openExternal(address),
+    changed: () => void state().then(ownView.sendState),
+    finished: async ({ id }, { name }, added) => {
+      if (added) await servers.kept.rename(id, name);
+      const connection = await servers.kept.get(id);
+      if (!connection) return;
+      await signIn.openSession(id, fetchIn(partition(connection, true)));
+      await servers.settle(connection);
+      views.get(id)?.reload();
+      await update();
+    },
+  });
+
+  /** One account on each server for now, so a server that is in the list keeps its person. */
+  async function beginSignIn({ baseUrl, allowInsecureHttp, name }: Found) {
+    const turn = ++signIns;
+    await leaving;
+    const known = await servers.keptAt(baseUrl);
+    if (turn !== signIns) return;
+    const target: Target = { baseUrl, allowInsecureHttp, name, address: shortAddress({ baseUrl, allowInsecureHttp }), connectionId: known?.id, expected: nameOf(known?.account) };
+    void flow.begin(target);
+  }
+
+  /** What a page of this server can count on. Null without a person. */
+  async function sessionOf(id: string): Promise<SessionState | null> {
+    const connection = await servers.kept.get(id);
+    if (!connection?.account.subject) return null;
+    const result = await signIn.openSession(id, fetchIn(partition(connection, true)));
+    if (result.ok) return result.value.expiresAt ? "renewed" : "ready";
+    switch (result.reason) {
+      case "busy": case "too-old": case "storage": return result.reason;
+      case "signed-out": case "wrong-account": return "signed-out";
+      default: return "down";
+    }
+  }
+
+  async function keepSignedIn() {
+    for (const { id, account } of await servers.kept.list()) if (account.subject) void signIn.keepAlive(id);
+  }
+
+  function toFront() {
+    if (window.isMinimized()) window.restore();
+    window.show();
+    app.focus({ steal: true });
+  }
 
   async function state() {
     const entries = await servers.entries();
-    return { servers: entries, trouble: troubles.get(entries.find(entry => entry.current)?.id ?? "") ?? null, mac };
+    return { servers: entries, trouble: troubles.get(entries.find(entry => entry.current)?.id ?? "") ?? null, signingIn: flow.state(), mac,
+      ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
   /** The app's own view says why there is no page to show. */
@@ -104,10 +198,11 @@ async function start() {
     listed = connections.map(connection => connection.id);
     const forgotten = gone.map(forget);
     if (current && !views.has(current.id)) {
-      const { id } = current;
-      const server: ServerView = createServerView(isolated, current, {
+      const { id } = current, kept = !!await servers.kept.get(id);
+      const server: ServerView = createServerView(isolated, current, partition(current, kept), {
         inFront: () => server.view === front(),
         reached: async () => "found" in await checkServer(current.baseUrl, true, read),
+        session: () => sessionOf(id),
         signIn: () => { if (server.view === front()) ownView.show("sign-in"); },
         onTrouble: trouble => {
           if (views.get(id) !== server) return;
@@ -145,11 +240,19 @@ async function start() {
     setMenu(connections.map(connection => connection.label));
     arrange();
     ownView.sendState(await state());
+    leaving = Promise.all([leaving, ...forgotten]);
     await Promise.all(forgotten);
   }
 
-  /** Ends the page of a removed server and its process first, because they can go on writing after the view is closed. Then clears what they stored. */
+  /**
+   * Stops the requests of a removed server, ends the sign-in on the server, closes the page, clears what it stored and deletes the tokens, in this order.
+   * The page's process ends first, because it can go on writing after the view is closed.
+   */
   async function forget(id: string) {
+    const stored = session.fromPartition(partition({ id }, !!await servers.kept.get(id)));
+    stored.webRequest.onBeforeRequest((_details, done) => done({ cancel: true }));
+    // A page's last request can outlive the page and its connections, and its answer could set a cookie after the clearing.
+    stored.webRequest.onHeadersReceived((_details, done) => done({ cancel: true }));
     const view = views.get(id)?.view;
     views.delete(id);
     troubles.delete(id);
@@ -163,11 +266,16 @@ async function start() {
         try { process.kill(pid, "SIGKILL"); } catch { /* It has just ended by itself. */ }
         await ended;
       }
-      webContents.close();
     }
+    await stored.closeAllConnections();
+    if (await servers.kept.get(id)) await signIn.signOut(id);
+    view?.webContents.close();
     // What the page wrote just before its end can arrive after the first clearing.
-    const stored = session.fromPartition(partition({ id }));
     do await stored.clearData(); while ((await stored.cookies.get({})).length);
+    await stored.cookies.flushStore();
+    // Also if the keychain does not open and nobody could sign out.
+    await secrets.remove(id);
+    await servers.forget(id);
   }
 
   function go(place: number) {
@@ -225,6 +333,7 @@ async function start() {
   ownView.view.webContents.on("render-process-gone", () => setTimeout(async () => {
     if (window.isDestroyed()) return;
     covered = false;
+    flow.stop();
     await ownView.load();
     arrange();
   }, 200));
@@ -237,17 +346,25 @@ async function start() {
   window.on("resize", arrange);
   // On Linux no view has the keyboard after the window was minimised.
   window.on("restore", () => front().webContents.focus());
-  await Promise.all([ownView.load(), update()]);
+  app.on("second-instance", toFront);
+  setInterval(() => void keepSignedIn(), day);
+  await Promise.all([ownView.load(), update(), keepSignedIn()]);
 }
 
-registerInterface();
-app.enableSandbox();
-app.on("window-all-closed", () => app.quit());
-start().catch(error => {
+// Two running apps would renew the same tokens, and the server ends a sign-in when it sees that.
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  registerInterface();
+  app.enableSandbox();
+  app.on("window-all-closed", () => app.quit());
+  start().catch(failed);
+}
+
+function failed(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   console.error(message);
   if (message === "Unsupported connection list version") {
     dialog.showErrorBox(t("Reslope can’t open your list of servers"), t("A newer version of the app wrote it. Update the app, then start it again."));
   }
   app.exit(1);
-});
+}

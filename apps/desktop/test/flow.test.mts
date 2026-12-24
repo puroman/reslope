@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { request } from "node:http";
+import { networkInterfaces } from "node:os";
+import { it } from "node:test";
+import type { Connection } from "@reslope/connections";
+import type { Attempt, Failure } from "@reslope/connections/sign-in";
+import { listen } from "../src/listener.ts";
+import { createSignInFlow, type Host, type Target } from "../src/sign-in/flow.ts";
+
+const target: Target = { baseUrl: "https://team.example.test", allowInsecureHttp: false, name: "Team", address: "team.example.test" };
+const connection = { id: "one", account: { subject: "1", email: "ada@example.test" } } as Connection;
+type Finish = Awaited<ReturnType<Attempt["finish"]>>;
+
+/** The flow with the real listener and a sign-in that answers what the test says. */
+function setup(result: Finish = { ok: true, value: { connection, added: true } }, more: Partial<Host> = {}) {
+  const seen = { opened: [] as string[], starts: [] as Parameters<Host["signIn"]["start"]>[0][], cancelled: 0, finished: 0, steps: [] as (string | undefined)[] };
+  const flow = createSignInFlow({
+    signIn: {
+      async start(options) {
+        seen.starts.push(options);
+        return { address: "https://team.example.test/oauth/authorize?state=right", cancel() { seen.cancelled++; },
+          finish: async returned => returned.startsWith(options.redirectUri + "?") && returned.includes("state=right") ? result : { ok: false, reason: "invalid-return" } };
+      },
+    },
+    canKeep: () => true, ask: async () => ({ can: "ready" }), listen: arrive => listen("Welcome back", arrive), openBrowser: address => { seen.opened.push(address); },
+    changed: () => { seen.steps.push(flow.state()?.step); }, finished: async () => { seen.finished++; }, ...more,
+  });
+  const back = () => seen.starts.at(-1)!.redirectUri;
+  return { flow, seen, back, arrive: (query = "?code=1&state=right") => call(back() + query) };
+}
+
+/** The status and the text, or null if nobody answers. */
+function call(address: string, { method = "GET", host, at }: { method?: string; host?: string; at?: string } = {}): Promise<[number, string] | null> {
+  const url = new URL(address);
+  return new Promise(done => request({ host: at ?? url.hostname, port: url.port, path: url.pathname + url.search, method, agent: false, headers: { host: host ?? url.host } }, response => {
+    let text = "";
+    response.on("data", part => { text += part; }).on("end", () => done([response.statusCode!, text]));
+  }).on("error", () => done(null)).end());
+}
+const settled = () => new Promise(done => setTimeout(done, 20));
+
+it("listens on this computer only, for one address, and only for the return it waits for", async () => {
+  const { flow, seen, back, arrive } = setup();
+  await flow.begin(target);
+  assert.match(back(), /^http:\/\/127\.0\.0\.1:\d+\/signed-in$/);
+  const right = back() + "?code=1&state=right", { host, port } = new URL(back());
+  for (const [address, options] of [
+    [back()], [back() + "?code=1&state=wrong"], [right.replace("/signed-in", "/")], [right.replace("/signed-in", "/signed-in/")], [right.replace("/signed-in", "/SIGNED-IN")],
+    [right, { method: "POST" }], [right, { method: "HEAD" }], [right, { method: "OPTIONS" }],
+    [right, { host: "localhost:" + port }], [right, { host: "team.example.test" }],
+  ] as [string, Parameters<typeof call>[1]?][]) assert.deepEqual(await call(address, options), [404, ""], address + JSON.stringify(options));
+  const others = ["::1", ...Object.values(networkInterfaces()).flat().filter(entry => entry!.family === "IPv4" && !entry!.internal).map(entry => entry!.address)];
+  for (const at of others) assert.equal(await call(right, { at, host }), null, at);
+  assert.equal(flow.state()?.step, "waiting");
+  assert.equal(seen.finished, 0);
+
+  assert.deepEqual(await arrive(), [200, "Welcome back"]);
+  await settled();
+  assert.deepEqual(flow.state(), { step: "done", name: "Team", address: "team.example.test", expected: undefined, account: "ada@example.test", release: undefined });
+  assert.deepEqual([seen.finished, seen.opened.length], [1, 1]);
+  assert.equal(await arrive(), null, "It still listens after the sign-in");
+});
+
+it("says how each sign-in ended, and stops listening", async () => {
+  for (const [failure, step, more] of [
+    [{ reason: "declined" }, "declined"], [{ reason: "expired" }, "expired"], [{ reason: "signed-out" }, "expired"], [{ reason: "offline" }, "offline"],
+    [{ reason: "busy", retryAfter: 60 }, "busy"], [{ reason: "storage" }, "storage"], [{ reason: "too-old", release: "0.3.0" }, "too-old", { release: "0.3.0" }],
+    [{ reason: "wrong-account", account: { email: "ben@example.test" } }, "wrong-account", { account: "ben@example.test" }],
+  ] as [Omit<Failure, "ok">, string, object?][]) {
+    const { flow, seen, arrive } = setup({ ok: false, ...failure } as Failure);
+    await flow.begin(target);
+    assert.equal((await arrive())?.[0], 200);
+    await settled();
+    assert.deepEqual({ ...flow.state() }, { name: "Team", address: "team.example.test", expected: undefined, step, ...more });
+    assert.equal(await arrive(), null, step);
+    assert.deepEqual([seen.finished, seen.cancelled, flow.browser()], [0, 1, undefined]);
+    // The next try starts from the beginning. After somebody else signed in, the browser asks who it is.
+    await flow.retry();
+    assert.deepEqual(seen.starts.map(start => start.chooseAccount), [false, step === "wrong-account"]);
+    flow.stop();
+  }
+});
+
+it("does not open the browser when the sign-in could not work", async () => {
+  for (const [more, step] of [
+    [{ canKeep: () => false }, "storage"], [{ ask: async () => ({ can: "too-old" as const }) }, "too-old"], [{ ask: async () => ({ can: "off" as const }) }, "off"],
+    [{ ask: async () => { throw new Error("no answer"); } }, "offline"],
+  ] as [Partial<Host>, string][]) {
+    const { flow, seen } = setup(undefined, more);
+    await flow.begin(target);
+    assert.equal(flow.state()?.step, step);
+    assert.deepEqual([seen.opened, seen.starts], [[], []]);
+  }
+});
+
+it("stops listening when the person cancels, starts again or waits for ten minutes", async () => {
+  const { flow, seen, back, arrive } = setup();
+  await flow.begin(target);
+  flow.stop();
+  assert.equal(await arrive(), null);
+  assert.equal(flow.state(), null);
+
+  await flow.begin(target);
+  const first = back();
+  await flow.begin(target);
+  assert.equal(await call(first + "?code=1&state=right"), null);
+  flow.stop();
+  assert.deepEqual([seen.cancelled, seen.finished], [3, 0]);
+
+  // Cancelled before the browser was opened.
+  const opened = seen.opened.length, starting = flow.begin(target);
+  flow.stop();
+  await starting;
+  assert.equal(seen.opened.length, opened);
+
+  const wait = globalThis.setTimeout;
+  let end = () => {};
+  globalThis.setTimeout = ((work: () => void, ms: number) => {
+    if (ms !== 600_000) return wait(work, ms);
+    end = work;
+    return wait(() => {}, 0);
+  }) as typeof setTimeout;
+  try { await flow.begin(target); } finally { globalThis.setTimeout = wait; }
+  end();
+  assert.equal(flow.state()?.step, "expired");
+  assert.equal(await arrive(), null);
+});
