@@ -4,6 +4,7 @@ import { PostHog } from "posthog-node";
 import { requestCookies } from "@/lib/http";
 import { config } from "@/lib/config";
 import type { Site, User } from "@/lib/types";
+import { splitSlugKey } from "@/lib/viewing/keys";
 
 export type AnalyticsSource = "web" | "api" | "mcp" | "cli";
 export type AnalyticsAuth = "session" | "publish_token" | "oauth_token" | "admin_token" | "anonymous";
@@ -184,7 +185,7 @@ const ROUTE_WORDS = new Set(("access admin admin-activity adopt agent-context ag
   "comment-settings comments commit connections description device download edit edit-frame effective events export " +
   "files folders fork grants import jobs likes log login logout main-sharing maintenance me members mentions messages " +
   "move notifications oauth official operations options overview owner ownership permissions pins poll preferences " +
-  "preview preview-key reactions reconcile resources result retry roles rollback scopes search settings " +
+  "preview preview-address preview-key reactions reconcile resources result retry roles rollback scopes search settings " +
   "shares sharing sharing-defaults start status subjects subscription summary tag-groups tags tenant tenants text " +
   "thumbnails tokens unlock unread uploads users v1 versions views").split(" "));
 const SLUG_PARENTS = new Set(["/api/v1/artifacts", "/api/preview", "/api/thumbnails"]);
@@ -196,7 +197,7 @@ export function normalizeApiRoute(pathname: string): { route: string; slug: stri
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
     if (SLUG_PARENTS.has("/" + parts.slice(0, i).join("/"))) {
-      try { slug = decodeURIComponent(part).slice(0, 200); } catch { slug = null; }
+      try { slug = splitSlugKey(decodeURIComponent(part)).slug.slice(0, 200); } catch { slug = null; }
       out.push(":slug");
     } else if (out[out.length - 1] === "files") { out.push(":path"); break; }
     else out.push(ROUTE_WORDS.has(part) ? part : ":id");

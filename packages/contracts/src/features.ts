@@ -1,0 +1,34 @@
+import type { PublicInstance } from "./instance";
+
+/**
+ * What this server can do beyond 0.3.0, by name. `GET /api/v1/instance` lists the names, and an app asks for one
+ * before it offers what needs it. Each line says what a client may rely on. Add a name together with a new address
+ * that an app calls or a new ability it has to know about. Within v1 never remove a name or change its meaning. docs/API.md has the same table.
+ */
+export const serverFeatures = {
+  "app-session": "`POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]`",
+  "app-sign-in-phone": "Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in`",
+  "comments-overview": "`GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required",
+  "preview-address": "`GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app",
+} as const;
+
+export type ServerFeature = keyof typeof serverFeatures;
+
+/** The names as the server sends them. */
+export const featureNames = Object.keys(serverFeatures).sort();
+
+/** The entries of a list that look as they should, or nothing if a server sent no list. */
+function entries(value: unknown, pattern: RegExp) {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string" && pattern.test(entry)) : undefined;
+}
+
+/** What a server says about itself. An app shows the release to people, so a sentence must not pass as one. */
+export function serverVersion(data: { apiVersions?: unknown; release?: unknown; features?: unknown }): Pick<PublicInstance, "apiVersions" | "release" | "features"> {
+  const apiVersions = entries(data.apiVersions, /^\d{1,4}$/);
+  const features = entries(data.features, /^(?=.{1,64}$)[a-z\d]+(?:-[a-z\d]+)*$/);
+  return {
+    ...(apiVersions && { apiVersions }),
+    ...(typeof data.release === "string" && /^\d{1,5}(?:\.\d{1,5}){2}(?:-[a-z]{1,10}(?:\.\d{1,5})?)?$/.test(data.release) && { release: data.release }),
+    ...(features && { features }),
+  };
+}
