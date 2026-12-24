@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { openChromium, openReaderMore, revealReader } from "./chromium.mts";
+import { hideReader, openChromium, openReaderMore, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
 test("the Live panel connects and disconnects Google Docs through browser consent", { timeout: 30_000 }, async t => {
@@ -454,12 +454,12 @@ test("opening floating controls keeps the folder preview visible and running", a
     await page.waitForFunction(() => document.querySelector(".fs-frame")!.getBoundingClientRect().top === 0);
     const before = await frameElement!.boundingBox();
     await page.locator(".reader-toggle").click();
-    await page.waitForSelector('.reader-toggle[aria-expanded="true"]');
+    await page.waitForSelector(".reader-header", { visible: true });
     assert.equal(await page.$("[data-package-directory], .reader-home"), null);
     const after = await frameElement!.boundingBox();
     assert.deepEqual(after, before);
     assert.equal(await frame!.evaluate(() => window.previewState), "open report");
-    await page.locator(".reader-toggle").click();
+    await hideReader(page);
   }
 
   await page.locator(".reader-toggle").click();
@@ -486,7 +486,7 @@ test("mobile artifacts fill the canvas while reader controls respect safe insets
     await revealReader(page);
     await page.waitForSelector(".reader-header > a", { visible: true });
     await page.locator('#reader-tools [aria-label="More"]').click();
-    for (const selector of [".reader-header > a", ".reader-card", ".reader-close"]) {
+    for (const selector of [".reader-header > a", ".reader-card", '#reader-tools [aria-label="More"]']) {
       const box = await (await page.waitForSelector(selector))!.boundingBox();
       assert.ok(box!.x >= left && box!.y >= top && box!.x + box!.width <= width - right &&
         box!.y + box!.height <= height - bottom, selector);
@@ -542,7 +542,7 @@ test("the reader dot snaps, persists and reopens activity without resizing the i
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 900, height: 800 });
   await place("Floating");
   await page.locator('.activity-panel [aria-label="Close comments"]').click();
-  await page.locator(".reader-close").click();
+  await hideReader(page);
   await page.waitForSelector('.reader-indicator[data-side="left"]');
 });
 
@@ -733,7 +733,7 @@ test("reader shows access before opening Share", async t => {
     assert.equal(await page.$$eval(".reader-share svg", icons => icons.length), 1);
     assert.equal(await page.$(".reader-access"), null);
     assert.equal(await page.$eval(".reader-share", button => button.getAttribute("aria-description")), "Private");
-    assert.ok(await page.$eval(".reader-close", button => button.getBoundingClientRect().right <= innerWidth));
+    assert.ok(await page.$eval('#reader-tools [aria-label="More"]', button => button.getBoundingClientRect().right <= innerWidth));
   }
   await page.locator(".reader-share").click();
   await page.waitForSelector('.unified-share[role="dialog"]', { visible: true, timeout: 3000 });

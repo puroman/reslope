@@ -58,9 +58,9 @@ for (const mount of mounts) {
     assert.equal(detail.thread.anchor.kind, "html");
     await openPage(page, reader + "/comments?thread=" + encodeURIComponent(threadId));
     await page.waitForFunction(text => (document.querySelector(".comment-conversation") as HTMLElement)?.innerText.includes(text), {}, note);
-    await page.waitForSelector(atPlace + ' textarea[aria-label="Reply"]', { visible: true });
+    await page.waitForSelector(wholePage + ' textarea[aria-label="Reply"]', { visible: true });
     const answer = "Confirmed on the local revision.";
-    await submit(page, endpoint + "/" + threadId + "/messages", answer, atPlace);
+    await submit(page, endpoint + "/" + threadId + "/messages", answer, wholePage);
     await page.reload();
     await page.waitForFunction(text => (document.querySelector(".comment-conversation") as HTMLElement)?.innerText.includes(text), {}, answer);
     const actual = await page.evaluate(async path => {

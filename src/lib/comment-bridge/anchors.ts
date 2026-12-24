@@ -1,6 +1,6 @@
 import type { CommentAnchor, CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
 import type { bridgeGeometry, Box, Point } from "./geometry";
-import type { bridgeText } from "./text";
+import type { bridgeText, Quote } from "./text";
 
 export type BridgeOptions = { filePath: string; parentOrigin: string; documentMode: boolean; flashMs: number; previewRoot?: string; packagePaths: boolean };
 export type CanonicalPath = (input: string, packagePaths?: boolean) => string | null;
@@ -46,7 +46,7 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
     }
     return node === document.documentElement ? `html${path}` : path.slice(1);
   }
-  function describe(element: Element, quote: { exact: string } = { exact: text.excerpt(element) }): CommentComposerTarget {
+  function describe(element: Element, quote: Quote = { exact: text.excerpt(element) }): CommentComposerTarget {
     const box = element.getBoundingClientRect(), root = document.documentElement, origin = root.getBoundingClientRect();
     const across = Math.max(root.scrollWidth, width()), down = Math.max(root.scrollHeight, height());
     const x = Math.max(0, (box.left - origin.left) / across), y = Math.max(0, (box.top - origin.top) / down);
@@ -67,10 +67,10 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
     const layer = elementOf(range.startContainer)?.closest("[data-comment-text-page]");
     if (layer) {
       const canvas = layer.parentElement?.querySelector("canvas[data-comment-page]"), exact = words.replace(/\s+/g, " ").trim();
-      if (!canvas || !exact || exact.length > 2000 || elementOf(range.endContainer)?.closest("[data-comment-text-page]") !== layer) return null;
+      if (!canvas || !exact || elementOf(range.endContainer)?.closest("[data-comment-text-page]") !== layer) return null;
       const box = geometry.overlap(range.getBoundingClientRect(), shown(canvas));
       const anchor = capture(canvas, { x: box.left, y: box.top }, { x: box.left + box.width, y: box.top + box.height });
-      return anchor?.kind === "pdf" ? { ...anchor, quote: { exact } } : null;
+      return anchor?.kind === "pdf" ? { ...anchor, quote: text.shorten(exact) } : null;
     }
     const element = elementOf(range.commonAncestorContainer);
     if (!element || element === document.documentElement || wholeFile()) return null;

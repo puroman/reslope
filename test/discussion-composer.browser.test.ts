@@ -44,11 +44,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
   };
   const editMessage = async (index = 0) => {
     await page.waitForSelector(".comment-message-menu");
-    await page.evaluate(index => {
-      const menu = document.querySelectorAll<HTMLDetailsElement>(".comment-message-menu")[index];
-      menu.open = true;
-      [...menu.querySelectorAll("button")].find(button => button.textContent === "Edit")!.click();
-    }, index);
+    await page.evaluate(index => { document.querySelectorAll<HTMLElement>(".comment-message-menu")[index].click(); }, index);
+    await page.locator('[role="menuitem"]::-p-text(Edit)').click();
     await page.waitForSelector(edit);
   };
   const attach = (...names: string[]) => page.$eval('.comment-composer[data-active] input[type="file"]', (node, names) => {
@@ -229,20 +226,32 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     })).toEqual([true, true]);
   });
 
-  it("does not close the panel around an image that is still uploading", async () => {
+  it("closes the panel while an image is uploading and keeps the text", async () => {
     await open();
     await write("See this");
     const held = api.hold(isUpload);
     await attach("one.png");
     await held.arrived;
+    expect(await page.$eval('.comment-composer button[type="submit"]', node => (node as HTMLButtonElement).disabled)).toBe(true);
     await page.click('.reader-header [aria-label="Comments"]');
-    await painted();
-    expect(await value()).toBe("See this");
+    await page.waitForSelector(".comment-panel", { hidden: true });
     held.release();
-    await attached(1);
+    await page.click('.reader-header [aria-label="Comments"]');
+    await page.locator(editor).click();
+    await typed("See this");
+    expect(await page.$(".comment-upload-pending, .comment-upload-item")).toBeNull();
+  });
+
+  it("sends the text without a broken image and says so", async () => {
+    await open();
+    await write("See this");
+    api.refuse(400, isUpload);
+    await attach("broken.png");
+    await page.waitForSelector('.comment-upload-pending [role="alert"]');
     await send();
     await closed();
-    expect(api.posted()).toMatchObject([{ body: "See this", attachmentIds: [expect.any(String)] }]);
+    expect(api.posted()).toMatchObject([{ body: "See this" }]);
+    expect(await text(".comment-notice")).toBe("Sent without the image that could not be uploaded.");
   });
 
   it("keeps the keyboard in the composer when an image is removed", async () => {
@@ -433,7 +442,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     api.refuse(503, isUpload);
     await attach("one.png");
     await page.waitForSelector('.comment-upload-pending [role="alert"]');
-    expect(await page.$eval('.comment-composer button[type="submit"]', node => (node as HTMLButtonElement).disabled)).toBe(true);
     await press("Retry");
     await attached(1);
     await attach("two.png", "three.png", "four.png", "five.png");
@@ -495,7 +503,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.evaluateOnNewDocument(() => { if (window.location.search.includes("fresh")) sessionStorage.clear(); });
     await photograph(process.env.COMPOSER_SHOTS!, async (shot, width) => {
       const blur = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      const phone = width === 390, all = async () => { if (phone) await page.locator('[aria-label="All comments"]').click(); else await page.locator('[aria-label="Close comment"]').click(); };
+      const phone = width === 390, all = () => page.locator('[aria-label="All comments"]').click();
       const enter = async (query: string) => {
         await open(query);
         if (phone) await page.locator('[aria-label="Expand comments"]').click();
