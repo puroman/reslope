@@ -7,7 +7,7 @@ import type { RbacQuery } from "@/lib/rbac-store";
 import { advanceSiteDataPointer, markSiteDataUpload, type AuthorizeSiteDataCommit, type UploadSiteDataSnapshot } from "@/lib/site-data-pointer";
 import { uploadMetric } from "@/lib/upload-timing";
 import { createPool, type Connection, type Pool } from "./db-postgres-pool";
-import { initializeSchema } from "./schema";
+import { initializeSchema, type Migrations } from "./schema";
 import { schema } from "./schema-postgres";
 
 const INT8 = 20;
@@ -21,14 +21,14 @@ export class PostgresStore implements Database {
   private siteDataPool!: Pool;
   private rbacQueue: Promise<void> = Promise.resolve();
 
-  async init(): Promise<void> {
+  async init(migrations?: Migrations): Promise<void> {
     if (!config.databaseUrl) throw new Error("postgres driver needs RESLOPE_DATABASE_URL");
     const dataSlots = Math.ceil(config.dbPoolSize / 4);
     this.pool = createPool(config.databaseUrl, config.dbPoolSize - dataSlots, "metadata");
     this.siteDataPool = createPool(config.databaseUrl, dataSlots, "artifact-data");
     await this.run(this.pool, async q => {
       await q("SELECT pg_advisory_xact_lock(4127713)"); // One replica at a time creates or upgrades the schema.
-      await initializeSchema(q, schema, async () => { await q(schema); });
+      await initializeSchema(q, { dialect: "postgres", baseline: schema, migrations, run: sql => q(sql) });
     });
   }
 
