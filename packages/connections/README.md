@@ -101,6 +101,39 @@ What the app has to supply:
 - **`secrets`** in the system's keychain or secure store, one small entry for each
   connection.
 
+## Requests
+
+`@reslope/connections/requests` gives every connection a `fetch` of its own. It
+reaches only the connection's server, carries only its session and opens a new
+session when the old one has ended.
+
+```ts
+import { createRequests } from "@reslope/connections/requests";
+
+const requests = createRequests({ connections, signIn, network });
+const client = createArtifactClient({ baseUrl, fetch: requests.fetchFor(id) });
+await requests.signOut(id); // instead of signIn.signOut
+```
+
+- **Desktop:** `network` is `{ send: (id, url, init) => session.fromPartition("persist:" + id).fetch(url, init) }`.
+  The partition keeps the cookie. Clear it after `signOut`.
+- **Phone:** `send` calls a `fetch` without a cookie store. Also give `cookies`, which
+  reads, writes and removes one secure store entry per connection, apart from the tokens.
+  Only the session cookie is kept, so a passcode for a share is not remembered.
+- **Addresses** are complete. One outside the connection, a `Request`, or a `Cookie`,
+  `Authorization` or `Origin` header throws before anything is sent.
+- **An ended session:** 401, 403 and 404 can mean one. Then `openSession` asks
+  `/api/v1/auth/me`, opens a session only if nobody is signed in, and the read is
+  repeated once. A public artifact opens as for a visitor until another request notices.
+- **Writes** are sent once and never repeated. The session is checked before each one,
+  because the server can take a new artifact, upload or fork from an anonymous visitor.
+- **Failures** throw a `RequestError`. Its `failure` has the reasons above. Any other
+  answer of the server is a normal `Response`. If `unconfirmed` is true, a write may have
+  been carried out: look before you send it again.
+- **Time limits** are yours: pass a `signal`. Only opening a session has a limit.
+- **Remove an account:** `requests.signOut`, close its views, clear its cookie store, then
+  `connections.remove`. Running requests end with `signed-out`.
+
 ## Compatibility with the current command line
 
 - `baseUrl` keeps the mount path without a trailing slash, query or fragment.
