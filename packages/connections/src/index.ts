@@ -1,9 +1,9 @@
 import { importCli, type CliConfig } from "./import";
 import { matches } from "./server";
-import { connection, decode, type Connection, type ConnectionInput, type ConnectionStore,
+import { connection, ConnectionError, decode, type Account, type Connection, type ConnectionInput, type ConnectionStore,
   type SecretStore, type State, type Tokens } from "./storage";
 
-export { memoryStores } from "./storage";
+export { ConnectionError, memoryStores } from "./storage";
 export type { Account, Connection, ConnectionInput, ConnectionStore, Secret, SecretStore, Tokens } from "./storage";
 export type { CliConfig, ImportResult } from "./import";
 
@@ -14,15 +14,16 @@ export interface Options {
   now?: () => number;
 }
 
+/** Throws a `ConnectionError` to tell the caller of `refresh` why. Any other error reaches it without its text. */
 export type Refresh = (tokens: Tokens, baseUrl: string) => Promise<Tokens>;
 
 async function storage<T>(operation: () => Promise<T>): Promise<T> {
-  try { return await operation(); } catch { throw new Error("Connection storage failed"); }
+  try { return await operation(); } catch { throw new ConnectionError("storage", "Connection storage failed"); }
 }
 
 function requireConnection(state: State, id: string) {
   const found = state.connections.find(item => item.id === id);
-  if (!found) throw new Error("Unknown connection");
+  if (!found) throw new ConnectionError("unknown", "Unknown connection");
   return found;
 }
 
@@ -41,7 +42,7 @@ export function createConnections({ store, secrets, now = Date.now, createId = (
   async function read(item: Connection) {
     const secret = await storage(() => secrets.read(item.id));
     if (!secret) return null;
-    if (secret.baseUrl !== item.baseUrl) throw new Error("Credential address mismatch");
+    if (secret.baseUrl !== item.baseUrl) throw new ConnectionError("storage", "Credential address mismatch");
     return { ...secret.tokens };
   }
 
@@ -53,7 +54,7 @@ export function createConnections({ store, secrets, now = Date.now, createId = (
     return run(async state => {
       const item = connection(input, createId(), now());
       if (state.connections.some(row => row.id === item.id) || await storage(() => secrets.read(item.id))) {
-        throw new Error("Connection id already in use");
+        throw new ConnectionError("storage", "Connection id already in use");
       }
       state.connections.push(item);
       state.currentId ??= item.id;
@@ -73,12 +74,14 @@ export function createConnections({ store, secrets, now = Date.now, createId = (
       const item = requireConnection(state, id);
       return { item, tokens: await read(item) };
     }).then(async ({ item, tokens }) => {
-      if (!tokens) throw new Error("Missing tokens");
+      if (!tokens) throw new ConnectionError("no-tokens", "Missing tokens");
       let next: Tokens;
-      try { next = await rotate(tokens, item.baseUrl); } catch { throw new Error("Token refresh failed"); }
+      try { next = await rotate(tokens, item.baseUrl); } catch (error) {
+        throw error instanceof ConnectionError ? error : new ConnectionError("refresh", "Token refresh failed");
+      }
       await run(state => {
         if (refreshing.get(id) !== pending || requireConnection(state, id).baseUrl !== item.baseUrl) {
-          throw new Error("Connection changed during refresh");
+          throw new ConnectionError("changed", "Connection changed during refresh");
         }
         return write(item, next);
       });
@@ -114,10 +117,22 @@ export function createConnections({ store, secrets, now = Date.now, createId = (
       await save(state);
     }),
     readTokens: (id: string) => run(state => read(requireConnection(state, id))),
-    replaceTokens: (id: string, tokens: Tokens) => run(async state => {
+    /** With an account, also brings the person's details up to date. */
+    replaceTokens: (id: string, tokens: Tokens, account?: Account) => run(async state => {
       const item = requireConnection(state, id);
       await read(item);
+      if (account) {
+        Object.assign(item, connection({ ...item, account }, id, item.createdAt, now()));
+        await save(state);
+      }
       await write(item, tokens);
+      refreshing.delete(id);
+      return item;
+    }),
+    /** Signs the connection out here and keeps it in the list. */
+    removeTokens: (id: string) => run(async state => {
+      if (!await read(requireConnection(state, id))) return;
+      await storage(() => secrets.remove(id));
       refreshing.delete(id);
     }),
     credentialsForRequest: (id: string, url: string) => run(async state => {
