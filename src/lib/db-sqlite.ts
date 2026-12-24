@@ -7,7 +7,7 @@ import type { Database } from "@/lib/db";
 import type { Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { advanceSiteDataPointer, markSiteDataUpload, type AuthorizeSiteDataCommit, type UploadSiteDataSnapshot } from "@/lib/site-data-pointer";
-import { initializeSchema } from "./schema";
+import { initializeSchema, type Migrations } from "./schema";
 import { schema } from "./schema-sqlite";
 
 /** The test suite's database: one connection, so every query and transaction takes its turn. */
@@ -29,14 +29,16 @@ export class SqliteStore implements Database {
     return turn;
   }
 
-  async init(): Promise<void> {
+  async init(migrations?: Migrations): Promise<void> {
     const file = dataPath("sites.sqlite");
     mkdirSync(dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
     this.db.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON");
     // SQLite's own lower() stops at ASCII; PostgreSQL's does not. Only test runs use SQLite, so no saved index predates this.
     this.db.function("lower", { deterministic: true }, value => typeof value === "string" ? value.toLowerCase() : value);
-    await this.rbacTransaction(q => initializeSchema(q, schema, () => this.db.exec(schema)));
+    await this.rbacTransaction(q => initializeSchema(q, {
+      dialect: "sqlite", baseline: schema, migrations, run: sql => this.db.exec(sql),
+    }));
   }
 
   close(): Promise<void> {

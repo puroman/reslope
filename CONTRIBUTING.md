@@ -56,8 +56,7 @@ remote MCP and Chromium against one artifact and version.
    user paths with `safeRelativePath`. Any change to these protections requires a security
    review. See the [threat model](SECURITY.md).
 3. Keep PostgreSQL as the only production metadata store. Runtime rejects test-only SQLite.
-   Replicas can start together. An advisory lock serializes schema updates. Make them
-   idempotent with `CREATE … IF NOT EXISTS` and additive `ALTER` statements.
+   Change the schema only with a new [migration](docs/ARCHITECTURE.md#database), additive if possible.
 4. Never edit a numbered migration once shared or applied. Add another migration. Never
    remove tracking rows to repeat imports. Run `make test-pg` for store changes. Add
    authorization regressions to `test:pg:rbac`, used by that target and CI.

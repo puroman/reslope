@@ -211,7 +211,7 @@ Read the [changelog](CHANGELOG.md) before an upgrade. Breaking changes come firs
 
 For registry upgrades, save the current image pair. Pin both `RESLOPE_API_IMAGE` and `RESLOPE_WEB_IMAGE` to the new release in `.env`, then run `make pull up`. To roll back, restore both previous pins and run `make pull up` again.
 
-The first start creates the tables. A version that needs other tables than the ones it finds refuses to start and changes nothing. Then go back to the previous version.
+The API creates or upgrades the database when it starts, and writes a line `applied migration` to its log for each upgrade step. If a step fails, nothing is changed and the API does not start. The previous release still starts on an upgraded database, unless the changelog says otherwise. To go back to a backup from before an upgrade, restore it into an empty database.
 
 After upgrading, save any edits in open editor tabs, then reload those tabs before opening another frame.
 
