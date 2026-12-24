@@ -17,7 +17,7 @@ export function OpenLibrary({ initialAddress = "" }: { initialAddress?: string }
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5 pb-6" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={{ paddingTop: top + (typing ? 24 : 64) }}>
-        <View className="mb-5.5 size-14 items-center justify-center rounded-[13px] bg-primary dark:bg-bg-active">
+        <View className="mb-5.5 size-14 items-center justify-center rounded-[13px] bg-primary dark:bg-[#27272a]">
           <View className="size-8 rounded-full border-7 border-brand" />
         </View>
         <Text accessibilityRole="header" className="text-[28px]/[34px] font-semibold tracking-[-0.56px] text-foreground">{t("Open your library")}</Text>
