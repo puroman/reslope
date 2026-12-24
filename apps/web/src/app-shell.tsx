@@ -55,8 +55,8 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, searchabl
   const { t, path, siteName } = useUi();
   useEffect(() => { for (const mark of ["data-rail-pref", "data-view-pref"]) document.documentElement.removeAttribute(mark); }, []);
   return <ShellContext.Provider value={{ rail, account, hasSessionHint, refreshAuth, searchable }}>
-    {/* Before first paint, apply the remembered rail state so a collapsed rail never opens and then closes. */}
-    <script dangerouslySetInnerHTML={{ __html: RAIL_INIT_SCRIPT }} />
+    {/* Before first paint, apply the remembered rail state so a collapsed rail never opens and then closes. The desktop app has no HTML to correct. */}
+    {!import.meta.env.VITE_DESKTOP && <script dangerouslySetInnerHTML={{ __html: RAIL_INIT_SCRIPT }} />}
     <div className={shellClass} data-rail={rail.railCollapsed ? "closed" : "open"} data-drawer={rail.mobileRailOpen || undefined} suppressHydrationWarning>
       {rail.narrow && rail.mobileRailOpen && <div className="fixed inset-0 z-[calc(var(--layer-overlay)-1)] bg-(--color-scrim)" onClick={() => rail.setMobileRailOpen(false)} aria-hidden="true" />}
       <aside className={sideClass} id="feed-filters" aria-label={t("Filters")} inert={!rail.expanded}>
