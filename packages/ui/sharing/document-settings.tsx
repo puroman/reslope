@@ -129,7 +129,7 @@ export default function DocumentSharingSettings({ link, canManage, audience: kno
 }) {
   const { t } = useUi(), hintId = useId(), audienceText = useAudienceText();
   const { data, discussion, busy, failed, unavailable } = link;
-  const [refused, setRefused] = useState<SharingPolicy | SettingChange | null>(null);
+  const [refused, setRefused] = useState<SharingPolicy | SettingChange | "draft" | null>(null);
   const select = useRef<HTMLSelectElement>(null), focusAfter = useRef<Element>(null);
   const blocked = busy || disabled || unavailable;
   useEffect(() => {
@@ -149,7 +149,7 @@ export default function DocumentSharingSettings({ link, canManage, audience: kno
     onAction(null);
     onSaved(saved);
   }
-  const savePolicy = (policy: SharingPolicy) => void commit("custom", policy).catch(() => setRefused(policy));
+  const savePolicy = (policy: SharingPolicy) => void commit("custom", policy).catch(() => setRefused(draft ? "draft" : policy));
   async function saveSetting(change: SettingChange) {
     const origin = document.activeElement;
     setRefused(null);
@@ -161,9 +161,10 @@ export default function DocumentSharingSettings({ link, canManage, audience: kno
     } catch { setRefused(change); }
   }
   function retry() {
-    if (!refused || unavailable) void link.load();
-    else if ("audience" in refused) savePolicy(refused);
-    else void saveSetting(refused);
+    const change = refused === "draft" ? draft : refused;
+    if (!change || unavailable) void link.load();
+    else if ("audience" in change) savePolicy(change);
+    else void saveSetting(change);
   }
   function chooseDraft(policy: SharingPolicy | null) {
     setRefused(null);
@@ -204,7 +205,7 @@ export default function DocumentSharingSettings({ link, canManage, audience: kno
       <p className={hintText}>{t(consequences[accessAudience(draft)] ?? "Direct grants stay as they are.")}</p>
       {effects?.unlist && <p className={hintText}>{t("This also removes the artifact from Discover. Independent sharing links and member grants remain unchanged.")}</p>}
       {effects?.publicAccess && <label className="unified-discover flex items-center gap-2">
-        <Checkbox checked={draft.audience === "public"} disabled={blocked} onChange={event => onDraft(changeDiscovery(draft, event.target.checked))} />
+        <Checkbox checked={draft.audience === "public"} disabled={blocked} onChange={event => chooseDraft(changeDiscovery(draft, event.target.checked))} />
         {t("Also list in Discover")}
       </label>}
       <div className="unified-pending-actions flex items-center justify-end gap-2">

@@ -105,7 +105,7 @@ export default function SharePeople({ panel, enabled, request, searchRef, search
     if (!step) {
       const hit = hits[selected];
       if (event.metaKey || event.ctrlKey) grant(hit, "editor");
-      else if (!hit.binding && !hit.access.inheritedRole && !hit.access.opensMainLink) grant(hit, "viewer");
+      else if (!hit.binding && !hit.access.inheritedRole) grant(hit, "viewer");
       return;
     }
     const next = (selected + step + hits.length) % hits.length;

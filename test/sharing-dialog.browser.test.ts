@@ -34,19 +34,99 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
   const shows = (wanted: string) => page.waitForFunction(value => document.body.textContent!.includes(value), {}, wanted);
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName);
 
-  it("leaves existing access alone on Enter in people search", async () => {
+  it("leaves direct and inherited roles alone on Enter in people search", async () => {
     await open();
-    for (const name of ["Ben", "Dana"]) {
-      await page.locator(SEARCH).fill(name);
-      await shows(name === "Ben" ? "Has edit access" : "views via link");
-      await page.keyboard.press("Enter");
-      expect(await page.$eval(SEARCH, input => [input.value, input.readOnly])).toEqual([name, false]);
-    }
+    await page.type(SEARCH, "Ben");
+    await shows("Has edit access");
+    await page.keyboard.press("Enter");
+    expect(await page.$eval(SEARCH, input => [input.value, input.readOnly])).toEqual(["Ben", false]);
+    api.setup({ panel: { bindings: [] } });
+    await page.locator(SEARCH).fill("Cleo");
+    await shows("Workspace admin · full access");
+    await page.keyboard.press("Enter");
+    expect(await page.$eval(SEARCH, input => [input.value, input.readOnly])).toEqual(["Cleo", false]);
+    await page.locator(SEARCH).fill("Dana");
+    await shows("views via link");
     await page.keyboard.down("Control");
     await page.keyboard.press("Enter");
     await page.keyboard.up("Control");
     await shows("Dana Evans can edit.");
     expect(api.writes().map(call => call.body)).toMatchObject([{ roleId: "editor" }]);
+  });
+
+  it("adds View on Enter when the workspace link is the only access", async () => {
+    await open();
+    await page.type(SEARCH, "Dana");
+    await shows("views via link");
+    await page.keyboard.press("Enter");
+    await shows("Dana Evans can view.");
+    expect(api.writes().map(call => call.body)).toMatchObject([{ subject: { id: "dana" }, roleId: "viewer" }]);
+  });
+
+  it("keeps confirmed access and an unsaved change visible during a refresh", async () => {
+    await open();
+    const hint = () => page.$eval(".unified-footer-status span", node => node.textContent);
+    const confirmed = await hint();
+    expect(confirmed).toBeTruthy();
+    await page.select(AUDIENCE, "private");
+    const refresh = api.hold(call => call.method === "GET" && call.path.endsWith("/main-sharing"));
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await refresh.arrived;
+    try {
+      expect(await hint()).toBe(confirmed);
+      expect(await page.$eval(".unified-pending", node => node.textContent)).toContain("→ Private");
+      expect(await page.$eval(AUDIENCE, node => node.disabled)).toBe(true);
+    } finally { refresh.release(); }
+    await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
+    expect(await page.$eval(AUDIENCE, node => node.value)).toBe("private");
+    expect(api.writes()).toEqual([]);
+  });
+
+  it("never copies a known passcode link alone during or after a failed refresh", async () => {
+    api.setup({ panel: { audience: "passcode" }, main: { policy: { audience: "passcode", comments: true }, passcode: "demo" } });
+    await open();
+    const copyDisabled = () => page.$eval(".sharing-copy-button", node => node.matches(":disabled"));
+    expect(await copyDisabled()).toBe(false);
+    const refresh = api.hold(call => call.method === "GET" && call.path.endsWith("/main-sharing"));
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await refresh.arrived;
+    try {
+      expect.soft(await copyDisabled()).toBe(true);
+      api.refuse(500, call => call.method === "GET" && call.path.endsWith("/main-sharing"));
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await shows("Could not refresh access");
+      expect(await copyDisabled()).toBe(true);
+    } finally { refresh.release(); }
+  });
+
+  it("returns focus to the same Discover switch after saving", async () => {
+    api.setup({ panel: { audience: "anyone" }, main: { policy: { audience: "anyone", comments: true } } });
+    await open();
+    const toggle = await page.waitForSelector('::-p-aria([name="List in Discover"][role="switch"])');
+    await toggle!.click();
+    await shows("Sharing settings updated");
+    await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
+    expect(await toggle!.evaluate(node => node.isConnected && node === document.activeElement)).toBe(true);
+  });
+
+  it.each(["unchecking Discover", "discarding the draft"])("does not replay a failed public link change after %s", async change => {
+    await open();
+    await page.select(AUDIENCE, "anyone");
+    await page.click(".unified-discover");
+    api.refuse(500, savesLink);
+    await button("Save link access").click();
+    await shows("Could not update permissions");
+    expect(api.writes()[0].body).toMatchObject({ policy: { audience: "public" } });
+    if (change === "unchecking Discover") await page.click(".unified-discover");
+    else {
+      await button("More sharing options").click();
+      await item("Close all sharing…").click();
+      await button("Cancel").click();
+      await page.waitForFunction(() => document.querySelectorAll('[role="dialog"]').length === 1);
+    }
+    await button("Try again").click();
+    await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
+    expect(api.writes()).toHaveLength(1);
   });
 
   it("clears the previous success when a save fails", async () => {
