@@ -48,7 +48,7 @@ it("moves every served address except the ones that were already under /api/v1",
   for (const path of all) expect(currentApiPath(previousApiPath(path)), path).toBe(path);
   const before03 = all.filter(path => path.startsWith("/api/v1/") && previousApiPath(path) === path);
   expect([...new Set(before03)].sort()).toEqual([
-    "/api/v1/anonymous-feed", "/api/v1/explore", "/api/v1/feed", "/api/v1/instance", "/api/v1/oauth/authorize", "/api/v1/publications",
+    "/api/v1/anonymous-feed", "/api/v1/auth/app-session", "/api/v1/explore", "/api/v1/feed", "/api/v1/instance", "/api/v1/oauth/authorize", "/api/v1/publications",
   ]);
 });
 

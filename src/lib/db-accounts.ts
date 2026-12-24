@@ -95,14 +95,24 @@ export async function revokeCredentials(q: RbacQuery, userId: string, now: numbe
 }
 
 export function createSession(session: CreateSessionInput): Promise<void> {
-  return issue(session.userId, q => q(
-    `INSERT INTO sessions (id, user_id, oidc_sid, created_at, last_seen_at, expires_at, absolute_expires_at, ip, user_agent)
-     VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8)`,
-    [session.id, session.userId, session.oidcSid ?? null, Date.now(), session.expiresAt, session.absoluteExpiresAt, session.ip ?? null, session.userAgent ?? null]));
+  const now = Date.now(), grant = session.grantId ?? null;
+  return issue(session.userId, async q => {
+    // One connection holds one window session. A new one replaces it.
+    if (grant) await q("UPDATE sessions SET revoked_at=$1 WHERE grant_id=$2 AND revoked_at IS NULL", [now, grant]);
+    await q(
+      `INSERT INTO sessions (id, user_id, oidc_sid, created_at, last_seen_at, expires_at, absolute_expires_at, ip, user_agent, grant_id)
+       VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9)`,
+      [session.id, session.userId, session.oidcSid ?? null, now, session.expiresAt, session.absoluteExpiresAt,
+        session.ip ?? null, session.userAgent ?? null, grant]);
+  });
 }
 
+/** Disconnecting an app, a replayed code or an unused connection also ends the session it opened. $2 is the time. */
+export const connectionLives = `(grant_id IS NULL OR EXISTS (SELECT 1 FROM oauth_tokens t
+  WHERE t.grant_id=sessions.grant_id AND t.revoked_at IS NULL AND t.expires_at>$2))`;
+
 export function getSession(id: string): Promise<Session | null> {
-  return first(toSession, "SELECT * FROM sessions WHERE id=$1", id);
+  return first(toSession, `SELECT * FROM sessions WHERE id=$1 AND ${connectionLives}`, id, Date.now());
 }
 
 export async function touchSession(id: string, expiresAt: number, lastSeenAt: number): Promise<void> {
