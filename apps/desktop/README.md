@@ -73,8 +73,7 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 ## What is not there yet
 
 - **Signing in.** After you add a server and when you choose to sign in, the app says so. What a server shows without an account works.
-- **Pages with a passcode.** Their form sends the window to the server's API, and the app stops that.
-- **The visual editor.** The policy of the interface stops its frame.
+- **The visual editor and “Publish this page”.** The interface loads a page of its own for them in a frame, and the app does not answer it yet.
 - **Several accounts on one server.** An address is in the list once.
 - **A button for the server's sidebar in the strip.** Use the one in the web interface.
 - **Links that open a new tab on the same server.** Nothing happens when you click them.
