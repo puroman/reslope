@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 const root = new URL("../", import.meta.url);
-const client = new URL("apps/web/dist/client/", root);
+const client = new URL(`apps/web/dist/${process.argv[2] ?? "client"}/`, root);
 const read = path => readFileSync(new URL(path, root), "utf8").trim();
 const bundled = JSON.parse(read(new URL("licenses.json", client)));
 if (!bundled.length) throw Error("No bundled dependency licenses");
