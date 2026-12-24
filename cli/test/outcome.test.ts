@@ -344,7 +344,7 @@ it("push exits 5 when the artifact is saved but the folder cannot be linked", as
   const { slug } = first.value;
   expect(existsSync(file)).toBe(false);
   expect(first).toMatchObject({ code: 5, value: { slug, versionId: latest(server, slug).id, created: true, siteUrl: expect.stringContaining(slug) },
-    error: { code: "partly_done", message: expect.stringContaining("Do not push the folder again"), next: `reslope --account=${name} pull ${slug}` } });
+    error: { code: "partly_done", message: expect.stringContaining("Do not push the folder again"), next: `reslope --account=${name} pull ${slug} ./${slug}` } });
 
   await terminal()("pull", slug, join(dir, "copy"));
   const copy = join(dir, "copy"), link = join(copy, LINK_FILE);
@@ -355,6 +355,15 @@ it("push exits 5 when the artifact is saved but the folder cannot be linked", as
   const command = `reslope --account=${name} pull --take-server ${copy}`;
   expect(second.error!.message).toContain(command);
   expect(second.error).not.toHaveProperty("next"); // It drops later changes, so a person decides.
+
+  vi.stubEnv("RESLOPE_URL", server.url);
+  vi.stubEnv("RESLOPE_TOKEN", server.token());
+  const other = join(dir, "other");
+  put(other, "index.html", html);
+  chmodSync(other, 0o555);
+  const once = await strict(terminal(), "push", other).finally(() => chmodSync(other, 0o755));
+  expect(once.error!.message).toContain("(with the same RESLOPE_TOKEN)");
+  expect(once.error).not.toHaveProperty("next"); // It would run as the stored account.
 });
 
 it("push keeps the reason when the same publication still runs, and names no version it has not seen", async ({ dir, server }) => {
