@@ -1,4 +1,5 @@
-import { File, FileText, LayoutGrid, List, Package, Rows3, SlidersHorizontal } from "lucide-react";
+import { useState } from "react";
+import { CheckSquare, File, FileText, LayoutGrid, List, Package, Rows3, SlidersHorizontal } from "lucide-react";
 import { DIRECTORY_PAGE_SIZES, type DirectoryPageSize, type DirectorySiteKind, type FeedPage, type SharingFilter } from "@reslope/contracts/directory";
 import { Count, Button, NavButton, TabList, Tabs, Tab, Popover, Field, Segmented, Select } from "../design";
 import { useUi } from "../runtime";
@@ -11,6 +12,7 @@ export type FeedView = DirectoryView;
 type Display = {
   view: FeedView; setView(value: FeedView): void; pageSize: DirectoryPageSize; setPageSize(value: string): void;
   sort: string; setSort(value: string): void;
+  selection?: { active: boolean; toggle(): void };
 };
 
 export function SortChoices() {
@@ -22,12 +24,13 @@ const displayRow = "col-span-full grid-cols-subgrid items-center gap-3";
 
 export function DisplayMenu(options: Display) {
   const { t } = useUi();
-  const title = t("Display");
+  const [open, setOpen] = useState(false);
+  const title = t("Display"), { selection } = options;
   const modes = [["grid", t("Grid"), LayoutGrid], ["feed", t("Feed"), Rows3], ["list", t("Table"), List]] as const;
   const trigger = <Button className="lib-display" variant="ghost" size="sm">
     <SlidersHorizontal aria-hidden="true" /><span className="max-sm:sr-only">{title}</span>
   </Button>;
-  return <Popover align="end" trigger={trigger} label={title}>
+  return <Popover open={open} onOpenChange={setOpen} align="end" trigger={trigger} label={title}>
     <div className="grid grid-cols-[max-content_minmax(0,1fr)] gap-3">
       <Field label={t("Layout")} className={displayRow}>
         <Segmented value={options.view} aria-label={t("View")} onValueChange={value => options.setView(value as FeedView)}
@@ -41,6 +44,10 @@ export function DisplayMenu(options: Display) {
           {DIRECTORY_PAGE_SIZES.map(n => <option key={n} value={n}>{n}</option>)}
         </Select>
       </Field>
+      {/* The bar of a phone has no room for it. */}
+      {selection && <Button className="col-span-full sm:hidden" pressed={selection.active} onClick={() => { setOpen(false); selection.toggle(); }}>
+        <CheckSquare aria-hidden="true" />{t("Select")}
+      </Button>}
     </div>
   </Popover>;
 }

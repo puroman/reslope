@@ -77,7 +77,7 @@ test("the Live panel connects and disconnects Google Docs through browser consen
   await shot("mobile-disconnected");
 });
 
-test("keeps the file chosen for upload when the viewport changes", { timeout: 30_000 }, async t => {
+test("keeps the file chosen for upload and moves Select into Display when the bar becomes narrow", { timeout: 30_000 }, async t => {
   const api = await startFixtureApi(t);
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
   const browser = await openChromium(t);
@@ -93,27 +93,32 @@ test("keeps the file chosen for upload when the viewport changes", { timeout: 30
 
   await page.click('button[aria-controls="feed-filters"]');
   await page.waitForSelector('.app-shell[data-rail="closed"]');
-  await page.click('.app-upload button[aria-label="More upload options"]');
+  const upload = '.app-head ::-p-aria([name="Upload"][role="button"])';
+  const barButtons = () => page.$$eval(".app-head button", buttons => buttons.filter(button => button.checkVisibility()).map(button => button.textContent || button.getAttribute("aria-label")));
+  const labels = await barButtons();
+  assert.deepEqual(labels.slice(labels.indexOf("Select")).slice(0, 3), ["Select", "Upload", "Display"]);
   const chooser = page.waitForFileChooser();
-  await page.locator('::-p-aria([name="A file (HTML, PDF, Office, zip)"][role="menuitem"])').click();
+  await page.click(upload);
   await (await chooser).accept([file]);
   await page.waitForSelector(confirmation, { visible: true });
 
   await page.setViewport({ width: 390, height: 844 });
-  const phoneUpload = '.app-upload button[aria-label="Upload"]';
-  await page.waitForSelector(phoneUpload, { visible: true });
   await page.waitForSelector(confirmation, { visible: true });
-  assert.equal(await page.$$eval(".app-upload", nodes => nodes.length), 1);
-  assert.equal(await page.$('.app-upload button[aria-label="More upload options"]'), null);
   await page.locator('::-p-aria(Cancel[role="button"])').click();
   await page.waitForSelector(confirmation, { hidden: true });
-  await page.click(".lib-select-toggle");
-  await page.waitForSelector(".lib-selbar");
-  await page.waitForSelector(phoneUpload, { hidden: true });
-  assert.equal(await page.$eval(phoneUpload, button => {
-    button.focus();
-    return button === document.activeElement;
-  }), false);
+
+  const phoneLabels = await barButtons();
+  assert.ok(phoneLabels.includes("Upload") && !phoneLabels.includes("Select"), phoneLabels.join());
+  assert.equal(await page.$eval(".home-upload-trigger", button => button.getBoundingClientRect().width), 32, "a phone shows only the plus");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  const phoneChooser = page.waitForFileChooser();
+  await page.click(upload);
+  await (await phoneChooser).cancel();
+  await page.click(".lib-display");
+  await page.locator('[role="dialog"][aria-label="Display"] ::-p-aria([name="Select"][role="button"])').click();
+  await page.waitForSelector(".lib-selbar", { visible: true });
+  await page.waitForSelector('[role="dialog"][aria-label="Display"]', { hidden: true });
+  assert.ok(await page.$("[data-artifact-id] input[type=checkbox]"));
 });
 
 for (const basePath of ["", "/team/artifacts"]) {

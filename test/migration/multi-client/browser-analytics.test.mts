@@ -116,11 +116,10 @@ for (const mount of ["", "/migration"]) {
     await findEvent(capture, "$identify", (args: any) => args.distinct_id === opaqueId);
 
     await openPage(page, publicUrl + "/");
-    await page.locator(".home-upload-more").click();
     const file = join(directory, "analytics.html");
     await writeFile(file, "<title>Local analytics fixture</title><h1>Local analytics fixture</h1>");
     const chooser = page.waitForFileChooser();
-    await page.locator('::-p-aria([name="A file (HTML, PDF, Office, zip)"][role="menuitem"])').click();
+    await page.locator(".home-upload-trigger").click();
     await (await chooser).accept([file]);
     await page.locator('::-p-aria([name="Confirm upload"][role="dialog"]) ::-p-aria([name="Upload"][role="button"])').click();
     await page.waitForFunction(mount => location.pathname.startsWith(mount + "/s/") && /\/s\/[^/]+$/.test(location.pathname), {}, mount);

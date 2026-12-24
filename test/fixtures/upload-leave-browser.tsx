@@ -4,7 +4,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Progress } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
-import { FeedUpload } from "@reslope/ui/upload/feed-upload";
+import { FeedUpload, UploadButton } from "@reslope/ui/upload/feed-upload";
 import { useUploadLeaveGuard } from "@reslope/ui/upload/upload-leave-guard";
 import { FixtureLocale } from "./ui-locale";
 
@@ -35,7 +35,7 @@ if (recovery) Object.defineProperty(window, "crypto", { value: undefined });
 createRoot(document.getElementById("root")!).render(
   <FixtureLocale locale="en">
     {recovery
-      ? <FeedUpload write={(url, init) => fetch(url, init)} published={() => {}} renderJob={id => <output>{id}</output>} />
+      ? <FeedUpload write={(url, init) => fetch(url, init)} published={() => {}} renderJob={id => <output>{id}</output>}><UploadButton /></FeedUpload>
       : <Transfer />}
   </FixtureLocale>,
 );

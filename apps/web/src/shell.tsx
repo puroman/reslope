@@ -29,6 +29,7 @@ import { isAccountRoute, type AccountRoute, type ShellPage } from "./presentatio
 import { ThemeProvider } from "@reslope/ui/theme";
 import { ButtonLink, ConfirmProvider, FocusCard, LucideProvider, ToastRegion, TooltipProvider } from "@reslope/ui/design";
 import { scrollClass } from "@reslope/ui/feed/classes";
+import { UploadButton } from "@reslope/ui/upload/feed-upload";
 import { UiProvider } from "@reslope/ui/runtime";
 import { useViewerNavigation } from "@reslope/ui/reader/viewer-navigation";
 
@@ -91,7 +92,7 @@ export function Shell() {
           {listing && <Directory key={pathname + search} listing={listing} t={t} />}
 
         </> : <>
-          <AppHead title={t("Your artifacts")} />
+          <AppHead title={t("Your artifacts")} actions={<UploadButton bar />} />
           <div className={scrollClass}><section className="m-4 grid justify-items-start gap-4 rounded-xl border border-border bg-card p-6 shadow-(--shadow-xs) sm:m-6">
             <p className="m-0 text-(--color-text-secondary)">{t("A shared home for published pages, reports, and documents.")}</p>
             <ButtonLink variant="primary" component={RouterLink} href="/explore">{t("Browse public artifacts")}</ButtonLink>

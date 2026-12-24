@@ -27,7 +27,7 @@ export default function PublishFromPage(actions: PublishActions) {
   if (page) return <ConfirmPage page={page} {...actions} />;
   return <FocusCard size="wide" title={t("Waiting for page content…")} description={<>
     {t("This address is opened by the bookmarklet, which brings the current page's content along. If you came here directly, go back to the")}{" "}
-    <Link href="/">{t("home page")}</Link>{" "}{t("and drag its \"Publish this page\" button to your bookmarks bar.")}
+    <Link href="/for-agents">{t("Setup page")}</Link>{" "}{t("and drag its \"Publish this page\" button to your bookmarks bar.")}
   </>} />;
 }
 
