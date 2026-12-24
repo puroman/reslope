@@ -15,6 +15,9 @@ import "./motion.css";
 const cardClass = cn("place-card fixed top-0 left-0 z-[calc(var(--layer-overlay)+1)] flex w-[min(360px,calc(100vw-var(--space-4)))] flex-col rounded-xl", cardSurface, bodyText,
   "transition-[opacity,scale,visibility] duration-(--duration-fast) ease-(--ease-out) starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0");
 
+/** How long the page may take to scroll to the place before the card opens without it. */
+const ARRIVAL = 900;
+
 const none: PreviewPlace[] = [];
 const nowhere = { subscribe: () => () => {}, getState: () => none };
 /** The places in the page as they move. Without a preview there are none. */
@@ -29,7 +32,7 @@ function dockOf(card: HTMLElement) {
 }
 
 /** The card fades while its place is away, and a small button at the same edge brings both back. */
-const awayClass = "data-away:invisible data-away:opacity-0";
+const awayClass = "data-away:invisible data-away:opacity-0 data-arriving:pointer-events-none data-arriving:opacity-0";
 const returnClass = cn("place-return fixed left-(--return-left) z-[calc(var(--layer-overlay)+1)] rounded-full", cardSurface,
   "data-[to=up]:top-[calc(var(--reader-top,0px)+var(--space-2))] data-[to=down]:bottom-2 animate-[place-card-enter_var(--duration-fast)_var(--ease-out)]");
 
@@ -50,11 +53,11 @@ export function PlaceCard({ places, id, position, label, stays, onReturn, childr
 }) {
   const t = useT(), leaving = useLeaving();
   const card = useRef<HTMLElement>(null);
-  const fresh = (): { id: string; side: CardSide | null; held: boolean; form: string } => ({ id, side: null, held: false, form: "" });
+  const fresh = (): { id: string; side: CardSide | null; held: boolean; form: string; late: boolean } => ({ id, side: null, held: false, form: "", late: false });
   const kept = useRef(fresh());
   const place = usePlaces(places).find(({ threadId }) => threadId === id);
-  /** Which way the place went, and where the card was. */
-  const [away, setAway] = useState<{ id: string; to: "up" | "down"; left: number } | null>(null);
+  /** Which way the place went, and where the card was. `null`: the page is still on its way to the place. */
+  const [away, setAway] = useState<{ id: string; to: "up" | "down" | null; left: number } | null>(null);
   const gone = away?.id === id && !stays ? away : null;
   const move = useRef(() => {});
   useLayoutEffect(() => {
@@ -62,12 +65,16 @@ export function PlaceCard({ places, id, position, label, stays, onReturn, childr
       const node = card.current, frame = places?.frame()?.getBoundingClientRect();
       if (!node || leaving) return;
       if (kept.current.id !== id) kept.current = fresh();
-      const { held, side, form } = kept.current;
+      const { held, side, form, late } = kept.current;
       const top = barEnd(node), dock = dockOf(node), stage = cardStage({ width: innerWidth, height: innerHeight }, dock, top);
       node.style.maxHeight = `${stage.height}px`;
       if (place && frame && !place.seen && held) {
         const to = place.y + place.height / 2 < frame.height / 2 ? "up" : "down";
         setAway(before => before?.id === id && before.to === to ? before : { id, to, left: node.offsetLeft });
+        return;
+      }
+      if (place && !place.seen && !held && !late && !stays) {
+        setAway(before => before?.id === id && before.to === null ? before : { id, to: null, left: 0 });
         return;
       }
       setAway(null);
@@ -77,7 +84,7 @@ export function PlaceCard({ places, id, position, label, stays, onReturn, childr
       const size = { width: node.offsetWidth, height: node.offsetHeight };
       // Only a new size of the card or the window lets it look for another side.
       const now = JSON.stringify([size, innerWidth, innerHeight, dock, box === null]), next = cardBox({ stage, place: box, size, kept: side, scrolling: now === form });
-      kept.current = { id, side: next.side, held: box !== null, form: now };
+      kept.current = { id, side: next.side, held: box !== null, form: now, late };
       node.style.left = `${Math.round(next.x)}px`;
       node.style.top = `${Math.round(next.y)}px`;
     };
@@ -97,10 +104,16 @@ export function PlaceCard({ places, id, position, label, stays, onReturn, childr
     if (page) docked.observe(page, { attributes: true, attributeFilter: ["data-dock", "data-docking", "style"] });
     return () => { listening.abort(); size.disconnect(); docked.disconnect(); cancelAnimationFrame(next); };
   }, []);
+  const arriving = gone?.to === null;
+  useEffect(() => {
+    if (!arriving) return;
+    const timer = setTimeout(() => { kept.current.late = true; move.current(); }, ARRIVAL);
+    return () => clearTimeout(timer);
+  }, [arriving, id]);
   const Arrow = gone?.to === "up" ? ArrowUp : ArrowDown;
   return <>
-    <section ref={card} className={cn(cardClass, awayClass)} data-away={gone !== null || undefined} aria-label={label}>{children}</section>
-    {gone && onReturn && <Button variant="secondary" size="sm" className={returnClass} data-to={gone.to} style={{ "--return-left": `${gone.left}px` } as CSSProperties} onClick={onReturn}>
+    <section ref={card} className={cn(cardClass, awayClass)} data-away={gone?.to ? true : undefined} data-arriving={arriving || undefined} aria-label={label}>{children}</section>
+    {gone?.to && onReturn && <Button variant="secondary" size="sm" className={returnClass} data-to={gone.to} style={{ "--return-left": `${gone.left}px` } as CSSProperties} onClick={onReturn}>
       <Arrow />{t("Back to the comment")}</Button>}
   </>;
 }

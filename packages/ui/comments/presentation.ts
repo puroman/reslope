@@ -1,5 +1,7 @@
 import type { CommentAnchor, CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { Locale, Translator } from "@reslope/contracts/i18n";
+import type { Draft } from "./core/drafts";
+import { pinOf } from "./core/overview";
 import { relTime } from "../rel-time";
 import { commentTextParts } from "./format";
 
@@ -55,13 +57,15 @@ export function timeAgo(time: number, t: Translator, locale: Locale, inside = fa
 }
 
 /** What a comment says without its formatting marks. */
-export function commentText(message: CommentMessage | undefined, t: Translator) {
+export function commentText(message: Pick<CommentMessage, "content"> | undefined, t: Translator) {
   const content = message?.content;
   if (content?.state !== "visible") return t("This comment was deleted.");
   if (!content.body) return t("Image attachment");
   return content.format === "lightweight" ? commentTextParts(content.body).map(part => part.text).join("") : content.body;
 }
-export function repliesOf({ messages }: CommentThreadDetail, t: Translator) {
-  const { total, items, nextCursor } = messages, count = Math.max(0, (total ?? items.length) - 1), more = total === undefined && nextCursor;
-  return count === 1 && !more ? t("1 reply") : t("{n} replies", { n: more ? `${count}+` : count });
-}
+export const repliesLabel = ({ replies, more }: { replies: number; more: boolean }, t: Translator) =>
+  replies === 1 && !more ? t("1 reply") : t("{n} replies", { n: more ? `${replies}+` : replies });
+export const repliesOf = (detail: CommentThreadDetail, t: Translator) => repliesLabel(pinOf(detail), t);
+
+/** The beginning of a text that was not sent, in one line. */
+export const draftText = (draft: Pick<Draft, "body">, t: Translator) => draft.body.trim().replace(/\s+/g, " ").slice(0, 80) || t("Image attachment");

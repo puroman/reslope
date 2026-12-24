@@ -13,6 +13,11 @@ This file lists the changes people notice in each release: what is new, what is 
 
 - **Comments open inside the panel while it is open.** The arrow goes back to the same place in the list. With the panel closed, a comment still opens in a card beside its place.
 - **One comment button in the bar instead of two.** It opens the panel, and the plus in the panel starts a comment. “Hide controls” moved from the bar to the “…” menu.
+- **Every open comment has its pin,** not only the ones the list has loaded, and “Next” goes through all of them. A search or a filter fades the other pins, and the list says how many comments match.
+- **The page moves only when it has to.** Opening a comment you can already see no longer scrolls the page, and otherwise it scrolls smoothly.
+- **Mention people without leaving the text.** Type `@`, go on with the name and press Enter.
+- **Drop images anywhere on the comments.** The place lights up while you drag.
+- **An unsent comment stays visible,** with a dashed pin at its place and a row at the top of the list.
 - **The comment panel slides in and out together with the page,** and the text wraps once, at the end. Cards, notices and the phone sheet also leave smoothly. With reduced motion, everything appears at once.
 - **One mark on the commented place instead of two,** in teal, also while you choose a place.
 - **“Link the version that answers this” opens a dialog,** and all rows of a comment's “…” menu look alike.
@@ -36,6 +41,9 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Comments no longer cover each other on a tablet or a phone held sideways.** Either the panel or the card is open, and a low window gets the sheet.
 - **Back closes the open comment or the sheet.** The next Back leaves the artifact. Before, the first one did.
 - **The sheet handle and the quote above a comment are easier to tap,** and buttons side by side no longer take each other's taps.
+- **You see that a comment is being sent,** and what went wrong if it was not. The text stays, and “Retry” sends it again.
+- **Resolving a comment that someone else has just resolved** says so instead of showing an error.
+- **The dot on “Activity” stands on “Activity”.** The dot on the comment button now means unread comments only.
 - **The keyboard keeps its place in the comment list** after you close the search with Esc or resolve a comment.
 
 ## 0.3.0 (2026-12-24)

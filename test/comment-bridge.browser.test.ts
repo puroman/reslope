@@ -306,6 +306,21 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
     expect(await page.locate(anchor)).toBe("missing");
   });
 
+  it("scrolls only to a place that is out of sight or covered", async () => {
+    const page = await reader('<h1>Title</h1><p id="near" style="margin:0">Near</p><div style="height:3000px"></div><p id="far">Far</p><div style="height:3000px"></div>');
+    const scrolled = () => page.frame.evaluate(() => scrollY);
+    const near = await page.pick("#near");
+    expect(await page.locate(near)).toBe("exact");
+    expect(await scrolled()).toBe(0);
+    await page.frame.evaluate(() => scrollTo(0, 60));
+    // Under the reader's bar it does not count as in sight.
+    await page.send({ type: "locate", threadId: "thread", anchor: near, covered: { top: 56, bottom: 0 } });
+    await page.frame.waitForFunction(() => scrollY < 30);
+    const far: CommentAnchor = { ...near as Extract<CommentAnchor, { kind: "html" }>, selector: "#far", quote: { exact: "Far" } };
+    expect(await page.locate(far)).toBe("exact");
+    await page.frame.waitForFunction(() => { const { top } = document.querySelector("#far")!.getBoundingClientRect(); return top > 0 && top < innerHeight / 2; });
+  });
+
   it("offers a comment where a drag ends, including a backwards selection", async () => {
     const { page, frame, send } = await reader('<p style="margin:100px;font:24px monospace">A sentence long enough to drag across</p>');
     await send({ type: "text-selection", enabled: true, label: "Add comment" });

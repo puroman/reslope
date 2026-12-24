@@ -71,6 +71,10 @@ comment but never resolve one.
 - The card moves with its place and leaves with it. While you write, it stays at the edge of the window
   and offers the way back to the place.
 - “Open in the panel” moves the conversation, and any text you have not sent, into the panel.
+- Every open comment has a pin, up to 300, also those the list has not loaded. The number on a pin counts all
+  comments at that place, and “Next” and “Previous” go through all of them in page order.
+- A search or a filter fades the pins it leaves out, and the list says how many comments match.
+- The page scrolls to a comment only when its place is out of view or covered.
 - If the commented place lies under the bar, the bar steps aside while that comment is open.
 - To hide the bar and the pins, choose “Hide controls” in the “…” menu.
 
@@ -92,11 +96,11 @@ Back in the browser closes the open comment, on a phone the whole sheet. The nex
 
 - **Images.** Up to four per message, PNG, JPEG or WebP, at most 5 MiB each. The server encodes them
   again, which removes metadata. If one cannot be uploaded, you can try again or send the text without
-  it. An upload that no message uses is removed after seven days.
+  it. Choose them, paste them or drop them anywhere on the comments. An upload that no message uses is removed after seven days.
 - **Mentions.** You can mention people who can open that discussion now. On the main link these are the
   owner, people with a role on the artifact and people who wrote there. On a share link they are the
   owner and administrators, and people the link still admits who have a role or wrote there. Mentioning
-  someone gives no access.
+  someone gives no access. Type `@` and go on typing the name; the arrow keys and `Enter` choose from the list.
 - **Reactions.** Any emoji, up to 12 per person and 64 different ones per message. A like on the
   artifact is separate and works without signing in.
 
@@ -120,6 +124,8 @@ Your account remembers what you have read, per artifact and discussion. Without 
 does. Messages count as read once they were visible in the open thread.
 
 Unsent text stays in the browser tab for up to seven days. It is stored per account and per discussion.
+A new comment you did not send has a dashed pin at its place and a row at the top of the list. When sending
+fails, the text stays in the box with a “Retry” button.
 
 ## HTTP API
 
@@ -130,6 +136,7 @@ refused.
 | Request | Purpose |
 | --- | --- |
 | `GET /comments` | Threads of one version: `versionId`, optional `shareId`, `status`, `q`, `participated`, `unread`, `mentioned`, `answered`, `cursor`, `limit`. `history=true` covers all versions of the main discussion. |
+| `GET /comments/overview` | The place of every open thread, up to 300, with the start of its text and the number of replies, and the open and resolved totals without filters: `versionId` and one of `shareId`, `aggregate=true` or `history=true` |
 | `POST /comments` | Start a thread: `scope`, `anchor`, `body`, `clientRequestId` |
 | `GET /comments/aggregate` | All discussions a manager may see. Filters by `versionId`, `shareId`, `entry=main` and `authorUserId`, and sorts by `activity`, `newest` or `oldest`. |
 | `GET /comments/<thread>` | One thread with its first messages |

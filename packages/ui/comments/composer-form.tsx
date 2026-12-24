@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, Code, Eye, X } from "lucide-react";
+import { ArrowUp, Code, Eye, Loader2, X } from "lucide-react";
 import { COMMENT_LIMITS } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
 import { Button, Pressable, Textarea } from "../design";
@@ -15,7 +15,7 @@ import { commentAnchorLabel, commentAnchorSource, lastWords, quoteText } from ".
 const TALLEST = 240;
 
 /* The box looks like one field: the frame shows the focus, not the text area inside. */
-const fieldClass = cn("comment-field flex flex-wrap items-end rounded-[10px] border border-(--color-border-field) bg-background p-1 inset-shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
+const fieldClass = cn("comment-field relative flex flex-wrap items-end rounded-[10px] border border-(--color-border-field) bg-background p-1 inset-shadow-[0_1px_--theme(--color-black/4%)] dark:bg-input/32 dark:inset-shadow-[0_1px_--theme(--color-white/6%)]",
   "outline-brand/45 has-[>textarea:focus]:border-ring has-[>textarea:focus]:outline-3");
 const textClass = "max-h-60 min-h-7 w-auto min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-2 py-1 inset-shadow-none focus:outline-0 sm:min-h-7 pointer-coarse:min-h-11 pointer-coarse:py-2.5 dark:bg-transparent dark:inset-shadow-none";
 /** Nothing to send yet: the button waits in the background instead of standing out. */
@@ -27,6 +27,8 @@ export interface ComposerFormProps {
   /** What this box writes, or null while the reader writes somewhere else or nowhere. */
   target: Target | null;
   busy: boolean;
+  /** The reader is dragging files over the comments. */
+  dropping?: boolean;
   /** A draft may still come back into the box. */
   waiting?: boolean;
   endpoint: string; shareToken?: string; placeholder: string;
@@ -49,8 +51,16 @@ function PlaceQuote({ text }: { text: string }) {
   </Pressable>;
 }
 
+/** A quick answer needs no sign that the text is on its way. */
+const SOON = 300;
+function Sending() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const timer = setTimeout(setSlow, SOON, true); return () => clearTimeout(timer); }, []);
+  return slow ? <Loader2 className="spin" /> : <ArrowUp />;
+}
+
 /** The box to write a comment, a reply or an edit. It stands where the text will appear, and it is one line until it is used. */
-export function ComposerForm({ composer, writing, kind, target, busy, waiting, endpoint, shareToken, placeholder, notices, destination, onStart, onSend, onClose, onDiscard, onReposition, onAcceptConflict }: ComposerFormProps) {
+export function ComposerForm({ composer, writing, kind, target, busy, dropping, waiting, endpoint, shareToken, placeholder, notices, destination, onStart, onSend, onClose, onDiscard, onReposition, onAcceptConflict }: ComposerFormProps) {
   const t = useT();
   const field = useRef<HTMLTextAreaElement>(null);
   const { text, sending, preview, uploading, conflict, saved } = writing;
@@ -68,10 +78,11 @@ export function ComposerForm({ composer, writing, kind, target, busy, waiting, e
     const { selectionStart: from, selectionEnd: to } = field.current!;
     if (composer.code(from, to)) caret(from + 1, to + 1);
   };
+  const underway = sending && target !== null;
   const place = target?.kind === "create" && target.anchor.kind !== "document" ? target.anchor : null;
   const placeText = place ? commentAnchorLabel(place, "quote" in place ? quoteText(place.quote) : null, t, Infinity) : "";
 
-  return <form className={cn("comment-composer grid grid-cols-[minmax(0,1fr)] gap-2 [.place-card>&]:p-2", kind === "reply" && "flex-none p-2")} data-kind={kind} data-active={target !== null || undefined} onSubmit={event => { event.preventDefault(); onSend(); }}>
+  return <form className={cn("comment-composer grid grid-cols-[minmax(0,1fr)] gap-2 [.place-card>&]:p-2", kind === "reply" && "flex-none p-2")} data-kind={kind} data-active={target !== null || undefined} onSubmit={event => { event.preventDefault(); if (!busy) onSend(); }}>
     {place && <div className={cn("flex items-start gap-1", quietText)}>
       <PlaceQuote key={placeText} text={placeText} />
       {onReposition && <Button variant="ghost" size="xs" title={commentAnchorSource(place, t)} aria-label={t("Choose another position")} disabled={busy} onClick={onReposition}>{t("Reselect")}</Button>}
@@ -79,8 +90,8 @@ export function ComposerForm({ composer, writing, kind, target, busy, waiting, e
     </div>}
     {target && destination}
     <div className={fieldClass}>
-      <Textarea className={cn(textClass, target && "flex-[1_0_100%]")} hidden={previewed} ref={field} rows={1} aria-label={t(kind === "reply" ? "Reply" : "Comment")} placeholder={placeholder} maxLength={COMMENT_LIMITS.body}
-        value={body} disabled={(sending && target !== null) || waiting}
+      <Textarea className={cn(textClass, target && "flex-[1_0_100%]", underway && "text-muted-foreground")} hidden={previewed} ref={field} rows={1} aria-label={t(kind === "reply" ? "Reply" : "Comment")} placeholder={placeholder} maxLength={COMMENT_LIMITS.body}
+        value={body} disabled={waiting} readOnly={underway} aria-busy={underway || undefined}
         onFocus={() => { if (!target) onStart?.(); }}
         onChange={event => { if (!target) onStart?.(); composer.type(event.target.value); }}
         onPaste={event => {
@@ -92,7 +103,7 @@ export function ComposerForm({ composer, writing, kind, target, busy, waiting, e
         onKeyDown={event => {
           if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing) return;
           event.preventDefault();
-          onSend();
+          if (!busy) onSend();
         }} />
       {previewed && <div className={cn("comment-body comment-body-preview max-h-60 flex-[1_0_100%] overflow-auto px-2 py-1 wrap-anywhere whitespace-pre-wrap", bodyText)}>
         <CommentBody body={body || placeholder} mentions={text.mentions} format={text.format} />
@@ -110,10 +121,11 @@ export function ComposerForm({ composer, writing, kind, target, busy, waiting, e
         {written && kind !== "edit" && <Button variant="ghost" size="xs" className={cn(draftButton, microText, "sm:text-2xs/4")} disabled={busy} onClick={onDiscard}>{t("Discard draft")}</Button>}
         {kind === "edit" ? <>
           <Button variant="ghost" size="sm" disabled={busy} onClick={onDiscard}>{t("Cancel")}</Button>
-          <Button variant="primary" size="sm" type="submit" className={sendClass} disabled={busy || uploading || !written || conflict !== null}>{t("Save")}</Button>
-        </> : <Button variant="primary" size="sm" iconOnly type="submit" className={sendClass} aria-label={t("Send")} title={t("Send (Ctrl or ⌘ + Enter)")}
-          disabled={busy || uploading || !written || conflict !== null}><ArrowUp /></Button>}
+          <Button variant="primary" size="sm" type="submit" className={sendClass} aria-disabled={busy || undefined} disabled={uploading || !written || conflict !== null}>{t("Save")}</Button>
+        </> : <Button variant="primary" size="sm" iconOnly type="submit" className={sendClass} aria-label={t(underway ? "Sending…" : "Send")} title={t("Send (Ctrl or ⌘ + Enter)")}
+          aria-disabled={busy || undefined} disabled={uploading || !written || conflict !== null}>{underway ? <Sending /> : <ArrowUp />}</Button>}
       </div>
+      {dropping && (target || !writing.target) && <div className={cn("comment-drop pointer-events-none absolute -inset-px grid place-items-center rounded-[10px] outline-2 outline-dashed outline-ring bg-card/92 font-medium", bodyText)}>{t("Drop to attach")}</div>}
     </div>
     {body.length >= COMMENT_LIMITS.body * 0.9 && <small className={cn("text-right text-muted-foreground", microText)}>{body.length} / {COMMENT_LIMITS.body}</small>}
     {target && notices}

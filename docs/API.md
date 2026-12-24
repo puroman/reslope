@@ -97,6 +97,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `GET /api/v1/artifacts/<slug>/comments/aggregate` | All discussions a manager may see |
 | `GET, POST /api/v1/artifacts/<slug>/comments/unread` | Unread messages; mark them read |
 | `GET /api/v1/artifacts/<slug>/comments/permissions` | What you may do |
+| `GET /api/v1/artifacts/<slug>/comments/overview` | Where all open threads are, and the totals |
 | `GET /api/v1/artifacts/<slug>/comments/options` | Filter choices |
 | `GET /api/v1/artifacts/<slug>/comments/mentions` | People you can mention |
 | `POST /api/v1/artifacts/<slug>/comments/attachments` | Add an image |
