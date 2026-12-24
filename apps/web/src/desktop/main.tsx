@@ -18,7 +18,9 @@ const basePath = document.querySelector<HTMLMetaElement>('meta[name="reslope-bas
 const publicBase = window.location.origin + basePath;
 const apiClient = createArtifactClient({ baseUrl: publicBase });
 const loadPage = createPageLoader({
-  apiClient, basePath, publicBase: new URL(publicBase),
+  // The agent guide opens in the browser, so its text and settings are not read.
+  apiClient: { ...apiClient, publishingGuide: async () => "", supportsDynamicRegistration: async () => false },
+  basePath, publicBase: new URL(publicBase),
   requestLocale: () => localeFor(navigator.language) ?? "en",
 });
 
