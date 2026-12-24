@@ -40,6 +40,8 @@
       --light-muted: oklch(97.5% 0.001 286);
       --light-bg-active: oklch(92.0% 0.004 286);
       --light-sheet: oklch(100.0% 0.000 0);
+      --light-grouped: oklch(96.2% 0.005 286);
+      --light-tone: oklch(100.0% 0.000 0);
       --light-text-disabled: oklch(55.0% 0.015 286);
       --dark-background: oklch(0.0% 0.000 0);
       --dark-card: oklch(17.8% 0.003 286);
@@ -47,6 +49,8 @@
       --dark-muted: oklch(14.5% 0.003 286);
       --dark-bg-active: oklch(27.4% 0.006 286);
       --dark-sheet: oklch(17.8% 0.003 286);
+      --dark-grouped: oklch(14.5% 0.003 286);
+      --dark-tone: oklch(17.8% 0.003 286);
       --dark-text-disabled: oklch(61.5% 0.017 286);
     }
 
@@ -58,6 +62,8 @@
       --light-muted: #ebeff1;
       --light-bg-active: #e1e6e8;
       --light-sheet: #f1f4f5;
+      --light-grouped: #f7f9fa;
+      --light-tone: #e8ebec;
       --light-text-disabled: #6b6b74;
       --dark-background: #121316;
       --dark-card: #1e1f23;
@@ -65,6 +71,8 @@
       --dark-muted: #121316;
       --dark-bg-active: #33353a;
       --dark-sheet: #1e1f23;
+      --dark-grouped: #121316;
+      --dark-tone: #2b2d31;
       --dark-text-disabled: #858590;
     }
 
@@ -120,7 +128,10 @@
       --color-avatar-6: oklch(48.8% 0.217 264);
       --color-avatar-7: oklch(45.3% 0.113 131);
       --color-on-avatar: oklch(100.0% 0.000 0);
+      --color-accent-text: oklch(48.0% 0.085 187);
       --color-sheet: var(--light-sheet);
+      --color-grouped: var(--light-grouped);
+      --color-tone: var(--light-tone);
       --shadow-xs: 0 1px 2px oklch(14.1% 0.005 286 / 0.06);
       --shadow-sm: 0 1px 3px oklch(14.1% 0.005 286 / 0.08), 0 0 0 1px oklch(14.1% 0.005 286 / 0.03);
       --shadow-md: 0 4px 16px oklch(14.1% 0.005 286 / 0.1), 0 1px 3px oklch(14.1% 0.005 286 / 0.06);
@@ -179,7 +190,10 @@
       --color-avatar-6: oklch(48.8% 0.217 264);
       --color-avatar-7: oklch(45.3% 0.113 131);
       --color-on-avatar: oklch(100.0% 0.000 0);
+      --color-accent-text: oklch(83.5% 0.099 187);
       --color-sheet: var(--dark-sheet);
+      --color-grouped: var(--dark-grouped);
+      --color-tone: var(--dark-tone);
       --shadow-xs: 0 1px 2px oklch(0% 0 0 / 0.4);
       --shadow-sm: 0 1px 3px oklch(0% 0 0 / 0.45), 0 0 0 1px oklch(0% 0 0 / 0.2);
       --shadow-md: 0 4px 16px oklch(0% 0 0 / 0.5), 0 1px 3px oklch(0% 0 0 / 0.3);

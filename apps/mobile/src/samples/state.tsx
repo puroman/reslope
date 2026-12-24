@@ -4,12 +4,16 @@ import { LogBox, ScrollView, Text, useWindowDimensions, View } from "react-nativ
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DataProvider, type Data } from "@/data";
 import { sampleData, servers } from "@/samples/data";
+import { Account, HeaderAndIcons, Settings } from "@/samples/parts";
 import { OpenLibrary } from "@/screens/open-library";
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data> }> = {
   "first-address": { screen: <OpenLibrary /> },
   "first-typing": { screen: <OpenLibrary initialAddress={servers.team.host} /> },
+  "settings-main": { screen: <Settings /> },
+  "accounts-signout": { screen: <Account server={servers.team} signingOut /> },
+  "header-and-icons": { screen: <HeaderAndIcons /> },
 };
 
 /** Shows the state in the link, for example `dev.reslope.app:/state/first-typing`. */
@@ -25,7 +29,7 @@ export function State() {
   return (
     // `scripts/shots.mjs` waits for this id and reads the width from it. A new key starts the next state from scratch.
     <View key={name} testID={`sample-state:${state ? name : ""}:${width}`} collapsable={false} className="flex-1 bg-background">
-      <Stack.Screen options={{ headerShown: false, animation: "none" }} />
+      <Stack.Screen options={{ animation: "none" }} />
       {state ? <DataProvider value={{ ...sampleData, ...state.data }}>{state.screen}</DataProvider> : <StateList unknown={name} />}
     </View>
   );
