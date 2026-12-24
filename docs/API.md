@@ -21,6 +21,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
+| `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused with `session_ended` |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
 
 **If you write a client:**
@@ -37,6 +38,24 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 - Within `v1`, never remove a name or give it a new meaning. If the behavior changes, add another name.
 
 **Before 0.3** the addresses were `/api/sites/…`, `/api/me/sites` and `/api/…` without a version. They work until 0.4 and answer with a `Link` header that names the new address. To move, use `/api/v1/artifacts/…`, `/api/v1/me/artifacts` and `/api/v1/…`. The field names in requests and answers are the same.
+
+### Say which account a request is for
+
+An app that shows several accounts can lose a session at any moment. Without this header the server then treats the request like one from a visitor, or like one from whoever is signed in now. Something could be published for nobody or for the wrong person.
+
+Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is `user.id` from `GET /api/v1/auth/me`. It works with a session cookie and with a token.
+
+| Answer | What it means |
+| --- | --- |
+| `401` with `code: "session_ended"` | The request is not signed in as this account. Nothing was published or changed, so you can repeat the request after signing in again. A file that you sent to an open upload may be there already. Sending it again is safe, and an upload that nobody finishes expires. |
+| Any answer that repeats the header with the same id | The server checked the account, and the request ran as this person. |
+| Any answer without the header | The server did not check. It may be older than this feature, or the request failed before the check. |
+
+- The server checks before it does anything, and again in every step that saves something. If the session ends after something was saved, you do not get `session_ended`: the request succeeds or fails with another answer. Look at what is there before you repeat it.
+- Leave the header out of `GET /api/v1/auth/me` when you ask who is signed in, and out of `POST /api/v1/auth/app-session`, which opens the session.
+- The header gives no access. It can only make the server refuse.
+- Addresses outside `/api/v1` ignore it.
+- Without the header nothing changes.
 
 ## Public addresses
 

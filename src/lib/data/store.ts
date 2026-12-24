@@ -6,6 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { dataLimits } from "@/lib/config";
 import { type Database, lockAndAdvanceSiteDataPointer, rbacQuery } from "@/lib/db";
+import { guardShared } from "@/lib/expected-account";
 import { previewSecret } from "@/lib/preview-secret";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { type SiteDataSnapshot, readSiteDataPointer, type SiteDataPointer } from "@/lib/site-data-pointer";
@@ -201,6 +202,7 @@ export class ArtifactDataStore {
     const paths: string[] = [];
     let uploadedKey: string | undefined;
     let authorizationFailed = false;
+    const authorizeCommit = guardShared(input.authorizeCommit);
     try {
       const pointer = await this.#pointer.lockAndAdvanceSiteDataPointer(siteId, async (current, generation) => {
         if ((current?.generation ?? 0) !== input.ifGeneration) {
@@ -228,7 +230,7 @@ export class ArtifactDataStore {
         return snapshot;
       }, async q => {
         try {
-          await input.authorizeCommit?.(q, paths, input.ifGeneration + 1);
+          await authorizeCommit?.(q, paths, input.ifGeneration + 1);
         } catch (error) {
           authorizationFailed = true;
           throw error;
@@ -318,7 +320,7 @@ export class ArtifactDataStore {
     const request = prepareRequest(input);
     return new Promise((resolve, reject) => {
       const entry = {
-        request, resolve, reject, ifGeneration: input.ifGeneration, authorizeCommit: input.authorizeCommit,
+        request, resolve, reject, ifGeneration: input.ifGeneration, authorizeCommit: guardShared(input.authorizeCommit),
       };
       const queue = this.#pending.get(siteId);
       if (queue) {
@@ -385,11 +387,11 @@ export class ArtifactDataStore {
     let hadCurrent = false;
     let authorizationFailed = false;
     let stagedGeneration: number | undefined;
-    const authorize = group.some(write => write.authorizeCommit) ? async () => {
+    const authorize = group.some(write => write.authorizeCommit) ? async (q: RbacQuery) => {
       try {
         for (const [index, outcome] of processed!.outcomes.entries()) {
           if ("result" in outcome && outcome.result.generation === stagedGeneration) {
-            await group[index].authorizeCommit?.();
+            await group[index].authorizeCommit?.(q);
           }
         }
       } catch (error) {

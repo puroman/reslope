@@ -6,6 +6,7 @@ import { safeEqual, secret, sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
 import * as accounts from "@/lib/db-accounts";
 import { isGuestIdentity } from "@/lib/email-domain";
+import { confirmAccount, withoutExpectation } from "@/lib/expected-account";
 import { syncGuestMarker } from "@/lib/guest-markers";
 import { isSecureRequest, requestCookies } from "@/lib/http";
 import { captureApiRequest } from "@/lib/product-analytics";
@@ -68,6 +69,12 @@ async function identify(request: Request, readOnly: boolean) {
 
 const decisions = new Map<string, { policy: string; until: number; verdict: SignInVerdict }>();
 export async function resolveSession(request: Request, { readOnly = false } = {}): Promise<Session | null> {
+  const session = await withoutExpectation(() => admittedSession(request, readOnly));
+  confirmAccount(request, session);
+  return session;
+}
+
+async function admittedSession(request: Request, readOnly: boolean): Promise<Session | null> {
   const session = await identify(request, readOnly);
   if (!session) return null;
   const rules = signInRules();

@@ -1,6 +1,11 @@
 import { API_VERSION, API_VERSION_HEADER } from "@reslope/contracts/api-paths";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
+import { ACCOUNT_HEADER } from "@reslope/contracts/features";
+import { errorResponse, privateJson } from "@/lib/api-http";
+import { assertSessionCurrent } from "@/lib/authorized-commit";
+import { serveAccount } from "@/lib/expected-account";
 import { requestBase } from "@/lib/public-base";
+import { resolveSession } from "@/lib/session";
 import { Hono } from "hono";
 import { getPath } from "hono/utils/url";
 import { rbacQuery } from "@/lib/db";
@@ -34,6 +39,25 @@ export function routes(basePath: string, shutdown: AbortSignal) {
       if (getPath(c.req.raw) !== c.req.path) c.header("Link", `<${c.req.path}>; rel="successor-version"`);
     }
     if (c.res.status >= 400) c.header(AGENT_HELP_HEADER, agentRecovery(requestBase(c.req.raw), c.res.status));
+  });
+  app.use(async (c, next) => {
+    const request = c.req.raw, account = request.headers.get(ACCOUNT_HEADER);
+    if (account === null || !c.req.path.startsWith(basePath + "/api/v1/")) return next();
+    const look = () => resolveSession(request, { readOnly: true }).then(() => null, errorResponse);
+    const outcome = await serveAccount(account, request, assertSessionCurrent, async () => {
+      const refusal = await look();
+      if (refusal) {
+        c.res = refusal;
+        return;
+      }
+      await next();
+      // When a session ends on the way, a handler can fail in its own words or answer a read as for a visitor.
+      if (c.res.status >= 400 || ["GET", "HEAD"].includes(request.method)) await look();
+    });
+    if (outcome === "served") c.header(ACCOUNT_HEADER, account);
+    if (outcome !== "ended") return;
+    c.res = undefined;
+    c.res = privateJson({ error: "The session of this account has ended. Sign in again.", code: "session_ended" }, 401);
   });
   const mounted = new Hono().basePath(basePath || "/");
   const version = "/api/v1/uploads/:versionId";
