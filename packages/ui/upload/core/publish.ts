@@ -224,7 +224,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
 
     for (;;) {
       if (!attempt.session) {
-        const opened = accept(await open({ slug: version?.slug, title: title || content.folder?.name || options?.name, package: options }), t("Could not start the upload"));
+        const opened = accept(await open({ slug: version?.slug, title: title || options?.name, package: options }), t("Could not start the upload"));
         attempt.session = String(opened.versionId);
         if (remembered) saved.set(remembered.key, attempt.session);
       }

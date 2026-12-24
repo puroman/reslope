@@ -5,6 +5,7 @@ import { isPackageInternal, PACKAGE_ORIGINAL, type PackageMeta } from "@reslope/
 import { RETRIEVAL_LIMITS, type PatchAnswer } from "@reslope/contracts/retrieval";
 import { anonIdFromRequest, ensureAnonId } from "@/lib/anon";
 import { appBasePath, appPath } from "@/lib/app-path";
+import { declaredCapabilities, readArtifactFile } from "@/lib/artifact-file";
 import { auditRow, type AuditContext } from "@/lib/audit";
 import { limits } from "@/lib/config";
 import { applyDocumentConversion } from "@/lib/convert";
@@ -193,7 +194,7 @@ async function newSiteRow(id: string, owner: Owner, site: Pick<InsertSiteInput, 
 }
 
 interface UploadCommit {
-  session: { tenantId?: string; siteId: string; versionId: string; targetSlug?: string | null; files?: readonly { relpath: string; bytes: number; sha256?: string }[] };
+  session: { tenantId?: string; siteId: string; versionId: string; targetSlug?: string | null; files?: readonly { relpath: string; bytes: number; sha256?: string }[]; packageOptions?: { name?: string } | null };
   entry: string;
   packageMeta?: PackageMeta;
   title?: string;
@@ -216,10 +217,12 @@ async function addDocumentPages(storage: Publisher, siteId: string, versionId: s
   for (const page of pages) await storage.writeFileToVersion(siteId, versionId, page.relpath, page.bytes);
 }
 
-function uploadTitle({ title, packageMeta, document, entry }: UploadCommit): string {
+function uploadTitle({ session, title, packageMeta, document, entry }: UploadCommit, name?: string): string {
   const fallback = packageMeta ? packageMeta.archive?.name || "Files"
     : document ? documentTitleOf(document.name) : entry.replace(/\.html?$/i, "");
-  return title?.trim() || fallback || "Untitled site";
+  // Clients send the name of the folder or archive when nobody typed a title.
+  const typed = title?.trim() !== session.packageOptions?.name && title?.trim();
+  return typed || name || title?.trim() || fallback || "Untitled site";
 }
 
 const uploadAnswer = ({ site, version }: Published) => ({
@@ -229,7 +232,7 @@ const uploadAnswer = ({ site, version }: Published) => ({
 
 /** Publishes the files an upload session has stored, as a new site or as a version of the session's target. */
 export async function commitUploadedVersion(request: Request, input: UploadCommit): Promise<UploadAnswer> {
-  const { packageMeta, official, capabilities, document, draft, ctx, entry } = input;
+  const { packageMeta, official, document, draft, ctx, entry } = input;
   const { siteId, versionId, targetSlug, files, tenantId } = input.session;
   if (targetSlug && draft !== undefined) throw new BadRequestError("Set Draft through the lifecycle endpoint when updating an artifact");
   if (draft && official) throw new BadRequestError("Draft and Official cannot be set together");
@@ -239,6 +242,7 @@ export async function commitUploadedVersion(request: Request, input: UploadCommi
   const fileCount = packageMeta?.files.length ?? stored;
   if (!fileCount && !packageMeta?.directories.length) throw new Error("No files were written");
   if (!packageMeta) assertProjectSize(byteSize, limits.maxBytes);
+  const about = await readArtifactFile(storage, siteId, versionId), capabilities = declaredCapabilities(about, input.capabilities);
   const version = { entry, packageMeta, fileCount, byteSize, source: "upload", official, capabilities } as const;
   const hints = { uploads: files };
 
@@ -261,7 +265,7 @@ export async function commitUploadedVersion(request: Request, input: UploadCommi
   const published = await publishSite(siteId, versionId, {
     hints,
     stage: async () => ({
-      site: await newSiteRow(siteId, owner, { draft, title: uploadTitle(input), kind, visibility: policy.defaultVisibility }),
+      site: await newSiteRow(siteId, owner, { draft, title: uploadTitle(input, about?.name), kind, visibility: policy.defaultVisibility }),
       version: { ...version, id: versionId, siteId },
       audit: ctx && auditRow(ctx, siteId, versionId, "create"),
     }),
@@ -274,7 +278,7 @@ export async function commitUploadedVersion(request: Request, input: UploadCommi
 }
 
 export async function createSite(input: UploadInput, owner: Owner = {}, ctx?: AuditContext): Promise<Published> {
-  const { draft, official, capabilities } = input;
+  const { draft, official } = input;
   if (draft && official) throw new BadRequestError("Draft and Official cannot be set together");
   const { files, entry, title, kind } = await applyDocumentConversion(normalizeUpload(input));
   await assertRoom(owner, sizeOfFiles(files), 1);
@@ -283,8 +287,9 @@ export async function createSite(input: UploadInput, owner: Owner = {}, ctx?: Au
     staged: stagedTree(storage, siteId, versionId),
     stage: async () => {
       const size = await storage.writeVersionFiles(siteId, versionId, files);
+      const about = await readArtifactFile(storage, siteId, versionId), capabilities = declaredCapabilities(about, input.capabilities);
       return {
-        site: await newSiteRow(siteId, owner, { draft, title, kind, visibility: policy.defaultVisibility }),
+        site: await newSiteRow(siteId, owner, { draft, title: input.title?.trim() || about?.name || title, kind, visibility: policy.defaultVisibility }),
         version: { id: versionId, siteId, entry, ...size, source: "upload", official, capabilities },
         audit: ctx && auditRow(ctx, siteId, versionId, "create"),
       };
@@ -298,8 +303,10 @@ async function publishReplacement(
   ctx: AuditContext, expectedVersionId?: string,
 ) {
   await assertRoom(site, sizeOfFiles(files));
+  const storage = getPublisher();
   const stage = async (versionId: string) => ({
-    entry, ...await getPublisher().writeVersionFiles(site.id, versionId, files), source, official, capabilities,
+    entry, ...await storage.writeVersionFiles(site.id, versionId, files), source, official,
+    capabilities: declaredCapabilities(await readArtifactFile(storage, site.id, versionId), capabilities),
   });
   return publishVersion(site, { ctx, stage }, expectedVersionId);
 }
@@ -371,7 +378,7 @@ async function readForPatch(storage: Publisher, { siteId, id }: Version, path: s
 
 export async function editSite(
   slug: string,
-  edit: EditInput | { files: RuntimePublishFile[]; capabilities?: never },
+  edit: EditInput | { files: RuntimePublishFile[]; capabilities: Version["capabilities"] },
   ctx: AuditContext,
   expectedVersionId?: string,
   baseVersionId?: string,
@@ -383,7 +390,7 @@ export async function editSite(
   if (!editApplies(mode, site, expectedVersionId, baseVersionId)) return conflict;
   const base = await versionOf(site, baseVersionId ?? site.currentVersionId);
   if (!base) return null;
-  const { entry, packageMeta: meta } = base, { capabilities } = edit;
+  const { entry, packageMeta: meta } = base;
   const storage = publisherFor(meta);
   const tree: EditedTree = { kind: site.kind, entry, toPath: path => meta ? packagePath(path) : safeRelativePath(path) };
 
@@ -410,8 +417,8 @@ export async function editSite(
     patchLocations = patch.locations;
   } else if (mode === "file") changes = [fileChange(edit as EditInput, tree)];
 
-  const stage = async (versionId: string): Promise<NewVersion> => {
-    const kept = { entry, source: "edit", capabilities } as const;
+  const writeEdit = async (versionId: string): Promise<NewVersion> => {
+    const kept = { entry, source: "edit" } as const;
     if (mode === "capabilities") {
       await assertRoom(site, base.byteSize);
       await storage.copyVersionTree(site.id, base.id, versionId);
@@ -431,6 +438,10 @@ export async function editSite(
     await assertRoom(site, size.byteSize);
     return { ...kept, packageMeta, ...size };
   };
+  const stage = async (versionId: string) => ({
+    ...await writeEdit(versionId),
+    capabilities: declaredCapabilities(await readArtifactFile(storage, site.id, versionId), edit.capabilities),
+  });
   const hints = { copy: { siteId: site.id, versionId: base.id }, changed: changes.map(({ path }) => path) };
   const result = await publishVersion(site, { stage, storage, ctx, hints, patchLocations }, expectedVersionId);
   return result && "site" in result && patchLocations ? { ...result, patchLocations } : result;

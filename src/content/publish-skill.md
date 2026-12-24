@@ -812,6 +812,11 @@ update or edit argument. The checkout CLI accepts `--capabilities <file>`. Relea
 update and connector commands. Use HTTP, MCP or run `bun install --cwd cli && bun run --cwd cli build` followed
 by `bun cli/bin/reslope.js`.
 
+For a folder, prefer an optional root `reslope.json`, so that a download keeps working elsewhere:
+`{"name":"Team board","icon":"img/icon.svg","capabilities":{"db":{}},"hosts":["api.example.com"]}`. All fields are
+optional. `name` titles a new artifact when the request has no title. If the file has `capabilities`, change them
+there: a request that declares others gets a 400.
+
 Omission inherits the declaration at commit (empty on first publish). A supplied object replaces **everything**.
 `{}` clears it. Rollbacks and forks copy the selected version's declaration. Read `capabilityWarnings` for
 unsupported options that round-trip. Inspect `version.capabilities` or save the `capabilities` field from a

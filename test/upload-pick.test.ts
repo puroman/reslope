@@ -64,7 +64,7 @@ it("does not flatten several folders", () => {
 });
 
 it("keeps a folder that has nothing but empty folders in it", () => {
-  expect(packageFor(pickedFolder([], ["site", "site/empty"]))).toEqual({ source: "folder", directories: ["empty"] });
+  expect(packageFor(pickedFolder([], ["site", "site/empty"]))).toEqual({ source: "folder", name: "site", directories: ["empty"] });
   expect(pickedFolder([], ["site"]).folder?.directories).toEqual(["site"]);
   expect(isEmpty(pickedFolder([], ["site"]))).toBe(false);
   expect(isEmpty(pickedFiles([]))).toBe(true);

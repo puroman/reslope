@@ -14,6 +14,7 @@
     "./agent-recovery": "./src/agent-recovery.ts",
     "./api-paths": "./src/api-paths.ts",
     "./artifact-data": "./src/artifact-data.ts",
+    "./artifact-file": "./src/artifact-file.ts",
     "./artifact-status": "./src/artifact-status.ts",
     "./artifact-data-http": "./src/artifact-data-http.ts",
     "./artifact-data-query": "./src/artifact-data-query.ts",
