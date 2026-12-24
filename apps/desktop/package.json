@@ -1,0 +1,21 @@
+{
+  "name": "@reslope/desktop",
+  "productName": "Reslope",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "bun dev.mjs",
+    "typecheck": "bun ../../node_modules/typescript-compiler/bin/tsc --project tsconfig.json",
+    "test": "bun test ./test/rules.test.mts",
+    "test:electron": "bun test --timeout 60000 ./test/electron.test.mts"
+  },
+  "dependencies": {
+    "@reslope/connections": "0.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.1.1",
+    "electron": "45.8.2"
+  }
+}
