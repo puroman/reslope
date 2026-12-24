@@ -30,7 +30,7 @@ createInterface({ input: server.stdio[3] }).once("line", async line => {
 
 | Setting | Meaning |
 | --- | --- |
-| `RESLOPE_DATABASE_URL` | Required. The library's own PostgreSQL database. |
+| `RESLOPE_DATABASE_URL` | Required. The library's own PostgreSQL database. It may hold no other account. |
 | `RESLOPE_DATA_DIR` | Required. Absolute path of the directory for files. If it does not exist, it is created for this user only. |
 | `RESLOPE_PUBLIC_URL` | Optional. `http://127.0.0.1:PORT` or `http://NAME.localhost:PORT`. Without it, the server takes a free port. |
 
@@ -42,12 +42,14 @@ Local mode is a separate entry and not a setting, so that a wrong setting can ne
 
 - The server makes a new proof at every start and writes it only to the pipe. It is not in the arguments, the environment, a file or the log. The server closes the pipe before it starts any other program.
 - It works once. Requests with an `Origin` header are refused, so a page can never use it.
-- Every start ends the sessions of the previous one.
+- Every start ends the sessions of the previous one, once it has the port. Personal tokens keep working.
+- The server checks that descriptor 3 is a pipe, but cannot tell who holds the other end. The app must open a pipe of its own.
 - If the window loses its session, restart the server. There is no other way in.
 
 ## What it refuses
 
 - **To start** with sign-in providers, an operator token, administrators, email or guest rules, S3, a base path, a public address that is not loopback, or a create policy other than `login`. The message names each setting.
+- **To start** on a database with any account other than the owner, such as one copied from a hosted server. Sessions and tokens of those accounts would still work.
 - **To start** if the owner's account is disabled in the database, or without the pipe.
 - **Requests** whose `Host` is not the exact name and port, with `400`.
 - **To create an artifact** without the owner's session or a token the owner made.
@@ -58,10 +60,11 @@ Policies saved in the database by a hosted server are ignored.
 
 - The account menu has no **Sign out** or **Switch account**. Quitting the app ends the session.
 - Without a session, every page says to open the library from the app.
-- Connecting a client through the browser needs a sign-in provider, so it is not available. Create a personal token under **Account** instead.
+- Connecting a program through the browser is not available. Requests to start a device sign-in, register an OAuth client or get an OAuth token are answered with `404`. Create a personal token under **Account** instead.
 
 ## Not there yet
 
 - A check of the database's version before it is opened
+- A lock against two servers on one library. Start only one. A second one on another port ends the session of the first.
 - A time limit on shutdown that fits a desktop app. The server waits up to 30 seconds for work in progress.
 - Tests of upgrades from the data of an earlier release

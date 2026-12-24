@@ -35,7 +35,9 @@ export function startLocalServer(createWebHandler: CreateWebHandler) {
         api = routes;
         return request => answer(request);
       },
-      announce(address) {
+      async announce(address) {
+        // Only now is the port ours. A start that fails before must not touch the running server's session.
+        await owner.endEarlierSessions();
         // Origin checks compare with this address. Without it they would trust the request's own Host.
         const origin = process.env.RESLOPE_PUBLIC_URL = config.publicUrl || address;
         const web = createWebHandler({ apiBaseUrl: origin, fetch: inProcess(api), basePath: "", publicUrl: origin });

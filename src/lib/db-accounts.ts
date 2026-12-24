@@ -50,6 +50,10 @@ export async function upsertUser(input: UpsertUserInput): Promise<User & { creat
   return { ...toUser(row), created: row.id === newId };
 }
 
+export async function hasAccountBesides(authProvider: string, providerSubject: string): Promise<boolean> {
+  return (await rbacQuery("SELECT id FROM users WHERE auth_provider<>$1 OR provider_subject<>$2 LIMIT 1", [authProvider, providerSubject])).length > 0;
+}
+
 export function getUser(id: string): Promise<User | null> {
   return first(toUser, "SELECT * FROM users WHERE id=$1", id);
 }

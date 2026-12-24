@@ -1,3 +1,4 @@
+import pg from "pg";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../apps/api/src/http/listener";
 import { inProcess, localFront } from "../apps/api/src/http/local-front";
@@ -8,7 +9,7 @@ import { rbacQuery } from "@/lib/db";
 import { getUser, setUserDisabled } from "@/lib/db-accounts";
 import { describeRuntime } from "@/lib/runtime";
 import { policy, refreshSettings } from "@/lib/settings";
-import { bearer, draft, separateAccounts, signInEnabled } from "./fixtures/agent-account";
+import { bearer, draft, member, separateAccounts, signInEnabled } from "./fixtures/agent-account";
 
 const origin = "http://127.0.0.1:4777";
 const complete = { RESLOPE_DATA_DIR: "/tmp/library", RESLOPE_DATABASE_URL: "postgres://localhost/library" };
@@ -34,6 +35,7 @@ describe("settings", () => {
     ["RESLOPE_PUBLIC_URL", "https://studio.example.org"], ["RESLOPE_PUBLIC_URL", "http://127.0.0.1.example.org:4777"],
     ["RESLOPE_PUBLIC_URL", "http://localhost.example.org:4777"], ["RESLOPE_PUBLIC_URL", "http://127.0.0.1"],
     ["RESLOPE_PUBLIC_URL", "http://0.0.0.0:4777"], ["RESLOPE_API_PORT", "4777"], ["RESLOPE_DATA_DIR", "relative"],
+    ["RESLOPE_DATA_DIR", " /tmp/library"], ["RESLOPE_OAUTH_DCR", "on"],
   ])("refuses %s=%s and does not repeat the value", (name, value) => {
     const env: NodeJS.ProcessEnv = { ...complete, [name]: value };
     let message = "";
@@ -46,7 +48,17 @@ describe("settings", () => {
 
 describe("server", () => {
   separateAccounts();
-  beforeEach(() => {
+  beforeEach(async () => {
+    // On PostgreSQL the file shares one schema, and local mode counts every account in it.
+    if (process.env.RESLOPE_DB_DRIVER === "postgres") {
+      const admin = new pg.Client({ connectionString: process.env.RESLOPE_DATABASE_URL });
+      await admin.connect();
+      try {
+        const { rows: [{ schema }] } = await admin.query("SELECT current_schema() AS schema");
+        expect(schema).toMatch(/^test_/);
+        await admin.query(`DROP SCHEMA "${schema}" CASCADE; CREATE SCHEMA "${schema}"`);
+      } finally { await admin.end(); }
+    }
     vi.stubEnv("RESLOPE_PUBLIC_URL", origin);
     vi.stubEnv("RESLOPE_CREATE_POLICY", "login");
     vi.stubEnv("RESLOPE_DEFAULT_VISIBILITY", "private");
@@ -57,6 +69,7 @@ describe("server", () => {
   const api = routes("", new AbortController().signal);
   async function start() {
     const owner = await prepareLocalOwner();
+    await owner.endEarlierSessions();
     const web = vi.fn(async () => new Response("web page"));
     const front = localFront({ origin, api: request => api.fetch(request), web, openSession: owner.open });
     const send = (path: string, init: RequestInit = {}, host = "127.0.0.1:4777") =>
@@ -130,6 +143,53 @@ describe("server", () => {
     await setUserDisabled(String(id), Date.now(), "test");
     await expect(prepareLocalOwner()).rejects.toThrow("disabled");
     expect((await getUser(String(id)))!.disabledAt).not.toBeNull();
+  });
+
+  it("refuses a database that holds another account, and leaves it alone", async () => {
+    await member();
+    await expect(prepareLocalOwner()).rejects.toThrow("other accounts");
+    expect(await rbacQuery("SELECT id FROM users WHERE auth_provider='local'", [])).toHaveLength(0);
+  });
+
+  it("keeps the owner's personal tokens across starts", async () => {
+    const first = await start(), session = await first.enter();
+    const reply = await first.send("/api/v1/me/tokens", { method: "POST",
+      headers: { ...session, origin, "content-type": "application/json" }, body: JSON.stringify({ name: "Terminal" }) });
+    const { token } = await reply.json();
+    expect((await (await start()).create(bearer(token))).status).toBe(200);
+  });
+
+  it("does not end the running session before the port is taken", async () => {
+    const { enter, send } = await start(), session = await enter();
+    await prepareLocalOwner();
+    expect((await send("/account", { headers: session })).status).toBe(200);
+  });
+
+  it.each(["/api/auth/logout", "/api/v1/auth/%6cogout", "/api/auth/%6cogout"])("refuses sign-out at %s", async path => {
+    const { enter, send } = await start(), session = await enter();
+    expect((await send(path, { method: "POST", headers: { ...session, origin } })).status).toBe(409);
+    expect((await send("/account", { headers: session })).status).toBe(200);
+  });
+
+  it("guards every spelling of the session and login routes", async () => {
+    const { owner, send } = await start();
+    const login = await send("/api/auth/%6cogin");
+    expect([login.status, login.headers.get("location")]).toEqual([303, "/"]);
+    expect((await send("/api/auth/local-session", { method: "POST", headers: bearer(owner.proof) })).status).toBe(404);
+    const encoded = "/api/v1/auth/%6cocal-session";
+    expect((await send(encoded, { method: "POST", headers: { ...bearer(owner.proof), origin } })).status).toBe(401);
+    expect((await send(encoded, { method: "POST", headers: bearer(owner.proof) })).status).toBe(200);
+    expect((await send(encoded, { method: "POST", headers: bearer(owner.proof) })).status).toBe(401);
+  });
+
+  it("stores nothing for programs that ask to sign in through the browser", async () => {
+    const { send } = await start();
+    const json = { "content-type": "application/json" };
+    for (const path of ["/api/v1/device/start", "/api/device/start", "/oauth/register", "/oauth/%72egister", "/oauth/token"]) {
+      const body = JSON.stringify({ redirect_uris: ["http://127.0.0.1:4999/callback"], client_name: "Notebook" });
+      expect((await send(path, { method: "POST", headers: json, body })).status, path).toBe(404);
+    }
+    for (const table of ["device_grants", "oauth_clients"]) expect(await rbacQuery(`SELECT * FROM ${table}`, []), table).toHaveLength(0);
   });
 
   it("leaves no dead end without a session or at sign-out", async () => {

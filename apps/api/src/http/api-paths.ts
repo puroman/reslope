@@ -1,3 +1,12 @@
+import { currentApiPath } from "@reslope/contracts/api-paths";
+import { getPath } from "hono/utils/url";
+
+/** The path a request is routed by: decoded, and in today's spelling. Every guard has to judge this one. */
+export function routePath(request: Request, basePath = "") {
+  const path = getPath(request);
+  return path.startsWith(basePath + "/api/") ? basePath + currentApiPath(path.slice(basePath.length)) : path;
+}
+
 const agentDocuments = new Set(["/for-agents.md", "/for-agents/guide.md", "/for-agents/AGENTS.md",
   "/for-agents/skill.zip", "/for-agents/cursor-rule.mdc", "/llms.txt", "/AGENTS.md"]);
 

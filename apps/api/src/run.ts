@@ -28,7 +28,7 @@ export interface LocalParts {
   prepare(): Promise<void>;
   front(api: Handler): Handler;
   /** Runs when the port is known. */
-  announce(origin: string): void;
+  announce(origin: string): Promise<void>;
 }
 
 async function main(local?: LocalParts) {
@@ -52,7 +52,7 @@ async function main(local?: LocalParts) {
   await local?.prepare();
   const listener = listenBun(host, port, basePath, local?.front);
   try {
-    local?.announce(listener.origin);
+    await local?.announce(listener.origin);
   } catch (error) {
     await listener.close();
     throw error;
