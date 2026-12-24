@@ -5,11 +5,13 @@ function parse(address: string) {
   try { return new URL(address); } catch { return null; }
 }
 
-/** A name on the internet. IP addresses and names that belong to this computer or its network are not. */
-function publicName(hostname: string) {
-  const name = hostname.replace(/\.$/, "");
+const withoutDot = (hostname: string) => hostname.replace(/\.$/, "");
+
+/** A name on the internet, other than the server's own. IP addresses and names that belong to this computer or its network are not. */
+function outsideName(hostname: string, origin: string) {
+  const name = withoutDot(hostname);
   // URL turns every spelling of an IPv4 address, such as 0x7f.1, into four decimal numbers.
-  return name.includes(".") && !/^[\d.]+$/.test(name) && !name.startsWith("[")
+  return name !== withoutDot(new URL(origin).hostname) && name.includes(".") && !/^[\d.]+$/.test(name) && !name.startsWith("[")
     && !/\.(localhost|local|internal|home\.arpa)$/.test(name);
 }
 
@@ -18,7 +20,7 @@ function ownAddress(url: URL, origin: string) {
 }
 
 /**
- * Rule A: what a page may load. Encryption is required outside the server, because a public name can point at
+ * Rule A: what a page may load. Other ports of the server's computer are not part of the server. Encryption is required outside the server, because a public name can point at
  * this computer, and a local program has no certificate for it.
  */
 export function mayRequest(address: string, origin: string) {
@@ -26,7 +28,7 @@ export function mayRequest(address: string, origin: string) {
   if (!url) return false;
   // These never leave the page. The developer tools load their own interface.
   if (["about:", "blob:", "data:", "devtools:"].includes(url.protocol)) return true;
-  return ownAddress(url, origin) || (["https:", "wss:"].includes(url.protocol) && publicName(url.hostname));
+  return ownAddress(url, origin) || (["https:", "wss:"].includes(url.protocol) && outsideName(url.hostname, origin));
 }
 
 /**
@@ -42,9 +44,15 @@ export function mayNavigate(address: string, origin: string, frame: { main: bool
 }
 
 /** Rule B: links that the system browser may open instead. */
-export function opensInBrowser(address: string) {
+export function opensInBrowser(address: string, origin: string) {
   const url = parse(address);
-  return !!url && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && publicName(url.hostname);
+  return !!url && ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && outsideName(url.hostname, origin);
+}
+
+/** Rule B: the end of a click, or Enter or Space. A key that is held down repeats, and counts once. */
+export function isPress(input: { type: string; button?: string; key?: string; isAutoRepeat?: boolean }) {
+  if (input.type === "mouseUp") return input.button === "left" || input.button === "middle";
+  return input.type === "keyDown" && !input.isAutoRepeat && (input.key === "Enter" || input.key === " ");
 }
 
 /**

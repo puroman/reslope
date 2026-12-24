@@ -30,6 +30,7 @@ jobs:
       - run: bun run --cwd cli test
       - run: bun run --cwd apps/web test:ssr
       - run: bun run --cwd apps/desktop typecheck && bun run --cwd apps/desktop test
-      # Ubuntu blocks the user namespaces that Chromium's sandbox needs. The test must run with that sandbox.
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:electron
       - run: make test-pg
+      # Ubuntu blocks the user namespaces that Chromium's sandbox needs. The test must run with that sandbox.
+      # This step stays last, because it lifts the limit for the rest of the job.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:electron

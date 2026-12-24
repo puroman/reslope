@@ -3,7 +3,7 @@ import { app, shell } from "electron";
 
 shell.openExternal = async address => { process.send({ opened: address }); };
 app.on("web-contents-created", (_event, contents) => {
-  contents.on("before-mouse-event", (_event, { type, x, y }) => process.send({ note: `app ${type} ${x},${y}` }));
+  contents.on("before-mouse-event", (_event, { type, x, y, button }) => process.send({ note: `app ${type} ${button} ${x},${y}` }));
   process.on("message", async ([x, y]) => {
     const input = contents.debugger;
     if (!input.isAttached()) input.attach();

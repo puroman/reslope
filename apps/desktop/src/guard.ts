@@ -1,5 +1,5 @@
 import { shell, type Session, type WebContents } from "electron";
-import { mayNavigate, mayRequest, mayUse, opensInBrowser } from "./rules";
+import { isPress, mayNavigate, mayRequest, mayUse, opensInBrowser } from "./rules";
 
 export function guardSession(session: Session, origin: string) {
   session.webRequest.onBeforeRequest(({ url }, done) => done({ cancel: !mayRequest(url, origin) }));
@@ -13,12 +13,11 @@ export function guardContents(contents: WebContents, origin: string) {
   // Pages can open windows by themselves, so one click, Enter or Space opens at most one address in the browser.
   let pressed = -Infinity;
   // These events also cover uploaded pages. "input-event" does not, because their frames have a process of their own.
-  contents.on("before-mouse-event", (_event, { type }) => { if (type === "mouseUp") pressed = performance.now(); });
-  contents.on("before-input-event", (_event, { type, key }) => {
-    if (type === "keyDown" && ["Enter", " "].includes(key)) pressed = performance.now();
-  });
+  const press = (_event: unknown, input: Parameters<typeof isPress>[0]) => { if (isPress(input)) pressed = performance.now(); };
+  contents.on("before-mouse-event", press);
+  contents.on("before-input-event", press);
   function leave(address: string) {
-    if (!opensInBrowser(address) || performance.now() - pressed > 1000) return;
+    if (!opensInBrowser(address, origin) || performance.now() - pressed > 1000) return;
     pressed = -Infinity;
     void shell.openExternal(address);
   }
