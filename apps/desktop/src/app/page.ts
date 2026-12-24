@@ -74,7 +74,12 @@ async function submit(address: string, allowInsecureHttp: boolean) {
   const mine = ++turn;
   form = { ...form, address, checking: true };
   draw();
-  const result = await app.check(address, allowInsecureHttp);
+  let result: Awaited<ReturnType<Bridge["check"]>>;
+  try {
+    result = await app.check(address, allowInsecureHttp);
+    if (mine !== turn) return;
+    if (!("problem" in result)) await app.add();
+  } catch { result = { problem: "invalid", address }; }
   if (mine !== turn) return;
   if ("problem" in result) {
     form = { address, problem: result.problem, shown: result.address };
@@ -82,8 +87,7 @@ async function submit(address: string, allowInsecureHttp: boolean) {
     document.querySelector<HTMLElement>(result.problem === "insecure" ? "#allow" : "#address")?.focus();
     return;
   }
-  await app.add();
-  if (mine === turn) go("sign-in");
+  go("sign-in");
 }
 
 const problems: Record<Problem, [icon: string, title: string, text: string]> = {
@@ -148,9 +152,9 @@ const screens = {
     h("div", { class: "acts" }, button(t("Try again"), "btn primary", () => void app.retry(), { "data-first": true }))),
   servers: () => h("main", { class: "page" }, h("div", { class: "head" }, h("h1", {}, t("Settings"))),
     h("div", { class: "scroll" }, h("div", { class: "col" },
-      h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, t("Each server has its own browser session."))),
+      h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, t("You sign in to each server separately."))),
         h("button", { type: "button", class: "btn", "data-first": true, click: () => go("add") }, icon("plus"), t("Add server"))),
-      state.servers.length > 0 && h("div", { class: "rows" }, ...state.servers.map(({ id, name, address, saved }) => h("div", { class: "row" },
+      state.servers.length > 0 && h("div", { class: "rows" }, ...state.servers.map(({ id, name, address, saved }) => h("div", { class: "row", "data-id": id },
         h("div", { class: "main" }, h("b", {}, name), h("small", {}, saved ? address : t("{address} · until you quit", { address }))),
         button(t("Open"), "btn sm", () => openServer(id)),
         button(icon("trash"), "btn ghost icon", () => {
@@ -177,7 +181,7 @@ function switcher() {
   const item = (name: string, label: string, click: () => void, hint?: string) =>
     h("button", { type: "button", role: "menuitem", click }, icon(name), h("span", {}, label), hint && h("kbd", {}, hint));
   return h("div", { class: "menu", role: "menu", "aria-label": t("Servers"), keydown: moveInMenu },
-    ...state.servers.map(({ id, name, address, current }, index) => h("button", { type: "button", class: "conn", role: "menuitemradio",
+    ...state.servers.map(({ id, name, address, current }, index) => h("button", { type: "button", class: "conn", role: "menuitemradio", "data-id": id,
       "aria-checked": String(current), click: () => openServer(id) },
     icon("check", 16, current ? "on" : "off"), h("span", { class: "what" }, h("b", {}, name), address !== name && h("small", {}, address)),
     index < 9 && h("kbd", {}, key + (index + 1)))),
@@ -206,7 +210,8 @@ function removeDialog() {
   };
   return h("div", { class: "scrim" }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "remove" },
     h("h2", { id: "remove" }, t("Remove {name}?", { name: server.name })), h("p", { class: "lead" }, server.address),
-    h("ul", {}, h("li", {}, icon("server"), t("The artifacts stay on the server.")), h("li", {}, icon("list"), t("Your other servers stay."))),
+    h("ul", {}, h("li", {}, icon("server"), t("The artifacts stay on the server.")),
+      h("li", {}, icon("trash"), t("What this app stored for this server on this computer is removed too, such as your sign-in and cookies."))),
     h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(t("Remove"), "btn danger", () => {
       close();
       void app.remove(server.id);
@@ -214,12 +219,19 @@ function removeDialog() {
 }
 
 let covered = false;
+/** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
   const name = showing(), dialog = removeDialog();
   const under = [strip(), name && screens[name]()].filter(part => part !== null);
   if (dialog) for (const part of under) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
-  document.body.replaceChildren(...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(dialog ? [dialog] : []));
+  const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(dialog ? [dialog] : [])];
+  const old = [...document.body.children];
+  for (const [index, part] of parts.entries()) {
+    if (!old[index]) document.body.append(part);
+    else if (!old[index].isEqualNode(part)) old[index].replaceWith(part);
+  }
+  for (const left of old.slice(parts.length)) left.remove();
   const cover = menu || !!name;
   if (cover !== covered) void app.cover(covered = cover);
 }
@@ -234,7 +246,10 @@ app.onShow(next => go(next));
 app.onState(next => {
   state = next;
   // A form keeps what was typed in it. Its screen does not depend on the list.
-  if (screen !== "add") draw();
+  if (screen === "add") return;
+  const focused = document.activeElement !== document.body;
+  draw();
+  if (focused && document.activeElement === document.body) document.querySelector<HTMLElement>("[data-first]")?.focus();
 });
 void app.state().then(next => {
   state = next;

@@ -64,7 +64,7 @@ it("cleans the name that a server chose", async () => {
     return "found" in checked && checked.found.name;
   };
   assert.equal(await nameOf(" Team\u202e\n\u200b  A "), "Team A");
-  assert.equal(await nameOf("\u0000 "), "team.example.test");
+  for (const blank of ["", "\u0000 ", "\u3164", "\u2800 \u2800", "\u115f\u1160\uffa0"]) assert.equal(await nameOf(blank), "team.example.test");
   assert.equal(await nameOf("x".repeat(500)), "x".repeat(60));
 });
 
@@ -123,6 +123,22 @@ it("keeps the list and the choice between starts, without servers of one run", a
     assert.deepEqual(await readdir(join(folder, "new")), ["servers.json"]);
     assert.equal((await stat(path)).mode & 0o777, 0o600);
     assert.doesNotMatch(await readFile(path, "utf8"), /token|secret|4310/i);
+  } finally { await rm(folder, { recursive: true }); }
+});
+
+it("puts a damaged list aside and starts with an empty one", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "reslope-servers-"));
+  try {
+    const path = join(folder, "servers.json");
+    for (const [index, damaged] of ['{"version":1,"connections":[{"id"', "", "null", '{"version":1}'].entries()) {
+      await writeFile(path, damaged);
+      const servers = await createServers(fileStore(path));
+      assert.deepEqual(await servers.entries(), []);
+      await servers.add(found("Team"));
+      const aside = (await readdir(folder)).filter(name => name !== "servers.json");
+      assert.equal(aside.length, index + 1);
+      assert.ok((await Promise.all(aside.map(name => readFile(join(folder, name), "utf8")))).includes(damaged));
+    }
   } finally { await rm(folder, { recursive: true }); }
 });
 

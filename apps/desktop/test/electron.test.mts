@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -124,9 +124,10 @@ const pages = createServer(async (request, response) => {
 }).on("upgrade", (request, socket) => { ownSockets.push(request.url!); socket.destroy(); });
 
 /** A Reslope server under each of three paths, and paths that are something else. */
-const loads: string[] = [];
+const loads: string[] = [], boxes: string[] = [], downloads: string[] = [];
 const installations = createServer((request, response) => {
   const [, place, ...rest] = request.url!.split("/");
+  if (rest[0] === "file") return response.setHeader("content-disposition", `attachment; filename=${place}`).end("x");
   if (rest.join("/") !== "api/v1/instance") {
     loads.push(place);
     return response.setHeader("content-type", "text/html").end(`<!doctype html><title>${place}</title><body>${place}`);
@@ -142,7 +143,12 @@ let asked = 0;
 /** Runs one of the actions in app.mjs. View 0 is the app's own, and the servers follow. */
 function ask(action: string, ...values: unknown[]): Promise<any> {
   return new Promise((resolve, reject) => {
-    waiting.set(++asked, { resolve, reject });
+    const timer = setTimeout(() => reject(new Error(`No answer to ${action} ${values.join(" ").slice(0, 200)}`)), 8000);
+    const answered = <T,>(settle: (value: T) => void) => (value: T) => {
+      clearTimeout(timer);
+      settle(value);
+    };
+    waiting.set(++asked, { resolve: answered(resolve), reject: answered(reject) });
     app.send([asked, action, ...values]);
   });
 }
@@ -152,7 +158,11 @@ function start(...options: string[]) {
   // Behind other windows or a locked screen, a page counts as hidden and gets no clicks. The switch turns that off.
   app = spawn(String(electron), ["--disable-backgrounding-occluded-windows", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
     { stdio: ["inherit", "inherit", "inherit", "ipc"] }).on("message", message => {
-      const { opened: address, note: text, id, result, error } = message as { opened?: string; note?: string; id?: number; result?: unknown; error?: string };
+      const { opened: address, note: text, id, result, error, box, download } = message as {
+        opened?: string; note?: string; id?: number; result?: unknown; error?: string; box?: string; download?: string;
+      };
+      if (box) return void boxes.push(box);
+      if (download) return void downloads.push(download);
       if (id) {
         if (error) waiting.get(id)!.reject(new Error(error));
         else waiting.get(id)!.resolve(result);
@@ -243,7 +253,7 @@ it("opens one outside link in the system browser per click, and none without a c
 const shows = (selector = "body") => ask("run", 0, `document.querySelector(${JSON.stringify(selector)})?.innerText.replace(/\\s+/g, " ").trim() ?? null`);
 /** Chromium drops clicks and keys until a page has drawn something. */
 const drawn = (view: number) => eventually(() => ask("run", view, `performance.getEntriesByType("paint").length > 0`), true);
-async function click(selector: string, text = "") {
+async function pointOf(selector: string, text = "") {
   const find = () => ask("run", 0, `(() => {
     const element = [...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.includes(${JSON.stringify(text)}));
     if (!element) return null;
@@ -254,8 +264,9 @@ async function click(selector: string, text = "") {
   for (const end = Date.now() + 10_000; !point && Date.now() < end; point = await find()) await pause(50);
   assert.ok(point, `No ${selector} with “${text}” in: ${await shows()}`);
   await drawn(0);
-  await ask("click", 0, ...point);
+  return point as [x: number, y: number];
 }
+const click = async (selector: string, text?: string) => ask("click", 0, ...await pointOf(selector, text));
 const type = (address: string) => ask("run", 0, `{
   const field = document.querySelector("#address");
   field.value = ${JSON.stringify(address)};
@@ -268,6 +279,11 @@ async function addServer(address: string) {
   await click(".btn.primary");
 }
 const pagesName = () => "127.0.0.1:" + (pages.address() as AddressInfo).port;
+/** Starts the app and waits for its own view. A script sent to a page that is still loading can get lost. */
+async function startAgain() {
+  start();
+  await eventually(() => ask("loading", 0).catch(() => true), false);
+}
 const modifier = process.platform === "darwin" ? "meta" : "control";
 const names = () => ask("run", 0, `[...document.querySelectorAll(".conn")].map(row => row.querySelector("b").innerText + (row.ariaChecked === "true" ? "*" : ""))`);
 
@@ -285,6 +301,8 @@ it("explains why an address cannot be added", async () => {
     // Port 9 is one that Chromium refuses to use.
     ["http://127.0.0.1:9", "No answer from 127.0.0.1:9"],
     ["file:///etc/hosts", "This isn’t a web address"],
+    ["http://192.0.2.1", "This address isn’t encrypted"],
+    ["x".repeat(2001), "This isn’t a web address"],
   ]) {
     await type(address);
     await click(".btn.primary");
@@ -324,6 +342,78 @@ it("adds servers and switches without loading a page again", async () => {
   assert.deepEqual(loads, ["Team", "Studio"]);
 });
 
+it("keeps dialogs of a page away from the window", async () => {
+  for (const view of [1, 3]) {
+    const went = ask("run", view, "alert('Sign in again'); confirm('Sure?')");
+    assert.equal(await Promise.race([went, pause(5000).then(() => "blocked")]), false);
+    assert.equal(await ask("enabled"), true);
+  }
+});
+
+it("leaves the keyboard where it is when a page below loads again", async () => {
+  await ask("key", 1, "2", [modifier]);
+  await eventually(() => ask("order"), [0, 3]);
+  await click(".switch");
+  await click(".menu button", "Add server");
+  await eventually(() => ask("order"), [3, 0]);
+  await pause(300);
+  const focused = () => Promise.all([0, 2, 3].map(view => ask("run", view, "document.hasFocus()")));
+  const before = await focused();
+  // Without a window manager, as in CI, no page may have the focus at all.
+  if (process.platform === "darwin") assert.deepEqual(before, [true, false, false]);
+  for (const [view, place] of [[2, "Team"], [3, "Studio"]] as const) {
+    for (const again of ["itself", "crash"]) {
+      const count = loads.length;
+      if (again === "itself") await ask("run", view, "void location.reload()");
+      else {
+        await ask("crash", view);
+        await pause(300);
+        await ask("reload", view);
+      }
+      await eventually(async () => loads.slice(count), [place]);
+      await eventually(() => ask("loading", view), false);
+      await pause(300);
+      assert.deepEqual(await focused(), before, `${place} took the keyboard (${again})`);
+    }
+  }
+  assert.equal(await ask("run", 0, "document.activeElement.id"), "address");
+  await click(".btn.ghost", "Cancel");
+});
+
+it("keeps a click and the focus when a message arrives in between", async () => {
+  await ask("key", 3, ",", [modifier]);
+  const state = await ask("run", 0, "reslope.state()");
+  for (const down of [false, true, false]) {
+    const point = await pointOf("[aria-label='Remove Team']");
+    await ask("mouse", 0, "mousePressed", ...point);
+    const focus = () => ask("run", 0, "document.activeElement.ariaLabel ?? document.activeElement.innerText");
+    assert.equal(await focus(), "Remove Team");
+    await ask("sendState", { ...state, down });
+    await pause(100);
+    assert.equal(await focus(), "Remove Team");
+    await ask("mouse", 0, "mouseReleased", ...point);
+    await eventually(() => shows("#remove"), "Remove Team?");
+    await click(".dialog .btn", "Cancel");
+    await eventually(() => shows("#remove"), null);
+  }
+  await click(".back");
+});
+
+it("refuses a download from a page that is not in front", async () => {
+  const download = (view: number) => ask("run", view, `void Object.assign(document.createElement("a"), { href: location.href.replace(/[/]?$/, "/file"), download: "" }).click()`);
+  await download(2);
+  await eventually(async () => downloads, ["Team refused"]);
+  await download(3);
+  await eventually(async () => downloads, ["Team refused", "Studio allowed"]);
+  await ask("key", 3, ",", [modifier]);
+  await eventually(() => ask("order"), [3, 0]);
+  await download(3);
+  await eventually(async () => downloads, ["Team refused", "Studio allowed", "Studio refused"]);
+  await click(".back");
+  await ask("key", 3, "3", [modifier]);
+  await eventually(() => ask("order"), [0, 1]);
+});
+
 it("gives the app's calls to its own view only", async () => {
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
@@ -347,13 +437,42 @@ it("keeps the app's own view on its own files", async () => {
   assert.equal(arrived.length, before);
 });
 
-it("removes a server", async () => {
+it("removes a server and what the app stored for it", async () => {
+  // This page goes on writing until its process ends. Timers would be too slow, because a hidden page gets one turn a second.
+  await ask("run", 2, `{
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      document.cookie = "again=1";
+      port2.postMessage(0);
+    };
+    port1.onmessage();
+  }`);
+  await eventually(() => ask("cookies", 2), 1);
   await ask("key", 1, ",", [modifier]);
   await click("[aria-label='Remove Team']");
   assert.match(await shows(".dialog"), /^Remove Team\?/);
   await click(".btn.danger", "Remove");
   await eventually(() => ask("closed", 2), true);
+  await eventually(() => ask("cookies", 2), 0);
+  await pause(300);
+  assert.equal(await ask("cookies", 2), 0);
+  await eventually(() => ask("run", 0, "document.activeElement.innerText.trim()"), "Add server");
   await click(".back");
+
+  // This one has closed itself, so there is no view left to clear.
+  await addServer(installationsAddress + "/Brief");
+  await click(".btn.primary", "Open Brief");
+  await eventually(() => ask("order"), [0, 4]);
+  await drawn(4);
+  await ask("run", 4, `document.cookie = "left=1"; void window.close()`);
+  await eventually(() => ask("closed", 4), true);
+  assert.equal(await ask("cookies", 4), 1);
+  await ask("key", 0, ",", [modifier]);
+  await click("[aria-label='Remove Brief']");
+  await click(".btn.danger", "Remove");
+  await eventually(() => ask("cookies", 4), 0);
+  await ask("key", 0, "2", [modifier]);
+  await eventually(() => ask("order"), [0, 1]);
   await click(".switch");
   await eventually(names, ["Studio", pagesName() + "*"]);
   await ask("key", 0, "1", [modifier]);
@@ -363,14 +482,15 @@ it("removes a server", async () => {
 it("keeps the list for the next start, and explains a server that is gone", async () => {
   await stop();
   assert.deepEqual(JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).connections.map((item: { label: string }) => item.label), ["Studio"]);
-  start();
+  const before = loads.length;
+  await startAgain();
   await eventually(() => ask("order").catch(() => null), [0, 1]);
-  await eventually(async () => loads, ["Team", "Studio", "Studio"]);
+  await eventually(async () => loads.slice(before), ["Studio"]);
   const { port } = installations.address() as AddressInfo;
   installations.closeAllConnections();
   await new Promise(done => installations.close(done));
   await stop();
-  start();
+  await startAgain();
   await eventually(() => shows("h1").catch(() => null), "This server can’t be reached.");
   await once(installations.listen(port, "127.0.0.1"), "listening");
   await click(".btn.primary", "Try again");
@@ -380,4 +500,26 @@ it("keeps the list for the next start, and explains a server that is gone", asyn
   await ask("run", 1, "void window.close()");
   await click(".btn.primary", "Try again");
   await eventually(() => ask("order"), [0, 2]);
+});
+
+it("starts with an empty list when the file is damaged, and keeps the file", async () => {
+  const file = join(profile, "servers.json"), damaged = readFileSync(file, "utf8").slice(0, -20);
+  await stop();
+  writeFileSync(file, damaged);
+  await startAgain();
+  await eventually(() => shows("h1").catch(() => null), "Welcome to Reslope");
+  const kept = readdirSync(profile).filter(name => name.startsWith("servers.json"));
+  assert.equal(kept.length, 1);
+  assert.match(kept[0], /^servers\.json\.damaged-/);
+  assert.equal(readFileSync(join(profile, kept[0]), "utf8"), damaged);
+});
+
+it("says when the list comes from a newer version of the app, and leaves it alone", async () => {
+  await stop();
+  writeFileSync(join(profile, "servers.json"), '{"version":2}');
+  start();
+  await once(app, "exit");
+  assert.equal(app.exitCode, 1);
+  assert.deepEqual(boxes, ["Reslope can’t open your list of servers A newer version of the app wrote it. Update the app, then start it again."]);
+  assert.equal(readFileSync(join(profile, "servers.json"), "utf8"), '{"version":2}');
 });

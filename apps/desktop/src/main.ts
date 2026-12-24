@@ -1,10 +1,12 @@
+import { once } from "node:events";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { translatorFor } from "@reslope/contracts/i18n";
-import { app, BaseWindow, Menu, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
+import { app, BaseWindow, dialog, Menu, session, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen } from "./app/calls";
 import { createAppView } from "./app/view";
 import { read } from "./read";
+import { partition } from "./rules";
 import { createServerView } from "./server-view";
 import { checkServer, type Found } from "./servers/check";
 import { createServers } from "./servers/list";
@@ -24,6 +26,8 @@ async function start() {
 
   const views = new Map<string, WebContentsView>();
   const down = new Set<string>();
+  /** The ids that were in the list at the last update. */
+  let listed: string[] = [];
   let shown: WebContentsView | undefined, covered = false;
   let found: Found | null = null, checks = 0;
 
@@ -72,6 +76,8 @@ async function start() {
     return { servers: entries, down: entries.some(entry => entry.current && down.has(entry.id)), mac };
   }
 
+  const front = () => covered || !shown ? ownView.view : shown;
+
   /** Puts the current server above the app's own view, or below it while a menu or a screen is open. */
   function arrange() {
     const { width, height } = window.getContentBounds();
@@ -80,33 +86,31 @@ async function start() {
       view.setBounds({ x: 0, y: strip, width, height: Math.max(0, height - strip) });
       view.setVisible(view === shown);
     }
-    const front = covered || !shown ? ownView.view : shown;
     // Adding a view again moves it to the front. The page in it goes on.
-    if (window.contentView.children.at(-1) !== front) window.contentView.addChildView(front);
-    front.webContents.focus();
+    if (window.contentView.children.at(-1) !== front()) window.contentView.addChildView(front());
+    front().webContents.focus();
   }
 
   /** Brings the views, the menu bar and the strip in line with the list. A view that stays is not touched. */
   async function update() {
     const connections = await servers.connections(), current = await servers.current();
-    for (const [id, view] of views) {
-      if (connections.some(connection => connection.id === id)) continue;
-      const { webContents } = view;
-      views.delete(id);
-      down.delete(id);
-      window.contentView.removeChildView(view);
-      void webContents.session.clearStorageData();
-      webContents.close();
-    }
+    const gone = listed.filter(id => !connections.some(connection => connection.id === id));
+    listed = connections.map(connection => connection.id);
+    const forgotten = gone.map(forget);
     if (current && !views.has(current.id)) {
       const { id } = current;
-      const view = createServerView(isolated, current, reached => {
-        if (reached === !down.has(id)) return;
-        if (reached) down.delete(id);
-        else down.add(id);
-        void state().then(ownView.sendState);
+      const view: WebContentsView = createServerView(isolated, current, {
+        inFront: () => view === front(),
+        onReach: reached => {
+          if (reached === !down.has(id)) return;
+          if (reached) down.delete(id);
+          else down.add(id);
+          void state().then(ownView.sendState);
+        },
       });
       view.webContents.on("before-input-event", shortcut);
+      // A page that loads again after a crash takes the keyboard, even from behind.
+      view.webContents.on("focus", () => { if (view !== front()) front().webContents.focus(); });
       // A page can close itself. "Try again" and the next switch to this server open it again.
       view.webContents.on("destroyed", () => {
         if (window.isDestroyed() || views.get(id) !== view) return;
@@ -127,13 +131,33 @@ async function start() {
     setMenu(connections.map(connection => connection.label));
     arrange();
     ownView.sendState(await state());
+    await Promise.all(forgotten);
+  }
+
+  /** Ends the page of a removed server and its process first, because they can go on writing after the view is closed. Then clears what they stored. */
+  async function forget(id: string) {
+    const view = views.get(id);
+    views.delete(id);
+    down.delete(id);
+    if (view) {
+      window.contentView.removeChildView(view);
+      const { webContents } = view;
+      if (webContents.getOSProcessId()) {
+        const ended = once(webContents, "render-process-gone");
+        webContents.forcefullyCrashRenderer();
+        await ended;
+      }
+      webContents.close();
+    }
+    await session.fromPartition(partition({ id })).clearData();
   }
 
   function go(place: number) {
-    void servers.openAt(place).then(async connection => {
+    void servers.openAt(place).then(connection => {
       if (!connection) return;
-      await update();
+      // First, so that it cannot close a menu that is opened after the switch.
       ownView.show(null);
+      return update();
     });
   }
 
@@ -187,6 +211,10 @@ async function start() {
 app.enableSandbox();
 app.on("window-all-closed", () => app.quit());
 start().catch(error => {
-  console.error(error instanceof Error ? error.message : error);
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(message);
+  if (message === "Unsupported connection list version") {
+    dialog.showErrorBox(t("Reslope can’t open your list of servers"), t("A newer version of the app wrote it. Update the app, then start it again."));
+  }
   app.exit(1);
 });

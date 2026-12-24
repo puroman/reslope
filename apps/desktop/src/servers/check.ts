@@ -26,8 +26,10 @@ async function readAddress(text: string) {
   } catch { return null; }
 }
 
-/** A server chooses its own name, so it must not hide or reorder the text around it. */
+/** A server chooses its own name, so it must not hide or reorder the text around it, or look empty. */
 function cleanName(value: string) {
+  // U+2800 is an empty Braille cell. Fillers such as U+3164 are among the characters that fonts leave out.
+  if (!/[^\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u.test(value)) return "";
   return [...value.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, " ").trim()].slice(0, 60).join("");
 }
 

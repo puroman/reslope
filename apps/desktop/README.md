@@ -13,10 +13,10 @@ The first start downloads Electron. Then choose **Add a server** and enter the a
 
 - **Adding.** The app reads `/api/v1/instance` before it adds anything. It waits 10 seconds at most, reads 64 KB at most, sends no cookies and follows no redirects. The server must run Reslope 0.3.0 or newer. For plain `http:` to another computer the app asks you first, and until you agree it sends nothing.
 - **Switching.** Use the menu at the top, or Cmd+1 to Cmd+9 (Ctrl on Linux and Windows). The page you leave stays open and is not loaded again.
-- **Removing.** Open **Settings** in the same menu.
+- **Removing.** Open **Settings** in the same menu. This also deletes what the app stored for that server on this computer.
 - **For one run.** `dev -- --server https://artifacts.example.com` opens a server without keeping it in the list.
 
-The list is in `servers.json` in the app's data folder. It holds addresses and names, and no secrets.
+The list is in `servers.json` in the app's data folder. It holds addresses and names, and no secrets. If the file is damaged, the app renames it and starts with an empty list. If a newer version of the app wrote it, the app says so and stops.
 
 ## How the app and the servers are kept apart
 
@@ -41,6 +41,8 @@ A server shows pages that other people uploaded, and [we assume that the uploade
 | **Leaving the server** | Pages of the server. An uploaded page may embed a page from another site, such as a video | New windows, and any other address in the view or in the reader |
 | **Links to other sites** | Open in the system browser, one for each click, Enter or Space | Links that a page opens by itself, links to local addresses or to the server's host name, and links with a user name or password in them |
 | **Permissions** | Copying to the clipboard and full screen, for the server's own pages, because “Copy link” and the reader's full screen need them | Everything else, and everything for uploaded pages: notifications, location, camera, microphone, reading the clipboard, devices |
+| **Downloads** | From the page in front | From a page behind another one, or behind a menu or a screen of the app |
+| **Dialogs** | None | `alert` and `confirm` do nothing, in uploaded pages too, because a dialog would cover the whole window. Electron has no `prompt` |
 
 Pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to them.
 
@@ -63,6 +65,8 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 An uploaded page chooses where its links go, and Electron advises against opening addresses from untrusted pages in the system browser. Before the shell opens one, it checks only that the address is `http:` or `https:`, has no user name or password and has a public host name other than the server's, and that you pressed a mouse button, Enter or Space within the last second. One press opens one address. The shell does not check the site itself, and it does not ask first.
 
 A page can still use WebRTC to open a bare connection to a port on this computer. In our trial such a connection arrived, and no data came back. The settings we tried did not stop it.
+
+A page can call `print()`, even from behind another one. The system's print dialog then opens over the app. Electron has no setting that stops it.
 
 ## Checks
 
