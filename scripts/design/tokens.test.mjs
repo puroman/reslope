@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { compile } from "tailwindcss";
 import { checkTextContrast, generate } from "./tokens.mjs";
 
 test("emits deterministic stylesheets for the approved palette", () => {
@@ -65,6 +64,7 @@ test("takes the installation's accent color for the brand and the focus ring onl
   assert.deepEqual(changed, ["ring", "sidebar-ring", "brand"]);
 });
 
+// `apps/mobile/test/theme.test.mts` compiles this file with Uniwind.
 const native = generate().files["native.css"];
 
 test("gives native screens the web's colors and shadows, under the same names in light and dark", () => {
@@ -91,21 +91,4 @@ test("gives native screens the web's radii and phone type", () => {
   assert.equal(theme.spacing, "4px");
   const sizes = ["2xs", "xs", "base", "lg", "2xl", "3xl"].map(step => `${theme[`text-${step}`]}/${theme[`text-${step}--line-height`]}`);
   assert.deepEqual(sizes, ["11px/16px", "13px/18px", "16px/24px", "17px/24px", "24px/32px", "30px/36px"]);
-});
-
-test("keeps dark and the shadows when Tailwind compiles the native theme the way Uniwind does", async () => {
-  // What Uniwind 1.14 puts before the theme: its variants, and every themed name registered as `unset`.
-  const names = Object.keys(values(block(native, "@variant light")));
-  const uniwind = ["light", "dark"].map(mode => `@custom-variant ${mode} (&:where(.${mode}, .${mode} *));`)
-    .concat(["ios", "android"].map(system => `@custom-variant ${system} (@media ${system});`),
-      `@theme { ${names.map(name => `--${name}: unset;`).join(" ")} }`).join("\n");
-  const compiler = await compile(`${uniwind}\n${native}\n@tailwind utilities;`);
-  const css = compiler.build(["bg-background", "shadow-md"]);
-  for (const mode of ["light", "dark"]) {
-    const compiled = values(block(css, `:root:where(.${mode}, .${mode} *)`));
-    assert.deepEqual(compiled, values(block(native, `@variant ${mode}`)), mode);
-  }
-  assert.match(block(css, ".bg-background"), /background-color: var\(--color-background\);/);
-  assert.match(block(css, ".shadow-md"), /--tw-shadow: var\(--shadow-md\);/);
-  assert.match(css, /@media android \{\s*:root \{\s*--font-sans: "normal";/);
 });
