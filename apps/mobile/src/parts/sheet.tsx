@@ -1,0 +1,79 @@
+import { BottomSheet, Button, Host, HStack, RNHostView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import { accessibilityAddTraits, buttonBorderShape, buttonStyle, controlSize, font, foregroundStyle, frame, labelStyle, lineLimit, padding, presentationBackground, presentationBackgroundInteraction, presentationDetents, presentationDragIndicator, type PresentationDetent } from "@expo/ui/swift-ui/modifiers";
+import { useState, type ComponentProps, type ReactNode } from "react";
+import { Platform, ScrollView, useWindowDimensions, View } from "react-native";
+import { t } from "@/i18n";
+import { useColors } from "@/theme";
+import { icons, type IconName } from "./icons";
+
+export interface SheetProps {
+  open: boolean;
+  /** Someone closes it: set `open` to false. */
+  onClose: () => void;
+  title: string;
+  /** A number beside the title. */
+  count?: number;
+  button?: { icon: IconName; label: string; onPress: () => void };
+  /** How it starts if it can be made larger and smaller. The page above the half is not dimmed, but takes no taps.
+      Without this it is as high as what it holds. */
+  resizable?: "half" | "full";
+  /** Stays at the bottom of a resizable sheet, above the keyboard. */
+  footer?: ReactNode;
+  testID?: string;
+  children: ReactNode;
+}
+
+const half: PresentationDetent = { fraction: 0.6 };
+const glass = Number.parseInt(String(Platform.Version), 10) >= 26;
+
+/** The system's sheet over the bottom of the page. Keep it drawn while it is closed, so that it can slide away. */
+export function Sheet({ open, onClose, title, count, button, resizable, footer, testID, children }: SheetProps) {
+  const colors = useColors();
+  const { height } = useWindowDimensions();
+  const [detent, setDetent] = useState<PresentationDetent>(resizable === "full" ? "large" : half);
+  const round = ({ icon, label, onPress }: NonNullable<SheetProps["button"]>) => (
+    <Button label={label} systemImage={icons[icon] as ComponentProps<typeof Button>["systemImage"]} onPress={onPress}
+      modifiers={[labelStyle("iconOnly"), buttonStyle(glass ? "glass" : "bordered"), buttonBorderShape("circle"), controlSize("large")]} />
+  );
+  return (
+    <Host style={{ position: "absolute" }}>
+      <BottomSheet isPresented={open} onIsPresentedChange={now => { if (!now) onClose(); }} fitToContents={!resizable}>
+        <VStack spacing={0} modifiers={[
+          foregroundStyle(colors.foreground),
+          presentationBackground(colors.sheet),
+          presentationDragIndicator(resizable ? "visible" : "hidden"),
+          ...(resizable ? [
+            presentationDetents([half, "large"], { selection: detent, onSelectionChange: setDetent }),
+            presentationBackgroundInteraction({ type: "enabledUpThrough", detent: half }),
+          ] : []),
+        ]}>
+          <HStack modifiers={[padding({ horizontal: 16, top: resizable ? 20 : 16, bottom: 8 })]}>
+            {button ? round(button) : <Spacer modifiers={[frame({ width: 44 })]} />}
+            <Spacer />
+            <HStack spacing={6} modifiers={[accessibilityAddTraits(["isHeader"])]}>
+              <Text modifiers={[font({ textStyle: "headline" }), lineLimit(2)]}>{title}</Text>
+              {count !== undefined && <Text modifiers={[font({ textStyle: "headline", weight: "regular" }), foregroundStyle(colors["text-secondary"])]}>{String(count)}</Text>}
+            </HStack>
+            <Spacer />
+            {round({ icon: "close", label: t("Close"), onPress: onClose })}
+          </HStack>
+          <RNHostView matchContents={resizable ? undefined : { vertical: true }}>
+            {resizable ? (
+              <View testID={testID} collapsable={false} className="flex-1">
+                {/* The list lies outside the flow. Otherwise its full height becomes the least height of the sheet. */}
+                <View className="flex-1">
+                  <ScrollView className="absolute inset-0" keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">{children}</ScrollView>
+                </View>
+                {footer}
+              </View>
+            ) : (
+              <View testID={testID} collapsable={false}>
+                <ScrollView className="grow-0" style={{ maxHeight: height * 0.75 }} alwaysBounceVertical={false}>{children}</ScrollView>
+              </View>
+            )}
+          </RNHostView>
+        </VStack>
+      </BottomSheet>
+    </Host>
+  );
+}
