@@ -125,13 +125,20 @@ const pages = createServer(async (request, response) => {
 }).on("upgrade", (request, socket) => { ownSockets.push(request.url!); socket.destroy(); });
 
 /** A Reslope server under each of three paths, and paths that are something else. */
+/** It changes its own address while it loads, as the web interface does. */
+const page = (place: string) => `<!doctype html><title>${place}</title><body>${place}<script>history.replaceState(null, "", location.href)</script>`;
+/** Answers for the pages of a place wait here until the test sends them. */
+const held = new Map<string, (() => void)[]>();
 const loads: string[] = [], boxes: string[] = [], downloads: string[] = [];
 const installations = createServer((request, response) => {
   const [, place, ...rest] = request.url!.split("/");
   if (rest[0] === "file") return response.setHeader("content-disposition", `attachment; filename=${place}`).end("x");
   if (rest.join("/") !== "api/v1/instance") {
     loads.push(place);
-    return response.setHeader("content-type", "text/html").end(`<!doctype html><title>${place}</title><body>${place}`);
+    const answer = () => { response.setHeader("content-type", "text/html").end(page(place)); };
+    if (held.has(place)) held.get(place)!.push(answer);
+    else answer();
+    return;
   }
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
@@ -281,8 +288,8 @@ async function addServer(address: string) {
 }
 const pagesName = () => "127.0.0.1:" + (pages.address() as AddressInfo).port;
 /** Starts the app and waits for its own view. A script sent to a page that is still loading can get lost. */
-async function startAgain() {
-  start();
+async function startAgain(...options: string[]) {
+  start(...options);
   await eventually(() => ask("loading", 0).catch(() => true), false, 45_000);
 }
 /** Starts the app afresh with Team and Studio, so that a page that dies in one test cannot fail the next. View 1 is Team, behind Studio in view 2. */
@@ -290,6 +297,7 @@ async function startWithServers(path = "") {
   await stop();
   profile = mkdtempSync(join(profiles, "next-"));
   loads.length = downloads.length = 0;
+  held.clear();
   writeFileSync(join(profile, "servers.json"), JSON.stringify({
     connections: ["Team", "Studio"].map(label => ({ id: label, baseUrl: `${installationsAddress}/${label}${path}`, allowInsecureHttp: true, label, createdAt: 1 })),
   }));
@@ -410,8 +418,10 @@ it("leaves the keyboard where it is when a page below loads again", async () => 
 
 // Needs a window manager, which a bare Xvfb has not. If Openbox is missing, the test fails.
 it("gives the keyboard back when a minimised window returns", { skip: process.platform !== "linux" && "Only Linux takes it away" }, async () => {
-  const manager = spawn("openbox", { stdio: "ignore" });
-  await once(manager, "spawn");
+  // Openbox runs the command when it manages the windows. Before that, a request to minimise is lost.
+  // It ends at once if the desktop has a window manager already.
+  const manager = spawn("openbox", ["--startup", "echo ready"], { stdio: ["ignore", "pipe", "ignore"] });
+  await Promise.race([once(manager.stdout, "data"), once(manager, "exit")]);
   try {
     await startWithServers();
     const focused = () => Promise.all([0, 1, 2].map(view => ask("run", view, "document.hasFocus()")));
@@ -441,7 +451,7 @@ it("keeps a click and the focus when a message arrives in between", async () => 
     await ask("mouse", 0, "mousePressed", ...point);
     const focus = () => ask("run", 0, "document.activeElement.ariaLabel ?? document.activeElement.innerText");
     assert.equal(await focus(), "Remove Team");
-    await ask("sendState", { ...state, down });
+    await ask("sendState", { ...state, trouble: down ? "down" : null });
     await pause(100);
     assert.equal(await focus(), "Remove Team");
     await ask("mouse", 0, "mouseReleased", ...point);
@@ -550,6 +560,159 @@ it("fits a long name on the screen after a server was added", async () => {
     .filter(element => getComputedStyle(element).textOverflow !== "ellipsis").map(({ className, tagName }) => tagName + "." + className)`), []);
   await click(".btn.primary", "Open " + name);
   await eventually(() => ask("order"), [0, 3]);
+});
+
+/** The control that has the focus in the app's own view. */
+const focus = () => ask("run", 0, "document.activeElement.ariaLabel ?? document.activeElement.innerText.trim()").catch(() => null);
+
+it("says when a page has stopped working, and loads it again", async () => {
+  await startWithServers();
+  await ask("crash", 2);
+  await eventually(() => shows("h1"), "This page stopped working.");
+  assert.deepEqual(await ask("order"), [2, 0]);
+  await eventually(focus, "Reload page");
+  await drawn(0);
+  await ask("enter", 0);
+  await eventually(() => ask("order"), [0, 2]);
+  assert.equal(await shows("h1"), null);
+
+  // One that stops while it is behind says so when it is opened. The menu bar loads it again too.
+  await ask("crash", 1);
+  await pause(300);
+  assert.deepEqual(await ask("order"), [0, 2]);
+  await ask("key", 2, "1", [modifier]);
+  await eventually(() => shows("h1"), "This page stopped working.");
+  await ask("menu", "View", "Reload page");
+  await eventually(() => ask("order"), [0, 1]);
+  assert.deepEqual(loads, ["Team", "Studio", "Studio", "Team"]);
+});
+
+it("does not let a page stop a reload, a removal or the end of the app", async () => {
+  await startWithServers();
+  /** Chromium asks only pages that someone has used. */
+  const hold = async (view: number) => {
+    await drawn(view);
+    await ask("run", view, `void addEventListener("beforeunload", event => event.preventDefault())`);
+    await ask("click", view, 100, 100);
+    await eventually(() => ask("run", view, "navigator.userActivation.hasBeenActive"), true);
+  };
+  await hold(2);
+  await ask("menu", "View", "Reload page");
+  await eventually(async () => loads, ["Team", "Studio", "Studio"]);
+  await eventually(() => ask("loading", 2), false);
+  await hold(2);
+  await ask("key", 2, ",", [modifier]);
+  await click("[aria-label='Remove Studio']");
+  await click(".btn.danger", "Remove");
+  await eventually(() => ask("closed", 2), true);
+  await click(".back");
+  await eventually(() => ask("order"), [0, 1]);
+  await hold(1);
+  app.send([0, "quit"]);
+  assert.ok(await until(() => app.exitCode !== null, 10_000), "The page kept the app open");
+});
+
+it("brings its own view back", async () => {
+  await startWithServers();
+  await click(".switch");
+  await eventually(() => ask("order"), [2, 0]);
+  await ask("crash", 0);
+  await eventually(() => shows(".switch b").catch(() => null), "Studio");
+  await eventually(() => ask("order"), [0, 2]);
+  await click(".switch");
+  await eventually(names, ["Team", "Studio*"]);
+  await click(".conn", "Team");
+  await eventually(() => ask("order"), [0, 1]);
+  assert.deepEqual(loads, ["Team", "Studio"]);
+});
+
+it("shows the colour of the theme until a page has drawn something", async () => {
+  await startWithServers();
+  assert.equal(await ask("background"), "#FCFCFC");
+  await stop();
+  await startAgain("--dark");
+  await eventually(() => ask("order"), [0, 1]);
+  assert.equal(await ask("background"), "#000000");
+  assert.equal(await ask("colour", 1), "#000000");
+  await ask("theme", "light");
+  await eventually(() => ask("background"), "#FCFCFC");
+  assert.equal(await ask("colour", 1), "#fcfcfc");
+});
+
+it("says that a page is loading until it arrives", async () => {
+  await startWithServers();
+  held.set("Brief", []);
+  await addServer(installationsAddress + "/Brief");
+  // A page that arrives quickly must not make the text flash, so the text stays hidden at first.
+  await ask("run", 0, `{
+    const times = window.times = [], text = () => document.querySelector(".wait");
+    new MutationObserver(() => { if (text()) times[0] ??= performance.now(); }).observe(document.body, { childList: true });
+    setInterval(() => { if (text()?.innerText) times[1] ??= performance.now(); }, 5);
+  }`);
+  await click(".btn.primary", "Open Brief");
+  await eventually(() => shows(".wait"), "Loading…");
+  await eventually(() => ask("run", 0, "times.length"), 2);
+  const [added, shown] = await ask("run", 0, "times");
+  assert.ok(shown - added > 250, `The text was there after ${shown - added} ms`);
+  assert.deepEqual(await ask("order"), [3, 0]);
+  await until(() => held.get("Brief")!.length > 0, 5000);
+  held.get("Brief")!.forEach(answer => answer());
+  await eventually(() => ask("order"), [0, 3]);
+  await eventually(() => shows(".wait"), null);
+});
+
+it("keeps the keyboard in the menu when a page arrives", async () => {
+  await startWithServers();
+  held.set("Brief", []);
+  await addServer(installationsAddress + "/Brief");
+  await click(".btn.primary", "Open Brief");
+  await eventually(() => shows(".wait"), "Loading…");
+  await click(".switch");
+  await eventually(async () => (await focus())?.split("\n")[0], "Brief");
+  await until(() => held.get("Brief")!.length > 0, 5000);
+  held.get("Brief")!.forEach(answer => answer());
+  await eventually(() => shows(".wait"), null);
+  assert.match(await focus(), /^Brief/);
+  await ask("key", 0, "Up");
+  await eventually(async () => (await focus())?.split("\n")[0], "Studio");
+  await drawn(0);
+  await ask("enter", 0);
+  await eventually(() => ask("order"), [0, 2]);
+});
+
+it("puts the focus where the next key belongs", async () => {
+  await startWithServers();
+  await click(".switch");
+  assert.match(await focus(), /^Studio/);
+  await click(".menu button", "Add server");
+  await type("http://192.0.2.1:99999");
+  await click(".btn.primary");
+  await eventually(() => shows(".msg b"), "This isn’t a web address");
+  assert.deepEqual(await ask("run", 0, "[document.activeElement.id, document.activeElement.selectionStart]"), ["address", 22]);
+  await click(".btn.ghost", "Cancel");
+  await ask("key", 2, ",", [modifier]);
+  await click("[aria-label='Remove Team']");
+  await eventually(focus, "Cancel");
+  await ask("enter", 0);
+  await eventually(focus, "Remove Team");
+  assert.equal(await shows(".dialog"), null);
+
+  // At the start, without a server and with one that gives no answer.
+  await stop();
+  const closed = createServer(), address = await listen(closed);
+  closed.close();
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({ connections: [{ id: "Gone", baseUrl: address, allowInsecureHttp: true, label: "Gone", createdAt: 1 }] }));
+  await startAgain();
+  await eventually(() => shows("h1").catch(() => null), "This server can’t be reached.");
+  await eventually(focus, "Try again");
+  await stop();
+  rmSync(join(profile, "servers.json"));
+  await startAgain();
+  await eventually(() => shows("h1").catch(() => null), "Welcome to Reslope");
+  await eventually(async () => (await focus())?.split("\n")[0], "Add a server");
+  await drawn(0);
+  await ask("enter", 0);
+  await eventually(() => shows("h1"), "Add a server");
 });
 
 it("keeps the list for the next start, and explains a server that is gone", async () => {
