@@ -546,6 +546,33 @@ test("the reader dot snaps, persists and reopens activity without resizing the i
   await page.waitForSelector('.reader-indicator[data-side="left"]');
 });
 
+test("Back closes the comments on a phone without loading the reader again", async t => {
+  const api = await startFixtureApi(t, { readerFixture: true });
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const page = await (await openChromium(t)).newPage();
+  await page.setViewport({ width: 390, height: 844 });
+  await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+  await page.setCookie({ name: "reslope_session", value: "member", domain: "127.0.0.1" });
+  await page.goto(api.apiUrl + "/s/q3");
+  await page.waitForFunction(() => !document.getElementById("web-state"));
+  await revealReader(page);
+  const loads: string[] = [];
+  page.on("request", request => { if (new URL(request.url()).pathname === "/s/q3" || request.url().includes("/api/preview/")) loads.push(request.url()); });
+  const comments = page.locator('.reader-engagement [aria-label="Comments"]');
+  for (const close of [() => page.evaluate(() => { history.back(); }), () => page.locator('.activity-panel [aria-label="Close comments"]').click()]) {
+    await comments.click();
+    await page.waitForSelector('.activity-panel[data-mode="sheet"]');
+    await page.waitForFunction(() => history.state?.commentStep?.open === true);
+    await close();
+    await page.waitForSelector(".activity-panel", { hidden: true });
+    await page.waitForFunction(() => history.state?.commentStep?.open === false);
+  }
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.deepEqual(loads, []);
+  await page.evaluate(() => { history.back(); });
+  await page.waitForFunction(() => location.href === "about:blank");
+});
+
 test("signed-in readers can return Home and use the directory action in the phone reader", async t => {
   const api = await startFixtureApi(t, { folderPreview: true });
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));

@@ -2,10 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { ChevronDown, ChevronUp, PanelLeft, PanelRight, PictureInPicture2, X, type LucideIcon } from "lucide-react";
 import { cn } from "../cn";
 import { Button, Menu, MenuRadioGroup, MenuRadioItem, Pressable } from "../design";
-import { isLow, usePhone } from "../use-phone";
-import { bodyText, cardSurface, sheetPlace } from "./classes";
+import { isLow, useLow, useSheet } from "../use-phone";
+import { bodyText, cardSurface, sheetPlace, touchRow } from "./classes";
 import {
-  dockLimits, dockWidth, floatingBox, parseSide, parseSize, resized, sideAt, swiped, toggled, usualSize, type Edge, type Point, type SheetStep, type Side,
+  dockLimits, dockWidth, floatingBox, parseSide, parseSize, resized, settled, sheetHeights, sideAt, toggled, usualSize, type Edge, type Point, type SheetStep, type Side,
 } from "./core/panel";
 import { useT } from "./locale";
 import "./motion.css";
@@ -37,15 +37,17 @@ function useRoom() {
   return { width, height };
 }
 
+/** How far a pointer went, and when. */
+type Way = Point & { at: number };
 /** Follows one pointer from its press. `ended` learns how far it went, or null when the browser took it away. */
-function follow(press: PointerPress<HTMLElement>, moved: (by: Point, x: number) => void, ended: (by: Point | null) => void) {
+function follow(press: PointerPress<HTMLElement>, moved: (by: Way, x: number) => void, ended: (by: Way | null) => void) {
   const target: HTMLElement = press.currentTarget, { pointerId, clientX, clientY } = press;
   const following = new AbortController();
-  const way = (event: PointerEvent) => ({ x: event.clientX - clientX, y: event.clientY - clientY });
+  const way = (event: PointerEvent) => ({ x: event.clientX - clientX, y: event.clientY - clientY, at: event.timeStamp });
   const on = (name: "pointermove" | "pointerup" | "lostpointercapture", run: (event: PointerEvent) => void) =>
     // The document also hears the end when the pressed element is gone.
     document.addEventListener(name, event => { if (event.pointerId === pointerId) run(event); }, { signal: following.signal });
-  const end = (by: Point | null) => { following.abort(); ended(by); };
+  const end = (by: Way | null) => { following.abort(); ended(by); };
   on("pointermove", event => moved(way(event), event.clientX));
   on("pointerup", event => end(way(event)));
   on("lostpointercapture", () => end(null));
@@ -65,9 +67,9 @@ const modeClass = {
     "data-put:top-(--header-height) data-put:max-h-[var(--panel-max-height,none)] data-put:[translate:var(--panel-left)_calc(max(calc(var(--header-height)+var(--space-1-5)),var(--panel-top))-var(--header-height))]"),
   dock: cn("top-(--reader-top) left-0 transition-[top]", withBar, "bottom-0 border-border bg-card text-foreground animate-[panel-dock_var(--duration-base)_var(--ease-out)]",
     "data-[side=left]:border-r data-[side=left]:[--dock-from:calc(-1*var(--space-6))] data-[side=right]:border-l data-[side=right]:[--dock-from:var(--space-6)] data-[side=right]:[translate:calc(100vw-100%)_0]"),
-  /* Fully open it takes everything under the header, whose buttons stay in reach. */
-  sheet: cn(cardSurface, sheetPlace, "h-[48%] max-h-(--sheet-most) transition-[height,max-height] [--sheet-most:calc(var(--comment-viewport-height,100dvh)-var(--reader-top))]", withBar,
-    "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(168px,30%)] animate-[panel-rise_var(--duration-slow)_var(--ease-out)]"),
+  /* Fully open it takes everything under the header, whose buttons stay in reach. Above a keyboard in a low window it needs that room too. */
+  sheet: cn(cardSurface, sheetPlace, "ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] h-[48%] max-h-(--sheet-most) transition-[height,max-height,translate] duration-(--duration-slow) ease-(--ease-out) data-pulled:transition-none [--sheet-most:calc(var(--comment-viewport-height,100dvh)-var(--reader-top))]",
+    "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(168px,30%)] data-[detent=typing]:h-auto data-[detent=typing]:max-h-(--comment-viewport-height) animate-[panel-rise_var(--duration-slow)_var(--ease-out)]"),
 };
 const behindClass = "fixed inset-x-0 top-(--reader-top) bottom-0 z-(--layer-header)";
 const gripClass = "activity-grip absolute z-3 touch-none focus-visible:bg-ring";
@@ -77,13 +79,15 @@ const gripPlace: Record<Edge, string> = {
   sw: cn("sw left-0 cursor-nesw-resize", inCorner), se: cn("se right-0 cursor-nwse-resize", inCorner),
 };
 
-/** Holds the discussions: docked to a side or floating on a wide screen, and a sheet at the bottom of a phone. */
-export function ActivityPanel({ children, close, visible, thread }: {
+/** Holds the discussions: docked to a side or floating on a wide screen, and a sheet at the bottom of a phone or a low window. */
+export function ActivityPanel({ children, close, visible, thread, typing }: {
   children: ReactNode; close: () => void; visible: boolean;
-  /** The discussion open inside, which only happens on a phone. */
+  /** The discussion open inside. */
   thread: string | null;
+  /** The reader writes with a keyboard on screen, so the sheet is only as high as what they need for that. */
+  typing: boolean;
 }) {
-  const t = useT(), phone = usePhone(), room = useRoom();
+  const t = useT(), sheet = useSheet(), low = useLow(), room = useRoom();
   const root = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(storedSize);
   const [side, setSide] = useState<Side | null>(storedSide);
@@ -97,6 +101,12 @@ export function ActivityPanel({ children, close, visible, thread }: {
     setShownThread(thread);
     // A discussion opens high enough to read.
     if (thread && step === "mini") setStep("peek");
+  }
+  const [wasLow, setWasLow] = useState(low);
+  if (low !== wasLow) {
+    setWasLow(low);
+    // The phone was turned on its side, where half of the height is too little to read.
+    if (low) setStep("full");
   }
   useEffect(() => {
     try { localStorage.setItem(SIZE_KEY, JSON.stringify(size)); } catch { /* The panel keeps its size while the page is open. */ }
@@ -116,18 +126,50 @@ export function ActivityPanel({ children, close, visible, thread }: {
   useLayoutEffect(() => {
     // The reader's page makes room for a docked panel.
     const page = root.current?.closest<HTMLElement>("[data-floating]");
-    if (!page || !side || phone || !visible) return;
+    if (!page || !side || sheet || !visible) return;
     page.dataset.dock = side;
     page.style.setProperty("--activity-dock", `${docked}px`);
     return () => { delete page.dataset.dock; page.style.removeProperty("--activity-dock"); };
-  }, [side, phone, docked, visible]);
+  }, [side, sheet, docked, visible]);
 
   /** One gesture runs at a time; a second finger or button does not start another. */
   const pulling = useRef(false);
-  function pull(press: PointerPress<HTMLElement>, moved: (by: Point, x: number) => void, ended?: (by: Point | null) => void) {
+  function pull(press: PointerPress<HTMLElement>, moved: (by: Way, x: number) => void, ended?: (by: Way | null) => void) {
     if (press.button !== 0 || pulling.current) return;
     pulling.current = true;
     follow(press, moved, by => { pulling.current = false; ended?.(by); });
+  }
+  /** The sheet leaves one of its heights and follows the finger from there, until it settles on the nearest one. */
+  function pullSheet(press: PointerPress<HTMLElement>, grip: boolean) {
+    const node = root.current!, from = node.offsetHeight, rests = sheetHeights(window.innerHeight, parseFloat(getComputedStyle(node).maxHeight));
+    const least = rests[0]!.height, most = rests.at(-1)!.height;
+    /** The last moments of the way, which tell the speed. */
+    let trail = [{ y: 0, at: press.timeStamp }];
+    const recent = (now: number) => trail.filter(({ at }) => now - at < 100);
+    pull(press, by => {
+      if (node.dataset.mode !== "sheet") return;
+      trail = [...recent(by.at), by];
+      const height = Math.min(most, from - by.y);
+      node.dataset.pulled = "";
+      // Its foot stays at the edge of the screen, with the field to write in. Below the lowest height it leaves the screen.
+      node.style.height = `${Math.max(least, height)}px`;
+      node.style.translate = `0 ${Math.max(0, least - height)}px`;
+    }, by => {
+      delete node.dataset.pulled;
+      node.style.height = node.style.translate = "";
+      if (!by) return;
+      const way = Math.abs(by.y), [first] = recent(by.at);
+      if (way < 8) { if (grip) setStep(toggled(step)); return; }
+      const next = way < 24 ? step : settled(rests, from - by.y, first ? (by.y - first.y) / Math.max(1, by.at - first.at) : 0);
+      if (next) { setStep(next); return; }
+      node.style.height = `${least}px`;
+      node.style.translate = "0 100%";
+      void Promise.allSettled(node.getAnimations().map(({ finished }) => finished)).then(() => {
+        close();
+        // A change under way may have kept it open.
+        node.style.height = node.style.translate = "";
+      });
+    });
   }
   function moveBy(press: PointerPress<HTMLElement>) {
     const { left, top } = root.current!.getBoundingClientRect();
@@ -142,33 +184,30 @@ export function ActivityPanel({ children, close, visible, thread }: {
   const setDock = (width: number) => setSize(before => ({ ...before, dock: dockWidth(width, roomNow()) }));
 
   const box = floatingBox({ size, contents, put, room });
-  const mode = phone ? "sheet" : side ? "dock" : "float";
-  const floats = !phone && !side, full = step === "full";
+  const mode = sheet ? "sheet" : side ? "dock" : "float";
+  const floats = !sheet && !side, full = step === "full" && !typing;
   return <>
-    {phone && full && <div className={cn("activity-scrim bg-(--color-scrim)", behindClass)} onClick={() => setStep("peek")} />}
+    {sheet && full && <div className={cn("activity-scrim bg-(--color-scrim)", behindClass)} onClick={() => setStep("peek")} />}
     {target && <div className={cn("activity-dock-guide pointer-events-none w-95 bg-(--color-accent-subtle) data-[side=left]:right-auto data-[side=right]:left-auto", behindClass)} data-side={target} />}
-    <div ref={root} className={cn("activity-panel fixed z-(--layer-overlay) flex w-[var(--panel-width,100%)] flex-col overflow-hidden", bodyText, modeClass[mode])} data-mode={mode} data-side={side} data-detent={step} data-put={floats && put !== null || undefined}
+    <div ref={root} className={cn("activity-panel fixed z-(--layer-overlay) flex w-[var(--panel-width,100%)] flex-col overflow-hidden", bodyText, modeClass[mode])} data-mode={mode} data-side={side} data-detent={sheet && typing ? "typing" : step} data-put={floats && put !== null || undefined}
       style={{
-        "--panel-width": phone ? undefined : `${side ? docked : box.width}px`,
+        "--panel-width": sheet ? undefined : `${side ? docked : box.width}px`,
         "--panel-left": floats ? `${box.left}px` : undefined,
         "--panel-top": floats ? `${box.top}px` : undefined,
         "--panel-height": floats && size.height ? `${box.height}px` : undefined,
         "--panel-max-height": floats && !size.height ? `${box.mostHeight}px` : undefined,
       } as CSSProperties}
       onPointerDown={press => {
-        const pressed = press.target as Element;
-        if (floats && pressed.closest(".comment-panel-header") && !pressed.closest("button, a, input, select, summary, label")) moveBy(press);
+        const pressed = press.target as Element, grip = pressed.closest(".activity-grabber") !== null;
+        if (!grip && (!pressed.closest(".comment-panel-header") || pressed.closest("button, a, input, select, summary, label"))) return;
+        if (floats) moveBy(press); else if (sheet && !typing) pullSheet(press, grip);
       }}>
-      {phone && <Pressable className="activity-grabber grid h-6 w-full flex-none touch-none place-items-center focus-visible:-outline-offset-2" aria-label={t("Adjust sheet height")}
-        onPointerDown={press => pull(press, () => {}, by => {
-          const next = by ? swiped(step, by.y) : step;
-          if (next) setStep(next); else close();
-        })}
+      {sheet && !typing && <Pressable className="activity-grabber grid h-6 w-full flex-none touch-none place-items-center pointer-coarse:before:top-0 pointer-coarse:before:translate-y-0 focus-visible:-outline-offset-2" aria-label={t("Adjust sheet height")}
         // A click without a pointer comes from the keyboard.
         onClick={event => { if (!event.detail) setStep(toggled(step)); }}><span className="h-1 w-10 rounded-full bg-(--color-border-field)" /></Pressable>}
-      <div className={cn("activity-tools absolute right-2 z-2 flex items-center", phone ? "top-6 min-h-10" : "top-2")}>
-        {phone && <Tool label={t(full ? "Collapse comments" : "Expand comments")} icon={full ? ChevronDown : ChevronUp} onClick={() => setStep(toggled(step))} />}
-        {!phone && <Menu align="end" trigger={<Button variant="ghost" size="sm" iconOnly aria-label={t("Panel position")}>
+      <div className={cn("activity-tools absolute z-2 flex items-center", touchRow, sheet ? "right-[calc(var(--space-2)+env(safe-area-inset-right))] min-h-10" : "top-2 right-2", sheet && (typing ? "top-0.5" : "top-6.5"))}>
+        {sheet && !typing && <Tool label={t(full ? "Collapse comments" : "Expand comments")} icon={full ? ChevronDown : ChevronUp} onClick={() => setStep(toggled(step))} />}
+        {!sheet && <Menu align="end" trigger={<Button variant="ghost" size="sm" iconOnly aria-label={t("Panel position")}>
           {side === "left" ? <PanelLeft /> : side ? <PanelRight /> : <PictureInPicture2 />}</Button>}>
           <MenuRadioGroup value={side ?? "float"} onValueChange={next => moveTo(next === "float" ? null : next)}>
             <MenuRadioItem value="right" closeOnClick label={t("Right side")} />
@@ -179,7 +218,7 @@ export function ActivityPanel({ children, close, visible, thread }: {
         <Tool label={t("Close comments")} icon={X} onClick={close} />
       </div>
       {children}
-      {!phone && side && <div role="separator" tabIndex={0} className={cn(gripClass, gripPlace[side === "left" ? "e" : "w"])}
+      {!sheet && side && <div role="separator" tabIndex={0} className={cn(gripClass, gripPlace[side === "left" ? "e" : "w"])}
         aria-orientation="vertical" aria-label={t("Resize sidebar")}
         aria-valuenow={Math.round(docked)} aria-valuemin={limits.least} aria-valuemax={Math.round(limits.most)}
         onPointerDown={press => pull(press, (_, x) => setDock(side === "left" ? x : roomNow().width - x))}
