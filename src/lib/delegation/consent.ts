@@ -1,6 +1,6 @@
 import type { OauthAuthorization } from "@/lib/types";
 import type { Client, Secrets } from "./clients";
-import { apiGrantedScopes, grantedScopes, matchesResource, normalizeResource, OauthError } from "./scopes";
+import { apiGrantedScopes, grantedScopes, matchesResource, normalizeResource, OauthError, parseScopeList, SCOPE_SESSION } from "./scopes";
 
 interface Consent extends Secrets {
   now(): number;
@@ -13,7 +13,7 @@ interface Consent extends Secrets {
   approveOauthAuthorization(id: string, user: string, answer: { codeHash: string; grantId: string; expiresAt: number }, when: number): Promise<boolean>;
 }
 
-const windowMs = 600_000;
+const windowMs = 600_000, sessionCodeMs = 60_000;
 const fields = ["client_id", "redirect_uri", "state", "response_type", "code_challenge", "code_challenge_method", "resource", "scope"];
 const invalid = (title: string, message: string) => ({ kind: "invalid" as const, title, message });
 
@@ -52,7 +52,8 @@ export function consent(io: Consent) {
     }
     const resource = normalizeResource(query.get("resource"), issuer);
     if (!resource) return refuse("invalid_target", "Choose the API or MCP resource for this issuer");
-    const scopes = (resource === issuer + "/api" ? apiGrantedScopes : grantedScopes)(query.get("scope"));
+    const scope = query.get("scope");
+    const scopes = resource === issuer + "/api" ? apiGrantedScopes(scope, client.kind === "app") : grantedScopes(scope);
     if (!scopes) return refuse("invalid_scope", "Check the requested scopes");
     if (!account) return { kind: "login" as const };
     if (byToken) return invalid("Browser sign-in required", "Open the application request in a signed-in browser.");
@@ -68,7 +69,7 @@ export function consent(io: Consent) {
     const returnKind = protocol === "https:" ? "web" : protocol === "http:" ? "loopback" : "native";
     return { kind: "consent" as const, requestId, scopes, clientName: client.name, returnKind,
       returnHost: returnKind === "native" ? protocol + "//" + host : host,
-      clientHost: client.kind === "registered" ? null : new URL(client.id).host };
+      clientHost: client.kind === "metadata-document" ? new URL(client.id).host : null };
   }
 
   async function answer(id: string, user: string, issuer: string, allow: boolean) {
@@ -81,7 +82,8 @@ export function consent(io: Consent) {
       return reply(row.redirectUri, row.state, issuer, { error: "access_denied", error_description: "Permission declined" });
     }
     const code = io.random(32);
-    const approved = { codeHash: io.hash(code), expiresAt: now + windowMs, grantId: "grant_" + io.random(16) };
+    const lifetime = parseScopeList(row.scope).includes(SCOPE_SESSION) ? sessionCodeMs : windowMs;
+    const approved = { codeHash: io.hash(code), expiresAt: now + lifetime, grantId: "grant_" + io.random(16) };
     if (!await io.approveOauthAuthorization(id, user, approved, now)) throw expired;
     return reply(row.redirectUri, row.state, issuer, { code });
   }

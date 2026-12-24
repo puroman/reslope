@@ -134,7 +134,7 @@ Reslope is its own authorization server. Clients discover it at `/.well-known/oa
 | Permissions | `artifacts:read` and `artifacts:write`. A client can also ask for `openid` and `email`. |
 | Lifetime | Access tokens last one hour. Refresh tokens change on each use, last 30 days and end 90 days after approval. |
 | Client registration | Open by default. `RESLOPE_OAUTH_DCR=off` closes dynamic registration. |
-| Allowed clients | `RESLOPE_OAUTH_CLIENT_HOSTS` limits which hosts a client may return to. Empty means any. |
+| Allowed clients | `RESLOPE_OAUTH_CLIENT_HOSTS` limits which hosts a client may return to. Empty means any. The [Reslope app](APP-SIGN-IN.md) is always allowed. |
 | Return addresses | HTTPS, a local listener, `cursor:`, `vscode:`, `vscode-insiders:` or an app scheme such as `com.example.app:`. Add others with `RESLOPE_OAUTH_APP_SCHEMES`. |
 
 Administrators can change the last three in **Administration → Settings**.

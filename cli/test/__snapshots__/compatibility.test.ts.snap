@@ -38,9 +38,14 @@ Commands:
                                    artifact and links the folder to it in
                                    .reslope.json; later pushes add a new
                                    version.
-  pull <slug> [dir]                Download an artifact into a new folder and
+  pull [options] [slug] [dir]      Download an artifact into a new folder and
                                    link the folder, so reslope push publishes
-                                   your changes as its next version
+                                   your changes as its next version. Without a
+                                   slug, bring the server's newer version into a
+                                   linked folder.
+  status [dir]                     Compare a linked folder with its artifact:
+                                   the same, changed here, newer on the server,
+                                   or changed on both sides. Changes nothing.
   versions                         List, restore and designate versions of an
                                    artifact
   lifecycle                        Manage artifact lifecycle
@@ -94,6 +99,7 @@ Common tasks:
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
   reslope pull YOUR_SLUG                     # download into a linked folder
+  reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
   reslope comments list YOUR_SLUG --json     # read feedback before revising
   reslope info YOUR_SLUG                     # version and file names
@@ -606,31 +612,37 @@ Options:
                          passcode, or none (default); creates an independent
                          discussion (default: false)
   -h, --help             display help for command",
-  "reslope pull": "Usage: reslope pull [options] <slug> [dir]
+  "reslope pull": "Usage: reslope pull [options] [slug] [dir]
 
 Download an artifact into a new folder and link the folder, so reslope push
-publishes your changes as its next version
+publishes your changes as its next version. Without a slug, bring the server's
+newer version into a linked folder.
 
 Arguments:
-  slug
-  dir         new or empty folder (default: the slug)
+  slug           artifact to download, or a linked folder to update (default:
+                 the current folder)
+  dir            new or empty folder (default: the slug)
 
 Options:
-  -h, --help  display help for command",
+  --take-server  update a linked folder even if it changed; its own changes are
+                 lost
+  -h, --help     display help for command",
   "reslope push": "Usage: reslope push [options] [dir]
 
 Publish a folder. The first push creates an artifact and links the folder to it
 in .reslope.json; later pushes add a new version.
 
 Arguments:
-  dir                   folder to publish (default: ".")
+  dir                      folder to publish (default: ".")
 
 Options:
-  -t, --title <title>   title for a new artifact
-  --description <text>  one-line description, up to 200 characters
-  --visibility <state>  request main-link access (private, team, unlisted or
-                        public)
-  -h, --help            display help for command",
+  -t, --title <title>      title for a new artifact
+  --description <text>     one-line description, up to 200 characters
+  --visibility <state>     request main-link access (private, team, unlisted or
+                           public)
+  --expected-version <id>  put this folder on top of this server version instead
+                           of the linked one
+  -h, --help               display help for command",
   "reslope read": "Usage: reslope read [options] <slug>
 
 Read a remote report/document for summarizing or reuse; --file reads one
@@ -702,6 +714,16 @@ Options:
   "reslope skill": "Usage: reslope skill [options]
 
 Print the platform's publishing guide for agents (/for-agents.md)
+
+Options:
+  -h, --help  display help for command",
+  "reslope status": "Usage: reslope status [options] [dir]
+
+Compare a linked folder with its artifact: the same, changed here, newer on the
+server, or changed on both sides. Changes nothing.
+
+Arguments:
+  dir         linked folder (default: ".")
 
 Options:
   -h, --help  display help for command",

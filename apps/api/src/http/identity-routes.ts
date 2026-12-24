@@ -1,3 +1,4 @@
+import { openAppSession } from "@/lib/application/identity/app-session";
 import * as linked from "@/lib/application/identity/linked-accounts";
 import * as exchange from "@/lib/application/identity/exchange";
 import * as discovery from "@/lib/application/identity/discovery";
@@ -12,6 +13,7 @@ import * as personalTokens from "@/lib/application/identity/tokens";
 export function identityRoutes() {
   return identityRouter({
     "/api/v1/auth/me": { GET: withRequest(identity.GET) },
+    "/api/v1/auth/app-session": { POST: withRequest(openAppSession) },
     "/api/v1/auth/logout": { POST: withRequest(logout) },
     "/api/auth/backchannel-logout": { POST: withRequest(backchannelLogout.POST) },
     "/api/v1/device/start": { POST: withRequest(linked.deviceStart) },

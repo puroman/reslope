@@ -22,8 +22,12 @@ export function safeRelativePath(input: string, packagePaths = false) {
   return name;
 }
 
-const excluded = (part: string, packages: boolean) => IGNORED_NAMES.has(part) || part === ".DS_Store" ||
+/** The link file and the working folder of a pull belong to this computer, so no server receives them. */
+const LOCAL_ONLY = /^\.reslope(\.json$|-pull-)/;
+const excluded = (part: string, packages: boolean) => IGNORED_NAMES.has(part) || part === ".DS_Store" || LOCAL_ONLY.test(part) ||
   (!packages && (part.startsWith(".") || REJECTED_DIRS.has(part.toLowerCase())));
+/** Whether a directory upload would send this path. */
+export const uploads = (relpath: string, packages: boolean) => !relpath.split("/").some(part => excluded(part, packages));
 
 const checks = new WeakMap<Blob, () => Promise<void>>();
 /** Rejects with NotReadableError when the file behind this blob has changed since fileBlob opened it. */
