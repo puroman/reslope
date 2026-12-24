@@ -56,6 +56,10 @@ Desktop
   Nothing of it is in the server images or the CLI. The Electron download comes with its own
   LICENSE and LICENSES.chromium.html.
 
+Mobile
+- The phone app in apps/mobile uses Expo and React Native, MIT. Nothing of it is in the server
+  images or the CLI.
+
 Source and packaging
 - The RAR fixtures are from libarchive v3.8.2. See test/fixtures/archives/LICENSE
   and test/fixtures/archives/README.md.
