@@ -22,7 +22,7 @@ test("checks WCAG AA text contrast against the rendered palette", () => {
   assert.deepEqual(generate().contrastFailures, []);
   const gray = L => ({ L, C: 0, H: 0 });
   const names = generate().files["tokens.css"].match(/(?<=--)[\w-]+(?=:)/g).map(name => name.replace(/^color-/, ""));
-  const colors = Object.fromEntries(names.map(name => [name, gray(/foreground|text|^on-/.test(name) ? 0 : 1)]));
+  const colors = Object.fromEntries(names.map(name => [name, gray(/foreground|text|^on-|^border-field$|^(sidebar-)?ring$/.test(name) ? 0 : 1)]));
   colors.success = colors.destructive = gray(0);
   colors["destructive-foreground"] = gray(1);
   assert.deepEqual(checkTextContrast({ light: colors }), []);
