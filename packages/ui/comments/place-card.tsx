@@ -26,8 +26,9 @@ export function usePlaces(places: CommentPlaces | undefined) {
   return useSyncExternalStore(subscribe, getState, getState);
 }
 
-function dockOf(card: HTMLElement) {
-  const page = card.closest<HTMLElement>("[data-floating]"), side = page?.dataset.dock;
+/** The docked panel over the page that holds this element. */
+export function dockOf(within: Element) {
+  const page = within.closest<HTMLElement>("[data-floating]"), side = page?.dataset.dock;
   return side === "left" || side === "right" ? { side, width: parseFloat(page!.style.getPropertyValue("--activity-dock")) || 0 } as const : null;
 }
 
@@ -36,8 +37,11 @@ const awayClass = "data-away:invisible data-away:opacity-0 data-arriving:pointer
 const returnClass = cn("place-return fixed left-(--return-left) z-[calc(var(--layer-overlay)+1)] rounded-full", cardSurface,
   "data-[to=up]:top-[calc(var(--reader-top,0px)+var(--space-2))] data-[to=down]:bottom-2 animate-[place-card-enter_var(--duration-fast)_var(--ease-out)]");
 
-/** Where the bar ends now. It moves while it comes and goes. */
-export const barEnd = (card: Element) => Math.max(0, card.closest("[data-floating]")?.querySelector(".reader-header")?.getBoundingClientRect().bottom ?? 0);
+const bars = (within: Element) => [...within.closest("[data-floating]")?.querySelectorAll<HTMLElement>(".reader-header, .reader-artifact-status") ?? []];
+/** Where the bar and the strip under it end now. They move while they come and go. */
+export const barEnd = (within: Element) => Math.max(0, ...bars(within).map(bar => bar.getBoundingClientRect().bottom));
+/** Where they end while they are there. */
+export const barRest = (within: Element) => Math.max(0, ...bars(within).map(bar => bar.offsetTop + bar.offsetHeight));
 
 /** A card over the page that stands next to one place, follows it, and leaves and returns with it. */
 export function PlaceCard({ places, id, position, label, stays, onReturn, children }: {
@@ -95,14 +99,12 @@ export function PlaceCard({ places, id, position, label, stays, onReturn, childr
     const size = new ResizeObserver(again), node = card.current!;
     size.observe(node);
     window.addEventListener("resize", again, { signal });
-    // A docked panel slides the page aside, and the bar slides away.
+    // The bar slides away, and the reader changes the width of a docked panel.
     document.addEventListener("transitionend", again, { signal });
     const page = node.closest<HTMLElement>("[data-floating]");
-    let next = 0;
-    const slide = () => { again(); cancelAnimationFrame(next); if (page?.dataset.docking !== undefined) next = requestAnimationFrame(slide); };
-    const docked = new MutationObserver(slide);
-    if (page) docked.observe(page, { attributes: true, attributeFilter: ["data-dock", "data-docking", "style"] });
-    return () => { listening.abort(); size.disconnect(); docked.disconnect(); cancelAnimationFrame(next); };
+    const docked = new MutationObserver(again);
+    if (page) docked.observe(page, { attributes: true, attributeFilter: ["data-dock", "style"] });
+    return () => { listening.abort(); size.disconnect(); docked.disconnect(); };
   }, []);
   const arriving = gone?.to === null;
   useEffect(() => {
