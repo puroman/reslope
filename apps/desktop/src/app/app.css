@@ -92,6 +92,8 @@ svg { flex: none; display: block; }
 .msg.warn svg { color: var(--warning-foreground); }
 .check { display: flex; align-items: flex-start; gap: 9px; font: var(--ui); }
 .check input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--primary); }
+.wait { display: flex; align-items: center; gap: 8px; color: var(--color-text-secondary); font: var(--ui); animation: appear 0s .3s backwards; }
+@keyframes appear { from { visibility: hidden; } }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { rotate: 1turn; } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
