@@ -11,6 +11,25 @@ export function commentQuote(text: string, length = 30) {
   return line;
 }
 
+type Quote = { exact: string; end?: string };
+/** The words a comment is about. Of a long passage only its beginning and its end are kept. */
+export const quoteText = (quote: Quote | undefined) => quote && [quote.exact, quote.end].filter(Boolean).join(" … ");
+
+/** Letters of East Asian scripts and emoji take the room of two others. */
+const room = (letter: string) => /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60]|\p{Extended_Pictographic}/u.test(letter) ? 2 : 1;
+/** One line each at the width of a card. */
+const BEGINNING = 40, ENDING = 32;
+/** The last words of a text that is too long for two lines, or null when all of it fits. */
+export function lastWords(text: string) {
+  const letters = [...new Intl.Segmenter().segment(text)].map(({ segment }) => segment);
+  if (letters.reduce((sum, letter) => sum + room(letter), 0) <= BEGINNING + ENDING) return null;
+  let at = letters.length, left = ENDING;
+  while (at > 0 && (left -= room(letters[at - 1]!)) >= 0) at--;
+  const end = letters.slice(at).join(""), word = letters[at - 1] === " " ? 0 : end.indexOf(" ") + 1;
+  // A whole first word, unless that would leave next to nothing.
+  return "… " + (word < end.length / 2 ? end.slice(word) : end).trimStart();
+}
+
 const pageLabel = (anchor: CommentAnchor, t: Translator) => anchor.kind === "pdf" ? t("Page {page}", { page: anchor.page }) : null;
 export const commentAnchorSource = (anchor: CommentAnchor, t: Translator) =>
   [anchor.filePath, pageLabel(anchor, t)].filter(Boolean).join(" · ");

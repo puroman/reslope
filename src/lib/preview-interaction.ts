@@ -7,18 +7,21 @@ function interactionRuntime(type: string, scrollType: string) {
   const onCommentPin = (event: Event) =>
     event.target instanceof Element && event.target.closest("[data-artifact-comment-overlay]");
   const report = (dismissReader: boolean) => parent.postMessage({ type, dismissReader }, origin);
+  // A press may be the start of a selection, which the reader can comment on. Only a press that selects nothing dismisses it.
+  const hasSelected = () => window.getSelection()?.isCollapsed === false;
   let awaitingTap = false;
   window.addEventListener("pointerdown", event => {
     awaitingTap = false;
     if (onCommentPin(event)) return;
-    awaitingTap = event.isPrimary && event.pointerType !== "mouse";
-    report(event.pointerType === "mouse");
+    // While the reader picks a place for a comment, the press belongs to that.
+    awaitingTap = event.isPrimary && document.documentElement.dataset.artifactCommentSelect === undefined;
+    report(false);
   }, { capture: true, passive: true });
   window.addEventListener("pointercancel", () => { awaitingTap = false; }, { capture: true, passive: true });
   window.addEventListener("click", event => {
     if (!awaitingTap || !event.isTrusted || event.detail === 0) return;
     awaitingTap = false;
-    if (!onCommentPin(event)) report(true);
+    if (!onCommentPin(event) && !hasSelected()) report(true);
   }, { capture: true, passive: true });
   window.addEventListener("keydown", event => {
     if (event.key === "Escape") report(true);

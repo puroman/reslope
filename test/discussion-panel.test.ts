@@ -50,13 +50,14 @@ it("starts docked at the right unless the window is narrow or the reader chose o
 });
 
 describe("where a card stands", () => {
-  const stage = cardStage(room, { side: "right", width: 380 }), size = { width: 340, height: 300 };
+  const stage = cardStage(room, { side: "right", width: 380 }, 60), size = { width: 340, height: 300 };
   const spot = (left: number, top: number, kept?: "left" | "below") => cardBox({ stage, size, kept, place: { left, top, width: 28, height: 28 } });
 
-  it("keeps to the part of the window that the header and a docked panel leave free", () => {
+  it("keeps to the part of the window that the bar and a docked panel leave free", () => {
     expect(stage).toEqual({ left: 8, top: 68, width: 884, height: 724 });
-    expect(cardStage(room, { side: "left", width: 380 })).toMatchObject({ left: 388, width: 884 });
-    expect(cardStage(room, null)).toMatchObject({ left: 8, width: 1264 });
+    expect(cardStage(room, { side: "left", width: 380 }, 60)).toMatchObject({ left: 388, width: 884 });
+    expect(cardStage(room, null, 60)).toMatchObject({ left: 8, width: 1264 });
+    expect(cardStage(room, null, 0)).toMatchObject({ top: 8, height: 784 });
   });
 
   it("stands beside its place without covering it", () => {
@@ -71,11 +72,22 @@ describe("where a card stands", () => {
     expect(spot(200, 200, "left")).toMatchObject({ side: "right" });
   });
 
-  it("stands in the far corner without a place or without room beside it", () => {
+  it("stands in the upper corner without a place, and where there is more room below or above a wide one", () => {
     expect(cardBox({ stage, size, place: null })).toEqual({ x: 552, y: 68, side: null });
     const wide = { left: 20, top: 100, width: 860, height: 500 };
-    expect(cardBox({ stage, size, place: wide })).toEqual({ x: 552, y: 492, side: null });
-    expect(cardBox({ stage, size, place: { ...wide, top: 280 } })).toEqual({ x: 552, y: 68, side: null });
+    expect(cardBox({ stage, size, place: wide })).toEqual({ x: 540, y: 492, side: "below" });
+    expect(cardBox({ stage, size, place: { ...wide, top: 280 } })).toEqual({ x: 540, y: 68, side: "above" });
+  });
+
+  it("moves no farther than its place while the page scrolls", () => {
+    const place = { left: 20, top: 700, width: 860, height: 60 };
+    let { side, ...at } = cardBox({ stage, size, place });
+    for (let top = 700; top > -60; top -= 10) {
+      const next = cardBox({ stage, size, place: { ...place, top }, kept: side, scrolling: true });
+      expect(Math.abs(next.y - at.y) + Math.abs(next.x - at.x)).toBeLessThanOrEqual(10);
+      expect(next.side).toBe(side);
+      ({ side, ...at } = next);
+    }
   });
 });
 

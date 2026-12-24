@@ -85,6 +85,13 @@ describe("Quotes require support in the stored page", () => {
     save(markup);
     expect((await inspect(element(quote))).excerpt).toBe(quote);
   });
+  it("accepts a long passage by its beginning and its end, in this order", async () => {
+    save("<p>First words</p><p>Something between</p><p>last words</p>");
+    const passage = (exact: string, end: string) => inspect({ ...element(exact), quote: { exact, end } });
+    expect((await passage("First words", "last words")).excerpt).toBe("First words … last words");
+    expect((await passage("last words", "First words")).excerpt).toBeNull();
+    expect((await passage("First words", "invented")).excerpt).toBeNull();
+  });
   it("excludes script and form values and refuses a fabricated heading", async () => {
     save('<html><body><h1>Public heading</h1><script>SECRET_SCRIPT</script><form><textarea>SECRET_FORM</textarea><input value="SECRET_INPUT"></form></body></html>');
     expect((await inspect(whole())).excerpt).toBe("Public heading");
