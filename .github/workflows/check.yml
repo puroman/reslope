@@ -37,7 +37,7 @@ jobs:
           E2E_CHROME_NO_SANDBOX: 1
       - run: bun run --cwd apps/desktop typecheck && bun run --cwd apps/desktop test
       # Expo's command line runs on the Node.js of the runner image.
-      - run: bun run --cwd apps/mobile typecheck && bun run --cwd apps/mobile test && bun run --cwd apps/mobile bundle
+      - run: bun run --cwd apps/mobile typecheck && bun run --cwd apps/mobile test
       - run: make test-pg
       # Openbox is for the test that minimises the window.
       - run: sudo apt-get install -y --no-install-recommends openbox

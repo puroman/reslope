@@ -14,9 +14,10 @@ import type { Session, Site } from "@/lib/types";
 const stateOf = (site: Site) => site.lifecycleState ?? "active";
 const directRequest = (slug: string, base = "http://localhost") => new Request(new URL(siteUrl(slug), base));
 
-async function officialNumber(site: Site): Promise<number> {
+/** Its place among all versions, from 1. */
+async function versionNumber(site: Site, versionId: string): Promise<number> {
   const order = config.dbDriver === "postgres" ? "seq" : "rowid";
-  const [row] = await rbacQuery(`SELECT COUNT(*) AS n FROM versions WHERE site_id=$1 AND ${order}<=(SELECT ${order} FROM versions WHERE id=$2)`, [site.id, site.officialVersionId ?? null]);
+  const [row] = await rbacQuery(`SELECT COUNT(*) AS n FROM versions WHERE site_id=$1 AND ${order}<=(SELECT ${order} FROM versions WHERE id=$2)`, [site.id, versionId]);
   return Number(row?.n ?? 0);
 }
 
@@ -46,12 +47,15 @@ async function project(site: Site, request: Request, session: Session | null, op
     : (id: string) => !site.takenDownAt && (id === site.currentVersionId || id === site.officialVersionId);
   const readable = (version: string) => allows(version) && publicationPolicy.allowsRequestVersion(request, site, version);
   if (site.officialVersionId && await readable(site.officialVersionId)) {
-    const number = options.listVersionNumber ?? await officialNumber(site);
+    const number = options.listVersionNumber ?? await versionNumber(site, site.officialVersionId);
     if (number > 0) status.official = { versionId: site.officialVersionId, number };
   }
   if (options.selectedVersionId) {
     const versionId = options.selectedVersionId;
     status.selected = { versionId, role: versionId === status.official?.versionId ? "official" : versionId === site.currentVersionId ? "latest" : "other" };
+    // Only for a version that /official lists for this reader too, with the same number.
+    const number = versionId === status.official?.versionId ? status.official.number : await readable(versionId) ? await versionNumber(site, versionId) : 0;
+    if (number > 0) status.selected.number = number;
   }
   if (state === "active" && !site.draft && !site.takenDownAt) {
     if (status.official) status.recommended = { slug: site.slug, versionId: status.official.versionId, basis: "official" };
