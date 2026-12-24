@@ -17,9 +17,9 @@ A server shows pages that other people uploaded, and [we assume that the uploade
 
 | | Allowed | Refused |
 | --- | --- | --- |
-| **Requests** of any page in the window | The server's own address, and `https:` and `wss:` to names on the internet | IP addresses, `localhost`, names of a local network, other ports on the server's computer, and plain `http:` |
+| **Requests** of any page in the window | The server's own address, and `https:` and `wss:` to names on the internet | IP addresses, `localhost`, names of a local network, other ports on the server's host name, and plain `http:` |
 | **Leaving the server** | Pages of the server. An uploaded page may embed a page from another site, such as a video | New windows, and any other address in the window or in the reader |
-| **Links to other sites** | Open in the system browser, one for each click, Enter or Space | Links that a page opens by itself, links to local addresses or to the server's own computer, and links with a user name or password in them |
+| **Links to other sites** | Open in the system browser, one for each click, Enter or Space | Links that a page opens by itself, links to local addresses or to the server's host name, and links with a user name or password in them |
 | **Permissions** | Copying to the clipboard and full screen, for the server's own pages, because “Copy link” and the reader's full screen need them | Everything else, and everything for uploaded pages: notifications, location, camera, microphone, reading the clipboard, devices |
 
 Pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to them.
