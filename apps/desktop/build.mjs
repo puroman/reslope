@@ -1,10 +1,20 @@
-import { copyFile } from "node:fs/promises";
+import { copyFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const at = path => join(import.meta.dirname, path);
+const icons = ["arrow-left", "check", "chevron-right", "chevrons-up-down", "circle-alert", "circle-arrow-up", "cloud-off", "globe", "list", "loader-circle",
+  "lock-open", "plus", "server", "settings", "trash"];
 
-/** Bundles the main process, which Electron runs with its own Node.js. */
+/** Bundles the main process, which Electron runs with its own Node.js, and the app's own view with its preload script. */
 export async function build() {
+  await rm(at("dist"), { recursive: true, force: true });
+  const drawings = await Promise.all(icons.map(async name => [name, (await import(`lucide-react/dist/esm/icons/${name}.mjs`)).__iconData.node]));
   await Bun.build({ entrypoints: [at("src/main.ts")], outdir: at("dist"), target: "node", format: "esm", external: ["electron"] });
-  await copyFile(at("src/no-server.html"), at("dist/no-server.html"));
+  // A preload script in Chromium's sandbox has to be CommonJS.
+  await Bun.build({ entrypoints: [at("src/app/preload.ts")], outdir: at("dist/app"), target: "node", format: "cjs", external: ["electron"], naming: "[name].cjs" });
+  await Bun.build({ entrypoints: [at("src/app/page.ts")], outdir: at("dist/app"), target: "browser", format: "iife",
+    define: { ICONS: JSON.stringify(Object.fromEntries(drawings)) } });
+  for (const name of ["index.html", "app.css"]) await copyFile(at("src/app/" + name), at("dist/app/" + name));
+  await copyFile(fileURLToPath(import.meta.resolve("@reslope/ui/design/tokens.css")), at("dist/app/tokens.css"));
 }

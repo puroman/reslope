@@ -1,0 +1,40 @@
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { session, WebContentsView, type WebPreferences } from "electron";
+import { validArguments, type Calls, type Screen, type State } from "./calls";
+
+const folder = join(import.meta.dirname, "app");
+const address = pathToFileURL(join(folder, "index.html")).href;
+const files = ["index.html", "page.js", "app.css", "tokens.css"].map(name => pathToFileURL(join(folder, name)).href);
+
+/** The app's own strip and screens. It shows only files that ship with the app, and it alone has a preload script. */
+export function createAppView(isolated: WebPreferences, handlers: Calls) {
+  const own = session.fromPartition("app");
+  own.webRequest.onBeforeRequest(({ url }, done) => done({ cancel: !files.includes(url) && !url.startsWith("devtools:") }));
+  own.setPermissionRequestHandler((_contents, _permission, done) => done(false));
+  own.setPermissionCheckHandler(() => false);
+
+  const view = new WebContentsView({ webPreferences: { ...isolated, session: own, preload: join(folder, "preload.cjs") } });
+  // The page below stays visible around an open menu.
+  view.setBackgroundColor("#00000000");
+  const contents = view.webContents;
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  contents.on("will-frame-navigate", event => event.preventDefault());
+
+  for (const name of Object.keys(handlers) as (keyof Calls)[]) {
+    // These handlers belong to this view. A call from any other view finds none.
+    contents.ipc.handle(name, (event, ...values) => {
+      if (event.senderFrame !== contents.mainFrame || event.senderFrame.url !== address || !validArguments(name, values)) {
+        throw new Error("Refused: " + name);
+      }
+      return (handlers[name] as (...values: unknown[]) => unknown)(...values);
+    });
+  }
+
+  return {
+    view,
+    load: () => contents.loadURL(address),
+    sendState: (state: State) => contents.send("state", state),
+    show: (screen: Screen | null) => contents.send("show", screen),
+  };
+}

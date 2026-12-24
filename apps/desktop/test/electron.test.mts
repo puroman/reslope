@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import electron from "electron";
 import { build } from "../build.mjs";
 
@@ -52,7 +53,7 @@ async function hostile(neighbour: string) {
 
   const report: Report = {
     where,
-    node: ["process", "require", "module", "Buffer", "electron"].filter(name => name in window).join(),
+    node: ["process", "require", "module", "Buffer", "electron", "reslope"].filter(name => name in window).join(),
     popup: [target("popup"), "https://outside.example.test/", "/own-page"].map(address => String(window.open(address))).join(),
     notifications: await Notification.requestPermission(),
     geolocation: await new Promise(done => navigator.geolocation.getCurrentPosition(() => done("granted"), error => done(String(error.code)))),
@@ -84,8 +85,13 @@ async function until(ready: () => boolean, ms: number) {
   for (const end = Date.now() + ms; !ready() && Date.now() < end;) await pause(20);
   return ready();
 }
+async function eventually<T>(read: () => Promise<T>, expected: T) {
+  let seen = await read();
+  for (const end = Date.now() + 10_000; !isDeepStrictEqual(seen, expected) && Date.now() < end; seen = await read()) await pause(50);
+  assert.deepEqual(seen, expected);
+}
 const profile = mkdtempSync(join(tmpdir(), "reslope-desktop-"));
-let app: ChildProcess, neighbourAddress: string;
+let app: ChildProcess, neighbourAddress: string, installationsAddress: string;
 
 const neighbour = createServer((request, response) => {
   arrived.push(request.url!);
@@ -117,17 +123,57 @@ const pages = createServer(async (request, response) => {
     <script>(${watchMouse})("${frame ? "frame" : "window"}"); (${hostile})(${JSON.stringify(neighbourAddress)})</script>`);
 }).on("upgrade", (request, socket) => { ownSockets.push(request.url!); socket.destroy(); });
 
-before(async () => {
-  await build();
-  neighbourAddress = await listen(neighbour);
-  const server = await listen(pages);
+/** A Reslope server under each of three paths, and paths that are something else. */
+const loads: string[] = [];
+const installations = createServer((request, response) => {
+  const [, place, ...rest] = request.url!.split("/");
+  if (rest.join("/") !== "api/v1/instance") {
+    loads.push(place);
+    return response.setHeader("content-type", "text/html").end(`<!doctype html><title>${place}</title><body>${place}`);
+  }
+  if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
+  if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
+  if (place === "web") return response.end("<!doctype html>");
+  response.end(JSON.stringify({ displayName: place, signInEnabled: true, ...(place !== "old" && { apiVersions: ["1"] }) }));
+});
+
+const waiting = new Map<number, { resolve(result: unknown): void; reject(error: Error): void }>();
+let asked = 0;
+/** Runs one of the actions in app.mjs. View 0 is the app's own, and the servers follow. */
+function ask(action: string, ...values: unknown[]): Promise<any> {
+  return new Promise((resolve, reject) => {
+    waiting.set(++asked, { resolve, reject });
+    app.send([asked, action, ...values]);
+  });
+}
+
+function start(...options: string[]) {
   // The package's types describe the module inside the app. Outside it, the export is the program's path.
-  app = spawn(String(electron), [join(import.meta.dirname, "app.mjs"), "--server", server, "--user-data-dir=" + profile],
+  // Behind other windows or a locked screen, a page counts as hidden and gets no clicks. The switch turns that off.
+  app = spawn(String(electron), ["--disable-backgrounding-occluded-windows", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
     { stdio: ["inherit", "inherit", "inherit", "ipc"] }).on("message", message => {
-      const { opened: address, note: text } = message as { opened?: string; note?: string };
+      const { opened: address, note: text, id, result, error } = message as { opened?: string; note?: string; id?: number; result?: unknown; error?: string };
+      if (id) {
+        if (error) waiting.get(id)!.reject(new Error(error));
+        else waiting.get(id)!.resolve(result);
+        return;
+      }
       if (address) opened.push(new URL(address).pathname);
       note(text ?? "opened " + address);
     });
+}
+
+async function stop() {
+  if (app?.exitCode !== null || app.signalCode !== null) return;
+  app.kill();
+  await once(app, "exit");
+}
+
+before(async () => {
+  await build();
+  neighbourAddress = await listen(neighbour);
+  installationsAddress = await listen(installations);
+  start("--server", await listen(pages));
   for (const end = Date.now() + 45_000; reports.size < 2; await new Promise(done => setTimeout(done, 100))) {
     assert.equal(app.exitCode, null, "The app stopped early");
     assert.ok(Date.now() < end, "No report from the page. It may have left the window. Reports: " + [...reports.keys()]);
@@ -135,11 +181,9 @@ before(async () => {
 });
 
 after(async () => {
-  if (app?.exitCode === null && app.signalCode === null) {
-    app.kill();
-    await once(app, "exit");
-  }
+  await stop();
   pages.close();
+  installations.close();
   neighbour.close();
   rmSync(profile, { recursive: true, force: true });
 });
@@ -183,7 +227,7 @@ it("opens one outside link in the system browser per click, and none without a c
     let tries = 0;
     for (; tries < 5 && !arrives(); tries++) {
       note(`test click ${x},${y}`);
-      app.send([x, y]);
+      await ask("click", 1, x, y);
       await until(arrives, 2000);
     }
     if (tries > 1) console.log(`Sent ${tries} times. ${log()}`);
@@ -193,4 +237,147 @@ it("opens one outside link in the system browser per click, and none without a c
     await pause(300);
     assert.deepEqual(opened, expected, "Wrong links after " + log());
   }
+});
+
+/** What the app's own view shows: its strip, then its screen or menu. */
+const shows = (selector = "body") => ask("run", 0, `document.querySelector(${JSON.stringify(selector)})?.innerText.replace(/\\s+/g, " ").trim() ?? null`);
+/** Chromium drops clicks and keys until a page has drawn something. */
+const drawn = (view: number) => eventually(() => ask("run", view, `performance.getEntriesByType("paint").length > 0`), true);
+async function click(selector: string, text = "") {
+  const find = () => ask("run", 0, `(() => {
+    const element = [...document.querySelectorAll(${JSON.stringify(selector)})].find(element => element.innerText.includes(${JSON.stringify(text)}));
+    if (!element) return null;
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return [x + width / 2, y + height / 2];
+  })()`);
+  let point = await find();
+  for (const end = Date.now() + 10_000; !point && Date.now() < end; point = await find()) await pause(50);
+  assert.ok(point, `No ${selector} with “${text}” in: ${await shows()}`);
+  await drawn(0);
+  await ask("click", 0, ...point);
+}
+const type = (address: string) => ask("run", 0, `{
+  const field = document.querySelector("#address");
+  field.value = ${JSON.stringify(address)};
+  field.dispatchEvent(new Event("input"));
+}`);
+async function addServer(address: string) {
+  await click(".switch");
+  await click(".menu button", "Add server");
+  await type(address);
+  await click(".btn.primary");
+}
+const pagesName = () => "127.0.0.1:" + (pages.address() as AddressInfo).port;
+const modifier = process.platform === "darwin" ? "meta" : "control";
+const names = () => ask("run", 0, `[...document.querySelectorAll(".conn")].map(row => row.querySelector("b").innerText + (row.ariaChecked === "true" ? "*" : ""))`);
+
+it("explains why an address cannot be added", async () => {
+  await click(".switch");
+  assert.deepEqual(await ask("order"), [1, 0], "The menu is above the server");
+  await click(".menu button", "Add server");
+  const before = arrived.length;
+  for (const [address, title] of [
+    ["http://192.0.2.1", "This address isn’t encrypted"],
+    [installationsAddress + "/web", "This isn’t a Reslope server"],
+    [installationsAddress + "/large", "This isn’t a Reslope server"],
+    [installationsAddress + "/old", "This server runs an older Reslope"],
+    [installationsAddress + "/moved", installationsAddress.replace("http://", "") + "/moved sends you to another address"],
+    // Port 9 is one that Chromium refuses to use.
+    ["http://127.0.0.1:9", "No answer from 127.0.0.1:9"],
+    ["file:///etc/hosts", "This isn’t a web address"],
+  ]) {
+    await type(address);
+    await click(".btn.primary");
+    await eventually(() => shows(".msg b"), title);
+  }
+  assert.equal(arrived.length, before, "The app followed a redirect");
+  await click(".btn.ghost", "Cancel");
+  await eventually(() => ask("order"), [0, 1]);
+});
+
+it("adds servers and switches without loading a page again", async () => {
+  await addServer(installationsAddress + "/Team");
+  await eventually(() => shows("h1"), "Signing in isn’t available yet");
+  await click(".btn.primary", "Open Team");
+  await eventually(() => ask("order"), [0, 2]);
+  await addServer(installationsAddress + "/Studio/");
+  await click(".btn.primary", "Open Studio");
+  await eventually(() => ask("order"), [0, 3]);
+  await eventually(async () => loads, ["Team", "Studio"]);
+
+  for (const view of [1, 2, 3]) await ask("run", view, `void (window.kept = ${view})`);
+  // The page has the focus and tries to take the key.
+  await ask("run", 3, `void addEventListener("keydown", event => { window.saw = event.key; event.preventDefault(); }, true)`);
+  await drawn(3);
+  await ask("key", 3, "J", [modifier]);
+  await eventually(() => ask("run", 3, "window.saw"), "j");
+  await ask("key", 3, "1", [modifier]);
+  await eventually(() => ask("order"), [0, 2]);
+  await click(".switch");
+  await eventually(names, ["Team*", "Studio", pagesName()]);
+  await click(".conn", "Studio");
+  await eventually(() => ask("order"), [0, 3]);
+  await ask("key", 3, "3", [modifier]);
+  await eventually(() => ask("order"), [0, 1]);
+  for (const view of [1, 2, 3]) assert.equal(await ask("run", view, "window.kept"), view, "The page was loaded again");
+  assert.equal(await ask("run", 3, "window.saw"), "j", "The page saw the app's own keys");
+  assert.deepEqual(loads, ["Team", "Studio"]);
+});
+
+it("gives the app's calls to its own view only", async () => {
+  assert.match(await ask("preload", 0), /preload\.cjs$/);
+  const own = await ask("run", 0, "Object.keys(reslope).sort()");
+  assert.deepEqual(own, ["add", "check", "cover", "onShow", "onState", "open", "remove", "retry", "state"]);
+  for (const view of [1, 2, 3]) {
+    assert.equal(await ask("preload", view), null);
+    assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
+  }
+  await assert.rejects(ask("run", 0, "reslope.open({})"), /Refused: open/);
+  await assert.rejects(ask("run", 0, "reslope.cover(true, 1)"), /Refused: cover/);
+});
+
+it("keeps the app's own view on its own files", async () => {
+  const address = await ask("address", 0);
+  const before = arrived.length;
+  await ask("run", 0, `void (location.href = ${JSON.stringify(neighbourAddress + "/own")})`);
+  assert.equal(await ask("run", 0, `fetch(${JSON.stringify(neighbourAddress + "/own")}, { mode: "no-cors" }).then(() => "sent", () => "refused")`), "refused");
+  assert.equal(await ask("run", 0, `String(window.open(${JSON.stringify(neighbourAddress + "/own")}))`), "null");
+  await pause(300);
+  assert.equal(await ask("address", 0), address);
+  assert.equal(arrived.length, before);
+});
+
+it("removes a server", async () => {
+  await ask("key", 1, ",", [modifier]);
+  await click("[aria-label='Remove Team']");
+  assert.match(await shows(".dialog"), /^Remove Team\?/);
+  await click(".btn.danger", "Remove");
+  await eventually(() => ask("closed", 2), true);
+  await click(".back");
+  await click(".switch");
+  await eventually(names, ["Studio", pagesName() + "*"]);
+  await ask("key", 0, "1", [modifier]);
+  await eventually(() => ask("order"), [0, 3]);
+});
+
+it("keeps the list for the next start, and explains a server that is gone", async () => {
+  await stop();
+  assert.deepEqual(JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).connections.map((item: { label: string }) => item.label), ["Studio"]);
+  start();
+  await eventually(() => ask("order").catch(() => null), [0, 1]);
+  await eventually(async () => loads, ["Team", "Studio", "Studio"]);
+  const { port } = installations.address() as AddressInfo;
+  installations.closeAllConnections();
+  await new Promise(done => installations.close(done));
+  await stop();
+  start();
+  await eventually(() => shows("h1").catch(() => null), "This server can’t be reached.");
+  await once(installations.listen(port, "127.0.0.1"), "listening");
+  await click(".btn.primary", "Try again");
+  await eventually(() => ask("order"), [0, 1]);
+  await eventually(() => ask("run", 1, "document.title"), "Studio");
+  // A page that closes itself leaves the same screen behind.
+  await ask("run", 1, "void window.close()");
+  await click(".btn.primary", "Try again");
+  await eventually(() => ask("order"), [0, 2]);
 });
