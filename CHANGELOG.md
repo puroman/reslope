@@ -9,6 +9,7 @@ The new look now covers every screen, uploading takes one button, the API has ad
 ### Added
 
 - **The database upgrades itself.** When a release needs a change, the API makes it at startup, all steps or none, and keeps your data. ([#65](https://github.com/puroman/reslope/pull/65))
+- **An artifact can describe itself.** Put a `reslope.json` in its folder with the name and the capabilities it needs. They stay with the files, so a downloaded folder works the same on another server. ([details](docs/RESLOPE-JSON.md), [#69](https://github.com/puroman/reslope/issues/69))
 
 ### Changed
 
