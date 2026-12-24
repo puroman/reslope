@@ -75,7 +75,7 @@ it("allows encoded CLI parameters only inside the mount and rejects decoded trav
 
 it("permits HTTP on loopback and only by explicit opt-in elsewhere", async () => {
   const book = createConnections(memoryStores());
-  for (const host of ["localhost", "127.0.0.1", "127.2.3.4", "[::1]"]) {
+  for (const host of ["localhost", "r7k2.localhost", "127.0.0.1", "127.2.3.4", "[::1]"]) {
     const url = "http://" + host + ":8080";
     const connection = await book.add({ baseUrl: url }, tokens);
     expect(connection.allowInsecureHttp).toBe(false);
@@ -87,7 +87,7 @@ it("permits HTTP on loopback and only by explicit opt-in elsewhere", async () =>
   expect(await book.credentialsForRequest(old.id, http)).toBe(tokens.accessToken);
   const secure = await book.add({ baseUrl, allowInsecureHttp: true }, next);
   await expect(book.credentialsForRequest(secure.id, http)).rejects.toThrow();
-  for (const url of [http, "http://127.evil.test", "http://localhost.evil.test", "http://[::]", "ftp://localhost",
+  for (const url of [http, "http://127.evil.test", "http://localhost.evil.test", "http://x.localhost.evil.test", "http://evil-localhost", "http://.localhost", "http://x.localhost.", "http://[::]", "ftp://localhost",
     "https://user:example-access@one.example.test", baseUrl + "?example-access", baseUrl + "#example-refresh",
     baseUrl + "%2fother", "invalid-example-access"]) {
     await expect(book.add({ baseUrl: url })).rejects.toThrow("Invalid server URL");

@@ -35,6 +35,30 @@ Failures are a `ConnectionError` with a `code`. To say why a refresh failed,
 throw one with the facts in `detail`. The text of any other error is dropped,
 because it could hold a token.
 
+## Read an address and check a server
+
+`@reslope/connections/check` holds what the desktop and phone apps do with an address
+that a person types. The command line does not use it.
+
+```ts
+import { checkServer, readAddress } from "@reslope/connections/check";
+
+readAddress("team.example.test/reslope", false); // { baseUrl, allowInsecureHttp }, without a request
+await checkServer(typed, agreed, read);          // { found: { baseUrl, allowInsecureHttp, name } }
+```
+
+Both answer `{ problem, address }` for an address that cannot be used. Each app has its
+own words for a problem. `old` carries the server's `release` if it says one.
+
+- A bare name means `https`. This computer means `http`: `localhost`, a name that ends in
+  `.localhost`, `127.x` and `[::1]`.
+- Schemes other than `http` and `https`, and a user or password, are `invalid`.
+- `http` to any other computer is `insecure`, also on the local network. Pass `true` only
+  if the person agreed. The saved connection keeps `allowInsecureHttp`, so an app can stop
+  using it when the person changes their mind.
+- The path stays. The query and the fragment are dropped.
+- `read` supplies the request: no cookies, no redirects, and a limit on time and size.
+
 ## Sign in, open a session and sign out
 
 `@reslope/connections/sign-in` holds the steps of
@@ -115,7 +139,8 @@ What the app has to supply:
   URLs confirmed by the user. A key must match exactly one known URL.
   `skipped` reports unknown, ambiguous and empty entries by key and reason.
   The configured URL is retained even when signed out. No old files change.
-- HTTP outside loopback requires `allowInsecureHttp: true` on that connection.
+- Loopback is `localhost`, names that end in `.localhost`, `127.x` and `[::1]`.
+  HTTP outside loopback requires `allowInsecureHttp: true` on that connection.
   Import preserves existing HTTP settings and returns the affected ids in
   `insecureHttp`. HTTPS connections cannot downgrade.
 

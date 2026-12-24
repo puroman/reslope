@@ -34,7 +34,7 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
     "src/lib/viewing/package-directory.ts", "@reslope/contracts/package-contract", "@reslope/contracts/package-job"],
   "src/lib/errors.ts": [], "packages/contracts/src/portable": [],
   "packages/connections/src": [], "apps/desktop/src/rules.ts": ["@reslope/connections"],
-  "apps/desktop/src/servers": ["@reslope/connections"],
+  "apps/desktop/src/servers": ["@reslope/connections", "@reslope/connections/check"],
   "src/lib/requests": ["src/lib/errors.ts", "src/lib/types.ts", "zod"],
   "src/lib/storage/rules": ["src/lib/errors.ts", "src/lib/types.ts"],
   "packages/contracts/src/catalog": ["packages/contracts/src/sharing-policy.ts", "packages/contracts/src/artifact-status.ts"],

@@ -7,7 +7,7 @@ export default function Index() {
     <>
       <Stack.Screen options={{ headerShown: false }} />
       {/* Checking the server, its messages and the sign-in come with the next piece. */}
-      <OpenLibrary onContinue={address => void addServer(address).catch(() => {})} />
+      <OpenLibrary onContinue={address => void addServer(address)} />
     </>
   );
 }
