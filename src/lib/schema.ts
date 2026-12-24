@@ -38,11 +38,18 @@ export async function initializeSchema(q: RbacQuery, { dialect, baseline, migrat
   } else if (rows.length !== 1 || rows[0].id !== BASELINE || rows[0].checksum !== sha256(baseline)) {
     throw new UnsupportedSchemaError();
   }
+  if (config.localMode) await assertOwnLibrary(q);
 
   for (const id of await applyMigrations(q, dialect, migrations, run)) {
     if (!fresh) console.info(`[database] applied migration ${id}`);
   }
   await syncGuestMarkers(q, config.allowedEmailDomains);
+}
+
+/** Sessions and tokens of any other account would still open the library. Runs before the first change to a hosted database. */
+async function assertOwnLibrary(q: RbacQuery) {
+  const [other] = await q("SELECT id FROM users WHERE auth_provider<>'local' OR provider_subject<>'owner' LIMIT 1");
+  if (other) throw new UnsupportedSchemaError("This database holds other accounts, so it belongs to a hosted server. Local mode needs a database of its own.");
 }
 
 /**

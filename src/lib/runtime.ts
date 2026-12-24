@@ -128,7 +128,7 @@ export function describeRuntime(): RuntimeReport {
   lines.push(`create policy: ${createPolicy}; anonymous creators: ${anonymousSites}; default visibility: ${defaultVisibility}; ownership enforced: yes (policy values may be overridden from the console; see /admin/settings)`);
   if (url && createPolicy === "open") warnings.push("The create policy is open: anyone who can reach the service can upload. Fine for internal use; for public deployments set RESLOPE_CREATE_POLICY=login or token.");
   if (url && !config.defaultVisibilityConfigured) warnings.push(`RESLOPE_DEFAULT_VISIBILITY is not set; new sites default to ${defaultVisibility}. For internal use where links should open directly, set it to public explicitly.`);
-  if (createPolicy === "login" && !config.oidcEnabled) errors.push("RESLOPE_CREATE_POLICY=login needs all three OIDC settings (RESLOPE_OIDC_ISSUER / _CLIENT_ID / _CLIENT_SECRET); otherwise nobody can sign in, so nobody can create sites.");
+  if (createPolicy === "login" && !config.oidcEnabled && !config.localMode) errors.push("RESLOPE_CREATE_POLICY=login needs all three OIDC settings (RESLOPE_OIDC_ISSUER / _CLIENT_ID / _CLIENT_SECRET); otherwise nobody can sign in, so nobody can create sites.");
   const admins = config.adminEmails.size || "none";
   lines.push(`administrators: ${admins} by e-mail${config.publishApiToken ? " + the API token" : ""}; deleted sites kept ${days(config.deletedRetentionMs)} days`);
   const allowance = (sites: number, bytes: number) => number(sites) + " sites / " + size(bytes);
