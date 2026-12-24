@@ -6,7 +6,7 @@ One process answers for the API and the web app on one port of `127.0.0.1`. Ther
 
 ## Start it
 
-Build once with `bun run build:archive && bun run build`. Then start `bun scripts/local-server.mjs` from the root of the repository, with a pipe on file descriptor 3:
+Build once with `bun run build:archive && bun run build`. Then start `bun scripts/local-server.mjs` from the root of the repository, with a pipe on standard input and another on file descriptor 3:
 
 ```js
 import { spawn } from "node:child_process";
@@ -14,8 +14,9 @@ import { createInterface } from "node:readline";
 
 const server = spawn("bun", ["scripts/local-server.mjs"], {
   env: { PATH: process.env.PATH, RESLOPE_DATABASE_URL: databaseUrl, RESLOPE_DATA_DIR: "/path/to/library" },
-  stdio: ["ignore", "inherit", "inherit", "pipe"],
+  stdio: ["pipe", "inherit", "inherit", "pipe"],
 });
+// Never write to or close server.stdin. The server stops when it ends.
 createInterface({ input: server.stdio[3] }).once("line", async line => {
   const { url, proof } = JSON.parse(line);
   await partition.fetch(url + "/api/v1/auth/local-session", {
@@ -27,6 +28,10 @@ createInterface({ input: server.stdio[3] }).once("line", async line => {
 ```
 
 `partition` is the session of the window, as in [app sign-in](APP-SIGN-IN.md#3-open-the-session). The line arrives when the server is ready. If the server cannot start, it writes the reason to standard error and exits with code 1.
+
+To stop the server, send `SIGTERM` or `SIGINT` and wait for it to exit. It finishes the work in progress and exits with code 0. If that takes more than 5 seconds, it exits with code 1, and the database rolls back whatever was not saved. A hosted server gets 30 seconds, but here a person is waiting for the app to quit.
+
+If the app crashes or is forced to quit, the system closes its end of standard input. The server then stops the same way, so it never outlives the app. Use the pipe your spawn call makes, because a named pipe on macOS does not report its end, and make sure no other program inherits the app's end.
 
 | Setting | Meaning |
 | --- | --- |
@@ -50,7 +55,9 @@ Local mode is a separate entry and not a setting, so that a wrong setting can ne
 
 - **To start** with sign-in providers, an operator token, administrators, email or guest rules, S3, a base path, a public address that is not loopback, or a create policy other than `login`. The message names each setting.
 - **To start** on a database with any account other than the owner, such as one copied from a hosted server. Sessions and tokens of those accounts would still work. The database stays exactly as it was.
-- **To start** if the owner's account is disabled in the database, or without the pipe.
+- **To start** on a library whose database a newer release has changed. The message asks to open it with the newer app. The database stays exactly as it was.
+- **To start** while another server uses the same `RESLOPE_DATA_DIR`. It first waits up to 6 seconds, so an app that is opened again at once can start while its old server stops. During the wait it stops as soon as the app is gone or asks it to. The first server and its session go on.
+- **To start** if the owner's account is disabled in the database, or without both pipes.
 - **Requests** whose `Host` is not the exact name and port, with `400`.
 - **To create an artifact** without the owner's session or a token the owner made.
 
@@ -62,9 +69,10 @@ Policies saved in the database by a hosted server are ignored.
 - Without a session, every page says to open the library from the app.
 - Connecting a program through the browser is not available. Requests to start a device sign-in, register an OAuth client or get an OAuth token are answered with `404`. Create a personal token under **Account** instead.
 
-## Not there yet
+## One server per library
 
-- A check of the database's version before it is opened
-- A lock against two servers on one library. Start only one. A second one on another port ends the session of the first.
-- A time limit on shutdown that fits a desktop app. The server waits up to 30 seconds for work in progress.
-- Tests of upgrades from the data of an earlier release
+The server locks `server.lock` in the data directory. The system releases the lock when the process ends, even after a crash, so nobody has to delete the file.
+
+The lock covers the directory and not the database. Never use one database with two directories, because each start ends the session of the other server.
+
+A newer release upgrades the library when it starts. Artifacts, files and personal tokens stay. After that, a release that does not know one of the changes made to the database refuses to open the library. Releases with the same database changes can all open it.

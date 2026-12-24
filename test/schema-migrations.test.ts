@@ -194,3 +194,14 @@ it("creates and upgrades a local owner's database", async () => {
   });
   expect(await ids([...MIGRATIONS, color])).toEqual([...released, color.id]);
 });
+
+it("changes nothing in a local owner's database that a newer release has used", async () => {
+  enterLocalMode();
+  await open([...MIGRATIONS, color], async db => {
+    await db.rbacQuery(account("owner", "local", 5));
+    await db.rbacQuery(site("mine"));
+  });
+  const before = await everything();
+  await expect(start()).rejects.toThrow("Open it with the newer app");
+  expect(await everything()).toEqual(before);
+});

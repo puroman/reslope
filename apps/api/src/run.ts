@@ -29,6 +29,10 @@ export interface LocalParts {
   front(api: Handler): Handler;
   /** Runs when the port is known. */
   announce(origin: string): Promise<void>;
+  /** Runs when everything has started. `stop` ends the server in order and may be called again. */
+  started(stop: () => void): void;
+  /** The time a stop may take, in milliseconds. */
+  stopLimit: number;
 }
 
 async function main(local?: LocalParts) {
@@ -71,14 +75,15 @@ async function main(local?: LocalParts) {
     const deadline = setTimeout(() => {
       console.error("[api] grace period expired");
       process.exit(1);
-    }, 30_000);
+    }, local?.stopLimit ?? 30_000);
     deadline.unref();
     try {
       await Promise.all([listener.close(), worker?.stop(), history?.stop(), retention.stop(), connectors.stop(), closeSiteEvents()]);
       await drainAfterResponseWork();
       await closeDb();
     } finally {
-      clearTimeout(deadline);
+      // In local mode the limit also covers anything that keeps the process alive after this.
+      if (!local) clearTimeout(deadline);
     }
   }
   function stop() {
@@ -89,11 +94,12 @@ async function main(local?: LocalParts) {
   }
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
+  local?.started(stop);
 }
 
-export async function startServer(local?: () => LocalParts) {
+export async function startServer(local?: () => Promise<LocalParts>) {
   try {
-    await main(local?.());
+    await main(local && await local());
   } catch (error) {
     await closeDb().catch(() => {});
     console.error("[api] startup failed:", error instanceof Error ? error.message : error);
