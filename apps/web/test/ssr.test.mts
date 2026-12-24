@@ -223,6 +223,19 @@ test("anonymous, guest and forbidden feed states stay distinct", async t => {
   const guestState = JSON.parse(guest.match(/<script id="web-state" type="application\/json">([^<]+)<\/script>/)![1]);
   assert.equal(guestState.hydration.loaderData.home.presentation.viewer.guest, true);
   assert.match(guest, /data-result-count="0"/);
+  assert.match(guest, /<h3[^>]*>Nothing here yet<\/h3>.*<p class="[^"]*max-sm:hidden">Upload a file, or drop a file or a whole folder anywhere on this page\..*<p class="[^"]*sm:hidden">Upload a web page, .* To upload a folder, zip it first\./s);
+  const uploads = (html: string) => html.match(/data-ui-action="upload"/g)?.length;
+  assert.equal(uploads(guest), 2, "the top bar and the empty library both have the button");
+  const listed = async (query: string) => (await fetch(web + "/?" + query, { headers: { cookie: "reslope_session=guest" } })).text();
+  assert.match(await listed("scope=owned"), /Nothing here yet/);
+  assert.match(await listed("scope=owned&intent=update"), /Nothing here yet/);
+  for (const query of ["scope=pinned", "scope=owned&kind=single", "scope=feed&tag=project%3Aalpha"]) {
+    const other = await listed(query);
+    assert.doesNotMatch(other, /Nothing here yet/, query);
+    assert.equal(uploads(other), 1, query);
+  }
+  const setup = await (await fetch(web + "/for-agents")).text();
+  assert.match(setup, /Publish a page from your browser<\/h2>.*Drag this button to your bookmarks bar\..*<a [^>]*draggable="true"[^>]*>.*Publish this page<\/a>/s);
   assert.doesNotMatch(guest, /data-sign-in|Team planning notes|synthetic-private-user-id|synthetic-private-guest-id/);
 
   const denied = await fetch(web, { headers: { cookie: "reslope_session=denied" } });
