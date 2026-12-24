@@ -1,0 +1,173 @@
+import { createHash, randomBytes } from "node:crypto";
+import { expect, it, vi } from "vitest";
+import { prepareAuthorization } from "@/lib/application/identity/consent";
+import { openAppSession } from "@/lib/application/identity/app-session";
+import { revoke, token } from "@/lib/application/identity/exchange";
+import { disconnect } from "@/lib/application/identity/linked-accounts";
+import { assertSessionCurrent } from "@/lib/authorized-commit";
+import { sha256hex } from "@/lib/crypto";
+import { rbacQuery } from "@/lib/db";
+import { insertPublishToken, listOauthConnections } from "@/lib/db-accounts";
+import { __resetRateLimitForTests } from "@/lib/ratelimit";
+import { resolveSession } from "@/lib/session";
+import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
+import { apps, base, callback, notebook } from "./fixtures/oauth-app";
+
+separateAccounts();
+apps();
+
+const app = { client_id: "reslope-app", redirect_uri: "http://127.0.0.1:4777/signed-in" };
+const full = "openid artifacts:read session";
+const url = (path: string) => base() + path;
+const send = (path: string, fields: Record<string, string>) =>
+  token.POST(new Request(url(path), { method: "POST", body: new URLSearchParams(fields) }));
+
+function ask(verifier: string, change: Record<string, string> = {}) {
+  return new URLSearchParams({ ...app, response_type: "code", scope: full, resource: url("/api"), state: "s",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256", ...change });
+}
+async function approve(user: Member, change: Record<string, string> = {}) {
+  const verifier = randomBytes(32).toString("base64url"), params = ask(verifier, change);
+  const code = (await callback(user, params)).searchParams.get("code")!;
+  return { grant_type: "authorization_code", code, code_verifier: verifier,
+    client_id: params.get("client_id")!, redirect_uri: params.get("redirect_uri")! };
+}
+async function connect(user: Member, change: Record<string, string> = {}) {
+  const fields = await approve(user, change);
+  const reply = await send("/oauth/token", fields);
+  expect(reply.status).toBe(200);
+  return { fields, tokens: await reply.json() as { access_token: string; refresh_token: string } };
+}
+const open = (key: string, headers: Record<string, string> = {}) =>
+  openAppSession(new Request(url("/api/v1/auth/app-session"), { method: "POST", headers: { ...bearer(key), ...headers } }));
+async function window(key: string) {
+  const reply = await open(key);
+  expect(reply.status).toBe(200);
+  const cookie = reply.headers.get("set-cookie")!.split(";")[0];
+  return () => resolveSession(new Request(url("/"), { headers: { cookie } }));
+}
+
+it("opens a window session for the member who approved", async () => {
+  const user = await member(), { tokens } = await connect(user);
+  const session = await (await window(tokens.access_token))();
+  expect(session).toMatchObject({ userId: user.id });
+  expect(session!.scopes).toBeUndefined();
+});
+
+it("keeps one window session per connection and lets two accounts stay side by side", async () => {
+  const [first, second] = [await member(), await member()];
+  const a = (await connect(first)).tokens, b = (await connect(second)).tokens;
+  const early = await window(a.access_token), other = await window(b.access_token), late = await window(a.access_token);
+  expect(await early()).toBeNull();
+  expect(await late()).toMatchObject({ userId: first.id });
+  expect(await other()).toMatchObject({ userId: second.id });
+});
+
+it("survives a token renewal and ends when the app revokes its connection", async () => {
+  const { tokens } = await connect(await member());
+  const current = await window(tokens.access_token);
+  const renewed = await (await send("/oauth/token", { grant_type: "refresh_token", client_id: app.client_id, refresh_token: tokens.refresh_token })).json();
+  expect(await current()).not.toBeNull();
+  await revoke.POST(new Request(url("/oauth/revoke"), { method: "POST", body: new URLSearchParams({ client_id: app.client_id, token: renewed.refresh_token }) }));
+  expect(await current()).toBeNull();
+  expect((await open(renewed.access_token)).status).toBe(401);
+});
+
+it("ends when the member disconnects the app, also for a change already under way", async () => {
+  const user = await member(), current = await window((await connect(user)).tokens.access_token);
+  const session = await current();
+  await expect(assertSessionCurrent(rbacQuery, session)).resolves.toBeUndefined();
+  const [{ id }] = await listOauthConnections(user.id);
+  await disconnect(new Request(url("/api/v1/me/connections/" + id), { method: "DELETE", headers: user.headers }), { params: Promise.resolve({ id }) });
+  expect(await current()).toBeNull();
+  await expect(assertSessionCurrent(rbacQuery, session)).rejects.toThrow("revoked");
+  expect(await resolveSession(new Request(url("/"), { headers: user.headers }))).not.toBeNull();
+});
+
+it("ends when the code is replayed", async () => {
+  const { fields, tokens } = await connect(await member()), current = await window(tokens.access_token);
+  expect((await send("/oauth/token", fields)).status).toBe(400);
+  expect(await current()).toBeNull();
+});
+
+it.each([
+  [full, 59, 200], [full, 61, 400], ["openid artifacts:read", 61, 200],
+])("gives a code for %s that is tried after %i seconds the answer %i", async (scope, seconds, status) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const fields = await approve(await member(), { scope });
+  vi.setSystemTime(Date.now() + seconds * 1000);
+  const reply = await send("/oauth/token", fields);
+  expect(reply.status).toBe(status);
+  if (status === 400) expect(await reply.json()).toMatchObject({ error: "invalid_grant" });
+});
+
+it("asks for consent every time", async () => {
+  const user = await member();
+  await connect(user);
+  expect(await prepareAuthorization(ask("x".repeat(43)), user.session, base()))
+    .toMatchObject({ kind: "consent", returnKind: "loopback", scopes: full.split(" ") });
+});
+
+it("never outlives the approval", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const start = Date.now();
+  let { tokens } = await connect(await member());
+  for (const day of [25, 50, 75]) {
+    vi.setSystemTime(start + day * 86_400_000);
+    tokens = await (await send("/oauth/token", { grant_type: "refresh_token", client_id: app.client_id, refresh_token: tokens.refresh_token })).json();
+  }
+  expect((await (await window(tokens.access_token))())!.absoluteExpiresAt).toBe(start + 90 * 86_400_000);
+});
+
+it("gives the permission to no other client and no other address", async () => {
+  const { session } = await member(), verifier = "x".repeat(43);
+  expect(await prepareAuthorization(ask(verifier, { ...notebook }), session, base()))
+    .toMatchObject({ kind: "redirect", location: expect.stringContaining("invalid_scope") });
+  for (const redirect_uri of ["https://evil.example/signed-in", "http://127.0.0.1:4777/other", "app.reslope:/signed-in"]) {
+    expect((await prepareAuthorization(ask(verifier, { redirect_uri }), session, base())).kind).toBe("invalid");
+  }
+});
+
+it("accepts only an access token with the permission", async () => {
+  const user = await member(), { tokens } = await connect(user);
+  const plain = (await connect(user, { scope: "openid artifacts:read artifacts:write" })).tokens;
+  expect((await open(plain.access_token)).status).toBe(403);
+  expect((await open(tokens.refresh_token)).status).toBe(401);
+  const personal = "ahp_" + "p".repeat(43);
+  await insertPublishToken({ id: sha256hex(personal), userId: user.id, name: "Laptop", createdAt: Date.now() });
+  expect((await open(personal)).status).toBe(401);
+});
+
+it("ignores cookies", async () => {
+  const [user, other] = [await member(), await member()];
+  const bare = await openAppSession(new Request(url("/api/v1/auth/app-session"), { method: "POST", headers: user.headers }));
+  expect(bare.status).toBe(401);
+  const { cookie } = other.headers;
+  const cookies = await openAppSession(new Request(url("/api/v1/auth/app-session"), { method: "POST", headers: { cookie } }));
+  expect(cookies.status).toBe(401);
+  const reply = await open((await connect(user)).tokens.access_token, { cookie });
+  expect(await reply.json()).toMatchObject({ account: { id: user.id } });
+});
+
+it.each(["https://evil.example", "null", "http://studio.example.org"])("refuses a page at %s", async origin => {
+  const { tokens } = await connect(await member());
+  const reply = await open(tokens.access_token, { origin });
+  expect(reply.status).toBe(401);
+  expect(reply.headers.get("set-cookie")).toBeNull();
+});
+
+it("counts towards the rate limit", async () => {
+  const { tokens } = await connect(await member());
+  vi.stubEnv("RESLOPE_RATE_LIMIT", "on");
+  vi.stubEnv("RESLOPE_RATE_LIMIT_BURST", "2");
+  __resetRateLimitForTests();
+  const answers = [];
+  for (let i = 0; i < 3; i++) answers.push((await open(tokens.access_token)).status);
+  expect(answers).toEqual([200, 200, 429]);
+});
+
+it("works where an administrator limits other OAuth clients", async () => {
+  vi.stubEnv("RESLOPE_OAUTH_CLIENT_HOSTS", "claude.ai");
+  vi.stubEnv("RESLOPE_OAUTH_DCR", "off");
+  await window((await connect(await member())).tokens.access_token);
+});
