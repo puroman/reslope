@@ -410,15 +410,14 @@ it("says how long to wait when the server is busy", async () => {
 
 it("says that a server is too old, and its release only when it is one", async () => {
   const { server, app, connection } = await one();
-  server.fault = on("/api/v1/auth/app-session", refusing(404));
-  expect(await app.open(connection.id)).toEqual({ ok: false, reason: "too-old" });
-  for (const [release, told] of [["0.3.0", { release: "0.3.0" }], ["<b>Call this number</b>", {}]] as const) {
+  // Servers up to 0.3.2 say no release.
+  for (const [release, told] of [[undefined, {}], ["0.3.0", { release: "0.3.0" }], ["<b>Call this number</b>", {}]] as const) {
     server.fault = ({ path }) => path === "/api/v1/instance" ? refusing(200, { release }) : path === "/api/v1/auth/app-session" ? refusing(404) : undefined;
     expect(await app.open(connection.id)).toEqual({ ok: false, reason: "too-old", ...told });
   }
   // A server that went back to 0.3.0 does not know the app any more. The tokens work again after the next update.
   later(2 * 60 * minute);
-  server.fault = on("/oauth/token", refusing(401, { error: "invalid_client" }));
+  server.fault = ({ path }) => path === "/api/v1/instance" ? refusing(200) : path === "/oauth/token" ? refusing(401, { error: "invalid_client" }) : undefined;
   expect(await app.open(connection.id)).toEqual({ ok: false, reason: "too-old" });
   server.fault = undefined;
   expect(await app.open(connection.id)).toMatchObject({ ok: true });
