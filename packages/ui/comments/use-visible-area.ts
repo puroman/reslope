@@ -1,13 +1,18 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
-/** Tells the stylesheet how much of the window the on-screen keyboard leaves free. */
+/** A keyboard on screen takes at least this much. The bar that a phone shows with a real keyboard is lower. */
+const KEYBOARD = 120;
+
+/** Tells the stylesheet how much of the window the on-screen keyboard leaves free. Answers whether the keyboard is there. */
 export function useVisibleArea(workspace: RefObject<HTMLElement | null>) {
+  const [keyboard, setKeyboard] = useState(false);
   useEffect(() => {
     const area = window.visualViewport, style = (workspace.current?.closest<HTMLElement>(".fs-viewer") ?? workspace.current)?.style;
     if (!area || !style) return;
     const measure = () => {
       style.setProperty("--comment-viewport-height", `${area.height}px`);
       style.setProperty("--comment-keyboard-inset", `${Math.max(0, innerHeight - area.height - area.offsetTop)}px`);
+      setKeyboard(innerHeight - area.height * area.scale > KEYBOARD);
     };
     const mounted = new AbortController();
     measure();
@@ -18,4 +23,5 @@ export function useVisibleArea(workspace: RefObject<HTMLElement | null>) {
       style.removeProperty("--comment-keyboard-inset");
     };
   }, [workspace]);
+  return keyboard;
 }
