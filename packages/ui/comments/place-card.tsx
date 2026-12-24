@@ -6,13 +6,14 @@ import { Button } from "../design";
 import { cardBox, cardStage, type Box, type CardSide } from "./core/panel";
 import { PIN } from "./core/pins";
 import { bodyText, cardSurface } from "./classes";
+import { useLeaving } from "./exit";
 import { useT } from "./locale";
 import type { CommentPlaces } from "./use-comment-preview";
 import "./motion.css";
 
 /* The script below sets left, top and max-height. */
 const cardClass = cn("place-card fixed top-0 left-0 z-[calc(var(--layer-overlay)+1)] flex w-[min(360px,calc(100vw-var(--space-4)))] flex-col rounded-xl", cardSurface, bodyText,
-  "animate-[place-card-enter_var(--duration-fast)_var(--ease-out)]");
+  "transition-[opacity,scale,visibility] duration-(--duration-fast) ease-(--ease-out) starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0");
 
 const none: PreviewPlace[] = [];
 const nowhere = { subscribe: () => () => {}, getState: () => none };
@@ -28,7 +29,7 @@ function dockOf(card: HTMLElement) {
 }
 
 /** The card fades while its place is away, and a small button at the same edge brings both back. */
-const awayClass = "data-away:invisible data-away:opacity-0 transition-[opacity,visibility] duration-(--duration-fast)";
+const awayClass = "data-away:invisible data-away:opacity-0";
 const returnClass = cn("place-return fixed left-(--return-left) z-[calc(var(--layer-overlay)+1)] rounded-full", cardSurface,
   "data-[to=up]:top-[calc(var(--reader-top,0px)+var(--space-2))] data-[to=down]:bottom-2 animate-[place-card-enter_var(--duration-fast)_var(--ease-out)]");
 
@@ -47,7 +48,7 @@ export function PlaceCard({ places, id, position, label, stays, onReturn, childr
   onReturn?: () => void;
   children: ReactNode;
 }) {
-  const t = useT();
+  const t = useT(), leaving = useLeaving();
   const card = useRef<HTMLElement>(null);
   const fresh = (): { id: string; side: CardSide | null; held: boolean; form: string } => ({ id, side: null, held: false, form: "" });
   const kept = useRef(fresh());
@@ -59,7 +60,7 @@ export function PlaceCard({ places, id, position, label, stays, onReturn, childr
   useLayoutEffect(() => {
     move.current = () => {
       const node = card.current, frame = places?.frame()?.getBoundingClientRect();
-      if (!node) return;
+      if (!node || leaving) return;
       if (kept.current.id !== id) kept.current = fresh();
       const { held, side, form } = kept.current;
       const top = barEnd(node), dock = dockOf(node), stage = cardStage({ width: innerWidth, height: innerHeight }, dock, top);
@@ -89,9 +90,12 @@ export function PlaceCard({ places, id, position, label, stays, onReturn, childr
     window.addEventListener("resize", again, { signal });
     // A docked panel slides the page aside, and the bar slides away.
     document.addEventListener("transitionend", again, { signal });
-    const docked = new MutationObserver(again), page = node.closest("[data-floating]");
-    if (page) docked.observe(page, { attributes: true, attributeFilter: ["data-dock", "style"] });
-    return () => { listening.abort(); size.disconnect(); docked.disconnect(); };
+    const page = node.closest<HTMLElement>("[data-floating]");
+    let next = 0;
+    const slide = () => { again(); cancelAnimationFrame(next); if (page?.dataset.docking !== undefined) next = requestAnimationFrame(slide); };
+    const docked = new MutationObserver(slide);
+    if (page) docked.observe(page, { attributes: true, attributeFilter: ["data-dock", "data-docking", "style"] });
+    return () => { listening.abort(); size.disconnect(); docked.disconnect(); cancelAnimationFrame(next); };
   }, []);
   const Arrow = gone?.to === "up" ? ArrowUp : ArrowDown;
   return <>

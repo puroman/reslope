@@ -123,9 +123,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Following, linked versions and notices
 
     it("asks for the versions only when opened, and again when the reader comes back", async () => {
       await visit();
-      await page.waitForSelector(".comment-result summary");
+      await page.waitForSelector(".comment-result-open");
       expect(count(VERSIONS)).toBe(0);
-      await page.click(".comment-result summary");
+      await page.click(".comment-result-open");
       await expect.poll(options).toEqual(["No linked version", "v3", "v2"]);
       const stale = held(VERSIONS, { versions: [{ id: "v1", number: 1 }] });
       const before = count(VERSIONS);
@@ -141,23 +141,25 @@ describe.skipIf(!process.env.E2E_CHROME)("Following, linked versions and notices
 
     it("links a version against the revision on screen, and reports a refusal", async () => {
       await visit();
-      await page.click(".comment-result summary");
+      await page.click(".comment-result-open");
       await expect.poll(options).toContain("v2");
       await page.select(".comment-result select", "v2");
       await expect.poll(() => calls.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/artifacts/demo/comments/t1/result", share: "share", body: { versionId: "v2", expectedRevision: 7 } });
       expect(await text("output")).toBe("0");
       next(LINK, { status: 409 });
-      await page.waitForSelector(".comment-result select:not(:disabled)");
+      await page.waitForSelector(".comment-result", { hidden: true });
+      await page.click(".comment-result-open");
+      await expect.poll(options).toContain("v3");
       await page.select(".comment-result select", "v3");
       await settled("output", "1");
     });
 
     it("names the linked version, also in the choice while the others load", async () => {
       await visit("linked");
-      await page.waitForSelector(".comment-result summary");
-      expect(await text(".comment-result > span")).toBe("Answered in v3 · Agent");
+      await page.waitForSelector(".comment-result-open");
+      expect(await text(".comment-result-linked")).toBe("Answered in v3 · Agent");
       const release = [held(VERSIONS), held(VERSIONS)];
-      await page.click(".comment-result summary");
+      await page.click(".comment-result-open");
       await expect.poll(() => count(VERSIONS)).toBeGreaterThan(0);
       expect(await chosen()).toBe("v3");
       for (const open of release) open();
@@ -208,8 +210,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Following, linked versions and notices
       await visit("linked");
       await page.click(".discussion-follow button");
       await page.waitForSelector('.discussion-follow button[aria-pressed="true"]:not(:disabled)');
-      await page.click(".comment-result summary");
+      await page.click(".comment-result-open");
       await page.waitForFunction(() => document.querySelectorAll(".comment-result option").length === 3);
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".comment-result", { hidden: true });
       await page.click("#succeed");
       await shot("linked-success");
       await visit();

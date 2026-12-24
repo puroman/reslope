@@ -81,6 +81,16 @@ describe.skipIf(!process.env.E2E_CHROME)("The discussion panel in the browser", 
       expect(x + width).toBeLessThanOrEqual(792);
     });
 
+    it("selects no text while it is moved or resized", async () => {
+      await open();
+      await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+      const selected = () => page.evaluate(() => getSelection()!.toString());
+      await pull(header, -300, -200, free);
+      expect(await selected()).toBe("");
+      await pull('[data-handle="s"]', 0, 60);
+      expect(await selected()).toBe("");
+    });
+
     it("does not move when a control in the header is dragged", async () => {
       await open();
       const start = await box();

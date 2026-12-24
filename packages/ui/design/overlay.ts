@@ -8,7 +8,7 @@ export const overlaySurface = "box-border rounded-xl border border-border bg-(--
 /** Small text: 13px on phones, 12px above. */
 export const smallText = "text-[13px]/[18px] sm:text-xs/4";
 
-// A popup opened from a dialog sits above it.
+// A popup opened from a dialog sits above it. One that opened a dialog, from a button with data-opens-dialog, hides meanwhile.
 export const popupPositioner = "z-(--layer-popover) in-[body:has(.ds-dialog[data-open])]:z-(--layer-toast)";
 
 export const popupVariants = cva(["ds-popover", overlaySurface,
@@ -16,5 +16,5 @@ export const popupVariants = cva(["ds-popover", overlaySurface,
   "origin-(--transform-origin) transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) data-ending-style:duration-(--duration-fast)",
   "data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0",
 ], {
-  variants: { content: { menu: "p-1", popover: "ds-popover-content p-3" } },
+  variants: { content: { menu: "p-1", popover: "ds-popover-content p-3 has-[[data-opens-dialog][data-popup-open]]:invisible" } },
 });

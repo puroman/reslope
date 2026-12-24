@@ -8,8 +8,8 @@ const GONE = "The commented part is not in this version.";
 const LOST = "The original position could not be found. Read the saved context; no new position was guessed.";
 const SLOW = "The preview is still loading. Comment positioning will continue when it is ready.";
 
-/** Pages that take part in commenting, except "silent.html". A held page is sent once `release` is called, and a page with a slow picture has loaded after `finish`. */
-const previews = { asked: [] as string[], held: null as null | Promise<void>, release: () => {}, slowPicture: false, finish: () => {} };
+/** Pages that take part in commenting, except "silent.html". A held page is sent once `release` is called, and a page with a slow picture has loaded after `finish`. `bar` gives the page a fixed bar of its own. */
+const previews = { asked: [] as string[], held: null as null | Promise<void>, release: () => {}, slowPicture: false, bar: false, finish: () => {} };
 const holdPreviews = () => { previews.held = new Promise(resolve => { previews.release = () => { previews.held = null; resolve(); }; }); };
 
 function servePreview(request: IncomingMessage, response: ServerResponse) {
@@ -28,7 +28,7 @@ function servePreview(request: IncomingMessage, response: ServerResponse) {
   const bridge = file === "silent.html" ? "" : commentPreviewBootstrap(file, url.origin, false, `${url.origin}/api/preview/demo/`, true);
   void Promise.resolve(previews.held).then(() => {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(`<!doctype html><head>${bridge}</head><body style="margin:0;font:16px sans-serif"><main style="padding:80px 40px">
+    response.end(`<!doctype html><head>${bridge}</head><body style="margin:0;font:16px sans-serif">${previews.bar ? '<nav style="position:fixed;top:0;height:44px"><b id="menu">Site menu</b></nav>' : ""}<main style="padding:80px 40px">
       <h1>${file} in ${version}</h1><a href="next.html?__artifact_version=${version}">Next</a><p style="margin:0 0 900px">Quarterly figures for the field team.</p>
       <canvas data-comment-page="2" data-comment-file="report.pdf" width="300" height="200" style="background:#dde"></canvas>
       ${previews.slowPicture ? '<img src="slow.png">' : ""}</main>`);
@@ -40,11 +40,11 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const desk = discussionBrowser("test/fixtures/placement-screen.tsx", servePreview);
   const { api } = desk;
   beforeEach(async () => {
-    previews.asked.length = 0; previews.release(); previews.slowPicture = false;
-    // The outline is gone after a moment, so every frame remembers that it started.
-    await desk.page().evaluateOnNewDocument(() => document.addEventListener("animationstart", event => {
-      if (event.animationName === "artifact-comment-locate") Object.assign(window, { pointed: true });
-    }, true));
+    previews.asked.length = 0; previews.release(); previews.slowPicture = false; previews.bar = false;
+    // The page tells once that it brought the place into view.
+    await desk.page().evaluateOnNewDocument(() => window.addEventListener("message", ({ data }) => {
+      if (data?.event?.type === "located" && data.event.outcome === "exact") Object.assign(window, { pointed: true });
+    }));
   });
 
   /** A comment on a heading, on the whole file, or on a region of page 2. */
@@ -66,8 +66,8 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const frame = async () => (await (await desk.page().waitForSelector("iframe.fs-frame"))!.contentFrame())!;
   const heading = async () => (await frame()).$eval("h1", node => node.textContent).catch(() => "");
   const shows = (title: string) => expect.poll(heading, { timeout: 5000 }).toBe(title);
-  /** Waits for the outline that flashes at the place of a comment, once per flash. */
-  const pointed = () => expect.poll(async () => (await frame()).evaluate(() => {
+  /** Waits until the page went to the place of a comment, once each time. */
+  const pointed = () => expect.poll(() => desk.page().evaluate(() => {
     const seen = "pointed" in window;
     Reflect.deleteProperty(window, "pointed");
     return seen;
@@ -91,9 +91,8 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("looks up a missing comment once and leaves its warning dismissed", async () => {
     await link("missing");
     await desk.page().locator('.comment-notice [aria-label="Dismiss"]').click();
-    await desk.painted();
+    await desk.page().waitForSelector(".comment-notice", { hidden: true });
     expect(api.count(({ path }) => path.endsWith("/comments/missing"))).toBe(1);
-    expect(await desk.page().$(".comment-notice")).toBeNull();
   });
 
   it("points at the comment a link names, on the page that is open", async () => {
@@ -220,7 +219,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await pointed();
     await desk.press("Return to current version");
     await shows("docs/plan.html in v2");
-    expect(await desk.page().$(".comment-history-banner")).toBeNull();
+    await desk.page().waitForSelector(".comment-history-banner", { hidden: true });
     expect(await notices()).toEqual([]);
   });
 
@@ -277,6 +276,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await desk.page().goto(`${desk.origin()}/?comments=all&notification=${id}`);
     await shows("docs/notes.html in v2");
     await pointed();
+    await desk.page().locator('[aria-label="All comments"]').click();
     await desk.page().locator(".comment-summary ::-p-text(Older)").click();
     await original("Older");
     await shows("index.html in v1");
@@ -307,6 +307,85 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await desk.page().locator(pin(id)).click();
     await opened("Marked");
     expect(await inPage()).not.toMatch(/Marked|Ben/);
+  });
+
+  it("asks for the bar to go away only while the open comment is about something under it", async () => {
+    previews.bar = true;
+    const page = desk.page(), under = comment("About the menu"), below = comment("About the heading");
+    api.alter(under, detail => {
+      detail.thread.anchor = { kind: "html", schemaVersion: 1, filePath: "index.html", selector: "#menu", quote: { exact: "Site menu" }, viewport: { width: 1280, height: 800 } };
+      detail.thread.context.excerpt = "Site menu";
+    });
+    await arrive();
+    await page.waitForSelector(pin(under));
+    expect(await page.$(".reader-header[data-tucked]")).toBeNull();
+    await follow(under);
+    await page.waitForSelector(".reader-header[data-tucked]");
+    await follow(below);
+    await page.waitForSelector(".reader-header:not([data-tucked])");
+    await follow(under);
+    await page.waitForSelector(".reader-header[data-tucked]");
+    await page.locator('.place-card [aria-label="Close comment"]').click();
+    await page.waitForSelector(".reader-header:not([data-tucked])");
+  });
+
+  describe("the docked panel", () => {
+    const stage = () => desk.page().evaluate(() => {
+      const page = document.querySelector<HTMLElement>("[data-floating]")!, { left, width } = document.querySelector(".fs-frame")!.getBoundingClientRect();
+      const panel = document.querySelector(".activity-panel")?.getBoundingClientRect();
+      return { moving: page.dataset.docking !== undefined, left, width, panel: panel?.left ?? null };
+    });
+    /** Runs every transition at this part of its speed, or stops them all where they are. */
+    const speed = async (playbackRate: number) => {
+      const session = await desk.page().createCDPSession();
+      await session.send("Animation.enable");
+      await session.send("Animation.setPlaybackRate", { playbackRate });
+    };
+    const press = (label: string) => desk.page().$eval(`[aria-label="${label}"]`, node => { (node as HTMLElement).click(); });
+
+    it("moves together with the page, which changes its width once, and turns around where it is", async () => {
+      await arrive();
+      await speed(.1);
+      await press("Comments");
+      await expect.poll(async () => (await stage()).left).toBeLessThan(-20);
+      const half = await stage();
+      expect(half).toMatchObject({ moving: true, width: 1280 });
+      expect(half.panel).toBeGreaterThan(900);
+      // The page goes half as far as the panel, on the same curve.
+      expect(Math.abs((1280 - half.panel!) / 2 + half.left)).toBeLessThan(2);
+      await press("Close comments");
+      const back = await stage();
+      expect(back.width).toBe(1280);
+      expect(Math.abs(back.left - half.left)).toBeLessThan(40);
+      expect(Math.abs(back.panel! - half.panel!)).toBeLessThan(80);
+      await speed(1);
+      await expect.poll(stage).toEqual({ moving: false, left: 0, width: 1280, panel: null });
+      await press("Comments");
+      await expect.poll(stage).toEqual({ moving: false, left: 0, width: 900, panel: 900 });
+    });
+
+    it("is there at once, and gone at once, for a reader who wants less motion", async () => {
+      await desk.page().emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+      await arrive();
+      await press("Comments");
+      await desk.painted();
+      expect(await stage()).toEqual({ moving: false, left: 0, width: 900, panel: 900 });
+      await press("Close comments");
+      await desk.painted();
+      expect(await stage()).toEqual({ moving: false, left: 0, width: 1280, panel: null });
+    });
+
+    it("lets nothing be pressed while a card leaves", async () => {
+      const id = comment("Marked");
+      await arrive();
+      await desk.page().locator(pin(id)).click();
+      await desk.page().waitForSelector(".place-card");
+      await speed(.1);
+      await press("Close comment");
+      expect(await desk.page().waitForSelector("[data-leaving][inert] .place-card")).not.toBeNull();
+      await speed(1);
+      await desk.page().waitForSelector(".place-card", { hidden: true });
+    });
   });
 
   it("stands beside the place, follows it, and leaves and returns with it", async () => {
@@ -439,7 +518,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   it("leaves the reader alone after they follow a link in the page", async () => {
     await link(comment("On the first page"));
     await pointed();
-    await (await frame()).click("a");
+    await (await frame()).locator("a").click();
     await shows("next.html in v2");
     await desk.painted();
     await expect.poll(() => previews.asked).toEqual(["v2 index.html", "v2 next.html"]);
