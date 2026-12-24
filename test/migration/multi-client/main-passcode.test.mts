@@ -21,7 +21,7 @@ for (const mount of ["", "/migration"]) {
     const latest = await cli.run("update", "--expected-version", versionId, "--operation-key", randomUUID(), "--", slug, file);
     assert.notEqual(latest.versionId, versionId);
     await cli.run("official", "set", "--", slug, versionId);
-    const source = publicUrl + "/api/sites/" + slug;
+    const source = publicUrl + "/api/v1/artifacts/" + slug;
     const settings = source + "/main-sharing";
     const unlock = settings + "/unlock";
     const reader = publicUrl + "/s/" + slug;
@@ -115,10 +115,10 @@ for (const mount of ["", "/migration"]) {
       const page = await signedOut.newPage();
       page.setDefaultTimeout(10_000);
       await signInAs(page, publicUrl, "collaborator");
-      const editor = await page.evaluate(async url => (await (await fetch(url)).json()).user.id, publicUrl + "/api/auth/me");
+      const editor = await page.evaluate(async url => (await (await fetch(url)).json()).user.id, publicUrl + "/api/v1/auth/me");
       const granted = await owner.evaluate(async (base, site, id) => {
         const { siteId } = await (await fetch(site + "/sharing")).json();
-        return (await fetch(base + "/api/authorization/bindings", { method: "POST", headers: { "content-type": "application/json" },
+        return (await fetch(base + "/api/v1/authorization/bindings", { method: "POST", headers: { "content-type": "application/json" },
           body: JSON.stringify({ resource: { type: "site", id: siteId }, subject: { type: "user", id }, roleId: "editor" }) })).status;
       }, publicUrl, source, editor);
       assert.equal(granted, 200);

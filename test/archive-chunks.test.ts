@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 async function upload() {
-  const address = root + "/api/uploads";
+  const address = root + "/api/v1/uploads";
   const body = JSON.stringify({ package: { source: "archive", name: "test.zip" } });
   const created = await begin(new Request(address, { method: "POST", headers, body }));
   expect(created.status).toBe(201);
@@ -155,7 +155,7 @@ describe.skipIf(process.env.ARCHIVE_INTEGRATION !== "1")("Publishing and exporti
 
     const { GET } = await import("@/lib/application/export");
     const slug = job.result.slug;
-    const url = root + "/api/sites/" + slug + "/export";
+    const url = root + "/api/v1/artifacts/" + slug + "/export";
     const download = (request: Request) => GET(request, { params: Promise.resolve({ slug }) });
     const read = vi.spyOn(storage, "read").mockRejectedValue(new Error("Whole-file buffering is forbidden"));
     const file = await expectStatus(download(new Request(url, { headers })), 200);
@@ -173,7 +173,7 @@ describe.skipIf(process.env.ARCHIVE_INTEGRATION !== "1")("Publishing and exporti
     await runNextPackageJob();
     const { slug } = (await session.status()).result;
     const { GET } = await import("@/lib/application/export");
-    const url = root + "/api/sites/" + slug + "/export";
+    const url = root + "/api/v1/artifacts/" + slug + "/export";
     const anonymous = () => GET(new Request(url), { params: Promise.resolve({ slug }) });
     await expectStatus(anonymous(), 200);
     await rbacQuery("UPDATE sites SET visibility='private' WHERE slug=$1", [slug]);

@@ -148,7 +148,7 @@ Scripts can use `RESLOPE_PUBLISH_API_TOKEN` as a bearer token with the same righ
 An artifact without an owner was made without an account or with the operator token. In **Administration → Sites**, open its menu, choose **Assign owner** and enter the email address of an existing account. The same from a script:
 
 ```bash
-curl -X POST https://your-server/api/admin/sites/SLUG/owner \
+curl -X POST https://your-server/api/v1/admin/artifacts/SLUG/owner \
   -H "Authorization: Bearer $RESLOPE_PUBLISH_API_TOKEN" -H 'Content-Type: application/json' \
   -d '{"email":"person@example.com"}'
 ```

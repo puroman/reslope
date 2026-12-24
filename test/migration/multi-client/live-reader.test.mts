@@ -20,18 +20,18 @@ for (const mount of mounts) {
     const content = (n: any) => `<!doctype html><html><head><title>Live review</title></head><body><h1 style='margin-top:200px' data-test-run="${run}">Revision ${n}</h1></body></html>`;
     await writeFile(file, content(1));
     const privateSite = await cli.run("publish", file, "--title", "Private review", "--visibility", "private", "--operation-key", randomUUID());
-    const privateEvents = publicUrl + "/api/sites/" + privateSite.slug + "/events";
+    const privateEvents = publicUrl + "/api/v1/artifacts/" + privateSite.slug + "/events";
     assert.equal((await fetch(privateEvents)).status, 404);
     const shareToken = await page.evaluate(async ({ url, versionId }) => {
       const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ policy: "public", mode: "view", versionId }) });
       if (!response.ok) throw new Error("Fixture share HTTP " + response.status);
       return (await response.json()).token;
-    }, { url: publicUrl + "/api/sites/" + privateSite.slug + "/shares", versionId: privateSite.versionId });
+    }, { url: publicUrl + "/api/v1/artifacts/" + privateSite.slug + "/shares", versionId: privateSite.versionId });
     assert.equal((await fetch(privateEvents, { headers: { "x-artifact-share": shareToken } })).status, 403);
     const site = await cli.run("publish", file, "--title", "Live review", "--visibility", "public", "--operation-key", randomUUID());
     const reader = publicUrl + "/s/" + site.slug;
-    const events = publicUrl + "/api/sites/" + site.slug + "/events";
+    const events = publicUrl + "/api/v1/artifacts/" + site.slug + "/events";
     const head = await fetch(events, { method: "HEAD" });
     assert.equal(head.status, 200);
     assert.equal(head.body, null);
@@ -126,7 +126,7 @@ for (const mount of mounts) {
     }
 
     if (api) {
-      const active = await fetch(api.base + "/api/sites/" + site.slug + "/events", { signal: AbortSignal.timeout(10_000) });
+      const active = await fetch(api.base + "/api/v1/artifacts/" + site.slug + "/events", { signal: AbortSignal.timeout(10_000) });
       assert.equal(active.status, 200);
       const stream = active.body!.getReader();
       try {

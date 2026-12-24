@@ -71,7 +71,7 @@ async function fixture(capabilities: CapabilityDeclaration = { db: {} }, session
   function request(suffix = "", body?: unknown, cookie = owner.cookie, extra: Record<string, string> = {}) {
     const method = body === undefined ? "GET" : "POST";
     const headers = { origin, cookie, "content-type": "application/json", ...extra };
-    return app.request(`${origin}/api/sites/${site.slug}/data${suffix}`, { method, headers, body: JSON.stringify(body) });
+    return app.request(`${origin}/api/v1/artifacts/${site.slug}/data${suffix}`, { method, headers, body: JSON.stringify(body) });
   }
   async function publish(next: CapabilityDeclaration) {
     return editSite(site.slug, { content: "update", capabilities: next }, {
@@ -87,7 +87,7 @@ async function fixture(capabilities: CapabilityDeclaration = { db: {} }, session
     return { row, headers: { "x-artifact-share": token } };
   }
   function fork(method = "POST", body?: unknown, cookie = owner.cookie, extra: Record<string, string> = {}, query = "") {
-    return app.request(`${origin}/api/sites/${site.slug}/fork${query}`, {
+    return app.request(`${origin}/api/v1/artifacts/${site.slug}/fork${query}`, {
       method, headers: { origin, cookie, "content-type": "application/json", ...extra }, body: JSON.stringify(body),
     });
   }
@@ -282,7 +282,7 @@ it("returns only ordered, artifact-visible workspace profiles and withdraws scop
     ownerId: member.user.id, tenantId: "other",
   });
   const { id: otherId } = await json(await app.request(
-    `${origin}/api/sites/${otherSite.site.slug}/data/runtime?version_id=${otherSite.version.id}`,
+    `${origin}/api/v1/artifacts/${otherSite.site.slug}/data/runtime?version_id=${otherSite.version.id}`,
     { method: "POST", headers: { origin, cookie: member.cookie }, body: JSON.stringify({ action: "me" }) },
   ));
   expect(otherId).not.toBe(ids[0]);
@@ -314,7 +314,7 @@ it("continues streaming content versions when data freshness is unavailable", as
   const f = await fixture();
   const activity = vi.spyOn(getDataStore(), "activity").mockRejectedValue(new ArtifactDataUnavailableError());
   const controller = new AbortController();
-  const response = await app.request(`${origin}/api/sites/${f.site.slug}/events`, {
+  const response = await app.request(`${origin}/api/v1/artifacts/${f.site.slug}/events`, {
     headers: { cookie: f.owner.cookie }, signal: controller.signal,
   });
   const reader = response.body!.getReader();
@@ -335,7 +335,7 @@ it("streams only authorized changes and keeps version events off a pinned feed",
   const f = await fixture();
   await updateSiteVisibility(f.site.id, "private");
   const { row, headers } = await f.share("view", f.version.id);
-  const url = `${origin}/api/sites/${f.site.slug}/events`;
+  const url = `${origin}/api/v1/artifacts/${f.site.slug}/events`;
   const pinned = `${url}?version_id=${f.version.id}`;
   const signal = AbortSignal.timeout(4000);
   expect((await app.request(url, { headers, signal })).status).toBe(403);
@@ -388,7 +388,7 @@ it("coalesces committed changes and cancels the pending batch on disconnect", as
   });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   try {
-    const url = `${origin}/api/sites/${f.site.slug}/events?version_id=${f.version.id}`;
+    const url = `${origin}/api/v1/artifacts/${f.site.slug}/events?version_id=${f.version.id}`;
     const res = await app.request(url, { headers: { cookie: f.owner.cookie }, signal: abort.signal });
     const reader = res.body!.getReader();
     const decode = new TextDecoder();
@@ -434,7 +434,7 @@ it("projects freshness and stream activity through the reader and feed audience"
     return (await json(response)).sites.find((site: { slug: string }) => site.slug === f.site.slug);
   };
   const ctl = new AbortController();
-  const url = `${origin}/api/sites/${f.site.slug}/events?version_id=${f.version.id}`;
+  const url = `${origin}/api/v1/artifacts/${f.site.slug}/events?version_id=${f.version.id}`;
   expect(await json(await read())).toEqual({ updatedAt: null });
   expect(await feed()).not.toHaveProperty("dataUpdatedAt");
   expect((await read("")).status).toBe(404);
@@ -592,7 +592,7 @@ it("binds page writes to the served artifact and share and checks both versions'
   expect(await json(await write("docs/one"))).toMatchObject({ writes: [{ path: "docs/one" }] });
 
   const member = await account();
-  const main = `${origin}/api/sites/${f.site.slug}/main-sharing`;
+  const main = `${origin}/api/v1/artifacts/${f.site.slug}/main-sharing`;
   const headers = { origin, "content-type": "application/json" };
   const configured = await app.request(main, {
     method: "PUT", headers: { ...headers, cookie: f.owner.cookie },
@@ -627,7 +627,7 @@ it("serializes HTTP acquire, renews the winner and replays grant and busy receip
       cookie, body: { action: "acquire", path, ttl_ms: 1_000, data: { nested: { first: index } } },
     }));
     const post = (route: string, cookie: string, body: unknown, key?: string) =>
-      fetch(`${base}/api/sites/${f.site.slug}/data/${route}`, {
+      fetch(`${base}/api/v1/artifacts/${f.site.slug}/data/${route}`, {
         method: "POST", body: JSON.stringify(body),
         headers: { origin: base, cookie, "content-type": "application/json", ...(key ? { "idempotency-key": key } : {}) },
       });
@@ -752,7 +752,7 @@ it("exports only rule-visible rows in JSON and freshly materialized SQLite", asy
   const exported = await json(await f.request(`/export?format=json&collection=docs&${version}`, undefined, editor.cookie));
   expect(exported.documents.map((doc: { path: string }) => doc.path)).toEqual(["docs/visible"]);
   expect(exported.generation).toBe(1);
-  const archiveRequest = new Request(`${origin}/api/sites/${f.site.slug}/export`, {
+  const archiveRequest = new Request(`${origin}/api/v1/artifacts/${f.site.slug}/export`, {
     headers: { cookie: editor.cookie },
   });
   const archiveData = await prepareArtifactDataExport(archiveRequest, f.site.id, {
@@ -788,7 +788,7 @@ it("bundles fresh current data under both policies in an explicitly requested so
   await json(await f.request("/write", { action: "delete", path: "docs/removed", if_version: removed.document.version }));
   await f.publish({ db: { rules: [{ path: "docs/live-policy", read: "owner" }] } });
 
-  const path = `${origin}/api/sites/${f.site.slug}`;
+  const path = `${origin}/api/v1/artifacts/${f.site.slug}`;
   const archived = `version_id=${f.version.id}`;
   const cookie = editor.cookie;
   const zip = (query: string, headers = {}) => app.request(`${path}/export?${query}`, { headers: { cookie, ...headers } });
@@ -859,7 +859,7 @@ it("retains the whole-artifact delete and restore audit for an artifact containi
     "idempotency-key": "private-receipt",
   }));
   const routes = accountRoutes();
-  const url = `${origin}/api/admin/sites/${f.site.slug}`;
+  const url = `${origin}/api/v1/admin/artifacts/${f.site.slug}`;
   const headers = { cookie: admin.cookie, origin, "content-type": "application/json" };
   const remove = () => routes.request(url, { method: "DELETE", headers, body: JSON.stringify({ reason: "Test deletion" }) });
   const restore = () => routes.request(url, { method: "PATCH", headers, body: JSON.stringify({ deleted: false }) });
@@ -869,7 +869,7 @@ it("retains the whole-artifact delete and restore audit for an artifact containi
   expect((await restore()).status).toBe(200);
   expect((await restore()).status).toBe(400);
   expect(await json(await f.request())).toMatchObject({ generation: saved.generation });
-  const response = await routes.request(`${origin}/api/admin/log?target=${f.site.id}`, { headers });
+  const response = await routes.request(`${origin}/api/v1/admin/log?target=${f.site.id}`, { headers });
   expect(response.status).toBe(200);
   const log = await response.json();
   expect(log.entries).toHaveLength(2);
@@ -889,7 +889,7 @@ it("omits the caller's own self-gated records from an artifact ZIP", async () =>
   await json(await f.request("/write", { action: "batch", writes: [
     set(`private/${viewerId}`), set(`data/users/${viewerId}/personal`),
   ] }));
-  const response = await app.request(`${origin}/api/sites/${f.site.slug}/export?include_data=1`, { headers: { cookie: f.owner.cookie } });
+  const response = await app.request(`${origin}/api/v1/artifacts/${f.site.slug}/export?include_data=1`, { headers: { cookie: f.owner.cookie } });
   expect(response.status).toBe(200);
   const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
   const temp = mkdtempSync(join(tmpdir(), "private-zip-test-"));

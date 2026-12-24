@@ -1,4 +1,4 @@
-// GET /api/sites/:slug/events. The rules of the feed are in lib/live; this looks up the answers.
+// GET /api/v1/artifacts/:slug/events. The rules of the feed are in lib/live; this looks up the answers.
 import { errorResponse, json } from "@/lib/api-http";
 import { rateLimit } from "@/lib/config";
 import { listVersions } from "@/lib/db-sites";

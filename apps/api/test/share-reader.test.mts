@@ -18,7 +18,7 @@ test("standalone shared readers authorize the snapshot and keep protected cards 
   const publicToken = shareToken(publicLink);
   const read = async (token: string, { version, headers, bearer = null }: { version?: any; headers?: any; bearer?: any } = {}) => {
     const query = version ? `?version=${encodeURIComponent(version)}` : "";
-    const response = await http(`/api/shares/${token}${query}`, { token: bearer, headers });
+    const response = await http(`/api/v1/shares/${token}${query}`, { token: bearer, headers });
     assert.equal(response.headers.get("cache-control"), "private, no-store");
     assert.equal(response.headers.get("vary"), "Cookie, Authorization");
     assert.equal(response.status, 200, fixture.log().split("\n").slice(-16).join("\n"));
@@ -34,7 +34,7 @@ test("standalone shared readers authorize the snapshot and keep protected cards 
   });
   const views = async () => (await pool.query("SELECT ip FROM share_views WHERE share_id=$1", [publicLink.share.id])).rows;
   assert.deepEqual(await views(), []);
-  const probe = await http(`/api/shares/${publicToken}`, { method: "HEAD", token: null, headers: { "x-real-ip": "127.0.0.5" } });
+  const probe = await http(`/api/v1/shares/${publicToken}`, { method: "HEAD", token: null, headers: { "x-real-ip": "127.0.0.5" } });
   assert.equal(probe.status, 200);
   assert.equal(await probe.text(), "");
   assert.deepEqual(await read(publicToken!, { version: latest.versionId }), { kind: "gone" });
@@ -61,7 +61,7 @@ test("standalone shared readers authorize the snapshot and keep protected cards 
   const lockedToken = shareToken(locked);
   assert.deepEqual(await read(lockedToken!, { bearer: actors.owner.token }), { kind: "passcode" });
   const origin = new URL(locked.url).origin;
-  const unlockPath = `/api/shares/${lockedToken}/unlock`;
+  const unlockPath = `/api/v1/shares/${lockedToken}/unlock`;
   const postCode = (passcode: string, headers = {}) => http(unlockPath, { token: null, method: "POST", body: { passcode }, headers });
   const crossSite = await postCode("ALPHA-29", { origin: "https://unrelated.example.test" });
   assert.equal(crossSite.status, 401);
@@ -74,7 +74,7 @@ test("standalone shared readers authorize the snapshot and keep protected cards 
   assert.ok(jsonGrant.headers.getSetCookie().some(cookie => cookie.startsWith("ah_pass_")));
   const cookie = jsonGrant.headers.getSetCookie()[0].split(";", 1)[0];
   const snapshot = await read(lockedToken!, { version: first.versionId, headers: { cookie } });
-  const textPath = `/api/sites/${snapshot.slug}/text?version_id=${snapshot.version.id}`;
+  const textPath = `/api/v1/artifacts/${snapshot.slug}/text?version_id=${snapshot.version.id}`;
   const shareHeaders = { "x-artifact-share": lockedToken! };
   assert.equal((await http(textPath, { token: null, headers: shareHeaders })).status, 404);
   const text = await readJson(await http(textPath, { token: null, headers: { ...shareHeaders, cookie } }), 200);

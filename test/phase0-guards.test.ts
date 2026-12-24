@@ -17,7 +17,7 @@ afterEach(async () => {
 
 const mb = 1024 * 1024;
 const set = (key: string, value: number | string) => vi.stubEnv("RESLOPE_" + key, String(value));
-const post = (headers: Record<string, string>) => new Request("http://x/api/sites", { method: "POST", headers });
+const post = (headers: Record<string, string>) => new Request("http://x/api/v1/artifacts", { method: "POST", headers });
 
 describe("Archive expansion", () => {
   const pack = (count: number, bytes: number) => {

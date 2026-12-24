@@ -24,15 +24,15 @@ share link fixed to one version still opens only that version.
 
 | Request | Body |
 | --- | --- |
-| `GET /api/sites/<slug>/official` | |
-| `PUT /api/sites/<slug>/official` | `{"versionId": "…", "expectedRevision": 3}` |
-| `DELETE /api/sites/<slug>/official` | `{"expectedRevision": 3}` |
+| `GET /api/v1/artifacts/<slug>/official` | |
+| `PUT /api/v1/artifacts/<slug>/official` | `{"versionId": "…", "expectedRevision": 3}` |
+| `DELETE /api/v1/artifacts/<slug>/official` | `{"expectedRevision": 3}` |
 
 `expectedRevision` is optional. With it, the change fails with 409 when someone else changed the
 official version first. Managers get the current number as `officialRevision`.
 
-You can also publish and mark in one step. Send `official: true` with `POST /api/sites`,
-`POST /api/sites/<slug>/versions` or `POST /api/uploads/<id>/commit`. If the upload fails, the old
+You can also publish and mark in one step. Send `official: true` with `POST /api/v1/artifacts`,
+`POST /api/v1/artifacts/<slug>/versions` or `POST /api/v1/uploads/<id>/commit`. If the upload fails, the old
 official version stays.
 
 ## Agents

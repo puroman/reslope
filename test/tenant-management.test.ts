@@ -13,7 +13,7 @@ import { operator, origin, personalToken, request, route, signIn, workspace, typ
 workspace("console");
 
 const platform = { ...operator, origin, cookie: "" };
-const tenants = origin + "/api/tenants";
+const tenants = origin + "/api/v1/tenants";
 const consoleRequest = () => new Request(tenants, { headers: platform });
 
 // Some clients send a string body and let fetch choose the media type.
@@ -34,7 +34,7 @@ function choose(id: string, tenantId: string, credentials: Credentials = platfor
 }
 
 function patchDefault(id: string, tenantId: string, headers: Credentials) {
-  const req = new Request(origin + "/api/admin/users/" + id + "/tenant", {
+  const req = new Request(origin + "/api/v1/admin/users/" + id + "/tenant", {
     method: "PATCH", headers, body: JSON.stringify({ tenantId }),
   });
   return teams.assign(req, route({ id }));
@@ -51,10 +51,10 @@ it.each([
 ])("also accepts JSON registration and the default workspace PATCH route with %s", async (_, creating, assigning) => {
   const { id } = await signIn();
   const input = { slug: "json-" + createId("id").slice(-8).toLowerCase(), name: "Field office", adminUserId: id };
-  const created = await teams.create(request("/api/tenants", creating, "POST", input));
+  const created = await teams.create(request("/api/v1/tenants", creating, "POST", input));
   expect(created.status).toBe(201);
   const { id: tenantId } = await created.json();
-  const patch = request("/api/admin/users/" + id + "/tenant", assigning, "PATCH", { tenantId });
+  const patch = request("/api/v1/admin/users/" + id + "/tenant", assigning, "PATCH", { tenantId });
   expect((await teams.assign(patch, route({ id }))).status).toBe(200);
   expect((await getUser(id))?.tenantId).toBe(tenantId);
 });
@@ -70,7 +70,7 @@ it("the directory and availability check agree on a mixed-case registration", as
   expect((await register(manager.id, "anonymous")).status).toBe(400);
   const response = await teams.list(consoleRequest());
   expect((await response.json()).tenants).toContainEqual(expect.objectContaining({ id, slug: "north-desk" }));
-  const lookup = await teams.availability(new Request(origin + "/api/admin/tenants/availability?slug=NORTH-DESK", { headers: operator }));
+  const lookup = await teams.availability(new Request(origin + "/api/v1/admin/tenants/availability?slug=NORTH-DESK", { headers: operator }));
   expect(await lookup.json()).toMatchObject({ available: false });
   await expect(rbacQuery("INSERT INTO tenants(id, name, slug) VALUES('collision','Copy','NORTH-DESK')")).rejects.toThrow();
 });
@@ -241,8 +241,8 @@ it("moving a disabled account preserves both revocations and allows cleanup of i
   expect(await getUser(id)).toMatchObject({ disabledAt: disabled!.disabledAt, disabledReason: "Departure", tenantId: team });
   expect(await membership(id, "init")).toEqual([]);
   expect(await credentials()).toEqual(initial);
-  expect(await resolveSession(request("/api/tenants", headers))).toBeNull();
-  expect(await resolveSession(request("/api/tenants", token))).toBeNull();
+  expect(await resolveSession(request("/api/v1/tenants", headers))).toBeNull();
+  expect(await resolveSession(request("/api/v1/tenants", token))).toBeNull();
 });
 
 it.each(["workspace manager", "administrator on another origin"])("JSON assignment returns 401 for %s", async caller => {
@@ -252,7 +252,7 @@ it.each(["workspace manager", "administrator on another origin"])("JSON assignme
     vi.stubEnv("RESLOPE_ADMIN_EMAILS", email);
     headers.origin = "https://elsewhere.example";
   }
-  const patch = request("/api/admin/users/" + id + "/tenant", headers, "PATCH", { tenantId });
+  const patch = request("/api/v1/admin/users/" + id + "/tenant", headers, "PATCH", { tenantId });
   expect((await teams.assign(patch, route({ id }))).status).toBe(401);
   expect((await getUser(id))?.tenantId).toBe("init");
 });
@@ -275,7 +275,7 @@ for (const caller of ["browser", "operator"]) {
     const headers = await jsonAdministrator(caller);
     const { id } = await signIn();
     const tenantId = state === "anonymous" ? "anonymous" : await disabledOffice(id);
-    const patch = request("/api/admin/users/" + id + "/tenant", headers, "PATCH", { tenantId });
+    const patch = request("/api/v1/admin/users/" + id + "/tenant", headers, "PATCH", { tenantId });
     expect((await teams.assign(patch, route({ id }))).status).toBe(400);
     expect((await getUser(id))?.tenantId).toBe("init");
   });
@@ -286,7 +286,7 @@ for (const caller of ["browser", "operator"]) {
   ] as const)("JSON edits by " + caller + " cannot %s", async (_, values) => {
     const headers = await jsonAdministrator(caller);
     const tenantId = "disabled" in values ? "init" : await disabledOffice((await signIn()).id);
-    const patch = request("/api/tenants/" + tenantId, headers, "PATCH", values);
+    const patch = request("/api/v1/tenants/" + tenantId, headers, "PATCH", values);
     expect((await teams.edit(patch, route({ tenantId }))).status).toBe(400);
   });
 }

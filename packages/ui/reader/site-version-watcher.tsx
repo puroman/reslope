@@ -26,9 +26,9 @@ export default function SiteVersionWatcher({ slug, versionId, frameRef, autoRefr
   const dismiss = () => setFresh(undefined);
   const announce = useEffectEvent((version: NewVersion) => setFresh({ ...version, applied: autoRefresh && requestArtifactRefresh(version.id, true) }));
   const follow = useEffectEvent(() => followVersions({
-    stream: path(`/api/sites/${slug}/events?${new URLSearchParams({ version: versionId })}`), shown: versionId, report: version => announce(version),
+    stream: path(`/api/v1/artifacts/${slug}/events?${new URLSearchParams({ version: versionId })}`), shown: versionId, report: version => announce(version),
     latest: async () => {
-      const answer = await request(`/api/sites/${slug}/versions`, { cache: "no-store" }).catch(() => null);
+      const answer = await request(`/api/v1/artifacts/${slug}/versions`, { cache: "no-store" }).catch(() => null);
       const body = answer?.ok ? await answer.json().catch(() => null) : null;
       return { id: body?.currentVersionId, ended: [401, 403, 404].includes(answer?.status ?? 0) };
     },

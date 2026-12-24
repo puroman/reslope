@@ -31,7 +31,7 @@ for (const mount of mounts) {
     await page.locator(".home-upload-trigger").click();
     await (await chooser).accept([file]);
 
-    const postPath = basePath + "/api/sites";
+    const postPath = basePath + "/api/v1/artifacts";
     const [created] = await Promise.all([
       page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === postPath),
       page.locator('::-p-aria([name="Confirm upload"][role="dialog"]) ::-p-aria([name="Upload"][role="button"])').click(),

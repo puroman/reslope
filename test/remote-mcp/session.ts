@@ -12,7 +12,7 @@ import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { mintSession } from "@/lib/session";
 
 export const origin = "https://shelf.example.test";
-export const tokenUrl = origin + "/api/me/tokens";
+export const tokenUrl = origin + "/api/v1/me/tokens";
 const endpoint = origin + "/mcp";
 const peers = new Set<Client>();
 export let directory: string;

@@ -53,7 +53,7 @@ for (const mount of ["", "/migration"]) {
         assert.equal(await page.$(".reader-card button.as-title") !== null, manages);
         const send = (path: string, method: any, body: any) => page.evaluate(async (url, method, body) => (await fetch(url, {
           method, headers: { "content-type": "application/json" }, body: JSON.stringify(body),
-        })).status, publicUrl + "/api/sites/" + slug + path, method, body);
+        })).status, publicUrl + "/api/v1/artifacts/" + slug + path, method, body);
         const policy = { action: "custom", policy: { audience: "private", comments: true } };
         assert.equal(await send("", "PATCH", { title: "Renamed by " + account }), manages ? 200 : 403);
         assert.equal(await send("/main-sharing", "PUT", policy), manages ? 200 : 403);

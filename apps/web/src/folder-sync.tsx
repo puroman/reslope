@@ -16,9 +16,9 @@ export function FolderSync({ signInEnabled }: { signInEnabled: boolean }) {
       try {
         const stored = readLocal(FOLDERS_KEY);
         if (!stored || !parseFolders(stored).folders.length) return;
-        const session = await request("/api/auth/me", { signal, cache: "no-store" });
+        const session = await request("/api/v1/auth/me", { signal, cache: "no-store" });
         if (!session.ok || !(await session.json() as BrowserAccount).user || signal.aborted) return;
-        const response = await request("/api/me/folders/import", {
+        const response = await request("/api/v1/me/folders/import", {
           method: "POST", headers: { "content-type": "application/json" }, body: stored, signal,
         });
         if (!response.ok || signal.aborted) return;

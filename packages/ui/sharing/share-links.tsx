@@ -40,7 +40,7 @@ export default function ShareLinks({ slug, visibility, managedRequest: request, 
   const [note, setNote] = useState<{ id: string; kind: "created" | "saved" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const site = `/api/sites/${encodeURIComponent(slug)}`, endpoint = `${site}/shares`;
+  const site = `/api/v1/artifacts/${encodeURIComponent(slug)}`, endpoint = `${site}/shares`;
   const { shares, now } = list ?? { shares: [], now: 0 };
 
   const load = useCallback(async () => {

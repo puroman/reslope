@@ -14,7 +14,7 @@ export default function AuthorizationConsole() {
   const [term, setTerm] = useState("");
   const [selected, setSelected] = useState<Found | null>(null);
   const [draft, setDraft] = useState(""), [reason, setReason] = useState("");
-  const { rows, error, loading, more } = usePages<Found>(request, `/api/authorization/resources?type=${type}&q=${encodeURIComponent(term)}`, "resources");
+  const { rows, error, loading, more } = usePages<Found>(request, `/api/v1/authorization/resources?type=${type}&q=${encodeURIComponent(term)}`, "resources");
   const found = rows ?? [], listed = !selected || found.some(({ id }) => id === selected.id) ? found : [selected, ...found];
   return <SettingsPage title={t("Authorization")} description={t("Choose a site or workspace, then assign roles to its members or a wider audience.")}>
     {error && <Banner tone="danger" announce="assertive">{error}</Banner>}

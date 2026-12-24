@@ -28,7 +28,7 @@ const memberList = cn(
 
 export default function TenantMembers({ tenantId, disabled = false }: { tenantId: string; disabled?: boolean }) {
   const { t, json } = useUi();
-  const endpoint = `/api/tenants/${encodeURIComponent(tenantId)}/members`;
+  const endpoint = `/api/v1/tenants/${encodeURIComponent(tenantId)}/members`;
   const { data, error, reading, saved, setSaved, refresh, afterSave } = useOrganisationList<{ members: Member[] }>(endpoint);
   const [refusal, setRefusal] = useState(""), [busy, setBusy] = useState(false);
   const [email, setEmail] = useState(""), [role, setRole] = useState("member");

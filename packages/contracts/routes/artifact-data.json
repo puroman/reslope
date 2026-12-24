@@ -1,6 +1,6 @@
 {
   "paths": {
-    "/api/sites/{slug}/data": {
+    "/api/v1/artifacts/{slug}/data": {
       "get": {
         "operationId": "describeArtifactData",
         "tags": [
@@ -120,7 +120,7 @@
         }
       }
     },
-    "/api/sites/{slug}/data/freshness": {
+    "/api/v1/artifacts/{slug}/data/freshness": {
       "get": {
         "operationId": "readArtifactDataFreshness",
         "tags": [
@@ -246,7 +246,7 @@
         "description": "Includes committed changes readable in both the served and current versions."
       }
     },
-    "/api/sites/{slug}/data/read": {
+    "/api/v1/artifacts/{slug}/data/read": {
       "post": {
         "operationId": "readArtifactData",
         "tags": [
@@ -421,7 +421,7 @@
         }
       }
     },
-    "/api/sites/{slug}/data/write": {
+    "/api/v1/artifacts/{slug}/data/write": {
       "post": {
         "operationId": "writeArtifactData",
         "tags": [
@@ -625,7 +625,7 @@
         }
       }
     },
-    "/api/sites/{slug}/data/export": {
+    "/api/v1/artifacts/{slug}/data/export": {
       "get": {
         "operationId": "exportArtifactData",
         "tags": [
@@ -792,7 +792,7 @@
         }
       }
     },
-    "/api/sites/{slug}/data/snapshots": {
+    "/api/v1/artifacts/{slug}/data/snapshots": {
       "get": {
         "operationId": "listArtifactDataSnapshots",
         "tags": [
@@ -919,7 +919,7 @@
         }
       }
     },
-    "/api/sites/{slug}/data/restore": {
+    "/api/v1/artifacts/{slug}/data/restore": {
       "post": {
         "operationId": "restoreArtifactData",
         "tags": [

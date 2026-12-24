@@ -24,7 +24,7 @@ for (const mount of ["", "/migration"]) {
       }
       const readAudit = (page: Page) => page.evaluate(async (url: any) => {
         const response = await fetch(url); return { status: response.status, body: await response.json() };
-      }, `${publicUrl}/api/sites/${slug}/admin-activity`);
+      }, `${publicUrl}/api/v1/artifacts/${slug}/admin-activity`);
       const otherAudit = await readAudit(member);
       assert.equal(otherAudit.status, 403);
       const audit = await readAudit(owner);
@@ -44,7 +44,7 @@ for (const mount of ["", "/migration"]) {
       const transfer = (page: Page, email: any) => page.evaluate(async ({ url, email }: { url: any; email: any }) => {
         const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
         return { status: response.status, body: await response.json() };
-      }, { url: `${publicUrl}/api/sites/${slug}/ownership`, email });
+      }, { url: `${publicUrl}/api/v1/artifacts/${slug}/ownership`, email });
       assert.equal((await transfer(member, feedAccounts.team.email)).status, 403);
       const result = await transfer(owner, feedAccounts.team.email);
       assert.equal(result.status, 200);
@@ -55,7 +55,7 @@ for (const mount of ["", "/migration"]) {
       assert.equal(anon_owner_id, null);
       assert.equal((await readAudit(member)).status, 200);
       assert.equal((await readAudit(owner)).status, 403);
-      const disown = await member.evaluate(url => fetch(url, { method: "DELETE" }).then(async r => ({ status: r.status, body: await r.json() })), `${publicUrl}/api/sites/${slug}/ownership`);
+      const disown = await member.evaluate(url => fetch(url, { method: "DELETE" }).then(async r => ({ status: r.status, body: await r.json() })), `${publicUrl}/api/v1/artifacts/${slug}/ownership`);
       assert.equal(disown.status, 410);
       assert.equal(disown.body.code, "disown_disabled");
     } finally {

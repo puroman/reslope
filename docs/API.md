@@ -1,0 +1,223 @@
+# HTTP API
+
+Everything Reslope does is available over HTTP. The web app, the command line and MCP use the same addresses.
+
+- **Sign in** with `Authorization: Bearer <token>`. Get a token with the device sign-in below or on the Setup page. Agents should read [`/for-agents.md`](../src/content/publish-skill.md) on their server, which has complete examples.
+- **Subpath:** if the server runs under a path such as `/hub`, put it before every address.
+- **Request and answer formats** are in the OpenAPI file. Generate it with `bun run generate:openapi`.
+
+## Versions
+
+The number in `/api/v1` is the API version. Every answer from the API has a `Reslope-Api-Version` header, and `GET /api/v1/instance` lists all versions the server speaks in `apiVersions`. A version the server doesn't speak gets a 404 with `code: "api_version_unsupported"` and the same list, so an app can ask for an update instead of failing later.
+
+Within a version, public addresses stay, and answers can gain fields. Ignore fields you don't know.
+
+**Before 0.3** the addresses were `/api/sites/…`, `/api/me/sites` and `/api/…` without a version. They work until 0.4 and answer with a `Link` header that names the new address. To move, use `/api/v1/artifacts/…`, `/api/v1/me/artifacts` and `/api/v1/…`. The field names in requests and answers are the same.
+
+## Public addresses
+
+### Server and sign-in
+
+| Address | What it does |
+| --- | --- |
+| `GET /api/v1/instance` | Name, sign-in options and the API versions this server speaks |
+| `GET /api/v1/auth/me` | Who you are, and the limits for uploads and data |
+| `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
+| `POST /api/v1/device/poll` | Collect the token once it is approved |
+
+### Artifacts
+
+| Address | What it does |
+| --- | --- |
+| `GET, POST /api/v1/artifacts` | The public directory; create an artifact |
+| `GET, PATCH, DELETE /api/v1/artifacts/<slug>` | Read, rename or delete one |
+| `POST /api/v1/publications` | Create or replace, with title, tags, preview and access in one call |
+| `POST /api/v1/artifacts/<slug>/edit` | Change one file |
+| `GET, POST /api/v1/artifacts/<slug>/versions` | History; replace the content |
+| `POST /api/v1/artifacts/<slug>/rollback` | Bring back an earlier version |
+| `GET, POST, PATCH /api/v1/artifacts/<slug>/fork` | Whether it may be copied; copy it; allow copying |
+| `GET /api/v1/artifacts/<slug>/download` | The original file |
+| `GET /api/v1/artifacts/<slug>/export` | One version as a ZIP |
+| `GET /api/v1/artifacts/<slug>/text` | The text of a version |
+| `GET /api/v1/artifacts/<slug>/grep` | Find literal text in its files |
+| `GET, PUT, DELETE /api/v1/artifacts/<slug>/official` | The [official version](OFFICIAL-VERSIONS.md) |
+| `PUT /api/v1/artifacts/<slug>/lifecycle` | Active, retired or superseded |
+| `GET, PUT /api/v1/artifacts/<slug>/tags` | Its tags |
+| `GET, PUT /api/v1/artifacts/<slug>/description` | Its description |
+| `GET, PUT, DELETE /api/v1/artifacts/<slug>/preview` | Its picture in lists |
+| `POST /api/v1/artifacts/<slug>/ownership` | Give it to another owner |
+| `GET /api/v1/operations/<key>` | The result of a write sent with `Idempotency-Key` |
+
+### Find and organise
+
+| Address | What it does |
+| --- | --- |
+| `GET /api/v1/search` | Search titles, text and tags |
+| `GET /api/v1/tags` | Tags in use |
+| `GET /api/v1/me/artifacts` | Your artifacts |
+| `GET, POST /api/v1/me/adopt` | Artifacts published from this browser before you signed in |
+| `GET, POST /api/v1/me/folders` | Your folders |
+| `PUT /api/v1/me/folders/assignments` | Move an artifact to a folder |
+
+### Uploads
+
+| Address | What it does |
+| --- | --- |
+| `POST /api/v1/uploads` | Open an upload |
+| `GET /api/v1/uploads/<versionId>` | Its progress |
+| `PUT /api/v1/uploads/<versionId>/files/<relpath>` | Send a whole file |
+| `PUT /api/v1/uploads/<versionId>/chunks` | Send part of an archive |
+| `POST /api/v1/uploads/<versionId>/commit` | Publish it |
+| `POST /api/v1/uploads/<versionId>/retry` | Try a failed archive again |
+| `POST, PUT /api/v1/uploads/<versionId>/handoff` | Get a one-time ticket; send an archive with it |
+
+### Sharing
+
+| Address | What it does |
+| --- | --- |
+| `GET, PUT /api/v1/artifacts/<slug>/sharing` | Who can open the main link |
+| `GET, POST /api/v1/artifacts/<slug>/shares` | Separate share links |
+| `PATCH, DELETE /api/v1/artifacts/<slug>/shares/<shareId>` | Change or revoke one |
+
+### [Comments](COMMENTS.md)
+
+| Address | What it does |
+| --- | --- |
+| `GET, POST /api/v1/artifacts/<slug>/comments` | Threads; start one |
+| `GET /api/v1/artifacts/<slug>/comments/<threadId>` | One thread |
+| `GET, POST /api/v1/artifacts/<slug>/comments/<threadId>/messages` | Its messages; reply |
+| `PATCH, DELETE /api/v1/artifacts/<slug>/comments/<threadId>/messages/<messageId>` | Edit or delete one |
+| `PUT /api/v1/artifacts/<slug>/comments/<threadId>/messages/<messageId>/reactions` | React |
+| `PATCH /api/v1/artifacts/<slug>/comments/<threadId>/status` | Resolve or reopen |
+| `GET, PATCH /api/v1/artifacts/<slug>/comments/<threadId>/result` | The version that answers it |
+| `GET, POST /api/v1/artifacts/<slug>/comments/<threadId>/subscription` | Follow or unfollow |
+| `GET /api/v1/artifacts/<slug>/comments/<threadId>/agent-context` | The thread with its evidence, for an agent |
+| `GET /api/v1/artifacts/<slug>/comments/agent-list` | Short summaries, for an agent |
+| `GET /api/v1/artifacts/<slug>/comments/aggregate` | All discussions a manager may see |
+| `GET, POST /api/v1/artifacts/<slug>/comments/unread` | Unread messages; mark them read |
+| `GET /api/v1/artifacts/<slug>/comments/permissions` | What you may do |
+| `GET /api/v1/artifacts/<slug>/comments/options` | Filter choices |
+| `GET /api/v1/artifacts/<slug>/comments/mentions` | People you can mention |
+| `POST /api/v1/artifacts/<slug>/comments/attachments` | Add an image |
+| `GET, DELETE /api/v1/artifacts/<slug>/comments/attachments/<id>` | Read or delete one |
+
+### [Data](ARTIFACT-DATA.md) and [connectors](LIVE-ARTIFACTS.md)
+
+| Address | What it does |
+| --- | --- |
+| `GET /api/v1/artifacts/<slug>/data` | Collections, counts, limits and rules |
+| `POST /api/v1/artifacts/<slug>/data/read` | Read or query |
+| `POST /api/v1/artifacts/<slug>/data/write` | Write |
+| `GET /api/v1/artifacts/<slug>/data/freshness` | When it last changed |
+| `GET /api/v1/artifacts/<slug>/data/export` | SQLite or JSON |
+| `GET /api/v1/artifacts/<slug>/data/snapshots` | Earlier states |
+| `POST /api/v1/artifacts/<slug>/data/restore` | Bring one back |
+| `GET /api/v1/artifacts/<slug>/connectors` | Declaration and state |
+| `POST /api/v1/artifacts/<slug>/connectors/<name>/run` | Run now |
+| `POST /api/v1/artifacts/<slug>/connectors/<name>/approve` | Approve |
+| `PUT, DELETE /api/v1/artifacts/<slug>/connectors/<name>/secret` | Store or remove its key |
+| `POST /api/v1/artifacts/<slug>/connectors/<name>/google` | Connect Google Docs |
+| `POST /api/v1/artifacts/<slug>/connectors/<name>/linear` | Connect Linear |
+
+### [Workspaces and roles](RBAC.md)
+
+| Address | What it does |
+| --- | --- |
+| `GET, POST /api/v1/tenants` | Your workspaces; create one |
+| `GET, PATCH /api/v1/tenants/<tenantId>` | One workspace |
+| `GET, PUT /api/v1/tenants/<tenantId>/members` | Its members |
+| `GET, PUT /api/v1/tenants/<tenantId>/viewer-access` | Whether viewers may edit by default |
+| `GET, POST /api/v1/authorization/bindings` | Roles given on a resource |
+| `PATCH, DELETE /api/v1/authorization/bindings/<id>` | Change or remove one |
+| `GET /api/v1/authorization/effective` | What you can do, and why |
+| `GET /api/v1/authorization/resources` | What you can manage |
+| `GET /api/v1/authorization/roles` | Roles you can give |
+| `GET /api/v1/authorization/subjects` | Who can get a role |
+
+### [Running a server](../SELFHOST.md)
+
+| Address | What it does |
+| --- | --- |
+| `GET /api/v1/admin/artifacts` | Every artifact on the server |
+| `POST /api/v1/admin/artifacts/<slug>/owner` | Give one to another owner |
+| `POST /api/v1/admin/reconcile` | Clean up files no version uses |
+
+## Addresses that never move
+
+Other services, stored pages or browsers hold these, so they stay outside the version.
+
+- `POST /api/auth/backchannel-logout`
+- `GET /api/auth/callback`
+- `GET /api/auth/login`
+- `GET /api/connectors/google-docs/callback`
+- `GET /api/connectors/linear/callback`
+- `GET /api/preview/<slug>`
+- `GET /api/preview/<slug>/`
+- `GET /api/preview/<slug>/<asset>`
+- `GET /api/slack/card/<slug>`
+- `POST /api/slack/events`
+- `GET, POST /api/thumbnail-render/<slug>`
+- `GET /api/thumbnails/<slug>`
+- `GET /v1/access/auth/oauth/callback`
+- `/mcp`, `/oauth/…` and `/.well-known/…`
+
+## Internal addresses
+
+Only the web app uses these. They can change in any release. If you need one, [open an issue](https://github.com/puroman/reslope/issues) and we can make it public.
+
+- `PATCH, DELETE /api/v1/admin/artifacts/<slug>`
+- `GET /api/v1/admin/log`
+- `POST /api/v1/admin/maintenance`
+- `GET /api/v1/admin/overview`
+- `GET, POST /api/v1/admin/preview-key`
+- `GET, PUT /api/v1/admin/settings`
+- `GET, POST, DELETE /api/v1/admin/tag-groups`
+- `GET /api/v1/admin/tenants/availability`
+- `GET /api/v1/admin/users`
+- `PATCH /api/v1/admin/users/<id>`
+- `PATCH /api/v1/admin/users/<id>/tenant`
+- `GET /api/v1/anonymous-feed`
+- `GET /api/v1/artifacts/<slug>/admin-activity`
+- `GET, PATCH /api/v1/artifacts/<slug>/comment-settings`
+- `POST /api/v1/artifacts/<slug>/data/runtime`
+- `POST /api/v1/artifacts/<slug>/data/runtime/publish`
+- `GET /api/v1/artifacts/<slug>/edit-frame`
+- `GET /api/v1/artifacts/<slug>/editor`
+- `GET /api/v1/artifacts/<slug>/events`
+- `GET, PUT /api/v1/artifacts/<slug>/likes`
+- `GET, PUT /api/v1/artifacts/<slug>/main-sharing`
+- `POST /api/v1/artifacts/<slug>/main-sharing/unlock`
+- `GET, POST /api/v1/artifacts/<slug>/permissions`
+- `POST, DELETE /api/v1/artifacts/<slug>/shares/<shareId>/grants`
+- `GET /api/v1/artifacts/<slug>/views`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/collections/<token>`
+- `POST /api/v1/device/approve`
+- `GET /api/v1/explore`
+- `GET /api/v1/feed`
+- `GET /api/v1/me/connections`
+- `DELETE /api/v1/me/connections/<id>`
+- `PATCH, DELETE /api/v1/me/folders/<id>`
+- `POST /api/v1/me/folders/import`
+- `GET, POST /api/v1/me/pins`
+- `PUT, DELETE /api/v1/me/pins/<slug>`
+- `POST /api/v1/me/sharing/batch`
+- `POST /api/v1/me/sharing/move`
+- `GET, PUT /api/v1/me/sharing/preferences`
+- `GET, POST /api/v1/me/sharing/scopes`
+- `GET /api/v1/me/sharing/summary`
+- `GET, POST /api/v1/me/tokens`
+- `DELETE /api/v1/me/tokens/<id>`
+- `GET, POST /api/v1/notifications`
+- `GET /api/v1/notifications/<id>`
+- `GET /api/v1/oauth/authorize`
+- `GET /api/v1/shares/<token>`
+- `POST /api/v1/shares/<token>/unlock`
+- `GET, PUT /api/v1/tenants/<tenantId>/sharing-defaults`
+- `GET /api/v1/uploads/jobs`
+- `GET /api/v1/users/search`
+
+Retired, always answered with 410:
+
+- `POST /api/v1/artifacts/<slug>/claim`
+- `DELETE /api/v1/artifacts/<slug>/ownership`

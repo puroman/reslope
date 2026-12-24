@@ -57,7 +57,7 @@ for (const mount of mounts) {
     await openPage(page, publicUrl + "/");
     const name = "Feed publication " + randomUUID().slice(0, 8);
     let writes = 0;
-    page.on("request", req => { if (req.method() === "POST" && req.url() === publicUrl + "/api/sites") writes++; });
+    page.on("request", req => { if (req.method() === "POST" && req.url() === publicUrl + "/api/v1/artifacts") writes++; });
 
     const file = join(directory, "report.html");
     const html = "<!doctype html><title>" + name + "</title><h1>Local fixture</h1>";
@@ -78,7 +78,7 @@ for (const mount of mounts) {
     await page.waitForFunction(() => location.pathname.includes("/s/"));
     assert.equal(writes, 1);
     const fileSlug = new URL(page.url()).pathname.split("/").at(-1)!;
-    const history = await page.evaluate(async url => (await fetch(url)).json(), publicUrl + "/api/sites/" + fileSlug + "/versions");
+    const history = await page.evaluate(async url => (await fetch(url)).json(), publicUrl + "/api/v1/artifacts/" + fileSlug + "/versions");
     assert.ok(history.currentVersionId && history.versions.find((v: any) => v.id === history.currentVersionId)?.official);
     t.diagnostic("File " + fileSlug + " at " + history.currentVersionId + " is official.");
     await assertPreviewFrame(page, { publicUrl, slug: fileSlug, versionId: history.currentVersionId, heading: "Local fixture" });

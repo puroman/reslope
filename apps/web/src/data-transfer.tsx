@@ -42,7 +42,7 @@ export function DataExport({ scope, collection, enabled, onRefused }: { scope: D
   const download = () => transfer(async signal => {
     setFailed(false);
     const query = new URLSearchParams({ version_id: scope.versionId, as_level: scope.level, format, ...(format === "json" && collection && { collection }) });
-    const response = await askData(request, `/api/sites/${encodeURIComponent(scope.slug)}/data/export?${query}`, signal);
+    const response = await askData(request, `/api/v1/artifacts/${encodeURIComponent(scope.slug)}/data/export?${query}`, signal);
     const result = outcome(response?.status);
     const file = result === "answered" ? await response!.blob().catch(() => null) : null;
     if (signal.aborted) return;

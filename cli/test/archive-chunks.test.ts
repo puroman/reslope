@@ -13,7 +13,7 @@ it("credits a verified prefix once and repeats only the final range on connectio
     baseUrl: "http://catalog.example.test", token: "fixture", sleep: async () => {},
     fetch: async (input, init) => {
       const url = new URL(String(input));
-      if (url.pathname === "/api/auth/me") return Response.json({
+      if (url.pathname === "/api/v1/auth/me") return Response.json({
         uploadLimits: { archiveChunks: 1, archiveChunkBytes: 4, maxBytes: 100, maxFileBytes: 100, maxFiles: 10 },
       });
       if (init?.method === "GET") return Response.json({ partialFiles: [{ path: "original", chunks }] });

@@ -81,7 +81,7 @@ it("rejects malformed JSON on an authenticated connection", async () => {
 
 it("requires a session before allocating space under login policy", async () => {
   vi.stubEnv("RESLOPE_CREATE_POLICY", "login");
-  const response = await allocate(new Request(origin + "/api/uploads", { method: "POST", body: "{}" }));
+  const response = await allocate(new Request(origin + "/api/v1/uploads", { method: "POST", body: "{}" }));
   expect(response.status).toBe(401);
 });
 

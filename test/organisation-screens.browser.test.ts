@@ -4,7 +4,7 @@ import { organisationsApi } from "./fixtures/organisations-api";
 import type { Call } from "./fixtures/recorded-api";
 import { openScreen } from "./fixtures/screen";
 
-const directory = (call: Call) => call.method === "GET" && call.path === "/api/tenants";
+const directory = (call: Call) => call.method === "GET" && call.path === "/api/v1/tenants";
 const memberList = (call: Call) => call.method === "GET" && call.path.endsWith("/members");
 const write = (call: Call) => call.method !== "GET";
 const names = (count: number) => Array.from({ length: count }, (_, index) => `Person ${String(index + 1).padStart(2, "0")}`);
@@ -157,9 +157,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Organisation screens in the browser", 
       await shows("Ana", "Jae", "Mira", "Noor", "Omar");
       await closed();
       expect(api.writes().map(call => [call.method, call.path, call.body])).toEqual([
-        ["PUT", "/api/tenants/design/members", { email: "lin@team.example", role: "member" }],
-        ["PUT", "/api/tenants/design/members", { userId: "u-jae", role: "admin" }],
-        ["PUT", "/api/tenants/design/members", { userId: "u-lin", role: null }],
+        ["PUT", "/api/v1/tenants/design/members", { email: "lin@team.example", role: "member" }],
+        ["PUT", "/api/v1/tenants/design/members", { userId: "u-jae", role: "admin" }],
+        ["PUT", "/api/v1/tenants/design/members", { userId: "u-lin", role: null }],
       ]);
     });
 
@@ -403,7 +403,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Organisation screens in the browser", 
       await closed();
       await says("Studio", ".tenant-detail-title");
       expect(await page.$eval(".tenant-settings select", select => (select as HTMLSelectElement).selectedOptions[0].text)).toBe("Studio");
-      expect(api.writes().map(call => [call.path, call.body])).toEqual([["/api/tenants/init", { name: "Studio" }]]);
+      expect(api.writes().map(call => [call.path, call.body])).toEqual([["/api/v1/tenants/init", { name: "Studio" }]]);
     });
 
     it("closes the dialog once the name is saved, also when it cannot be read again", async () => {
@@ -509,7 +509,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Organisation screens in the browser", 
       await fillCreate("research");
       await says("Identifier available", "[role=dialog]");
       // Another administrator claims it while this dialog stays open.
-      await page.evaluate(() => fetch("/api/tenants", {
+      await page.evaluate(() => fetch("/api/v1/tenants", {
         method: "POST", body: JSON.stringify({ slug: "research", name: "Other team" }),
       }));
       const read = api.hold(call => call.path.endsWith("/availability") && call.query.get("slug") === "research");
@@ -579,7 +579,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Organisation screens in the browser", 
       await inDialog("Save tenant changes");
       await closed();
       await says("Default publishing tenant updated");
-      expect(api.writes().map(call => [call.method, call.path, call.body])).toEqual([["PATCH", "/api/admin/users/u-jae/tenant", { tenantId: "design" }]]);
+      expect(api.writes().map(call => [call.method, call.path, call.body])).toEqual([["PATCH", "/api/v1/admin/users/u-jae/tenant", { tenantId: "design" }]]);
     });
   });
 });

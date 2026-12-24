@@ -33,9 +33,9 @@ beforeEach(() => {
   vi.stubEnv("RESLOPE_ADMIN_EMAILS", "Desk@Example.org, deputy@example.org");
 });
 
-const dashboard = (who: Credentials) => overview(request("/api/admin/overview", who));
+const dashboard = (who: Credentials) => overview(request("/api/v1/admin/overview", who));
 const change = (id: string, who: Credentials, data: object) =>
-  updateUser(request("/api/admin/users/" + id, who, "PATCH", data), route({ id }));
+  updateUser(request("/api/v1/admin/users/" + id, who, "PATCH", data), route({ id }));
 const suspend = { disabled: true, reason: "Repeated reports" };
 const records = (targetId: string) => listAdminLog({ targetId });
 
@@ -63,19 +63,19 @@ describe("console credentials", () => {
   it("a disabled listed account loses console access even with a previously resolved session", async () => {
     const { id, session, headers } = await signIn("deputy");
     await rbacQuery("UPDATE users SET disabled_at=1 WHERE id=$1", [id]);
-    expect(await resolveAdmin(request("/api/admin/overview", headers), session)).toBeNull();
+    expect(await resolveAdmin(request("/api/v1/admin/overview", headers), session)).toBeNull();
   });
 
   it.each([["desk", true], ["reporter", false]] as const)("the account flag for %s matches access", async (name, isAdmin) => {
     const { headers: { cookie } } = await signIn(name);
-    const response = await identity(request("/api/auth/me", { cookie }));
+    const response = await identity(request("/api/v1/auth/me", { cookie }));
     expect(await response.json()).toMatchObject({ isAdmin });
   });
 
   it("a browser cannot disable a member without Origin", async () => {
     const { headers: { cookie } } = await signIn("desk");
     const { id, headers } = await signIn();
-    const flag = async (cookie: string) => (await (await identity(request("/api/auth/me", { cookie }))).json()).isAdmin;
+    const flag = async (cookie: string) => (await (await identity(request("/api/v1/auth/me", { cookie }))).json()).isAdmin;
     expect(await flag(cookie)).toBe(true);
     expect(await flag(headers.cookie)).toBe(false);
     expect((await change(id, { cookie }, suspend)).status).toBe(401);
@@ -160,8 +160,8 @@ function endpoints(slug: string) {
   const ctx = route({ slug });
   const read = (path: string, who: Credentials) =>
     request(path, who.cookie ? { cookie: who.cookie } : who);
-  const site = "/api/sites/" + slug;
-  const admin = "/api/admin/sites/" + slug;
+  const site = "/api/v1/artifacts/" + slug;
+  const admin = "/api/v1/admin/artifacts/" + slug;
   return {
     page: (who: Credentials = {}) => item.GET(read(site, who), ctx),
     preview: (who: Credentials = {}) => preview(read("/api/preview/" + slug, who), ctx),
@@ -298,7 +298,7 @@ async function moderated() {
   const initial = await api.activity(owner.headers);
   expect(initial.status).toBe(200);
   expect((await initial.json()).entries).toEqual([]);
-  const sameOrigin = request("/api/sites/" + site.slug + "/admin-activity", owner.headers);
+  const sameOrigin = request("/api/v1/artifacts/" + site.slug + "/admin-activity", owner.headers);
   expect((await activity(sameOrigin, route({ slug: site.slug }))).status).toBe(200);
   await api.preview(headers);
   await api.update(takenDown, headers);
@@ -335,7 +335,7 @@ it("owners see dated reasons without staff identities, including after deletion"
 });
 
 async function catalog(filters = "") {
-  return (await inventory(request("/api/admin/sites" + filters, operator))).json();
+  return (await inventory(request("/api/v1/admin/artifacts" + filters, operator))).json();
 }
 
 const purge = () => purgeDeletedSites({ retentionMs: 0 });
@@ -403,7 +403,7 @@ it("storage order includes recoverable bytes while the publication count exclude
   const draft = await publish("Earlier notes", author.id);
   await publish("Index", reviewer.id);
   await deleteSite(draft.site.slug);
-  const list = await (await users(request("/api/admin/users?sort=storage", desk.headers))).json();
+  const list = await (await users(request("/api/v1/admin/users?sort=storage", desk.headers))).json();
   expect(list).toMatchObject({ total: 3, offset: 0, limit: 50, quota: { sites: expect.any(Number), bytes: expect.any(Number) } });
   const [first] = list.users;
   expect(first).toMatchObject({
@@ -412,7 +412,7 @@ it("storage order includes recoverable bytes while the publication count exclude
   expect(first.byteTotal).toBeGreaterThan(5000);
   expect(first).not.toHaveProperty("providerSubject");
 
-  const filterUsers = async (filter: string) => (await users(request("/api/admin/users?" + filter, operator))).json();
+  const filterUsers = async (filter: string) => (await users(request("/api/v1/admin/users?" + filter, operator))).json();
   expect(await filterUsers("q=CARTOGRAPHY")).toMatchObject({ total: 1, users: [{ email: reviewer.email }] });
   const { user } = await (await change(reviewer.id, operator, suspend)).json();
   expect(user).toMatchObject({ id: reviewer.id, disabledReason: suspend.reason, disabledAt: expect.any(Number) });
@@ -423,7 +423,7 @@ it("storage order includes recoverable bytes while the publication count exclude
 it("case-insensitive and disabled filters include accounts without sites", async () => {
   const subject = await signIn("cartography");
   await signIn("botany");
-  const list = async (filter: string) => (await users(request("/api/admin/users?" + filter, operator))).json();
+  const list = async (filter: string) => (await users(request("/api/v1/admin/users?" + filter, operator))).json();
   expect(await list("q=CARTOGRAPHY")).toMatchObject({ total: 1, users: [{ email: subject.email }] });
   expect((await change(subject.id, operator, suspend)).status).toBe(200);
   expect((await list("disabled=1")).users).toMatchObject([{ email: subject.email }]);
@@ -458,10 +458,10 @@ it("the dashboard reflects moderation and the history records even an empty purg
   expect(result.runtime.lines).toContainEqual(expect.stringMatching(/^administrators:/));
   expect(result.recent[0].action).toBe("site.take_down");
   const task = "purge-deleted";
-  const job = await maintenance(request("/api/admin/maintenance", operator, "POST", { task }));
+  const job = await maintenance(request("/api/v1/admin/maintenance", operator, "POST", { task }));
   expect(job.status).toBe(200);
   expect(await job.json()).toEqual({ task, result: nothing });
-  const response = await log(request("/api/admin/log", operator));
+  const response = await log(request("/api/v1/admin/log", operator));
   expect((await response.json()).entries).toContainEqual(expect.objectContaining({ action: "maintenance.purge_deleted" }));
 });
 
