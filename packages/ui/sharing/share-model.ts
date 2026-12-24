@@ -19,10 +19,10 @@ export const POLICY_SHORT: Record<SharePolicy, string> = {
   login: "Signed-in users", people: "Specific people", passcode: "Passcode", public: "Anyone",
 };
 export const POLICY_HINT: Record<SharePolicy, string> = {
-  login: "Anyone who has ever signed in to this site can open it, including colleagues you do not know.",
+  login: "Anyone with an account on this server can open it, except guests.",
   people: "Only people on the list can open it; everyone else sees \"no access\".",
-  passcode: "The only option that also works for people without an account, and therefore the weakest — a passcode usually travels with the link.",
-  public: "No checks at all, same as today's public link: once it is forwarded, it cannot be taken back.",
+  passcode: "Works without an account. Anyone who gets the link and the passcode can open it.",
+  public: "Anyone who has it can open it without signing in, even if it was forwarded. Revoke the link to stop that.",
 };
 export const EXPIRY_LABEL = {
   never: "Never expires", "7d": "Expires in 7 days", "30d": "Expires in 30 days", "90d": "Expires in 90 days",
