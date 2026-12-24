@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { Alert as NativeAlert } from "react-native";
 import { t } from "@/i18n";
 
@@ -15,15 +15,17 @@ export interface AlertProps {
   testID?: string;
 }
 
-/** The system's alert with Cancel and one action. It opens when it is drawn: leave it out again in both callbacks. */
+/** The system's alert with Cancel and one action. It opens when it is drawn, and again when it asks something else: leave
+    it out in both callbacks. No code can close it, neither this one nor Expo's, so an answer to an old one does nothing. */
 export function Alert({ title, message, action, danger, onAction, onCancel }: AlertProps) {
+  const answer = useEffectEvent((agreed: boolean) => (agreed ? onAction : onCancel)());
   useEffect(() => {
+    let current = true;
     NativeAlert.alert(title, message, [
-      { text: t("Cancel"), style: "cancel", onPress: onCancel },
-      { text: action, style: danger ? "destructive" : "default", onPress: onAction },
+      { text: t("Cancel"), style: "cancel", onPress: () => { if (current) answer(false); } },
+      { text: action, style: danger ? "destructive" : "default", onPress: () => { if (current) answer(true); } },
     ]);
-    // Once per appearance: iOS closes the alert itself.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => { current = false; };
+  }, [title, message, action, danger]);
   return null;
 }

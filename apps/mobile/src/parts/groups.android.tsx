@@ -53,13 +53,13 @@ function listItem(row: Row, colors: Colors, stacked: boolean) {
   if ("on" in row) {
     return (
       <ListItem
-        key={row.title}
+        key={row.id ?? row.title}
         colors={card}
         // The whole row is the switch, so TalkBack reads one thing: name, state and role.
         modifiers={[toggleable(row.on, () => row.onChange(!row.on), { role: "switch" })]}
         trailing={<Switch value={row.on} />}
       >
-        <Text textStyle={{ ...body, color: colors.foreground }}>{row.title}</Text>
+        <Text textStyle={{ ...body, fontWeight: "500", color: colors.foreground }}>{row.title}</Text>
       </ListItem>
     );
   }
@@ -69,7 +69,7 @@ function listItem(row: Row, colors: Colors, stacked: boolean) {
   const quiet = colors["muted-foreground"];
   return (
     <ListItem
-      key={title}
+      key={row.id ?? title}
       colors={card}
       modifiers={onPress && [clickable(onPress)]}
       leading={icon && <Icon name={icons[icon]} size={24} color={color} />}

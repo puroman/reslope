@@ -139,7 +139,6 @@ Package	Version	Declared license	Lockfile
 @eslint/object-schema	2.1.7	Apache-2.0	workspace
 @eslint/plugin-kit	0.4.1	Apache-2.0	workspace
 @exodus/bytes	1.16.0	MIT	workspace
-@expo-google-fonts/material-symbols	0.4.57	MIT AND Apache-2.0	workspace
 @expo/cli	58.1.27	MIT	workspace
 @expo/code-signing-certificates	0.0.7	MIT	workspace
 @expo/config	58.0.14	MIT	workspace
@@ -673,7 +672,6 @@ expo-router	58.1.2	MIT	workspace
 expo-server	58.1.2	MIT	workspace
 expo-splash-screen	58.0.16	MIT	workspace
 expo-status-bar	58.0.6	MIT	workspace
-expo-symbols	58.0.5	MIT	workspace
 expo-system-ui	58.0.7	MIT	workspace
 exponential-backoff	3.1.3	Apache-2.0	workspace
 express	5.2.1	MIT	cli
