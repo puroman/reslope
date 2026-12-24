@@ -1,0 +1,63 @@
+import { server } from "./server";
+
+/** Why an address cannot be added. Each app has its own message for each one. */
+export type Problem = "invalid" | "insecure" | "unreachable" | "moved" | "other" | "old" | "new";
+
+export interface Address { baseUrl: string; allowInsecureHttp: boolean }
+export interface Found extends Address { name: string }
+export type Checked = { found: Found } | { problem: Problem; address: string; /** Of an `old` server, if it says one. */ release?: string };
+
+/** What a server said. The caller reads it, follows no redirect and limits the time and the size. */
+export interface Answer { status: number; body: string }
+export type Read = (address: string) => Promise<Answer>;
+
+/** The address as people see it. An address without encryption keeps its "http://", as a reminder. */
+export function shortAddress({ baseUrl, allowInsecureHttp }: Address) {
+  return allowInsecureHttp ? baseUrl : baseUrl.replace(/^https?:\/\//, "");
+}
+
+/** A word before a colon is a scheme, unless a port follows: `ftp:/team` has one and `team:8080` has none. */
+const scheme = /^[a-z][a-z\d+.-]*:(?!\d+(?:[/?#]|$))/i;
+
+/** Takes what people type or paste. Pass `allowInsecureHttp` only if the person agreed to an address without encryption. */
+export function readAddress(text: string, allowInsecureHttp: boolean): Address | { problem: "invalid" | "insecure"; address: string } {
+  const typed = text.trim().replace(/[?#].*$/, "");
+  let read: Address;
+  try {
+    const bare = !scheme.test(typed);
+    read = server(bare ? "http://" + typed : typed, true);
+    // Only this computer is reached without encryption when nobody asked for it.
+    if (bare && read.allowInsecureHttp) read = server("https://" + typed);
+  } catch { return { problem: "invalid", address: text.trim() }; }
+  if (read.allowInsecureHttp && !allowInsecureHttp) return { problem: "insecure", address: shortAddress(read) };
+  return { baseUrl: read.baseUrl, allowInsecureHttp: read.allowInsecureHttp };
+}
+
+/** A server chooses its own name, so it must not hide or reorder the text around it, or look empty. */
+function cleanName(value: string) {
+  // U+2800 is an empty Braille cell. Fillers such as U+3164 are among the characters that fonts leave out.
+  if (!/[^\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]/u.test(value)) return "";
+  return [...value.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, " ").trim()].slice(0, 60).join("");
+}
+
+export async function checkServer(text: string, allowInsecureHttp: boolean, read: Read): Promise<Checked> {
+  const server = readAddress(text, allowInsecureHttp);
+  if ("problem" in server) return server;
+  const address = shortAddress(server);
+  const fail = (problem: Problem) => ({ problem, address });
+
+  let answer: Answer;
+  try { answer = await read(server.baseUrl + "/api/v1/instance"); } catch { return fail("unreachable"); }
+  if (answer.status >= 300 && answer.status < 400) return fail("moved");
+  if (answer.status >= 500) return fail("unreachable");
+  let instance;
+  try { instance = JSON.parse(answer.body); } catch { return fail("other"); }
+  if (answer.status !== 200 || typeof instance?.displayName !== "string" || typeof instance.signInEnabled !== "boolean") return fail("other");
+  // Servers list the versions of their API since 0.3.0. Those up to 0.3.2 do not say which release they run.
+  if (!Array.isArray(instance.apiVersions)) {
+    const { release } = instance;
+    return { ...fail("old"), ...(typeof release === "string" && /^\d{1,5}(?:\.\d{1,5}){2}$/.test(release) && { release }) };
+  }
+  if (!instance.apiVersions.includes("1")) return fail("new");
+  return { found: { ...server, name: cleanName(instance.displayName) || address } };
+}

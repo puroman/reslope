@@ -12,6 +12,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Fixed
 
+- **The desktop app takes an address such as `r7k2.localhost:4777` as this computer.** It asked for `https` before, and called the address unencrypted if you typed `http://`. Local mode recommends such a name. An address with another scheme, such as `ftp:/team.example.test`, is now always refused. ([#136](https://github.com/puroman/reslope/issues/136))
 - **The desktop app recovers when a page stops or does not let go.** It says when a page stopped working and loads it again, and a page can no longer block a reload, its removal or the end of the app. A page that takes a while shows "Loading…" instead of a white window, and the keyboard focus stays where you need it. ([#138](https://github.com/puroman/reslope/pull/138))
 
 ## 0.3.2 (2026-12-24)
