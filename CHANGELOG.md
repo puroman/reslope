@@ -7,6 +7,7 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Added
 
 - **See where a linked folder stands, and update it in place.** `reslope status` says whether the folder or the artifact changed, and `reslope pull` brings the newer version into the folder. If both changed, it stops and you choose a side. The link file `.reslope.json` is no longer uploaded with the folder. ([details](cli/README.md#work-from-a-folder), [#67](https://github.com/puroman/reslope/issues/67))
+- **Apps can sign you in through your own browser** and then show Reslope in their window. This is the server part; the apps follow. ([details](docs/APP-SIGN-IN.md), [#35](https://github.com/puroman/reslope/issues/35))
 
 ## 0.3.0 (2026-12-24)
 

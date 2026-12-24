@@ -1,0 +1,88 @@
+# Sign in to an app through the browser
+
+This page is for authors of a Reslope desktop app that shows the web app in its own window. Identity providers such as Google refuse to sign people in inside such a window, so the person signs in with their usual browser and the app then opens a session.
+
+To connect an agent or another tool, use [MCP](MCP.md) instead. Only the built-in client `reslope-app` can open a session.
+
+## Three steps
+
+### 1. Ask in the browser
+
+Listen on a free port of `127.0.0.1` or `[::1]`. Make a random `state` and a PKCE verifier, and keep both in memory. Open this address in the person's browser:
+
+```text
+https://your-server/oauth/authorize
+  ?client_id=reslope-app
+  &redirect_uri=http://127.0.0.1:PORT/signed-in
+  &response_type=code
+  &resource=https://your-server/api
+  &scope=openid email artifacts:read artifacts:write session
+  &state=RANDOM
+  &code_challenge=SHA256_OF_VERIFIER_IN_BASE64URL
+  &code_challenge_method=S256
+```
+
+Encode the values. If the server runs under a path, put it before `/oauth` and `/api`. The person signs in and approves the app. The page appears every time, even if they approved the app before.
+
+To add a second account, open `/api/auth/login?switch_account=1&return_to=…` with the encoded path and query above. The person then chooses an account. This also changes the account they use in that browser.
+
+### 2. Exchange the code
+
+The browser returns to your listener with `code`, `state` and `iss`. Ignore the request unless `state` is yours and `iss` is the server's address. Then close the listener and send the code within 60 seconds:
+
+```sh
+curl https://your-server/oauth/token \
+  -d grant_type=authorization_code -d client_id=reslope-app \
+  -d redirect_uri=http://127.0.0.1:PORT/signed-in \
+  -d code=CODE -d code_verifier=VERIFIER
+```
+
+You get an access token for one hour and a refresh token. To learn whose account it is, call `/oauth/userinfo` with the access token. If you expected another account, stop here.
+
+### 3. Open the session
+
+Send the access token from the network stack of the window, so that the cookie lands in its store. In Electron, use the `fetch` of that account's session partition:
+
+```js
+const partition = session.fromPartition("persist:" + connectionId);
+await partition.fetch(server + "/api/v1/auth/app-session", {
+  method: "POST", credentials: "include", redirect: "error",
+  headers: { authorization: "Bearer " + accessToken },
+});
+```
+
+The answer sets the usual session cookie. Now load the web app in a window with the same partition. The app never has to read the cookie.
+
+| Answer | What to do |
+| --- | --- |
+| `200` | Load the window. The body has `account.id` and `expiresAt`. |
+| `401` | Refresh the token and try once more. If that fails, start again with step 1. |
+| `403` | The connection was approved without `session`. Start again with step 1. |
+| `429` | Wait and repeat the call. |
+
+## Keep it working
+
+- **Refresh the tokens** at least every 30 days, even if the window is in use. Without a valid refresh token the session ends too. Everything ends 90 days after the approval.
+- **One session per connection.** Opening a new one ends the previous one. Give each account its own connection and partition.
+- **Sign-out.** Signing out in the window ends its session but not the connection. Send the refresh token to `/oauth/revoke` as well.
+- **Sign-in pages in the window.** A signed-out web app goes to `/api/auth/login` by itself. Catch that address and start with step 1.
+
+## Security
+
+- **A stolen code** is useless without the verifier. It works once and for 60 seconds. If anyone uses it again, the connection and its session end.
+- **A stolen access token** gives full use of the account until it expires, at most one hour. A session opened with it can last until the connection ends, but it also signs the real window out.
+- **A stolen refresh token** is worth the account until the connection ends, at most 90 days after the approval. Keep it in the system's keychain. If both the thief and the app use it, more than 30 seconds apart, the server sees the replay and ends the connection.
+- **To stop a thief,** the person chooses **Account → Connected applications → Disconnect**. The session ends with the next request. They should also revoke personal tokens they don't recognise: a session can create them, and they outlive it.
+- **Web pages cannot use this address.** It ignores cookies and refuses every request with an `Origin` header.
+- **What it does not solve:** another program on the same computer can pretend to be the Reslope app, because an installed app cannot prove what it is. The approval page therefore appears every time. Approve only a sign-in you started yourself.
+
+## For operators
+
+- The proxy needs no new rule if it already forwards `/api/*` and `/oauth/*`. It must keep the `Authorization` and `Set-Cookie` headers.
+- The app works with `RESLOPE_OAUTH_DCR=off` and is not limited by `RESLOPE_OAUTH_CLIENT_HOSTS`.
+- **Before going back to 0.3.0,** end the sessions that apps opened. Release 0.3.0 does not know that they belong to a connection, so **Disconnect** would no longer end them, and they could last until 90 days after the approval:
+
+  ```sql
+  UPDATE sessions SET revoked_at = (extract(epoch FROM now()) * 1000)::bigint
+  WHERE grant_id IS NOT NULL AND revoked_at IS NULL;
+  ```
