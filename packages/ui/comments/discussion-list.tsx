@@ -5,7 +5,7 @@ import type { Translator } from "@reslope/contracts/i18n";
 import { cn } from "../cn";
 import { Avatar, Button, Checkbox, Dot, Input, Popover, Pressable, Select } from "../design";
 import { smallText } from "../design/overlay";
-import { bodyText, headingText, inlineLink, quietText } from "./classes";
+import { bodyText, headingText, inlineLink, quietText, touchRow } from "./classes";
 import { CommentHighlight } from "./comment-highlight";
 import type { DiscussionFeed, FeedState } from "./core/feed";
 import { hidesSome, openOnes, type ListFilters } from "./core/view";
@@ -144,9 +144,9 @@ export function ListHeading({ view, searching, onSearch, add, menu }: {
   const t = useT();
   return <div className="comment-panel-heading flex min-h-10 items-center justify-between gap-2 pe-16.5 sm:pe-14.5">
     <h2 className={cn("m-0", headingText)}>{t("Comments")}</h2>
-    <div className="flex">
+    <div className={cn("flex", touchRow)}>
       {add}
-      {view !== "activity" && <Button variant="ghost" size="sm" iconOnly aria-label={t("Search")} aria-pressed={searching} onClick={onSearch}><Search /></Button>}
+      {view !== "activity" && <Button variant="ghost" size="sm" iconOnly className="comment-search-toggle" aria-label={t("Search")} aria-pressed={searching} onClick={onSearch}><Search /></Button>}
       {menu}
     </div>
   </div>;

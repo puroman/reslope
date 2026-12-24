@@ -54,21 +54,28 @@ export function dockWidth(wanted: number, room: Room) {
 }
 /** A docked panel leaves the page readable. In a narrower window the panel floats at first. */
 const ROOMY = 1000;
+export const isRoomy = (width: number) => width >= ROOMY;
 export const parseSide = (text: string | null, room: Room): Side | null =>
-  text === "left" || text === "right" ? text : text === "float" || room.width < ROOMY ? null : "right";
+  text === "left" || text === "right" ? text : text === "float" || !isRoomy(room.width) ? null : "right";
 export const sideAt = (x: number, room: Room): Side | null => x < DOCK_ZONE ? "left" : x > room.width - DOCK_ZONE ? "right" : null;
 
 /** How high the sheet on a phone stands. */
-const STEPS = ["mini", "peek", "full"] as const;
-export type SheetStep = typeof STEPS[number];
+export type SheetStep = "mini" | "peek" | "full";
 export const toggled = (step: SheetStep): SheetStep => step === "full" ? "peek" : "full";
-/** Where a swipe on the handle takes the sheet; null closes it. A long swipe takes two steps, and a tap toggles. */
-export function swiped(step: SheetStep, down: number): SheetStep | null {
-  if (Math.abs(down) < 8) return toggled(step);
-  const at = STEPS.indexOf(step), by = Math.abs(down) > 240 ? 2 : 1;
-  if (down < -35) return STEPS[Math.min(STEPS.length - 1, at + by)]!;
-  if (down > 60) return at === 0 ? null : STEPS[Math.max(0, at - by)]!;
-  return step;
+/** The heights at which the sheet can rest, from the lowest. Keep in step with its classes and with floating-reader.css. */
+export function sheetHeights(windowHeight: number, most: number): { step: SheetStep; height: number }[] {
+  const mini = Math.min(most, Math.max(168, windowHeight * 0.3)), peek = Math.min(most, windowHeight * 0.48);
+  // In a low window the two lowest are almost the same.
+  return [...peek - mini > 48 ? [{ step: "mini" as const, height: mini }] : [], { step: "peek", height: peek }, { step: "full", height: most }];
+}
+/** Faster than this, in pixels per millisecond, a finger throws the sheet to the next height instead of the nearest. */
+const THROW = 0.4;
+/** Where the sheet comes to rest when the finger leaves it at this height; null closes it. A positive speed goes down. */
+export function settled(rests: { step: SheetStep; height: number }[], height: number, speed: number): SheetStep | null {
+  if (speed < -THROW) return (rests.find(rest => rest.height > height) ?? rests.at(-1)!).step;
+  if (speed > THROW) return rests.filter(rest => rest.height < height).at(-1)?.step ?? null;
+  if (height < rests[0]!.height / 2) return null;
+  return rests.reduce((best, rest) => Math.abs(rest.height - height) < Math.abs(best.height - height) ? rest : best).step;
 }
 
 /** The part of the window in which a card may stand: under the bar, which ends at `top`, and beside a docked panel. */
