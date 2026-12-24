@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { createConnections, memoryStores } from "@reslope/connections";
+import { mayNavigate, mayRequest, opensInBrowser, partition } from "../src/rules.ts";
+
+const hosted = "https://pages.example.test";
+const local = "http://127.0.0.1:4310";
+
+// Address, then whether it may be loaded and whether the system browser may open it as a link.
+const outside: [address: string, request: boolean, browser: boolean][] = [
+  ["https://cdn.example.org/font.woff2", true, true],
+  ["https://cdn.example.org:8443/", true, true],
+  ["https://cdn.example.org./", true, true],
+  ["wss://live.example.org/", true, false],
+  ["http://cdn.example.org/", false, true],
+  ["ws://live.example.org/", false, false],
+  ["https://pages.example.test.localhost/", false, false],
+  ["http://127.0.0.1:11434/", false, false],
+  ["https://127.0.0.1/", false, false],
+  ["http://127.1/", false, false],
+  ["https://0x7f.1/", false, false],
+  ["https://2130706433/", false, false],
+  ["https://0.0.0.0/", false, false],
+  ["ws://127.0.0.1:9000/", false, false],
+  ["wss://127.0.0.1:9000/", false, false],
+  ["http://localhost:3000/", false, false],
+  ["https://localhost/", false, false],
+  ["https://localhost./", false, false],
+  ["https://LOCALHOST/", false, false],
+  ["https://app.localhost/", false, false],
+  ["https://app.localhost./", false, false],
+  ["http://[::1]:3000/", false, false],
+  ["https://[::1]/", false, false],
+  ["https://[::ffff:127.0.0.1]/", false, false],
+  ["https://10.0.0.1/", false, false],
+  ["https://172.16.0.1/", false, false],
+  ["https://192.168.1.1/", false, false],
+  ["https://169.254.169.254/", false, false],
+  ["https://[fd00::1]/", false, false],
+  ["https://8.8.8.8/", false, false],
+  ["https://printer/", false, false],
+  ["https://printer.local/", false, false],
+  ["https://wiki.internal/", false, false],
+  ["https://nas.home.arpa/", false, false],
+  ["file:///etc/passwd", false, false],
+  ["ftp://files.example.org/", false, false],
+  ["mailto:someone@example.org", false, false],
+  ["javascript:alert(1)", false, false],
+  ["data:text/html,hello", true, false],
+  ["blob:null/5f3c", true, false],
+  ["about:srcdoc", true, false],
+  ["not an address", false, false],
+  ["", false, false],
+];
+
+describe("Addresses outside the server", () => {
+  for (const [address, request, browser] of outside) {
+    it(JSON.stringify(address), () => {
+      for (const origin of [hosted, local]) {
+        assert.equal(mayRequest(address, origin), request, "request from " + origin);
+        assert.equal(mayNavigate(address, origin, { main: true, address: origin + "/" }), false, "window of " + origin);
+        assert.equal(mayNavigate(address, origin, { main: false, address: origin + "/api/preview/page/" }), false, "preview of " + origin);
+        assert.equal(mayNavigate(address, origin, { main: false, address: "" }), request, "embed in " + origin);
+      }
+      assert.equal(opensInBrowser(address), browser);
+    });
+  }
+  it("does not send a password in a link to the browser", () => {
+    assert.equal(opensInBrowser("https://name:secret@example.org/"), false);
+  });
+});
+
+describe("The server itself", () => {
+  const servers = {
+    [hosted]: ["https://pages.example.test/s/page", "https://pages.example.test:443/", "wss://pages.example.test/live"],
+    [local]: ["http://127.0.0.1:4310/s/page", "ws://127.0.0.1:4310/live"],
+    "http://localhost:4310": ["http://localhost:4310/", "ws://localhost:4310/"],
+    "http://[::1]:4310": ["http://[::1]:4310/", "ws://[::1]:4310/"],
+    "https://pages.internal": ["https://pages.internal/", "wss://pages.internal/"],
+  };
+  for (const [origin, addresses] of Object.entries(servers)) {
+    it("works at " + origin, () => {
+      for (const address of addresses) {
+        assert.equal(mayRequest(address, origin), true, address);
+        assert.equal(mayNavigate(address, origin, { main: true, address: origin + "/" }), true, address);
+      }
+    });
+  }
+  it("is one port and one scheme", () => {
+    for (const address of ["http://127.0.0.1:4311/", "ws://127.0.0.1:4311/", "https://127.0.0.1:4310/", "http://localhost:4310/"]) {
+      assert.equal(mayRequest(address, local), false, address);
+      assert.equal(mayNavigate(address, local, { main: true, address: local + "/" }), false, address);
+    }
+    assert.equal(mayRequest("http://pages.example.test/", hosted), false);
+    assert.equal(mayNavigate("https://pages.example.test:8443/", hosted, { main: true, address: hosted + "/" }), false);
+  });
+  it("never shows a page's own blob in the window", () => {
+    assert.equal(mayNavigate("blob:" + local + "/5f3c", local, { main: true, address: local + "/" }), false);
+  });
+});
+
+it("gives two connections to one server two sessions, named by their ids", async () => {
+  const connections = createConnections(memoryStores());
+  const first = await connections.add({ baseUrl: hosted, label: "../persist:shared" });
+  const second = await connections.add({ baseUrl: hosted, label: "../persist:shared" });
+  assert.notEqual(partition(first), partition(second));
+  assert.equal(partition(first), "connection-" + first.id);
+  assert.equal(partition(await connections.current() ?? second), partition(first));
+});
