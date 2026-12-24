@@ -5,12 +5,11 @@ import type { CommentThreadDetail } from "@reslope/contracts/discussions/contrac
 import { cn } from "../cn";
 import { Avatar, Dot, Menu, MenuItem, Pressable } from "../design";
 import { overlaySurface } from "../design/overlay";
-import { relTime } from "../rel-time";
 import { DRAFT_PLACE, pinSpots } from "./core/pins";
 import { bodyText, microText, quietText } from "./classes";
 import { useLocale, useT } from "./locale";
 import { usePlaces } from "./place-card";
-import { commentText, repliesOf } from "./presentation";
+import { commentText, repliesOf, timeAgo } from "./presentation";
 import type { CommentPlaces } from "./use-comment-preview";
 
 /* The page keeps its own colors in both themes, and most pages are light, so its marks look the same in both. */
@@ -64,7 +63,7 @@ export function CommentPins({ places, rows, selectedId, shownVersion, unread, sh
         {face}
         {here.length > 1 && <b className={cn(markClass, "bg-(--color-avatar-2)")}>{here.length}</b>}
         {fresh && <span className="absolute -top-0.5 -right-0.5 flex rounded-full bg-(--color-preview-light) p-0.5"><Dot label={t("Unread")} /></span>}
-        {other && here.length === 1 && <small className={cn(markClass, "bg-(--color-avatar-0)")}>{t("v{n}", { n: other.number })}</small>}
+        {other && here.length === 1 && <small className={cn(markClass, "bg-(--color-tooltip)")}>{t("v{n}", { n: other.number })}</small>}
       </>;
       const active = ids.includes(selectedId ?? "") || undefined;
       return <span key={key} className={pinClass} data-active={active} data-resolved={here.every(({ thread }) => thread.resolution.status === "resolved") || undefined} style={at}>
@@ -73,7 +72,7 @@ export function CommentPins({ places, rows, selectedId, shownVersion, unread, sh
         </Menu> : <>
           <Pressable className={cn("peer", pinFace)} data-pin={key} aria-label={label} aria-expanded={Boolean(active)} onClick={() => onChoose(detail)}>{marks}</Pressable>
           {!active && <span className={previewClass} data-left={x > frame.clientWidth / 2 || undefined} aria-hidden="true">
-            <span className={quietText}><b className={cn("font-medium text-foreground", bodyText)}>{name(detail)}</b> {root && relTime(root.createdAt, t, locale)}</span>
+            <span className={quietText}><b className={cn("font-medium text-foreground", bodyText)}>{name(detail)}</b> {root && timeAgo(root.createdAt, t, locale)}</span>
             <span className="line-clamp-3 wrap-anywhere">{commentText(root, t)}</span>
             {detail.messages.items.length > 1 && <small className={quietText}>{repliesOf(detail, t)}</small>}
           </span>}

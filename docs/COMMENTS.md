@@ -71,6 +71,7 @@ comment but never resolve one.
 - The card moves with its place and leaves with it. While you write, it stays at the edge of the window
   and offers the way back to the place.
 - “Open in the panel” moves the conversation, and any text you have not sent, into the panel.
+- If the commented place lies under the bar, the bar steps aside while that comment is open.
 - To hide the bar and the pins, choose “Hide controls” in the “…” menu.
 
 ## Keyboard shortcuts

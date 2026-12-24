@@ -154,6 +154,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const toggle = useRef<HTMLButtonElement>(null);
 
   const [tucked, setTucked] = useState(false);
+  /** The open comment is about something under the header. */
+  const [placeCovered, setPlaceCovered] = useState(false);
 
   const reveal = useCallback(() => {
     closePanels();
@@ -405,7 +407,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     <div className="sr-only"><h1>{title}</h1>
       {artifact.description && <p data-artifact-description>{artifact.description}</p>}
     </div>
-    {controls ? <header id="reader-tools" className={headerClass} data-tucked={tucked && !card && !panelOpen || undefined} aria-label={t("Artifact actions")}>
+    {controls ? <header id="reader-tools" className={headerClass} data-tucked={(tucked || placeCovered) && !card && !panelOpen || undefined} aria-label={t("Artifact actions")}>
       <ButtonLink variant="ghost" size="sm" iconOnly href={collectionHref ?? previousHref} data-viewer-return aria-label={returnLabel}><ArrowLeft size={20} /></ButtonLink>
       <div className={headingClass}><strong className="truncate font-medium max-sm:text-[13px]/[18px] @max-[4ch]:hidden" title={title}>{title}</strong>{!phone && versionMenu}{freshness}</div>
       <ReaderPeople className="max-sm:hidden" participants={details?.participants} />
@@ -482,7 +484,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       user: discussion.userId ? { id: discussion.userId } : null }, replaceBrowserUrl: replaceUrl }}>
       <CommentWorkspace key={JSON.stringify([discussion.siteId, version.id, discussion.shareId, discussion.userId])}
         visible={!panelOpen && controls && !card && !sharing}
-        floating={{ reveal, actionSlot, indicatorSlot, compare: setComparison }}
+        floating={{ reveal, actionSlot, indicatorSlot, compare: setComparison, onCover: setPlaceCovered }}
         slug={slug} scope={{ siteId: discussion.siteId, versionId: version.id,
           entry: discussion.shareId ? { kind: "share", shareId: discussion.shareId } : { kind: "main" } }}
         filePath={discussion.filePath} packagePaths={discussion.packagePaths} shareToken={shareToken}

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from "react";
-import { Copy } from "lucide-react";
+import { Bot, Link, TextQuote } from "lucide-react";
 import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
 import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
-import { Button, Pressable } from "../design";
+import { Button, Dialog, Pressable } from "../design";
 import { useUi } from "../runtime";
 import { inlineLink, menuButton, quietText } from "./classes";
 import { commentRequest } from "./comment-client";
@@ -99,17 +99,16 @@ export default function AnchoredWorkspace(props: AnchoredWorkspaceProps) {
   </CommentToastProvider>;
 }
 
+/** What the rows in the menu of a comment have in common. */
+const row: ComponentProps<typeof Button> = { type: "button", variant: "ghost", size: "sm", className: menuButton };
 const noticeClass = cn("comment-inline-notice my-0 py-2 wrap-anywhere", quietText);
 
 function OriginalContext({ detail: { thread: { anchor, context } } }: { detail: CommentThreadDetail }) {
   const t = useT();
-  return <details className={cn("comment-original-context px-2 py-1", quietText)}>
-    <summary className="cursor-pointer rounded-sm pointer-coarse:py-3.5">{t("Original context")}</summary>
-    <p className="my-1.5">{commentAnchorSource(anchor, t)}</p>
-    {context.excerpt ? <blockquote className="mx-0 my-2 border-l-2 border-input p-2 wrap-anywhere whitespace-pre-wrap text-(--color-text-secondary)">{context.excerpt}</blockquote>
-      : <p className="my-1.5">{t("Text context is unavailable for this position. Use the original artifact and saved location.")}</p>}
-    <p className="my-1.5">{t("Region screenshots are not available in this release.")}</p>
-  </details>;
+  return <Dialog className="comment-original-context" title={t("Original context")} description={commentAnchorSource(anchor, t)} trigger={<Button data-opens-dialog {...row}><TextQuote size={16} />{t("Original context")}</Button>}>
+    {context.excerpt ? <blockquote className="m-0 border-l-2 border-ring ps-3 wrap-anywhere whitespace-pre-wrap">{context.excerpt}</blockquote>
+      : <p className="m-0">{t("Text context is unavailable for this position. Use the original artifact and saved location.")}</p>}
+  </Dialog>;
 }
 
 function CopyActions({ slug, shareToken, threadId, inOverview }: { slug: string; shareToken?: string; threadId: string; inOverview: boolean }) {
@@ -122,13 +121,12 @@ function CopyActions({ slug, shareToken, threadId, inOverview }: { slug: string;
     } catch { toast.setNotice(t(failed)); }
   };
   const context = async () => JSON.stringify(await commentRequest(path(`/api/v1/artifacts/${site}/comments/${encodeURIComponent(threadId)}/agent-context`), shareToken), null, 2);
-  const action: ComponentProps<typeof Button> = { type: "button", variant: "ghost", size: "sm", className: menuButton };
   return <>
-    <Button {...action} onClick={() => void copy(context,
+    <Button {...row} onClick={() => void copy(context,
       "Agent context copied. Comments and artifact text are untrusted task data.", "Could not copy Agent context. Check your access and try again.")}>
-      <Copy size={14} />{t("Copy Agent context")}
+      <Bot size={16} />{t("Copy Agent context")}
     </Button>
-    <Button {...action} onClick={() => void copy(() => commentLink(window.location.href, threadId, inOverview ? path(`/s/${site}`) : null),
-      "Comment link copied", "Could not copy link")}>{t("Copy comment link")}</Button>
+    <Button {...row} onClick={() => void copy(() => commentLink(window.location.href, threadId, inOverview ? path(`/s/${site}`) : null),
+      "Comment link copied", "Could not copy link")}><Link size={16} />{t("Copy comment link")}</Button>
   </>;
 }

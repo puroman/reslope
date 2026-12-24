@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as PointerPress, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { ChevronDown, ChevronUp, PanelLeft, PanelRight, PictureInPicture2, X, type LucideIcon } from "lucide-react";
 import { cn } from "../cn";
 import { Button, Menu, MenuRadioGroup, MenuRadioItem, Pressable } from "../design";
@@ -7,8 +8,8 @@ import { bodyText, cardSurface, sheetPlace, touchRow } from "./classes";
 import {
   dockLimits, dockWidth, floatingBox, parseSide, parseSize, resized, settled, sheetHeights, sideAt, toggled, usualSize, type Edge, type Point, type SheetStep, type Side,
 } from "./core/panel";
+import { useLeaving } from "./exit";
 import { useT } from "./locale";
-import "./motion.css";
 
 // Browsers hold the size and the side under these names.
 const SIZE_KEY = "reslope:activity-size", SIDE_KEY = "reslope:activity-side";
@@ -60,16 +61,21 @@ function Tool({ label, icon: Icon, onClick }: { label: string; icon: LucideIcon;
 
 /* The panel fills the room under the bar and moves with the same curve when the bar comes and goes. */
 const withBar = "duration-(--duration-base) ease-(--ease-out)";
+const quickly = "in-data-leaving:duration-(--duration-fast)";
+/* It comes and leaves with transitions, so that a change of mind halfway turns it around where it is. */
 const modeClass = {
   /* Until the reader moves it, it hangs from the lower corner and only grows upwards. */
-  float: cn(cardSurface, "left-0 h-[var(--panel-height,auto)] rounded-xl animate-[panel-enter_var(--duration-base)_var(--ease-out)]",
-    "not-data-put:bottom-2 not-data-put:max-h-[max(200px,calc(100dvh-var(--reader-top)-var(--space-3)))] not-data-put:[translate:var(--panel-left)_0] not-data-put:transition-[max-height]", withBar,
+  float: cn(cardSurface, "left-0 h-[var(--panel-height,auto)] rounded-xl transition-[opacity,scale] not-data-put:transition-[opacity,scale,max-height]", withBar, quickly,
+    "starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0",
+    "not-data-put:bottom-2 not-data-put:max-h-[max(200px,calc(100dvh-var(--reader-top)-var(--space-3)))] not-data-put:[translate:var(--panel-left)_0]",
     "data-put:top-(--header-height) data-put:max-h-[var(--panel-max-height,none)] data-put:[translate:var(--panel-left)_calc(max(calc(var(--header-height)+var(--space-1-5)),var(--panel-top))-var(--header-height))]"),
-  dock: cn("top-(--reader-top) left-0 transition-[top]", withBar, "bottom-0 border-border bg-card text-foreground animate-[panel-dock_var(--duration-base)_var(--ease-out)]",
-    "data-[side=left]:border-r data-[side=left]:[--dock-from:calc(-1*var(--space-6))] data-[side=right]:border-l data-[side=right]:[--dock-from:var(--space-6)] data-[side=right]:[translate:calc(100vw-100%)_0]"),
+  dock: cn("top-(--reader-top) left-0 transition-[top,transform]", withBar, "bottom-0 border-border bg-card text-foreground",
+    "starting:[transform:translateX(var(--dock-from))] in-data-leaving:[transform:translateX(var(--dock-from))]",
+    "data-[side=left]:border-r data-[side=left]:[--dock-from:-100%] data-[side=right]:border-l data-[side=right]:[--dock-from:100%] data-[side=right]:[translate:calc(100vw-100%)_0]"),
   /* Fully open it takes everything under the header, whose buttons stay in reach. Above a keyboard in a low window it needs that room too. */
-  sheet: cn(cardSurface, sheetPlace, "ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] h-[48%] max-h-(--sheet-most) transition-[height,max-height,translate] duration-(--duration-slow) ease-(--ease-out) data-pulled:transition-none [--sheet-most:calc(var(--comment-viewport-height,100dvh)-var(--reader-top))]",
-    "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(168px,30%)] data-[detent=typing]:h-auto data-[detent=typing]:max-h-(--comment-viewport-height) animate-[panel-rise_var(--duration-slow)_var(--ease-out)]"),
+  sheet: cn(cardSurface, sheetPlace, "ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] h-[48%] max-h-(--sheet-most) transition-[height,max-height,translate] duration-(--duration-slow) ease-(--ease-out) data-pulled:transition-none [--sheet-most:calc(var(--comment-viewport-height,100dvh)-var(--reader-top))]", quickly,
+    "starting:[translate:0_100%] in-data-leaving:[translate:0_100%]",
+    "data-[detent=full]:h-(--sheet-most) data-[detent=full]:rounded-none data-[detent=mini]:h-[max(168px,30%)] data-[detent=typing]:h-auto data-[detent=typing]:max-h-(--comment-viewport-height)"),
 };
 const behindClass = "fixed inset-x-0 top-(--reader-top) bottom-0 z-(--layer-header)";
 const gripClass = "activity-grip absolute z-3 touch-none focus-visible:bg-ring";
@@ -79,15 +85,31 @@ const gripPlace: Record<Edge, string> = {
   sw: cn("sw left-0 cursor-nesw-resize", inCorner), se: cn("se right-0 cursor-nwse-resize", inCorner),
 };
 
+/** Lets a panel at this side of the page have its room, or gives the page its full width back. The result stops waiting for the end. */
+function makeRoom(page: HTMLElement, side: Side | null) {
+  const stage = page.querySelector<HTMLElement>(".fs-stage-wrap");
+  if ((page.dataset.dock ?? null) === side) return;
+  if (page.dataset.dock && page.dataset.docking === undefined) {
+    page.dataset.docking = "from";
+    stage?.getBoundingClientRect(); // The browser has to see it there before it can move on.
+  }
+  page.dataset.docking = "";
+  if (side) page.dataset.dock = side; else { delete page.dataset.dock; page.style.removeProperty("--activity-dock"); }
+  let current = true;
+  const arrived = () => { if (current) delete page.dataset.docking; }, moves = stage?.getAnimations() ?? [];
+  if (moves.length) void Promise.allSettled(moves.map(move => move.finished)).then(arrived); else arrived();
+  return () => { current = false; };
+}
+
 /** Holds the discussions: docked to a side or floating on a wide screen, and a sheet at the bottom of a phone or a low window. */
-export function ActivityPanel({ children, close, visible, thread, typing }: {
-  children: ReactNode; close: () => void; visible: boolean;
+export function ActivityPanel({ children, close, thread, typing }: {
+  children: ReactNode; close: () => void;
   /** The discussion open inside. */
   thread: string | null;
   /** The reader writes with a keyboard on screen, so the sheet is only as high as what they need for that. */
   typing: boolean;
 }) {
-  const t = useT(), sheet = useSheet(), low = useLow(), room = useRoom();
+  const t = useT(), sheet = useSheet(), low = useLow(), room = useRoom(), leaving = useLeaving();
   const root = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(storedSize);
   const [side, setSide] = useState<Side | null>(storedSide);
@@ -123,14 +145,19 @@ export function ActivityPanel({ children, close, visible, thread, typing }: {
   }, []);
 
   const docked = dockWidth(size.dock, room), limits = dockLimits(room);
+  const taken = sheet || leaving ? null : side;
+  const pageAround = () => root.current?.closest<HTMLElement>("[data-floating]");
   useLayoutEffect(() => {
-    // The reader's page makes room for a docked panel.
-    const page = root.current?.closest<HTMLElement>("[data-floating]");
-    if (!page || !side || sheet || !visible) return;
-    page.dataset.dock = side;
-    page.style.setProperty("--activity-dock", `${docked}px`);
-    return () => { delete page.dataset.dock; page.style.removeProperty("--activity-dock"); };
-  }, [side, sheet, docked, visible]);
+    if (taken) pageAround()?.style.setProperty("--activity-dock", `${docked}px`);
+  }, [taken, docked]);
+  useLayoutEffect(() => {
+    const page = pageAround();
+    return page ? makeRoom(page, taken) : undefined;
+  }, [taken]);
+  useLayoutEffect(() => {
+    const page = pageAround();
+    return () => { delete page?.dataset.dock; delete page?.dataset.docking; page?.style.removeProperty("--activity-dock"); };
+  }, []);
 
   /** One gesture runs at a time; a second finger or button does not start another. */
   const pulling = useRef(false);
@@ -165,7 +192,8 @@ export function ActivityPanel({ children, close, visible, thread, typing }: {
       node.style.height = `${least}px`;
       node.style.translate = "0 100%";
       void Promise.allSettled(node.getAnimations().map(({ finished }) => finished)).then(() => {
-        close();
+        // It is out of sight already, so the way out has to begin before its own place counts again.
+        flushSync(close);
         // A change under way may have kept it open.
         node.style.height = node.style.translate = "";
       });
@@ -187,7 +215,7 @@ export function ActivityPanel({ children, close, visible, thread, typing }: {
   const mode = sheet ? "sheet" : side ? "dock" : "float";
   const floats = !sheet && !side, full = step === "full" && !typing;
   return <>
-    {sheet && full && <div className={cn("activity-scrim bg-(--color-scrim)", behindClass)} onClick={() => setStep("peek")} />}
+    {sheet && full && <div className={cn("activity-scrim bg-(--color-scrim) transition-opacity starting:opacity-0 in-data-leaving:opacity-0", withBar, quickly, behindClass)} onClick={() => setStep("peek")} />}
     {target && <div className={cn("activity-dock-guide pointer-events-none w-95 bg-(--color-accent-subtle) data-[side=left]:right-auto data-[side=right]:left-auto", behindClass)} data-side={target} />}
     <div ref={root} className={cn("activity-panel fixed z-(--layer-overlay) flex w-[var(--panel-width,100%)] flex-col overflow-hidden", bodyText, modeClass[mode])} data-mode={mode} data-side={side} data-detent={sheet && typing ? "typing" : step} data-put={floats && put !== null || undefined}
       style={{
@@ -197,6 +225,8 @@ export function ActivityPanel({ children, close, visible, thread, typing }: {
         "--panel-height": floats && size.height ? `${box.height}px` : undefined,
         "--panel-max-height": floats && !size.height ? `${box.mostHeight}px` : undefined,
       } as CSSProperties}
+      // The browser starts selecting text with the mouse event that follows the press.
+      onMouseDown={press => { if (pulling.current) press.preventDefault(); }}
       onPointerDown={press => {
         const pressed = press.target as Element, grip = pressed.closest(".activity-grabber") !== null;
         if (!grip && (!pressed.closest(".comment-panel-header") || pressed.closest("button, a, input, select, summary, label"))) return;

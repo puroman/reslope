@@ -24,11 +24,12 @@ import { ComposerForm, type ComposerFormProps } from "./composer-form";
 import { timeline } from "./core/activity";
 import type { CommentMarker } from "./core/preview";
 import type { Target } from "./core/composer";
-import { draftKey, mayResume, type Draft } from "./core/drafts";
+import { draftKey, hasContent, mayResume, type Draft } from "./core/drafts";
 import { isRoomy } from "./core/panel";
 import { DRAFT_PLACE } from "./core/pins";
 import { alongPage, openOnes, opensHere, seesEveryDiscussion, type ListFilters } from "./core/view";
 import { DiscussionList, ListBar, ListHeading, ListMenu, LoadMore, noOptions, threadSource, type ListOptions, type ListView } from "./discussion-list";
+import { Exit } from "./exit";
 import FollowDiscussion from "./follow-discussion";
 import { useT } from "./locale";
 import { LoveButton } from "./love-button";
@@ -45,7 +46,7 @@ import { useRoomToWrite } from "./use-room-to-write";
 import { useVisibleArea } from "./use-visible-area";
 
 /* What the reader is asked or told over the preview. A docked panel leaves it the middle of the rest. */
-const bannerClass = cn("fixed top-[calc(var(--reader-top,0px)+var(--space-3))] left-1/2 transition-[top] duration-(--duration-base) ease-(--ease-out) z-(--layer-popover) flex w-max max-w-[calc(100vw-var(--space-6))] -translate-x-1/2 items-center gap-3 py-1.5 ps-4 pe-2", overlaySurface, bodyText,
+const bannerClass = cn("fixed top-[calc(var(--reader-top,0px)+var(--space-3))] left-1/2 z-(--layer-popover) transition-[top,left,opacity,scale] duration-(--duration-base) ease-(--ease-out) starting:scale-98 starting:opacity-0 in-data-leaving:scale-98 in-data-leaving:opacity-0 in-data-leaving:duration-(--duration-fast) flex w-max max-w-[calc(100vw-var(--space-6))] -translate-x-1/2 items-center gap-3 py-1.5 ps-4 pe-2", overlaySurface, bodyText,
   "in-data-[dock=left]:left-[calc((100vw+var(--activity-dock))/2)] in-data-[dock=right]:left-[calc((100vw-var(--activity-dock))/2)]");
 
 export type CommentComposerRef = RefObject<((target?: CommentComposerTarget) => boolean) | null>;
@@ -54,7 +55,9 @@ export type ShortcutsRef = RefObject<((key: PreviewKey) => void) | null>;
 
 export interface CommentWorkspaceProps {
   visible?: boolean;
-  floating: { reveal: () => void; actionSlot?: HTMLElement | null; indicatorSlot?: HTMLElement | null; compare?: (versions: ReaderVersion[]) => void };
+  floating: { reveal: () => void; actionSlot?: HTMLElement | null; indicatorSlot?: HTMLElement | null; compare?: (versions: ReaderVersion[]) => void;
+    /** Learns whether the bar hides the place of the open comment. */
+    onCover?: (covered: boolean) => void };
   slug: string;
   scope: CommentScope;
   filePath: string;
@@ -95,18 +98,23 @@ function forgetNamedDraft(replaceBrowserUrl: (url: string | URL) => void) {
   replaceBrowserUrl(url.pathname + url.search + url.hash);
 }
 
-const UNAVAILABLE = "This discussion is no longer available with your current access. Your draft is preserved.";
+const UNAVAILABLE = "This discussion is no longer available with your current access.";
+const KEPT = "Your draft is preserved.";
 const refusals: Record<number, string> = {
-  401: "Sign in to comment. Your draft is preserved.",
+  401: "Sign in to comment.",
   403: UNAVAILABLE, 404: UNAVAILABLE,
-  409: "This discussion changed. Refresh it before trying again. Your draft is preserved.",
+  409: "This discussion changed. Refresh it before trying again.",
   429: "Too many requests. Wait a moment and try again.",
 };
 function explanation(cause: unknown) {
   const { status = 0, reason } = cause instanceof CommentRequestError ? cause : {};
-  if (reason) return "An attached image is unavailable. Remove it and upload it again. Your draft is preserved.";
-  return refusals[status] ?? "Could not save or load comments. Try again. Your draft is preserved.";
+  if (reason) return "An attached image is unavailable. Remove it and upload it again.";
+  return refusals[status] ?? "Could not save or load comments. Try again.";
 }
+
+const CLOSED = "The comments on this page are not open to your account.";
+/** Browsers hold under this name that they have said so once. */
+const TOLD_KEY = "reslope:comments-closed-told";
 
 /** The discussions of one artifact. Another reader or artifact starts from a clean screen. */
 export function CommentWorkspace(props: CommentWorkspaceProps) {
@@ -130,7 +138,7 @@ function shortcutOf(event: KeyboardEvent): PreviewKey | "resolve" | null {
   return KEYS[key] ?? null;
 }
 
-const nowhere = { subscribe: () => () => {}, getState: () => [] };
+const nowhere: Pick<CommentPlaces, "subscribe" | "getState"> = { subscribe: () => () => {}, getState: () => [] };
 /** The comments in the order of the page. Scrolling moves them all and keeps the order, so it draws nothing anew. */
 function usePageOrder(places: CommentPlaces | undefined) {
   const { subscribe, getState } = places ?? nowhere;
@@ -139,12 +147,26 @@ function usePageOrder(places: CommentPlaces | undefined) {
   return useMemo(() => JSON.parse(placed) as string[], [placed]);
 }
 
+/** Whether the bar over the page hides the middle of this place, as it does with a page's own fixed bar. */
+function useCovered(places: CommentPlaces | undefined, id: string | undefined) {
+  const { subscribe, getState } = places ?? nowhere;
+  const covered = () => {
+    const place = id && getState().find(({ threadId }) => threadId === id), frame = places?.frame();
+    const bar = frame?.closest("[data-floating]")?.querySelector<HTMLElement>(".reader-header");
+    // A strip above the page already keeps it clear of the bar.
+    return Boolean(place && place.seen && bar && frame!.offsetTop === 0 && place.y + place.height / 2 < bar.offsetHeight);
+  };
+  return useSyncExternalStore(subscribe, covered, () => false);
+}
+
 function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | null; onIdentityChange: (userId: string | null) => void }) {
   const { slug, scope, filePath, shareToken, initialThreadId, selectedAnchor, viewerUserId, onIdentityChange, onLocateThread, onMarkersChange, places, floating } = props;
   const t = useT(), sheet = useSheet(), low = useLow();
   const { auth, replaceBrowserUrl } = useCommentSession();
   const { path: appPath } = useUi();
-  const explain = useCallback((cause: unknown) => t(explanation(cause)), [t]);
+  const explain = useCallback((cause: unknown, draft: boolean) => [explanation(cause), draft && KEPT].filter(text => text !== false).map(text => t(text)).join(" "), [t]);
+  /** Something was written here that has not been sent. */
+  const unsent = useRef(false);
   const visible = props.visible ?? true;
   const { notice, setNotice, showSuccess } = useCommentToast();
   const [view, setView] = useState<ListView>("open");
@@ -159,13 +181,14 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     page: {
       unreadByGuest: id => unreadRef.current.has(id),
       identityChanged: onIdentityChange,
-      selectionLost: cause => setNotice(explain(cause)),
+      selectionLost: cause => setNotice(explain(cause, unsent.current)),
     } });
   const { access, rows, total, counts, selected, loading, busy } = state;
   const { composer, writing } = useComposer({ comments: endpoint, source, shareToken, viewerId: viewerUserId, scope,
     refused: () => setNotice(t("Draft could not be saved on this device. Keep this page open.")) });
-  const { target } = writing;
-  const error = state.problem ? explain(state.problem.cause) : "";
+  const { target } = writing, written = target !== null && hasContent({ body: writing.text.body, attachments: writing.text.images });
+  useEffect(() => { unsent.current = written; }, [written]);
+  const error = state.problem ? explain(state.problem.cause, written) : "";
   /** The panel is on screen. An open thread shows inside it, and beside its place while the panel is closed. */
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState(noOptions);
@@ -241,6 +264,16 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has("comments")) queueMicrotask(() => setOpen(true));
   }, []);
+  // Without this, somebody who may read the page but not its comments only sees that the button is missing.
+  const shutOut = visible && viewerUserId !== null && scope.entry.kind === "main" && access !== null && !access.canRead;
+  useEffect(() => {
+    if (!shutOut) return;
+    try {
+      if (localStorage.getItem(TOLD_KEY)) return;
+      localStorage.setItem(TOLD_KEY, "yes");
+    } catch { return; }
+    setNotice(t(CLOSED));
+  }, [shutOut, setNotice, t]);
   const previewVersion = props.previewVersionId ?? scope.versionId;
   /** What the reader may continue here, or null while that is unknown. A refused reader is offered nothing until access returns. */
   const mayOffer = (draft: Draft) => mayResume(draft, scope, { everyDiscussion: overviewAllowed, versions: Boolean(access?.canReadVersions) });
@@ -298,7 +331,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     nameInAddress(null);
     requestAnimationFrame(() => {
       const name = CSS.escape(id);
-      const back = workspaceRef.current?.querySelector<HTMLElement>(`.comment-summary[data-thread-id="${name}"]`) ?? document.querySelector<HTMLElement>(`[data-pin="${name}"]`);
+      const back = workspaceRef.current?.querySelector<HTMLElement>(`.comment-summary[data-thread-id="${name}"]:not([data-leaving] *)`) ?? document.querySelector<HTMLElement>(`[data-pin="${name}"]`);
       if (back) back.focus({ preventScroll: true }); else focusTrigger();
     });
   }
@@ -390,12 +423,19 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (!initialThreadId) { handledInitial.current = null; return; }
     if (!accessKnown || handledInitial.current === initialThreadId || restoringDraft) return;
     let current = true;
-    source.thread(initialThreadId).then(detail => { if (current) openLinked(detail); }, cause => { if (current) setNotice(explain(cause)); });
+    source.thread(initialThreadId).then(detail => { if (current) openLinked(detail); }, cause => { if (current) setNotice(explain(cause, unsent.current)); });
     return () => { current = false; };
   }, [initialThreadId, restoringDraft, source, explain, accessKnown, setNotice, overviewAllowed]);
 
   /** A new comment about a place stands beside it. Every other text has a box in the panel or in its thread. */
   const pinned = target?.kind === "create" && target.anchor.kind !== "document" ? target.anchor : null;
+  const covered = useCovered(places, pinned ? DRAFT_PLACE : selected?.thread.id), { onCover } = floating;
+  useEffect(() => {
+    if (!covered || !visible) return;
+    // A place may only pass by while the page scrolls to it.
+    const timer = setTimeout(() => onCover?.(true), 150);
+    return () => { clearTimeout(timer); onCover?.(false); };
+  }, [covered, visible, onCover]);
   const shownRows = useMemo(() => selected && !listed.some(({ thread }) => thread.id === selected.thread.id) ? [selected, ...listed] : listed, [selected, listed]);
   useEffect(() => {
     // The first ones matter most, because the page only takes so many.
@@ -576,7 +616,10 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   }, [shortcutsRef]);
 
   const mayComment = access?.canRead || access?.canCreate || (access?.needsLogin && !viewerUserId && auth.oidcEnabled);
-  const signIn = access?.needsLogin && !access.isAuthenticated && auth.oidcEnabled && <CommentSignIn onRefresh={() => void feed.refresh()} busy={loading} />;
+  const signIn = access?.needsLogin && !access.isAuthenticated && auth.oidcEnabled && <CommentSignIn onRefresh={() => void feed.refresh()} busy={loading} draft={written || Boolean(offered?.length)} />;
+  /** Why this person cannot write here, in words that tell no more than the missing box does. */
+  const closed = !access || canCreate || signIn || props.historical ? null
+    : t(scope.entry.kind === "share" ? "Comments are off for this link." : access.canRead ? "New comments are off here." : CLOSED);
   const goesTo = target?.kind === "create" && target.scope.entry.kind === "share" ? target.scope.entry.shareId : "main";
   const destinations = [{ id: "main", label: t("Main discussion") },
     ...eligibleShares.map(({ id, label, source, createdAt }) => ({ id, createdAt, label: label || t(source === "publish" ? "Publication link" : "Shared discussion") })),
@@ -589,7 +632,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     onReposition: props.onStartSelection && target?.kind === "create" ? () => choosePlace(target.scope, true) : undefined,
     notices: <>
       {error && <p className={cn("comment-error", errorText)} role="alert">{error}</p>}
-      {needsReauthentication && auth.oidcEnabled && <CommentSignIn onRefresh={() => void feed.refresh()} busy={loading} />}
+      {needsReauthentication && auth.oidcEnabled && <CommentSignIn onRefresh={() => void feed.refresh()} busy={loading} draft={written || Boolean(offered?.length)} />}
     </>,
     destination: target?.kind === "create" && overviewAllowed && destinations.length > 1 &&
       <CommentDestination disabled={busy || writing.uploading} value={goesTo} options={destinations} onChange={id => {
@@ -666,12 +709,13 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       const { entry } = draft.scope;
       if (canCreate && (sameCommentScope(draft.scope, scope) || (entry.kind === "share" && eligibleShares.some(({ id }) => id === entry.shareId)))) {
         begin({ kind: "create", anchor: draft.anchor!, scope: draft.scope });
-      } else setNotice(t(UNAVAILABLE));
+      } else setNotice(`${t(UNAVAILABLE)} ${t(KEPT)}`);
     }} />;
   const footer = <div className={cn("comment-panel-footer grid flex-none gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 -mb-2")}>
     {!sheet && view === "open" && handedOver.length > 0 && <AgentHandoff rows={handedOver} slug={slug} address={window.location.origin + appPath(`/s/${encodeURIComponent(slug)}`)} />}
     {canCreate ? <ComposerForm {...box} kind="create" target={target?.kind === "create" && !pinned ? target : null} placeholder={t("Comment on the whole page…")}
-      onStart={() => begin({ kind: "create", anchor: wholePage, scope: filteredScope })} /> : signIn}
+      onStart={() => begin({ kind: "create", anchor: wholePage, scope: filteredScope })} />
+      : signIn || (closed && access?.canRead && rows.length > 0 && <p className={cn("comment-closed m-0", quietText)}>{closed}</p>)}
   </div>;
   const list = <>
     <div className="comment-panel-header flex-none touch-none px-4 pt-0.5 in-data-[mode=float]:cursor-grab">
@@ -699,8 +743,9 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
           onChoose={chooseRow} onCompare={floating.compare} />
         <LoadMore feed={feed} state={state} />
       </> : <DiscussionList feed={feed} state={state} rows={listed} filters={filters} options={options} filePath={filePath} shownVersion={previewVersion}
-        unread={unread.threads} selectedId={selected?.thread.id} onChoose={chooseRow} onResolve={resolveRow} />}
-      {access && !access.canRead && viewerUserId && <p className={cn("my-3 text-(--color-text-secondary)", bodyText)}>{t("Comments are not available with your current access.")}</p>}
+        unread={unread.threads} selectedId={selected?.thread.id} onChoose={chooseRow} onResolve={resolveRow}
+        closed={closed ?? (signIn ? t("Sign in to write the first one.") : undefined)} />}
+      {closed && !access?.canRead && <p className={cn("comment-closed my-3 text-(--color-text-secondary)", bodyText)}>{closed}</p>}
       {low && footer}
     </div>
     {!low && footer}
@@ -709,7 +754,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const newComment = <ComposerForm {...box} kind="create" target={target} placeholder={t("Add a comment…")} />;
   const nothingYet = counts !== null && counts.open + counts.resolved === 0;
   return (
-    <div ref={workspaceRef} tabIndex={-1} className="comment-workspace" hidden={!visible}
+    <div ref={workspaceRef} tabIndex={-1} className="comment-workspace"
       data-thread={visible && Boolean(selected || pinned) || undefined} data-panel={visible && panel ? "open" : "closed"}>
       {floating.indicatorSlot && createPortal(<ActivityDot items={happened} count={unreadCount} quiet={showing} />, floating.indicatorSlot)}
       {floating.actionSlot && createPortal(<>
@@ -720,7 +765,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       </>, floating.actionSlot)}
       {places && visible && <CommentPins places={places} rows={shownRows} selectedId={selected?.thread.id} shownVersion={previewVersion} unread={unread.threads}
         shown={pins} passive={selecting} onChoose={chooseRow} />}
-      {selecting ? <div className={cn("comment-selection", bannerClass)} role="status">
+      <Exit hidden={!visible}>{selecting ? <div className={cn("comment-selection", bannerClass)} role="status">
         {t(sheet ? "Tap the part you want to comment on." : "Click the part you want to comment on, or drag over an image. Esc cancels.")}
         <Button variant="secondary" size="sm" onClick={() => {
           props.onCancelSelection?.();
@@ -730,14 +775,14 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       </div> : props.historical && <div className={cn("comment-selection comment-history-banner", bannerClass)} role="status">
         {t("Viewing the original version")}
         <Button variant="secondary" size="sm" onClick={props.onRestoreCurrent}>{t("Return to current version")}</Button>
-      </div>}
-      {panel && <ActivityPanel visible={visible} typing={typing} thread={inside ? selected.thread.id : null} close={closePanel}>
+      </div>}</Exit>
+      <Exit hidden={!visible}>{panel && <ActivityPanel typing={typing} thread={inside ? selected.thread.id : null} close={closePanel}>
         <aside id="artifact-comments" className="comment-panel flex min-h-0 flex-1 flex-col overflow-hidden overscroll-contain" aria-label={t("Comments")}>{inside ? conversation : list}</aside>
-      </ActivityPanel>}
-      {selected && !inside && !pinned && <PlaceCard places={places} id={selected.thread.id} label={t("Comment thread")} stays={inThread !== null}
-        onReturn={onLocateThread && (() => onLocateThread(selected))}>{conversation}</PlaceCard>}
-      {pinned && (sheet ? <div className={cn("comment-composer-sheet z-[calc(var(--layer-overlay)+1)] pt-3 ps-[max(var(--space-3),env(safe-area-inset-left))] pe-[max(var(--space-3),env(safe-area-inset-right))] pb-[calc(var(--space-3)+env(safe-area-inset-bottom))]", cardSurface, sheetPlace)}>{newComment}</div>
-        : <PlaceCard places={places} id={DRAFT_PLACE} position={props.selectionPosition} label={t("New comment")} stays>{newComment}</PlaceCard>)}
+      </ActivityPanel>}</Exit>
+      <Exit hidden={!visible}>{selected && !inside && !pinned && <PlaceCard places={places} id={selected.thread.id} label={t("Comment thread")} stays={inThread !== null}
+        onReturn={onLocateThread && (() => onLocateThread(selected))}>{conversation}</PlaceCard>}</Exit>
+      <Exit hidden={!visible}>{pinned && (sheet ? <div className={cn("comment-composer-sheet transition-[translate] duration-(--duration-base) ease-(--ease-out) starting:[translate:0_100%] in-data-leaving:[translate:0_100%] in-data-leaving:duration-(--duration-fast) z-[calc(var(--layer-overlay)+1)] pt-3 ps-[max(var(--space-3),env(safe-area-inset-left))] pe-[max(var(--space-3),env(safe-area-inset-right))] pb-[calc(var(--space-3)+env(safe-area-inset-bottom))]", cardSurface, sheetPlace)}>{newComment}</div>
+        : <PlaceCard places={places} id={DRAFT_PLACE} position={props.selectionPosition} label={t("New comment")} stays>{newComment}</PlaceCard>)}</Exit>
       <CommentToast />
     </div>
   );

@@ -5,7 +5,7 @@ import { discussionBrowser } from "./fixtures/discussion-browser";
 const isList = ({ path, method }: { path: string; method: string }) => method === "GET" && path.endsWith("/comments/aggregate");
 
 describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the browser", () => {
-  const { api, page: current, open, comeBack, rows, text, press, send, show, focused, showsRow, painted, photograph } = discussionBrowser();
+  const { api, page: current, open, visit, comeBack, rows, text, press, send, show, focused, showsRow, painted, photograph } = discussionBrowser();
   let page: Page;
   beforeEach(() => { page = current(); });
 
@@ -57,11 +57,15 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await open();
     await page.locator(`.comment-summary[data-thread-id="${first}"]`).click();
     await page.locator(".thread-options").click();
-    await page.locator(".comment-result summary").click();
+    await page.locator(".comment-result-open").click();
     await page.waitForSelector('.comment-result option[value="v1"]');
+    // The menu rises above a dialog, so it hides while its own dialog is open.
+    expect(await page.$eval(".thread-menu", node => getComputedStyle(node).visibility)).toBe("hidden");
     const save = api.hold(({ path, method }) => method === "PATCH" && path.endsWith(`/${first}/result`), 409);
     await page.select(".comment-result select", "v1");
     await save.arrived;
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".comment-result", { hidden: true });
     await page.keyboard.press("Escape");
     await page.waitForSelector(".thread-menu", { hidden: true });
     await page.locator('[aria-label="All comments"]').click();
@@ -114,7 +118,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await page.type(".place-card " + reply, "In section two");
     await page.locator('[aria-label="Open in the panel"]').click();
     await page.waitForSelector(".comment-panel " + reply);
-    expect(await page.$(".place-card")).toBeNull();
+    await page.waitForSelector(".place-card", { hidden: true });
     expect(await page.$eval(reply, node => (node as HTMLTextAreaElement).value)).toBe("In section two");
   });
 
@@ -130,6 +134,79 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await page.keyboard.press("Enter");
     await showsRow("Note 12");
     expect(await rows()).toHaveLength(12);
+  });
+
+  it("says why nobody can write here, by what this reader may do", async () => {
+    const hint = () => page.waitForSelector(".comment-closed").then(node => node!.evaluate(({ textContent }) => textContent));
+    api.add("u-ben", "Where are the figures?");
+    api.allow({ canCreate: false });
+    await open();
+    expect(await hint()).toBe("New comments are off here.");
+    await open("&share");
+    expect(await hint()).toBe("Comments are off for this link.");
+    expect(await page.$(".comment-start, .comment-composer")).toBeNull();
+  });
+
+  it("tells once that the comments are closed to this account, and not to a guest", async () => {
+    const closed = { canRead: false, canCreate: false, canReply: false }, notice = ".comment-notice";
+    api.allow(closed);
+    await visit();
+    await page.waitForSelector(notice);
+    expect(await text(notice)).toBe("The comments on this page are not open to your account.");
+    await visit();
+    await page.waitForNetworkIdle({ idleTime: 200 });
+    expect(await page.$(notice)).toBeNull();
+    await page.evaluate(() => localStorage.clear());
+    api.become("");
+    await visit("&guest");
+    await page.waitForNetworkIdle({ idleTime: 200 });
+    expect(await page.$(notice)).toBeNull();
+  });
+
+  it("shortens a long name and keeps the time, in a message, in the list and in Activity", async () => {
+    const id = api.add("u-ben", "Where are the figures?", { minutesAgo: 120, replies: [["u-cleo", "In section two"]] });
+    api.rename("u-ben", "Bartholomew Featherstonehaugh-Cholmondeley of the Northern Field Office");
+    await open();
+    const inside = (selector: string, time: string) => page.$eval(selector, (row, time) => {
+      const own = row.getBoundingClientRect(), { left, right, width } = row.querySelector(time)!.getBoundingClientRect(), name = row.querySelector("b")!;
+      return { cut: name.scrollWidth > name.clientWidth, time: width > 0 && left >= own.left && right <= own.right, lines: Math.round(name.getBoundingClientRect().height / 20) };
+    }, time);
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
+    await page.waitForSelector(".comment-conversation time");
+    expect(await inside(".comment-author", "time")).toEqual({ cut: true, time: true, lines: 1 });
+    await page.locator('[aria-label="All comments"]').click();
+    await page.waitForSelector(".comment-summary time");
+    expect(await inside(".comment-summary", "time")).toEqual({ cut: true, time: true, lines: 1 });
+    await show("Activity");
+    await page.waitForSelector(`.activity-row[data-thread-id="${id}"]`);
+    expect(await inside(`.activity-row[data-thread-id="${id}"]`, "time")).toEqual({ cut: true, time: true, lines: 1 });
+  });
+
+  it("shows whole columns of emoji in the app's own colors, and says while they load", async () => {
+    const id = api.add("u-ben", "Where are the figures?");
+    await open();
+    await page.locator(`.comment-summary[data-thread-id="${id}"]`).click();
+    await page.locator(".comment-reaction-picker").click();
+    let load = () => {};
+    const waiting = new Promise<void>(resolve => { load = resolve; });
+    await page.setRequestInterception(true);
+    page.on("request", request => { void waiting.then(() => request.continue()); });
+    await page.locator('[aria-label="More emoji"]').click();
+    await page.waitForSelector('.comment-emoji-menu [role="status"]');
+    const height = () => page.$eval(".comment-emoji-menu", node => Math.round(node.getBoundingClientRect().height));
+    const before = await height();
+    load();
+    await page.waitForSelector(".epr-emoji-category .epr-emoji");
+    expect(await page.$('.comment-emoji-menu [role="status"]')).toBeNull();
+    expect(await height()).toBe(before);
+    const { cut, ring, own } = await page.$eval(".epr-main", root => {
+      const { right } = root.querySelector(".epr-body")!.getBoundingClientRect(), probe = document.createElement("i");
+      const color = (value: string) => { probe.style.color = value; root.append(probe); return getComputedStyle(probe).color; };
+      return { cut: [...root.querySelectorAll(".epr-emoji-category .epr-emoji")].filter(node => node.getBoundingClientRect().right > right).length,
+        ring: color("var(--epr-highlight-color)"), own: color("var(--ring)") };
+    });
+    expect(cut).toBe(0);
+    expect(ring).toBe(own);
   });
 
   it("asks before deleting where the keyboard is, and returns there", async () => {

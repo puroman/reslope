@@ -1,5 +1,6 @@
 import type { CommentAnchor, CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
-import type { Translator } from "@reslope/contracts/i18n";
+import type { Locale, Translator } from "@reslope/contracts/i18n";
+import { relTime } from "../rel-time";
 import { commentTextParts } from "./format";
 
 export function commentQuote(text: string, length = 30) {
@@ -36,8 +37,21 @@ export const commentAnchorSource = (anchor: CommentAnchor, t: Translator) =>
 
 export function commentAnchorLabel(anchor: CommentAnchor, excerpt: string | null | undefined, t: Translator, length?: number) {
   const quote = excerpt && commentQuote(excerpt, length);
-  if (anchor.kind === "document") return [t("Comment on the whole file"), quote].filter(Boolean).join(" · ");
-  return quote || (pageLabel(anchor, t) ?? anchor.filePath);
+  if (anchor.kind === "document") return t("Whole page");
+  // The stored file has no words that a script of the page wrote. Those come from the page as its reader saw it.
+  const words = anchor.kind === "html" && commentQuote(quoteText(anchor.quote) ?? "", length);
+  return quote || words || (pageLabel(anchor, t) ?? (anchor.kind === "html" ? t("Part of the page") : anchor.filePath));
+}
+
+const DAY = 86_400_000;
+/** When something happened, said the same way on every comment screen. `inside`: in the middle of a sentence. */
+export function timeAgo(time: number, t: Translator, locale: Locale, inside = false, now = Date.now()) {
+  if (now - time <= 29 * DAY) {
+    const ago = relTime(time, t, locale, now);
+    return inside && ago === t("Just now") ? t("just now") : ago;
+  }
+  const date = new Date(time), sameYear = date.getFullYear() === new Date(now).getFullYear();
+  return date.toLocaleDateString(locale, { day: "numeric", month: "short", year: sameYear ? undefined : "numeric" });
 }
 
 /** What a comment says without its formatting marks. */
