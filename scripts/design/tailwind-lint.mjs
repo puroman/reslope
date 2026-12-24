@@ -41,15 +41,15 @@ const strings = { type: "strings" };
 const values = { type: "objectValues" };
 const classNameValues = { type: "objectValues", path: "[cC]lassName$" };
 
-/** Checks class strings in attributes, constants, `cn()` and `cva()` against the web app's Tailwind theme.
+/** Checks class strings in attributes, constants, `cn()` and `cva()` against the Tailwind theme in `entryPoint`.
     The plugin does not read props spread from an object, or anything left of `??`, `||` and `&&`. */
-export function tailwindEslint(files) {
+export function tailwindEslint(files, entryPoint = "apps/web/src/tailwind.css") {
   return {
     files,
     plugins: { tailwind: { meta: { name: "tailwind" }, rules } },
     settings: {
       "better-tailwindcss": {
-        entryPoint: "apps/web/src/tailwind.css",
+        entryPoint,
         selectors: { extends: [
           // The plugin needs both: the first reads a="…", the second a={…}.
           { kind: "attribute", name: ".*ClassName" },

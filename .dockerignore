@@ -41,6 +41,7 @@ dist
 
 # Generate the standalone bundles and PDF.js assets on the image's target platform.
 apps/*/dist
+apps/mobile
 dist-archive
 public/vendor/pdfjs
 !src/content/*.md
