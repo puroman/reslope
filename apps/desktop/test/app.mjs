@@ -1,25 +1,47 @@
 // Starts the built app. Links are reported to the test instead of opening the system browser, and the test can look into each view.
-import { app, BaseWindow, shell } from "electron";
+import { app, BaseWindow, dialog, shell } from "electron";
 
 shell.openExternal = async address => { process.send({ opened: address }); };
+dialog.showErrorBox = (title, text) => { process.send({ box: `${title} ${text}` }); };
+/** Downloads are reported and then dropped, so that no window asks where to save them. */
+app.on("session-created", session => session.on("will-download", (event, item) => {
+  item.setSavePath("/dev/null");
+  const name = item.getFilename();
+  setImmediate(() => {
+    process.send({ download: `${name} ${event.defaultPrevented ? "refused" : "allowed"}` });
+    if (!event.defaultPrevented) item.cancel();
+  });
+}));
 /** The app's own view first, then the servers in the order in which they were opened. */
-const views = [];
+const views = [], sessions = [];
 app.on("web-contents-created", (_event, contents) => {
   const view = views.push(contents) - 1;
+  sessions.push(contents.session);
   contents.on("before-mouse-event", (_event, { type, x, y, button }) => process.send({ note: `view ${view} ${type} ${button} ${x},${y}` }));
 });
 
 const actions = {
   /** Clicks a point of a view with the mouse. */
   async click(view, x, y) {
+    for (const type of ["mousePressed", "mouseReleased"]) await actions.mouse(view, type, x, y);
+  },
+  async mouse(view, type, x, y) {
     const input = views[view].debugger;
     if (!input.isAttached()) input.attach();
-    for (const type of ["mousePressed", "mouseReleased"]) await input.sendCommand("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await input.sendCommand("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   },
   key: (view, keyCode, modifiers) => views[view].sendInputEvent({ type: "keyDown", keyCode, modifiers }),
-  run: (view, script) => views[view].executeJavaScript(script),
+  // In the frame, because the same call on the view waits for a page that is loading, and a navigation that was stopped can look like that forever.
+  run: (view, script) => views[view].mainFrame.executeJavaScript(script),
   address: view => views[view].getURL(),
   preload: view => views[view]._getPreloadScript()?.filePath ?? null,
+  /** Sends the app's own view the message that the main process sends when something changed. */
+  sendState: state => views[0].send("state", state),
+  crash: view => views[view].forcefullyCrashRenderer(),
+  reload: view => views[view].reload(),
+  loading: view => views[view].isLoading(),
+  enabled: () => BaseWindow.getAllWindows()[0].isEnabled(),
+  cookies: async view => (await sessions[view].cookies.get({})).length,
   closed: view => views[view].isDestroyed(),
   /** The views from back to front, without hidden ones. */
   order: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.getVisible()).map(view => views.indexOf(view.webContents)),
