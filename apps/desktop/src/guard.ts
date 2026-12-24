@@ -5,8 +5,9 @@ import { destination, isPress, mayInterfaceRequest, mayNavigate, mayRequest, may
 /** `isPrepared` says whether the app is about to answer a page load at this address itself. */
 export function guardSession(session: Session, server: Server, isPrepared: (address: string) => boolean) {
   session.webRequest.onBeforeRequest(({ url, resourceType, frame, initiatorOrigin }, done) => {
-    // The page of the window never comes over the network.
-    if (resourceType === "mainFrame" && !url.startsWith("devtools:")) return done({ cancel: !isPrepared(url) });
+    // The page of the window never comes over the network. No other request can take the answer that the app has for it.
+    const page = resourceType === "mainFrame" && !url.startsWith("devtools:"), prepared = isPrepared(url);
+    if (page || prepared) return done({ cancel: !(page && prepared) });
     // A frame can be gone by now, for example after a last message to the server.
     const own = frame ? !frame.parent : initiatorOrigin === server.origin;
     done({ cancel: !(own ? isShipped(url) || mayInterfaceRequest(url, server) : mayRequest(url, server.origin)) });
@@ -19,15 +20,7 @@ export function guardSession(session: Session, server: Server, isPrepared: (addr
   session.setPermissionCheckHandler((contents, permission, _origin, { isMainFrame }) => allowed(contents, permission, isMainFrame));
 }
 
-interface Window {
-  /** Opens an address of the server from the app's own files. */
-  openPage(address: string): void;
-  /** Whether Back or Forward leads to this address, and the app is about to answer it. */
-  isHistoryStep(address: string): boolean;
-  signIn(): void;
-}
-
-export function guardContents(contents: WebContents, server: Server, { openPage, isHistoryStep, signIn }: Window) {
+export function guardContents(contents: WebContents, server: Server, signIn: () => void) {
   // Pages can open windows by themselves, so one click, Enter or Space opens at most one address in the browser.
   let pressed = -Infinity;
   // These events also cover uploaded pages. "input-event" does not, because their frames have a process of their own.
@@ -47,25 +40,23 @@ export function guardContents(contents: WebContents, server: Server, { openPage,
     const link = await contents.mainFrame.executeJavaScript(`document.activeElement?.closest("a")?.href`).catch(() => null);
     if (link === address) await shell.openExternal(address);
   }
-  /** Follows a link of the interface to an address of the server. */
-  function follow(address: string, inWindow: boolean) {
-    const to = destination(address, server);
-    // An upload can also ask for a new window, so that needs a press.
-    if (to === "sign-in" && (inWindow || spendPress())) signIn();
-    else if (to === "browser" && spendPress()) void openPressed(address);
-    else if (to && to !== "sign-in" && inWindow) openPage(address);
-  }
 
   contents.setWindowOpenHandler(({ url }) => {
+    const to = destination(url, server);
     // Electron does not say which frame asks. The press was in the frame that has the focus.
-    if (destination(url, server) && contents.focusedFrame === contents.mainFrame) follow(url, false);
-    else leave(url);
+    if (!to || contents.focusedFrame !== contents.mainFrame) leave(url);
+    else if (to !== "page" && spendPress()) {
+      if (to === "sign-in") signIn();
+      else void openPressed(url);
+    }
     return { action: "deny" };
   });
   contents.on("will-frame-navigate", event => {
-    if (event.isMainFrame ? isHistoryStep(event.url) : mayNavigate(event.url, server, event.frame?.url ?? server.origin)) return;
+    const to = event.isMainFrame ? destination(event.url, server) : null;
+    // server-view.ts answers the pages of the interface.
+    if (event.isMainFrame ? to === "page" || to === "browser" : mayNavigate(event.url, server, event.frame?.url ?? server.origin)) return;
     event.preventDefault();
-    if (event.isMainFrame && destination(event.url, server)) follow(event.url, true);
+    if (to === "sign-in") signIn();
     else leave(event.url);
   });
   // The server can also send a frame elsewhere. Such an address may belong to this session, so it is not passed on.
