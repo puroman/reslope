@@ -88,6 +88,7 @@
     "./account/session-change": "./account/session-change.ts",
     "./editor/viewer-brand": "./editor/viewer-brand.tsx",
     "./editor/editing": "./editor/editing.ts",
+    "./editor/html-frame": "./editor/html-frame.tsx",
     "./editor/links": "./editor/links.ts",
     "./editor/edit-token": "./editor/edit-token.ts",
     "./editor/runtime": "./editor/runtime.tsx",
