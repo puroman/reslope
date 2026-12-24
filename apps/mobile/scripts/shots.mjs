@@ -95,6 +95,7 @@ const { values, positionals: states } = parseArgs({ allowPositionals: true, opti
 } });
 const devices = Object.keys(systems).filter(system => values[system]);
 if (!values.out || !values.prototype || !devices.length || !states.length) throw new Error(usage);
+for (const state of states) if (!/^[a-z0-9-]+$/.test(state)) throw new Error(`"${state}" is not the name of a state`);
 const folders = { out: resolve(values.out), prototypes: resolve(values.prototype) };
 const repository = fileURLToPath(new URL("../../..", import.meta.url));
 if (!relative(repository, folders.out).startsWith("..")) throw new Error("--out has to be a folder outside the repository");
