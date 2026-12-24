@@ -50,11 +50,12 @@ await checkServer(typed, agreed, read);          // { found: { baseUrl, allowIns
 Both answer `{ problem, address }` for an address that cannot be used. Each app has its
 own words for a problem. `old` carries the server's `release` if it says one.
 
-- A bare name means `https`. This computer means `http`: `localhost`, a name that ends in
-  `.localhost`, `127.x` and `[::1]`.
+- A bare name means `https`. `localhost`, `127.x` and `[::1]` mean `http`, and so does a
+  name that ends in `.localhost`.
 - Schemes other than `http` and `https`, and a user or password, are `invalid`.
-- `http` to any other computer is `insecure`, also on the local network. Pass `true` only
-  if the person agreed. The saved connection keeps `allowInsecureHttp`, so an app can stop
+- `http` is `insecure`, except to `localhost`, `127.x` and `[::1]`. That includes the local
+  network and names that end in `.localhost`, because some systems ask the network where
+  such a name is. Pass `true` only if the person agreed. The saved connection keeps `allowInsecureHttp`, so an app can stop
   using it when the person changes their mind.
 - The path stays. The query and the fragment are dropped.
 - `read` supplies the request: no cookies, no redirects, and a limit on time and size.
@@ -139,8 +140,7 @@ What the app has to supply:
   URLs confirmed by the user. A key must match exactly one known URL.
   `skipped` reports unknown, ambiguous and empty entries by key and reason.
   The configured URL is retained even when signed out. No old files change.
-- Loopback is `localhost`, names that end in `.localhost`, `127.x` and `[::1]`.
-  HTTP outside loopback requires `allowInsecureHttp: true` on that connection.
+- HTTP outside loopback requires `allowInsecureHttp: true` on that connection.
   Import preserves existing HTTP settings and returns the affected ids in
   `insecureHttp`. HTTPS connections cannot downgrade.
 

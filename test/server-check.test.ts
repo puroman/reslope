@@ -6,7 +6,7 @@ const instance = { displayName: "Team", signInEnabled: true, apiVersions: ["1"] 
 const says = (body: unknown, status = 200) => async (): Promise<Answer> => ({ status, body: typeof body === "string" ? body : JSON.stringify(body) });
 const never = async () => { throw new Error("Nothing may be sent to this address"); };
 
-/** What a person types, then the address it stands for or the problem. `http` means that it needs a yes. */
+/** What a person types, then the address it stands for or the problem. After "insecure" comes the address that a yes allows. */
 const addresses: [typed: string, read: string][] = [
   // A bare name
   ["team.example.test", "https://team.example.test"],
@@ -28,25 +28,28 @@ const addresses: [typed: string, read: string][] = [
   ["127.2.3.4", "http://127.2.3.4"],
   ["127.1:4310", "http://127.0.0.1:4310"],
   ["[::1]:4310", "http://[::1]:4310"],
-  ["r7k2.localhost:4777", "http://r7k2.localhost:4777"],
-  ["a.b.localhost", "http://a.b.localhost"],
-  ["http://r7k2.localhost:4777/", "http://r7k2.localhost:4777"],
   ["https://localhost:4310", "https://localhost:4310"],
+  // A name on this computer needs a yes
+  ["r7k2.localhost:4777", "insecure http://r7k2.localhost:4777"],
+  ["R7K2.localhost:4777/reslope/?q=1", "insecure http://r7k2.localhost:4777/reslope"],
+  ["a.b.localhost", "insecure http://a.b.localhost"],
+  ["http://r7k2.localhost:4777/", "insecure http://r7k2.localhost:4777"],
+  ["https://r7k2.localhost", "https://r7k2.localhost"],
   // Names that only look like this computer
   ["localhost.example.test", "https://localhost.example.test"],
   ["x.localhost.example.test", "https://x.localhost.example.test"],
   ["127.0.0.1.example.test", "https://127.0.0.1.example.test"],
   ["evil-localhost", "https://evil-localhost"],
-  ["http://localhost.example.test", "insecure"],
-  ["http://x.localhost.example.test", "insecure"],
-  ["http://127.0.0.1.example.test", "insecure"],
-  ["http://evil-localhost", "insecure"],
+  ["http://localhost.example.test", "insecure http://localhost.example.test"],
+  ["http://x.localhost.example.test", "insecure http://x.localhost.example.test"],
+  ["http://127.0.0.1.example.test", "insecure http://127.0.0.1.example.test"],
+  ["http://evil-localhost", "insecure http://evil-localhost"],
   // Without encryption, the local network included
-  ["http://team.example.test/reslope", "insecure"],
-  ["http://10.0.4.12:3000", "insecure"],
-  ["http://192.168.1.20", "insecure"],
-  ["http://printer.local", "insecure"],
-  ["http://0.0.0.0:4310", "insecure"],
+  ["http://team.example.test/reslope", "insecure http://team.example.test/reslope"],
+  ["http://10.0.4.12:3000", "insecure http://10.0.4.12:3000"],
+  ["http://192.168.1.20", "insecure http://192.168.1.20"],
+  ["http://printer.local", "insecure http://printer.local"],
+  ["http://0.0.0.0:4310", "insecure http://0.0.0.0:4310"],
   // Other schemes, also when they are written badly
   ["ftp://team.example.test", "invalid"],
   ["ftp:/team.example.test", "invalid"],
@@ -68,7 +71,7 @@ const addresses: [typed: string, read: string][] = [
   // Look-alike characters show as what they are
   ["t\u0435am.example.test", "https://xn--tam-rdd.example.test"],
   ["localho\u0455t", "https://xn--localhot-qhh"],
-  ["http://localho\u0455t", "insecure"],
+  ["http://localho\u0455t", "insecure http://xn--localhot-qhh"],
   ["x.localho\u0455t", "https://x.xn--localhot-qhh"],
   ["\uff4cocalhost:4310", "http://localhost:4310"],
   ["team\uff0eexample.test", "https://team.example.test"],
@@ -88,18 +91,26 @@ const mobile = createRequire(new URL("../apps/mobile/package.json", import.meta.
 const phoneUrl = createRequire(mobile.resolve("expo/package.json"))("whatwg-url-minimum").URL;
 
 describe.each([["the desktop", URL], ["the phone", phoneUrl]])("On %s", (_, implementation) => {
-  it.each(addresses)("reads %j as %s", (typed, expected) => {
+  it.each(addresses)("reads %j as %s", async (typed, expected) => {
     vi.stubGlobal("URL", implementation);
-    const read = readAddress(typed, false), agreed = readAddress(typed, true);
-    if (expected === "insecure") {
-      expect(read).toEqual({ problem: "insecure", address: expect.stringMatching(/^http:\/\//) });
-      // The yes changes nothing but the answer to this one problem.
-      expect(agreed).toEqual({ baseUrl: "problem" in read && read.address, allowInsecureHttp: true });
-    } else {
-      expect(read).toEqual(expected === "invalid" ? { problem: "invalid", address: typed.trim() } : { baseUrl: expected, allowInsecureHttp: false });
-      expect(agreed).toEqual(read);
+    const [address, insecure] = expected.split(" ").reverse();
+    const problem = expected === "invalid" ? { problem: "invalid", address: typed.trim() } : insecure && { problem: "insecure", address };
+    for (const agreed of [false, true]) {
+      const server = { baseUrl: address, allowInsecureHttp: !!insecure };
+      const refused = expected === "invalid" || !agreed ? problem : undefined;
+      expect(readAddress(typed, agreed)).toEqual(refused || server);
+      const read = vi.fn(says(instance));
+      expect(await checkServer(typed, agreed, read)).toEqual(refused || { found: { ...server, name: "Team" } });
+      expect(read.mock.calls).toEqual(refused ? [] : [[address + "/api/v1/instance"]]);
     }
   });
+});
+
+it("reads a long query at once", () => {
+  const start = performance.now();
+  const read = readAddress("team.example.test?" + "?".repeat(200_000) + "\u2028end", false);
+  expect(performance.now() - start).toBeLessThan(1000);
+  expect(read).toEqual({ baseUrl: "https://team.example.test", allowInsecureHttp: false });
 });
 
 it("shows an address without its scheme, unless it is not encrypted", () => {
