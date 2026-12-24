@@ -21,7 +21,7 @@ const expected = new AsyncLocalStorage<Expected>();
 interface Transaction { open: boolean; checked: boolean; saved: boolean }
 const current = new AsyncLocalStorage<Transaction>();
 
-/** Runs `serve` for this account only. `ended` promises that nothing was published or changed. */
+/** Runs `serve` for this account only. `ended` promises that repeating the request is safe: nothing was published or changed, and no upload was thrown away. */
 export async function serveAccount(
   account: string, request: Request, assertCurrent: Expected["assertCurrent"], serve: () => Promise<void>,
 ): Promise<"served" | "ended" | "unconfirmed"> {
@@ -37,12 +37,13 @@ function refuse(state: Expected): never {
   throw new AuthError("The session of this account has ended");
 }
 
-/** Every look at who is asking passes here. Requests of other people can run in the same context, for example in an event feed. */
+/**
+ * Every look at who is asking passes here. Requests of other people can run in the same context, for example in an event feed.
+ * A handler's own copy of the request needs no look: each save checks the session, and so does the end of a read.
+ */
 export function confirmAccount(request: Request, session: Session | null): void {
   const state = expected.getStore();
-  if (!state) return;
-  const shares = (name: string) => request.headers.has(name) && request.headers.get(name) === state.request.headers.get(name);
-  if (request !== state.request && !shares("cookie") && !shares("authorization")) return;
+  if (state?.request !== request) return;
   if (session?.userId !== state.account) refuse(state);
   state.session = session;
 }
@@ -52,8 +53,8 @@ export const withoutExpectation = <T>(work: () => T): T => expected.exit(work);
 
 // Leases, retry keys and stored objects are the server's notes. They have to be released after a refusal too.
 const NOTES = /^\s*(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:publish_operations|s3_\w+|upload_sessions\s+SET\s+package_lease)\b/i;
-// An open upload is not published yet. It expires by itself, and sending its files again is safe.
-const UNFINISHED = /^\s*(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+upload_sessions\b/i;
+// An open upload is not published yet. It expires by itself, and sending its files again is safe. Once deleted, it cannot be committed again.
+const UNFINISHED = /^\s*(?:INSERT\s+INTO|UPDATE)\s+upload_sessions\b/i;
 const saves = (sql: string) => !/^\s*SELECT\b/i.test(sql) && /\b(?:INSERT|UPDATE|DELETE)\b/i.test(sql) && !NOTES.test(sql);
 
 function guarding() {
