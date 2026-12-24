@@ -297,6 +297,8 @@ describe("the client", () => {
     const binding = randomUUID(), answer = { url: "http://studio.example.org/api/preview/a~k/", versionId: "v", binding, expiresAt: 1 };
     const app = client(async () => Response.json(answer));
     expect(await app.previewAddress("a", { binding })).toEqual(answer);
+    answer.url = " http://@studio.example.org/api/preview/a~k/";
+    expect((await app.previewAddress("a", { binding })).url, "as it was checked").toBe("http://studio.example.org/api/preview/a~k/");
     await expect(app.previewAddress("a", { binding: randomUUID() })).rejects.toThrow("Invalid preview address");
   });
 });
