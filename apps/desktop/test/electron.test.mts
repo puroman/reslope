@@ -643,13 +643,41 @@ it("says that a page is loading until it arrives", async () => {
   await startWithServers();
   held.set("Brief", []);
   await addServer(installationsAddress + "/Brief");
+  // A page that arrives quickly must not make the text flash, so the text stays hidden at first.
+  await ask("run", 0, `{
+    const times = window.times = [], text = () => document.querySelector(".wait");
+    new MutationObserver(() => { if (text()) times[0] ??= performance.now(); }).observe(document.body, { childList: true });
+    setInterval(() => { if (text()?.innerText) times[1] ??= performance.now(); }, 5);
+  }`);
   await click(".btn.primary", "Open Brief");
   await eventually(() => shows(".wait"), "Loading…");
+  await eventually(() => ask("run", 0, "times.length"), 2);
+  const [added, shown] = await ask("run", 0, "times");
+  assert.ok(shown - added > 250, `The text was there after ${shown - added} ms`);
   assert.deepEqual(await ask("order"), [3, 0]);
   await until(() => held.get("Brief")!.length > 0, 5000);
   held.get("Brief")!.forEach(answer => answer());
   await eventually(() => ask("order"), [0, 3]);
   await eventually(() => shows(".wait"), null);
+});
+
+it("keeps the keyboard in the menu when a page arrives", async () => {
+  await startWithServers();
+  held.set("Brief", []);
+  await addServer(installationsAddress + "/Brief");
+  await click(".btn.primary", "Open Brief");
+  await eventually(() => shows(".wait"), "Loading…");
+  await click(".switch");
+  await eventually(async () => (await focus())?.split("\n")[0], "Brief");
+  await until(() => held.get("Brief")!.length > 0, 5000);
+  held.get("Brief")!.forEach(answer => answer());
+  await eventually(() => shows(".wait"), null);
+  assert.match(await focus(), /^Brief/);
+  await ask("key", 0, "Up");
+  await eventually(async () => (await focus())?.split("\n")[0], "Studio");
+  await drawn(0);
+  await ask("enter", 0);
+  await eventually(() => ask("order"), [0, 2]);
 });
 
 it("puts the focus where the next key belongs", async () => {
