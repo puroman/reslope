@@ -1,9 +1,9 @@
 import type { Problem } from "../servers/check";
 import type { Entry } from "../servers/list";
 
-export type Screen = "add" | "servers";
+export type Screen = "add" | "servers" | "sign-in";
 
-/** Why a server's page cannot be shown: it has not arrived yet, the server gave no answer, or the page's process ended. */
+/** Why the interface for a server cannot be shown: it is still opening, the server gave no answer, or the page's process ended. */
 export type Trouble = "loading" | "down" | "ended";
 
 export interface State {
