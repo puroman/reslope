@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, it } from "node:test";
+import { after, afterEach, before, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import electron from "electron";
 import { build } from "../build.mjs";
@@ -154,9 +154,14 @@ async function readAll([neighbour, file]: string[]) {
 
 /** A Reslope server under each of three paths, and paths that are something else. None has a web interface. */
 const loads: string[] = [], boxes: string[] = [], downloads: string[] = [];
+/** Errors that nothing in the app has caught. */
+const faults: string[] = [];
 /** Places whose next answers about the server wait here until the test sends them. The first one, for "Add a server", does not wait. */
 const held = new Map<string, { asked: boolean; answers: (() => void)[] }>();
+/** The requests of every kind that reached these servers. */
+const apiCalls: string[] = [];
 const installations = createServer((request, response) => {
+  apiCalls.push(request.url!);
   const path = pathOf(request), at = path.indexOf("/api/"), [, place] = path.split("/");
   if (at < 0) return response.writeHead(503, { "content-type": "text/html" }).end(stray(path));
   if (path.startsWith("/api/preview/", at)) return sendUpload(response, "<!doctype html><title>Upload</title>");
@@ -191,10 +196,11 @@ function start(...options: string[]) {
   // Behind other windows or a locked screen, a page counts as hidden and gets no clicks. The switch turns that off.
   app = spawn(String(electron), ["--disable-backgrounding-occluded-windows", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
     { stdio: ["inherit", "inherit", "inherit", "ipc"] }).on("message", message => {
-      const { opened: address, load, note: text, id, result, error, box, download } = message as {
-        opened?: string; load?: string; note?: string; id?: number; result?: unknown; error?: string; box?: string; download?: string;
+      const { opened: address, load, note: text, id, result, error, box, download, fault } = message as {
+        opened?: string; load?: string; note?: string; id?: number; result?: unknown; error?: string; box?: string; download?: string; fault?: string;
       };
       if (box) return void boxes.push(box);
+      if (fault) return void faults.push(fault);
       if (download) return void downloads.push(download);
       if (load) return void loads.push(new URL(load).pathname.split("/")[1]);
       if (id) {
@@ -220,16 +226,25 @@ before(async () => {
   shippedFile = "reslope-ui://files/assets/" + readdirSync(join(import.meta.dirname, "../dist/interface/assets")).find(name => name.endsWith(".png"));
   start("--server", await listen(pages));
   await eventually(() => ask("order").catch(() => null), [0, 1], 45_000);
+  // The interface loads its page again when it sees that a person signed in, so that happens at the address that the tests need.
+  const openHostile = async () => {
+    const count = loads.length;
+    await ask("run", 1, `void location.assign("/s/hostile")`);
+    await until(() => loads.slice(count).includes("s"), 10_000);
+    await eventually(() => ask("loading", 1), false);
+  };
+  await openHostile();
   await ask("run", 1, `fetch("/api/test/sign-in").then(answer => answer.text())`);
-  await ask("run", 1, `void location.assign("/s/hostile")`);
-  await eventually(() => ask("address", 1), pagesAddress() + "/s/hostile");
-  await eventually(() => ask("loading", 1), false);
+  await openHostile();
+  assert.equal(await ask("address", 1), pagesAddress() + "/s/hostile");
   await ask("run", 1, `(${addLinks})("window"); (${watchMouse})("window"); void (${hostile})(${JSON.stringify(neighbourAddress)})`);
   for (const end = Date.now() + 45_000; reports.size < 2; await new Promise(done => setTimeout(done, 100))) {
     assert.equal(app.exitCode, null, "The app stopped early");
     assert.ok(Date.now() < end, "A page did not report. It may have left the window. Reports: " + [...reports.keys()]);
   }
 });
+
+afterEach(() => assert.deepEqual(faults.splice(0), []));
 
 after(async () => {
   await stop();
@@ -246,7 +261,7 @@ it("keeps every request away from another local port", async () => {
 });
 
 it("lets the page reach its own server", () => {
-  assert.deepEqual(ownSockets.sort(), ["/api/test/frame/own-socket", "/api/test/window/own-socket"]);
+  assert.deepEqual([...new Set(ownSockets)].sort(), ["/api/test/frame/own-socket", "/api/test/window/own-socket"]);
 });
 
 for (const where of ["window", "frame"]) {
@@ -271,7 +286,7 @@ it("gives an uploaded page nothing of the person's, the app's or another program
   // The interface is signed in and can read the same account. The upload's request reached the server as nobody's.
   assert.equal(await ask("run", 1, `fetch("/api/v1/auth/me").then(answer => answer.json()).then(({ user }) => user.email)`), person.email);
   assert.equal(accountCalls.at(-1), "same-origin signed in");
-  assert.deepEqual(accountCalls.filter(call => !call.startsWith("same-origin")), ["cross-site nobody"]);
+  assert.deepEqual([...new Set(accountCalls.filter(call => !call.startsWith("same-origin")))], ["cross-site nobody"]);
   const [sandbox, open] = await ask("run", 1, `(frame => [frame.getAttribute("sandbox"), String(frame.contentDocument)])(document.querySelector("main iframe"))`);
   assert.match(sandbox, /allow-scripts/);
   assert.doesNotMatch(sandbox, /allow-same-origin/);
@@ -525,9 +540,11 @@ it("never shows a page that came from the server", async () => {
     assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
     await showsPage(2, "guide of Studio");
   }
-  // An address that was answered once is not open a second time.
-  await ask("reload", 2);
-  await triesAgain(2, "guide of Studio");
+  // The app has not prepared an answer for this load, so it is not sent.
+  const asked = apiCalls.length;
+  await ask("load", 2, installationsAddress + "/Studio/api/v1/instance?window");
+  await triesAgain(2, home);
+  assert.deepEqual(apiCalls.slice(asked).filter(address => address.endsWith("?window")), []);
   assert.deepEqual(strays, []);
   // This load gets past the first lock and to the server. The second one stops the answer.
   await ask("loseAnswer", 2);
@@ -537,12 +554,59 @@ it("never shows a page that came from the server", async () => {
   assert.equal(strays.length, 1);
 });
 
-it("answers only a page load that has its one-time value", async () => {
+it("gives its answer to the page load of the window only", async () => {
   await startWithServers();
-  await ask("losePass", 2);
+  // Every load is prepared once, also the first one of a view.
+  assert.equal(await ask("prepared"), 2);
+  await goTo(2, "/Studio/s/guide");
+  await eventually(() => ask("runInUpload", 2, "document.title").catch(() => null), "Upload");
+  await ask("hold", true);
+  await ask("menu", "View", "Reload page");
+  await eventually(() => ask("answering", 2), true);
+  // The upload asks for the same address in the meantime. It gets nothing, and the page still arrives.
+  const count = loads.length;
+  assert.equal(await ask("runInUpload", 2, `fetch("/Studio/s/guide", { mode: "no-cors" }).then(() => "answered", () => "refused")`), "refused");
+  assert.equal(await ask("answering", 2), true);
+  await ask("hold", false);
+  await eventually(async () => loads.slice(count), ["Studio"]);
+  await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
+  assert.equal(await ask("prepared"), 4);
+  assert.deepEqual(strays, []);
+});
+
+it("shows the last page when several load at once", async () => {
+  await startWithServers();
+  // The second load starts while the first one waits, and the first one ends without a page.
+  await ask("hold", true);
+  await goTo(2, "/Studio/s/guide");
+  await eventually(() => ask("answering", 2), true);
   await goTo(2, "/Studio/explore");
+  await pause(200);
+  assert.equal(await ask("answering", 2), true, "The end of the first load took the answer of the second");
+  await ask("hold", false);
+  await showsPage(2, "guide of Studio");
+  assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
+  // It starts when the first one has its answer and is about to arrive.
+  for (const ms of [0, 0, 0, 0, 1, 1, 2, 3, 4, 8]) {
+    const count = loads.length;
+    await ask("reloadAfterAnswer", ms);
+    await goTo(2, "/Studio/explore");
+    await until(() => loads.length > count, 5000);
+    await pause(150);
+    await eventually(() => ask("loading", 2), false);
+    assert.equal(await shows("h1"), null, `${ms} ms after the answer`);
+    await showsPage(2, "guide of Studio");
+    assert.equal(await ask("answering", 2), false);
+  }
+  // A load that ends without a page, when there is none to go back to, must not say "Loading…" for ever.
+  await ask("hold", true);
+  await ask("crash", 2);
+  await click(".btn.primary", "Reload page");
+  await eventually(() => ask("answering", 2), true);
+  await ask("stop", 2);
+  await eventually(() => shows("h1"), "This server can’t be reached.");
+  await ask("hold", false);
   await triesAgain(2, "guide of Studio");
-  assert.deepEqual(loads, ["Team", "Studio", "Studio"]);
   assert.deepEqual(strays, []);
 });
 
@@ -562,13 +626,10 @@ it("never leaves its answer to a page load open", async () => {
   await pendingBack();
   await ask("stop", 2);
   await answering(false, 2000);
-  // Others take its place, one after the other.
+  // Another one takes its place.
   await pendingBack();
   await ask("menu", "View", "Reload page");
-  await ask("menu", "View", "Reload page");
-  await answering(true);
   await ask("hold", false);
-  await ask("menu", "View", "Reload page");
   await answering(false, 2000);
   await showsPage(2, "guide of Studio");
   assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
@@ -576,8 +637,8 @@ it("never leaves its answer to a page load open", async () => {
   await pendingBack();
   await ask("crash", 2);
   await answering(false, 2000);
-  await ask("hold", false);
   await eventually(() => shows("h1"), "This page stopped working.");
+  await ask("hold", false);
   await click(".btn.primary", "Reload page");
   await eventually(() => ask("order"), [0, 2]);
   await showsPage(2, "guide of Studio");

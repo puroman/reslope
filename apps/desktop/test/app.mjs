@@ -35,12 +35,28 @@ WebContentsView.prototype.setBackgroundColor = function (colour) {
   colours.set(this, colour);
   return setBackgroundColor.call(this, colour);
 };
-/** While pages are held, no page load of a window gets an answer. */
-let holding = false;
-app.on("session-created", ({ webRequest }) => {
+/** While pages are held, a page load of a window waits. */
+let held = null;
+/** How often the app has prepared an answer, and what runs after the next one that it gives. */
+let prepared = 0, afterAnswer = null;
+app.on("session-created", ({ webRequest, protocol }) => {
   const set = webRequest.onBeforeRequest.bind(webRequest);
-  webRequest.onBeforeRequest = listener => set((details, done) => { if (!holding || details.resourceType !== "mainFrame") listener(details, done); });
+  webRequest.onBeforeRequest = listener => set((details, done) => {
+    if (held && details.resourceType === "mainFrame") held.push(() => listener(details, done));
+    else listener(details, done);
+  });
+  const handle = protocol.handle.bind(protocol);
+  protocol.handle = (scheme, answer) => {
+    if (scheme !== "http") return handle(scheme, answer);
+    prepared++;
+    handle(scheme, request => {
+      const result = answer(request), next = afterAnswer;
+      if (result.ok && next) next(afterAnswer = null);
+      return result;
+    });
+  };
 });
+for (const fault of ["unhandledRejection", "uncaughtExceptionMonitor"]) process.on(fault, error => process.send({ fault: String(error?.stack ?? error) }));
 /** The app's own view first, then the servers in the order in which they were opened. */
 const views = [], sessions = [];
 app.on("web-contents-created", (_event, contents) => {
@@ -50,15 +66,6 @@ app.on("web-contents-created", (_event, contents) => {
   if (view) contents.on("did-navigate", (_event, address) => process.send({ load: address }));
   contents.on("before-mouse-event", (_event, { type, x, y, button }) => process.send({ note: `view ${view} ${type} ${button} ${x},${y}` }));
 });
-
-/** Changes how the shell's next page load in a view is done. */
-function nextLoad(view, change) {
-  const contents = views[view], { loadURL } = contents;
-  contents.loadURL = (address, options) => {
-    contents.loadURL = loadURL;
-    return change((other = options) => contents.loadURL(address, other));
-  };
-}
 
 const actions = {
   /** Clicks a point of a view with the mouse. */
@@ -90,14 +97,17 @@ const actions = {
   /** The page of an upload inside the interface. */
   runInUpload: (view, script) => views[view].mainFrame.framesInSubtree.find(frame => frame.url.includes("/api/preview/")).executeJavaScript(script),
   /** Takes away the app's own answer to the next page load, so that the load reaches the server. */
-  loseAnswer: view => nextLoad(view, load => {
-    const going = load();
-    sessions[view].protocol.unhandle("http");
-    return going;
-  }),
-  /** The next page load of the shell comes without its one-time value. */
-  losePass: view => nextLoad(view, load => load({})),
-  hold: on => { holding = on; },
+  loseAnswer: view => { views[view].once("will-frame-navigate", () => sessions[view].protocol.unhandle("http")); },
+  /** Loads an address without a page that asks for it. */
+  load: (view, address) => { views[view].loadURL(address).catch(() => {}); },
+  /** Chooses "Reload page" some time after the app has answered the next page load. */
+  reloadAfterAnswer: ms => { afterAnswer = () => setTimeout(actions.menu, ms, "View", "Reload page"); },
+  prepared: () => prepared,
+  hold: on => {
+    const waiting = held;
+    held = on ? [] : null;
+    waiting?.forEach(go => go());
+  },
   /** Whether the app stands between this view's session and its server. */
   answering: view => sessions[view].protocol.isProtocolHandled("http"),
   stop: view => views[view].stop(),
