@@ -1,18 +1,13 @@
 import { errorResponse, privateJson } from "@/lib/api-http";
 import { AuthError } from "@/lib/auth";
 import { safeEqual, secret, sha256hex } from "@/lib/crypto";
-import { hasAccountBesides, revokeUserSessions, upsertUser } from "@/lib/db-accounts";
+import { revokeUserSessions, upsertUser } from "@/lib/db-accounts";
 import { mintSession } from "@/lib/session";
 import { bearer } from "@/lib/sign-in/credentials";
 
-/** The only account of a local server, and the proof that opens its session once per start. */
+/** The only account of a local server, and the proof that opens its session once per start. The schema check admits no other account. */
 export async function prepareLocalOwner() {
-  const identity = { authProvider: "local", providerSubject: "owner" };
-  // Sessions and tokens of any other account would still open the library.
-  if (await hasAccountBesides(identity.authProvider, identity.providerSubject)) {
-    throw new Error("This database holds other accounts, so it belongs to a hosted server. Local mode needs a database of its own.");
-  }
-  const owner = await upsertUser({ ...identity, displayName: "Owner" });
+  const owner = await upsertUser({ authProvider: "local", providerSubject: "owner", displayName: "Owner" });
   if (owner.disabledAt !== null) throw new Error("The owner of this library is disabled, so nobody can open it.");
   const proof = secret(32);
   let expected: string | null = sha256hex(proof);

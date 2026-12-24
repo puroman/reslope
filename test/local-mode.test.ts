@@ -5,7 +5,7 @@ import { inProcess, localFront } from "../apps/api/src/http/local-front";
 import { applyLocalSettings } from "../apps/api/src/local-settings";
 import { prepareLocalOwner } from "@/lib/application/identity/local-owner";
 import { enterLocalMode } from "@/lib/config";
-import { rbacQuery } from "@/lib/db";
+import { closeDbForTests, rbacQuery } from "@/lib/db";
 import { getUser, setUserDisabled } from "@/lib/db-accounts";
 import { describeRuntime } from "@/lib/runtime";
 import { policy, refreshSettings } from "@/lib/settings";
@@ -145,10 +145,10 @@ describe("server", () => {
     expect((await getUser(String(id)))!.disabledAt).not.toBeNull();
   });
 
-  it("refuses a database that holds another account, and leaves it alone", async () => {
+  it("refuses to open a database that holds another account", async () => {
     await member();
-    await expect(prepareLocalOwner()).rejects.toThrow("other accounts");
-    expect(await rbacQuery("SELECT id FROM users WHERE auth_provider='local'", [])).toHaveLength(0);
+    await closeDbForTests();
+    await expect(refreshSettings()).rejects.toThrow("other accounts");
   });
 
   it("keeps the owner's personal tokens across starts", async () => {

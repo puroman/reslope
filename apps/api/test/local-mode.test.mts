@@ -105,11 +105,13 @@ test("local mode serves one owner on one loopback port", async t => {
   assert.match(await (await fetch(second.url, { headers: { cookie: next } })).text(), /Tide table/);
   await second.stop();
 
-  await database.pool.query(`INSERT INTO users (id, auth_provider, provider_subject, email_verified, created_at, updated_at)
-    VALUES ('usr_other', 'oidc', 'other', false, 1, 1)`);
+  await database.pool.query(`INSERT INTO users (id, auth_provider, provider_subject, email_verified, guest_since, created_at, updated_at)
+    VALUES ('usr_other', 'oidc', 'other', false, 5, 1, 1)`);
   const shared = launch(env);
   assert.deepEqual(await shared.exited, [1, null]);
   assert.match(shared.log(), /holds other accounts/);
+  const { rows } = await database.pool.query("SELECT guest_since FROM users WHERE id='usr_other'");
+  assert.equal(Number(rows[0].guest_since), 5, "A refused start changes nothing");
   await database.pool.query("DELETE FROM users WHERE id='usr_other'");
 
   await database.pool.query("UPDATE users SET disabled_at=1 WHERE auth_provider='local'");

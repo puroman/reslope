@@ -49,7 +49,7 @@ Local mode is a separate entry and not a setting, so that a wrong setting can ne
 ## What it refuses
 
 - **To start** with sign-in providers, an operator token, administrators, email or guest rules, S3, a base path, a public address that is not loopback, or a create policy other than `login`. The message names each setting.
-- **To start** on a database with any account other than the owner, such as one copied from a hosted server. Sessions and tokens of those accounts would still work.
+- **To start** on a database with any account other than the owner, such as one copied from a hosted server. Sessions and tokens of those accounts would still work. The database stays exactly as it was.
 - **To start** if the owner's account is disabled in the database, or without the pipe.
 - **Requests** whose `Host` is not the exact name and port, with `400`.
 - **To create an artifact** without the owner's session or a token the owner made.
