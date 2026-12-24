@@ -40,14 +40,14 @@ function icon(name: string, size = 16, look = "") {
 const button = (label: Child, look: string, click: () => void, properties: Properties = {}) =>
   h("button", { type: "button", class: look, click, ...properties }, label);
 
-let state: State = { servers: [], down: false, mac: true };
+let state: State = { servers: [], trouble: null, mac: true };
 let screen: Screen | "sign-in" | null = null, menu = false, removing: string | null = null;
 let form: { address: string; problem?: Problem; shown?: string; checking?: boolean } = { address: "" };
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
 
 const current = () => state.servers.find(server => server.current);
-const showing = () => screen ?? (!current() ? "welcome" : state.down ? "down" : null);
+const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 
 function go(next: typeof screen) {
   turn++;
@@ -67,7 +67,8 @@ function openServer(id: string) {
 function toggleMenu(on: boolean) {
   menu = on;
   draw();
-  document.querySelector<HTMLElement>(on ? "[aria-checked=true], .menu button" : ".switch")?.focus();
+  const row = on && document.querySelector<HTMLElement>(".menu [aria-checked=true]");
+  (row || document.querySelector<HTMLElement>(on ? ".menu button" : ".switch"))?.focus();
 }
 
 async function submit(address: string, allowInsecureHttp: boolean) {
@@ -84,7 +85,10 @@ async function submit(address: string, allowInsecureHttp: boolean) {
   if ("problem" in result) {
     form = { address, problem: result.problem, shown: result.address };
     draw();
-    document.querySelector<HTMLElement>(result.problem === "insecure" ? "#allow" : "#address")?.focus();
+    const field = document.querySelector<HTMLInputElement>(result.problem === "insecure" ? "#allow" : "#address")!;
+    field.focus();
+    // The field is new, and its caret would be in front of the address.
+    if (field.id === "address") field.setSelectionRange(field.value.length, field.value.length);
     return;
   }
   go("sign-in");
@@ -148,6 +152,10 @@ const screens = {
       h("div", { class: "msg" }, icon("circle-alert"), h("span", {}, t("Until then you see only what the server shows without an account."))),
       h("div", { class: "acts" }, button(t("Open {name}", { name }), "btn primary", () => go(null), { "data-first": true })));
   },
+  // Nothing to press. It appears only when the page takes a while.
+  loading: () => h("main", { class: "center" }, h("p", { class: "wait", role: "status" }, icon("loader-circle", 16, "spin"), t("Loading…"))),
+  ended: () => card(glyph("circle-alert", "warn"), h("h1", {}, t("This page stopped working.")), h("p", {}, t("This can happen when the computer runs out of memory. The server isn’t affected.")),
+    h("div", { class: "acts" }, button(t("Reload page"), "btn primary", () => void app.retry(), { "data-first": true }))),
   down: () => card(glyph("cloud-off", "warn"), h("h1", {}, t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back.")),
     h("div", { class: "acts" }, button(t("Try again"), "btn primary", () => void app.retry(), { "data-first": true }))),
   servers: () => h("main", { class: "page" }, h("div", { class: "head" }, h("h1", {}, t("Settings"))),
@@ -206,7 +214,7 @@ function removeDialog() {
   const close = () => {
     removing = null;
     draw();
-    document.querySelector<HTMLElement>("[data-first]")?.focus();
+    document.querySelector<HTMLElement>(`[data-id="${server.id}"] .icon`)?.focus();
   };
   return h("div", { class: "scrim" }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "remove" },
     h("div", { class: "body" }, h("h2", { id: "remove" }, t("Remove {name}?", { name: server.name })), h("p", { class: "lead" }, server.address),
@@ -218,11 +226,12 @@ function removeDialog() {
     }))));
 }
 
-let covered = false;
+let covered = false, drawn: ReturnType<typeof showing> = null;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
   const name = showing(), dialog = removeDialog();
-  const under = [strip(), name && screens[name]()].filter(part => part !== null);
+  // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
+  const under = [strip(), name ? screens[name]() : h("div")];
   if (dialog) for (const part of under) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(dialog ? [dialog] : [])];
@@ -232,8 +241,11 @@ function draw() {
     else if (!old[index].isEqualNode(part)) old[index].replaceWith(part);
   }
   for (const left of old.slice(parts.length)) left.remove();
-  const cover = menu || !!name;
+  const cover = menu || !!screen;
   if (cover !== covered) void app.cover(covered = cover);
+  // A screen that comes by itself is ready for Enter.
+  if (name !== drawn && !menu) document.querySelector<HTMLElement>("[data-first]")?.focus();
+  drawn = name;
 }
 
 document.addEventListener("keydown", event => {
