@@ -115,6 +115,12 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
         return (await next("text-selected") as Selected).anchor;
       },
       async locate(anchor: CommentAnchor) { await send({ type: "locate", threadId: "thread", anchor }); return (await next("located")).outcome; },
+      /** Waits for the end of a smooth scroll. */
+      async still() {
+        await frame.evaluate(async () => {
+          for (let last = NaN, same = 0; same < 10; same = scrollY === last ? same + 1 : 0, last = scrollY) await new Promise(resolve => setTimeout(resolve, 30));
+        });
+      },
       async show(anchor: CommentAnchor) { await send({ type: "markers", visible: true, markers: [{ threadId: "thread", anchor }] }); await settle(); },
       top: (selector: string) => frame.$eval(selector, element => element.getBoundingClientRect().top),
     };
@@ -193,7 +199,9 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       const anchor: CommentAnchor = { kind: "html", schemaVersion: 1, filePath: "index.html", selector: "html>body:nth-of-type(1)>main:nth-of-type(1)>p:nth-of-type(1)", quote: { exact: "Rendered later" }, viewport: { width: 800, height: 600 } };
       await page.frame.evaluate(() => { setTimeout(() => { document.querySelector("#app")!.innerHTML = "<p>Rendered later</p>"; }, 300); });
       expect(await page.locate(anchor)).toBe("exact");
-      expect(await page.top("#app p")).toBeLessThan(600);
+      await page.still();
+      const top = await page.top("#app p");
+      expect(top).toBeGreaterThan(0); expect(top).toBeLessThan(600);
     });
     it("keeps reporting when the page replaces its whole document", async () => {
       const page = await reader('<p id="target">Hydrated</p>');
@@ -375,6 +383,7 @@ describe.skipIf(!process.env.E2E_CHROME)("comment placement on real pages", () =
       const page = await reader({ rotation: 0 });
       await page.frame.waitForSelector(".textLayer span");
       expect(await page.locate({ kind: "pdf", schemaVersion: 1, filePath: "report.pdf", page: 25, region: { kind: "point", point: { x: .5, y: .5 } } })).toBe("exact");
+      await page.still();
       const top = await page.top('canvas[data-page="25"]');
       expect(top).toBeLessThan(600); expect(top).toBeGreaterThan(-800);
     });
