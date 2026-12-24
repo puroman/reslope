@@ -145,6 +145,9 @@ export class ApiError extends Error {
   get currentDataVersion() { return typeof this.fields?.current_version === "number" ? this.fields.current_version : undefined; }
 }
 
+/** The server gave up on an accepted package and published nothing. */
+export class PackageError extends Error { override name = "PackageError"; }
+
 export interface ClientOptions {
   tenantId?: string;
   shareToken?: string;
@@ -421,7 +424,7 @@ export class ReslopeClient {
       if (job.status === "completed" && job.result) return job.result;
       if (job.status === "failed") {
         const action = job.retryable ? t("Run the same publish/update command to retry without uploading again.") : t("Correct the package and upload again.");
-        throw new Error(this.redact(t("{reason}. Upload ID: {id}. {action}", { reason: job.error || t("Package processing failed"), id, action })));
+        throw new (job.retryable ? Error : PackageError)(this.redact(t("{reason}. Upload ID: {id}. {action}", { reason: job.error || t("Package processing failed"), id, action })));
       }
       await delay(2000);
     }
