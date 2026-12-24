@@ -31,6 +31,76 @@ Reserve `readTokens` and `replaceTokens` for session management. Concurrent
 per id. The client supplies the network call and decides when to refresh.
 Provide `createId` if the runtime lacks `crypto.randomUUID()`.
 
+Failures are a `ConnectionError` with a `code`. To say why a refresh failed,
+throw one with the facts in `detail`. The text of any other error is dropped,
+because it could hold a token.
+
+## Sign in, open a session and sign out
+
+`@reslope/connections/sign-in` holds the steps of
+[signing in to an app](../../docs/APP-SIGN-IN.md) for the desktop and phone apps.
+It imports nothing from Node.js, Electron or React Native and writes no logs.
+
+```ts
+import { createSignIn } from "@reslope/connections/sign-in";
+
+const signIn = createSignIn({ connections, platform: { send, randomBytes, sha256 } });
+
+const attempt = await signIn.start({ baseUrl, redirectUri: "http://127.0.0.1:4777/signed-in" });
+openInBrowser(attempt.address);
+const result = await attempt.finish(returnedAddress); // { connection, added }
+
+await signIn.openSession(id, accountFetch); // { accountId, expiresAt? }
+await signIn.keepAlive(id);
+await signIn.signOut(id);                   // { endedOnServer }
+```
+
+Each call answers `{ ok: true, value }` or `{ ok: false, reason }`. Only mistakes
+in the program throw, such as an invalid server address in `start`.
+
+| Reason | Meaning |
+| --- | --- |
+| `offline` | No answer in 15 seconds, or a server error. Nothing was lost |
+| `busy` | Too many requests. Wait `retryAfter` seconds |
+| `signed-out` | No valid sign-in for this connection: sign in again |
+| `declined` | The person pressed Cancel on the approval page |
+| `wrong-account` | Somebody else signed in. `account` says who, and the new tokens were revoked |
+| `invalid-return` | Not the return of this attempt. Ignore it and keep listening |
+| `expired` | The code was exchanged too late: start again |
+| `too-old` | The server is from before 0.3.1. `release` is there if the server says it |
+| `storage` | The store or the secret store failed |
+
+- **`start`** stores nothing. To sign in again to one connection, pass
+  `connectionId`. To add another account, pass `chooseAccount: true`. The address
+  works until `finish` succeeds or you call `cancel()`. An attempt lives in memory:
+  if the app was closed meanwhile, drop the return and start again.
+- **`finish`** renews the connection if the person already has one on this server.
+  It first ends the earlier approval and its session, so call `openSession` next. If
+  the server does not confirm that, nothing changes here: open the address again.
+- **An approval nobody keeps**, for example of a wrong account, is ended too. If the
+  server fails twice, it stays under **Connected applications** until it runs out.
+- **`openSession`** is safe at any time. It first asks whether the session is still
+  good and then opens nothing. `expiresAt` is there only for a new session. Calls
+  for one connection at the same time share the result.
+- **`keepAlive`** belongs at the start of the app and once a day. It renews the
+  tokens only when the last renewal was over a week ago.
+- **`signOut`** deletes the tokens and keeps the connection in the list. To remove
+  an account: stop its requests, call `signOut`, close its views and clear its
+  cookie store, then call `connections.remove`.
+
+What the app has to supply:
+
+- **One instance** for each profile, in one process. Two could renew the same
+  tokens, and that ends the sign-in.
+- **`platform.send`**, a `fetch` without a cookie store, and an **`accountFetch`** for
+  each connection with a cookie store of its own. Both must obey `redirect: "error"`
+  and must not add an `Origin` header, or the server refuses to open a session.
+- **An empty cookie store after every `signOut`**, also an offline one, and before the
+  next `openSession`. The server may still know the old session, and a later sign-out
+  would not end it.
+- **`secrets`** in the system's keychain or secure store, one small entry for each
+  connection.
+
 ## Compatibility with the current command line
 
 - `baseUrl` keeps the mount path without a trailing slash, query or fragment.

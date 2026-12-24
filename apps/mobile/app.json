@@ -7,6 +7,21 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "platforms": ["ios", "android"],
-    "plugins": ["expo-router"]
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "dev.reslope.app"
+    },
+    "android": {
+      "package": "dev.reslope.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-android.png",
+        "backgroundColor": "#18171a"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-navigation-bar", { "enforceContrast": false }],
+      ["expo-splash-screen", { "backgroundColor": "#fcfcfc", "dark": { "backgroundColor": "#000000" } }]
+    ]
   }
 }

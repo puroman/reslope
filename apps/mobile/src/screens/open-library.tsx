@@ -20,7 +20,8 @@ export function OpenLibrary({ onContinue }: { onContinue: (address: string) => v
       </View>
       <TextInput
         accessibilityLabel={t("Server address")}
-        className="mt-8 rounded-[14px] border border-border-field bg-card px-3.5 text-[16px] text-foreground focus:border-ring focus:outline-1 focus:outline-ring ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent"
+        // The thicker border takes its pixel from the padding. An outline that appears on focus resets the padding on Android.
+        className="mt-8 rounded-[14px] border border-border-field bg-card px-3.5 text-[16px] text-foreground focus:border-2 focus:border-ring focus:px-[13px] ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent"
         placeholder="team.example.test"
         placeholderTextColorClassName="accent-muted-foreground"
         cursorColorClassName="accent-ring"
@@ -43,6 +44,8 @@ export function OpenLibrary({ onContinue }: { onContinue: (address: string) => v
         android_ripple={{ borderless: false }}
         className="mt-4 min-h-12.5 items-center justify-center overflow-hidden rounded-full bg-primary px-4.5 disabled:opacity-64 ios:active:opacity-80"
         disabled={!address}
+        // Without this, Android dims the label a second time.
+        needsOffscreenAlphaCompositing
         onPress={() => onContinue(address)}
       >
         <Text className="text-base font-medium text-primary-foreground">{t("Continue")}</Text>

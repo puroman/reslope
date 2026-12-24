@@ -1,0 +1,61 @@
+import { fileURLToPath } from "node:url";
+import { previewLoadTrackerScript } from "@reslope/ui/comments/preview-load";
+import { THEME_INIT_SCRIPT } from "@reslope/ui/theme";
+import tailwindcss from "@tailwindcss/vite";
+import { defineConfig, type Plugin } from "vite";
+
+const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const desktop = at("src/desktop/");
+/** Modules that need the web server or another host, and what the desktop app has in their place. */
+const replacements = new Map([
+  [at("src/document.tsx"), desktop + "document.tsx"],
+  [at("src/browser-analytics.tsx"), desktop + "browser-analytics.tsx"],
+  [at("src/agent-page.tsx"), desktop + "agent-page.tsx"],
+  [at("../../packages/contracts/src/instance.ts"), desktop + "instance.ts"],
+  [at("../../packages/ui/user-avatar.tsx"), desktop + "user-avatar.tsx"],
+]);
+
+const emojiPictures = "https://cdn.jsdelivr.net/npm/";
+
+function desktopModules(): Plugin {
+  const unused = new Set(replacements.keys());
+  return {
+    name: "desktop-modules",
+    enforce: "pre",
+    async resolveId(source, importer, options) {
+      if (source === "virtual:page-start") return "\0page-start";
+      if (!importer || importer.startsWith(desktop)) return;
+      const original = (await this.resolve(source, importer, { ...options, skipSelf: true }))?.id;
+      if (!original || !replacements.has(original)) return;
+      unused.delete(original);
+      return replacements.get(original);
+    },
+    load(id) {
+      if (id === "\0page-start") return { code: THEME_INIT_SCRIPT + "\n" + previewLoadTrackerScript, moduleSideEffects: true };
+    },
+    // The emoji picker can also draw emoji as pictures from a CDN. The interface uses the font, so those addresses go.
+    transform(code, id) {
+      if (!id.includes("/node_modules/emoji-picker-react/") || !code.includes(emojiPictures)) return;
+      return { code: code.replaceAll(emojiPictures, ""), map: null };
+    },
+    buildEnd(error) {
+      if (!error && unused.size) this.error("Nothing imports " + [...unused].join(", "));
+    },
+  };
+}
+
+/** The interface that the desktop app ships and loads from its own files. */
+export default defineConfig({
+  root: desktop,
+  base: "./",
+  publicDir: false,
+  define: { "import.meta.env.VITE_DESKTOP": "true" },
+  plugins: [desktopModules(), tailwindcss()],
+  build: {
+    license: { fileName: "licenses.json" },
+    outDir: at("dist/desktop"),
+    emptyOutDir: true,
+    // Chromium preloads modules itself, and the page may fetch only from the server's API.
+    modulePreload: { polyfill: false },
+  },
+});
