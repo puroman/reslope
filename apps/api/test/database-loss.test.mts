@@ -35,8 +35,8 @@ test("the API outlives a database that vanishes under a running query", { timeou
   await pool.query(`INSERT INTO device_grants (device_code, user_code, status, user_id, created_at, expires_at)
     VALUES ($1, 'LOSS', 'approved', 'usr_loss', $2, $3)`, [digest(device), now, now + 600_000]);
 
-  const readAccount = () => fetch(`${api.base}/api/auth/me`, { headers: { authorization: `Bearer ${token}` } });
-  const redeemDevice = () => fetch(`${api.base}/api/device/poll`, {
+  const readAccount = () => fetch(`${api.base}/api/v1/auth/me`, { headers: { authorization: `Bearer ${token}` } });
+  const redeemDevice = () => fetch(`${api.base}/api/v1/device/poll`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ device_code: device }),
   });
   for (const [label, request, table, mode] of [

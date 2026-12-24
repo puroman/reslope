@@ -44,7 +44,7 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
     if (pinning.current) return;
     pinning.current = true;
     try {
-      await json("/api/me/pins/" + encodeURIComponent(item.id), { method: item.pinned ? "DELETE" : "PUT" });
+      await json("/api/v1/me/pins/" + encodeURIComponent(item.id), { method: item.pinned ? "DELETE" : "PUT" });
       await revalidator.revalidate();
     } catch {
       actions.flash(t(item.pinned ? "Could not unpin. Try again." : "Could not pin. Try again."));
@@ -63,15 +63,15 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
     setBusy(true);
     try {
       if (name) {
-        const { folder } = await json<{ folder: { id: string } }>("/api/me/folders", { method: "POST", body: { name } });
+        const { folder } = await json<{ folder: { id: string } }>("/api/v1/me/folders", { method: "POST", body: { name } });
         folderId = folder.id;
         refresh();
       }
       const body = { slugs: [item.id], folderId };
-      const preview = await json<SharingPreview>("/api/me/sharing/move", { method: "POST", body });
+      const preview = await json<SharingPreview>("/api/v1/me/sharing/move", { method: "POST", body });
       if (preview.items.length || name) setMove({ ...body, preview });
       else {
-        await json("/api/me/sharing/move", { method: "POST", body: { ...body, confirmation: preview.confirmation } });
+        await json("/api/v1/me/sharing/move", { method: "POST", body: { ...body, confirmation: preview.confirmation } });
         actions.flash(t("Moved to {name}", { name: folders.find(folder => folder.id === folderId)?.name ?? t("Unfiled") }));
         refresh();
       }

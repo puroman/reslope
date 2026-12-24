@@ -26,7 +26,7 @@ export default function AdminSitesPage({ initialAnonymous }: { initialAnonymous:
 
   const params = new URLSearchParams({ q, state, limit: String(PAGE), offset: String(offset) });
   if (anonymousOnly) params.set("anonymous", "1");
-  const { data, error, reload } = useAdminData<{ sites: Row[]; total: number }>(`/api/admin/sites?${params}`);
+  const { data, error, reload } = useAdminData<{ sites: Row[]; total: number }>(`/api/v1/admin/artifacts?${params}`);
 
   const STATES: { id: AdminSiteState; label: string }[] = [
     { id: "live", label: "Live" }, { id: "taken_down", label: "Taken down" }, { id: "deleted", label: "Deleted" },
@@ -37,31 +37,31 @@ export default function AdminSitesPage({ initialAnonymous }: { initialAnonymous:
       title: t("Assign owner for “{title}”", { title: act.site.title }),
       body: t("Enter the verified email of an existing account. This gives that account full control of this unowned site and records the assignment in the audit log."),
       reasonRequired: true, confirm: t("Assign owner"), danger: false,
-      run: (email: string) => json(`/api/admin/sites/${act.site.slug}/owner`, { method: "POST", body: { email } }),
+      run: (email: string) => json(`/api/v1/admin/artifacts/${act.site.slug}/owner`, { method: "POST", body: { email } }),
     },
     takeDown: {
       title: t("Take down “{title}”?", { title: act.site.title }),
       body: t("Visitors will see “This content has been removed by an administrator”. Share links stop working. The owner can still open it and save a copy; nothing is deleted, and you can restore it at any time."),
       reasonRequired: true, confirm: t("Take down"), danger: true,
-      run: (reason: string) => json(`/api/admin/sites/${act.site.slug}`, { method: "PATCH", body: { takenDown: true, reason } }),
+      run: (reason: string) => json(`/api/v1/admin/artifacts/${act.site.slug}`, { method: "PATCH", body: { takenDown: true, reason } }),
     },
     restore: {
       title: t("Restore “{title}”?", { title: act.site.title }),
       body: t("The site is served again to everyone its sharing settings allow."),
       reasonRequired: false, confirm: t("Restore"), danger: false,
-      run: (reason: string) => json(`/api/admin/sites/${act.site.slug}`, { method: "PATCH", body: { takenDown: false, reason: reason || undefined } }),
+      run: (reason: string) => json(`/api/v1/admin/artifacts/${act.site.slug}`, { method: "PATCH", body: { takenDown: false, reason: reason || undefined } }),
     },
     delete: {
       title: t("Delete “{title}”?", { title: act.site.title }),
       body: t("The site disappears for everyone, including its owner. Its files are kept for the retention window, so it can be restored from the “Deleted” view until then."),
       reasonRequired: true, confirm: t("Delete"), danger: true,
-      run: (reason: string) => json(`/api/admin/sites/${act.site.slug}`, { method: "DELETE", body: { reason } }),
+      run: (reason: string) => json(`/api/v1/admin/artifacts/${act.site.slug}`, { method: "DELETE", body: { reason } }),
     },
     undelete: {
       title: t("Restore deleted site “{title}”?", { title: act.site.title }),
       body: t("The site comes back at its old address with every version intact."),
       reasonRequired: false, confirm: t("Restore"), danger: false,
-      run: (reason: string) => json(`/api/admin/sites/${act.site.slug}`, { method: "PATCH", body: { deleted: false, reason: reason || undefined } }),
+      run: (reason: string) => json(`/api/v1/admin/artifacts/${act.site.slug}`, { method: "PATCH", body: { deleted: false, reason: reason || undefined } }),
     },
   }[act.kind];
 

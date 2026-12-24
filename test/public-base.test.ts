@@ -36,13 +36,13 @@ describe("mounted application", () => {
     ["null", false],
     [canonical, false],
   ] as const)("checks Origin %s against the canonical origin", (origin, allowed) => {
-    const request = new Request(`${canonical}/api/sites`, { headers: { origin } });
+    const request = new Request(`${canonical}/api/v1/artifacts`, { headers: { origin } });
     expect(isSameOrigin(request)).toBe(allowed);
   });
 
   it.each([
-    ["/api/sites?q=1", "/reslope/api/sites?q=1"],
-    ["/reslope/api/sites", "/reslope/api/sites"],
+    ["/api/v1/artifacts?q=1", "/reslope/api/v1/artifacts?q=1"],
+    ["/reslope/api/v1/artifacts", "/reslope/api/v1/artifacts"],
     ["/", "/reslope/"],
     ["https://cdn.example/a.png", "https://cdn.example/a.png"],
     ["//cdn.example/a.png", "//cdn.example/a.png"],
@@ -55,10 +55,10 @@ describe("mounted application", () => {
     const fetch = vi.fn().mockResolvedValue(new Response("ok"));
     vi.stubGlobal("fetch", fetch);
     const init = { method: "POST", body: "payload" };
-    await appFetch("/api/sites", init);
+    await appFetch("/api/v1/artifacts", init);
     await appFetch("https://other.example/api", init);
     expect(fetch.mock.calls).toEqual([
-      ["/reslope/api/sites", { method: "POST", body: "payload" }],
+      ["/reslope/api/v1/artifacts", { method: "POST", body: "payload" }],
       ["https://other.example/api", { method: "POST", body: "payload" }],
     ]);
   });
@@ -66,7 +66,7 @@ describe("mounted application", () => {
 
 it("derives the public root from the request or proxy when unconfigured", () => {
   deploy("", "");
-  expect(requestBase(new Request(`${previous}/api/sites`))).toBe(previous);
+  expect(requestBase(new Request(`${previous}/api/v1/artifacts`))).toBe(previous);
   const headers = new Headers({ host: "proxy.example", "x-forwarded-proto": "https" });
   expect(baseFromHeaders(headers)).toBe("https://proxy.example");
 });

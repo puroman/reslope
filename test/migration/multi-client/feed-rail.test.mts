@@ -67,7 +67,7 @@ for (const mount of mounts) {
     await page.waitForFunction(name => document.querySelector(".app-heading")?.textContent.includes(name), {}, folderName);
     const folderId = new URL(page.url()).searchParams.get("folder");
     assert.ok(folderId);
-    const persisted = await page.evaluate(async url => (await (await fetch(url)).json()).folders, publicUrl + "/api/me/folders");
+    const persisted = await page.evaluate(async url => (await (await fetch(url)).json()).folders, publicUrl + "/api/v1/me/folders");
     assert.equal(persisted.find((folder: any) => folder.id === folderId)?.name, folderName);
     await page.reload();
     await page.waitForSelector('[data-folder-id="' + folderId + '"][aria-current=true]');

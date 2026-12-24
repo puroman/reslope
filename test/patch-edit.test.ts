@@ -25,7 +25,7 @@ async function fixture(text: string, single = false) {
     mode: "folder", files: folderFiles({ "index.html": "<p>Fixture</p>", [path]: text }),
   }, { ownerId: owner.id });
   const edit = (body: object, expected = version.id, key?: string) => POST(new Request(
-    origin + "/api/sites/" + site.slug + "/edit" + (expected ? "?expected_version=" + expected : ""),
+    origin + "/api/v1/artifacts/" + site.slug + "/edit" + (expected ? "?expected_version=" + expected : ""),
     {
       method: "POST", headers: { origin, cookie: cookie.split(";")[0], "content-type": "application/json", ...(key && { "idempotency-key": key }) },
       body: JSON.stringify(body),

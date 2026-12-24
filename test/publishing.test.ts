@@ -15,7 +15,7 @@ const folder: UploadInput = { mode: "folder", files: folderFiles({ "index.html":
 const pdf: UploadInput = { mode: "file", filename: "a.pdf", bytes: minimalPdf("one") };
 
 function authorized(site: Pick<Site, "editToken">) {
-  return apiAuditContext(new Request("http://localhost/api/sites", { headers: { "x-edit-token": site.editToken } }), { kind: "legacy-token", userId: null, anonId: null });
+  return apiAuditContext(new Request("http://localhost/api/v1/artifacts", { headers: { "x-edit-token": site.editToken } }), { kind: "legacy-token", userId: null, anonId: null });
 }
 const trees = async () => (await getCleanup().listStoredVersions()).map(tree => tree.versionId).sort();
 

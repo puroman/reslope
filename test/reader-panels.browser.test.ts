@@ -12,7 +12,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
   let answers: Record<string, Answer | ((nth: number) => Answer)>, asked: string[], bodies: unknown[];
 
   async function api(request: IncomingMessage, response: ServerResponse) {
-    const route = `${request.method} ${new URL(request.url!, "http://local").pathname.replace("/api/sites/report", "")}`;
+    const route = `${request.method} ${new URL(request.url!, "http://local").pathname.replace("/api/v1/artifacts/report", "")}`;
     asked.push(route);
     let body = "";
     for await (const chunk of request) body += chunk;

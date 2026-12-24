@@ -36,7 +36,7 @@ async function identity(subject: string) {
   const user = await upsertUser({ authProvider: "test", providerSubject: subject, email: `${subject}@example.test`, emailVerified: true });
   const { cookie } = await mintSession(new Request(origin), user.id);
   const headers = { cookie: cookie.split(";")[0], origin, "content-type": "application/json" };
-  const response = await mint(new Request(`${origin}/api/me/tokens`, { method: "POST", headers, body: JSON.stringify({ name: subject }) }));
+  const response = await mint(new Request(`${origin}/api/v1/me/tokens`, { method: "POST", headers, body: JSON.stringify({ name: subject }) }));
   return { ...await response.json(), cookie: headers.cookie, id: user.id } as { token: string; cookie: string; id: string };
 }
 async function connect(token: string) {
@@ -61,7 +61,7 @@ it("lets only the owner (or an admin) add or remove type:template; other tag edi
   const { site } = await createSite({ mode: "paste", html: "<h1>Deck</h1>" }, { ownerId: owner.id });
   await putUserSiteRole(rbacQuery, site.id, manager.id, "site-admin", owner.id);
   const context = { params: Promise.resolve({ slug: site.slug }) };
-  const put = (cookie: string, tags: string[]) => putTags(new Request(`${origin}/api/sites/${site.slug}/tags`, { method: "PUT", headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify({ tags }) }), context);
+  const put = (cookie: string, tags: string[]) => putTags(new Request(`${origin}/api/v1/artifacts/${site.slug}/tags`, { method: "PUT", headers: { cookie, origin, "content-type": "application/json" }, body: JSON.stringify({ tags }) }), context);
   expect((await put(manager.cookie, ["type:slides"])).status).toBe(200);
   const denied = await put(manager.cookie, ["type:slides", "Type: Template"]);
   expect(denied.status).toBe(403);

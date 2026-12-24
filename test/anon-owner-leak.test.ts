@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 const origin = "https://x";
-const endpoint = origin + "/api/sites";
+const endpoint = origin + "/api/v1/artifacts";
 const headers = { origin, "x-forwarded-proto": "https" };
 const route = (slug: string) => ({ params: Promise.resolve({ slug }) });
 const read = (slug: string, requestHeaders: Record<string, string> = { "x-forwarded-proto": "https" }) =>

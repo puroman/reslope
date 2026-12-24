@@ -1,6 +1,6 @@
 {
   "paths": {
-    "/api/collections/{token}": {
+    "/api/v1/collections/{token}": {
       "get": {
         "operationId": "readSharedCollection",
         "summary": "Read the documents accessible to the current viewer through a collection link",

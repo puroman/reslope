@@ -15,7 +15,7 @@ function useAvailability(slug: string) {
     if (!valid(slug)) return;
     let current = true;
     const timer = setTimeout(() => {
-      json<{ available: boolean }>(`/api/admin/tenants/availability?slug=${encodeURIComponent(slug)}`)
+      json<{ available: boolean }>(`/api/v1/admin/tenants/availability?slug=${encodeURIComponent(slug)}`)
         .catch((cause: Error) => ({ error: cause.message }))
         .then(answer => { if (current) setCheck({ ...answer, slug }); });
     }, 300);
@@ -36,7 +36,7 @@ export default function TenantCreateDialog({ onClose, onCreated }: { onClose: ()
   const [name, setName] = useState(""), [slug, setSlug] = useState(""), [email, setEmail] = useState("");
   const { available, message } = useAvailability(slug);
   async function create() {
-    await json("/api/tenants", { method: "POST", body: { name: name.trim(), slug, adminEmail: email.trim() } });
+    await json("/api/v1/tenants", { method: "POST", body: { name: name.trim(), slug, adminEmail: email.trim() } });
     await onCreated();
   }
   const title = t("Create tenant");

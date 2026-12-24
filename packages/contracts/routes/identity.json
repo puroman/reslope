@@ -100,7 +100,7 @@
         ]
       }
     },
-    "/api/auth/me": {
+    "/api/v1/auth/me": {
       "get": {
         "operationId": "readBrowserIdentity",
         "responses": {
@@ -132,7 +132,7 @@
         ]
       }
     },
-    "/api/auth/logout": {
+    "/api/v1/auth/logout": {
       "post": {
         "operationId": "endBrowserSession",
         "responses": {
@@ -212,7 +212,7 @@
         "security": []
       }
     },
-    "/api/device/start": {
+    "/api/v1/device/start": {
       "post": {
         "operationId": "startDeviceAuthorization",
         "responses": {
@@ -233,7 +233,7 @@
         "security": []
       }
     },
-    "/api/device/poll": {
+    "/api/v1/device/poll": {
       "post": {
         "operationId": "pollDeviceAuthorization",
         "responses": {
@@ -272,7 +272,7 @@
         "security": []
       }
     },
-    "/api/device/approve": {
+    "/api/v1/device/approve": {
       "post": {
         "operationId": "approveDeviceAuthorization",
         "responses": {
@@ -765,7 +765,7 @@
         "security": []
       }
     },
-    "/api/me/tokens": {
+    "/api/v1/me/tokens": {
       "get": {
         "operationId": "listPersonalTokens",
         "responses": {
@@ -805,7 +805,7 @@
         ]
       }
     },
-    "/api/me/tokens/{id}": {
+    "/api/v1/me/tokens/{id}": {
       "delete": {
         "operationId": "deletePersonalToken",
         "responses": {
@@ -839,7 +839,7 @@
         ]
       }
     },
-    "/api/me/connections": {
+    "/api/v1/me/connections": {
       "get": {
         "operationId": "listOauthConnections",
         "responses": {
@@ -860,7 +860,7 @@
         ]
       }
     },
-    "/api/me/connections/{id}": {
+    "/api/v1/me/connections/{id}": {
       "delete": {
         "operationId": "disconnectOauthConnection",
         "responses": {
@@ -894,7 +894,7 @@
         ]
       }
     },
-    "/api/me/adopt": {
+    "/api/v1/me/adopt": {
       "get": {
         "operationId": "readAdoptableArtifacts",
         "responses": {

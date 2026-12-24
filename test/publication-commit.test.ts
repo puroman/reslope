@@ -24,7 +24,7 @@ async function programme(official = false) {
   const { site, version } = official
     ? await createSite({ ...page, official: true }, {}, testAudit())
     : await createSite(page);
-  const request = new Request("http://localhost/api/sites", { headers: { "x-edit-token": site.editToken } });
+  const request = new Request("http://localhost/api/v1/artifacts", { headers: { "x-edit-token": site.editToken } });
   const actor = apiAuditContext(request, { kind: "legacy-token", anonId: null, userId: null });
   function build(siteId = site.id): InsertVersionInput {
     return { siteId, id: createId("ver"), source: "build", entry: "index.html", byteSize: 10, fileCount: 1, official: true };

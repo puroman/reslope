@@ -7,7 +7,7 @@ import { getSiteView } from "@/lib/sites";
 
 const DEFAULT_LIMIT = 200, MAX_LIMIT = 500, WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** GET /api/sites/:slug/views lists who opened an artifact, and counts the last week without the people who run it. */
+/** GET /api/v1/artifacts/:slug/views lists who opened an artifact, and counts the last week without the people who run it. */
 export async function GET(request: Request, context: { params: Promise<{ slug: string }> }): Promise<Response> {
   try {
     const site = (await getSiteView((await context.params).slug))?.site;

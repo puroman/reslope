@@ -51,7 +51,7 @@ export function useSiteData<T>(request: typeof fetch, url: string, failure: stri
 /** Marks a version as the official one, or clears the mark when no version is given. */
 export async function changeOfficial(request: typeof fetch, slug: string, versionId: string | undefined, expectedRevision: number | undefined, words: { failure: string; conflict: string }) {
   try {
-    await call(request, `/api/sites/${slug}/official`, words.failure, { method: versionId ? "PUT" : "DELETE", body: { versionId, expectedRevision } });
+    await call(request, `/api/v1/artifacts/${slug}/official`, words.failure, { method: versionId ? "PUT" : "DELETE", body: { versionId, expectedRevision } });
   } catch (error) {
     throw (error as Failure).status === 409 ? new Error(words.conflict) : error;
   } finally {

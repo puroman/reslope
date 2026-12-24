@@ -11,7 +11,7 @@ import { createSite, listVersions } from "@/lib/sites";
 afterEach(() => { vi.unstubAllEnvs(); });
 
 const root = "http://x/";
-const collection = root + "api/sites";
+const collection = root + "api/v1/artifacts";
 const context = (slug: string) => ({ params: Promise.resolve({ slug }) });
 const header = (token: string) => ({ "x-edit-token": token });
 const body = (value: string) => "<body>" + value + "</body>";

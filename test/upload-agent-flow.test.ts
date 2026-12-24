@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 const origin = "http://localhost";
-const root = origin + "/api/uploads";
+const root = origin + "/api/v1/uploads";
 const index = "index.html";
 const encode = (text: string) => new TextEncoder().encode(text);
 const pdf = (label: string) => encode("%PDF-1.7 " + label + " " + "x".repeat(2048));

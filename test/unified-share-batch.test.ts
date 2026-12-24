@@ -16,7 +16,7 @@ it.skipIf(process.env.RESLOPE_DB_DRIVER !== "postgres")("bounds roster and searc
   const owner = await upsertUser({ authProvider: "test", providerSubject: createId("owner") });
   const { cookie } = await mintSession(new Request("https://sharing.example"), owner.id);
   const { site } = await createSite({ mode: "paste", html: "<p>Batch access</p>" }, { ownerId: owner.id });
-  const request = (suffix = "", init?: RequestInit) => new Request(`https://sharing.example/api/sites/${site.slug}/sharing?panel=1${suffix}`, {
+  const request = (suffix = "", init?: RequestInit) => new Request(`https://sharing.example/api/v1/artifacts/${site.slug}/sharing?panel=1${suffix}`, {
     ...init, headers: { cookie, origin: "https://sharing.example", "content-type": "application/json" },
   });
   expect((await setMainSharing(request("", { method: "PUT", body: JSON.stringify({ action: "custom", policy: { audience: "login", comments: true } }) }),

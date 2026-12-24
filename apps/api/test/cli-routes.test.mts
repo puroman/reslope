@@ -10,14 +10,14 @@ test("standalone API serves the CLI artifact and agent-document routes", async t
   const { slug, versionId } = await readJson(await http("/api/v1/publications", {
     method: "POST", body: { title, html: content, tags: ["report"], visibility: "private" },
   }), 200);
-  const site = "/api/sites/" + slug;
+  const site = "/api/v1/artifacts/" + slug;
   assert.deepEqual((await readJson(await http(site + "/official"), 200)).officialVersionId, null);
   await readJson(await http(site + "/official", { method: "PUT", body: { versionId } }), 200);
   const text = await readJson(await http(site + "/text"), 200);
   assert.match(text.text, /Publication from the command line/);
-  const found = await readJson(await http("/api/search?q=Local%20CLI"), 200);
+  const found = await readJson(await http("/api/v1/search?q=Local%20CLI"), 200);
   assert.ok(found.results.some((item: any) => item.slug === slug));
-  assert.ok((await readJson(await http("/api/tags"), 200)).tags.some((item: any) => item.tag === "report"));
+  assert.ok((await readJson(await http("/api/v1/tags"), 200)).tags.some((item: any) => item.tag === "report"));
   const share = await readJson(await http(site + "/shares", { method: "POST", body: { policy: "public", versionId } }), 201);
   assert.ok((await readJson(await http(site + "/shares"), 200)).shares.some((item: any) => item.id === share.share.id));
   await readJson(await http(site + "/shares/" + share.share.id, { method: "DELETE" }), 200);

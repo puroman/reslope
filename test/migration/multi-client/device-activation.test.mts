@@ -41,7 +41,7 @@ for (const mount of ["", "/migration"]) {
     assert.equal(await page.$eval(allow, el => el.disabled), true);
     await page.locator(code).fill(usedCode!);
     const [rejected] = await Promise.all([
-      page.waitForResponse(r => r.url() === publicUrl + "/api/device/approve" && r.request().method() === "POST"),
+      page.waitForResponse(r => r.url() === publicUrl + "/api/v1/device/approve" && r.request().method() === "POST"),
       page.locator(allow).click(),
     ]);
     assert.equal(rejected.status(), 404);

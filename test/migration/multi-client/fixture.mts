@@ -120,7 +120,7 @@ export async function approveDevice(
   assert.equal(await page.$eval(allow, button => button.textContent.trim()), "Allow");
   const [approved] = await Promise.all([
     page.waitForResponse(response => response.request().method() === "POST" &&
-      new URL(response.url()).pathname === basePath + "/api/device/approve"),
+      new URL(response.url()).pathname === basePath + "/api/v1/device/approve"),
     page.click(allow),
   ]);
   assert.equal(approved.status(), 200);
@@ -130,7 +130,7 @@ export async function approveDevice(
   assert.equal(identity.tokenStatus, "ok");
   assert.equal(identity.email, feedAccounts.owner.email);
   const browserIdentity = await page.evaluate(async path => {
-    const response = await fetch(`${path}/api/auth/me`);
+    const response = await fetch(`${path}/api/v1/auth/me`);
     return response.ok ? (await response.json()).user?.id : null;
   }, basePath);
   assert.equal(browserIdentity, identity.user.id);

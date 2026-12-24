@@ -73,7 +73,7 @@ test("standalone identity preserves browser, device and audience-bound PKCE sess
   const form = (path: string, fields: any, headers = {}) => request(path, {
     method: "POST", headers, body: new URLSearchParams(fields),
   });
-  const whoami = async (headers: any) => json(await request("/api/auth/me", { headers }), 200);
+  const whoami = async (headers: any) => json(await request("/api/v1/auth/me", { headers }), 200);
   let session!: string, owner!: any;
 
   await t.test("discovers distinct protected resources and creates a browser session from a validated OAuth request", async () => {
@@ -184,39 +184,39 @@ test("standalone identity preserves browser, device and audience-bound PKCE sess
     assert.equal((await json(await form("/oauth/token", { ...refresh, resource: `${issuer}/mcp` }), 400)).error, "invalid_target");
     const renewed = await json(await form("/oauth/token", { ...refresh, resource }), 200);
     assert.equal(renewed.scope, "artifacts:read");
-    assert.equal((await request("/api/auth/me", { headers: bearer(issued.access_token) })).status, 401);
+    assert.equal((await request("/api/v1/auth/me", { headers: bearer(issued.access_token) })).status, 401);
     assert.equal((await whoami(bearer(renewed.access_token))).user.id, owner.id);
     const active = await database.pool.query("SELECT resource, scope FROM oauth_tokens WHERE revoked_at IS NULL");
     assert.deepEqual(active.rows, Array.from({ length: 2 }, () => ({ resource, scope: "artifacts:read" })));
     assert.equal((await form("/oauth/revoke", { client_id: client.client_id, token: renewed.refresh_token })).status, 200);
-    assert.equal((await request("/api/auth/me", { headers: bearer(renewed.access_token) })).status, 401);
+    assert.equal((await request("/api/v1/auth/me", { headers: bearer(renewed.access_token) })).status, 401);
     assert.equal((await form("/oauth/token", { ...refresh, refresh_token: renewed.refresh_token, resource })).status, 400);
   });
 
   await t.test("preserves browser-only approval, one-use device redemption and MCP access", async () => {
-    const start = await json(await submit("/api/device/start", {}), 200);
+    const start = await json(await submit("/api/v1/device/start", {}), 200);
     assert.equal(new URL(start.verification_url).pathname, `${mount}/activate`);
     assert.equal(new URL(start.verification_url).searchParams.get("code"), start.user_code);
     const approve = { user_code: start.user_code };
     const poll = { device_code: start.device_code };
-    assert.deepEqual(await json(await submit("/api/device/poll", poll), 200), { status: "pending" });
-    assert.equal((await submit("/api/device/approve", approve, { origin })).status, 401);
-    assert.equal((await submit("/api/device/approve", approve, { cookie: session, origin: "https://unrelated.test" })).status, 401);
-    assert.deepEqual(await json(await submit("/api/device/approve", approve, { cookie: session, origin }), 200), { ok: true });
-    const grant = await json(await submit("/api/device/poll", poll), 200);
+    assert.deepEqual(await json(await submit("/api/v1/device/poll", poll), 200), { status: "pending" });
+    assert.equal((await submit("/api/v1/device/approve", approve, { origin })).status, 401);
+    assert.equal((await submit("/api/v1/device/approve", approve, { cookie: session, origin: "https://unrelated.test" })).status, 401);
+    assert.deepEqual(await json(await submit("/api/v1/device/approve", approve, { cookie: session, origin }), 200), { ok: true });
+    const grant = await json(await submit("/api/v1/device/poll", poll), 200);
     assert.equal(grant.status, "approved");
     assert.equal(grant.user.email, owner.email);
-    assert.equal((await submit("/api/device/poll", poll)).status, 400);
+    assert.equal((await submit("/api/v1/device/poll", poll)).status, 400);
     assert.equal((await whoami(bearer(grant.token))).user.id, owner.id);
-    assert.equal((await submit("/api/device/approve", approve, { ...bearer(grant.token), origin })).status, 401);
+    assert.equal((await submit("/api/v1/device/approve", approve, { ...bearer(grant.token), origin })).status, 401);
     const client = new Client({ name: "identity-acceptance", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(api.base + "/mcp"), { requestInit: { headers: bearer(grant.token) } }));
     try { assert.ok((await client.listTools()).tools.some(tool => tool.name === "reslope_find")); }
     finally { await client.close(); }
-    const { tokens } = await json(await request("/api/me/tokens", { headers: { cookie: session } }), 200);
+    const { tokens } = await json(await request("/api/v1/me/tokens", { headers: { cookie: session } }), 200);
     assert.equal(tokens.length, 1);
-    assert.equal((await request(`/api/me/tokens/${tokens[0].id}`, { method: "DELETE", headers: { cookie: session, origin } })).status, 200);
-    assert.equal((await request("/api/auth/me", { headers: bearer(grant.token) })).status, 401);
+    assert.equal((await request(`/api/v1/me/tokens/${tokens[0].id}`, { method: "DELETE", headers: { cookie: session, origin } })).status, 200);
+    assert.equal((await request("/api/v1/auth/me", { headers: bearer(grant.token) })).status, 401);
   });
 
   await t.test("gates OAuth writes, MCP tools, and account administration independently", async () => {
@@ -247,27 +247,27 @@ test("standalone identity preserves browser, device and audience-bound PKCE sess
 
     const apiWriter = await connectOauth("Standalone write client", "artifacts:read artifacts:write", resource);
     const published = await json(await submit("/api/v1/publications", { html: "<h1>Identity fixture</h1>", visibility: "private" }, bearer(apiWriter.access_token)), 200);
-    const library = await json(await request("/api/me/sites", { headers: { cookie: session } }), 200);
+    const library = await json(await request("/api/v1/me/artifacts", { headers: { cookie: session } }), 200);
     assert.ok(library.owned.some((site: any) => site.slug === published.slug));
-    const { folder } = await json(await submit("/api/me/folders", { name: "Identity reports" }, { cookie: session, origin }), 201);
-    const assignment = await request("/api/me/folders/assignments", {
+    const { folder } = await json(await submit("/api/v1/me/folders", { name: "Identity reports" }, { cookie: session, origin }), 201);
+    const assignment = await request("/api/v1/me/folders/assignments", {
       method: "PUT", headers: { cookie: session, origin, "content-type": "application/json" },
       body: JSON.stringify({ slug: published.slug, folderId: folder.id }),
     });
     assert.equal((await json(assignment, 200)).folderId, folder.id);
-    assert.equal((await json(await request("/api/me/folders", { headers: { cookie: session } }), 200)).assign[published.slug], folder.id);
-    const tenants = await json(await request("/api/tenants", { headers: { cookie: session } }), 200);
+    assert.equal((await json(await request("/api/v1/me/folders", { headers: { cookie: session } }), 200)).assign[published.slug], folder.id);
+    const tenants = await json(await request("/api/v1/tenants", { headers: { cookie: session } }), 200);
     assert.ok(tenants.tenants.some((tenant: any) => tenant.id === "init"));
-    assert.equal((await request("/api/tenants")).status, 401);
-    assert.equal((await request("/api/notifications")).status, 401);
-    assert.equal((await request("/api/notifications?badge=1", { headers: { cookie: session } })).status, 200);
-    assert.equal((await request("/api/admin/overview", { headers: bearer(apiWriter.access_token) })).status, 401);
-    assert.equal((await request("/api/admin/overview", { headers: { cookie: session } })).status, 401);
-    assert.equal((await request("/api/admin/overview", { headers: bearer("identity-fixture-operator") })).status, 200);
+    assert.equal((await request("/api/v1/tenants")).status, 401);
+    assert.equal((await request("/api/v1/notifications")).status, 401);
+    assert.equal((await request("/api/v1/notifications?badge=1", { headers: { cookie: session } })).status, 200);
+    assert.equal((await request("/api/v1/admin/overview", { headers: bearer(apiWriter.access_token) })).status, 401);
+    assert.equal((await request("/api/v1/admin/overview", { headers: { cookie: session } })).status, 401);
+    assert.equal((await request("/api/v1/admin/overview", { headers: bearer("identity-fixture-operator") })).status, 200);
   });
 
   await t.test("logs out and clears every browser session cookie on the mounted API", async () => {
-    const result = await submit("/api/auth/logout", {}, { origin, cookie: session });
+    const result = await submit("/api/v1/auth/logout", {}, { origin, cookie: session });
     assert.deepEqual(await json(result, 200), { ok: true });
     const cookies = result.headers.getSetCookie();
     assert.ok(cookies.some(value => value.startsWith("__Host-reslope_session=;") && value.includes("Max-Age=0")));

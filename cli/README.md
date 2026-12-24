@@ -215,7 +215,7 @@ under Live in `/for-agents.md`.
 ## Check what will upload
 
 `reslope publish ./report --share none` handles transfers automatically. Check `uploadLimits` from
-`GET /api/auth/me`. Without advertised limits, allow 300 MiB total, 250 MiB per file and 2,000
+`GET /api/v1/auth/me`. Without advertised limits, allow 300 MiB total, 250 MiB per file and 2,000
 files.
 
 **Packages.** With `uploadLimits.packageUploads` a directory opens as a file listing. Readers can

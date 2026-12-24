@@ -32,7 +32,7 @@ export function EditorPage({ data }: { data: Extract<ShellPage, { page: "editor"
     const signIn = async (switchAccount = false) => {
       const url = path(loginPath(window.location.pathname + window.location.search + window.location.hash));
       try {
-        if (switchAccount) { await json("/api/auth/logout", { method: "POST" }); notifyAuthChange(); }
+        if (switchAccount) { await json("/api/v1/auth/logout", { method: "POST" }); notifyAuthChange(); }
         window.location.assign(url + (switchAccount ? "&switch_account=1" : ""));
       } catch { setError(true); }
     };

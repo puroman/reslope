@@ -18,7 +18,7 @@ describe("Destinations offered by Back", () => {
   });
 
   it.each([
-    "/s/demo?version=1", "/s/demo/edit", "https://other.example/me", "/api/sites", "",
+    "/s/demo?version=1", "/s/demo/edit", "https://other.example/me", "/api/v1/artifacts", "",
   ])("omits %j from the current reader's choices", destination => {
     expect(safeReturn(destination, current)).toBeNull();
   });
@@ -28,7 +28,7 @@ describe("Destinations offered by Back", () => {
     expect(safeReturn("/reslope/?q=x", mounted, mount)).toBe("/reslope/?q=x");
   });
 
-  it.each(["/me", "/reslope/api/sites"])("omits %s on a mounted reader", destination => {
+  it.each(["/me", "/reslope/api/v1/artifacts"])("omits %s on a mounted reader", destination => {
     expect(safeReturn(destination, mounted, mount)).toBeNull();
   });
 });

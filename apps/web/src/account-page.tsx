@@ -35,7 +35,7 @@ export function SessionGuard({ userId, feedIdentityDigest, requireAdmin = false,
       if ((!feed && !confirmedByRender) || identityUnconfirmed) setState("checking");
       confirmedByRender = false;
       try {
-        const response = await request(feed ? "/api/auth/me?controls=feed" : "/api/auth/me", {
+        const response = await request(feed ? "/api/v1/auth/me?controls=feed" : "/api/v1/auth/me", {
           cache: "no-store", signal: AbortSignal.any([current.signal, AbortSignal.timeout(10000)]),
         });
         if (!response.ok) throw new Error("Identity unavailable");

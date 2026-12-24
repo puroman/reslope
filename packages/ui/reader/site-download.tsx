@@ -48,7 +48,7 @@ function DownloadDialog({ request, slug, editToken, versionId, management, onClo
   async function loadVersions() {
     setState({ busy: true });
     try {
-      setVersions((await call<{ versions: ReaderVersion[] }>(request, `/api/sites/${encodeURIComponent(slug)}/versions`, t("Failed to load"), { headers })).versions);
+      setVersions((await call<{ versions: ReaderVersion[] }>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/versions`, t("Failed to load"), { headers })).versions);
       setState({});
     } catch (failure) { setState({ error: (failure as Error).message }); }
   }

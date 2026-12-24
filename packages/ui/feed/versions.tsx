@@ -34,7 +34,7 @@ function useVersions({ request, site, token, onMutated }: Props) {
   const [phase, setPhase] = useState<"idle" | "loading" | "saving">("idle");
   const [error, report] = useState("");
   const latest = useRef(0);
-  const endpoint = "/api/sites/" + site.slug + "/official";
+  const endpoint = "/api/v1/artifacts/" + site.slug + "/official";
   const headers: Record<string, string> = token ? { "x-edit-token": token } : {};
   const official = data?.versions.find(row => row.official)?.number;
   const number = loaded?.feed ? official : site.officialVersionNumber;

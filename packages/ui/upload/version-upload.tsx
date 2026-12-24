@@ -9,7 +9,7 @@ import { withShareContext } from "../editor/links";
 import { OFFICIAL_CHANGED } from "../reader/site-data";
 import { useUi } from "../runtime";
 import { browserUploads } from "./browser-uploads";
-import { droppedFiles, isEmpty, sizeOf, type Picked } from "./core/files";
+import { droppedFiles, isEmpty, packageFor, sizeOf, type Picked } from "./core/files";
 import { UploadProblem } from "./core/problem";
 import type { Published } from "./core/publish";
 import { ARCHIVES, DOCUMENTS, PAGES, useFilePicker } from "./file-picker";
@@ -43,7 +43,7 @@ export default function VersionUpload({ target: { slug, title, kind, canOfficial
   async function load() {
     setLoading(true);
     try {
-      const response = await request(`/api/sites/${slug}/versions`), { currentVersionId } = await response.json();
+      const response = await request(`/api/v1/artifacts/${slug}/versions`), { currentVersionId } = await response.json();
       if (!response.ok || !currentVersionId) throw new Error();
       setCurrent(currentVersionId);
       setConflict(false);
@@ -61,7 +61,11 @@ export default function VersionUpload({ target: { slug, title, kind, canOfficial
   function choose(next: Picked) { setFiles(next); setProblem(null); }
   async function drop(transfer: DataTransfer) {
     if (locked) return;
-    try { choose(await droppedFiles(transfer, t)); } catch (error) { setProblem(problemFrom(error, t("Upload failed"))); }
+    try {
+      const next = await droppedFiles(transfer, t);
+      if (isPage && packageFor(next)) throw new UploadProblem("refused", t("This artifact is one HTML file, so a folder or an archive cannot replace it. Choose one HTML file."));
+      choose(next);
+    } catch (error) { setProblem(problemFrom(error, t("Upload failed"))); }
   }
   async function send(expected: string) {
     setProblem(null);
@@ -111,7 +115,7 @@ export default function VersionUpload({ target: { slug, title, kind, canOfficial
       <p className="m-0 font-medium">{names ? t("{count} files selected", { count: files.files.length }) : t("Choose the complete new version")}</p>
       {names && <small className={cn("text-muted-foreground", smallText)}>{names} · {(sizeOf(files) / 2 ** 20).toFixed(1)} MB</small>}
       <div className="mt-3 flex flex-wrap justify-center gap-2">
-        <Button className="whitespace-normal" disabled={locked} onClick={() => isDocument ? browseFiles(DOCUMENTS) : isPage ? browseFiles(PAGES) : browseFiles(PAGES, ARCHIVES)}>{t(isPage ? "Choose file" : "Choose file / ZIP / RAR / 7z / TAR / TAR.GZ / TGZ")}</Button>
+        <Button className="whitespace-normal" disabled={locked} onClick={() => isDocument ? browseFiles(DOCUMENTS) : isPage ? browseFiles(PAGES) : browseFiles(PAGES, ARCHIVES)}>{t(isPage ? "Choose file" : isDocument ? "Choose PDF / PowerPoint / Word" : "Choose file / ZIP / RAR / 7z / TAR / TAR.GZ / TGZ")}</Button>
         {!isDocument && !isPage && <Button disabled={locked} onClick={browseFolder}>{t("Choose folder")}</Button>}
       </div>
     </div>

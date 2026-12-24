@@ -12,6 +12,7 @@
     "./mount-path": "./src/portable/paths.ts",
     "./session-change": "./src/session-change.ts",
     "./agent-recovery": "./src/agent-recovery.ts",
+    "./api-paths": "./src/api-paths.ts",
     "./artifact-data": "./src/artifact-data.ts",
     "./artifact-status": "./src/artifact-status.ts",
     "./artifact-data-http": "./src/artifact-data-http.ts",

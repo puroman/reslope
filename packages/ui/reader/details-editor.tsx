@@ -56,7 +56,7 @@ export function TitleEditor({ slug, title, canEdit, onSaved, onError }: Props & 
   return <InlineEditor initial={title} required hint={() => t("Click to rename")} className={cn(titleClass, "as-title [font:var(--type-body-strong)] inline-flex max-w-full cursor-text items-center gap-1.5 rounded-lg")} onError={onError}
     field={{ className: "reader-title-input min-w-0", maxLength: 120, "aria-label": t("Site title") }}
     save={async next => {
-      const answer = await call<{ title: string }>(request, `/api/sites/${encodeURIComponent(slug)}`, t("Rename failed"), { method: "PATCH", body: { title: next } });
+      const answer = await call<{ title: string }>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}`, t("Rename failed"), { method: "PATCH", body: { title: next } });
       onSaved(t("Renamed"));
       return answer.title;
     }} />;
@@ -69,7 +69,7 @@ export function DescriptionEditor({ slug, description, canEdit, onSaved, onError
     className={cn(descriptionClass.replace("viewer-description ", ""), "cursor-text rounded-lg [font:var(--type-small)] viewer-description as-description")} onError={onError}
     field={{ className: "min-w-0", maxLength: DESCRIPTION_INPUT_MAX, "aria-label": t("Description"), placeholder: t("One line about this artifact") }}
     save={async next => {
-      const answer = await call<{ description: string | null }>(request, `/api/sites/${encodeURIComponent(slug)}/description`, t("Could not save the description"), { method: "PUT", body: { description: next } });
+      const answer = await call<{ description: string | null }>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/description`, t("Could not save the description"), { method: "PUT", body: { description: next } });
       onSaved(t(answer.description ? "Description saved" : "Description removed"));
       return answer.description ?? "";
     }} />;

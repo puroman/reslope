@@ -20,7 +20,7 @@ for (const mount of ["", "/migration"]) {
     const resource = "/s/" + slug;
     const reader = publicUrl + resource;
 
-    const found = await fetch(publicUrl + "/api/sites/" + slug);
+    const found = await fetch(publicUrl + "/api/v1/artifacts/" + slug);
     assert.equal(found.status, 404);
     assert.doesNotMatch(await found.text(), /Confidential recovery fixture/);
     const social = await fetch(reader, { headers: { "User-Agent": "Slackbot-LinkExpanding 1.0" } });
@@ -59,7 +59,7 @@ for (const mount of ["", "/migration"]) {
       await page.locator('main ::-p-aria([name="Retry access"][role="button"])').click();
       assert.equal((await retry)!.status(), 403);
 
-      const logout = page.waitForResponse(response => new URL(response.url()).pathname === mount + "/api/auth/logout");
+      const logout = page.waitForResponse(response => new URL(response.url()).pathname === mount + "/api/v1/auth/logout");
       assert.equal((await login("Switch account", "owner", true))!.status(), 200);
       assert.equal((await logout).status(), 200);
       await assertPreviewFrame(page, { publicUrl, slug, versionId, heading });

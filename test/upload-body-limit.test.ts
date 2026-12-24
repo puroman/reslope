@@ -5,7 +5,7 @@ import { POST as replace } from "@/lib/application/versions";
 import { getSite } from "@/lib/db-sites";
 import { createSite } from "@/lib/sites";
 
-const collection = "http://localhost/api/sites";
+const collection = "http://localhost/api/v1/artifacts";
 const largePage = "<h1>" + "x".repeat(4096) + "</h1>";
 const json = (fields: object) => new TextEncoder().encode(JSON.stringify(fields));
 const limit = (n: number) => vi.stubEnv("RESLOPE_INLINE_UPLOAD_MAX_BYTES", String(n));

@@ -54,15 +54,15 @@ function post(path: string, headers: Auth, body: object = {}) {
 
 const params = (versionId: string) => ({ params: Promise.resolve({ versionId }) });
 const poll = (versionId: string, headers: Auth) =>
-  status(new Request(origin + "/api/uploads/" + versionId, { headers }), params(versionId));
+  status(new Request(origin + "/api/v1/uploads/" + versionId, { headers }), params(versionId));
 
 async function prepare(auth: Auth = operator, target?: Target) {
-  const opened = await begin(post("/api/uploads", auth, {
+  const opened = await begin(post("/api/v1/uploads", auth, {
     package: { source: "folder" }, title: "Lunch menu", slug: target?.slug,
   }));
   expect(opened.status).toBe(201);
   const { versionId: id }: { versionId: string } = await opened.json();
-  const path = "/api/uploads/" + id;
+  const path = "/api/v1/uploads/" + id;
   const file = target ? "specials.txt" : "index.html";
   const key = { ...auth, "idempotency-key": "lunch-" + id };
   const write = (body: string) => upload(new Request(origin + path + "/files/" + file, {
@@ -235,7 +235,7 @@ describe("Retrying a failed upload", () => {
 
   it("hides the retry endpoint from someone without the upload credentials", async () => {
     const job = await interrupted();
-    const anonymous = new Request(origin + "/api/uploads/" + job.id + "/retry", { method: "POST" });
+    const anonymous = new Request(origin + "/api/v1/uploads/" + job.id + "/retry", { method: "POST" });
     expect((await retry(anonymous, params(job.id))).status).toBe(404);
     expect((await job.row()).state).toBe("failed");
   });

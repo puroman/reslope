@@ -7,13 +7,14 @@ import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { build } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
+import { bookmarkletSource } from "@reslope/ui/upload/bookmarklet";
 import { createSite, replaceSiteContent } from "@/lib/sites";
 import type { UploadInput } from "@/lib/types";
 import { folderFiles, testAudit } from "./helpers";
 import { tailwind } from "./fixtures/tailwind";
 import { isPost, isPut, uploadApi } from "./fixtures/upload-api";
 
-const COMMIT = /^\/api\/uploads\/[^/]+\/commit$/, FILES = /^\/api\/uploads\/[^/]+\/files\//, CHUNKS = /^\/api\/uploads\/[^/]+\/chunks$/;
+const COMMIT = /^\/api\/v1\/uploads\/[^/]+\/commit$/, FILES = /^\/api\/v1\/uploads\/[^/]+\/files\//, CHUNKS = /^\/api\/v1\/uploads\/[^/]+\/chunks$/;
 
 describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
   const api = uploadApi();
@@ -108,7 +109,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     it("publishes a page once when the answer is lost and the person tries again", async () => {
       const file = await save("report.html", "<title>Lost answer</title><h1>One</h1>");
       await page.goto(origin);
-      api.loseAnswer(isPost("/api/sites"));
+      api.loseAnswer(isPost("/api/v1/artifacts"));
       await chooseFile(file);
       await failed();
       await chooseFile(file);
@@ -138,7 +139,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
 
     it("publishes the page from the bookmarklet once when the answer is lost", async () => {
       await page.goto(origin);
-      api.loseAnswer(isPost("/api/sites"));
+      api.loseAnswer(isPost("/api/v1/artifacts"));
       const target = browser.waitForTarget(item => item.url() === origin + "/receive");
       await page.evaluate(() => {
         const receiver = window.open("/receive")!;
@@ -232,7 +233,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
 
   it("explains a full account and lets the person go on afterwards", async () => {
     await page.goto(origin);
-    api.refuse(isPost("/api/sites"), 403, { error: "Site limit reached", code: "quota_exceeded", details: { kind: "sites", limit: 3, used: 3, requested: 1 } });
+    api.refuse(isPost("/api/v1/artifacts"), 403, { error: "Site limit reached", code: "quota_exceeded", details: { kind: "sites", limit: 3, used: 3, requested: 1 } });
     const file = await save("quota.html", "<title>Quota</title>");
     await chooseFile(file);
     await says("You’re using 3 of 3 sites");
@@ -324,6 +325,45 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     expect(api.count(exchange => exchange.method !== "GET")).toBe(0);
   });
 
+  describe("the bookmark button", () => {
+    const BUTTON = '.publish-bookmark a[draggable][href^="javascript:"]';
+
+    it.each(["click", "Enter", "Space"] as const)("explains the drag on %s and never runs the bookmark", async how => {
+      await page.goto(`${origin}/setup`);
+      await page.waitForSelector(BUTTON);
+      // A screen reader announces text that appears in a region it already knows.
+      const status = () => page.evaluate(() => document.querySelector(".publish-bookmark [role=status]")?.textContent);
+      const before = await status();
+      await page.evaluate(() => { window.open = () => { document.body.dataset.ran = "true"; return window; }; });
+      if (how === "click") await page.click(BUTTON);
+      else { await page.focus(BUTTON); await page.keyboard.press(how); }
+      // A javascript: address runs in a later task.
+      await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 200)));
+      expect(await page.evaluate(() => document.body.dataset.ran)).toBeUndefined();
+      expect(page.url()).toBe(`${origin}/setup`);
+      expect(before).toBe("");
+      expect(await status()).toContain("Drag this button to your bookmarks bar");
+    });
+
+    it.each([false, true])("drags as the bookmark script (after a click: %s)", async clicked => {
+      await page.goto(`${origin}/setup`);
+      const button = (await page.waitForSelector(BUTTON))!;
+      if (clicked) await button.click(); else await button.scrollIntoView();
+      const client = await page.createCDPSession();
+      await client.send("Input.setInterceptDrags", { enabled: true });
+      const dragged = new Promise<{ mimeType: string; data: string; title?: string }[]>(resolve =>
+        client.once("Input.dragIntercepted", ({ data }) => resolve(data.items)));
+      const { x, y } = await button.clickablePoint();
+      // Chrome hands the drag only to the session that moves the mouse.
+      const mouse = (type: "mousePressed" | "mouseMoved", by = 0) => client.send("Input.dispatchMouseEvent", { type, x: x + by, y: y + by, button: "left", buttons: 1, clickCount: 1 });
+      await mouse("mousePressed");
+      for (const by of [5, 30, 60]) void mouse("mouseMoved", by).catch(() => {});
+      const link = (await dragged).find(({ mimeType }) => mimeType === "text/uri-list")!;
+      expect(decodeURI(link.data)).toBe(bookmarkletSource(origin));
+      expect(link.title?.trim()).toBe("Publish this page");
+    });
+  });
+
   describe("a new version", () => {
     const FOLDER: UploadInput = { mode: "folder", files: folderFiles({ "index.html": "<h1>First</h1>" }) };
     const open = async (content: UploadInput = FOLDER) => {
@@ -340,6 +380,13 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     const pickArchive = (file: string) => pick(() => press(ANY_FILE), file);
     const pickFolder = (name: string) => pick(() => press("Choose folder"), name);
 
+    const dropOnDialog = async (file: string) => {
+      const { x, y } = await (await page.waitForSelector(".version-file-picker"))!.clickablePoint();
+      const client = await page.createCDPSession();
+      for (const type of ["dragEnter", "dragOver", "drop"] as const) {
+        await client.send("Input.dispatchDragEvent", { type, x, y, data: { items: [], files: [file], dragOperationsMask: 1 } });
+      }
+    };
     const choices = () => page.$$eval(".version-file-picker button", buttons => buttons.map(button => button.textContent));
     const accepted = async (label: string) => {
       await Promise.all([page.waitForFileChooser(), press(label)]);
@@ -358,6 +405,33 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       expect(await versions(site.id)).toBe(2);
     });
 
+    it("refuses a dropped folder or archive for an artifact made from one file, and sends nothing", async () => {
+      const site = await open({ mode: "paste", html: "<h1>First</h1>" });
+      await enabled("Cancel");
+      const asked = api.log.length;
+      for (const file of [await folder("dropped"), await zip("dropped.zip", "zip")]) {
+        await dropOnDialog(file);
+        await page.waitForFunction(() => document.querySelector('[role="dialog"] [role=alert]')?.textContent?.includes("one HTML file"));
+        expect(await page.$$eval(".ds-dialog-foot button", buttons => buttons.at(-1)!.disabled)).toBe(true);
+        await page.reload();
+        await enabled("Cancel");
+      }
+      expect(api.log.slice(asked).filter(({ method }) => method !== "GET")).toEqual([]);
+      await dropOnDialog(await save("third.html", "<h1>Third</h1>"));
+      await send();
+      await says("New version published");
+      expect(await versions(site.id)).toBe(2);
+    });
+
+    it("still takes a dropped folder for a folder artifact", async () => {
+      const site = await open();
+      await enabled("Cancel");
+      await dropOnDialog(await folder("dropped-next"));
+      await send();
+      await says("New version published");
+      expect(await versions(site.id)).toBe(2);
+    });
+
     it("offers a page, an archive or a folder for a folder artifact", async () => {
       await open();
       await enabled("Cancel");
@@ -368,8 +442,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     it("offers only a document for a document", async () => {
       await page.goto(`${origin}/version?slug=document&kind=document`);
       await enabled("Cancel");
-      expect(await choices()).toEqual([ANY_FILE]);
-      expect(await accepted(ANY_FILE)).toBe(".pdf,.pptx,.ppt,.docx,.doc");
+      expect(await choices()).toEqual(["Choose PDF / PowerPoint / Word"]);
+      expect(await accepted("Choose PDF / PowerPoint / Word")).toBe(".pdf,.pptx,.ppt,.docx,.doc");
     });
 
     it("is published once when the answer is lost, and keeps the keyboard in the dialog", async () => {
@@ -433,7 +507,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     it("keeps waiting when the server is busy while it unpacks", async () => {
       const site = await open();
       await pickArchive(await zip("busy.zip", "busy"));
-      api.refuse(({ method, path }) => method === "GET" && /^\/api\/uploads\/ver_/.test(path) && api.count(isPost(COMMIT)) === 1, 429, { error: "Too many requests" });
+      api.refuse(({ method, path }) => method === "GET" && /^\/api\/v1\/uploads\/ver_/.test(path) && api.count(isPost(COMMIT)) === 1, 429, { error: "Too many requests" });
       await send();
       await says("New version published");
       expect(await versions(site.id)).toBe(2);

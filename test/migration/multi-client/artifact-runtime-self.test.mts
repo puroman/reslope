@@ -49,13 +49,13 @@ for (const mount of ["", "/migration"]) {
       return frame;
     }
 
-    const site = await ok("/api/sites", "POST", {
+    const site = await ok("/api/v1/artifacts", "POST", {
       mode: "folder", files, title: "Published title", capabilities: { self: {} },
     });
     assert.equal(site.kind, "folder");
     await ok("/api/v1/publications", "POST", { slug: site.slug, visibility: "public" });
     const route = "/s/" + site.slug;
-    const api = "/api/sites/" + site.slug;
+    const api = "/api/v1/artifacts/" + site.slug;
     const state = () => ok(api);
     const publish = (frame: Frame, input: any) => frame.evaluate((input: any) => window.publish(input), input);
     const pushShare = (attrs: any) => ok(api + "/shares", "POST", { policy: "public", ...attrs });
@@ -128,7 +128,7 @@ for (const mount of ["", "/migration"]) {
     const single = await ok("/api/v1/publications", "POST", {
       html, capabilities: { artifact: {} }, title: "Single file",
     });
-    const editLink = await ok("/api/sites/" + single.slug + "/shares", "POST", { mode: "edit", policy: "login" });
+    const editLink = await ok("/api/v1/artifacts/" + single.slug + "/shares", "POST", { mode: "edit", policy: "login" });
     const editorAccount = await (await signedOutContext(browser, publicUrl)).newPage();
     const editorButton = 'button[name="account"][value="team"]';
     await openPage(editorAccount, publicUrl + "/api/auth/login?" + new URLSearchParams({ return_to: mount + "/" }));
@@ -137,7 +137,7 @@ for (const mount of ["", "/migration"]) {
     const singleFrame = await render(editorAccount, "/v/" + editLink.token);
     const edited = await publish(singleFrame!, html + "<p>Single-file edit</p>");
     assert.match(edited.versionId, /^ver_/);
-    const { versions } = await ok("/api/sites/" + single.slug + "/versions?activity=1");
+    const { versions } = await ok("/api/v1/artifacts/" + single.slug + "/versions?activity=1");
     const actor = versions.find((version: any) => version.id === edited.versionId).actor;
     assert.equal(actor.name, "Fixture Team Member");
     assert.equal(actor.own, false);

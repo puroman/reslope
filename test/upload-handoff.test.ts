@@ -37,7 +37,7 @@ async function identity(subject: string) {
   const user = await upsertUser({ authProvider: "test", providerSubject: subject, email: `${subject}@example.test`, emailVerified: true });
   const { cookie } = await mintSession(new Request(origin), user.id);
   const headers = { cookie: cookie.split(";")[0], origin, "content-type": "application/json" };
-  const response = await mintToken(new Request(`${origin}/api/me/tokens`, { method: "POST", headers, body: JSON.stringify({ name: subject }) }));
+  const response = await mintToken(new Request(`${origin}/api/v1/me/tokens`, { method: "POST", headers, body: JSON.stringify({ name: subject }) }));
   expect(response.status).toBe(201);
   return { ...await response.json() as { token: string }, headers };
 }
@@ -54,7 +54,7 @@ async function call(c: Client, name: string, args: Record<string, unknown> = {})
   return { error: Boolean(result.isError), data: (() => { try { return JSON.parse(content[0].text); } catch { return { error: content[0].text }; } })(), guidance: content[1]?.text };
 }
 function curl(url: string, ticket: string | undefined, bytes: Uint8Array) {
-  const versionId = decodeURIComponent(new URL(url).pathname.split("/")[3]);
+  const versionId = decodeURIComponent(new URL(url).pathname.split("/")[4]);
   const headers = new Headers({ "user-agent": "curl/8.7.1", "x-real-ip": "203.0.113.7", "content-length": String(bytes.byteLength) });
   if (ticket) headers.set("x-upload-ticket", ticket);
   return handoffPut(new Request(url, { method: "PUT", headers, body: new Blob([Buffer.from(bytes)]) }), { params: Promise.resolve({ versionId }) });
@@ -74,7 +74,7 @@ it("publishes a built multi-file app from the shell without the bytes passing th
   const started = await call(c, "upload_start", { shell: true, title: "Cloud Onboarding Live Orb" });
   expect(started.error, JSON.stringify(started.data)).toBe(false);
   const { versionId, handoff } = started.data;
-  expect(handoff).toMatchObject({ uploadId: versionId, method: "PUT", archiveName: "site.zip", singleUse: true, url: `${origin}/api/uploads/${versionId}/handoff` });
+  expect(handoff).toMatchObject({ uploadId: versionId, method: "PUT", archiveName: "site.zip", singleUse: true, url: `${origin}/api/v1/uploads/${versionId}/handoff` });
   const ticket: string = handoff.headers["X-Upload-Ticket"];
   expect(ticket).toMatch(/^aup_[A-Za-z0-9_-]{43}$/);
   expect(handoff.command).toBe(`curl --fail-with-body -sS -T 'site.zip' -H 'X-Upload-Ticket: ${ticket}' '${handoff.url}'`);
@@ -143,12 +143,12 @@ it("only hands off archive uploads, for signed-in owners", async () => {
   const refused = await call(c, "upload_link", { upload_id: folder });
   expect(refused.error).toBe(true);
   expect(JSON.stringify(refused.data)).toMatch(/archive/);
-  const anon = await mintHandoff(new Request(`${origin}/api/uploads/${folder}/handoff`, { method: "POST", headers: { origin } }), { params: Promise.resolve({ versionId: folder }) });
+  const anon = await mintHandoff(new Request(`${origin}/api/v1/uploads/${folder}/handoff`, { method: "POST", headers: { origin } }), { params: Promise.resolve({ versionId: folder }) });
   expect(anon.status).toBe(404);
 });
 
 it("quotes the archive name for POSIX shells", () => {
-  const { command, pack } = handoffCommands("it's.zip", "https://a.example/api/uploads/ver_1/handoff", "aup_t");
-  expect(command).toBe(`curl --fail-with-body -sS -T 'it'\\''s.zip' -H 'X-Upload-Ticket: aup_t' 'https://a.example/api/uploads/ver_1/handoff'`);
+  const { command, pack } = handoffCommands("it's.zip", "https://a.example/api/v1/uploads/ver_1/handoff", "aup_t");
+  expect(command).toBe(`curl --fail-with-body -sS -T 'it'\\''s.zip' -H 'X-Upload-Ticket: aup_t' 'https://a.example/api/v1/uploads/ver_1/handoff'`);
   expect(pack).toContain(`'../it'\\''s.zip'`);
 });

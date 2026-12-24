@@ -10,7 +10,7 @@ export function useSameViewer(viewer: { userId?: string | null } | null | undefi
     if (!watching) return;
     let active = true;
     const check = async () => {
-      const answer = await request("/api/auth/me", { cache: "no-store" }).catch(() => null);
+      const answer = await request("/api/v1/auth/me", { cache: "no-store" }).catch(() => null);
       const body = answer?.ok ? await answer.json().catch(() => null) : null; // A temporary failure changes nothing.
       if (active && body && (body.user?.id ?? null) !== userId) window.location.reload();
     };
