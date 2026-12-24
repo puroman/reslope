@@ -1,0 +1,58 @@
+import { Button, Host, HStack, Image, Menu as NativeMenu, Section, Text, Toggle } from "@expo/ui/swift-ui";
+import { accessibilityLabel, contentShape, font, foregroundStyle, frame, menuOrder, padding, shapes } from "@expo/ui/swift-ui/modifiers";
+import type { ComponentProps } from "react";
+import { useColors } from "@/theme";
+import { icons, type IconName } from "./icons";
+
+export interface MenuItem {
+  /** Tells items with the same title apart. */
+  id?: string;
+  title: string;
+  subtitle?: string;
+  icon?: IconName;
+  /** One choice of several: it has a tick while it is the current one. */
+  on?: boolean;
+  danger?: boolean;
+  onPress: () => void;
+}
+
+export interface MenuProps {
+  /** The text on the button, or what the icon says to a screen reader. */
+  label: string;
+  icon?: IconName;
+  /** A line or a gap separates the groups. */
+  groups: MenuItem[][];
+}
+
+type SymbolName = ComponentProps<typeof Image>["systemName"];
+
+/** A button that opens the system's menu. */
+export function Menu({ label, icon, groups }: MenuProps) {
+  const ink = foregroundStyle(useColors().foreground);
+  return (
+    <Host matchContents>
+      <NativeMenu
+        modifiers={[menuOrder("fixed"), accessibilityLabel(label)]}
+        label={(
+          <HStack spacing={6} modifiers={[padding({ horizontal: icon ? 0 : 12 }), frame({ minWidth: 44, minHeight: 44 }), contentShape(shapes.rectangle()), ink]}>
+            {icon
+              ? <Image systemName={icons[icon] as SymbolName} modifiers={[font({ size: 17, weight: "medium" })]} />
+              : <Text modifiers={[font({ size: 17, weight: "semibold" })]}>{label}</Text>}
+            {!icon && <Image systemName={icons.open as SymbolName} modifiers={[font({ size: 11, weight: "semibold" })]} />}
+          </HStack>
+        )}
+      >
+        {groups.map((items, index) => <Section key={index}>{items.map(item => <Item key={item.id ?? item.title} {...item} />)}</Section>)}
+      </NativeMenu>
+    </Host>
+  );
+}
+
+function Item({ title, subtitle, icon, on, danger, onPress }: MenuItem) {
+  // SwiftUI takes a second text in a menu for the subtitle.
+  const texts = [<Text key="title">{title}</Text>, ...(subtitle ? [<Text key="subtitle">{subtitle}</Text>] : [])];
+  if (on !== undefined) return <Toggle isOn={on} onIsOnChange={onPress}>{texts}</Toggle>;
+  const symbol = icon && icons[icon] as SymbolName;
+  if (!subtitle) return <Button label={title} systemImage={symbol} role={danger ? "destructive" : "default"} onPress={onPress} />;
+  return <Button role={danger ? "destructive" : "default"} onPress={onPress}>{[...texts, ...(symbol ? [<Image key="icon" systemName={symbol} />] : [])]}</Button>;
+}

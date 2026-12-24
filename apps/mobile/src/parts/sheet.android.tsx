@@ -1,0 +1,88 @@
+import { Box, ModalBottomSheet, RNHostView, type ModalBottomSheetRef } from "@expo/ui/jetpack-compose";
+import { animateContentSize, fillMaxHeight, fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Keyboard, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { t } from "@/i18n";
+import { useColors } from "@/theme";
+import { Host } from "./host";
+import { Icon } from "./icon";
+import type { SheetProps } from "./sheet";
+
+/** Material's sheet. It is a window of its own that is there only while it is drawn, so it slides away first. */
+export function Sheet(props: SheetProps) {
+  const { open } = props;
+  const [shown, setShown] = useState(open);
+  const sheet = useRef<ModalBottomSheetRef>(null);
+  if (open && !shown) setShown(true);
+  useEffect(() => {
+    if (open || !shown) return;
+    let closing = true;
+    void Promise.resolve(sheet.current?.hide()).finally(() => { if (closing) setShown(false); });
+    return () => { closing = false; };
+  }, [open, shown]);
+  return shown ? <Shown {...props} sheet={sheet} /> : null;
+}
+
+/** Compose's own half state pushes the bottom of the sheet off the screen, and with it the footer. So a resizable sheet
+    changes its height instead: by a drag on its top, a tap on the handle or the keyboard. */
+function Shown({ sheet, onClose, title, count, button, resizable, footer, testID, children }: SheetProps & { sheet: RefObject<ModalBottomSheetRef | null> }) {
+  const colors = useColors();
+  const { height } = useWindowDimensions();
+  const [full, setFull] = useState(resizable === "full");
+  useEffect(() => {
+    if (!resizable) return;
+    const keyboard = Keyboard.addListener("keyboardDidShow", () => setFull(true));
+    return () => keyboard.remove();
+  }, [resizable]);
+  const drag = PanResponder.create({
+    onMoveShouldSetPanResponder: (_, { dy }) => Math.abs(dy) > 8,
+    onPanResponderRelease: (_, { dy }) => {
+      if (dy < -24) setFull(true);
+      else if (dy > 24) { if (full) setFull(false); else onClose(); }
+    },
+  });
+  const top = (
+    <View {...(resizable && drag.panHandlers)}>
+      {resizable && (
+        <Pressable accessibilityRole="button" accessibilityLabel={full ? t("Make smaller") : t("Make larger")} onPress={() => setFull(!full)} className="h-12 w-16 items-center self-center justify-center">
+          <View className="h-1 w-8 rounded-full bg-muted-foreground" />
+        </Pressable>
+      )}
+      <View className="min-h-12 flex-row items-center gap-2 pl-6 pr-3">
+        <Text accessibilityRole="header" className="flex-1 text-[22px]/[28px] text-foreground">
+          {title}{count !== undefined && <Text className="text-text-secondary">{` ${count}`}</Text>}
+        </Text>
+        {button && (
+          <Pressable accessibilityRole="button" accessibilityLabel={button.label} onPress={button.onPress} android_ripple={{ borderless: true, color: colors["bg-active"] }} className="size-12 items-center justify-center">
+            <Icon name={button.icon} />
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+  return (
+    <Host style={{ position: "absolute" }}>
+      <ModalBottomSheet ref={sheet} onDismissRequest={onClose} skipPartiallyExpanded containerColor={colors.sheet} contentColor={colors.foreground}
+        scrimColor={resizable && "transparent"} showDragHandle={!resizable} sheetGesturesEnabled={!resizable}>
+        <Box modifiers={[animateContentSize(), fillMaxWidth(), ...(resizable ? [fillMaxHeight(full ? 1 : 0.6)] : [])]}>
+          <RNHostView matchContents={resizable ? undefined : { vertical: true }}>
+            {resizable ? (
+              <View testID={testID} collapsable={false} className="flex-1">
+                {top}
+                <View className="flex-1">
+                  <ScrollView className="absolute inset-0" keyboardShouldPersistTaps="handled" nestedScrollEnabled>{children}</ScrollView>
+                </View>
+                {footer}
+              </View>
+            ) : (
+              <View testID={testID} collapsable={false}>
+                {top}
+                <ScrollView className="grow-0" style={{ maxHeight: height * 0.75 }} nestedScrollEnabled>{children}</ScrollView>
+              </View>
+            )}
+          </RNHostView>
+        </Box>
+      </ModalBottomSheet>
+    </Host>
+  );
+}
