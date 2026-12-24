@@ -28,7 +28,7 @@ available here. Always handle `null`. Pages also run where nothing answers, such
 There `window.reslope` itself is missing. `window.claude.use` is the same function, for pages written for
 Claude.
 
-Declare capabilities when you publish, with the `capabilities` field or `--capabilities <file>`. A capability
+Declare capabilities when you publish, with the `capabilities` field, `--capabilities <file>` or a [`reslope.json`](RESLOPE-JSON.md) in the folder. A capability
 works only if the version being shown and the current version both declare it.
 
 | Name | Declare | Gives |

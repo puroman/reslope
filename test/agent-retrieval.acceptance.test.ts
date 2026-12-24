@@ -269,10 +269,12 @@ describe("plan section 1 done-when lines", () => {
     await flushTextIndexForTests();
     expect(await findSlugs("willow quartz lantern")).toContain(fresh.site.slug);
 
-    const before = (await readContentIndex(artifact.siteId))!.files;
+    // The database may return the files in any order.
+    const indexed = async () => new Set((await readContentIndex(artifact.siteId))!.files);
+    const before = await indexed();
     await editSite(artifact.slug, { path: "notes.md", content: edited }, testAudit());
     await flushTextIndexForTests();
-    expect((await readContentIndex(artifact.siteId))!.files).toEqual(before);
+    expect(await indexed()).toEqual(before);
   });
 
   it("Parity (C8): HTTP, MCP and CLI return the same answer for the same question and viewer", async () => {
