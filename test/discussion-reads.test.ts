@@ -116,7 +116,7 @@ it("offers an editor only the authors and links of discussions that editor can o
   const hidden = await shareThread("Private to the link", "Investors", visitor);
   const options = async (cookie: string) => {
     const response = await discussionOptions(
-      new Request(`${origin}/api/sites/${site.slug}/comments/options`, { headers: { cookie } }), { params: Promise.resolve({ slug: site.slug }) });
+      new Request(`${origin}/api/v1/artifacts/${site.slug}/comments/options`, { headers: { cookie } }), { params: Promise.resolve({ slug: site.slug }) });
     expect(response.status).toBe(200);
     const body = await response.json() as { shares: { id: string }[]; authors: { id: string }[] };
     return { text: JSON.stringify(body), shares: body.shares.map(s => s.id).sort(), authors: body.authors.map(a => a.id).sort() };

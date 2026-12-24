@@ -13,7 +13,7 @@ export default function TokenCreate({ framed, onCreated }: Props) {
     if (!name.trim() || status.busy) return;
     setStatus({ busy: true });
     try {
-      const response = await request("/api/me/tokens", { method: "POST", body: JSON.stringify({ name }), headers: { "content-type": "application/json" } });
+      const response = await request("/api/v1/me/tokens", { method: "POST", body: JSON.stringify({ name }), headers: { "content-type": "application/json" } });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       onCreated(data.token);

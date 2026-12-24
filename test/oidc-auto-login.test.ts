@@ -70,15 +70,15 @@ class Browser {
   }
 
   async leave() {
-    const response = this.receive(await logout(this.request("/api/auth/logout", [], "POST")));
+    const response = this.receive(await logout(this.request("/api/v1/auth/logout", [], "POST")));
     expect(response.status).toBe(200);
     return response;
   }
 
-  session() { return resolveSession(this.request("/api/auth/me")); }
+  session() { return resolveSession(this.request("/api/v1/auth/me")); }
 
   async profile() {
-    const response = await account(this.request("/api/auth/me"));
+    const response = await account(this.request("/api/v1/auth/me"));
     expect(response.headers.getSetCookie()).toEqual([]);
     return response.json();
   }

@@ -16,7 +16,7 @@ const publish = (html: string, official = false, ownerId?: string) =>
 async function history(html = "<h1>one</h1>") {
   const { site, version } = await publish(html);
   const { slug, id, editToken } = site;
-  const request = new Request("http://localhost/api/sites", { headers: { "x-edit-token": editToken } });
+  const request = new Request("http://localhost/api/v1/artifacts", { headers: { "x-edit-token": editToken } });
   const audit = apiAuditContext(request, { kind: "legacy-token", userId: null, anonId: null });
   const edit = async (content: string) => committed(await editSite(slug, { content }, testAudit())).version.id;
   const choose = (target: string | null, revision: number) => setOfficialVersion(id, target, audit, revision);

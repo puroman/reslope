@@ -26,7 +26,7 @@ beforeEach(async () => {
     authProvider: "test", providerSubject: "alice", email: "alice@example.test", emailVerified: true,
   });
   const session = await mintSession(new Request(origin), alice.id);
-  const issued = await issueToken(new Request(origin + "/api/me/tokens", {
+  const issued = await issueToken(new Request(origin + "/api/v1/me/tokens", {
     method: "POST", body: JSON.stringify({ name: "alice" }),
     headers: { cookie: session.cookie.split(";")[0], origin, "content-type": "application/json" },
   }));

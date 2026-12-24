@@ -41,10 +41,10 @@ async function answer(response: Promise<Response>, expected = 200) {
   return result.json();
 }
 
-function operation(path = "/api/sites", key: string = randomUUID()) {
+function operation(path = "/api/v1/artifacts", key: string = randomUUID()) {
   const headers = { ...auth, "idempotency-key": key };
   const url = origin + path;
-  const query = origin + path.slice(0, path.indexOf("/api/")) + "/api/operations/" + key;
+  const query = origin + path.slice(0, path.indexOf("/api/")) + "/api/v1/operations/" + key;
   const request = (body: object, target = url) => new Request(target, {
     method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body),
   });
@@ -122,7 +122,7 @@ describe("One key identifies one publication", () => {
   });
 
   it.each(["short", "bad key format", "z".repeat(129)])("rejects malformed key %s", async key => {
-    expect(await answer(operation("/api/sites", key).create(), 400)).toMatchObject({ code: "invalid_idempotency_key" });
+    expect(await answer(operation("/api/v1/artifacts", key).create(), 400)).toMatchObject({ code: "invalid_idempotency_key" });
   });
 
   it("conceals a completed operation from another operator", async () => {
@@ -190,11 +190,11 @@ describe("Interruptions before the site is committed", () => {
 });
 
 async function staging() {
-  const startRequest = operation("/api/uploads");
+  const startRequest = operation("/api/v1/uploads");
   const open = () => start(startRequest.request({}));
   const { versionId } = await answer(open(), 201);
   expect(versionId).toBeTruthy();
-  const path = "/api/uploads/" + versionId;
+  const path = "/api/v1/uploads/" + versionId;
   const context = { params: Promise.resolve({ versionId }) };
   const plan = operation(path + "/commit");
   return {
@@ -257,10 +257,10 @@ describe("Recovering a published link", () => {
 
   it.each(["", "/reslope"])("uses the current mount for creation and edit results first served at '%s'", async initial => {
     mount(initial);
-    const creation = operation(initial + "/api/sites");
+    const creation = operation(initial + "/api/v1/artifacts");
     const saved = await answer(creation.create());
     const { slug } = saved;
-    const change = operation(initial + "/api/sites/" + slug + "/edit");
+    const change = operation(initial + "/api/v1/artifacts/" + slug + "/edit");
     const update = () => edit(change.request({ content: "<p>Encore</p>" }), { params: Promise.resolve({ slug }) });
     const revised = await answer(update());
     const url = initial + "/s/" + slug;
@@ -284,7 +284,7 @@ describe("Recovering a published link", () => {
 
   it("passes through the first response cookie and replays the complete edit result", async () => {
     const { slug } = await answer(operation().create());
-    const change = operation("/api/sites/" + slug + "/edit");
+    const change = operation("/api/v1/artifacts/" + slug + "/edit");
     const request = () => change.request({ content: "<h1>Finale</h1>" });
     const context = { params: Promise.resolve({ slug }) };
     const first = await withPublishOperation(request(), async replay => {

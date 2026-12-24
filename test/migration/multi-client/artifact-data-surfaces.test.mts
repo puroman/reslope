@@ -51,7 +51,7 @@ for (const mount of ["", "/migration"]) {
 
     const publish = (body: any) => json("/api/v1/publications", "POST", body);
     const single = await publish({ title: "Single preview", html: fixturePage("Historical"), visibility: "private", capabilities: rules });
-    const singleApi = "/api/sites/" + single.slug;
+    const singleApi = "/api/v1/artifacts/" + single.slug;
     const singleUrl = publicUrl + "/s/" + single.slug;
     async function seed(api: any) {
       await json(api + "/data/write", "POST", {
@@ -126,7 +126,7 @@ for (const mount of ["", "/migration"]) {
       const calls = window.hostCalls = [] as any[];
       window.fetch = (input, init) => {
         const url = new URL(input as string | URL, location.href);
-        if (/\/api\/sites\/[^/]+\/(?:data(?:\/read|\/write)?|events)$/.test(url.pathname)) {
+        if (/\/api\/v1\/artifacts\/[^/]+\/(?:data(?:\/read|\/write)?|events)$/.test(url.pathname)) {
           const call = { path: url.pathname, version: url.searchParams.get("version_id"), aborted: false };
           calls.push(call);
           init?.signal?.addEventListener("abort", () => { call.aborted = true; }, { once: true });
@@ -176,17 +176,17 @@ for (const mount of ["", "/migration"]) {
     await stream(owner, singleApi, single.versionId, liveStream);
     await assertNoWrites(singleApi);
 
-    const { versionId: uploadId } = await json("/api/uploads", "POST", { title: "Folder preview" });
+    const { versionId: uploadId } = await json("/api/v1/uploads", "POST", { title: "Folder preview" });
     for (const [name, html] of [
       ["index.html", fixturePage("Folder", '<a id="next" href="next.html">Next page</a>')],
       ["next.html", fixturePage("Folder next")],
     ]) {
       const status = await owner.evaluate(async ({ url, html }) => (await fetch(url, { method: "PUT", body: html })).status,
-        { url: publicUrl + "/api/uploads/" + uploadId + "/files/" + name, html });
+        { url: publicUrl + "/api/v1/uploads/" + uploadId + "/files/" + name, html });
       assert.equal(status, 200);
     }
     const folder = await publish({ title: "Folder preview", visibility: "private", capabilities: rules, upload_id: uploadId });
-    const folderApi = "/api/sites/" + folder.slug;
+    const folderApi = "/api/v1/artifacts/" + folder.slug;
     await seed(folderApi);
     const folderUrl = publicUrl + "/s/" + folder.slug;
     const editor = await browser.newPage();

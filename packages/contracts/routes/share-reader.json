@@ -1,6 +1,6 @@
 {
   "paths": {
-    "/api/shares/{token}": {
+    "/api/v1/shares/{token}": {
       "get": {
         "operationId": "readSharedArtifact",
         "summary": "Prepare an independent share reader",
@@ -60,7 +60,7 @@
         }
       }
     },
-    "/api/shares/{token}/unlock": {
+    "/api/v1/shares/{token}/unlock": {
       "post": {
         "operationId": "unlockSharedArtifact",
         "summary": "Submit a share passcode",

@@ -15,7 +15,7 @@ export function Collection({ token, basename, t, signInEnabled }: {
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
   const returnTo = mountedPath(basename, location.pathname + location.search + location.hash);
   return <CollectionView key={token} token={token} params={params} t={t} Link={RouterLink} homeHref="/"
-    apiUrl={mountedPath(basename, `/api/collections/${encodeURIComponent(token)}`)}
+    apiUrl={mountedPath(basename, `/api/v1/collections/${encodeURIComponent(token)}`)}
     loginUrl={mountedPath(basename, loginPath(returnTo))}
     accountSlot={<AccountCluster account={account} refreshAuth={refreshAuth} />}
     setParams={(next, replace) => navigate(next, { replace, preventScrollReset: true })} />;

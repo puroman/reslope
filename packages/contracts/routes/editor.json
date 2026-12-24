@@ -1,6 +1,6 @@
 {
   "paths": {
-    "/api/sites/{slug}/editor": {
+    "/api/v1/artifacts/{slug}/editor": {
       "get": {
         "operationId": "readEditorPage",
         "summary": "Resolve the permitted editor, revision picker, access notice or reader redirect",
@@ -47,7 +47,7 @@
         }
       }
     },
-    "/api/sites/{slug}/edit-frame": {
+    "/api/v1/artifacts/{slug}/edit-frame": {
       "get": {
         "operationId": "readEditFrame",
         "summary": "Read a sandboxed visual editing document for a permitted revision",
@@ -97,7 +97,7 @@
         }
       }
     },
-    "/api/sites/{slug}/permissions": {
+    "/api/v1/artifacts/{slug}/permissions": {
       "get": {
         "operationId": "readEditorPermissions",
         "summary": "Read effective artifact permissions",

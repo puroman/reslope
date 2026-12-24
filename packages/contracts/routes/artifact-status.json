@@ -1,6 +1,6 @@
 {
   "paths": {
-    "/api/sites/{slug}/lifecycle": {
+    "/api/v1/artifacts/{slug}/lifecycle": {
       "put": {
         "operationId": "setArtifactLifecycle",
         "summary": "Set artifact lifecycle or Draft",
@@ -83,7 +83,7 @@
         }
       }
     },
-    "/api/sites/{slug}": {
+    "/api/v1/artifacts/{slug}": {
       "get": {
         "operationId": "getArtifact",
         "summary": "Read artifact metadata and status",
@@ -141,7 +141,7 @@
         }
       }
     },
-    "/api/sites/{slug}/official": {
+    "/api/v1/artifacts/{slug}/official": {
       "get": {
         "operationId": "getArtifactOfficialVersion",
         "summary": "Read visible Official version metadata",
@@ -183,7 +183,7 @@
         }
       }
     },
-    "/api/search": {
+    "/api/v1/search": {
       "get": {
         "operationId": "searchArtifacts",
         "summary": "Search discoverable artifacts with status",
@@ -265,7 +265,7 @@
         }
       }
     },
-    "/api/sites": {
+    "/api/v1/artifacts": {
       "get": {
         "operationId": "listPublicArtifacts",
         "summary": "Read the public artifact catalog",

@@ -129,7 +129,7 @@ it("replaces equal-length staging with the correct bytes on fallback recovery", 
   await refused("publish", source);
   const [session] = await rbacQuery("SELECT version_id FROM upload_sessions ORDER BY created_at DESC LIMIT 1");
   const versionId = String(session.version_id);
-  const request = new Request(origin + "/api/uploads/" + versionId + "/files/index.html", {
+  const request = new Request(origin + "/api/v1/uploads/" + versionId + "/files/index.html", {
     method: "PUT", body: "sand".repeat(600), headers: { ...bearer(token), origin },
   });
   const overwrite = await PUT(request, { params: Promise.resolve({ versionId, relpath: ["index.html"] }) });

@@ -35,7 +35,7 @@ afterEach(async () => {
 async function connect() {
   const user = await upsertUser({ authProvider: "test", providerSubject: "alice", email: "alice@example.test", emailVerified: true });
   const { cookie } = await mintSession(new Request(origin), user.id);
-  const response = await mint(new Request(`${origin}/api/me/tokens`, { method: "POST", headers: { cookie: cookie.split(";")[0], origin, "content-type": "application/json" }, body: JSON.stringify({ name: "alice" }) }));
+  const response = await mint(new Request(`${origin}/api/v1/me/tokens`, { method: "POST", headers: { cookie: cookie.split(";")[0], origin, "content-type": "application/json" }, body: JSON.stringify({ name: "alice" }) }));
   const { token } = await response.json() as { token: string };
   const c = new Client({ name: "guide", version: "1" }); clients.push(c);
   await c.connect(new StreamableHTTPClientTransport(new URL(`${origin}/mcp`), { requestInit: { headers: { authorization: `Bearer ${token}` } }, fetch: async (input, init) => {

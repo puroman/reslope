@@ -63,8 +63,8 @@ it("checks every request, including redirects, before consulting the secret stor
 it("allows encoded CLI parameters only inside the mount and rejects decoded traversal", async () => {
   const book = createConnections(memoryStores());
   const { id } = await book.add(input, tokens);
-  for (const path of ["/api/operations/" + encodeURIComponent("a/b"),
-    "/api/sites/slug/connectors/" + encodeURIComponent("50%") + "/run"]) {
+  for (const path of ["/api/v1/operations/" + encodeURIComponent("a/b"),
+    "/api/v1/artifacts/slug/connectors/" + encodeURIComponent("50%") + "/run"]) {
     expect(await book.credentialsForRequest(id, baseUrl + path)).toBe(tokens.accessToken);
   }
   for (const path of ["%2Fapi", "/a%2F..%2Fb", "/a%2f.%2fb", "/a%5Cb", "/%255c", "/%00", "/%ZZ"]) {

@@ -51,7 +51,7 @@ describe("artifact status HTTP and client contract", () => {
     const { site, version: official } = await createSite({ mode: "paste", title: "Status example", html: "Approved shapes", official: true }, {}, testAudit());
     const { version: latest } = committed(await editSite(site.slug, { content: "Proposed shapes" }, testAudit()));
     const client = new ReslopeClient({ baseUrl: base, fetch: async (input, init) => app.fetch(new Request(input, init)) });
-    const item = `/api/sites/${site.slug}`;
+    const item = `/api/v1/artifacts/${site.slug}`;
     const http = await (await request(item)).json();
     expect(http.version.id).toBe(latest.id);
     expect(http.status).toMatchObject({ official: { versionId: official.id, number: 1 }, recommended: { slug: site.slug, versionId: official.id, basis: "official" }, selected: { role: "latest" } });
@@ -69,7 +69,7 @@ describe("artifact status HTTP and client contract", () => {
   it("returns a conflict snapshot and redacts a replacement that became unlisted", async () => {
     const { site } = await createSite({ mode: "paste", html: "Old design" });
     const { site: target } = await createSite({ mode: "paste", html: "New design" });
-    const path = `/api/sites/${site.slug}`;
+    const path = `/api/v1/artifacts/${site.slug}`;
     const write = (body: unknown) => request(path + "/lifecycle", { method: "PUT", body: JSON.stringify(body), headers: { "content-type": "application/json", "x-edit-token": site.editToken } });
     const saved = await write({ state: "superseded", replacementSlug: target.slug, reason: "Use the new design", expectedRevision: 0 });
     expect(saved.status).toBe(200);
@@ -93,11 +93,11 @@ describe("artifact status HTTP and client contract", () => {
     const { site: retired } = await createSite({ mode: "paste", title: marker, html: marker });
     await rbacQuery("UPDATE sites SET lifecycle_state='retired' WHERE id=$1", [retired.id]);
     await flushTextIndexForTests();
-    const search = async (options: string) => (await (await request(`/api/search?q=${marker}${options}`)).json()).results;
+    const search = async (options: string) => (await (await request(`/api/v1/search?q=${marker}${options}`)).json()).results;
     expect((await search("&limit=1")).map((result: { slug: string }) => result.slug)).toEqual([active.slug]);
     expect((await search("")).map((result: { slug: string }) => result.slug)).toEqual([active.slug, retired.slug]);
     expect((await search("&include_drafts=1")).map((result: { slug: string }) => result.slug)).toEqual([active.slug, draft.slug, retired.slug]);
-    const catalogue = await (await request("/api/sites")).json();
+    const catalogue = await (await request("/api/v1/artifacts")).json();
     const entries = catalogue.sites.filter((result: { slug: string }) => [active.slug, draft.slug, retired.slug].includes(result.slug));
     expect(entries.map((result: { slug: string }) => result.slug)).toEqual([active.slug]);
     expect(entries[0].status).toMatchObject({
@@ -113,7 +113,7 @@ describe("artifact status HTTP and client contract", () => {
 
 describe("changing artifact lifecycle", () => {
   function context(editToken?: string) {
-    return apiAuditContext(new Request("http://localhost/api/sites", {
+    return apiAuditContext(new Request("http://localhost/api/v1/artifacts", {
       method: "PUT", headers: editToken ? { "x-edit-token": editToken } : {},
     }), { kind: "legacy-token", userId: null, anonId: null });
   }

@@ -44,7 +44,7 @@ it("prioritizes a retryable source change when the edit link also changes during
   });
 
   const before = await siteCount();
-  const request = new Request("https://x/api/sites/" + site.slug + "/fork", {
+  const request = new Request("https://x/api/v1/artifacts/" + site.slug + "/fork", {
     method: "POST",
     headers: { origin: "https://x", "x-forwarded-proto": "https", "x-edit-token": site.editToken },
   });

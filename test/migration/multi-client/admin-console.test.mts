@@ -70,7 +70,7 @@ for (const mount of ["", "/migration"]) {
     for (const [label, state] of [["Taken down","taken_down"],["Deleted","deleted"]]) {
       const filter = `[role=radiogroup][aria-label="Site state"] [role=radio][aria-label="${label}"]`;
       const [loaded] = await Promise.all([
-        page.waitForResponse(r=>new URL(r.url()).pathname===mount+"/api/admin/sites" && new URL(r.url()).searchParams.get("state")===state),
+        page.waitForResponse(r=>new URL(r.url()).pathname===mount+"/api/v1/admin/artifacts" && new URL(r.url()).searchParams.get("state")===state),
         page.locator(filter).click(),
       ]);
       assert.equal(loaded.status(),200);

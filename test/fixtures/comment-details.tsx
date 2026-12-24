@@ -10,7 +10,7 @@ import { CommentToast, CommentToastProvider, useCommentToast } from "@reslope/ui
 import FollowDiscussion from "@reslope/ui/comments/follow-discussion";
 import { UiProvider } from "@reslope/ui/runtime";
 
-const endpoint = "/api/sites/demo/comments";
+const endpoint = "/api/v1/artifacts/demo/comments";
 const linked = new URLSearchParams(window.location.search).has("linked");
 const detail = {
   thread: { id: "t1", revision: 7, ...linked && { resultVersionId: "v3", resultVersionNumber: 3, resultAssociation: { userId: "u-ada", at: 1, actorKind: "agent" } } },

@@ -121,13 +121,13 @@ Clients with MCP prompts list these as slash commands (Claude Code: `/mcp__<serv
 2. File it with `reslope_move` if unfiled, and report `reslope_get_visibility`; propose access changes, never make them unasked.
 
 ### make-it-live (target)
-1. Identify <target>, its changing records and their intended readers. Check `reslope_connection` for `dataLimits` (CLI/HTTP: `GET /api/auth/me`).
+1. Identify <target>, its changing records and their intended readers. Check `reslope_connection` for `dataLimits` (CLI/HTTP: `GET /api/v1/auth/me`).
 2. Read topic "data" and the shared-data runtime matrix in `reslope://skill` (`/for-agents.md`). Render plain values with `textContent` after `window.reslope.use("db")`. Keep a static fallback for unsupported readers. Browser writes require an eligible signed-in reader and permission under `db.rules`.
 3. Declare `{"capabilities":{"db":{}}}` and set `db.rules` for private paths. Preserve existing capabilities and rules. For an existing artifact, get `versionId` with `reslope_get_artifact`, read that version's source and use `reslope_edit` for one file or `reslope_update` for the full tree. Keep the same slug and pass `expected_version` (`--expected-version` in the CLI). Reread and reconcile a conflict. For a new page, follow `publish` to confirm access. With the CLI, pass `--capabilities capabilities.json` containing `{"db":{}}` plus applicable rules and other capabilities. Wait for publication to complete.
 4. Seed the returned slug using `refresh-data`. Verify in the hosted reader that the bridge works and check visible rows with `as_level: "view"` or `--as view`. Report the URL, fallback and any collections the page can write.
 
 ### refresh-data (slug, source)
-1. Check `dataLimits` with `reslope_connection` (or `GET /api/auth/me`). Use `reslope_data_read` with `action: "describe"` on <slug> to check access and collections. Resolve <source> and map records to stable document IDs in the intended collections.
+1. Check `dataLimits` with `reslope_connection` (or `GET /api/v1/auth/me`). Use `reslope_data_read` with `action: "describe"` on <slug> to check access and collections. Resolve <source> and map records to stable document IDs in the intended collections.
 2. Read with the write credential. A null or omitted row may be hidden. Create only intended new IDs and stop on denied writes or missing guards. Preserve private rows and rows missing from the source; never delete from a filtered list.
 3. For complete JSONL or JSON array records, use `reslope data import SLUG COLLECTION FILE --id-field id`; it skips identical rows and guards replacements. With MCP, page through `list` or use `get` for target IDs. Skip identical rows and call `reslope_data_write` with `set` for complete records or `update` for patches, passing each existing row's `if_version`, including in a `batch`.
 4. Reread and reconcile conflicts with fresh guards and keys. Replay an uncertain MCP write exactly with its `operation_key` within 24 hours; check unconfirmed CLI batches before restarting. Verify with `as_level: "view"` or `--as view` and report confirmed changes on the same URL.

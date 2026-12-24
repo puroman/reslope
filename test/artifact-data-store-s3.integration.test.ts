@@ -161,7 +161,7 @@ it.skipIf(!pgUrl || !s3Endpoint)("exports live data and retries a partial artifa
   expect(await versions.fileDigest(site.id, version.id, "index.html")).toMatch(/^[a-f0-9]{64}$/);
 
   const app = publicationRoutes(new AbortController().signal);
-  const request = (path: string, body?: object) => app.request(`${origin}/api/sites/${site.slug}${path}`, {
+  const request = (path: string, body?: object) => app.request(`${origin}/api/v1/artifacts/${site.slug}${path}`, {
     method: body ? "POST" : "GET",
     headers: { origin, cookie: cookie.split(";")[0], "content-type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,

@@ -33,7 +33,7 @@ test("Reader controls and workspace cards show only audience-visible data freshn
   const live = await publish({ title: "Harbor Cleanup Board", visibility: "private", html, capabilities });
   const empty = await publish({ title: "Empty board", visibility: "private", html, capabilities });
   const plain = await publish({ title: "Static board", visibility: "private", html });
-  const siteRoute = "/api/sites/" + live.slug;
+  const siteRoute = "/api/v1/artifacts/" + live.slug;
   const versions = new Map();
   const write = async (path: string, value: any) => {
     const { writes } = await post(siteRoute + "/data/write", { action: "set", path, data: { value }, if_version: versions.get(path) });

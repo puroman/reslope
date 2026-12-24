@@ -47,7 +47,7 @@ for (const mount of process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.en
     await Promise.all([page.waitForNavigation(), page.click(owner)]);
     const original = documentWith("Original review");
     const { slug, versionId: first } = await publishRevision(page, publicUrl + "/api/v1/publications", { title, html: original, visibility: "private" });
-    const api = publicUrl + "/api/sites/" + slug, reader = publicUrl + "/s/" + slug;
+    const api = publicUrl + "/api/v1/artifacts/" + slug, reader = publicUrl + "/s/" + slug;
     const { versionId: second } = await publishRevision(page, api + "/edit?expected_version=" + first, { content: documentWith("Current review") });
 
     await openPage(page, reader);

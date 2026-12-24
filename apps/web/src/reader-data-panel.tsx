@@ -99,7 +99,7 @@ export function ReaderDataPanel({ scope, close }: { scope: DataScope; close: () 
   const [document, setDocument] = useState<string>();
   const [restored, setRestored] = useState<number>();
   const onRefused = useCallback(() => setRefused(true), []);
-  const root = `/api/sites/${encodeURIComponent(scope.slug)}/data`;
+  const root = `/api/v1/artifacts/${encodeURIComponent(scope.slug)}/data`;
   const version = new URLSearchParams({ version_id: scope.versionId }), query = `${version}&${new URLSearchParams({ as_level: scope.level })}`;
   const { value, failed, retry } = useData<ArtifactDataDescription>(`${root}?${query}`, undefined, onRefused);
   const description = !refused && typeof value?.total_bytes === "number" ? { ...value, total_bytes: value.total_bytes } : undefined;

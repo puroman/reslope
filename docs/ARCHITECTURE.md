@@ -42,7 +42,7 @@ The web app renders pages and gets everything from the API. The API holds no sta
 | [`discussions`](../src/lib/discussions/README.md) | Comments and mentions |
 | [`live`](../src/lib/live/README.md) | Updates to open pages |
 
-[`application`](../src/lib/application/README.md) connects these modules to a request. HTTP routes and MCP tools are thin and call the same functions, so an agent and a person meet the same rules.
+[`application`](../src/lib/application/README.md) connects these modules to a request. HTTP routes ([address list](API.md)) and MCP tools are thin and call the same functions, so an agent and a person meet the same rules.
 
 ## Main ideas
 

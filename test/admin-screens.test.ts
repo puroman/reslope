@@ -16,7 +16,7 @@ it("keeps the selected action log when a slower request for all events finishes"
     { id: "entry", targetId, action: "site.restore", actorKind: "token", createdAt: 1 },
   ] });
   vi.stubGlobal("fetch", async (url: string) => {
-    if (url === "/api/admin/overview") return Response.json({ runtime: { lines: [] } });
+    if (url === "/api/v1/admin/overview") return Response.json({ runtime: { lines: [] } });
     return url.includes("target=second") ? log("second") : delayed;
   });
   const host = document.createElement("div");

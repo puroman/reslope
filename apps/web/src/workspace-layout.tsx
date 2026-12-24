@@ -27,7 +27,7 @@ export function WorkspaceAccountButton({ account, hasSessionHint, refreshAuth }:
     return path("/api/auth/login?" + query);
   };
   async function logoutAuth() {
-    const result = await json<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
+    const result = await json<{ ok: boolean }>("/api/v1/auth/logout", { method: "POST" });
     if (!result.ok) throw new Error("Sign-out failed");
     notifyAuthChange();
   }

@@ -21,7 +21,7 @@ test("script-created private images revalidate and only the latest src decodes",
     const receipt = await response.json();
     if (receipt.slug) return receipt;
     for (let attempt = 0; attempt < 80; attempt++) {
-      const job = await (await fetch(base + "/api/uploads/" + encodeURIComponent(receipt.versionId))).json();
+      const job = await (await fetch(base + "/api/v1/uploads/" + encodeURIComponent(receipt.versionId))).json();
       if (job.status === "completed") return job.result;
       if (job.status === "failed") throw Error(job.error);
       await new Promise(resolve => setTimeout(resolve, 250));

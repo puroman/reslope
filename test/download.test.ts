@@ -31,7 +31,7 @@ describe("Saving bytes from the application", () => {
     const request = vi.fn().mockResolvedValue(reply);
     const headers = { "x-edit-token": "secret", "x-management-reason": "Support" };
     await downloadSite(request, "example", "old-version", headers);
-    expect(request).toHaveBeenCalledWith("/api/sites/example/download?version=old-version&delivery=direct", {
+    expect(request).toHaveBeenCalledWith("/api/v1/artifacts/example/download?version=old-version&delivery=direct", {
       cache: "no-store", headers: { "x-edit-token": "secret", "x-management-reason": "Support" },
     });
     const blob = save.mock.calls[0][0] as Blob;
@@ -51,7 +51,7 @@ describe("Saving bytes from the application", () => {
     const { node } = editor();
     const request = vi.fn().mockResolvedValue(new Response("zip"));
     await downloadSite((url, init) => request(withShareContext(String(url)), init), "test", undefined);
-    expect(request.mock.calls[0][0]).toBe("/api/sites/test/download?delivery=direct&share=grant");
+    expect(request.mock.calls[0][0]).toBe("/api/v1/artifacts/test/download?delivery=direct&share=grant");
     expect(node.download).toBe("test.zip");
   });
 
@@ -98,7 +98,7 @@ describe("Letting the browser handle a storage URL", () => {
     const failed = vi.fn();
     await downloadSite(request, "test", "v1", { "x-edit-token": "secret" }, failed);
     expect(request).toHaveBeenCalledTimes(1);
-    expect(request.mock.calls[0][0]).toBe("/api/sites/test/download?version=v1&delivery=direct");
+    expect(request.mock.calls[0][0]).toBe("/api/v1/artifacts/test/download?version=v1&delivery=direct");
     expect(create).toHaveBeenCalledWith("iframe");
     expect(node).toMatchObject({ hidden: true, src: url, referrerPolicy: "no-referrer" });
     expect(node.setAttribute).toHaveBeenCalledWith("sandbox", "allow-downloads");

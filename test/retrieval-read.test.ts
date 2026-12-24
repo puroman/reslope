@@ -50,7 +50,7 @@ async function bearerFor(userId: string): Promise<Record<string, string>> {
 const page = (title: string, body: string) => `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`;
 interface ReadAnswer { text: string; at: string; next?: string; total: number; chars: number; truncated?: boolean; file: string | null; changed?: true; notice?: string; url?: string }
 const read = async (slug: string, headers: Record<string, string> = {}, query = ""): Promise<{ status: number; body: ReadAnswer & Record<string, unknown> }> => {
-  const res = await TEXT(new Request(`${B}/api/sites/${slug}/text${query}`, { headers }), { params: Promise.resolve({ slug }) });
+  const res = await TEXT(new Request(`${B}/api/v1/artifacts/${slug}/text${query}`, { headers }), { params: Promise.resolve({ slug }) });
   return { status: res.status, body: await res.json() as ReadAnswer & Record<string, unknown> };
 };
 function hasLoneSurrogate(s: string): boolean {
@@ -294,7 +294,7 @@ describe("review fixes: legacy file reads, grep locators, shares and versions", 
       "page.mdx": "# Title\nneedle in mdx\n",
     }) }, { ownerId: owner });
     for (const [file, marker] of [["notes.log", "needle in the log"], ["Makefile", "needle-in-make"], ["page.mdx", "needle in mdx"]] as const) {
-      const grepRes = await GREP(new Request(`${B}/api/sites/${site.slug}/grep?q=${encodeURIComponent(marker.split(" ")[0])}&in=source&file=${encodeURIComponent(file)}`, { headers: auth }), { params: Promise.resolve({ slug: site.slug }) });
+      const grepRes = await GREP(new Request(`${B}/api/v1/artifacts/${site.slug}/grep?q=${encodeURIComponent(marker.split(" ")[0])}&in=source&file=${encodeURIComponent(file)}`, { headers: auth }), { params: Promise.resolve({ slug: site.slug }) });
       expect(grepRes.status).toBe(200);
       const grepBody = await grepRes.json() as { matches: { at: string; file: string }[] };
       const hit = grepBody.matches.find(m => m.file === file);

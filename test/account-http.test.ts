@@ -12,7 +12,7 @@ beforeAll(() => { vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "fixture"); });
 afterAll(async () => { vi.unstubAllEnvs(); await closeDbForTests(); });
 
 async function call(method: string, path: string, headers: Record<string, string> = {}, body?: object | null) {
-  const response = await accounts.request(origin + "/api" + path, { method, headers, body: JSON.stringify(body) });
+  const response = await accounts.request(origin + "/api/v1" + path, { method, headers, body: JSON.stringify(body) });
   expect(response.headers.get("cache-control")).toBe("private, no-store");
   return [response.status, await response.json()];
 }

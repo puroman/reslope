@@ -20,7 +20,7 @@ it("gives visitors, signed-in HTTP clients and tool users the same effective dat
   const { sdk, ok, token } = await member();
   const limits = { cacheBytes: 9_000_000, keepGenerations: 4, maxDocs: 25_000, maxBytes: 1_000_000 };
   for (const headers of [undefined, bearer(token)]) {
-    const response = await identity(new Request(origin + "/api/auth/me", { headers }));
+    const response = await identity(new Request(origin + "/api/v1/auth/me", { headers }));
     expect(response.status).toBe(200);
     expect((await response.json()).dataLimits).toEqual(limits);
   }

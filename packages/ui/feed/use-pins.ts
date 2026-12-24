@@ -38,7 +38,7 @@ export function usePins(userId: string | null, initialSlugsProp?: readonly strin
       if (localSlugs.length > 0 && !syncedUsers.has(userId)) {
         syncedUsers.add(userId);
         try {
-          const res = await request("/api/me/pins", {
+          const res = await request("/api/v1/me/pins", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ slugs: localSlugs }),
@@ -62,7 +62,7 @@ export function usePins(userId: string | null, initialSlugsProp?: readonly strin
         return;
       }
       try {
-        const res = await request("/api/me/pins");
+        const res = await request("/api/v1/me/pins");
         if (res.ok && alive) {
           const data = (await res.json()) as { slugs?: string[] };
           if (Array.isArray(data.slugs)) setAccount({ userId, slugs: data.slugs });
@@ -102,7 +102,7 @@ export function usePins(userId: string | null, initialSlugsProp?: readonly strin
         return { userId, slugs: next };
       });
       try {
-        const res = await request(`/api/me/pins/${encodeURIComponent(slug)}`, {
+        const res = await request(`/api/v1/me/pins/${encodeURIComponent(slug)}`, {
           method: nextPinned ? "PUT" : "DELETE",
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

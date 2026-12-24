@@ -12,7 +12,7 @@ function session(replies: Record<string, unknown> = {}) {
     const path = new URL(request.url).pathname;
     const body = request.method === "PUT" ? await request.json() : undefined;
     history.push({ method: request.method, path, body });
-    if (path === "/api/me/folders/assignments") return Response.json({ ok: true, ...body });
+    if (path === "/api/v1/me/folders/assignments") return Response.json({ ok: true, ...body });
     const data = replies[path];
     if (data instanceof Response) return data;
     if (!data) throw new Error("Unexpected route " + path);
@@ -31,12 +31,12 @@ function session(replies: Record<string, unknown> = {}) {
 
 it("maps filing and unfiling to explicit assignments", async () => {
   const folder = { id: "fld_maps", name: "Atlases" };
-  const { command, history } = session({ "/api/me/folders": { folders: [{ ...folder, createdAt: 7 }], assign: {} } });
+  const { command, history } = session({ "/api/v1/me/folders": { folders: [{ ...folder, createdAt: 7 }], assign: {} } });
   expect(JSON.parse(await command(0, "--json", "folders", "list"))).toMatchObject({ scope: "mine", folders: [folder] });
   await command(0, "--json", "move", "chart", "--folder", folder.id);
   await command(0, "move", "chart", "--unfiled");
   expect(history.slice(1)).toEqual([folder.id, null].map(folderId => ({
-    path: "/api/me/folders/assignments", method: "PUT", body: { slug: "chart", folderId },
+    path: "/api/v1/me/folders/assignments", method: "PUT", body: { slug: "chart", folderId },
   })));
 });
 
@@ -52,14 +52,14 @@ it.each([
 
 it("never falls back to public results when personal listing requires login", async () => {
   const denied = Response.json({ error: "sign in" }, { status: 401 });
-  const { history, command } = session({ "/api/me/sites": denied });
+  const { history, command } = session({ "/api/v1/me/artifacts": denied });
   await command(3, "find");
-  expect(history.map(entry => entry.path)).toEqual(["/api/me/sites"]);
+  expect(history.map(entry => entry.path)).toEqual(["/api/v1/me/artifacts"]);
 });
 
 it("lists public pages only when explicitly requested", async () => {
   const sites = [{ slug: "tide", title: "Tide chart", kind: "single" }];
-  const { command } = session({ "/api/sites": { sites } });
+  const { command } = session({ "/api/v1/artifacts": { sites } });
   expect(JSON.parse(await command(0, "--json", "find", "--public"))).toMatchObject({ scope: "public", sites });
 });
 
@@ -71,14 +71,14 @@ it("labels each relationship in a mixed search", async () => {
   const results = ["owned", "public"].map(relationship => ({
     relationship, title: "Chart", slug: relationship, kind: "single", url: "/s/" + relationship, snippet: "chart", visibility: "public",
   }));
-  const { command } = session({ "/api/search": { query: "chart", results } });
+  const { command } = session({ "/api/v1/search": { query: "chart", results } });
   const text = await command(0, "find", "chart");
   expect(text).toContain("[owned]");
   expect(text).toContain("[public]");
 });
 
 it("recognizes an operator using read requests alone", async () => {
-  const { history, command } = session({ "/api/auth/me": { user: null, operator: true, oidcEnabled: true } });
+  const { history, command } = session({ "/api/v1/auth/me": { user: null, operator: true, oidcEnabled: true } });
   expect(JSON.parse(await command(0, "--json", "whoami"))).toMatchObject({ tokenStatus: "operator", operator: true, user: null });
   expect(history.every(request => request.method === "GET")).toBe(true);
 });

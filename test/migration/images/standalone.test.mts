@@ -140,7 +140,7 @@ async function json(response: any, status = 200) {
 }
 
 async function assertLivePublication(http: any, slug: string, versionId: string) {
-  const response = await expectStatus(await http(`/api/sites/${slug}/events?version=${versionId}`), 200);
+  const response = await expectStatus(await http(`/api/v1/artifacts/${slug}/events?version=${versionId}`), 200);
   assert.match(response.headers.get("content-type"), /^text\/event-stream/);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffered = "";
@@ -224,7 +224,7 @@ for (const prefix of ["", "/team/artifacts"]) {
     const published = await json(await http("/api/v1/publications", { method: "POST", auth: true,
       key: randomUUID(), body: { html, title: "Packaged artifact", visibility: "public" } }));
     const { slug, versionId } = published;
-    const fixed = await json(await http("/api/sites/" + slug + "/shares", { method: "POST", auth: true,
+    const fixed = await json(await http("/api/v1/artifacts/" + slug + "/shares", { method: "POST", auth: true,
       body: { policy: "public", mode: "view", versionId } }), 201);
     const browser = await openChromium(t);
     const page = await browser.newPage();
@@ -258,7 +258,7 @@ for (const prefix of ["", "/team/artifacts"]) {
     await expectStatus(await http("/explore"), 502);
     assert.equal((await cli.run("info", "--", slug)).currentVersionId, latest);
     assert.equal((await mcp("read", { file: "index.html", slug })).text, html);
-    assert.equal((await json(await http("/api/sites/" + slug, { auth: true }))).version.id, latest);
+    assert.equal((await json(await http("/api/v1/artifacts/" + slug, { auth: true }))).version.id, latest);
     await startWeb();
     await expectStatus(await http("/s/" + slug), 200);
     await expectStatus(await http("/s/" + slug + "?version=" + versionId), 403);

@@ -177,14 +177,14 @@ it("suggests an exact data describe call when the artifact already declares db",
   expect(saved.dataNextSteps).toEqual([expect.objectContaining({
     code: "large_inline_json", tool: "reslope_data_read", arguments: { action: "describe", slug: saved.slug },
   })]);
-  const description = await success(publication.fetch(request(`/api/sites/${saved.slug}/data`)));
+  const description = await success(publication.fetch(request(`/api/v1/artifacts/${saved.slug}/data`)));
   expect(description.collections).toEqual([]);
 });
 
 it("passes server hints through the CLI JSON and text publication outputs", async () => {
   const client = new ReslopeClient({ baseUrl: root, token, retries: 0, fetch: async (input, init) => {
     const incoming = new Request(input, init);
-    return new URL(incoming.url).pathname === "/api/auth/me" ? identity(incoming) : publication.fetch(incoming);
+    return new URL(incoming.url).pathname === "/api/v1/auth/me" ? identity(incoming) : publication.fetch(incoming);
   } });
   const configDir = await mkdtemp(join(tmpdir(), "data-hints-cli-"));
   vi.stubEnv("RESLOPE_CONFIG_DIR", configDir);
@@ -218,7 +218,7 @@ it("counts the third committed whole-page replacement inside the rolling day", a
     expect(codes(saved)).toEqual([]);
   }
   expect(codes(await publish({ slug, title: "New title" }))).toEqual([]);
-  const third = await success(publication.fetch(request(`/api/sites/${slug}/edit?expected_version=${saved.versionId}`,
+  const third = await success(publication.fetch(request(`/api/v1/artifacts/${slug}/edit?expected_version=${saved.versionId}`,
     { content: "<p>recent 3</p>" })));
   expect(codes(third)).toEqual(["frequent_whole_page_updates"]);
 });
@@ -248,8 +248,8 @@ it("discovers hints through MCP and returns them in both structured and text res
 });
 
 it("returns the hints only after a staged package completes", async () => {
-  const opened = await success(openUpload(request("/api/uploads", { package: { source: "folder" } })), 201);
-  const uploadPath = `/api/uploads/${opened.versionId}`;
+  const opened = await success(openUpload(request("/api/v1/uploads", { package: { source: "folder" } })), 201);
+  const uploadPath = `/api/v1/uploads/${opened.versionId}`;
   const put = (file: string, content: string) => putFile(request(`${uploadPath}/files/${file}`, Buffer.from(content)), {
     params: Promise.resolve({ versionId: opened.versionId, relpath: [file] }),
   });

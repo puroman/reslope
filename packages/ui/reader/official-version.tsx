@@ -30,7 +30,7 @@ export default function OfficialVersion({ slug, versionId, share, collection, Li
   Link: ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>;
 }) {
   const { t, request } = useUi();
-  const { data, error } = useSiteData<Official>(request, `/api/sites/${slug}/official`, "", { share, live: info => info.canManage });
+  const { data, error } = useSiteData<Official>(request, `/api/v1/artifacts/${slug}/official`, "", { share, live: info => info.canManage });
   const [change, setChange] = useState<Change>();
   const [message, setMessage] = useState("");
   if (refused(error) && (change || message)) { setChange(undefined); setMessage(""); }

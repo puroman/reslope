@@ -58,7 +58,7 @@ async function fixture(declaration: CapabilityDeclaration = capabilities, html =
   const { cookie } = await mintSession(new Request(origin), owner.id);
   const { site } = await createSite({ mode: "paste", html, capabilities: declaration }, { ownerId: owner.id });
   const request = async (method: string, path: string, body?: unknown, headers?: Record<string, string>) =>
-    app.request(origin + "/api/sites/" + site.slug + path, {
+    app.request(origin + "/api/v1/artifacts/" + site.slug + path, {
       method,
       headers: { origin, cookie: cookie.split(";")[0], "content-type": "application/json", ...headers },
       body: JSON.stringify(body),

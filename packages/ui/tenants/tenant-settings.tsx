@@ -13,7 +13,7 @@ export default function TenantSettings() {
 function ManagedTenants() {
   const { t, Link } = useUi();
   const [choice, choose] = useState("");
-  const list = useOrganisationList<{ tenants: TenantRow[] }>("/api/tenants");
+  const list = useOrganisationList<{ tenants: TenantRow[] }>("/api/v1/tenants");
   if (list.error) return <ListError error={list.error} saved={list.saved} retry={list.refresh} />;
   if (!list.data) return <Skeleton height="var(--control-lg)" />;
 
