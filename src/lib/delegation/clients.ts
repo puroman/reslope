@@ -2,10 +2,10 @@ import type { OauthClientRecord } from "@/lib/types";
 import { OauthError, SCOPES } from "./scopes";
 
 export type Client = Omit<OauthClientRecord, "createdAt" | "lastUsedAt"> & { kind: "registered" | "metadata-document" | "app" };
-// Every server knows its own app, so sign-in works with registration closed. Any local program
-// can use this id: PKCE and a consent page on every request carry the protection.
+// Every server knows its own app, so sign-in works with registration closed. Any program on
+// the device can use this id: PKCE and a consent page on every request carry the protection.
 const app: Client = { kind: "app", id: "reslope-app", name: "Reslope app", secretHash: null, tokenEndpointAuthMethod: "none",
-  redirectUris: ["http://127.0.0.1/signed-in", "http://[::1]/signed-in"] };
+  redirectUris: ["http://127.0.0.1/signed-in", "http://[::1]/signed-in", "dev.reslope.app:/signed-in"] };
 export interface Secrets {
   random(bytes: number): string;
   hash(value: string): string;
