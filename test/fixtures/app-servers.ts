@@ -68,7 +68,7 @@ export function installServer(baseUrl: string) {
   return server;
 }
 
-/** A network stack that records what it sends. With a jar, it keeps cookies as a browser does. */
+/** A network stack that records what it sends. With a jar, it keeps the session as a browser does. */
 export function stack(owner: string, jar?: Map<string, string>): Send {
   return async (url, init) => {
     const { origin, pathname } = new URL(url);
@@ -87,7 +87,7 @@ export function stack(owner: string, jar?: Map<string, string>): Send {
     await remember(server.baseUrl, entry, reply.clone());
     if (fault === "lost") throw new TypeError("Connection reset");
     if (reply.status >= 300 && reply.status < 400 && init.redirect === "error") throw new TypeError("Redirect refused");
-    for (const line of reply.headers.getSetCookie()) if (init.credentials === "include") jar?.set(origin, line.split(";")[0]);
+    for (const line of reply.headers.getSetCookie()) if (init.credentials === "include" && line.includes("reslope_session=")) jar?.set(origin, line.split(";")[0]);
     // As from a runtime that followed a redirect although it was told not to.
     return fault === "redirected" ? { status: reply.status, headers: reply.headers, text: () => reply.text(), redirected: true } : reply;
   };
