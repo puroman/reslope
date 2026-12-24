@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { mayNavigate, mayRequest, mayUse, opensInBrowser, partition } from "../src/rules.ts";
+import { isPress, mayNavigate, mayRequest, mayUse, opensInBrowser, partition } from "../src/rules.ts";
 
 const hosted = "https://pages.example.test";
 const local = "http://127.0.0.1:4310";
@@ -61,12 +61,12 @@ describe("Addresses outside the server", () => {
         assert.equal(mayNavigate(address, origin, { main: true, address: origin + "/" }), false, "window of " + origin);
         assert.equal(mayNavigate(address, origin, { main: false, address: origin + "/api/preview/page/" }), false, "preview of " + origin);
         assert.equal(mayNavigate(address, origin, { main: false, address: "" }), request, "embed in " + origin);
+        assert.equal(opensInBrowser(address, origin), browser, "link from " + origin);
       }
-      assert.equal(opensInBrowser(address), browser);
     });
   }
   it("does not send a password in a link to the browser", () => {
-    assert.equal(opensInBrowser("https://name:secret@example.org/"), false);
+    assert.equal(opensInBrowser("https://name:secret@example.org/", hosted), false);
   });
 });
 
@@ -94,9 +94,41 @@ describe("The server itself", () => {
     assert.equal(mayRequest("http://pages.example.test/", hosted), false);
     assert.equal(mayNavigate("https://pages.example.test:8443/", hosted, { main: true, address: hosted + "/" }), false);
   });
+  it("does not include other ports of its computer", () => {
+    const other = ["https://pages.example.test:8443/", "wss://pages.example.test:8443/", "http://pages.example.test/", "ws://pages.example.test/",
+      "http://pages.example.test:443/", "https://pages.example.test./", "https://pages.example.test.:8443/"];
+    for (const address of other) {
+      assert.equal(mayRequest(address, hosted), false, address);
+      assert.equal(mayNavigate(address, hosted, { main: false, address: "" }), false, "embed of " + address);
+    }
+    for (const address of ["https://pages.example.test/", "wss://pages.example.test/"]) {
+      assert.equal(mayRequest(address, "https://pages.example.test:8443"), false, address);
+    }
+    for (const address of ["https://pages.example.test:8443/", "wss://pages.example.test:8443/"]) {
+      assert.equal(mayRequest(address, "https://pages.example.test:8443"), true, address);
+    }
+    assert.equal(mayRequest("https://files.pages.example.test/", hosted), true);
+  });
+  it("is never handed to the system browser", () => {
+    for (const address of ["https://pages.example.test/s/page", "https://pages.example.test:8443/", "http://pages.example.test/", "https://pages.example.test./"]) {
+      assert.equal(opensInBrowser(address, hosted), false, address);
+    }
+  });
   it("never shows a page's own blob in the window", () => {
     assert.equal(mayNavigate("blob:" + local + "/5f3c", local, { main: true, address: local + "/" }), false);
   });
+});
+
+it("counts one press of a mouse button or key once", () => {
+  for (const input of [{ type: "mouseUp", button: "left" }, { type: "mouseUp", button: "middle" },
+    { type: "keyDown", key: "Enter", isAutoRepeat: false }, { type: "keyDown", key: " ", isAutoRepeat: false }]) {
+    assert.equal(isPress(input), true, JSON.stringify(input));
+  }
+  for (const input of [{ type: "mouseDown", button: "left" }, { type: "mouseUp", button: "right" }, { type: "mouseUp" }, { type: "mouseMove" },
+    { type: "keyDown", key: "Enter", isAutoRepeat: true }, { type: "keyDown", key: " ", isAutoRepeat: true },
+    { type: "keyUp", key: "Enter", isAutoRepeat: false }, { type: "keyDown", key: "a", isAutoRepeat: false }]) {
+    assert.equal(isPress(input), false, JSON.stringify(input));
+  }
 });
 
 it("gives only the server's own page a permission, and only to copy and to fill the screen", () => {

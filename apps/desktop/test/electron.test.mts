@@ -19,11 +19,12 @@ const links = (where: string) => ["blank", "same"].map((name, index) => `<a href
 
 /** Tells the test which mouse events a page saw, and where. */
 function watchMouse(where: string) {
+  let clicks = 0;
   for (const type of ["mousedown", "mouseup", "click"]) {
     addEventListener(type, event => {
       const name = (event.target as Element).textContent?.slice(0, 20);
       const size = `${innerWidth}x${innerHeight} ${document.visibilityState}`;
-      void fetch("/saw", { method: "POST", mode: "no-cors", body: `${where} ${type} ${name} (${size})` });
+      void fetch("/saw", { method: "POST", mode: "no-cors", body: `${where} ${type}${type === "click" ? " " + ++clicks : ""} ${name} (${size})` });
     }, true);
   }
 }
@@ -170,14 +171,15 @@ for (const where of ["window", "frame"]) {
 it("opens one outside link in the system browser per click, and none without a click", async () => {
   assert.deepEqual(opened, []);
   const clicks: [seen: string, opens: string, x: number, y: number][] = [
-    ["window click blank", "/window/blank", 100, 25], ["window click same", "/window/extra", 300, 25],
-    ["frame click blank", "/frame/blank", 100, 125], ["frame click same", "/frame/extra", 300, 125],
+    ["window click 1 blank", "/window/blank", 100, 25], ["window click 2 same", "/window/extra", 300, 25],
+    ["frame click 1 blank", "/frame/blank", 100, 125], ["frame click 2 same", "/frame/extra", 300, 125],
   ];
   const expected: string[] = [];
   for (const [seen, address, x, y] of clicks) {
     const log = () => `${seen}:\n${notes.join("\n")}`;
     const arrives = () => notes.some(text => text.includes("page " + seen));
     // A page may miss a click while it is still starting, so repeat one that it never saw. One that it saw must open the link.
+    // Pages number their clicks. If the report of one is lost, the next has the wrong number and the test fails.
     let tries = 0;
     for (; tries < 5 && !arrives(); tries++) {
       note(`test click ${x},${y}`);
