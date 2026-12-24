@@ -23,6 +23,7 @@ function Reader() {
   const frame = useRef<HTMLIFrameElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [version, setVersion] = useState<string | null>(null);
+  const [covered, setCovered] = useState(false);
   const [turn, setTurn] = useState(0);
   useEffect(() => { Object.assign(window, { reloadFrame: () => setTurn(before => before + 1) }); }, []);
   const key = `${version ?? "v2"} ${turn}`;
@@ -31,8 +32,8 @@ function Reader() {
       <iframe key={key} ref={frame} className="fs-frame" title="Preview" sandbox="allow-scripts"
         src={previewTarget("demo", version ?? "v2", "index.html")} />
     </div></div>
-    <div className="reader-header"><div className="reader-engagement" ref={setSlot} /></div>
-    <AnchoredWorkspace {...comments} frameRef={frame} floating={{ reveal: () => {}, actionSlot: slot }}
+    <div className="reader-header" data-tucked={covered || undefined}><div className="reader-engagement" ref={setSlot} /></div>
+    <AnchoredWorkspace {...comments} frameRef={frame} floating={{ reveal: () => {}, actionSlot: slot, onCover: setCovered }}
       previewGeneration={key} onPreviewVersionChange={setVersion} />
   </div>;
 }

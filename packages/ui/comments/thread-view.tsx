@@ -3,7 +3,6 @@ import { ArrowLeft, Check, ChevronDown, ChevronUp, CircleCheck, Ellipsis, MoreHo
 import type { CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
 import { Button, Dot, Menu, MenuItem, Popover, Pressable } from "../design";
-import { relTime } from "../rel-time";
 import { useUi } from "../runtime";
 import { besideAvatar, bodyText, inlineLink, messageTool, quietText } from "./classes";
 import { CommentAuthor } from "./comment-author";
@@ -11,7 +10,7 @@ import { CommentBody } from "./comment-body";
 import { commentRequest } from "./comment-client";
 import { CommentImages } from "./comment-images";
 import { useLocale, useT } from "./locale";
-import { commentAnchorLabel, commentAnchorSource } from "./presentation";
+import { commentAnchorLabel, commentAnchorSource, timeAgo } from "./presentation";
 import { ReactionPicker, Reactions } from "./reactions";
 
 const passageClass = cn("thread-passage m-0 block max-w-full truncate border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-[13px]/[18px] sm:text-xs/4");
@@ -120,7 +119,7 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
 
     {resolved && <p className={cn("comment-resolved mt-3 mb-1 flex flex-wrap items-center gap-1", quietText, "text-(--color-text-secondary)")}>
       <Check size={14} />{t("Resolved by {name}", { name: resolved.resolvedByDisplayName || t("Participant") })}
-      {" · "}<time title={new Date(resolved.resolvedAt).toLocaleString(locale)}>{relTime(resolved.resolvedAt, t, locale)}</time>
+      {" · "}<time title={new Date(resolved.resolvedAt).toLocaleString(locale)}>{timeAgo(resolved.resolvedAt, t, locale, true)}</time>
     </p>}
   </article>;
 }
@@ -148,7 +147,7 @@ export function ThreadHeader({ detail, source, at, count, busy, menu, onStep, on
       {resolved ? <RotateCcw /> : <Check />}{t(resolved ? "Reopen" : "Resolve")}
     </Button>}
     <Popover label={t("Comment options")} align="end" trigger={<Button variant="ghost" size="sm" iconOnly className="thread-options" aria-label={t("Comment options")}><Ellipsis /></Button>}>
-      <div className={cn("comment-workspace thread-menu -m-1 grid w-65 gap-1", bodyText)}><p className={cn("m-0 px-2 py-1", quietText)}>{source}</p>{menu}</div>
+      <div className={cn("comment-workspace thread-menu -m-1 grid w-65 gap-1 max-sm:w-76", bodyText)}><p className={cn("m-0 px-2 py-1", quietText)}>{source}</p>{menu}</div>
     </Popover>
     {!onBack && <>
       <Button variant="ghost" size="sm" iconOnly aria-label={t("Open in the panel")} title={t("Open in the panel")} onClick={onOpenPanel}><PanelRight /></Button>

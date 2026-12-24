@@ -1,5 +1,6 @@
 /* The frame that the reader and the notification view share: a bar over the preview. The comments set
    data-dock and draw into the bar, and their screens use these names without classes of their own. */
+@keyframes comment-pins-settle { 0%, 30% { opacity: 0; } }
 @layer components {
   .fs-viewer[data-floating] {
     --header-height: calc(var(--space-12) + var(--space-2) + env(safe-area-inset-top));
@@ -14,11 +15,17 @@
   .fs-viewer[data-floating]:has(:where(.reader-header[data-tucked])) { --reader-top: env(safe-area-inset-top, 0px); }
   .fs-viewer[data-floating]:has(:where(.reader-header[data-tucked] :focus-visible)) { --reader-top: var(--header-height); }
 
-  /* Docking narrows the stage once and slides it with a transform, so the artifact reflows a single
-     time and nothing below it shifts while the panel moves in. */
+  /* A docked panel takes room from the page. While it slides, the page keeps its full width and moves along by half of
+     the panel, which brings its middle to where it will stay. Only then does it become narrower, so its text wraps once.
+     `data-docking` marks that time, and "from" the instant before the way back, when the page takes its full width again. */
   [data-floating] .fs-stage-wrap { transition: translate var(--duration-base) var(--ease-out); }
-  [data-dock] .fs-stage-wrap { right: var(--activity-dock); }
-  [data-dock="left"] .fs-stage-wrap { translate: var(--activity-dock) 0; }
+  [data-dock="right"] .fs-stage-wrap { right: var(--activity-dock); }
+  [data-dock="left"] .fs-stage-wrap { left: var(--activity-dock); }
+  [data-dock][data-docking] .fs-stage-wrap { inset: 0; translate: calc(var(--activity-dock) / 2) 0; }
+  [data-dock="right"][data-docking] .fs-stage-wrap { translate: calc(var(--activity-dock) / -2) 0; }
+  [data-dock]:not([data-docking=""]) .fs-stage-wrap { transition: none; }
+  /* After a change of width the page needs a moment to tell where its comments are now. The pins fade in at their new places. */
+  [data-dock]:not([data-docking]) .comment-pins, [data-docking]:not([data-dock]) .comment-pins { animation: comment-pins-settle var(--duration-base) var(--ease-out); }
 
   .reader-header {
     position: fixed;

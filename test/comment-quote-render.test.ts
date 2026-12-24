@@ -26,13 +26,12 @@ function preview(surface: string, excerpt: string) {
   return render(createElement(ThreadView, { detail, actions, busy: false, endpoint: "/api/v1/artifacts/test/comments" }));
 }
 
-it("quotes a whole-file comment compactly in the thread and names the page in the list", () => {
+it("names the whole page alike in the thread and the list, without its text", () => {
   const thread = preview("thread", "文".repeat(2000)), list = preview("list", "文".repeat(2000));
-  expect(thread).toContain("Comment on the whole file");
-  expect(thread).toContain("文".repeat(120) + "…");
-  expect(thread).not.toContain("文".repeat(121));
-  expect(list).toContain("Whole page");
-  expect(list).not.toContain("文");
+  for (const shown of [thread, list]) {
+    expect(shown).toContain("Whole page");
+    expect(shown).not.toContain("文");
+  }
 });
 
 const body = '`code` [link](https://example.com) <img src=x onerror=alert(1)>';

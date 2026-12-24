@@ -134,7 +134,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await open("&select");
     await page.locator(".comment-start").click();
     await page.waitForSelector(".comment-selection");
-    expect(await page.$(".comment-panel")).toBeNull();
+    await page.waitForSelector(".comment-panel", { hidden: true });
     await pick("Release checklist");
     await page.waitForSelector(".comment-composer-sheet textarea");
     await page.type(".comment-composer-sheet textarea", "Too long");
@@ -195,6 +195,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.waitForSelector(".comment-composer .comment-login");
     await send();
     await closed();
+    await page.locator('[aria-label="All comments"]').click();
     await write("Next");
     expect(await page.$(".comment-composer .comment-login")).toBeNull();
   });
@@ -314,6 +315,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await send();
     await closed();
     expect(api.posted()).toMatchObject([{ body: "Reply from last week", clientRequestId: REQUEST }]);
+    await page.locator('[aria-label="All comments"]').click();
+    await page.waitForSelector(saved);
     expect(await page.$$eval(saved + " a", links => links.map(link => link.textContent))).toEqual(
       expect.arrayContaining(["Resume saved draft: Comment from last week", "Resume saved draft: Without a position in its key"]));
   });
@@ -395,7 +398,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await openThread(id);
     const author = async () => {
       await page.waitForSelector(".comment-conversation .comment-author b");
-      return text(".comment-conversation .comment-author b");
+      return text(".comment-conversation .comment-author span:has(> b)");
     };
     expect(await author()).toContain("(you)");
     await page.type(reply, "My unfinished answer");
