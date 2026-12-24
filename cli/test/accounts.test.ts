@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { beforeAll, expect, onTestFinished, vi } from "vitest";
-import { signedIn } from "../src/accounts.js";
+import { select, signedIn } from "../src/accounts.js";
 import { run } from "../src/cli.js";
 import { ReslopeClient } from "../src/client.js";
 import { LINK_FILE } from "../src/link.js";
@@ -20,11 +20,11 @@ const hostFile = (server: { url: string }) => new URL(server.url).host.replace("
 const mode = (path: string) => statSync(path).mode & 0o777;
 
 /** Runs commands and keeps everything printed, to check that no token is ever shown. */
-function terminal(issued: string[] = []) {
+function terminal(issued: string[] = [], send?: typeof fetch) {
   async function command(status: number, ...args: string[]) {
     const output: string[] = [], errors: string[] = [];
     const code = await run(args, { out: line => output.push(line), err: line => errors.push(line), stdin: async () => "<p>Tide</p>", openUrl: async () => {} },
-      (baseUrl, token) => new ReslopeClient({ baseUrl, token, sleep: async () => {} }));
+      (baseUrl, token) => new ReslopeClient({ baseUrl, token, sleep: async () => {}, fetch: send }));
     const text = output.join("\n"), error = errors.join("\n");
     expect(code, error).toBe(status);
     for (const token of issued) expect(text + error).not.toContain(token);
@@ -40,8 +40,8 @@ async function second() {
 }
 
 /** The files an earlier version leaves behind after `reslope login`. */
-function earlier(dir: string, server: FakeServer, email = "dev@example.com") {
-  const token = server.token(email);
+function earlier(dir: string, server: FakeServer, email: string | null = "dev@example.com") {
+  const token = server.token(email ?? "");
   put(dir, "profile/config.json", JSON.stringify({ baseUrl: server.url, email }, null, 2) + "\n");
   put(dir, "profile/tokens/" + hostFile(server), token);
   return token;
@@ -153,22 +153,132 @@ it("removing the other account on a server leaves the current one's stored copy"
   expect(saved(dir, "tokens", hostFile(server))).toBe(token);
 });
 
-it("takes over a sign-in and a sign-out made by an earlier version afterwards", async ({ dir, server }) => {
-  const { ann, bob, command, json } = await pair(server);
-  const other = await second();
-  earlier(dir, other);
-  expect(await json("whoami")).toMatchObject({ connection: "dev@127.0.0.1", baseUrl: other.url, current: true });
-  expect((await json("accounts")).accounts).toHaveLength(3);
-  // The earlier version signs in again as an account that is already listed.
-  const token = earlier(dir, server, "ann@example.com");
-  expect(await json("whoami")).toMatchObject({ connection: ann });
-  expect((await json("accounts")).accounts.map((row: { name: string }) => row.name)).toEqual([ann, bob, "dev@127.0.0.1"]);
-  expect(await json("--account", bob, "whoami")).toMatchObject({ email: "bob@example.com" });
-  // Its logout removes only the token file.
-  rmSync(profile(dir, "tokens", hostFile(server)));
+it("leaves the list alone when an earlier version signs in after the take-over", async ({ dir, server }) => {
+  const other = await second(), { command, json } = terminal();
+  earlier(dir, server, "ann@example.com");
+  const ann = (await json("whoami")).connection;
+  earlier(dir, server, "eve@example.com");
+  earlier(dir, other, "zed@example.com");
+  expect(await json("whoami")).toMatchObject({ connection: ann, current: true, email: "ann@example.com", baseUrl: server.url });
+  expect(await json("--base", server.url, "whoami")).toMatchObject({ connection: ann, email: "ann@example.com" });
+  expect((await json("accounts")).accounts).toHaveLength(1);
+  // A server with nothing listed is still read from the earlier version's files.
+  expect(await json("--base", other.url, "whoami")).toMatchObject({ email: "zed@example.com" });
+  await command(0, "logout");
   await command(3, "find", "--limit", "1");
-  expect((await json("accounts")).accounts[0]).toMatchObject({ name: ann, signedIn: false });
-  expect(readdirSync(profile(dir, "credentials")).map(id => saved(dir, "credentials", id)).join()).not.toContain(token);
+});
+
+it("never reads the single token file of the first versions for another server", async ({ dir, server }) => {
+  const [b, c] = [await second(), await second()];
+  const first = server.token("ann@example.com");
+  put(dir, "profile/token", first);
+  earlier(dir, b, "bob@example.com");
+  const { command, json } = terminal([first]);
+  const bob = (await json("accounts")).accounts[0].name;
+  c.state.loginEmail = "carol@example.com";
+  await json("--base", c.url, "login", "--no-open");
+  await command(0, "--account", bob, "logout");
+  await command(0, "accounts", "use", bob);
+  expect(await json("whoami")).toMatchObject({ connection: bob, tokenStatus: "none" });
+  expect((await json("accounts")).accounts[0]).toMatchObject({ name: bob, signedIn: false });
+  expect(b.state.requests.map(request => request.auth)).not.toContain("Bearer " + first);
+  expect(existsSync(profile(dir, "token"))).toBe(false);
+});
+
+it("signs in accounts without an email, and keeps two of them apart", async ({ dir, server }) => {
+  const { command, json } = terminal();
+  server.state.loginEmail = null;
+  const signIn = async (id: string) => {
+    server.state.loginId = id;
+    return (await json("--base", server.url, "login", "--no-open")).connection as string;
+  };
+  const first = await signIn("account_1"), other = await signIn("account_2");
+  expect(other).not.toBe(first);
+  expect(await signIn("account_1")).toBe(first);
+  expect((await json("accounts")).accounts.map((row: { name: string }) => row.name)).toEqual([first, other]);
+  expect(await json("whoami")).toMatchObject({ connection: first, email: null, tokenStatus: "ok" });
+  expect((await command(0, "accounts")).text).toContain("(unknown account)");
+});
+
+it("takes over a sign-in without an email", async ({ dir, server }) => {
+  earlier(dir, server, null);
+  expect((await terminal().json("accounts")).accounts).toMatchObject([{ email: null, current: true, signedIn: true }]);
+});
+
+it("gives no token to another path or scheme on a listed host, and signs nothing out there", async ({ dir, server }) => {
+  const { command, json } = terminal();
+  await signedIn(server.url + "/a", server.token("ann@example.com"), { email: "ann@example.com" });
+  expect((await select({ base: server.url + "/b" }))?.token).toBeNull();
+  await command(0, "--base", server.url + "/b", "logout");
+  expect((await json("accounts")).accounts).toMatchObject([{ signedIn: true }]);
+  expect(existsSync(profile(dir, "tokens", hostFile(server)))).toBe(true);
+
+  await signedIn("https://shelf.example.test", "ahp_shelf", { email: "ann@example.com" });
+  expect((await select({ base: "http://shelf.example.test" }))?.token).toBeNull();
+});
+
+/** For a host with listed connections, `tokens/<host>` holds the current one's token if it is there, and nothing otherwise. */
+function expectCopies(dir: string) {
+  const { connections, currentId } = JSON.parse(saved(dir, "connections.json"));
+  const current = connections.find((row: { id: string }) => row.id === currentId);
+  const token = current && existsSync(profile(dir, "credentials", current.id))
+    ? JSON.parse(saved(dir, "credentials", current.id)).tokens.accessToken : undefined;
+  for (const row of connections) {
+    const host = hostFile({ url: row.baseUrl }), file = profile(dir, "tokens", host);
+    expect(existsSync(file) ? readFileSync(file, "utf8").trim() : undefined, row.label)
+      .toBe(token && hostFile({ url: current.baseUrl }) === host ? token : undefined);
+  }
+}
+
+it("keeps the copy for earlier versions in step after login, use, logout and remove", async ({ dir, server }) => {
+  const other = await second(), { command, json } = terminal();
+  const signIn = async (target: FakeServer, email: string) => {
+    target.state.loginEmail = email;
+    const { connection } = await json("--base", target.url, "login", "--no-open");
+    expectCopies(dir);
+    return connection as string;
+  };
+  const ann = await signIn(server, "ann@example.com"), carol = await signIn(other, "carol@example.com");
+  const bob = await signIn(server, "bob@example.com");
+  for (const args of [["use", carol], ["use", ann], ["use", bob]]) {
+    await command(0, "accounts", ...args);
+    expectCopies(dir);
+  }
+  await command(0, "--account", ann, "logout");
+  expectCopies(dir);
+  await command(0, "logout");
+  expectCopies(dir);
+  await signIn(server, "bob@example.com");
+  await signIn(server, "ann@example.com");
+  await command(0, "accounts", "use", bob);
+  // An earlier version renews ann, then signs in elsewhere.
+  const renewed = earlier(dir, server, "ann@example.com");
+  earlier(dir, other, "carol@example.com");
+  await command(0, "accounts", "remove", ann);
+  expectCopies(dir);
+  expect(saved(dir, "tokens", hostFile(server))).not.toBe(renewed);
+  await command(0, "accounts", "remove", carol);
+  expectCopies(dir);
+  expect(existsSync(profile(dir, "tokens", hostFile(other)))).toBe(false);
+});
+
+it("prints no control characters from the server, and keeps --account in retry hints", async ({ dir, server }) => {
+  const refuse: typeof fetch = async (url, init) => /\/(description|shares?)$/.test(new URL(String(url)).pathname) && init?.method !== "GET"
+    ? Response.json({ error: "refused" }, { status: 403 }) : fetch(url, init);
+  const { command, json } = terminal([], refuse);
+  server.state.loginEmail = "eve\u001b[2J\u009b31m@example.com";
+  const login = await command(0, "--base", server.url, "login", "--no-open");
+  const name = (await json("accounts")).accounts[0].name;
+  const printed = [login, await command(0, "accounts"), await command(0, "whoami"), await command(0, "accounts", "use", name),
+    await command(2, "--account", "nobody", "find")];
+  for (const { text, error } of printed) expect(text + error).not.toMatch(/[\u001b\u009b]/);
+
+  const file = put(dir, "note.html", "<title>Note</title>");
+  for (const flags of [["--description", "Tide"], ["--share", "public"]]) {
+    const { error } = await command(5, "--account", name, "publish", file, ...flags);
+    expect(error).toContain(`reslope --account=${name} `);
+    expect(error).not.toMatch(/(?<!`)reslope (set|access) /);
+  }
 });
 
 it("uses the connection of a linked folder's server", async ({ dir, server }) => {
