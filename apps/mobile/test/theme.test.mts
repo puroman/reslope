@@ -55,3 +55,8 @@ for (const [platform, font] of [["ios", "system-ui"], ["android", "normal"]] as 
     }
   });
 }
+
+it("starts on the theme's background", () => {
+  const [, splash] = require("../app.json").expo.plugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === "expo-splash-screen");
+  assert.deepEqual(splash, { backgroundColor: expected.light.background, dark: { backgroundColor: expected.dark.background } });
+});
