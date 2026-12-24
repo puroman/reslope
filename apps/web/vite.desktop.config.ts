@@ -10,6 +10,7 @@ const desktop = at("src/desktop/");
 const replacements = new Map([
   [at("src/document.tsx"), desktop + "document.tsx"],
   [at("src/browser-analytics.tsx"), desktop + "browser-analytics.tsx"],
+  [at("src/agent-page.tsx"), desktop + "agent-page.tsx"],
   [at("../../packages/contracts/src/instance.ts"), desktop + "instance.ts"],
   [at("../../packages/ui/user-avatar.tsx"), desktop + "user-avatar.tsx"],
 ]);
@@ -48,6 +49,7 @@ export default defineConfig({
   root: desktop,
   base: "./",
   publicDir: false,
+  define: { "import.meta.env.VITE_DESKTOP": "true" },
   plugins: [desktopModules(), tailwindcss()],
   build: {
     license: { fileName: "licenses.json" },
