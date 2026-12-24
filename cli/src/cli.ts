@@ -202,8 +202,8 @@ function identity({ program, base, client, chosen, context, make, noBase, io, ou
   program.command("logout").description(t("Forget the stored token for this server"))
     .action(async () => {
       const url = base(), { connection } = chosen().selection!;
-      await signOut(url, connection?.id);
-      emit({ signedIn: false }, () => out("Token removed."));
+      const removed = await signOut(url, connection?.id);
+      emit({ signedIn: false, ...!removed && { removed } }, () => out(removed ? "Token removed." : "No token is stored for this address."));
     });
   program.command("whoami").description(t("Check the connected account and server; credentials are already stored after login"))
     .action(async () => {
