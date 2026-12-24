@@ -46,8 +46,9 @@ function ReaderRecoveryActions({ identity, basename, t, primary = true }: { iden
 
 export function MainPasscodePage({ page, basename, t }: { page: Extract<ShellPage, { page: "main-passcode" }>; basename: string; t: Translator }) {
   const { slug, version, error, identity } = page;
+  const { onSubmit, unavailable } = usePasscodeSubmit();
   const action = mountedPath(basename, `/api/v1/artifacts/${encodeURIComponent(slug)}/main-sharing/unlock`);
-  return <MainPasscodeForm action={action} onSubmit={usePasscodeSubmit()} homeHref={mountedPath(basename, "/")} version={version} error={error}
+  return <MainPasscodeForm action={action} onSubmit={onSubmit} homeHref={mountedPath(basename, "/")} version={version} error={unavailable ? "unavailable" : error}
     label={identity.user?.email || identity.user?.displayName} signInEnabled={identity.oidcEnabled} t={t}>
     <ReaderRecoveryActions identity={identity} basename={basename} t={t} primary={false} />
   </MainPasscodeForm>;
@@ -70,8 +71,9 @@ export function ReaderRecoveryPage({ page, basename, t }: {
 }
 
 export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { page: "share" }>; basename: string; t: Translator }) {
-  const { share, token, version, instance, unlockError } = page;
-  const submitPasscode = usePasscodeSubmit();
+  const { share, token, version, instance } = page;
+  const { onSubmit, unavailable } = usePasscodeSubmit();
+  const unlockError = unavailable ? "unavailable" : page.unlockError;
   const versionQuery = version ? `?${new URLSearchParams({ version })}` : "";
   if (share.kind === "read") {
     const { slug, title, description, artifactKind, mode, version, visit, discussion, status, forkNeedsLogin } = share;
@@ -83,10 +85,11 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
       wrong: t("Incorrect passcode. Please try again."),
       empty: t("Please enter the passcode."),
       slow: t("Too many attempts. Please try again later."),
+      unavailable: t("The service is temporarily unavailable."),
     };
     return <FocusCard title={t("Enter the passcode")}
       description={t("The person who shared this link protected it with a passcode.")}>
-      <form method="post" className={focusStack} action={mountedPath(basename, `/api/v1/shares/${encodeURIComponent(token)}/unlock${versionQuery}`)} onSubmit={submitPasscode}>
+      <form method="post" className={focusStack} action={mountedPath(basename, `/api/v1/shares/${encodeURIComponent(token)}/unlock${versionQuery}`)} onSubmit={onSubmit}>
         <Field label={t("Passcode")}>
           <Input name="passcode" autoComplete="off" spellCheck={false} required maxLength={64}
             aria-invalid={!!unlockError} aria-describedby="share-passcode-feedback" />

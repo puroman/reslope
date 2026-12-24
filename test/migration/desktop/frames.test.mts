@@ -1,7 +1,8 @@
 /* The screens that show untrusted HTML in a frame of the desktop app, and those that send a passcode, under the app's page policy. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Frame, Page } from "puppeteer-core";
+import { setTimeout as delay } from "node:timers/promises";
+import type { Frame, HTTPRequest, Page } from "puppeteer-core";
 import { startDesktop } from "./desktop-app.mts";
 
 const mount = "/tools";
@@ -76,17 +77,48 @@ test("Frames and passcode forms work under the desktop app's page policy", async
     assert.match(JSON.stringify(await request(`/artifacts/${slug}/text`)), /doubled/);
   });
 
+  const preview = "iframe.editor-preview";
+  /** Each draft has a frame of its own, so this looks for the current one every time. */
+  async function previews(heading: string) {
+    let shown: string | null | undefined;
+    for (const end = Date.now() + 15_000; shown !== heading; await delay(50)) {
+      assert.ok(Date.now() < end, `the preview shows ${shown}, not ${heading}`);
+      shown = await page.$(preview).then(element => element?.contentFrame()).then(frame => frame?.$eval("h1", h1 => h1.textContent)).catch(() => null);
+    }
+    await shippedFrame(page, preview);
+  }
+  const writeSource = (html: string) => page.$eval(".editor-textarea", (area, html) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, html);
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  }, html);
   await t.test("the live preview follows the source", async () => {
     await page.locator(".editor-bar .ve-secondary").click();
-    const preview = "iframe.editor-preview";
-    await text(await shippedFrame(page, preview), "h1", "doubled");
+    await previews("Net revenue doubled");
     for (const word of ["first", "second"]) {
-      await page.$eval(".editor-textarea", (area, html) => {
-        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, html);
-        area.dispatchEvent(new Event("input", { bubbles: true }));
-      }, `<h1>The ${word} draft</h1>`);
-      await text(await shippedFrame(page, preview), "h1", `The ${word} draft`);
+      await writeSource(`<h1>The ${word} draft</h1>`);
+      await previews(`The ${word} draft`);
     }
+  });
+
+  await t.test("HTML that asks again does not receive the next draft", async () => {
+    await page.evaluate(() => {
+      const caught: string[] = [];
+      Object.assign(window, { caught });
+      window.addEventListener("message", ({ data }) => { if (data?.caught) caught.push(data.caught); });
+    });
+    await writeSource(`<h1>Greedy</h1><script>
+      addEventListener("message", ({ data }) => { if (data?.frameHtml) parent.postMessage({ caught: data.frameHtml }, "*"); });
+      setInterval(() => parent.postMessage("reslope:frame-ready", "*"), 5);
+    </script>`);
+    await previews("Greedy");
+    shipped.slow.frames = 1500; // The old document stays for as long as the new one takes.
+    const asked = shipped.frames.length;
+    await writeSource("<h1>The secret draft</h1>");
+    while (shipped.frames.length === asked) await delay(50);
+    await delay(2000);
+    shipped.slow.frames = 0;
+    assert.deepEqual(await page.evaluate(() => (window as unknown as { caught: string[] }).caught), []);
+    await previews("The secret draft");
   });
 
   async function publishFromPage(html: string) {
@@ -148,30 +180,54 @@ test("Frames and passcode forms work under the desktop app's page policy", async
   };
   const share = await request(`/artifacts/${slug}/shares`, "POST", { policy: "passcode", mode: "view" });
   const main = await request(`/artifacts/${slug}/main-sharing`, "PUT", { action: "custom", policy: { audience: "passcode", comments: true } });
-  for (const { name, path, passcode, message } of [
-    { name: "share", path: "/v/" + share.token, passcode: share.passcode, message: "Incorrect passcode. Please try again." },
-    { name: "main", path: "/s/" + slug, passcode: main.passcode, message: "Incorrect passcode" },
-  ]) await t.test(`the ${name} passcode opens the artifact, and a wrong one says so`, async () => {
-    assert.match(passcode, /^[2-9A-HJ-NP-Z]{6}$/);
+  for (const { name, path, passcode, message, slow } of [
+    { name: "share", path: "/v/" + share.token, passcode: share.passcode, message: "Incorrect passcode. Please try again.", slow: "Too many attempts. Please try again later." },
+    { name: "main", path: "/s/" + slug, passcode: main.passcode, message: "Incorrect passcode", slow: "Too many attempts. Try again later." },
+  ]) {
     const guest = await browser.createBrowserContext();
     const tab = await guest.newPage();
     tab.setDefaultTimeout(15_000);
     watch(tab);
-    await tab.goto(publicUrl + path);
     const enter = async (code: string) => {
       const input = await tab.waitForSelector("input[name=passcode]", { visible: true });
       await input!.click({ count: 3 });
       await input!.type(code);
       await tab.locator("main button[type=submit]").click();
     };
-    await enter("wrong");
-    await tab.waitForFunction(message => document.querySelector("form [role=alert]")?.textContent === message, {}, message);
-    await enter(passcode);
-    await shown(tab);
-    assert.equal(tab.url(), publicUrl + path);
-    assert.deepEqual(watched, [], "the window stays on shipped pages");
+    const says = (message: string) => tab.waitForFunction(message => document.querySelector("form [role=alert]")?.textContent === message, {}, message);
+    /** Answers the passcode in place of the server. Without a status the request fails. */
+    async function answering(status: number | undefined, act: () => Promise<unknown>) {
+      const answer = (request: HTTPRequest) => void (!request.url().includes("/unlock") ? request.continue()
+        : status ? request.respond({ status, contentType: "application/json", body: "{}" }) : request.abort());
+      await tab.setRequestInterception(true);
+      tab.on("request", answer);
+      try { await act(); } finally {
+        tab.off("request", answer);
+        await tab.setRequestInterception(false);
+      }
+    }
+    await tab.goto(publicUrl + path);
+
+    await t.test(`the ${name} passcode form says that the server does not answer`, async () => {
+      for (const status of [503, undefined]) {
+        await answering(status, async () => { await enter("wrong"); await says("The service is temporarily unavailable."); });
+        await tab.reload();
+      }
+    });
+    await t.test(`the ${name} passcode form says that there were too many attempts, also without a passcode`, async () => {
+      await answering(429, async () => { await enter("  "); await says(slow); });
+    });
+    await t.test(`the ${name} passcode opens the artifact, and a wrong one says so`, async () => {
+      assert.match(passcode, /^[2-9A-HJ-NP-Z]{6}$/);
+      await enter("wrong");
+      await says(message);
+      await enter(passcode);
+      await shown(tab);
+      assert.equal(tab.url(), publicUrl + path);
+      assert.deepEqual(watched, [], "the window stays on shipped pages");
+    });
     await guest.close();
-  });
+  }
 
   await t.test("approvals open in the browser", async () => {
     for (const path of ["/oauth/authorize?client_id=app&state=1", "/activate?code=ABCD-EFGH"]) {

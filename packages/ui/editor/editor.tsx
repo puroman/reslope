@@ -302,14 +302,14 @@ function SourcePreview({ title, bind, versionId, src, html = "", runtime, connec
   title: string; versionId: string; src?: string; html?: string; runtime?: string; connectSrc?: string[];
   bind: ReturnType<typeof useEditorServices>["bindPreviewData"];
 }) {
-  const frame = useRef<HTMLIFrameElement>(null);
+  // The desktop build makes a new frame for each text, so the binding follows the element.
+  const bound = useCallback((frame: HTMLIFrameElement | null) => frame ? bind(frame, versionId) : undefined, [bind, versionId]);
   const [shown, setShown] = useState(html);
   useEffect(() => {
     const timer = window.setTimeout(() => setShown(html), 400);
     return () => window.clearTimeout(timer);
   }, [html]);
-  useLayoutEffect(() => frame.current ? bind(frame.current, versionId) : undefined, [bind, versionId]);
-  const common = { ref: frame, title, className: "editor-preview min-h-0 w-full flex-1 border-0 bg-(--color-preview-light)" };
+  const common = { ref: bound, title, className: "editor-preview min-h-0 w-full flex-1 border-0 bg-(--color-preview-light)" };
   const sandbox = "allow-scripts allow-forms allow-modals allow-popups";
   return src ? <iframe {...common} src={src} sandbox={sandbox + " allow-downloads"} />
     : <HtmlFrame {...common} html={withConnectSrcMeta(withPreviewRuntime(shown, runtime), connectSrc)} sandbox={sandbox} />;
