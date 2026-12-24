@@ -118,7 +118,7 @@ for (const mount of ["", "/migration"]) {
       vi.stubEnv("RESLOPE_CSP_CONNECT_SRC", "https://other.example");
       browser = await launch({
         executablePath: process.env.E2E_CHROME!,
-        args: process.env.E2E_CHROME_NO_SANDBOX === "1" ? ["--no-sandbox"] : [],
+        args: process.env.CI ? ["--no-sandbox"] : [],
         headless: true,
       });
       const owner = await upsertUser({

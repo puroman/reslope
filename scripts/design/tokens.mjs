@@ -93,7 +93,7 @@ const motionAndTransparency = `
 }
 `;
 
-const avatarTones = ["#52525b", "#4f46e5", "#0f766e", "#b45309", "#6d28d9", "#be185d", "#1d4ed8", "#3f6212"];
+const avatarTones = ["#a21caf", "#4f46e5", "#0f766e", "#b45309", "#6d28d9", "#be185d", "#1d4ed8", "#3f6212"];
 
 const onAvatar = { L: 1, C: 0, H: 0 };
 

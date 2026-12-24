@@ -1,27 +1,23 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowLeft, Check, ChevronDown, ChevronUp, CircleCheck, Ellipsis, MoreHorizontal, RotateCcw, X } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { ArrowLeft, Check, ChevronDown, ChevronUp, CircleCheck, Ellipsis, MoreHorizontal, PanelRight, RotateCcw, X } from "lucide-react";
 import type { CommentMessage, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
-import { Button, Dot, Popover, Pressable } from "../design";
-import { overlaySurface } from "../design/overlay";
-import { relTime } from "../rel-time";
+import { Button, Dot, Menu, MenuItem, Popover, Pressable } from "../design";
 import { useUi } from "../runtime";
-import { besideAvatar, bodyText, inlineLink, messageTool, quietText } from "./classes";
+import { besideAvatar, bodyText, inlineLink, messageTool, quietText, touchRow } from "./classes";
 import { CommentAuthor } from "./comment-author";
 import { CommentBody } from "./comment-body";
 import { commentRequest } from "./comment-client";
 import { CommentImages } from "./comment-images";
 import { useLocale, useT } from "./locale";
-import { commentAnchorLabel, commentAnchorSource } from "./presentation";
+import { commentAnchorLabel, commentAnchorSource, timeAgo } from "./presentation";
 import { ReactionPicker, Reactions } from "./reactions";
 
-const passageClass = cn("thread-passage m-0 block max-w-full truncate border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-[13px]/[18px] sm:text-xs/4");
+const passageClass = cn("thread-passage m-0 block max-w-full border-l-2 border-ring px-2 text-left text-(--color-text-secondary) max-sm:text-[13px]/[18px] sm:text-xs/4");
 /* They show with the pointer or the keyboard on them, and stay while one of their menus is open. */
 const toolsClass = cn("absolute top-0 right-0 flex rounded-lg bg-card",
   "[@media(hover:hover)]:[&:not(:hover>*,:focus-within,:has([open],[aria-expanded=true]))]:opacity-0");
 const messageClass = "comment-message relative mt-3 wrap-anywhere";
-const messageMenuClass = cn("absolute top-full right-0 z-(--layer-raised) grid min-w-32 p-1", overlaySurface);
-const messageMenuButton = "justify-start px-2 font-normal max-sm:min-h-11";
 
 export interface ThreadActions {
   edit(message: CommentMessage): void;
@@ -57,14 +53,6 @@ function useOpenedNotification({ messages }: CommentThreadDetail, busy: boolean,
   }, [path, messages, busy, moreReplies, opened]);
 }
 
-function closeMenuOnEscape(event: KeyboardEvent) {
-  const menu = event.key === "Escape" && (event.target as Element).closest("details[open]");
-  if (!menu) return;
-  event.stopPropagation();
-  menu.removeAttribute("open");
-  menu.querySelector("summary")?.focus();
-}
-
 /** The conversation of one comment. */
 export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, endpoint, shareToken, query, actions, notification, editing, notices }: {
   detail: CommentThreadDetail; unreadReplies?: boolean;
@@ -86,10 +74,12 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
   const answer = thread.resultVersionId ? thread : null;
   const once = (run: () => void) => ({ "aria-disabled": busy || undefined, onClick: () => { if (!busy) run(); } });
 
-  return <article className="comment-conversation comment-thread" onKeyDown={closeMenuOnEscape}>
+  return <article className="comment-conversation comment-thread">
     {thread.anchor.kind !== "document" && actions.locate
-      ? <Pressable className={passageClass} title={`${t("View location")} · ${commentAnchorSource(thread.anchor, t)}`} onClick={actions.locate}>{passage}</Pressable>
-      : <p className={passageClass}>{passage}</p>}
+      ? <Pressable className={cn(passageClass, "pointer-coarse:py-1")} title={`${t("View location")} · ${commentAnchorSource(thread.anchor, t)}`} onClick={actions.locate}>
+        {/* The button itself must not cut off its touch area. */}
+        <span className="block truncate">{passage}</span></Pressable>
+      : <p className={cn(passageClass, "truncate")}>{passage}</p>}
     {elsewhere && number !== undefined && <div className={cn("comment-original-version mt-1.5", quietText)}>
       {t("Written on version {n}", { n: number })}
       {actions.openOriginal && <Pressable className={inlineLink} onClick={actions.openOriginal}>{t("Open version {n}", { n: number })}</Pressable>}
@@ -118,13 +108,10 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
         {visible && <Reactions reactions={message.reactions} canReact={permissions.canReply} busy={busy} onToggle={react} />}
         <div className={toolsClass}>
           {visible && permissions.canReply && <ReactionPicker reactions={message.reactions} busy={busy} onToggle={react} />}
-          {(allowed?.canEdit || allowed?.canDelete) && <details className="comment-message-menu relative">
-            <summary className={cn("list-none [&::-webkit-details-marker]:hidden", messageTool)} aria-label={t("Message actions")}><MoreHorizontal size={16} /></summary>
-            <div className={messageMenuClass}>
-              {allowed.canEdit && <Button variant="ghost" size="sm" className={messageMenuButton} {...once(() => actions.edit(message))}>{t("Edit")}</Button>}
-              {allowed.canDelete && <Button variant="ghost" size="sm" className={messageMenuButton} {...once(() => actions.remove(message))}>{t("Delete")}</Button>}
-            </div>
-          </details>}
+          {(allowed?.canEdit || allowed?.canDelete) && <Menu align="end" trigger={<Pressable className={cn("comment-message-menu", messageTool)} aria-label={t("Message actions")}><MoreHorizontal size={16} /></Pressable>}>
+            {allowed.canEdit && <MenuItem label={t("Edit")} disabled={busy} onClick={() => actions.edit(message)} />}
+            {allowed.canDelete && <MenuItem label={t("Delete")} tone="danger" disabled={busy} onClick={() => actions.remove(message)} />}
+          </Menu>}
         </div>
       </div>;
     })}
@@ -134,51 +121,52 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
 
     {resolved && <p className={cn("comment-resolved mt-3 mb-1 flex flex-wrap items-center gap-1", quietText, "text-(--color-text-secondary)")}>
       <Check size={14} />{t("Resolved by {name}", { name: resolved.resolvedByDisplayName || t("Participant") })}
-      {" · "}<time title={new Date(resolved.resolvedAt).toLocaleString(locale)}>{relTime(resolved.resolvedAt, t, locale)}</time>
+      {" · "}<time title={new Date(resolved.resolvedAt).toLocaleString(locale)}>{timeAgo(resolved.resolvedAt, t, locale, true)}</time>
     </p>}
   </article>;
 }
 
 /** What stands above a conversation: where it is among the others, and what can be done with it. */
-export function ThreadHeader({ detail, source, at, count, busy, menu, onStep, onBack, onToggleResolved, onClose }: {
+export function ThreadHeader({ detail, source, at, count, busy, menu, onStep, onBack, onToggleResolved, onOpenPanel, onClose }: {
   detail: CommentThreadDetail; source: string;
   /** Its place in the list, from 0, or -1 when the list does not hold it. */
   at: number; count: number;
   busy: boolean; menu: ReactNode;
-  onStep: (by: 1 | -1) => void; onBack?: () => void; onToggleResolved: () => void; onClose?: () => void;
+  onStep: (by: 1 | -1) => void; onToggleResolved: () => void;
+  /** Leads back to the list. Only a thread in the panel has it; one in a card can be closed or moved to the panel. */
+  onBack?: () => void;
+  onOpenPanel: () => void; onClose: () => void;
 }) {
   const t = useT(), { permissions, thread } = detail;
   const resolved = thread.resolution.status === "resolved";
-  return <header className={cn("flex flex-none items-center gap-0.5 border-b border-border p-1.5", !onClose && "min-h-10 py-0 pe-18")}>
+  return <header className={cn("flex flex-none items-center gap-0.5 border-b border-border p-1.5", touchRow, onBack && "comment-panel-header min-h-12 touch-none py-0 pe-18 in-data-[mode=float]:cursor-grab in-data-[mode=sheet]:min-h-10.5 in-data-[mode=sheet]:pt-0.5")}>
     {onBack && <Button variant="ghost" size="sm" iconOnly aria-label={t("All comments")} onClick={onBack}><ArrowLeft /></Button>}
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Previous comment")} title={`${t("Previous comment")} (P)`} disabled={at < 1} onClick={() => onStep(-1)}><ChevronUp /></Button>
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Next comment")} title={`${t("Next comment")} (N)`} disabled={at < 0 || at >= count - 1} onClick={() => onStep(1)}><ChevronDown /></Button>
-    <span className={cn("thread-count flex-1 px-1 whitespace-nowrap max-sm:invisible max-sm:w-0 max-sm:px-0 tabular-nums", quietText)}>{at >= 0 && t("{n} of {count}", { n: at + 1, count })}</span>
+    <span className={cn("thread-count min-w-0 flex-1 truncate px-1 whitespace-nowrap max-sm:invisible max-sm:w-0 max-sm:px-0 tabular-nums", quietText)}>{at >= 0 && t("{n} of {count}", { n: at + 1, count })}</span>
     {(resolved ? permissions.canReopen : permissions.canResolve) && <Button variant="ghost" size="sm" aria-disabled={busy || undefined}
       title={resolved ? undefined : `${t("Resolve and open the next comment")} (E)`} onClick={() => { if (!busy) onToggleResolved(); }}>
       {resolved ? <RotateCcw /> : <Check />}{t(resolved ? "Reopen" : "Resolve")}
     </Button>}
     <Popover label={t("Comment options")} align="end" trigger={<Button variant="ghost" size="sm" iconOnly className="thread-options" aria-label={t("Comment options")}><Ellipsis /></Button>}>
-      <div className={cn("comment-workspace thread-menu -m-1 grid w-65 gap-1", bodyText)}><p className={cn("m-0 px-2 py-1", quietText)}>{source}</p>{menu}</div>
+      <div className={cn("comment-workspace thread-menu -m-1 grid w-65 gap-1 max-sm:w-76", bodyText)}><p className={cn("m-0 px-2 py-1", quietText)}>{source}</p>{menu}</div>
     </Popover>
-    {onClose && <Button variant="ghost" size="sm" iconOnly aria-label={t("Close comment")} onClick={onClose}><X /></Button>}
+    {!onBack && <>
+      <Button variant="ghost" size="sm" iconOnly aria-label={t("Open in the panel")} title={t("Open in the panel")} onClick={onOpenPanel}><PanelRight /></Button>
+      <Button variant="ghost" size="sm" iconOnly aria-label={t("Close comment")} onClick={onClose}><X /></Button>
+    </>}
   </header>;
 }
 
-/** Asks before a comment is deleted. The keyboard moves here and returns to where it was. */
+/** Asks before a comment is deleted. The keyboard moves here. */
 export function DeleteConfirm({ busy, onDelete, onCancel }: { busy: boolean; onDelete: () => void; onCancel: () => void }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
-  const opener = useRef<Element>(null);
-  useEffect(() => {
-    opener.current ??= document.activeElement;
-    box.current?.querySelector<HTMLElement>("button:last-child")?.focus();
-  }, []);
-  const cancel = () => { onCancel(); if (opener.current instanceof HTMLElement) opener.current.focus(); };
+  useEffect(() => { box.current?.querySelector<HTMLElement>("button:last-child")?.focus(); }, []);
   return <div ref={box} className={cn("comment-delete-confirm mt-3 flex flex-wrap items-center gap-2 rounded-[10px] bg-accent p-3", bodyText)} role="alertdialog" aria-labelledby="comment-delete-question"
-    onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); } }}>
+    onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); } }}>
     <p id="comment-delete-question" className="m-0 basis-full">{t("Delete this comment? Replies will be kept.")}</p>
     <Button variant="danger" size="sm" aria-disabled={busy || undefined} onClick={() => { if (!busy) onDelete(); }}>{t("Delete")}</Button>
-    <Button variant="ghost" size="sm" onClick={cancel}>{t("Cancel")}</Button>
+    <Button variant="ghost" size="sm" onClick={onCancel}>{t("Cancel")}</Button>
   </div>;
 }

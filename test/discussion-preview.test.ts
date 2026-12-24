@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CommentScope, PreviewCommentCommand } from "@reslope/contracts/discussions/contracts";
+import { PREVIEW_MARKERS, type CommentAnchor, type CommentScope, type PreviewCommentCommand } from "@reslope/contracts/discussions/contracts";
 import { createPreview, type CommentMarker } from "@reslope/ui/comments/core/preview";
 
 const scope: CommentScope = { siteId: "site", versionId: "v2", entry: { kind: "main" } };
@@ -15,7 +15,7 @@ afterEach(() => { vi.useRealTimers(); });
 function connected({ loaded = false } = {}) {
   const sent: PreviewCommentCommand[] = [], pressed = vi.fn();
   const preview = createPreview(clock, () => crypto.randomUUID());
-  const close = preview.open({ scope, post: message => { sent.push(message); }, canonical: path => path.startsWith("..") ? null : path, inWindow: ({ x, y }) => ({ x: x + 10, y: y + 60 }), pressed });
+  const close = preview.open({ scope, post: message => { sent.push(message); }, canonical: path => path.startsWith("..") ? null : path, inWindow: ({ x, y }) => ({ x: x + 10, y: y + 60 }), covered: () => ({ top: 56, bottom: 0 }), pressed });
   const say = (event: object, change: object = {}) => { preview.receive({ protocol: "artifact-comments", schemaVersion: 1, channelId: sent.at(-1)!.channelId, scope, event, ...change }); };
   preview.load(loaded);
   return { preview, close, sent, say, pressed, now: preview.getState,
@@ -228,11 +228,28 @@ describe("a page that finishes loading after it answered", () => {
   });
 });
 
-it("sends the first hundred pins and the draft, and only when they change", () => {
+it("tells the page how much of it the reader's bars cover", () => {
   const { preview, sent, ready } = connected();
   ready("a.html");
-  const before = sent.length, many = Array.from({ length: 102 }, (_, n) => marker("t" + n));
+  preview.locate(marker("t1"));
+  expect(sent.at(-1)!.command).toEqual({ type: "locate", ...marker("t1"), covered: { top: 56, bottom: 0 } });
+});
+
+it("sends no more markers than the page accepts in one message", () => {
+  const { preview, sent, ready } = connected();
+  ready("a.html");
+  const long: CommentAnchor = { kind: "html", schemaVersion: 1, filePath: "a.html", selector: "h1", quote: { exact: "x".repeat(2000), prefix: "y".repeat(200) }, viewport: { width: 1, height: 1 } };
+  preview.showMarkers(Array.from({ length: 320 }, (_, n) => ({ threadId: "t" + n, anchor: { ...long, selector: "z".repeat(2000) } })), true);
+  const { command } = sent.at(-1)!;
+  expect(command.type === "markers" && command.markers.length).toBeGreaterThan(200);
+  expect(JSON.stringify(sent.at(-1)).length).toBeLessThan(1024 * 1024);
+});
+
+it("sends as many pins as a page may have, and only when they change", () => {
+  const { preview, sent, ready } = connected();
+  ready("a.html");
+  const before = sent.length, many = Array.from({ length: PREVIEW_MARKERS + 1 }, (_, n) => marker("t" + n));
   preview.showMarkers(many, true);
   preview.showMarkers([...many], true);
-  expect(sent.slice(before).map(({ command }) => command)).toEqual([{ type: "markers", markers: many.slice(0, 101), visible: true }]);
+  expect(sent.slice(before).map(({ command }) => command)).toEqual([{ type: "markers", markers: many.slice(0, PREVIEW_MARKERS), visible: true }]);
 });

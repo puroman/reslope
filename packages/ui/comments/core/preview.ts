@@ -16,6 +16,8 @@ export interface PreviewFrame {
   canonical(path: string): string | null;
   /** Turns a point in the page into one in the window. */
   inWindow(point: Point): Point;
+  /** How much of the frame the reader's bar and sheet cover. */
+  covered(): { top: number; bottom: number };
   /** A shortcut was pressed in the page. */
   pressed(key: PreviewKey): void;
 }
@@ -36,7 +38,8 @@ export interface PreviewStatus {
 
 interface Pointing { marker: CommentMarker; path: string | null; at: number; answered: boolean }
 
-const LARGEST_EVENT = 64 * 1024;
+/** Places for every marker fit into this, and all markers into the megabyte that the page accepts. */
+const LARGEST_EVENT = 256 * 1024, LARGEST_MARKERS = 900 * 1024;
 /** A page that is still loading may not listen yet, so it is asked again: quickly at first, and only this often once it has loaded. */
 const ASKS = 8, SOON = 300, LATER = 1000;
 const atRest = { ready: false, filePath: null, unavailable: false, selecting: false, selected: null, outcome: null } satisfies Partial<PreviewStatus>;
@@ -90,7 +93,7 @@ export function createPreview(clock: Pick<FeedClock, "now" | "after">, newChanne
   }
   function pointAt(next: Pointing) {
     pointing = { ...next, answered: false };
-    send({ type: "locate", ...next.marker });
+    send({ type: "locate", ...next.marker, covered: frame?.covered() });
   }
   function answered(filePath: string | undefined) {
     const path = filePath === undefined ? null : frame!.canonical(filePath);
@@ -105,8 +108,15 @@ export function createPreview(clock: Pick<FeedClock, "now" | "after">, newChanne
     if (selecting) send({ type: "select" });
     if (samePage && before.pointing && (markers.visible || isFlashing(before.pointing.at))) pointAt(before.pointing);
   }
-  /** Whether the page was told about this comment. */
-  const isKnown = ({ threadId }: PreviewPlace) => markers.markers.some(marker => marker.threadId === threadId) || pointing?.marker.threadId === threadId;
+  /** The comments that the page was told about. */
+  let told: ReadonlySet<string> = new Set();
+  const isKnown = ({ threadId }: PreviewPlace) => told.has(threadId) || pointing?.marker.threadId === threadId;
+  /** As many markers as the page takes. The first ones matter most. */
+  function fitting(all: CommentMarker[]) {
+    let size = 0;
+    const end = all.findIndex((marker, index) => index === PREVIEW_MARKERS || (size += JSON.stringify(marker).length + 1) > LARGEST_MARKERS);
+    return end < 0 ? all : all.slice(0, end);
+  }
 
   return {
     ...state, places: { getState: places.getState, subscribe: places.subscribe },
@@ -159,10 +169,11 @@ export function createPreview(clock: Pick<FeedClock, "now" | "after">, newChanne
     /** Offers a comment on the words that the reader selects in the page. */
     offerWords(enabled: boolean, label: string) { offer = { enabled, label }; send({ type: "text-selection", ...offer }); },
     showMarkers(all: CommentMarker[], visible: boolean) {
-      const next = { markers: all.slice(0, PREVIEW_MARKERS), visible };
+      const next = { markers: fitting(all), visible };
       if (JSON.stringify(next) === JSON.stringify(markers)) return;
       if (markers.visible && !visible) { pointing = null; if (interrupted) interrupted.pointing = null; update({ outcome: null }); }
       markers = next;
+      told = new Set(next.markers.map(({ threadId }) => threadId));
       send({ type: "markers", ...markers });
     },
   };

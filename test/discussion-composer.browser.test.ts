@@ -44,11 +44,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
   };
   const editMessage = async (index = 0) => {
     await page.waitForSelector(".comment-message-menu");
-    await page.evaluate(index => {
-      const menu = document.querySelectorAll<HTMLDetailsElement>(".comment-message-menu")[index];
-      menu.open = true;
-      [...menu.querySelectorAll("button")].find(button => button.textContent === "Edit")!.click();
-    }, index);
+    await page.evaluate(index => { document.querySelectorAll<HTMLElement>(".comment-message-menu")[index].click(); }, index);
+    await page.locator('[role="menuitem"]::-p-text(Edit)').click();
     await page.waitForSelector(edit);
   };
   const attach = (...names: string[]) => page.$eval('.comment-composer[data-active] input[type="file"]', (node, names) => {
@@ -90,7 +87,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(api.posted()).toEqual([]);
     await page.type(editor, "wa @");
     await page.waitForSelector('.comment-mention-menu [role="option"]');
-    await composeKey(".comment-mention-menu input", "Enter");
+    await composeKey(editor, "Enter");
     await painted();
     expect(await page.$(".comment-mention-menu")).not.toBeNull();
     expect(await value()).toBe("Konnichiwa @");
@@ -116,7 +113,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     api.refuse(503, isPost, 2);
     await send();
     const alerts = () => page.$$eval('[role="alert"]', nodes => nodes.map(node => [node.textContent, node.closest(".comment-composer") !== null]));
-    const once = [["Could not save or load comments. Try again. Your draft is preserved.", true]];
+    const once = [["Could not save or load comments. Try again. Your draft is preserved. Retry", true]];
     await page.waitForSelector(".comment-composer .comment-error");
     expect(await alerts()).toEqual(once);
     // A new element is announced again when the next attempt fails as well.
@@ -126,7 +123,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.waitForSelector(".comment-composer .comment-error");
     expect(await alerts()).toEqual(once);
     expect(await value(reply)).toBe("In section two");
-    await send();
+    await page.locator(".comment-send-again").click();
     await closed();
     expect(await alerts()).toEqual([]);
   });
@@ -137,7 +134,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await open("&select");
     await page.locator(".comment-start").click();
     await page.waitForSelector(".comment-selection");
-    expect(await page.$(".comment-panel")).toBeNull();
+    await page.waitForSelector(".comment-panel", { hidden: true });
     await pick("Release checklist");
     await page.waitForSelector(".comment-composer-sheet textarea");
     await page.type(".comment-composer-sheet textarea", "Too long");
@@ -159,7 +156,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await sendByKeyboard();
     await page.waitForFunction(() => document.querySelector(".comment-conversation")!.textContent!.includes("In section two"));
     await painted();
-    expect(await focused()).toContain("thread-scroll");
+    // The next answer can follow at once.
+    expect(await focused()).toBe("Reply");
+    await page.keyboard.type("And in three");
+    expect(await value(reply)).toBe("And in three");
   });
 
   it("saves no draft for an edit that changed nothing", async () => {
@@ -198,6 +198,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.waitForSelector(".comment-composer .comment-login");
     await send();
     await closed();
+    await page.locator('[aria-label="All comments"]').click();
     await write("Next");
     expect(await page.$(".comment-composer .comment-login")).toBeNull();
   });
@@ -229,20 +230,32 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     })).toEqual([true, true]);
   });
 
-  it("does not close the panel around an image that is still uploading", async () => {
+  it("closes the panel while an image is uploading and keeps the text", async () => {
     await open();
     await write("See this");
     const held = api.hold(isUpload);
     await attach("one.png");
     await held.arrived;
+    expect(await page.$eval('.comment-composer button[type="submit"]', node => (node as HTMLButtonElement).disabled)).toBe(true);
     await page.click('.reader-header [aria-label="Comments"]');
-    await painted();
-    expect(await value()).toBe("See this");
+    await page.waitForSelector(".comment-panel", { hidden: true });
     held.release();
-    await attached(1);
+    await page.click('.reader-header [aria-label="Comments"]');
+    await page.locator(editor).click();
+    await typed("See this");
+    expect(await page.$(".comment-upload-pending, .comment-upload-item")).toBeNull();
+  });
+
+  it("sends the text without a broken image and says so", async () => {
+    await open();
+    await write("See this");
+    api.refuse(400, isUpload);
+    await attach("broken.png");
+    await page.waitForSelector('.comment-upload-pending [role="alert"]');
     await send();
     await closed();
-    expect(api.posted()).toMatchObject([{ body: "See this", attachmentIds: [expect.any(String)] }]);
+    expect(api.posted()).toMatchObject([{ body: "See this" }]);
+    expect(await text(".comment-notice")).toBe("Sent without the image that could not be uploaded.");
   });
 
   it("keeps the keyboard in the composer when an image is removed", async () => {
@@ -305,8 +318,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await send();
     await closed();
     expect(api.posted()).toMatchObject([{ body: "Reply from last week", clientRequestId: REQUEST }]);
+    await page.locator('[aria-label="All comments"]').click();
+    await page.waitForSelector(saved);
     expect(await page.$$eval(saved + " a", links => links.map(link => link.textContent))).toEqual(
-      expect.arrayContaining(["Resume saved draft: Comment from last week", "Resume saved draft: Without a position in its key"]));
+      expect.arrayContaining(["Draft · Comment from last week", "Draft · Without a position in its key"]));
   });
 
   it("repeats a failed request unchanged, and starts a new one after an edit", async () => {
@@ -386,7 +401,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await openThread(id);
     const author = async () => {
       await page.waitForSelector(".comment-conversation .comment-author b");
-      return text(".comment-conversation .comment-author b");
+      return text(".comment-conversation .comment-author span:has(> b)");
     };
     expect(await author()).toContain("(you)");
     await page.type(reply, "My unfinished answer");
@@ -433,7 +448,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     api.refuse(503, isUpload);
     await attach("one.png");
     await page.waitForSelector('.comment-upload-pending [role="alert"]');
-    expect(await page.$eval('.comment-composer button[type="submit"]', node => (node as HTMLButtonElement).disabled)).toBe(true);
     await press("Retry");
     await attached(1);
     await attach("two.png", "three.png", "four.png", "five.png");
@@ -447,6 +461,64 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await send();
     await closed();
     expect(api.posted()[0].attachmentIds).toHaveLength(3);
+  });
+
+  it("leaves the keyboard in the text while a name is typed, and gives way to Escape", async () => {
+    await open();
+    await write("Hello @b");
+    await page.waitForSelector('.comment-mention-menu [role="option"]');
+    expect(await page.$(".comment-mention-menu input")).toBeNull();
+    expect(await focused()).toBe("Comment");
+    expect(await page.$eval(editor, node => document.getElementById(node.getAttribute("aria-activedescendant")!)?.textContent)).toContain("Ben");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".comment-mention-menu", { hidden: true });
+    await page.keyboard.type("en, hello @c");
+    await page.waitForFunction(() => document.querySelector('.comment-mention-menu [role="option"]')?.textContent?.includes("Cleo"));
+    expect(await value()).toBe("Hello @ben, hello @c");
+    await page.locator('.comment-mention-menu [role="option"]').click();
+    await typed("Hello @ben, hello @Cleo ");
+    expect(await focused()).toBe("Comment");
+  });
+
+  it("attaches a picture that is dropped anywhere on the comments", async () => {
+    await open();
+    await write("See the figure");
+    const drag = (type: string) => page.$eval(".comment-panel-heading", (node, type) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([new Uint8Array(8)], "figure.png", { type: "image/png" }));
+      return node.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+    }, type);
+    expect(await drag("dragover")).toBe(false);
+    await page.waitForSelector(".comment-drop");
+    expect(await drag("drop")).toBe(false);
+    await attached(1);
+    expect(await page.$(".comment-drop")).toBeNull();
+    expect(await value()).toBe("See the figure");
+  });
+
+  it("keeps the keyboard in the text while it is being sent, and says that a slow answer is on its way", async () => {
+    await open();
+    await write("Please check the total");
+    const held = api.hold(isPost);
+    await send();
+    await held.arrived;
+    await page.waitForSelector('.comment-composer [aria-label="Sending…"] .spin');
+    expect(await focused()).toBe("Sending…");
+    held.release();
+    await closed();
+  });
+
+  it("says that the reader is offline", async () => {
+    await open();
+    await write("Please check the total");
+    await page.setOfflineMode(true);
+    await send();
+    await page.waitForSelector(".comment-composer .comment-error");
+    expect(await text(".comment-composer .comment-error")).toContain("You are offline.");
+    await page.setOfflineMode(false);
+    await page.locator(".comment-send-again").click();
+    await closed();
+    expect(api.posted()).toHaveLength(1);
   });
 
   it("mentions a person with the right place in the text", async () => {
@@ -473,7 +545,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await comeBack();
     expect(await value()).toBe("Do not lose this");
     await page.keyboard.press("Escape");
-    await page.locator(saved + " summary").click();
     await page.locator(saved + " a").click();
     await typed("Do not lose this");
   });
@@ -495,7 +566,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.evaluateOnNewDocument(() => { if (window.location.search.includes("fresh")) sessionStorage.clear(); });
     await photograph(process.env.COMPOSER_SHOTS!, async (shot, width) => {
       const blur = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      const phone = width === 390, all = async () => { if (phone) await page.locator('[aria-label="All comments"]').click(); else await page.locator('[aria-label="Close comment"]').click(); };
+      const phone = width === 390, all = () => page.locator('[aria-label="All comments"]').click();
       const enter = async (query: string) => {
         await open(query);
         if (phone) await page.locator('[aria-label="Expand comments"]').click();
@@ -511,7 +582,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       await blur();
       await shot("reply");
       await all();
-      await page.locator(saved + " summary").click();
       await blur();
       await shot("drafts");
       await page.type(editor, "Rename `total` in the table, ");

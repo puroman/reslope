@@ -1,6 +1,6 @@
 import type { CommentAnchor, CommentComposerTarget } from "@reslope/contracts/discussions/contracts";
 import type { bridgeGeometry, Box, Point } from "./geometry";
-import type { bridgeText } from "./text";
+import type { bridgeText, Quote } from "./text";
 
 export type BridgeOptions = { filePath: string; parentOrigin: string; documentMode: boolean; flashMs: number; previewRoot?: string; packagePaths: boolean };
 export type CanonicalPath = (input: string, packagePaths?: boolean) => string | null;
@@ -46,7 +46,7 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
     }
     return node === document.documentElement ? `html${path}` : path.slice(1);
   }
-  function describe(element: Element, quote: { exact: string } = { exact: text.excerpt(element) }): CommentComposerTarget {
+  function describe(element: Element, quote: Quote = { exact: text.excerpt(element) }): CommentComposerTarget {
     const box = element.getBoundingClientRect(), root = document.documentElement, origin = root.getBoundingClientRect();
     const across = Math.max(root.scrollWidth, width()), down = Math.max(root.scrollHeight, height());
     const x = Math.max(0, (box.left - origin.left) / across), y = Math.max(0, (box.top - origin.top) / down);
@@ -67,10 +67,10 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
     const layer = elementOf(range.startContainer)?.closest("[data-comment-text-page]");
     if (layer) {
       const canvas = layer.parentElement?.querySelector("canvas[data-comment-page]"), exact = words.replace(/\s+/g, " ").trim();
-      if (!canvas || !exact || exact.length > 2000 || elementOf(range.endContainer)?.closest("[data-comment-text-page]") !== layer) return null;
+      if (!canvas || !exact || elementOf(range.endContainer)?.closest("[data-comment-text-page]") !== layer) return null;
       const box = geometry.overlap(range.getBoundingClientRect(), shown(canvas));
       const anchor = capture(canvas, { x: box.left, y: box.top }, { x: box.left + box.width, y: box.top + box.height });
-      return anchor?.kind === "pdf" ? { ...anchor, quote: { exact } } : null;
+      return anchor?.kind === "pdf" ? { ...anchor, quote: text.shorten(exact) } : null;
     }
     const element = elementOf(range.commonAncestorContainer);
     if (!element || element === document.documentElement || wholeFile()) return null;
@@ -101,7 +101,7 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
       if (place === undefined) {
         place = findHtml(anchor);
         // Only our own positional selectors: any attribute can change what another selector matches.
-        if (found.size < 200 && /^(html>)?((\w|-|\\.)+:nth-of-type\(\d+\)>?)+$/.test(anchor.selector)) found.set(key, place);
+        if (found.size < 400 && /^(html>)?((\w|-|\\.)+:nth-of-type\(\d+\)>?)+$/.test(anchor.selector)) found.set(key, place);
       }
       return place && visible(place.element) ? place : null;
     }
@@ -128,15 +128,18 @@ export function bridgeAnchors(options: BridgeOptions, canonicalPath: CanonicalPa
     const { right } = block.getBoundingClientRect(), { left, width } = place.box();
     return Math.max(right, left + width);
   }
-  function reveal(place: Place) {
-    const bring = (scroller: Element | Window, frame: Box, always = false) => {
-      const box = place.box();
-      const outside = box.top < frame.top || box.top >= frame.top + frame.height;
+  /** Scrolls a place into view, and leaves the page alone when the reader can see it already. `covered`: what lies over the window. */
+  function reveal(place: Place, covered: { top: number; bottom: number }) {
+    const bring = (scroller: Element | Window, frame: Box, behavior: ScrollBehavior) => {
+      const box = place.box(), needed = Math.min(box.height, 24);
+      const outside = box.top < frame.top || box.top + needed > frame.top + frame.height;
       const aside = box.left + box.width <= frame.left || box.left >= frame.left + frame.width;
-      scroller.scrollBy({ top: always || outside ? box.top - frame.top - frame.height / 3 : 0, left: aside ? box.left - frame.left - frame.width / 3 : 0, behavior: "instant" });
+      if (outside || aside) scroller.scrollBy({ top: outside ? box.top - frame.top - frame.height / 3 : 0, left: aside ? box.left - frame.left - frame.width / 3 : 0, behavior });
     };
-    for (let node = place.element.parentElement; node && node !== document.scrollingElement; node = node.parentElement) bring(node, node.getBoundingClientRect());
-    bring(window, view(), true);
+    // The window only knows where the place is once everything inside it has moved.
+    for (let node = place.element.parentElement; node && node !== document.scrollingElement; node = node.parentElement) bring(node, node.getBoundingClientRect(), "instant");
+    bring(window, { left: 0, top: covered.top, width: width(), height: Math.max(0, height() - covered.top - covered.bottom) },
+      matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
   }
 
   return { view, bounds, shown, measured, capture, captureText, locate, area, edge, reveal, changed: () => found.clear(),

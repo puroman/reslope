@@ -33,6 +33,14 @@ test("checks WCAG AA text contrast against the rendered palette", () => {
 const block = (css, selector) => css.slice(css.indexOf(selector + " {")).match(/\{([^}]*)\}/)[1];
 const values = css => Object.fromEntries([...css.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
 
+test("gives every avatar tone a hue of its own, so no person looks switched off", () => {
+  const css = generate().files["tokens.css"];
+  const tones = [...block(css, ":root").matchAll(/--color-avatar-\d+: oklch\([\d.]+% ([\d.]+) ([\d.]+)\)/g)].map(([, chroma, hue]) => [Number(chroma), Number(hue)]);
+  assert.equal(tones.length, 8);
+  for (const [chroma] of tones) assert.ok(chroma > .07, `chroma ${chroma}`);
+  assert.equal(new Set(tones.map(([, hue]) => hue)).size, 8);
+});
+
 test("writes the shadcn names in both themes and no second name for the same color", () => {
   const css = generate().files["tokens.css"];
   for (const selector of [":root", 'html[data-theme="dark"]']) {

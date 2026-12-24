@@ -18,10 +18,10 @@ const reactionClass = cn("inline-flex min-h-8 items-center gap-1 rounded-full bo
 const pickerClass = cn("comment-reaction-picker relative", messageTool,
   "after:pointer-events-none after:invisible after:absolute after:top-1/2 after:right-[calc(100%+6px)] after:z-(--layer-sticky) after:-translate-y-1/2 after:rounded-sm after:bg-(--color-tooltip) after:px-2 after:py-1.5 after:text-xs/4 after:whitespace-nowrap after:text-(--color-on-tooltip) after:opacity-0 after:transition-opacity after:duration-(--duration-fast) after:content-[attr(aria-label)]",
   "not-aria-expanded:hover:after:visible not-aria-expanded:hover:after:opacity-100 not-aria-expanded:focus-visible:after:visible not-aria-expanded:focus-visible:after:opacity-100");
-/* It stands outside the workspace. The emoji set is drawn by its library, which takes colors and sizes from these properties. */
-const menuClass = cn("comment-emoji-menu fixed top-(--emoji-top) left-(--emoji-left) z-(--layer-popover) max-h-[var(--emoji-max-height,calc(100dvh-16px))] w-74 max-w-[calc(100vw-16px)] overflow-auto p-1", overlaySurface,
-  "[--epr-bg-color:transparent] [--epr-category-label-bg-color:var(--popover)] [--epr-search-input-bg-color:var(--background)] [--epr-picker-border-color:transparent]",
-  "[--epr-category-icon-active-color:var(--ring)] [--epr-highlight-color:var(--ring)] [--epr-hover-bg-color:var(--accent)] [--epr-emoji-padding:6px] [--epr-emoji-size:24px]");
+/* It stands outside the workspace. */
+const menuClass = cn("comment-emoji-menu fixed top-(--emoji-top) left-(--emoji-left) z-(--layer-popover) max-h-[var(--emoji-max-height,calc(100dvh-16px))] w-74 max-w-[calc(100vw-16px)] overflow-auto p-1", overlaySurface);
+/** As tall as the full set, so the menu does not change its size and place twice. */
+const fullHeight = "h-[350px]";
 const emojiClass = "inline-flex size-9.5 items-center justify-center rounded-lg hover:bg-accent focus-visible:-outline-offset-2 aria-pressed:bg-(--color-accent-subtle)";
 type Toggle = (emoji: string, reacted: boolean) => void;
 
@@ -115,7 +115,7 @@ function EmojiMenu({ id, trigger, mine, close, choose }: {
       <Pressable className={emojiClass} aria-label={t("More emoji")} aria-expanded={full} onClick={() => setFull(true)}><SmilePlus size={20} /></Pressable>
     </div>
     {full && <LoadFailure message={t("Could not load emoji. Reload the page, or use a shortcut.")}>
-      <Suspense fallback={null}><FullEmojiPicker onSelect={choose} /></Suspense>
+      <Suspense fallback={<p role="status" className={cn("m-0 grid place-items-center", fullHeight, smallText)}>{t("Loading emoji…")}</p>}><FullEmojiPicker onSelect={choose} /></Suspense>
     </LoadFailure>}
   </div>;
 }

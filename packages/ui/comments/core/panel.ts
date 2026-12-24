@@ -9,7 +9,7 @@ export type Edge = "e" | "w" | "s" | "sw" | "se";
 
 export const usualSize: PanelSize = { width: 380, height: 0, dock: 380 };
 const LEAST = { width: 300, height: 200 }, WIDEST_DOCK = 720;
-/** Free space around the floating panel and the cards, and the height of the header. */
+/** Free space around the floating panel and the cards, and the height of the bar. */
 const MARGIN = 8, HEADER = 60;
 /** Dropping the panel this close to a side docks it. */
 const DOCK_ZONE = 64;
@@ -54,48 +54,53 @@ export function dockWidth(wanted: number, room: Room) {
 }
 /** A docked panel leaves the page readable. In a narrower window the panel floats at first. */
 const ROOMY = 1000;
+export const isRoomy = (width: number) => width >= ROOMY;
 export const parseSide = (text: string | null, room: Room): Side | null =>
-  text === "left" || text === "right" ? text : text === "float" || room.width < ROOMY ? null : "right";
+  text === "left" || text === "right" ? text : text === "float" || !isRoomy(room.width) ? null : "right";
 export const sideAt = (x: number, room: Room): Side | null => x < DOCK_ZONE ? "left" : x > room.width - DOCK_ZONE ? "right" : null;
 
 /** How high the sheet on a phone stands. */
-const STEPS = ["mini", "peek", "full"] as const;
-export type SheetStep = typeof STEPS[number];
+export type SheetStep = "mini" | "peek" | "full";
 export const toggled = (step: SheetStep): SheetStep => step === "full" ? "peek" : "full";
-/** Where a swipe on the handle takes the sheet; null closes it. A long swipe takes two steps, and a tap toggles. */
-export function swiped(step: SheetStep, down: number): SheetStep | null {
-  if (Math.abs(down) < 8) return toggled(step);
-  const at = STEPS.indexOf(step), by = Math.abs(down) > 240 ? 2 : 1;
-  if (down < -35) return STEPS[Math.min(STEPS.length - 1, at + by)]!;
-  if (down > 60) return at === 0 ? null : STEPS[Math.max(0, at - by)]!;
-  return step;
+/** The heights at which the sheet can rest, from the lowest. Keep in step with its classes and with floating-reader.css. */
+export function sheetHeights(windowHeight: number, most: number): { step: SheetStep; height: number }[] {
+  const mini = Math.min(most, Math.max(168, windowHeight * 0.3)), peek = Math.min(most, windowHeight * 0.48);
+  // In a low window the two lowest are almost the same.
+  return [...peek - mini > 48 ? [{ step: "mini" as const, height: mini }] : [], { step: "peek", height: peek }, { step: "full", height: most }];
+}
+/** Faster than this, in pixels per millisecond, a finger throws the sheet to the next height instead of the nearest. */
+const THROW = 0.4;
+/** Where the sheet comes to rest when the finger leaves it at this height; null closes it. A positive speed goes down. */
+export function settled(rests: { step: SheetStep; height: number }[], height: number, speed: number): SheetStep | null {
+  if (speed < -THROW) return (rests.find(rest => rest.height > height) ?? rests.at(-1)!).step;
+  if (speed > THROW) return rests.filter(rest => rest.height < height).at(-1)?.step ?? null;
+  if (height < rests[0]!.height / 2) return null;
+  return rests.reduce((best, rest) => Math.abs(rest.height - height) < Math.abs(best.height - height) ? rest : best).step;
 }
 
-/** The part of the window in which a card may stand: under the header and beside a docked panel. */
-export function cardStage(room: Room, dock: { side: Side; width: number } | null): Box {
+/** The part of the window in which a card may stand: under the bar, which ends at `top`, and beside a docked panel. */
+export function cardStage(room: Room, dock: { side: Side; width: number } | null, top: number): Box {
   const taken = dock?.width ?? 0;
-  return { left: MARGIN + (dock?.side === "left" ? taken : 0), top: HEADER + MARGIN, width: room.width - taken - 2 * MARGIN, height: room.height - HEADER - 2 * MARGIN };
+  return { left: MARGIN + (dock?.side === "left" ? taken : 0), top: top + MARGIN, width: room.width - taken - 2 * MARGIN, height: room.height - top - 2 * MARGIN };
 }
 const CARD_SIDES = ["right", "below", "above", "left"] as const;
 export type CardSide = typeof CARD_SIDES[number];
 const CARD_GAP = 10;
 /**
- * Puts a card next to a place without covering it. It keeps the side it had while it fits there, so scrolling does not make
- * it jump. Without a place, or without room beside it, the card stands in the corner that is farther away.
+ * Puts a card next to a place, without covering it when there is room. It keeps the side it had. While only the place
+ * moves (`scrolling`) that holds without room as well, up to the edge of the stage, so the card never jumps.
  */
-export function cardBox({ stage, place, size, kept }: { stage: Box; place: Box | null; size: Room; kept?: CardSide | null }): Point & { side: CardSide | null } {
+export function cardBox({ stage, place, size, kept, scrolling }: { stage: Box; place: Box | null; size: Room; kept?: CardSide | null; scrolling?: boolean }): Point & { side: CardSide | null } {
   const right = stage.left + stage.width - size.width, bottom = stage.top + stage.height - size.height;
   const inX = (x: number) => between(stage.left, x, right), inY = (y: number) => between(stage.top, y, bottom);
-  if (place) {
-    const end = place.left + place.width, foot = place.top + place.height;
-    const spots: Record<CardSide, Point> = {
-      right: { x: end + CARD_GAP, y: inY(place.top) }, below: { x: inX(end - size.width), y: foot + CARD_GAP },
-      above: { x: inX(end - size.width), y: place.top - CARD_GAP - size.height }, left: { x: place.left - CARD_GAP - size.width, y: inY(place.top) },
-    };
-    const fits = ({ x, y }: Point) => x >= stage.left && x <= right && y >= stage.top && y <= bottom;
-    const side = [...kept ? [kept] : [], ...CARD_SIDES].find(name => fits(spots[name]));
-    if (side) return { ...spots[side], side };
-  }
-  const low = place !== null && place.top + place.height / 2 < stage.top + stage.height / 2;
-  return { x: Math.max(stage.left, right), y: Math.max(stage.top, low ? bottom : stage.top), side: null };
+  if (!place) return { x: Math.max(stage.left, right), y: stage.top, side: null };
+  const end = place.left + place.width, foot = place.top + place.height;
+  const spots: Record<CardSide, Point> = {
+    right: { x: end + CARD_GAP, y: inY(place.top) }, below: { x: inX(end - size.width), y: foot + CARD_GAP },
+    above: { x: inX(end - size.width), y: place.top - CARD_GAP - size.height }, left: { x: place.left - CARD_GAP - size.width, y: inY(place.top) },
+  };
+  const fits = ({ x, y }: Point) => x >= stage.left && x <= right && y >= stage.top && y <= bottom;
+  const roomier = stage.top + stage.height - foot >= place.top - stage.top ? "below" : "above";
+  const side = kept && (scrolling || fits(spots[kept])) ? kept : CARD_SIDES.find(name => fits(spots[name])) ?? kept ?? roomier;
+  return { x: inX(spots[side].x), y: inY(spots[side].y), side };
 }

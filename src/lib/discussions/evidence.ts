@@ -33,7 +33,8 @@ export async function readEvidence(source: EvidenceSource, anchor: CommentAnchor
   const file = await source.find(anchor.filePath) ?? invalid("Comment file does not exist");
   if (anchor.kind === "html" && document) invalid("Document previews require PDF or whole-document anchors");
   if (anchor.kind !== "document" && !FILES[anchor.kind][0].test(file.path)) invalid(FILES[anchor.kind][1]);
-  const quote = "quote" in anchor && anchor.quote ? tidy(anchor.quote.exact) : "";
+  const given = "quote" in anchor ? anchor.quote : undefined, parts = [given?.exact, given?.end].map(part => tidy(part ?? "")).filter(Boolean);
+  const quote = parts.join(" … "), holds = (text: string) => containsInOrder(text, parts);
   if (anchor.kind === "image") {
     if (!isImage(file.path, await source.read(file, 16 * 1024))) invalid("Image file format is invalid");
     return EMPTY_CONTEXT;
@@ -41,7 +42,7 @@ export async function readEvidence(source: EvidenceSource, anchor: CommentAnchor
   if (anchor.kind !== "pdf") {
     if (!FILES.html[0].test(file.path)) return EMPTY_CONTEXT;
     const { summary, readings } = source.html(utf8(await source.read(file, HTML)));
-    const excerpt = anchor.kind === "document" ? tidy(summary) : readings.some(text => contains(text, quote)) ? quote : "";
+    const excerpt = anchor.kind === "document" ? tidy(summary) : readings.some(holds) ? quote : "";
     return { ...EMPTY_CONTEXT, excerpt: cut(excerpt, EXCERPT) || null };
   }
   if (file.size > PDF) invalid("PDF is too large for page validation; use a whole-document comment");
@@ -52,15 +53,20 @@ export async function readEvidence(source: EvidenceSource, anchor: CommentAnchor
     : { x: region.point.x - .08, y: region.point.y - .04, width: .16, height: .08 };
   const text = tidy(page.filter(item => item.right >= x && item.left <= x + width && item.bottom >= y && item.top <= y + height).map(item => item.text).join(" "));
   return {
-    ...EMPTY_CONTEXT, excerpt: cut(contains(text, quote) ? quote : text, EXCERPT) || null,
+    ...EMPTY_CONTEXT, excerpt: cut(holds(text) ? quote : text, EXCERPT) || null,
     rendition: { filePath: file.path, sha256 }, originalFilePath: document && await originalOf(source, document.entry, file.path),
   };
 }
 
 /** Browsers and parsers put different gaps between elements, so only the characters are compared. */
-function contains(text: string, quote: string) {
-  const compact = (value: string) => value.replace(/\s+/g, "");
-  return Boolean(quote) && compact(text).includes(compact(quote));
+function containsInOrder(text: string, parts: string[]) {
+  const compact = (value: string) => value.replace(/\s+/g, ""), whole = compact(text);
+  let from = 0;
+  return parts.length > 0 && parts.map(compact).every(part => {
+    const at = whole.indexOf(part, from);
+    from = at + part.length;
+    return at >= 0;
+  });
 }
 
 function isImage(path: string, bytes: Uint8Array) {

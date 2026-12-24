@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { openPage, signedOutContext, startClientHarness } from "./fixture.mts";
+import { hideReader, openPage, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
 const shots = process.env.DATA_FRESHNESS_SHOTS;
@@ -100,7 +100,7 @@ test("Reader controls and workspace cards show only audience-visible data freshn
     }
     assert.deepEqual(await canvas(), before);
     await capture(page, width + "-reader");
-    await page.locator('button[aria-label="Hide artifact actions"]').click();
+    await hideReader(page);
     assert.equal(await page.$(badge), null);
 
     await owner.bringToFront();
@@ -135,7 +135,7 @@ test("Reader controls and workspace cards show only audience-visible data freshn
   }, {}, badge, visibleTime);
   const streamed = await time(page);
   await page.evaluate(() => { window.stopDataStream = true; });
-  await page.locator('button[aria-label="Hide artifact actions"]').click();
+  await hideReader(page);
   await controls(page);
   await page.waitForSelector(badge + " time");
   await write("shifts/public", 4);
@@ -175,6 +175,6 @@ test("Reader controls and workspace cards show only audience-visible data freshn
   assert.equal(await page.$eval("html", el => el.dataset.theme), "dark");
   await capture(page, "fallback-dark-reader");
 
-  await page.locator(".reader-close").click();
+  await hideReader(page);
   await page.waitForSelector(badge, { hidden: true });
 });

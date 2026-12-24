@@ -4,7 +4,7 @@ import { cookie, day, idle, names } from "./cookies";
 import { InsufficientScopeError } from "./errors";
 
 type Token = Pick<OauthToken, "id" | "userId" | "createdAt" | "revokedAt" | "lastUsedAt">;
-type Details = Partial<Pick<Session, "oidcSid" | "ip" | "userAgent">> & { automatic?: boolean };
+type Details = Partial<Pick<Session, "oidcSid" | "ip" | "userAgent">> & { automatic?: boolean; grant?: { id: string; until: number } };
 const updateAfter = 300_000;
 const renew = (now: number) => now + idle * 1000;
 
@@ -18,12 +18,13 @@ export function sessions(store: {
   // A late silent response must never delete a newer manual sign-in. Bind the replacement
   // to the rejected credential instead. The stored hash covers the entire new cookie.
   const replacement = (stale: string) => "." + hash("replaces:" + stale);
-  async function issue(secure: boolean, userId: string, { automatic, oidcSid = null, ip = null, userAgent = null }: Details = {}, stale: string | null = null) {
+  async function issue(secure: boolean, userId: string, { automatic, oidcSid = null, ip = null, userAgent = null, grant }: Details = {}, stale: string | null = null) {
     const value = secret(32) + (automatic && stale !== null ? replacement(stale) : "");
     const createdAt = now(), keys = names(secure);
     const session = {
       id: hash(value), userId, createdAt, lastSeenAt: createdAt, revokedAt: null, oidcSid, ip, userAgent,
-      expiresAt: renew(createdAt), absoluteExpiresAt: createdAt + 90 * day * 1000,
+      expiresAt: Math.min(renew(createdAt), grant?.until ?? Infinity),
+      absoluteExpiresAt: grant?.until ?? createdAt + 90 * day * 1000, grantId: grant?.id ?? null,
     };
     await store.createSession(session);
     return { session, cookie: cookie(secure, automatic ? keys.automatic : keys.session, value, idle) };

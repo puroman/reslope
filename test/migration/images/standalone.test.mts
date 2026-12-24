@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import { exec } from "../../../apps/api/test/fixture.mts";
 import { openMcp } from "../../../apps/api/test/publication-fixture.mts";
-import { openChromium } from "../../../apps/web/test/chromium.mts";
+import { hideReader, openChromium } from "../../../apps/web/test/chromium.mts";
 import { assertAgentDocuments } from "../../../scripts/test-agent-documents.mjs";
 import { assertGatewayRoutes } from "../../../scripts/test-gateway-routes.mjs";
 import { installCli } from "../multi-client/cli.mts";
@@ -244,8 +244,7 @@ for (const prefix of ["", "/team/artifacts"]) {
     });
     await phone.tap(".reader-indicator");
     await phone.waitForSelector(".reader-header", { visible: true });
-    await phone.tap(".reader-close");
-    await phone.waitForSelector(".reader-indicator", { visible: true });
+    await hideReader(phone);
     await phone.close();
 
     const mcp = await openMcp(t, base, token);
