@@ -9,10 +9,9 @@ import { AccountError, accounts, loginServer, removeAccount, sameAddress, select
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
 import { ApiError, PackageError, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CreatedSite,
   type Me, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
-import { clearToken } from "./config.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
-import { t } from "./i18n.js";
+import { oneLine, t } from "./i18n.js";
 import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
   type Changes, type Link } from "./link.js";
 import { loginStart, loginWait } from "./login.js";
@@ -193,17 +192,17 @@ function identity({ program, base, client, chosen, context, make, noBase, io, ou
       out(start.user_message);
       if (open) await io.openUrl?.(start.verification_url).catch(() => {});
       err("Waiting for you to click Allow…");
-      const { email, connection } = await loginWait(c, start, { onPoll: () => err(".") });
+      const identify = async (token: string) => (await make(c.baseUrl, token).setContext(context()).me()).user?.id;
+      const { email, connection } = await loginWait(c, start, { onPoll: () => err("."), identify });
       emit({ signedIn: true, email, baseUrl: c.baseUrl, connection }, () => {
-        out(t("Current connection: {name}", { name: connection }));
-        out(`Signed in as ${email ?? "(unknown email)"} on ${c.baseUrl}. Token stored.`);
+        out(t("Current connection: {name}", { name: oneLine(connection) }));
+        out(`Signed in as ${oneLine(email ?? "(unknown email)")} on ${c.baseUrl}. Token stored.`);
       });
     });
   program.command("logout").description(t("Forget the stored token for this server"))
     .action(async () => {
       const url = base(), { connection } = chosen().selection!;
-      if (connection) await signOut(connection.id);
-      else clearToken(url);
+      await signOut(url, connection?.id);
       emit({ signedIn: false }, () => out("Token removed."));
     });
   program.command("whoami").description(t("Check the connected account and server; credentials are already stored after login"))
@@ -222,8 +221,8 @@ function identity({ program, base, client, chosen, context, make, noBase, io, ou
       const listed = connection && { connection: connection.name, current: connection.current };
       emit({ baseUrl, ...listed, user, email: user?.email ?? null, operator, tokenStatus }, () => {
         out("base: " + baseUrl);
-        if (connection) out("connection: " + connection.name + (connection.current ? " (current)" : ""));
-        if (user) return out("signed in as " + (user.email ?? user.id));
+        if (connection) out("connection: " + oneLine(connection.name) + (connection.current ? " (current)" : ""));
+        if (user) return out("signed in as " + oneLine(user.email ?? user.id));
         if (operator) return out("operator credential: connected, but no personal account or folder library");
         if (tokenStatus === "token_revoked") return out("the stored token was revoked: run `reslope login` again");
         if (tokenStatus === "token_unknown") return out(`the stored token is not known to this server (it was issued by another deployment): run \`reslope login --base ${baseUrl}\``);
@@ -237,16 +236,16 @@ function connections({ program, emit, out }: Session) {
   group.command("list", { isDefault: true }).description(t("Show connections; * marks the current one"))
     .action(async () => emit({ accounts: await accounts() }, result => {
       if (!result.accounts.length) out("No connections yet: run reslope login --base <url>");
-      for (const row of result.accounts) out([(row.current ? "* " : "  ") + row.name, row.email ?? t("(unknown account)"),
-        row.baseUrl, ...row.signedIn ? [] : [t("(signed out)")]].join("  "));
+      for (const row of result.accounts) out(oneLine([(row.current ? "* " : "  ") + row.name, row.email ?? t("(unknown account)"),
+        row.baseUrl, ...row.signedIn ? [] : [t("(signed out)")]].join("  ")));
     }));
   group.command("use").description(t("Make a connection current for later calls")).argument("<name>")
     .action(async (name: string) => emit(await useAccount(name), row =>
-      out(t("Current connection: {name}", { name: row.name }) + "  " + row.baseUrl)));
+      out(oneLine(t("Current connection: {name}", { name: row.name }) + "  " + row.baseUrl))));
   group.command("remove").description(t("Remove a connection and forget its token")).argument("<name>")
     .action(async (name: string) => emit(await removeAccount(name), result => {
-      out(t("Removed {name}.", { name: result.removed }));
-      if (result.current) out(t("Current connection: {name}", { name: result.current }));
+      out(t("Removed {name}.", { name: oneLine(result.removed) }));
+      if (result.current) out(t("Current connection: {name}", { name: oneLine(result.current) }));
     }));
 }
 
@@ -288,17 +287,17 @@ async function details(c: ReslopeClient, site: CreatedSite | VersionResult, opts
   try { return { description: (await c.setSiteDescription(site.slug, opts.description)).description }; }
   catch (error) { return { descriptionError: (error as Error).message }; }
 }
-function partial(site: CreatedSite | VersionResult, composite: boolean, description?: string, share?: string, updated = false) {
+function partial({ again }: Session, site: CreatedSite | VersionResult, composite: boolean, description?: string, share?: string, updated = false) {
   if (composite) {
     const failures = [];
     if (description) failures.push("description: " + description);
     if (site.visibilityError) failures.push("main-link access: " + site.visibilityError);
     if (failures.length) throw new CliError(`The content was saved but some changes failed (${failures.join(", ")}). Rerun the same command with the same files and operation key to retry.`, 5);
   }
-  if (share) throw new CliError(`The site was created but the share link was not: ${share}. Create one with: reslope access links create ${site.slug}`, 5);
+  if (share) throw new CliError(`The site was created but the share link was not: ${share}. Create one with: ${again(`reslope access links create ${site.slug}`)}`, 5);
   if (description) {
     const action = updated ? "The new version was saved but the description was not" : "The site was created but its description was not saved";
-    throw new CliError(`${action}: ${description}. Set it with: reslope set ${site.slug} --description <text>`, 5);
+    throw new CliError(`${action}: ${description}. Set it with: ${again(`reslope set ${site.slug} --description <text>`)}`, 5);
   }
 }
 
@@ -345,7 +344,7 @@ function publishing(s: Session) {
         if ("notice" in site && site.notice) err("note: " + site.notice);
       });
       report(s, steps);
-      partial(site, !!flags.visibility, description.descriptionError, shareError);
+      partial(s, site, !!flags.visibility, description.descriptionError, shareError);
     });
   const states = t("private | team (your organization / company sign-in) | unlisted (link access, not discoverable) | public (discoverable)");
   program.command("visibility", { hidden: true }).description(t("Compatibility alias: use access"))
@@ -409,7 +408,7 @@ function publishing(s: Session) {
         if (requested.access ?? requested.visibility) out("  access: " + (requested.access ?? requested.visibility));
       });
       report(s, steps);
-      partial(site, !!visibility, described.descriptionError, undefined, true);
+      partial(s, site, !!visibility, described.descriptionError, undefined, true);
     });
 }
 
@@ -509,7 +508,7 @@ function linking(s: Session) {
         out(`${r.created ? "Published" : "Updated"} ${r.slug}: version ${r.versionId}`);
         out("  site:  " + r.siteUrl);
       });
-      partial(site, !!flags.visibility, described.descriptionError, undefined, !!link);
+      partial(s, site, !!flags.visibility, described.descriptionError, undefined, !!link);
     });
   program.command("pull")
     .description(t("Download an artifact into a new folder and link the folder, so reslope push publishes your changes as its next version. Without a slug, bring the server's newer version into a linked folder."))
@@ -868,7 +867,6 @@ function library({ program, emit, out, err, client, json, context, again }: Sess
 }
 
 function reading({ program, client, out, err, emit, json, again }: Session) {
-  const oneLine = (text: string) => text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
   function count(value?: string) {
     if (value === undefined) return;
     if (!/^\d+$/.test(value)) usage("Grep counts must be integers.");

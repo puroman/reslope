@@ -8,6 +8,8 @@ export interface LoginWaitOptions {
   timeoutSeconds?: number;
   sleep?: (ms: number) => Promise<void>;
   onPoll?: () => void;
+  /** The account's id. The device reply has none, and without an email nothing else tells two accounts apart. */
+  identify?: (token: string) => Promise<string | undefined>;
 }
 
 export const loginStart = (client: ReslopeClient) => client.deviceStart();
@@ -24,6 +26,7 @@ export async function loginWait(client: ReslopeClient, start: DeviceStart, optio
   }
   if (reply.status === "expired") throw new Error(t("The authorisation expired before it was approved; run login again"));
   const email = reply.user?.email;
-  const connection = await signedIn(client.baseUrl, reply.token, reply.user);
+  const id = await options.identify?.(reply.token).catch(() => undefined);
+  const connection = await signedIn(client.baseUrl, reply.token, { id: id ?? reply.user?.id, email });
   return { token: reply.token, email, connection };
 }

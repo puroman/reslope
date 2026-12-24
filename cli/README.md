@@ -82,10 +82,19 @@ reslope mcp --account anna@work                  # an MCP relay that stays on th
   the connection in use.
 - **Storage:** `connections.json` lists connections without tokens. Each token is in
   `credentials/<id>` with mode 0600.
-- **Earlier versions** keep working. The stored server and token become the first connection, and the
-  current connection is also written to `config.json` and `tokens/<host>`, where they look. Their
-  sign-in, or sign-out of the current server, is picked up on the next run. Tokens they saved for
-  other servers still work with `--base` and are listed after you sign in there again.
+- **Earlier versions:** the first run takes over the stored server and token as the first connection.
+  The current connection is also written to `config.json` and `tokens/<host>`, where an earlier
+  `reslope` looks.
+
+Limits:
+
+- A sign-in or sign-out made by an earlier `reslope` after that first run is not picked up for a
+  server with a connection. Sign in again.
+- Tokens that earlier versions saved for servers with no connection still work with `--base`. They
+  are listed after you sign in there.
+- Another path, or `http` instead of `https`, on a connected host gets no token. Sign in to it.
+- If your server reports no email, the first `login` after the take-over adds a second connection.
+  Remove the old one.
 
 ## Find and file work
 
