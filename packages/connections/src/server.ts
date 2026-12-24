@@ -8,9 +8,8 @@ function parse(value: string) {
   return url;
 }
 
-/** This computer. A name counts only if it ends in `.localhost`: `localhost.example.test` belongs to somebody else. */
 function loopback(host: string) {
-  return /^(?:.*[^.]\.)?localhost$/.test(host) || host === "[::1]" || /^127(?:\.\d+){3}$/.test(host);
+  return host === "localhost" || host === "[::1]" || /^127(?:\.\d+){3}$/.test(host);
 }
 
 export function server(value: string, allowInsecureHttp = false) {

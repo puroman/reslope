@@ -21,13 +21,13 @@ const scheme = /^[a-z][a-z\d+.-]*:(?!\d+(?:[/?#]|$))/i;
 
 /** Takes what people type or paste. Pass `allowInsecureHttp` only if the person agreed to an address without encryption. */
 export function readAddress(text: string, allowInsecureHttp: boolean): Address | { problem: "invalid" | "insecure"; address: string } {
-  const typed = text.trim().replace(/[?#].*$/, "");
+  const typed = text.trim().split(/[?#]/, 1)[0];
   let read: Address;
   try {
     const bare = !scheme.test(typed);
     read = server(bare ? "http://" + typed : typed, true);
-    // Only this computer is reached without encryption when nobody asked for it.
-    if (bare && read.allowInsecureHttp) read = server("https://" + typed);
+    // A name such as r7k2.localhost has no certificate, but it needs the yes: some systems ask the network where it is.
+    if (bare && read.allowInsecureHttp && !new URL(read.baseUrl).hostname.endsWith(".localhost")) read = server("https://" + typed);
   } catch { return { problem: "invalid", address: text.trim() }; }
   if (read.allowInsecureHttp && !allowInsecureHttp) return { problem: "insecure", address: shortAddress(read) };
   return { baseUrl: read.baseUrl, allowInsecureHttp: read.allowInsecureHttp };
