@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+## 0.3.1 (2026-12-24)
+
+Comments got a full check of every button, gesture and state. A linked folder can now be updated in place.
+
 ### Added
 
 - **See where a linked folder stands, and update it in place.** `reslope status` says whether the folder or the artifact changed, and `reslope pull` brings the newer version into the folder. If both changed, it stops and you choose a side. The link file `.reslope.json` is no longer uploaded with the folder. ([details](cli/README.md#work-from-a-folder), [#67](https://github.com/puroman/reslope/issues/67))
@@ -45,6 +49,10 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Resolving a comment that someone else has just resolved** says so instead of showing an error.
 - **The dot on “Activity” stands on “Activity”.** The dot on the comment button now means unread comments only.
 - **The keyboard keeps its place in the comment list** after you close the search with Esc or resolve a comment.
+
+### Upgrade steps
+
+- Update the `api` and `web` images together. The API upgrades the database at startup. Before you go back to 0.3.0, read [what to do with the sessions of apps](docs/APP-SIGN-IN.md).
 
 ## 0.3.0 (2026-12-24)
 
