@@ -12,8 +12,8 @@ for (const name of ["navigator", "Node", "HTMLElement", "ShadowRoot", "Event", "
 const web = await import("react-native-web");
 mock.module("react-native", () => web);
 mock.module("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
-const button = ({ onPress, onClick, icon, accessibilityLabel, children }) =>
-  createElement("button", { onClick: onPress ?? onClick, "data-icon": icon, "aria-label": accessibilityLabel }, children);
+const button = ({ onPress, onClick, icon, accessibilityLabel, label, children }) =>
+  createElement("button", { onClick: onPress ?? onClick, "data-icon": icon, "aria-label": accessibilityLabel }, children ?? label);
 const box = ({ children }) => createElement("div", null, children);
 const Toolbar = Object.assign(box, { Button: button });
 // The parts of the router that a screen under test uses. A test puts the route's parameters into the page's address.
@@ -39,11 +39,15 @@ mock.module("@expo/ui", () => ({
   Icon: Object.assign(symbol, { select: ({ ios }) => ios }),
 }));
 mock.module("@expo/ui/swift-ui", () => ({
-  Button: button, Form: box, HStack: box, VStack: box, RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
+  Alert: Object.assign(alert, { Trigger: () => null, Message: box, Actions: box }),
+  Button: button, Form: box, Host: box, HStack: box, VStack: box, RNHostView: box, Spacer: () => null, Text: text, Image: symbol, Section: section, Toggle: toggle,
   LabeledContent: ({ label, children }) => createElement("div", null, createElement("span", null, label), children),
 }));
 mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
   ["accessibilityHidden", "background", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "scrollContentBackground", "scrollEdgeEffectStyle"].map(name => [name, nothing])));
+// As on an iPhone, a tap on a button also closes the alert and says so.
+const alert = ({ title, isPresented, onIsPresentedChange, children }) =>
+  isPresented && createElement("div", { role: "alertdialog", onClick: () => onIsPresentedChange?.(false) }, title, children);
 const dialog = ({ modifiers = [], onDismissRequest, children }) => createElement("div", { ...Object.assign({}, ...modifiers), role: "alertdialog", onClick: event => { if (event.target === event.currentTarget) onDismissRequest(); } }, children);
 mock.module("@expo/ui/jetpack-compose", () => ({
   Host: box, Box: box, LazyColumn: box, Row: box, Switch: () => null, Text: text, TextButton: button,
