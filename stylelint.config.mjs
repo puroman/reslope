@@ -3,7 +3,7 @@ import { designStylelint, designStylelintPlugins } from "./scripts/design/stylel
 export default {
   plugins: designStylelintPlugins,
   rules: {},
-  ignoreFiles: ["**/node_modules/**", "**/dist/**", "packages/ui/design/tokens{,.min}.css"],
+  ignoreFiles: ["**/node_modules/**", "**/dist/**", "packages/ui/design/{tokens,tokens.min,native}.css"],
   overrides: [
     designStylelint(["apps/web/src/**/*.css", "packages/ui/**/*.css"]),
   ],
