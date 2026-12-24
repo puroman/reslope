@@ -11,11 +11,8 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
   const state = useContext(DocumentContext);
   if (!state) throw new Error("Missing document state");
   const t = translator(data.locale);
-  // Their forms need an Origin header, which `no-referrer` would empty.
-  const sendsForm = data.page === "authorize" || data.page === "activate" || (data.page === "share" && data.share.kind === "passcode");
   return <>
     <title>{pageTitle(data, t)}</title>
-    {sendsForm && <meta name="referrer" content="same-origin" />}
     {children}
     {data.errorStatus && <aside className="container">
       <h2>{t("Agent access")}</h2>
