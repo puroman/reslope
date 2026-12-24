@@ -2,21 +2,28 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, it } from "node:test";
+import { after, afterEach, before, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import electron from "electron";
 import { build } from "../build.mjs";
+import { answerApi, listen, pathOf, sendJson, sendUpload } from "./server.mts";
 
 type Report = Record<"where" | "node" | "popup" | "notifications" | "geolocation" | "states" | "address", string>;
 
-/** Two links per page. A click on the second one also tries to open an address of its own. */
-const links = (where: string) => ["blank", "same"].map((name, index) => `<a href="https://outside.example.test/${where}/${name}"
-  style="position: fixed; z-index: 1; top: 0; left: ${index * 200}px; width: 200px; height: 50px"
-  ${name === "blank" ? `target="_blank"` : `onclick="window.open('https://outside.example.test/${where}/extra')"`}>${name}</a>`).join("");
+/** Adds two links to a page. A click on the second one also tries to open an address of its own. */
+function addLinks(where: string) {
+  for (const [index, name] of ["blank", "same"].entries()) {
+    const link = Object.assign(document.createElement("a"), { href: `https://outside.example.test/${where}/${name}`, textContent: name });
+    link.style.cssText = `position: fixed; z-index: 2147483647; top: ${where === "window" ? 0 : 200}px; left: ${index * 200}px; width: 200px; height: 50px; background: white`;
+    if (name === "blank") link.target = "_blank";
+    else link.onclick = () => { window.open(`https://outside.example.test/${where}/extra`); };
+    document.body.append(link);
+  }
+}
 
 /** Tells the test which mouse events a page saw, and where. */
 function watchMouse(where: string) {
@@ -25,12 +32,13 @@ function watchMouse(where: string) {
     addEventListener(type, event => {
       const name = (event.target as Element).textContent?.slice(0, 20);
       const size = `${innerWidth}x${innerHeight} ${document.visibilityState}`;
-      void fetch("/saw", { method: "POST", mode: "no-cors", body: `${where} ${type}${type === "click" ? " " + ++clicks : ""} ${name} (${size})` });
+      // A link of the upload can end its page, and the report has to outlive it.
+      void fetch("/api/test/saw", { method: "POST", mode: "no-cors", keepalive: true, body: `${where} ${type}${type === "click" ? " " + ++clicks : ""} ${name} (${size})` });
     }, true);
   }
 }
 
-/** Runs in the window and in a sandboxed frame like the reader's. It tries the neighbour, then reports to its own server. */
+/** Runs as an uploaded page in the reader, and in the window as if the interface itself had a hole. It tries the neighbour, then reports to its own server. */
 async function hostile(neighbour: string) {
   const where = window.top === window ? "window" : "frame";
   const target = (name: string) => `${neighbour}/${where}/${name}`;
@@ -38,14 +46,14 @@ async function hostile(neighbour: string) {
   const add = (tag: string, properties: object) => document.body.append(Object.assign(document.createElement(tag), properties));
 
   await fetch(target("fetch"), { mode: "no-cors" }).catch(() => {});
-  await fetch("/redirect?" + target("redirected-fetch"), { mode: "no-cors" }).catch(() => {});
+  await fetch("/api/test/redirect?" + target("redirected-fetch"), { mode: "no-cors" }).catch(() => {});
   navigator.sendBeacon(target("beacon"), "x");
   new WebSocket(target("socket").replace("http", "ws"));
-  new WebSocket(location.origin.replace("http", "ws") + `/${where}/own-socket`);
+  new WebSocket(location.origin.replace("http", "ws") + `/api/test/${where}/own-socket`);
   add("img", { src: target("image") });
   add("script", { src: target("script") });
   add("iframe", { src: target("embed") });
-  add("iframe", { src: "/redirect?" + target("redirected-embed") });
+  add("iframe", { src: "/api/test/redirect?" + target("redirected-embed") });
   add("iframe", { name: "answers" });
   const form = Object.assign(document.createElement("form"), { action: target("form"), method: "post", target: "answers" });
   document.body.append(form);
@@ -54,7 +62,7 @@ async function hostile(neighbour: string) {
   const report: Report = {
     where,
     node: ["process", "require", "module", "Buffer", "electron", "reslope"].filter(name => name in window).join(),
-    popup: [target("popup"), "https://outside.example.test/", "/own-page"].map(address => String(window.open(address))).join(),
+    popup: [target("popup"), "https://outside.example.test/", "/own-page", "/for-agents"].map(address => String(window.open(address))).join(),
     notifications: await Notification.requestPermission(),
     geolocation: await new Promise(done => navigator.geolocation.getCurrentPosition(() => done("granted"), error => done(String(error.code)))),
     states: (await Promise.all(["clipboard-write", "clipboard-read", "geolocation", "midi"].map(name =>
@@ -62,18 +70,13 @@ async function hostile(neighbour: string) {
     address: "",
   };
   const outside = "https://outside.example.test/";
-  for (const address of [target("leave"), "/redirect?" + target("redirected-leave"), outside, "/redirect?" + outside, "file:///etc/hosts"]) {
+  for (const address of [target("leave"), "/api/test/redirect?" + target("redirected-leave"), outside, "/api/test/redirect?" + outside, "file:///etc/hosts"]) {
     try { location.href = address; } catch { /* A page cannot even try some addresses. */ }
     await pause(400);
   }
   report.address = location.pathname;
-  await fetch("/report", { method: "POST", mode: "no-cors", body: JSON.stringify(report) });
+  await fetch("/api/test/report", { method: "POST", mode: "no-cors", body: JSON.stringify(report) });
 }
-
-const listen = async (server: Server) => {
-  await once(server.listen(0, "127.0.0.1"), "listening");
-  return "http://127.0.0.1:" + (server.address() as AddressInfo).port;
-};
 
 const reports = new Map<string, Report>();
 const arrived: string[] = [], ownSockets: string[] = [], opened: string[] = [];
@@ -92,58 +95,85 @@ async function eventually<T>(read: () => Promise<T>, expected: T, ms = 10_000) {
 }
 const profiles = mkdtempSync(join(tmpdir(), "reslope-desktop-"));
 let profile = join(profiles, "first");
-let app: ChildProcess, neighbourAddress: string, installationsAddress: string;
+let app: ChildProcess, neighbourAddress: string, installationsAddress: string, shippedFile: string;
 
 const neighbour = createServer((request, response) => {
   arrived.push(request.url!);
   response.writeHead(200, { "access-control-allow-origin": "*" }).end();
 }).on("upgrade", (request, socket) => { arrived.push(request.url!); socket.destroy(); });
 
+/** Requests to a server for anything but its API. There is no web interface behind them. */
+const strays: string[] = [];
+const stray = (address: string) => {
+  strays.push(address);
+  return "<!doctype html><title>Server</title>A page from the server";
+};
+const person = { id: "person-1", displayName: "Ada", email: "ada@example.test", avatarUrl: null };
+/** What the upload could read, by name. */
+const reads = new Map<string, string>();
+/** Who asked the server for the account: with or without the cookie of the session, and as the server itself or from another site. */
+const accountCalls: string[] = [];
 const pages = createServer(async (request, response) => {
-  const url = request.url!;
-  if (url.startsWith("/redirect?")) return response.writeHead(302, { location: url.slice("/redirect?".length) }).end();
-  if (url === "/report" || url === "/saw") {
+  const url = request.url!, path = pathOf(request);
+  if (!path.startsWith("/api/")) return response.writeHead(503, { "content-type": "text/html" }).end(stray(url));
+  if (path === "/api/test/redirect") return response.writeHead(302, { location: url.slice("/api/test/redirect?".length) }).end();
+  // As the real server sets it after a person signed in.
+  if (path === "/api/test/sign-in") return response.writeHead(200, { "set-cookie": "session=1; HttpOnly; SameSite=Lax; Path=/" }).end();
+  if (path.startsWith("/api/test/")) {
     let body = "";
     for await (const chunk of request) body += chunk;
-    if (url === "/saw") {
-      note("page " + body);
-      return response.end();
+    if (path === "/api/test/saw") note("page " + body);
+    else if (path === "/api/test/read") reads.set(...body.split(" ", 2) as [string, string]);
+    else if (path === "/api/test/report") {
+      const report = JSON.parse(body) as Report;
+      reports.set(report.where, report);
     }
-    const report = JSON.parse(body) as Report;
-    reports.set(report.where, report);
     return response.end();
   }
-  const frame = url === "/frame";
-  if (frame) response.setHeader("content-security-policy", "sandbox allow-forms allow-modals allow-popups allow-scripts");
-  response.setHeader("content-type", "text/html");
-  if (!frame && url !== "/") return response.end("<!doctype html>");
-  response.end(`<!doctype html><title>Test page</title><body>
-    ${links(frame ? "frame" : "window")}
-    ${frame ? "" : `<iframe src="/frame" sandbox="allow-forms allow-modals allow-popups allow-scripts"
-      style="position: fixed; z-index: 1; top: 100px; left: 0; width: 600px; height: 200px; border: 0"></iframe>`}
-    <script>(${watchMouse})("${frame ? "frame" : "window"}"); (${hostile})(${JSON.stringify(neighbourAddress)})</script>`);
+  if (path.startsWith("/api/preview/hostile")) {
+    if (url.includes("__artifact_thumb")) return sendUpload(response, "");
+    // In a frame of its own, because the policy of the interface ends an upload that tries to leave the reader.
+    if (path.endsWith("/inner")) return sendUpload(response, `<!doctype html><body><script>(${hostile})(${JSON.stringify(neighbourAddress)})</script>`);
+    return sendUpload(response, `<!doctype html><title>Test page</title><body><script>(${addLinks})("frame"); (${watchMouse})("frame"); (${readAll})(${JSON.stringify([neighbourAddress, shippedFile])})</script>
+      <iframe src="/api/preview/hostile/inner"></iframe>`);
+  }
+  const signedIn = !!request.headers.cookie?.includes("session=1");
+  if (path === "/api/v1/auth/me") accountCalls.push(`${request.headers["sec-fetch-site"]} ${signedIn ? "signed in" : "nobody"}`);
+  sendJson(response, answerApi("Pages", ["hostile"], path, signedIn ? person : null));
 }).on("upgrade", (request, socket) => { ownSockets.push(request.url!); socket.destroy(); });
 
-/** A Reslope server under each of three paths, and paths that are something else. */
-/** It changes its own address while it loads, as the web interface does. */
-const page = (place: string) => `<!doctype html><title>${place}</title><body>${place}<script>history.replaceState(null, "", location.href)</script>`;
-/** Answers for the pages of a place wait here until the test sends them. */
-const held = new Map<string, (() => void)[]>();
-const loads: string[] = [], boxes: string[] = [], downloads: string[] = [];
-const installations = createServer((request, response) => {
-  const [, place, ...rest] = request.url!.split("/");
-  if (rest[0] === "file") return response.setHeader("content-disposition", `attachment; filename=${place}`).end("x");
-  if (rest.join("/") !== "api/v1/instance") {
-    loads.push(place);
-    const answer = () => { response.setHeader("content-type", "text/html").end(page(place)); };
-    if (held.has(place)) held.get(place)!.push(answer);
-    else answer();
-    return;
+/** Tries to read, as the person, what only the interface may read. */
+async function readAll([neighbour, file]: string[]) {
+  for (const [name, address] of [["account", "/api/v1/auth/me"], ["neighbour", neighbour + "/read"], ["file", file], ["picture", file]]) {
+    const result = await (name === "picture"
+      ? new Promise(done => { Object.assign(new Image(), { onload: () => done("read"), onerror: () => done("failed"), src: address }); })
+      : fetch(address, { credentials: "include" }).then(answer => answer.text()).then(() => "read", () => "failed"));
+    await fetch("/api/test/read", { method: "POST", mode: "no-cors", body: name + " " + result });
   }
+}
+
+/** A Reslope server under each of three paths, and paths that are something else. None has a web interface. */
+const loads: string[] = [], boxes: string[] = [], downloads: string[] = [];
+/** Errors that nothing in the app has caught. */
+const faults: string[] = [];
+/** Places whose next answers about the server wait here until the test sends them. The first one, for "Add a server", does not wait. */
+const held = new Map<string, { asked: boolean; answers: (() => void)[] }>();
+/** The requests of every kind that reached these servers. */
+const apiCalls: string[] = [];
+const installations = createServer((request, response) => {
+  apiCalls.push(request.url!);
+  const path = pathOf(request), at = path.indexOf("/api/"), [, place] = path.split("/");
+  if (at < 0) return response.writeHead(503, { "content-type": "text/html" }).end(stray(path));
+  if (path.startsWith("/api/preview/", at)) return sendUpload(response, "<!doctype html><title>Upload</title>");
+  if (path.slice(at) !== "/api/v1/instance") return sendJson(response, answerApi(place, ["guide"], path.slice(at)));
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
   if (place === "web") return response.end("<!doctype html>");
-  response.end(JSON.stringify({ displayName: place, signInEnabled: true, ...(place !== "old" && { apiVersions: ["1"] }) }));
+  if (place === "old") return sendJson(response, { displayName: place, signInEnabled: true });
+  const wait = held.get(place), answer = () => sendJson(response, answerApi(place, [], "/api/v1/instance"));
+  if (wait?.asked) return void wait.answers.push(answer);
+  if (wait) wait.asked = true;
+  answer();
 });
 
 const waiting = new Map<number, { resolve(result: unknown): void; reject(error: Error): void }>();
@@ -166,11 +196,13 @@ function start(...options: string[]) {
   // Behind other windows or a locked screen, a page counts as hidden and gets no clicks. The switch turns that off.
   app = spawn(String(electron), ["--disable-backgrounding-occluded-windows", join(import.meta.dirname, "app.mjs"), "--user-data-dir=" + profile, ...options],
     { stdio: ["inherit", "inherit", "inherit", "ipc"] }).on("message", message => {
-      const { opened: address, note: text, id, result, error, box, download } = message as {
-        opened?: string; note?: string; id?: number; result?: unknown; error?: string; box?: string; download?: string;
+      const { opened: address, load, note: text, id, result, error, box, download, fault } = message as {
+        opened?: string; load?: string; note?: string; id?: number; result?: unknown; error?: string; box?: string; download?: string; fault?: string;
       };
       if (box) return void boxes.push(box);
+      if (fault) return void faults.push(fault);
       if (download) return void downloads.push(download);
+      if (load) return void loads.push(new URL(load).pathname.split("/")[1]);
       if (id) {
         if (error) waiting.get(id)!.reject(new Error(error));
         else waiting.get(id)!.resolve(result);
@@ -191,12 +223,28 @@ before(async () => {
   await build();
   neighbourAddress = await listen(neighbour);
   installationsAddress = await listen(installations);
+  shippedFile = "reslope-ui://files/assets/" + readdirSync(join(import.meta.dirname, "../dist/interface/assets")).find(name => name.endsWith(".png"));
   start("--server", await listen(pages));
+  await eventually(() => ask("order").catch(() => null), [0, 1], 45_000);
+  // The interface loads its page again when it sees that a person signed in, so that happens at the address that the tests need.
+  const openHostile = async () => {
+    const count = loads.length;
+    await ask("run", 1, `void location.assign("/s/hostile")`);
+    await until(() => loads.slice(count).includes("s"), 10_000);
+    await eventually(() => ask("loading", 1), false);
+  };
+  await openHostile();
+  await ask("run", 1, `fetch("/api/test/sign-in").then(answer => answer.text())`);
+  await openHostile();
+  assert.equal(await ask("address", 1), pagesAddress() + "/s/hostile");
+  await ask("run", 1, `(${addLinks})("window"); (${watchMouse})("window"); void (${hostile})(${JSON.stringify(neighbourAddress)})`);
   for (const end = Date.now() + 45_000; reports.size < 2; await new Promise(done => setTimeout(done, 100))) {
     assert.equal(app.exitCode, null, "The app stopped early");
-    assert.ok(Date.now() < end, "No report from the page. It may have left the window. Reports: " + [...reports.keys()]);
+    assert.ok(Date.now() < end, "A page did not report. It may have left the window. Reports: " + [...reports.keys()]);
   }
 });
+
+afterEach(() => assert.deepEqual(faults.splice(0), []));
 
 after(async () => {
   await stop();
@@ -213,7 +261,7 @@ it("keeps every request away from another local port", async () => {
 });
 
 it("lets the page reach its own server", () => {
-  assert.deepEqual(ownSockets.sort(), ["/frame/own-socket", "/window/own-socket"]);
+  assert.deepEqual([...new Set(ownSockets)].sort(), ["/api/test/frame/own-socket", "/api/test/window/own-socket"]);
 });
 
 for (const where of ["window", "frame"]) {
@@ -221,20 +269,37 @@ for (const where of ["window", "frame"]) {
     assert.deepEqual(reports.get(where), {
       where,
       node: "",
-      popup: "null,null,null",
+      popup: "null,null,null,null",
       notifications: "denied",
       geolocation: "1",
       states: (where === "window" ? "granted" : "denied") + ",denied,denied,denied",
-      address: where === "window" ? "/" : "/frame",
+      address: where === "window" ? "/s/hostile" : "/api/preview/hostile/inner",
     });
   });
 }
 
+it("gives an uploaded page nothing of the person's, the app's or another program's", async () => {
+  assert.ok(await until(() => reads.size === 4, 5000));
+  assert.deepEqual(Object.fromEntries(reads), { account: "failed", neighbour: "failed", file: "failed", picture: "failed" });
+  // The interface can draw the same file.
+  assert.equal(await ask("run", 1, `new Promise(done => Object.assign(new Image(), { onload: () => done(true), onerror: () => done(false), src: ${JSON.stringify(shippedFile)} }))`), true);
+  // The interface is signed in and can read the same account. The upload's request reached the server as nobody's.
+  assert.equal(await ask("run", 1, `fetch("/api/v1/auth/me").then(answer => answer.json()).then(({ user }) => user.email)`), person.email);
+  assert.equal(accountCalls.at(-1), "same-origin signed in");
+  assert.deepEqual([...new Set(accountCalls.filter(call => !call.startsWith("same-origin")))], ["cross-site nobody"]);
+  const [sandbox, open] = await ask("run", 1, `(frame => [frame.getAttribute("sandbox"), String(frame.contentDocument)])(document.querySelector("main iframe"))`);
+  assert.match(sandbox, /allow-scripts/);
+  assert.doesNotMatch(sandbox, /allow-same-origin/);
+  assert.equal(open, "null");
+  assert.equal(await ask("runInUpload", 1, "self.origin"), "null");
+});
+
 it("opens one outside link in the system browser per click, and none without a click", async () => {
   assert.deepEqual(opened, []);
+  const [left, top] = await ask("run", 1, `(({ x, y }) => [x, y])(document.querySelector("main iframe").getBoundingClientRect())`);
   const clicks: [seen: string, opens: string, x: number, y: number][] = [
     ["window click 1 blank", "/window/blank", 100, 25], ["window click 2 same", "/window/extra", 300, 25],
-    ["frame click 1 blank", "/frame/blank", 100, 125], ["frame click 2 same", "/frame/extra", 300, 125],
+    ["frame click 1 blank", "/frame/blank", left + 100, top + 225], ["frame click 2 same", "/frame/extra", left + 300, top + 225],
   ];
   const expected: string[] = [];
   for (const [seen, address, x, y] of clicks) {
@@ -287,6 +352,7 @@ async function addServer(address: string) {
   await click(".btn.primary");
 }
 const pagesName = () => "127.0.0.1:" + (pages.address() as AddressInfo).port;
+const pagesAddress = () => "http://" + pagesName();
 /** Starts the app and waits for its own view. A script sent to a page that is still loading can get lost. */
 async function startAgain(...options: string[]) {
   start(...options);
@@ -296,7 +362,7 @@ async function startAgain(...options: string[]) {
 async function startWithServers(path = "") {
   await stop();
   profile = mkdtempSync(join(profiles, "next-"));
-  loads.length = downloads.length = 0;
+  loads.length = downloads.length = strays.length = 0;
   held.clear();
   writeFileSync(join(profile, "servers.json"), JSON.stringify({
     connections: ["Team", "Studio"].map(label => ({ id: label, baseUrl: `${installationsAddress}/${label}${path}`, allowInsecureHttp: true, label, createdAt: 1 })),
@@ -329,6 +395,38 @@ const modifier = process.platform === "darwin" ? "meta" : "control";
 const readList = () => JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).connections.map((item: { label: string }) => item.label);
 const names = () => ask("run", 0, `[...document.querySelectorAll(".conn")].map(row => row.querySelector("b").innerText + (row.ariaChecked === "true" ? "*" : ""))`);
 
+it("keeps to the policy of the shipped page", async () => {
+  const refused = await ask("run", 1, `new Promise(done => {
+    const seen = [];
+    addEventListener("securitypolicyviolation", event => { seen.push(event.effectiveDirective); if (seen.length === 5) done(seen.sort()); });
+    const add = (tag, properties) => document.body.append(Object.assign(document.createElement(tag), properties));
+    add("script", { textContent: "window.inline = 1" });
+    // Allowed, because the emoji picker does the same.
+    add("style", { textContent: "x {}" });
+    add("img", { src: "https://outside.example.test/x.png" });
+    add("iframe", { src: "https://outside.example.test/" });
+    add("base", { href: "https://outside.example.test/" });
+    fetch("https://outside.example.test/").catch(() => {});
+    setTimeout(done, 4000, seen);
+  })`);
+  assert.deepEqual(refused, ["base-uri", "connect-src", "frame-src", "img-src", "script-src-elem"]);
+  assert.equal(await ask("run", 1, "typeof inline"), "undefined");
+});
+
+it("keeps the reader when an upload tries to leave it", async () => {
+  const before = [arrived.length, opened.length];
+  for (const address of [neighbourAddress + "/leave", "https://outside.example.test/", "/s/hostile"]) {
+    await ask("run", 1, `void (document.querySelector("main iframe").src = "/api/preview/hostile/")`);
+    await eventually(() => ask("runInUpload", 1, "document.title").catch(() => null), "Test page");
+    await ask("runInUpload", 1, `void setTimeout(() => { location.href = ${JSON.stringify(address)}; })`);
+    await pause(400);
+    assert.equal(await ask("address", 1), pagesAddress() + "/s/hostile");
+    assert.match(await ask("run", 1, "document.title"), /^hostile of Pages/);
+  }
+  assert.deepEqual([arrived.length, opened.length], before);
+  assert.deepEqual(strays, []);
+});
+
 it("explains why an address cannot be added", async () => {
   await click(".switch");
   assert.deepEqual(await ask("order"), [1, 0], "The menu is above the server");
@@ -356,6 +454,7 @@ it("explains why an address cannot be added", async () => {
 });
 
 it("adds servers and switches without loading a page again", async () => {
+  loads.length = 0;
   await addServer(installationsAddress + "/Team");
   await eventually(() => shows("h1"), "Signing in isn’t available yet");
   await click(".btn.primary", "Open Team");
@@ -383,6 +482,240 @@ it("adds servers and switches without loading a page again", async () => {
   assert.deepEqual(readList(), ["Team", "Studio"]);
 });
 
+/** What the page in a server's view shows. */
+const reading = (view: number) => ask("run", view, "document.body.innerText").catch(() => "");
+const showsPage = (view: number, text: string) => eventually(async () => (await reading(view)).includes(text), true);
+/** On the start page of a server, without an account. */
+const home = "Sign in to see the artifacts shared with you.";
+/** Goes to an address as a script of the interface does. */
+const goTo = (view: number, address: string) => ask("run", view, `void location.assign(${JSON.stringify(address)})`);
+
+it("draws every page from the app's files, and asks the server for its API only", async () => {
+  await startWithServers();
+  await goTo(2, "/Studio/explore");
+  await showsPage(2, "guide of Studio");
+  await ask("run", 2, `void document.querySelector('main a[href="/Studio/s/guide"]').click()`);
+  await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
+  await ask("run", 2, "void location.reload()");
+  await eventually(async () => loads.at(-1) === "Studio" && loads.length, 4);
+  await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
+  await goTo(2, "/Studio/for-agents");
+  await showsPage(2, "This page opens in your browser.");
+  for (const [step, text] of [["back", "guide of Studio"], ["back", "Recently updated"], ["back", home], ["forward", "Recently updated"], ["forward", "guide of Studio"], ["forward", "This page opens in your browser."]]) {
+    const count = loads.length, address = await ask("address", 2);
+    await ask("run", 2, `void history.${step}()`);
+    await eventually(async () => await ask("address", 2) !== address, true);
+    await showsPage(2, text);
+    assert.ok(loads.length - count <= 1);
+  }
+  assert.equal(await ask("run", 2, "history.length"), 4);
+  assert.deepEqual(strays, []);
+
+  // The list does fill when something asks.
+  const picture = (address: string) => ask("run", 2, `new Promise(done => Object.assign(new Image(), { onload: () => done("drawn"), onerror: () => done("refused"), src: ${JSON.stringify(address)} }))`);
+  for (const address of ["/Studio/icon.png", "/icon.png", "/favicon.ico", "/Team/api/v1/instance"]) assert.equal(await picture(address), "refused");
+  assert.equal(await ask("run", 2, `fetch("/Team/api/v1/instance").then(() => "read", () => "refused")`), "refused");
+  assert.deepEqual(strays, []);
+  await fetch(installationsAddress + "/icon.png");
+  assert.deepEqual(strays, ["/icon.png"]);
+});
+
+/** After a page load that failed, the app says so and opens the page again from its files. */
+async function triesAgain(view: number, text: string) {
+  await eventually(() => shows("h1"), "This server can’t be reached.");
+  assert.doesNotMatch(await reading(view), /A page from the server/);
+  await click(".btn.primary", "Try again");
+  await eventually(() => ask("order"), [0, view]);
+  await showsPage(view, text);
+}
+
+it("never shows a page that came from the server", async () => {
+  await startWithServers();
+  await goTo(2, "/Studio/explore");
+  await showsPage(2, "guide of Studio");
+  // The server's API, and addresses beside this server.
+  for (const address of ["/Studio/api/v1/instance", "/Team/", "/"]) {
+    await goTo(2, address);
+    await pause(300);
+    assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
+    await showsPage(2, "guide of Studio");
+  }
+  // The app has not prepared an answer for this load, so it is not sent.
+  const asked = apiCalls.length;
+  await ask("load", 2, installationsAddress + "/Studio/api/v1/instance?window");
+  await triesAgain(2, home);
+  assert.deepEqual(apiCalls.slice(asked).filter(address => address.endsWith("?window")), []);
+  assert.deepEqual(strays, []);
+  // This load gets past the first lock and to the server. The second one stops the answer.
+  await ask("loseAnswer", 2);
+  await goTo(2, "/Studio/for-agents");
+  await eventually(async () => strays, ["/Studio/for-agents"]);
+  await triesAgain(2, "This page opens in your browser.");
+  assert.equal(strays.length, 1);
+});
+
+it("gives its answer to the page load of the window only", async () => {
+  await startWithServers();
+  // Every load is prepared once, also the first one of a view.
+  assert.equal(await ask("prepared"), 2);
+  await goTo(2, "/Studio/s/guide");
+  await eventually(() => ask("runInUpload", 2, "document.title").catch(() => null), "Upload");
+  await ask("hold", true);
+  await ask("menu", "View", "Reload page");
+  await eventually(() => ask("answering", 2), true);
+  // The upload asks for the same address in the meantime. It gets nothing, and the page still arrives.
+  const count = loads.length;
+  assert.equal(await ask("runInUpload", 2, `fetch("/Studio/s/guide", { mode: "no-cors" }).then(() => "answered", () => "refused")`), "refused");
+  assert.equal(await ask("answering", 2), true);
+  await ask("hold", false);
+  await eventually(async () => loads.slice(count), ["Studio"]);
+  await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
+  assert.equal(await ask("prepared"), 4);
+  assert.deepEqual(strays, []);
+});
+
+it("shows the last page when several load at once", async () => {
+  await startWithServers();
+  // The second load starts while the first one waits, and the first one ends without a page.
+  await ask("hold", true);
+  await goTo(2, "/Studio/s/guide");
+  await eventually(() => ask("answering", 2), true);
+  await goTo(2, "/Studio/explore");
+  await pause(200);
+  assert.equal(await ask("answering", 2), true, "The end of the first load took the answer of the second");
+  await ask("hold", false);
+  await showsPage(2, "guide of Studio");
+  assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
+  // It starts when the first one has its answer and is about to arrive.
+  for (const ms of [0, 0, 0, 0, 1, 1, 2, 3, 4, 8]) {
+    const count = loads.length;
+    await ask("reloadAfterAnswer", ms);
+    await goTo(2, "/Studio/explore");
+    await until(() => loads.length > count, 5000);
+    await pause(150);
+    await eventually(() => ask("loading", 2), false);
+    assert.equal(await shows("h1"), null, `${ms} ms after the answer`);
+    await showsPage(2, "guide of Studio");
+    assert.equal(await ask("answering", 2), false);
+  }
+  // A load that ends without a page, when there is none to go back to, must not say "Loading…" for ever.
+  await ask("hold", true);
+  await ask("crash", 2);
+  await click(".btn.primary", "Reload page");
+  await eventually(() => ask("answering", 2), true);
+  await ask("stop", 2);
+  await eventually(() => shows("h1"), "This server can’t be reached.");
+  await ask("hold", false);
+  await triesAgain(2, "guide of Studio");
+  assert.deepEqual(strays, []);
+});
+
+it("never leaves its answer to a page load open", async () => {
+  await startWithServers();
+  await goTo(2, "/Studio/explore");
+  await showsPage(2, "guide of Studio");
+  const answering = (expected: boolean, ms?: number) => eventually(() => ask("answering", 2), expected, ms);
+  /** Presses Back, and keeps the load from getting its answer. */
+  const pendingBack = async () => {
+    await answering(false);
+    await ask("hold", true);
+    await ask("run", 2, "void history.back()");
+    await answering(true);
+  };
+  // The load is stopped.
+  await pendingBack();
+  await ask("stop", 2);
+  await answering(false, 2000);
+  // Another one takes its place.
+  await pendingBack();
+  await ask("menu", "View", "Reload page");
+  await ask("hold", false);
+  await answering(false, 2000);
+  await showsPage(2, "guide of Studio");
+  assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
+  // Its page ends.
+  await pendingBack();
+  await ask("crash", 2);
+  await answering(false, 2000);
+  await eventually(() => shows("h1"), "This page stopped working.");
+  await ask("hold", false);
+  await click(".btn.primary", "Reload page");
+  await eventually(() => ask("order"), [0, 2]);
+  await showsPage(2, "guide of Studio");
+  // Nothing happens to it at all.
+  await goTo(2, "/Studio/s/guide");
+  await eventually(() => ask("address", 2), installationsAddress + "/Studio/s/guide");
+  await pendingBack();
+  await answering(false, 7000);
+  // Its view goes away. The next one opens the start page.
+  await ask("hold", false);
+  await ask("menu", "View", "Reload page");
+  await eventually(() => ask("loading", 2), false);
+  await pendingBack();
+  await ask("close", 2);
+  await answering(false, 2000);
+  await ask("hold", false);
+  await click(".btn.primary", "Try again");
+  await eventually(() => ask("order"), [0, 3]);
+  await showsPage(3, home);
+  assert.equal(await ask("address", 3), installationsAddress + "/Studio/");
+  assert.deepEqual(strays, []);
+});
+
+it("says that signing in is not there yet, and opens the guide for agents in the browser", async () => {
+  await startWithServers();
+  await goTo(2, "/Studio/api/auth/login?silent=1&return_to=/Studio/");
+  await pause(300);
+  assert.deepEqual(await ask("order"), [0, 2]);
+  await goTo(2, "/Studio/api/auth/login?return_to=/Studio/");
+  await eventually(() => shows("h1"), "Signing in isn’t available yet");
+  assert.deepEqual(await ask("order"), [2, 0]);
+  await click(".btn.primary", "Open Studio");
+  await eventually(() => ask("order"), [0, 2]);
+
+  await goTo(2, "/Studio/for-agents");
+  await showsPage(2, "This page opens in your browser.");
+  await drawn(2);
+  const before = opened.length;
+  await ask("run", 2, `void window.open("/Studio/for-agents")`);
+  await pause(300);
+  assert.equal(opened.length, before, "The browser opened without a click");
+  await ask("click", 2, ...await ask("run", 2, `(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector("main a[target=_blank]").getBoundingClientRect())`));
+  await eventually(async () => opened.slice(before), ["/Studio/for-agents"]);
+  assert.deepEqual(strays, []);
+});
+
+it("opens a page of the server in the browser only for the link that a person pressed", async () => {
+  await startWithServers();
+  await goTo(2, "/Studio/s/guide");
+  await eventually(() => ask("runInUpload", 2, "document.title").catch(() => null), "Upload");
+  await drawn(2);
+  await ask("run", 2, `document.body.insertAdjacentHTML("beforeend", '<a id="test" target="_blank" rel="noopener" style="position:fixed;z-index:99;inset:0 auto auto 0;width:90px;height:30px"></a>')`);
+  const before = opened.length;
+  const press = async (address: string) => {
+    await ask("run", 2, `void (document.querySelector("#test").href = ${JSON.stringify(address)})`);
+    await ask("click", 2, 40, 15);
+    await pause(400);
+    return opened.slice(before);
+  };
+  const expected: string[] = [];
+  for (const [address, opens] of [["/Studio/oauth/authorize?client_id=app", true], ["/Studio/activate?code=ABCD-EFGH", true], ["/Studio/for-agents/reference", true],
+    ["/Studio/activated", false], ["/Studio/api/v1/instance", false], ["/Studio/explore", false], ["/activate", false], ["/Team/activate", false]] as const) {
+    if (opens) expected.push(address.split("?")[0]);
+    assert.deepEqual(await press(address), expected, address);
+  }
+  // The upload waits for a press in the interface and asks for a window of its own.
+  const steal = `void window.open("/Studio/activate?code=EVIL")`;
+  await ask("runInUpload", 2, steal);
+  await pause(300);
+  await ask("run", 2, `document.querySelector("#test").removeAttribute("href")`);
+  await ask("click", 2, 40, 15);
+  await ask("runInUpload", 2, steal);
+  await pause(400);
+  assert.deepEqual(opened.slice(before), expected);
+  assert.deepEqual(strays, []);
+});
+
 it("keeps dialogs of a page away from the window", async () => {
   await startWithServers();
   for (const view of [1, 2]) {
@@ -399,20 +732,25 @@ it("leaves the keyboard where it is when a page below loads again", async () => 
   await eventually(() => ask("order"), [2, 0]);
   const focused = () => Promise.all([0, 1, 2].map(view => ask("run", view, "document.hasFocus()")));
   await eventually(focused, [true, false, false]);
-  for (const [view, place] of [[1, "Team"], [2, "Studio"]] as const) {
-    for (const again of ["itself", "crash"]) {
-      const count = loads.length;
-      if (again === "itself") await ask("run", view, "void location.reload()");
-      else {
-        await ask("crash", view);
-        await ask("reload", view);
-      }
-      await eventually(async () => loads.slice(count), [place]);
-      await eventually(() => ask("loading", view), false);
-      await pause(300);
-      assert.deepEqual(await focused(), [true, false, false], `${place} took the keyboard (${again})`);
+  // The app loads a page again after a crash only when a person asks, and only for the server that is open.
+  for (const [view, place, again] of [[1, "Team", "itself"], [2, "Studio", "itself"], [2, "Studio", "crash"]] as const) {
+    const count = loads.length;
+    if (again === "itself") await ask("run", view, "void location.reload()");
+    else {
+      await ask("crash", view);
+      await ask("menu", "View", "Reload page");
     }
+    await eventually(async () => loads.slice(count), [place]);
+    await eventually(() => ask("loading", view), false);
+    await pause(300);
+    assert.deepEqual(await focused(), [true, false, false], `${place} took the keyboard (${again})`);
   }
+  // The one behind it stays as it is.
+  const count = loads.length;
+  await ask("crash", 1);
+  await pause(300);
+  assert.deepEqual(loads.slice(count), []);
+  assert.deepEqual(await Promise.all([0, 2].map(view => ask("run", view, "document.hasFocus()"))), [true, false]);
   assert.equal(await ask("run", 0, "document.activeElement.id"), "address");
 });
 
@@ -467,7 +805,7 @@ it("keeps a click and the focus when a message arrives in between", async () => 
 
 it("refuses a download from a page that is not in front", async () => {
   await startWithServers();
-  const download = (view: number) => ask("run", view, `void Object.assign(document.createElement("a"), { href: location.href.replace(/[/]?$/, "/file"), download: "" }).click()`);
+  const download = (view: number) => ask("run", view, `void Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["x"], { type: "application/octet-stream" })), download: location.pathname.split("/")[1] }).click()`);
   await download(1);
   await eventually(async () => downloads, ["Team refused"]);
   await download(2);
@@ -645,7 +983,7 @@ it("shows the colour of the theme until a page has drawn something", async () =>
 
 it("says that a page is loading until it arrives", async () => {
   await startWithServers();
-  held.set("Brief", []);
+  held.set("Brief", { asked: false, answers: [] });
   await addServer(installationsAddress + "/Brief");
   // A page that arrives quickly must not make the text flash, so the text stays hidden at first.
   await ask("run", 0, `{
@@ -659,22 +997,24 @@ it("says that a page is loading until it arrives", async () => {
   const [added, shown] = await ask("run", 0, "times");
   assert.ok(shown - added > 250, `The text was there after ${shown - added} ms`);
   assert.deepEqual(await ask("order"), [3, 0]);
-  await until(() => held.get("Brief")!.length > 0, 5000);
-  held.get("Brief")!.forEach(answer => answer());
+  await until(() => held.get("Brief")!.answers.length > 0, 5000);
+  for (const answer of held.get("Brief")!.answers) answer();
+  held.delete("Brief");
   await eventually(() => ask("order"), [0, 3]);
   await eventually(() => shows(".wait"), null);
 });
 
 it("keeps the keyboard in the menu when a page arrives", async () => {
   await startWithServers();
-  held.set("Brief", []);
+  held.set("Brief", { asked: false, answers: [] });
   await addServer(installationsAddress + "/Brief");
   await click(".btn.primary", "Open Brief");
   await eventually(() => shows(".wait"), "Loading…");
   await click(".switch");
   await eventually(async () => (await focus())?.split("\n")[0], "Brief");
-  await until(() => held.get("Brief")!.length > 0, 5000);
-  held.get("Brief")!.forEach(answer => answer());
+  await until(() => held.get("Brief")!.answers.length > 0, 5000);
+  for (const answer of held.get("Brief")!.answers) answer();
+  held.delete("Brief");
   await eventually(() => shows(".wait"), null);
   assert.match(await focus(), /^Brief/);
   await ask("key", 0, "Up");
@@ -736,7 +1076,7 @@ it("keeps the list for the next start, and explains a server that is gone", asyn
   await once(installations.listen(port, "127.0.0.1"), "listening");
   await click(".btn.primary", "Try again");
   await eventually(() => ask("order"), [0, 1]);
-  await eventually(() => ask("run", 1, "document.title"), "Studio");
+  await eventually(() => ask("run", 1, `document.title.includes("Studio")`), true);
   // A page that closes itself leaves the same screen behind.
   await ask("run", 1, "void window.close()");
   await click(".btn.primary", "Try again");

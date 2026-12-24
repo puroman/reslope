@@ -9,6 +9,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The reader shows the artifact and one button.** Press the button for Back, Like, Comments, Share and "…". The artifact never moves, and the button can still be dragged away. It carries a word only for a draft, a retired artifact or an older version.
 - **The "…" menu is one short list.** It says who can open the artifact and offers Versions, Pin, Download, Rename and Delete, as far as you may use them. The time of the last data change is in this menu too.
 - **Versions are one list.** A press opens a version. An older one offers "Restore this version", which adds a new version and keeps the others, and the way back to the current one.
+- **The desktop app shows its own interface.** It no longer loads web pages from a server. The screens ship with the app, and a server is asked only for data and previews. ([details](apps/desktop/README.md#where-the-interface-comes-from), [#162](https://github.com/puroman/reslope/pull/162))
 
 ### Removed
 
