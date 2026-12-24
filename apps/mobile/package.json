@@ -10,7 +10,8 @@
     "test": "bun test --preload ./test/setup.mjs ./test",
     "build:ios": "expo prebuild --platform ios && xcodebuild -workspace ios/Reslope.xcworkspace -scheme Reslope -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build",
     "build:android": "expo prebuild --platform android && cd android && ./gradlew :app:assembleDebug",
-    "bundle": "expo export --platform ios --platform android --output-dir dist"
+    "bundle": "expo export --platform ios --platform android --output-dir dist",
+    "shots": "bun scripts/shots.mjs"
   },
   "dependencies": {
     "@reslope/connections": "0.0.0",
