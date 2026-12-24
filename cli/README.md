@@ -33,9 +33,9 @@ server settings can change that. Check the returned URL and access before sharin
 
 | Setting | First match wins |
 | --- | --- |
-| Server | `--base <url>`, `RESLOPE_URL`, saved address |
-| Credential | `RESLOPE_TOKEN`, saved token for the host and port |
-| Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope`. Tokens normally live at `~/.config/reslope/tokens/<host>` |
+| Server | `--account <name>`, `--base <url>`, `RESLOPE_URL`, saved address |
+| Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts) |
+| Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
 | Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
 | Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership |
 
@@ -56,6 +56,47 @@ Operators can supply that powerful credential through `RESLOPE_TOKEN`. It has no
 folders. Setting it on the server changes the default creation policy from `open` to `token`. Set
 `RESLOPE_CREATE_POLICY=open` only if you intend to allow anonymous creation alongside the operator
 token. Existing artifacts keep their own read and edit rules.
+
+## Several servers and accounts
+
+A connection is one account on one server. `login` adds one, or renews it for the same account, and
+makes it current. Another account on the same server gets its own connection.
+
+```sh
+reslope login --base https://your-host.example   # approve as the account you want to add
+reslope accounts                                 # names, accounts, servers; * marks the current one
+reslope accounts use anna@work                   # current for later commands
+reslope accounts remove anna@work                # remove it and forget its token
+reslope find --account anna@work                 # this call only
+reslope mcp --account anna@work                  # an MCP relay that stays on this account
+```
+
+- **`--account <name>`** works with every command that talks to a server. It takes the listed name,
+  or an email, address or host that only one connection has. It cannot be combined with `--base` or
+  `RESLOPE_TOKEN`.
+- **One server, two accounts:** commands use the current connection. If the current one is on another
+  server, `--base` and linked folders stop and ask for `--account`.
+- **Linked folders:** `push`, `pull` and `status` use the connection for the folder's server, even if
+  another server is current. `RESLOPE_URL` and `RESLOPE_TOKEN` turn this off.
+- **`logout`** forgets the token and keeps the connection, so `login` can renew it. `whoami` names
+  the connection in use.
+- **Storage:** `connections.json` lists connections without tokens. Each token is in
+  `credentials/<id>` with mode 0600.
+- **Earlier versions:** the first run takes over the stored server and token as the first connection.
+  The current connection is also written to `config.json` and `tokens/<host>`, where an earlier
+  `reslope` looks.
+
+Limits:
+
+- A sign-in or sign-out made by an earlier `reslope` after that first run is not picked up for a
+  server with a connection. Sign in again.
+- Tokens that earlier versions saved for servers with no connection still work with `--base`. They
+  are listed after you sign in there.
+- Another path, or `http` instead of `https`, on a connected host gets no token. Sign in to it.
+- A single `token` file from the first versions with no saved server is used for, and stored under,
+  the first address you pass with `--base`, as before.
+- If your server reports no email, the first `login` after the take-over adds a second connection.
+  Remove the old one.
 
 ## Find and file work
 

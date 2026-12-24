@@ -38,11 +38,18 @@ export async function initializeSchema(q: RbacQuery, { dialect, baseline, migrat
   } else if (rows.length !== 1 || rows[0].id !== BASELINE || rows[0].checksum !== sha256(baseline)) {
     throw new UnsupportedSchemaError();
   }
+  if (config.localMode) await assertOwnLibrary(q);
 
   for (const id of await applyMigrations(q, dialect, migrations, run)) {
     if (!fresh) console.info(`[database] applied migration ${id}`);
   }
   await syncGuestMarkers(q, config.allowedEmailDomains);
+}
+
+/** Sessions and tokens of any other account would still open the library. Runs before the first change to a hosted database. */
+async function assertOwnLibrary(q: RbacQuery) {
+  const [other] = await q("SELECT id FROM users WHERE auth_provider<>'local' OR provider_subject<>'owner' LIMIT 1");
+  if (other) throw new UnsupportedSchemaError("This database holds other accounts, so it belongs to a hosted server. Local mode needs a database of its own.");
 }
 
 /**
@@ -55,7 +62,10 @@ async function applyMigrations(q: RbacQuery, dialect: Dialect, migrations: Migra
   const applied = await q("SELECT id,checksum,breaking FROM applied_migrations ORDER BY id");
   const known = new Set(migrations.map(({ id }) => id)), last = migrations.at(-1)?.id ?? "";
   for (const { id, breaking } of applied as { id: string; breaking: number }[]) {
-    // A newer release was here. Its additions do no harm unless it said so.
+    if (!known.has(id) && config.localMode) {
+      throw new UnsupportedSchemaError(`A newer version of Reslope has used this library (${id}). Open it with the newer app.`);
+    }
+    // A newer release was here. Its additions do no harm unless it said so, and hosted servers are upgraded one by one.
     if (!known.has(id) && (breaking || id < last)) {
       throw new UnsupportedSchemaError(`Another Reslope release changed this database (${id}), and this one cannot use it. Start the newer release or restore the backup from before the upgrade.`);
     }

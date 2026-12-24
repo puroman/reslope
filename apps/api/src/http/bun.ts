@@ -51,16 +51,21 @@ export async function dispatch(request: Request, fetch: (request: Request) => Re
   }
 }
 
-export function listenBun(hostname: string, port: number, basePath: string) {
+export type Handler = (request: Request) => Response | Promise<Response>;
+
+/** `front` answers in place of the API routes and may pass requests on to them. */
+export function listenBun(hostname: string, port: number, basePath: string, front?: (api: Handler) => Handler) {
   const shutdown = new AbortController();
   const app = routes(basePath, shutdown.signal);
+  const api: Handler = request => app.fetch(request);
+  const handle = front?.(api) ?? api;
   const pending = new Set<Promise<Response>>();
   const server = Bun.serve({
     hostname, port, development: false,
     idleTimeout: 0, // Long-lived event streams
     maxRequestBodySize: Math.max(128 * 1024 * 1024, limits.maxBytes, limits.archiveMaxBytes, limits.inlineUploadMaxBytes),
     fetch(request) {
-      const response = dispatch(request, req => app.fetch(req));
+      const response = dispatch(request, handle);
       pending.add(response);
       return response.finally(() => pending.delete(response));
     },

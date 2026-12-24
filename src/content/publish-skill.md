@@ -43,7 +43,7 @@ installation, ask for the real one. Keep each connection on its own server.
 
 | Where the work is | How to start |
 | --- | --- |
-| Local disk | With the CLI installed, check `reslope whoami`. Sign in if needed with `reslope login --base "$BASE"`. Build from a checkout with `bun install --cwd cli && bun run --cwd cli build && bun link --cwd cli`. |
+| Local disk | With the CLI installed, check `reslope whoami`. Sign in if needed with `reslope login --base "$BASE"`. With several accounts, `reslope accounts` lists them and `--account <name>` uses one for a single call. Build from a checkout with `bun install --cwd cli && bun run --cwd cli build && bun link --cwd cli`. |
 | MCP client | Connect to `$BASE/mcp` over Streamable HTTP. Use native OAuth consent where available, otherwise a configured personal or operator Bearer credential. For a stdio-only client, run `reslope mcp` as the relay. Check `reslope_connection` for identity and limits. |
 | Direct API | Check `GET /api/v1/auth/me`. The examples below use Bash and a personal Bearer token. Public reads can omit authentication where permitted. |
 
