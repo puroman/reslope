@@ -57,7 +57,7 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 - `--out` is a folder outside the repository. `--prototype` holds the prototype's pictures, named like `first-typing-dark-ios.png`.
 - `--ios` and `--android` are each an [`agent-device`](https://github.com/callstack/agent-device) command that is bound to one device. One of them is enough.
 - The build has to be installed and Expo's server running. The devices are left in light mode.
-- A state can name a button in `tap`, which is pressed before the picture. A menu needs that.
+- A state can name in `tap` a button to press before the picture, and what has to appear then. A menu needs that.
 - An iPhone simulator hides its keyboard while it has a hardware keyboard. The picture then has none either.
 
 ## How it fits the repository

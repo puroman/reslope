@@ -16,12 +16,18 @@ export interface MenuItem {
   onPress: () => void;
 }
 
+export interface MenuGroup {
+  /** A quiet line above the items. */
+  title?: string;
+  items: MenuItem[];
+}
+
 export interface MenuProps {
   /** The text on the button, or what the icon says to a screen reader. */
   label: string;
   icon?: IconName;
   /** A line or a gap separates the groups. */
-  groups: MenuItem[][];
+  groups: MenuGroup[];
 }
 
 type SymbolName = ComponentProps<typeof Image>["systemName"];
@@ -42,11 +48,15 @@ export function Menu({ label, icon, groups }: MenuProps) {
           </HStack>
         )}
       >
-        {groups.map((items, index) => <Section key={index}>{items.map(item => <Item key={item.id ?? item.title} {...item} />)}</Section>)}
+        <MenuItems groups={groups} />
       </NativeMenu>
     </Host>
   );
 }
+
+export const MenuItems = ({ groups }: Pick<MenuProps, "groups">) => groups.map(({ title, items }, index) => (
+  <Section key={index} title={title}>{items.map(item => <Item key={item.id ?? item.title} {...item} />)}</Section>
+));
 
 function Item({ title, subtitle, icon, on, danger, onPress }: MenuItem) {
   // SwiftUI takes a second text in a menu for the subtitle.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, PanResponder } from "react-native";
 import * as iosFloating from "../src/parts/floating.tsx";
 import * as androidFloating from "../src/parts/floating.android.tsx";
 import * as iosMenu from "../src/parts/menu.tsx";
@@ -13,7 +13,7 @@ import * as iosSheet from "../src/parts/sheet.tsx";
 import * as androidSheet from "../src/parts/sheet.android.tsx";
 
 /** What `setup.mjs` notes of Android's snackbar and sheet. */
-const asked = (globalThis as unknown as { androidAsked: { message?: string; actionLabel?: string; duration?: string; end?: (result: string) => void; hidden?: boolean } }).androidAsked;
+const asked = (globalThis as unknown as { androidAsked: { message?: string; actionLabel?: string; duration?: string; end?: (result: string) => void; hidden?: boolean; sliding?: Promise<void> } }).androidAsked;
 let root: Root;
 const draw = (element: ReactElement) => act(async () => root.render(element));
 const press = (element: Element | undefined | null) => act(async () => (element as HTMLElement).click());
@@ -43,11 +43,12 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
   describe(`parts over the page on ${system}`, () => {
     it("ticks the current choice of a menu, and closes with one callback", async () => {
       await draw(<Menu label="Team" groups={[
-        [{ title: "Team", subtitle: "a@example.test", on: true, onPress: call("team") }, { title: "Studio", on: false, onPress: call("studio") }],
-        [{ title: "Settings", icon: "settings", onPress: call("settings") }],
+        { title: "Accounts", items: [{ title: "Team", subtitle: "a@example.test", on: true, onPress: call("team") }, { title: "Studio", on: false, onPress: call("studio") }] },
+        { items: [{ title: "Settings", icon: "settings", onPress: call("settings") }] },
       ]} />);
       const open = async () => { if (system === "Android") await press(named("Team")); };
       await open();
+      assert.ok(document.querySelector("nav")!.textContent!.includes("Accounts"));
       const ticks = () => [...document.querySelectorAll("nav [role=switch]")].map(item => [item.textContent, item.getAttribute("aria-checked")]);
       assert.deepEqual(ticks(), [["Teama@example.test", "true"], ["Studio", "false"]]);
       await press(named("Studio"));
@@ -64,6 +65,17 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
       await draw(<Floating at="top" actions={[{ icon: "back", label: "Back", onPress: call("back") }]} />);
       await press(named("Back"));
       assert.deepEqual(calls, ["comments", "share", "back"]);
+    });
+
+    it("opens a menu at a floating button", async () => {
+      await draw(<Floating at="bottom" actions={[{ icon: "share", label: "Share", onPress: call("share") }, { icon: "more", label: "More", menu: [{ title: "Anyone can open this", items: [{ title: "Versions", onPress: call("versions") }] }] }]} />);
+      if (system === "Android") {
+        assert.equal(document.querySelector("nav"), null);
+        await press(named("More"));
+      }
+      assert.ok(document.querySelector("nav")!.textContent!.includes("Anyone can open this"));
+      await press(named("Versions"));
+      assert.deepEqual(calls, ["versions"]);
     });
 
     it("shows a sheet while it is open, with its title, button, content and footer", async () => {
@@ -90,6 +102,19 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
       assert.deepEqual(calls, ["filter"], "code that closes it gets no callback");
     });
 
+    it("starts at the height it was given each time it opens", async () => {
+      const sheet = (open: boolean) => <Sheet open={open} onClose={call("close")} title="Comments" resizable="half"><p>Content</p></Sheet>;
+      const small = () => system === "Android" ? !!named("Make larger") : document.querySelector("[data-height]")!.getAttribute("data-height") !== '"large"';
+      await draw(sheet(true));
+      assert.ok(small());
+      if (system === "Android") await press(named("Make larger"));
+      else await act(async () => { document.querySelector("[data-height]")!.dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true })); });
+      assert.ok(!small());
+      await draw(sheet(false));
+      await draw(sheet(true));
+      assert.ok(small());
+    });
+
     it("ends a message by itself, or with its action alone", async () => {
       mock.timers.enable({ apis: ["setTimeout"] });
       try {
@@ -104,8 +129,19 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
 
         await draw(<Message key="2" text="Deleted" action={{ label: "Undo", onPress: call("undo") }} onDone={call("done")} />);
         if (system === "Android") await end("actionPerformed", 0);
-        else await press(named("Undo"));
-        assert.deepEqual(calls, ["done", "undo"]);
+        else {
+          await press(named("Undo"));
+          await press(named("Undo"));
+          await end("", 60_000);
+        }
+        assert.deepEqual(calls, ["done", "undo"], "a message ends once");
+
+        await draw(<Message text="Stays" stays onDone={call("late")} />);
+        await draw(<Message text="Takes its place" onDone={call("replaced")} />);
+        if (system === "Android") assert.equal(asked.message, "Takes its place");
+        else assert.equal(document.querySelector("main")!.textContent, "Takes its place");
+        await end("dismissed", 4_000);
+        assert.deepEqual(calls.splice(2), ["replaced"]);
 
         await draw(<Message key="3" text="Gone with its screen" onDone={call("late")} />);
         await draw(<p>Another screen</p>);
@@ -117,3 +153,42 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
     });
   });
 }
+
+describe("Android's sheet", () => {
+  const { Sheet } = androidSheet;
+  const dialog = () => document.querySelector("[role=dialog]");
+
+  it("draws a new one if it opens again while the last one slides away", async () => {
+    const sheet = (open: boolean) => <Sheet open={open} onClose={call("close")} title="Versions"><p>Content</p></Sheet>;
+    let gone = () => {};
+    asked.sliding = new Promise(done => { gone = done; });
+    await draw(sheet(true));
+    const first = dialog();
+    await draw(sheet(false));
+    assert.equal(dialog(), first, "it is still sliding away");
+    await draw(sheet(true));
+    assert.ok(dialog());
+    assert.notEqual(dialog(), first);
+    await act(async () => gone());
+    assert.ok(dialog(), "the end of the first one does not close the second");
+  });
+
+  it("keeps a drag that is under way when it is drawn again", async () => {
+    const create = mock.method(PanResponder, "create");
+    try {
+      const sheet = (name: string) => <Sheet open onClose={call(name)} title="Comments" resizable="half"><p>{name}</p></Sheet>;
+      await draw(sheet("before"));
+      await draw(sheet("after"));
+      assert.equal(create.mock.callCount(), 1);
+      const release = (dy: number) => act(async () => create.mock.calls[0]!.arguments[0].onPanResponderRelease!({} as never, { dy } as never));
+      await release(-80);
+      assert.ok(named("Make smaller"));
+      await release(80);
+      assert.ok(named("Make larger"));
+      await release(80);
+      assert.deepEqual(calls, ["after"]);
+    } finally {
+      create.mock.restore();
+    }
+  });
+});
