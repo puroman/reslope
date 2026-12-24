@@ -12,8 +12,13 @@ This file lists the changes people notice in each release: what is new, what is 
 - **A phone app can sign you in through the system's browser sheet.** This is the server part; the app follows. ([details](docs/APP-SIGN-IN.md#on-a-phone), [#35](https://github.com/puroman/reslope/issues/35))
 - **An app can show an artifact in a web view without cookies.** `GET /api/v1/artifacts/<slug>/preview-address` gives it an address for one version, valid for up to 30 minutes, and a new one before the old one ends. ([details](docs/API.md#show-a-version-in-an-app), [#35](https://github.com/puroman/reslope/issues/35))
 
+### Changed
+
+- **Scripts and agents can rely on the exit codes and `--json` of the command line.** Each exit code has one meaning in every command, and a token the server does not accept always gives 3. With `--json`, standard output holds one JSON value or nothing, and an error is one line of JSON on standard error. **If you have scripts:** `grep` and `set` now exit with 1 for an artifact that does not exist, `whoami` exits with 3 for a refused token, `data import` exits with 5 when it stops halfway, and `skill --json` prints JSON. ([details](cli/README.md#exit-codes), [#179](https://github.com/puroman/reslope/issues/179))
+
 ### Fixed
 
+- **`reslope push` saves the description together with `--visibility`.** Before, it was dropped without a word. ([#180](https://github.com/puroman/reslope/issues/180))
 - **The desktop app reads more addresses the way you mean them.** For `r7k2.localhost:4777`, a name that local mode recommends, it now uses `http` and asks you first, instead of trying `https`. An address with another scheme, such as `ftp:/team.example.test`, is now always refused. ([#136](https://github.com/puroman/reslope/issues/136))
 - **The desktop app recovers when a page stops or does not let go.** It says when a page stopped working and loads it again, and a page can no longer block a reload, its removal or the end of the app. A page that takes a while shows "Loading…" instead of a white window, and the keyboard focus stays where you need it. ([#138](https://github.com/puroman/reslope/pull/138))
 

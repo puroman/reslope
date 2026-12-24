@@ -1,0 +1,73 @@
+/** The one rule for how a command ends: its exit code, and the error that --json prints. cli/README.md has the table. */
+import { AccountError } from "./accounts.js";
+import { ApiError } from "./client.js";
+import { t } from "./i18n.js";
+
+/** 6 is reserved for a comparison that finds differences. */
+export const EXIT = { failed: 1, usage: 2, signIn: 3, changed: 4, partly: 5 } as const;
+
+interface Detail {
+  code?: string;
+  /** A command that continues from here. */
+  next?: string;
+  /** What went wrong underneath. It gives the exit code, and the text if there is no message. */
+  cause?: unknown;
+  /** The server may have refused because it does not know the token. */
+  denied?: boolean;
+  /** Standard output has already told a person, so only --json repeats it. */
+  told?: boolean;
+}
+export class CliError extends Error {
+  override name = "CliError";
+  constructor(message: string, readonly exitCode?: number, readonly detail: Detail = {}) { super(t(message), { cause: detail.cause }); }
+}
+export function usage(message: string): never { throw new CliError(message, EXIT.usage); }
+
+export interface Failure { exit: number; code: string; message: string; next?: string; denied: boolean; told: boolean }
+
+const ownCodes: Record<number, string> = {
+  [EXIT.failed]: "failed", [EXIT.usage]: "usage", [EXIT.signIn]: "sign_in_required", [EXIT.changed]: "conflict", [EXIT.partly]: "partly_done",
+};
+const statusCodes: Record<number, string> = { 401: "sign_in_required", 403: "forbidden", 404: "not_found", 409: "conflict", 429: "rate_limited" };
+/** Reasons why a connector did not start. The server answers 409, but nothing changed meanwhile. */
+const connectorStates = ["needs_key", "needs_approval", "stopped", "busy", "not_due", "budget_paused"];
+
+/** The server's answer, also when the error that arrived was built around it. */
+export function answer(error: unknown): ApiError | undefined {
+  for (let current = error; current instanceof Error; current = current.cause) if (current instanceof ApiError) return current;
+}
+
+/** What to change in the call, when the server says so. */
+export function advice(error: unknown) {
+  const body = answer(error)?.body;
+  if (body && typeof body === "object" && "hint" in body && typeof body.hint === "string") return body.hint;
+}
+
+function statusExit(error: ApiError) {
+  const { status, code } = error;
+  if (status === 401) return EXIT.signIn;
+  if (status === 409) return code !== undefined && connectorStates.includes(code) ? EXIT.failed : EXIT.changed;
+  return status === 400 && advice(error) !== undefined ? EXIT.usage : EXIT.failed;
+}
+
+function text(error: unknown): string {
+  if (!(error instanceof ApiError)) return error instanceof Error ? error.message : String(error);
+  const { status, message, currentDataVersion, currentVersionId } = error;
+  let hint = "";
+  if (currentDataVersion !== undefined) hint = t(" (current document version {n})", { n: currentDataVersion });
+  else if (currentVersionId) hint = t(" (current version {id} — export again and retry)", { id: currentVersionId });
+  return t("error {status}: {message}{hint}", { status, message, hint });
+}
+
+export function describe(error: unknown): Failure {
+  const api = answer(error), own = error instanceof CliError ? error : undefined, detail: Detail = own?.detail ?? {};
+  const connection = error instanceof AccountError;
+  const exit = own?.exitCode ?? (connection ? EXIT.usage : api ? statusExit(api) : EXIT.failed);
+  const code = detail.code ?? (connection ? "connection" : exit === EXIT.partly || !api ? ownCodes[exit] : api.code ?? statusCodes[api.status] ?? ownCodes[exit]);
+  return {
+    exit, code, message: own && !own.message && detail.cause ? text(detail.cause) : text(error),
+    next: detail.next ?? (connection ? "reslope accounts" : undefined),
+    denied: exit !== EXIT.partly && (detail.denied ?? (api !== undefined && [403, 404].includes(api.status))),
+    told: detail.told ?? false,
+  };
+}
