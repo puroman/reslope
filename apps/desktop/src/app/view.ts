@@ -33,6 +33,7 @@ export function createAppView(isolated: WebPreferences, handlers: Calls) {
 
   return {
     view,
+    /** Also brings the view back after its process has ended. */
     load: () => contents.loadURL(address),
     sendState: (state: State) => contents.send("state", state),
     show: (screen: Screen | null) => contents.send("show", screen),
