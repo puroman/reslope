@@ -3,6 +3,7 @@ import { requirePermission } from "@/lib/authz";
 import { config } from "@/lib/config";
 import type { StagedForkData } from "@/lib/data/fork";
 import { rbacTransaction } from "@/lib/db";
+import { connectionLives } from "@/lib/db-accounts";
 import { SourceChangedError } from "@/lib/errors";
 import { toSite, type InsertAuditInput, type InsertSiteInput, type InsertVersionInput, type VersionCommit } from "@/lib/metadata-model";
 import { translateSlugConflict, writePublicationCreation, writePublicationVersion } from "@/lib/publication-commit";
@@ -17,7 +18,7 @@ async function liveCredential(q: RbacQuery, id: string) {
   if (id.startsWith("pt:")) return q("SELECT id FROM publish_tokens WHERE id=$1 AND revoked_at IS NULL", [id.slice(3)]);
   const oauth = id.startsWith("oat:");
   return q(`SELECT id FROM ${oauth ? "oauth_tokens" : "sessions"}
-    WHERE id=$1 AND revoked_at IS NULL AND expires_at>$2 AND absolute_expires_at>$2`,
+    WHERE id=$1 AND revoked_at IS NULL AND expires_at>$2 AND absolute_expires_at>$2${oauth ? "" : " AND " + connectionLives}`,
     [oauth ? id.slice(4) : id, Date.now()]);
 }
 

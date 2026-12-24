@@ -28,4 +28,10 @@ CREATE TABLE IF NOT EXISTS tenant_viewer_access (tenant_id TEXT PRIMARY KEY REFE
   ('editor','site.audit.read'),('editor','comment.moderate'),('editor','comment.aggregate')
   ON CONFLICT DO NOTHING;`,
   },
+  {
+    // A session opened by an app ends with the connection that opened it.
+    id: "0004-app-sessions",
+    sql: `ALTER TABLE sessions ADD COLUMN grant_id TEXT;
+CREATE INDEX idx_sessions_grant ON sessions(grant_id) WHERE grant_id IS NOT NULL;`,
+  },
 ];
