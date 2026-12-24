@@ -18,6 +18,7 @@
     "./artifact-status": "./src/artifact-status.ts",
     "./artifact-data-http": "./src/artifact-data-http.ts",
     "./artifact-data-query": "./src/artifact-data-query.ts",
+    "./features": "./src/features.ts",
     "./instance": "./src/instance.ts",
     "./directory": "./src/catalog/pages.ts",
     "./folders": "./src/catalog/filing.ts",

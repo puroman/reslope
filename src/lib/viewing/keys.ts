@@ -28,6 +28,9 @@ export interface PreviewGrant {
   thumbnailSnapshot?: string;
 }
 
+/** A grant as its key holds it, with the moment that key ends. */
+export type OpenedGrant = PreviewGrant & { expiresAt: number };
+
 type Owner = Pick<Site, "id" | "tenantId">;
 const cipherKey = (secret: string) => Buffer.from(hkdfSync("sha256", secret, "reslope", "preview-v3", 32));
 const scope = (site: Owner) => Buffer.from(`preview-v3|${site.id}|${site.tenantId}`);
@@ -46,7 +49,7 @@ export function sealGrant(secret: string, site: Owner, grant: PreviewGrant, now:
 }
 
 /** The grant inside a key, or null when the key is damaged, expired or belongs to another artifact. */
-export function openGrant(secret: string, site: Owner, key: string, now: number): PreviewGrant | null {
+export function openGrant(secret: string, site: Owner, key: string, now: number): OpenedGrant | null {
   const sealed = /^v3\.([^.]+)$/.exec(key);
   if (!sealed) return null;
   try {
