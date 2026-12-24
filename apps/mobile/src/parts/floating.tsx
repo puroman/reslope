@@ -1,18 +1,22 @@
-import { Button, Host, HStack, Image, Overlay, Text } from "@expo/ui/swift-ui";
-import { accessibilityHidden, accessibilityLabel, background, buttonStyle, contentShape, font, foregroundStyle, frame, glassEffect, offset, shapes } from "@expo/ui/swift-ui/modifiers";
+import { Button, Host, HStack, Image, Menu, Overlay, Text } from "@expo/ui/swift-ui";
+import { accessibilityHidden, accessibilityLabel, background, buttonStyle, contentShape, font, foregroundStyle, frame, glassEffect, menuOrder, offset, shapes } from "@expo/ui/swift-ui/modifiers";
 import type { ComponentProps } from "react";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/theme";
 import { icons, type IconName } from "./icons";
+import { MenuItems, type MenuGroup } from "./menu";
 
-export interface FloatingAction {
+export type FloatingAction = {
   icon: IconName;
   /** What it says to a screen reader, with the number on the badge. */
   label: string;
   badge?: number;
-  onPress: () => void;
-}
+} & (
+  | { onPress: () => void; menu?: undefined }
+  /** It opens a menu. */
+  | { menu: MenuGroup[]; onPress?: undefined }
+);
 
 type SymbolName = ComponentProps<typeof Image>["systemName"];
 
@@ -36,8 +40,10 @@ export function Floating({ actions, at, page }: FloatingProps) {
   return (
     <Host matchContents colorScheme={page} style={[{ position: "absolute" }, at === "top" ? { top: insets.top, left: 16 } : { bottom: Math.max(insets.bottom, 16), alignSelf: "center" }]}>
       <HStack spacing={0} modifiers={surface}>
-        {actions.map(({ icon, label, badge, onPress }) => (
-          <Button key={icon} onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel(label)]}>
+        {actions.map(action => {
+          const { icon, label, badge, menu } = action;
+          const modifiers = [buttonStyle("plain"), accessibilityLabel(label)];
+          const symbol = (
             <Overlay alignment="center" modifiers={[contentShape(shapes.rectangle())]}>
               <Image systemName={icons[icon] as SymbolName} modifiers={[font({ size: 20, weight: "medium" }), size, contentShape(shapes.rectangle())]} />
               {badge ? (
@@ -49,8 +55,11 @@ export function Floating({ actions, at, page }: FloatingProps) {
                 </Overlay.Content>
               ) : null}
             </Overlay>
-          </Button>
-        ))}
+          );
+          return menu
+            ? <Menu key={icon} label={symbol} modifiers={[...modifiers, menuOrder("fixed")]}><MenuItems groups={menu} /></Menu>
+            : <Button key={icon} onPress={action.onPress} modifiers={modifiers}>{symbol}</Button>;
+        })}
       </HStack>
     </Host>
   );

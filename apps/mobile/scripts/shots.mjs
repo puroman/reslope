@@ -17,39 +17,22 @@ const systems = {
 const run = promisify(execFile);
 const pause = ms => new Promise(done => setTimeout(done, ms));
 
-/** The id on the screen that `src/samples/state.tsx` shows: the state's name, if it knows it, the width in points and
-    the name of a button to press first. */
+/** The id on the screen that `src/samples/state.tsx` shows: the state's name, if it knows it, the width in points, and a
+    button to press before the picture with what has to appear then. */
 function sample(snapshot) {
-  const id = snapshot.match(/sample-state:([\w-]*):([\d.]+):([^"]*)/);
-  return id && { state: id[1], width: Number(id[2]), tap: id[3] };
+  const id = snapshot.match(/sample-state:([\w-]*):([\d.]+):(?:([^">]+)>([^"]+))?/);
+  return id && { state: id[1], width: Number(id[2]), button: id[3], item: id[4] };
 }
 
-/** Everything on the screen that has a name, in order. */
-function named(snapshot) {
-  const found = [];
-  JSON.parse(snapshot, (_, value) => {
-    if (value?.label && value.rect) found.push(value);
+async function tap(device, { state, button, item }) {
+  let rect;
+  JSON.parse(await device("snapshot", "--json", "--raw"), (_, value) => {
+    if (value?.label === button) rect ??= value.rect;
     return value;
   });
-  return found;
-}
-
-/** Presses the button with this name until something appears. The first tap after a start sometimes does nothing. */
-async function tap(device, label) {
-  const look = async () => named(await device("snapshot", "--json", "--raw"));
-  for (let before = await look(), tries = 1; tries <= 3; tries++) {
-    const button = before.find(thing => thing.label === label);
-    if (!button) throw new Error(`Nothing on the screen is called "${label}"`);
-    const { x, y, width, height } = button.rect;
-    const at = [x + width / 2, y + height / 2].map(value => String(Math.round(value)));
-    await device("press", ...at);
-    await device("wait", "stable", "500", "5000");
-    const after = await look();
-    if (after.length > before.length) return;
-    console.log(`Tap ${tries} on "${label}" at ${at} did nothing`);
-    before = after;
-  }
-  throw new Error(`"${label}" does not open anything`);
+  if (!rect) throw new Error(`"${state}" has no button "${button}"`);
+  await device("press", ...[rect.x + rect.width / 2, rect.y + rect.height / 2].map(at => String(Math.round(at))));
+  await device("wait", `label="${item}"`, "5000").catch(() => { throw new Error(`"${state}": a tap on "${button}" did not bring "${item}"`); });
 }
 
 async function shoot(system, command, states, out) {
@@ -71,7 +54,7 @@ async function shoot(system, command, states, out) {
           if (Date.now() > end) throw new Error(`${system}: "${state}" did not open. Is this a development build, and is \`expo start\` running?`);
         }
         await device("wait", "stable", "500", "5000");
-        if (shown.tap) await tap(device, shown.tap);
+        if (shown.button) await tap(device, shown);
         await device("screenshot", join(out, "app", `${state}-${mode}-${system}.png`), "--normalize-status-bar", ...screenshot);
         widths[state] = shown.width;
         console.log(`${system} ${mode} ${state}`);

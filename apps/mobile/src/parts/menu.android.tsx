@@ -1,6 +1,6 @@
 import { Icon } from "@expo/ui";
 import { Box, DropdownMenuGroup, DropdownMenuItem, DropdownMenuPopup, IconButton, Row, SelectableDropdownMenuItem, Spacer, Text, TextButton } from "@expo/ui/jetpack-compose";
-import { height } from "@expo/ui/jetpack-compose/modifiers";
+import { height, padding } from "@expo/ui/jetpack-compose/modifiers";
 import { Fragment, useState } from "react";
 import { useColors, type Colors } from "@/theme";
 import { Host } from "./host";
@@ -26,18 +26,28 @@ export function Menu({ label, icon, groups }: MenuProps) {
             </Row>
           </TextButton>
         )}
-        <DropdownMenuPopup expanded={open} onDismissRequest={() => setOpen(false)}>
-          {groups.map((items, index) => (
-            <Fragment key={index}>
-              {index > 0 && <Spacer modifiers={[height(2)]} />}
-              <DropdownMenuGroup shapes={{ index, count: groups.length }} containerColor={colors.tone}>
-                {items.map((item, place) => menuItem(item, { index: place, count: items.length }, colors, () => setOpen(false)))}
-              </DropdownMenuGroup>
-            </Fragment>
-          ))}
-        </DropdownMenuPopup>
+        <MenuPopup groups={groups} open={open} onClose={() => setOpen(false)} />
       </Box>
     </Host>
+  );
+}
+
+/** The menu itself, for a button in the same `Box`. */
+export function MenuPopup({ groups, open, onClose }: Pick<MenuProps, "groups"> & { open: boolean; onClose: () => void }) {
+  const colors = useColors();
+  return (
+    <DropdownMenuPopup expanded={open} onDismissRequest={onClose}>
+      {groups.map(({ title, items }, index) => (
+        <Fragment key={index}>
+          {index > 0 && <Spacer modifiers={[height(2)]} />}
+          <DropdownMenuGroup shapes={{ index, count: groups.length }} containerColor={colors.tone}>
+            {/* Material's own label for a group is not in `@expo/ui`. */}
+            {title && <Text color={colors["text-secondary"]} style={small} modifiers={[padding(16, 12, 16, 8)]}>{title}</Text>}
+            {items.map((item, place) => menuItem(item, { index: place, count: items.length }, colors, onClose))}
+          </DropdownMenuGroup>
+        </Fragment>
+      ))}
+    </DropdownMenuPopup>
   );
 }
 

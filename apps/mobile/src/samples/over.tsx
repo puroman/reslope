@@ -23,11 +23,11 @@ export function Library({ signedIn }: { signedIn?: boolean }) {
       <Header
         title="Library"
         menu={{ label: account, groups: [
-          [
+          { items: [
             { title: "Team", subtitle: "alex@example.test", on: account === "Team", onPress: choose("Team") },
             { title: "Studio", subtitle: "alex@studio.test", on: account === "Studio", onPress: choose("Studio") },
-          ],
-          [{ title: "Offline", icon: "offline", onPress: nothing }, { title: "Settings", icon: "settings", onPress: nothing }],
+          ] },
+          { items: [{ title: "Offline", icon: "offline", onPress: nothing }, { title: "Settings", icon: "settings", onPress: nothing }] },
         ] }}
         buttons={[{ icon: "notifications", label: "Notifications", onPress: nothing }]}
       />
@@ -59,7 +59,12 @@ export function Reader({ sheet, dark }: { sheet?: "versions" | "half" | "full"; 
           <Floating at="bottom" page={page} actions={[
             { icon: "comments", label: "Comments, 4 unread", badge: 4, onPress: () => setCommentsOpen(true) },
             { icon: "share", label: "Share", onPress: nothing },
-            { icon: "more", label: "More", onPress: () => setVersionsOpen(true) },
+            { icon: "more", label: "More", menu: [{ title: "Your organization can open this", items: [
+              { title: "Unpin", icon: "pin-off", onPress: nothing },
+              { title: "Remove offline copy", icon: "offline-off", onPress: nothing },
+              { title: "Versions", icon: "history", onPress: () => setVersionsOpen(true) },
+              { title: "Open in browser", icon: "external", onPress: nothing },
+            ] }] },
           ]} />
         </>
       ) : <Floating at="bottom" page={page} actions={[{ icon: "more", label: "Show controls", onPress: () => setControls(true) }]} />}

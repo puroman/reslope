@@ -12,15 +12,21 @@ import type { SheetProps } from "./sheet";
 export function Sheet(props: SheetProps) {
   const { open } = props;
   const [shown, setShown] = useState(open);
+  const [wasOpen, setWasOpen] = useState(open);
+  const [opening, setOpening] = useState(0);
   const sheet = useRef<ModalBottomSheetRef>(null);
-  if (open && !shown) setShown(true);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    // A sheet that has begun to slide away goes on until it is gone, so each opening draws a new one.
+    if (open) { setOpening(opening + 1); setShown(true); }
+  }
   useEffect(() => {
     if (open || !shown) return;
     let closing = true;
     void Promise.resolve(sheet.current?.hide()).finally(() => { if (closing) setShown(false); });
     return () => { closing = false; };
   }, [open, shown]);
-  return shown ? <Shown {...props} sheet={sheet} /> : null;
+  return shown ? <Shown key={opening} {...props} sheet={sheet} /> : null;
 }
 
 /** Compose's own half state pushes the bottom of the sheet off the screen, and with it the footer. So a resizable sheet
@@ -34,13 +40,19 @@ function Shown({ sheet, onClose, title, count, button, resizable, footer, testID
     const keyboard = Keyboard.addListener("keyboardDidShow", () => setFull(true));
     return () => keyboard.remove();
   }, [resizable]);
-  const drag = PanResponder.create({
-    onMoveShouldSetPanResponder: (_, { dy }) => Math.abs(dy) > 8,
-    onPanResponderRelease: (_, { dy }) => {
+  const release = useRef((_: number) => {});
+  useEffect(() => {
+    release.current = dy => {
       if (dy < -24) setFull(true);
       else if (dy > 24) { if (full) setFull(false); else onClose(); }
-    },
+    };
   });
+  // One for as long as the sheet is there: a new one would lose a drag that is under way.
+  // eslint-disable-next-line react-hooks/refs -- The ref is read when a drag ends, not in a render.
+  const [drag] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, { dy }) => Math.abs(dy) > 8,
+    onPanResponderRelease: (_, { dy }) => release.current(dy),
+  }));
   const top = (
     <View {...(resizable && drag.panHandlers)}>
       {resizable && (

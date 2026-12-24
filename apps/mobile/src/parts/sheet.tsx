@@ -1,5 +1,5 @@
-import { BottomSheet, Button, Host, HStack, RNHostView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
-import { accessibilityAddTraits, buttonBorderShape, buttonStyle, controlSize, font, foregroundStyle, frame, labelStyle, lineLimit, padding, presentationBackground, presentationBackgroundInteraction, presentationDetents, presentationDragIndicator, type PresentationDetent } from "@expo/ui/swift-ui/modifiers";
+import { BottomSheet, Button, Host, HStack, Image, RNHostView, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import { accessibilityAddTraits, accessibilityLabel, buttonBorderShape, buttonStyle, controlSize, font, foregroundStyle, frame, lineLimit, padding, presentationBackground, presentationBackgroundInteraction, presentationDetents, presentationDragIndicator, type PresentationDetent } from "@expo/ui/swift-ui/modifiers";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { Platform, ScrollView, useWindowDimensions, View } from "react-native";
 import { t } from "@/i18n";
@@ -14,7 +14,7 @@ export interface SheetProps {
   /** A number beside the title. */
   count?: number;
   button?: { icon: IconName; label: string; onPress: () => void };
-  /** How it starts if it can be made larger and smaller. The page above the half is not dimmed, but takes no taps.
+  /** How it starts each time if it can be made larger and smaller. The page above the half is not dimmed, but takes no taps.
       Without this it is as high as what it holds. */
   resizable?: "half" | "full";
   /** Stays at the bottom of a resizable sheet, above the keyboard. */
@@ -30,10 +30,18 @@ const glass = Number.parseInt(String(Platform.Version), 10) >= 26;
 export function Sheet({ open, onClose, title, count, button, resizable, footer, testID, children }: SheetProps) {
   const colors = useColors();
   const { height } = useWindowDimensions();
-  const [detent, setDetent] = useState<PresentationDetent>(resizable === "full" ? "large" : half);
+  const start = resizable === "full" ? "large" : half;
+  const [detent, setDetent] = useState<PresentationDetent>(start);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setDetent(start);
+  }
   const round = ({ icon, label, onPress }: NonNullable<SheetProps["button"]>) => (
-    <Button label={label} systemImage={icons[icon] as ComponentProps<typeof Button>["systemImage"]} onPress={onPress}
-      modifiers={[labelStyle("iconOnly"), buttonStyle(glass ? "glass" : "bordered"), buttonBorderShape("circle"), controlSize("large")]} />
+    <Button onPress={onPress} modifiers={[accessibilityLabel(label), buttonStyle(glass ? "glass" : "bordered"), buttonBorderShape("circle"), controlSize("large")]}>
+      {/* The frame makes all buttons the same size, whatever the shape of the symbol. */}
+      <Image systemName={icons[icon] as ComponentProps<typeof Image>["systemName"]} modifiers={[font({ size: 17, weight: "medium" }), frame({ width: 20, height: 20 })]} />
+    </Button>
   );
   return (
     <Host style={{ position: "absolute" }}>
