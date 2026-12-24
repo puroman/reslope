@@ -3,7 +3,7 @@ import { useUi } from "../runtime";
 import type { AccessAudience } from "./main-sharing-model";
 
 const HINTS: Record<AccessAudience, string> = {
-  private: "Only the creator and authorized members can access.",
+  private: "Only the owner and people with access can open this link.",
   tenant: "Open the link and sign in with an account in this organization.",
   login: "Open the link and sign in to access.",
   anyone: "Anyone with the link can access, without signing in or entering a passcode.",

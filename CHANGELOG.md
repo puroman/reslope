@@ -14,6 +14,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Fixed
 
+- **Share keeps existing access when you press Enter in people search.** Try again repeats the last failed change, new links keep the settings you submitted, and Share no longer guesses who can open a link. ([#157](https://github.com/puroman/reslope/issues/157))
 - **The desktop app reads more addresses the way you mean them.** For `r7k2.localhost:4777`, a name that local mode recommends, it now uses `http` and asks you first, instead of trying `https`. An address with another scheme, such as `ftp:/team.example.test`, is now always refused. ([#136](https://github.com/puroman/reslope/issues/136))
 - **The desktop app recovers when a page stops or does not let go.** It says when a page stopped working and loads it again, and a page can no longer block a reload, its removal or the end of the app. A page that takes a while shows "Loading…" instead of a white window, and the keyboard focus stays where you need it. ([#138](https://github.com/puroman/reslope/pull/138))
 

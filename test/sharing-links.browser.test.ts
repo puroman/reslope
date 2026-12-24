@@ -55,12 +55,27 @@ describe.skipIf(!process.env.E2E_CHROME)("Independent links and view history in 
     await newLink();
     expect([await value("Who can open this link"), await value("Link permissions"), await value("Expiry")]).toEqual(["login", "view", "never"]);
     await choose("Link permissions", "edit");
+    expect(await page.$eval(await field("Shared version", ".ds-dialog"), node => node.matches(":disabled"))).toBe(true);
     await choose("Who can open this link", "public");
     await button("Create").click();
     await shows("Link created");
     expect(api.writes()[0].body).toMatchObject({ policy: "public", mode: "edit", versionId: null, expiresInDays: null });
     await newLink();
     expect([await value("Who can open this link"), await value("Link permissions")]).toEqual(["login", "view"]);
+  });
+
+  it("locks all new link fields while creating a link", async () => {
+    await openLinks();
+    await newLink();
+    const fields = await Promise.all(["Link permissions", "Shared version", "Who can open this link", "Link name", "Expiry"]
+      .map(name => field(name, ".ds-dialog")));
+    const creating = api.hold(to("POST", "/shares"));
+    await button("Create").click();
+    await creating.arrived;
+    try {
+      expect(await page.$$eval(fields.join(","), nodes => nodes.map(node => node.matches(":disabled")))).toEqual([true, true, true, true, true]);
+    } finally { creating.release(); }
+    await shows("Link created");
   });
 
   it("adds the chosen people to a new link and names those it could not add", async () => {
@@ -145,6 +160,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Independent links and view history in 
     await choose("Who can open", "public", ".share-link");
     api.setup({ links: [shareLink("client", { label: "Client review", revision: 5, policy: "people" })] });
     await button("Save link settings").click();
+    await shows("Anyone who has this link will be able to open it without signing in.");
     await button("Confirm and save").click();
     await shows("This link changed. Review the refreshed settings before saving again.");
     expect(await page.$eval(".share-link-meta span", node => node.textContent)).toBe("Specific people");
