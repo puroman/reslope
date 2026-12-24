@@ -63,6 +63,15 @@ it("reserves the avatar during a check unless home can already offer sign-in", a
   expect(host.querySelector("a,button")).toBeNull();
 });
 
+it("offers a local owner the menu without sign-out or another account", async () => {
+  await menu({ configured: false, account: { ...member, oidcEnabled: false } });
+  expect(host.querySelector("a,button")).toBeNull();
+  await menu({ configured: false, account: { ...member, oidcEnabled: false, localOwner: true } });
+  await click("Sam");
+  expect(host.querySelector('a[href="/account"]')).not.toBeNull();
+  expect(host.textContent).not.toMatch(/Sign out|Switch account/);
+});
+
 it("limits admin links and returns focus on Escape", async () => {
   await menu();
   await click("Sam");

@@ -1,0 +1,182 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { routes } from "../apps/api/src/http/listener";
+import { inProcess, localFront } from "../apps/api/src/http/local-front";
+import { applyLocalSettings } from "../apps/api/src/local-settings";
+import { prepareLocalOwner } from "@/lib/application/identity/local-owner";
+import { enterLocalMode } from "@/lib/config";
+import { rbacQuery } from "@/lib/db";
+import { getUser, setUserDisabled } from "@/lib/db-accounts";
+import { describeRuntime } from "@/lib/runtime";
+import { policy, refreshSettings } from "@/lib/settings";
+import { bearer, draft, separateAccounts, signInEnabled } from "./fixtures/agent-account";
+
+const origin = "http://127.0.0.1:4777";
+const complete = { RESLOPE_DATA_DIR: "/tmp/library", RESLOPE_DATABASE_URL: "postgres://localhost/library" };
+
+describe("settings", () => {
+  beforeEach(() => () => enterLocalMode(false));
+
+  it("sets private defaults and the port of the address", () => {
+    const env: NodeJS.ProcessEnv = { ...complete, RESLOPE_PUBLIC_URL: "http://r7k2.localhost:4777" };
+    applyLocalSettings(env);
+    expect(env).toMatchObject({ RESLOPE_API_HOST: "127.0.0.1", RESLOPE_API_PORT: "4777", RESLOPE_CREATE_POLICY: "login",
+      RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_STORAGE_DRIVER: "local", RESLOPE_INDEXING: "off" });
+    const free: NodeJS.ProcessEnv = { ...complete };
+    applyLocalSettings(free);
+    expect(free.RESLOPE_API_PORT).toBe("0");
+  });
+
+  it.each([
+    ["RESLOPE_OIDC_ISSUER", "https://login.example.org"], ["RESLOPE_OIDC_CLIENT_SECRET", "hidden-value"],
+    ["RESLOPE_EMA_TRUSTED_ISSUERS", "https://login.example.org"], ["RESLOPE_PUBLISH_API_TOKEN", "hidden-value"],
+    ["RESLOPE_ADMIN_EMAILS", "a@example.org"], ["RESLOPE_CREATE_POLICY", "open"], ["RESLOPE_CREATE_POLICY", "token"],
+    ["RESLOPE_DEFAULT_VISIBILITY", "public"], ["RESLOPE_API_HOST", "0.0.0.0"], ["RESLOPE_STORAGE_DRIVER", "s3"],
+    ["RESLOPE_PUBLIC_URL", "https://studio.example.org"], ["RESLOPE_PUBLIC_URL", "http://127.0.0.1.example.org:4777"],
+    ["RESLOPE_PUBLIC_URL", "http://localhost.example.org:4777"], ["RESLOPE_PUBLIC_URL", "http://127.0.0.1"],
+    ["RESLOPE_PUBLIC_URL", "http://0.0.0.0:4777"], ["RESLOPE_API_PORT", "4777"], ["RESLOPE_DATA_DIR", "relative"],
+  ])("refuses %s=%s and does not repeat the value", (name, value) => {
+    const env: NodeJS.ProcessEnv = { ...complete, [name]: value };
+    let message = "";
+    try { applyLocalSettings(env); } catch (error) { message = (error as Error).message; }
+    expect(message).toContain(name);
+    expect(message).not.toContain("hidden-value");
+    expect(env.RESLOPE_INDEXING).toBeUndefined();
+  });
+});
+
+describe("server", () => {
+  separateAccounts();
+  beforeEach(() => {
+    vi.stubEnv("RESLOPE_PUBLIC_URL", origin);
+    vi.stubEnv("RESLOPE_CREATE_POLICY", "login");
+    vi.stubEnv("RESLOPE_DEFAULT_VISIBILITY", "private");
+    enterLocalMode();
+    return () => enterLocalMode(false);
+  });
+
+  const api = routes("", new AbortController().signal);
+  async function start() {
+    const owner = await prepareLocalOwner();
+    const web = vi.fn(async () => new Response("web page"));
+    const front = localFront({ origin, api: request => api.fetch(request), web, openSession: owner.open });
+    const send = (path: string, init: RequestInit = {}, host = "127.0.0.1:4777") =>
+      front(new Request(origin + path, { ...init, headers: { host, ...init.headers as Record<string, string> } }));
+    const exchange = (proof = owner.proof, headers = {}) =>
+      send("/api/v1/auth/local-session", { method: "POST", headers: { ...bearer(proof), ...headers } });
+    async function enter() {
+      const reply = await exchange();
+      expect(reply.status).toBe(200);
+      return { cookie: reply.headers.get("set-cookie")!.split(";")[0] };
+    }
+    const create = (headers = {}) => send("/api/v1/artifacts", {
+      method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(draft),
+    });
+    return { owner, web, send, exchange, enter, create };
+  }
+
+  it("answers 400 to a foreign Host on API and web paths", async () => {
+    const { web, send, enter } = await start();
+    const session = await enter();
+    for (const host of ["evil.example", "evil.example:4777", "localhost:4777", "127.0.0.1", "127.0.0.1:4778"]) {
+      for (const path of ["/api/v1/auth/me", "/mcp", "/", "/_web/entry.js", "/healthz"]) {
+        expect((await send(path, { headers: session }, host)).status, host + path).toBe(400);
+      }
+      expect((await send("/api/v1/auth/local-session", { method: "POST" }, host)).status).toBe(400);
+    }
+    expect(web).not.toHaveBeenCalled();
+    expect((await send("/", { headers: session })).status).toBe(200);
+  });
+
+  it("creates only with the owner's session and from its own origin", async () => {
+    const { owner, enter, create } = await start();
+    expect((await create({ origin })).status).toBe(401);
+    expect((await create()).status).toBe(401);
+    const session = await enter();
+    for (const foreign of ["http://evil.example", "http://localhost:4777", "http://127.0.0.1:4778", "null"]) {
+      expect((await create({ ...session, origin: foreign })).status, foreign).toBe(401);
+    }
+    expect((await create(session)).status).toBe(401);
+    const reply = await create({ ...session, origin });
+    expect(reply.status).toBe(200);
+    const { slug, visibility } = await reply.json();
+    expect(visibility).toBe("private");
+    const [site] = await rbacQuery("SELECT u.auth_provider, u.provider_subject FROM sites s JOIN users u ON u.id=s.owner_id WHERE s.slug=$1", [slug]);
+    expect(site).toMatchObject({ auth_provider: "local", provider_subject: "owner" });
+    expect(owner.proof).toHaveLength(43);
+  });
+
+  it("exchanges the proof once, even when two calls race", async () => {
+    const { exchange, owner } = await start();
+    expect((await exchange("wrong")).status).toBe(401);
+    expect((await exchange(owner.proof, { origin })).status).toBe(401);
+    const statuses = (await Promise.all([exchange(), exchange()])).map(reply => reply.status);
+    expect(statuses.sort()).toEqual([200, 401]);
+    expect((await exchange()).status).toBe(401);
+  });
+
+  it("keeps one owner across starts and ends the sessions of the previous one", async () => {
+    const first = await start(), old = await first.enter();
+    const second = await start();
+    const me = async (headers = {}) => (await second.send("/api/v1/auth/me", { headers })).json();
+    expect((await me(old)).user).toBeNull();
+    expect((await second.exchange(first.owner.proof)).status).toBe(401);
+    expect(await me(await second.enter())).toMatchObject({ user: { displayName: "Owner", email: null }, localOwner: true, oidcEnabled: false, isAdmin: false });
+    expect(await rbacQuery("SELECT id FROM users", [])).toHaveLength(1);
+  });
+
+  it("refuses a disabled owner", async () => {
+    await start();
+    const [{ id }] = await rbacQuery("SELECT id FROM users", []);
+    await setUserDisabled(String(id), Date.now(), "test");
+    await expect(prepareLocalOwner()).rejects.toThrow("disabled");
+    expect((await getUser(String(id)))!.disabledAt).not.toBeNull();
+  });
+
+  it("leaves no dead end without a session or at sign-out", async () => {
+    const { web, send, enter } = await start();
+    const page = await send("/account");
+    expect(page.status).toBe(401);
+    expect(await page.text()).toContain("Open this library from the app");
+    expect(web).not.toHaveBeenCalled();
+    const session = await enter();
+    expect((await send("/api/v1/auth/logout", { method: "POST", headers: { ...session, origin } })).status).toBe(409);
+    expect((await send("/account", { headers: session })).status).toBe(200);
+    expect((await send("/api/auth/login", { headers: session })).headers.get("location")).toBe("/");
+  });
+
+  it("ignores forwarding headers", async () => {
+    const { exchange } = await start();
+    const reply = await exchange(undefined, { "x-forwarded-proto": "https", "x-forwarded-host": "evil.example" });
+    expect(reply.headers.get("set-cookie")).toMatch(/^reslope_session=/);
+    expect(reply.headers.get("set-cookie")).not.toContain("Secure");
+  });
+
+  it("ignores a create policy saved by a hosted server", async () => {
+    await rbacQuery("INSERT INTO settings (scope,key,value,updated_by,updated_at) VALUES ('global','createPolicy','\"open\"',NULL,1)", []);
+    await refreshSettings();
+    expect(policy.createPolicy).toBe("login");
+    expect((await (await start()).create()).status).toBe(401);
+    enterLocalMode(false);
+    expect(policy.createPolicy).toBe("open");
+  });
+
+  it("does not exist on a hosted server", async () => {
+    const { owner } = await start();
+    enterLocalMode(false);
+    signInEnabled();
+    const send = (path: string) => api.fetch(new Request(origin + path, { method: "POST", headers: bearer(owner.proof) }));
+    const reply = await send("/api/v1/auth/local-session");
+    expect(reply.status).toBe(404);
+    expect(reply.headers.get("set-cookie")).toBeNull();
+    expect((await send("/api/v1/auth/app-session")).status).toBe(401);
+    signInEnabled(false);
+    expect(describeRuntime().errors.join()).toContain("RESLOPE_CREATE_POLICY=login needs all three OIDC settings");
+  });
+});
+
+it("stops waiting for the API when the page gives up", async () => {
+  const controller = new AbortController();
+  const pending = inProcess(() => new Promise<Response>(() => {}))(origin, { signal: controller.signal });
+  controller.abort(new Error("gone"));
+  await expect(pending).rejects.toThrow("gone");
+});
