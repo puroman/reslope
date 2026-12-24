@@ -4,8 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { installCli } from "./cli.mts";
-import { approveDevice, openPage, openReaderMore, revealReader, startClientHarness } from "./fixture.mts";
-import type { ElementHandle } from "puppeteer-core";
+import { approveDevice, openPage, revealReader, startClientHarness } from "./fixture.mts";
 
 for (const mount of ["", "/migration"]) {
   test(`Sign-in acknowledgement is session-gated and shown once at ${mount || "/"}`, { timeout: 90_000 }, async t => {
@@ -61,7 +60,7 @@ for (const mount of ["", "/migration"]) {
     assert.ok(versionId, "The installed publisher returns the actual snapshot ID");
     const listing = publicUrl + "/?q=Navigation&scope=owned&view=list#results";
     const reader = publicUrl + "/s/" + slug;
-    const back = ".reader-header [data-viewer-return]";
+    const back = "[data-viewer-return]";
     const expectBack = async (url: any) => {
       await revealReader(owner);
       try {
@@ -95,14 +94,10 @@ for (const mount of ["", "/migration"]) {
     await owner.reload();
     await expectBack(listing);
 
-    await openReaderMore(owner);
-    const save = await owner.waitForFunction(() => [...document.querySelectorAll(".reader-card .reader-menu-action")].find(e =>
-      e.checkVisibility() && e.textContent.trim().startsWith("Save as new site")));
-    await (save.asElement() as ElementHandle<Element>).click();
-    await owner.waitForFunction(path => location.pathname.startsWith(path.slice(0, path.lastIndexOf("/") + 1))
-      && location.pathname !== path, {}, new URL(reader).pathname);
-    const fork = owner.url();
+    const fork = publicUrl + "/s/" + await owner.evaluate(async endpoint => (await (await fetch(endpoint, { method: "POST",
+      headers: { "content-type": "application/json" }, body: "{}" })).json()).slug, publicUrl + "/api/v1/artifacts/" + slug + "/fork");
     assert.notEqual(fork, reader);
+    await native(fork);
     await expectBack(pinned);
     await owner.goBack({ waitUntil: "domcontentloaded" });
     assert.equal(owner.url(), pinned);

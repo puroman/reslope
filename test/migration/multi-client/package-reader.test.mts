@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openPage, openReaderMore, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
+import { openPage, openReaderMore, readerMenu, signedOutContext, signInAs, startClientHarness } from "./fixture.mts";
 import type { Frame, Page } from "puppeteer-core";
 
 const files = [
@@ -39,7 +39,7 @@ for (const mount of ["", "/migration"]) {
         await page.bringToFront();
         page.setDefaultTimeout(10_000);
         await openPage(page, publicUrl + address);
-        const back = ".reader-card [data-package-directory]", report = 'a[href="reports/index.html"]';
+        const back = `${readerMenu} :has(> [data-package-directory])`, report = 'a[href="reports/index.html"]';
         const frame = await (await page.waitForSelector("iframe.fs-frame"))!.contentFrame() as Frame;
         const folders = (open: any) => frame.waitForFunction((open: any) => {
           const all = [...document.querySelectorAll("details")];

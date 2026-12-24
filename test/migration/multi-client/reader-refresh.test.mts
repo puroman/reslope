@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openPage, openReaderMore, signedOutContext, startClientHarness } from "./fixture.mts";
+import { openPage, openReaderMore, readerItem, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { Frame, Page } from "puppeteer-core";
 
 for (const mount of ["", "/migration"]) {
@@ -35,11 +35,14 @@ for (const mount of ["", "/migration"]) {
     await openPage(owner, `${publicUrl}/s/${slug}`);
     await shows(owner, "Second");
     await openReaderMore(owner);
-    await owner.locator(".reader-card ::-p-text(Version history)").click();
-    await owner.waitForSelector(".ver-row:not(.is-current)");
+    await owner.locator(readerItem("Versions")).click();
+    await owner.locator(".ver-row:nth-child(2)").click();
+    await shows(owner, "First");
+    await owner.waitForNetworkIdle({ idleTime: 400, concurrency: 1 });
     const rolledBack = loads(owner);
-    await owner.locator(".ver-row:not(.is-current) ::-p-text(Roll back to this version)").click();
-    await owner.locator('[role="alertdialog"] button[data-variant="primary"]').click();
+    await owner.locator(".version-list ::-p-text(Restore this version)").click();
+    await owner.waitForFunction(() => !location.search);
+    await owner.waitForFunction(id => (document.querySelector("[data-artifact-version]") as HTMLElement).dataset.artifactVersion !== id, {}, first);
     await shows(owner, "First");
     await owner.waitForNetworkIdle({ idleTime: 400, concurrency: 1 });
     const third = await owner.$eval("[data-artifact-version]", element => (element as HTMLElement).dataset.artifactVersion);

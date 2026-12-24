@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
-import { hideReader, openPage, signedOutContext, startClientHarness } from "./fixture.mts";
+import { hideReader, openReaderMore, openPage, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
 const shots = process.env.DATA_FRESHNESS_SHOTS;
@@ -70,8 +70,7 @@ test("Reader controls and workspace cards show only audience-visible data freshn
     if (shots) await page.screenshot({ path: join(shots, (baseline ? "before-" : "after-") + name + ".png") });
   }
   async function controls(page: Page) {
-    await page.locator('button[aria-label="Show artifact actions"]').click();
-    await page.waitForSelector("#reader-tools");
+    await openReaderMore(page);
   }
   const time = (page: Page) => page.$eval(badge + " time", (el: any) => el.dateTime);
   for (const [width, height] of [[1440, 900], [390, 844], [320, 568]]) {
@@ -93,10 +92,10 @@ test("Reader controls and workspace cards show only audience-visible data freshn
       assert.match(await page.$eval(badge, el => el.textContent), /Live data\s*Beta/);
       const layout = await page.$eval(badge, el => {
         const bounds = el.getBoundingClientRect();
-        return { width: Math.ceil(bounds.width), scrollWidth: el.scrollWidth, bottom: bounds.bottom,
-          headerBottom: el.closest("header")!.getBoundingClientRect().bottom };
+        const menu = el.closest("[role=menu]")!.getBoundingClientRect();
+        return { width: (el as HTMLElement).offsetWidth, scrollWidth: el.scrollWidth, right: bounds.right, menuRight: menu.right, menuTop: menu.top };
       });
-      assert.ok(layout.width >= layout.scrollWidth && layout.bottom <= layout.headerBottom, JSON.stringify({ width, layout }));
+      assert.ok(layout.width >= layout.scrollWidth && layout.right <= layout.menuRight && layout.menuTop >= 0, JSON.stringify({ width, layout }));
     }
     assert.deepEqual(await canvas(), before);
     await capture(page, width + "-reader");
@@ -169,7 +168,7 @@ test("Reader controls and workspace cards show only audience-visible data freshn
   await page.bringToFront();
   await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
   await openPage(page, publicUrl + "/v/" + share.token + "?lang=zh-CN");
-  await page.locator(".reader-indicator").click();
+  await controls(page);
   await page.waitForSelector(badge + " time");
   assert.match(await page.$eval(badge, el => el.textContent), /Live data\s*Beta/);
   assert.equal(await page.$eval("html", el => el.dataset.theme), "dark");

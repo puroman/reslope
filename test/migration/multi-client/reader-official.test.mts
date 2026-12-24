@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { openReaderMore, revealReader, openPage, signedOutContext, startClientHarness } from "./fixture.mts";
+import { openReaderMore, readerItem, openPage, signedOutContext, startClientHarness } from "./fixture.mts";
 
 for (const mount of ["", "/migration"]) {
-  test("Historical official designation and rollback at " + (mount || "/"), { timeout: 90_000 }, async t => {
+  test("The official mark, restoring and a new version at " + (mount || "/"), { timeout: 90_000 }, async t => {
     const { browser, publicUrl, directory } = await startClientHarness(t, mount);
     const owner = await browser.newPage();
     owner.setDefaultTimeout(10_000);
@@ -25,70 +25,41 @@ for (const mount of ["", "/migration"]) {
     }, publicUrl);
     const reader = publicUrl + "/s/" + fixture.slug, official = publicUrl + "/api/v1/artifacts/" + fixture.slug + "/official";
     await openPage(owner, reader + "?version=" + fixture.first);
-    await revealReader(owner);
-    for (const [width, version] of [[390, fixture.second], [1440, fixture.first]]) {
+    const versions = async () => { await openReaderMore(owner); await owner.locator(readerItem("Versions")).click(); await owner.waitForSelector(".ver-row"); };
+    const opened = (id: string) => owner.waitForFunction(id => (document.querySelector("[data-artifact-version]") as HTMLElement)?.dataset.artifactVersion === id, {}, id);
+    const uploadNew = '::-p-aria([name="Upload new version"][role="button"])', uploadPanel = "[role=dialog] .version-file-picker";
+    for (const [width, row, id] of [[390, 1, fixture.second], [1440, 2, fixture.first]] as const) {
       await owner.setViewport({ width, height: 900 });
-      if (width === 390) await openReaderMore(owner);
-      await owner.locator(".official-version-trigger").click();
-      await owner.locator(`.official-version-option[href*="version=${version}"]`).click();
-      await owner.waitForFunction(id => (document.querySelector("[data-artifact-version]") as HTMLElement)?.dataset.artifactVersion === id, {}, version);
-      assert.equal(await owner.$eval(".official-version-trigger", el => el.getAttribute("aria-expanded")), "false");
-      await owner.waitForSelector(".official-version-options", { hidden: true });
-      assert.equal(await owner.$(".overflow-menu-scrim"), null);
-      if (width === 390) await owner.keyboard.press("Escape");
+      await versions();
+      await owner.locator(`.ver-row:nth-child(${row})`).click();
+      await opened(id);
+      if (width === 390) await owner.waitForSelector(".version-list", { hidden: true });
     }
-    await owner.waitForSelector(".official-version-trigger", { visible: true });
-    await owner.click(".official-version-trigger");
-    await owner.waitForSelector(".official-designate", { visible: true });
-    await owner.click(".official-designate");
-    await owner.waitForSelector("[role=alertdialog]");
-    assert.equal(await owner.$eval(".official-version-trigger", el => el.getAttribute("aria-expanded")), "false");
-    const confirm = '[role=alertdialog] ::-p-aria([name="Confirm"][role="button"])';
-    const [set] = await Promise.all([owner.waitForResponse(r => r.url() === official && r.request().method() === "PUT"), owner.locator(confirm).click()]);
-    assert.equal(set.status(), 200);
+    const set = await owner.evaluate(async (url, versionId) => (await fetch(url, { method: "PUT", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ versionId }) })).status, official, fixture.first);
+    assert.equal(set, 200);
     let status = await owner.evaluate(url => fetch(url).then(r => r.json()), official);
     assert.equal(status.officialVersionId, fixture.first);
     assert.equal(status.currentVersionId, fixture.second);
-    await owner.waitForSelector(".official-version-trigger.is-official");
-    await owner.waitForSelector("[role=alertdialog]", { hidden: true });
-    await owner.click(".official-version-trigger");
-    await owner.click(".official-designate");
-    await owner.waitForSelector("[role=alertdialog]");
-    const [clear] = await Promise.all([owner.waitForResponse(r => r.url() === official && r.request().method() === "DELETE"), owner.locator(confirm).click()]);
-    assert.equal(clear.status(), 200);
-    status = await owner.evaluate(url => fetch(url).then(r => r.json()), official);
-    assert.equal(status.officialVersionId, null);
-    assert.equal(status.currentVersionId, fixture.second);
     await openPage(owner, reader);
-    await openReaderMore(owner);
-    const history = owner.locator('.reader-card ::-p-text(Version history)');
-    await history.click();
-    await owner.waitForSelector(".ver-row.is-current");
-    await owner.keyboard.press("Escape");
-    await owner.waitForSelector(".reader-drawer", { hidden: true });
-    assert.notEqual(await owner.$(".reader-card"), null, "Escape closes the history, not the menu behind it");
-    const uploadNew = ' ::-p-aria([name="Upload new version"][role="button"])', uploadPanel = "[role=dialog] .version-file-picker";
-    for (const from of [".reader-card", ".reader-drawer"]) {
-      if (from === ".reader-drawer") await history.click();
-      await owner.locator(from + uploadNew).click();
-      await owner.waitForSelector(uploadPanel);
-      assert.equal(await owner.$(".reader-drawer"), null, "The upload panel replaces the history");
-      await owner.locator('[role=dialog] ::-p-aria([name="Cancel"][role="button"])').click();
-      await owner.waitForSelector(uploadPanel, { hidden: true });
-      await openReaderMore(owner);
-    }
-    await history.click();
-    await owner.waitForSelector(".ver-row:not(.is-current) .ver-row-actions span button:not([disabled])", { visible: true });
-    const rollbackResponse = owner.waitForResponse(r => r.url().endsWith("/rollback") && r.request().method() === "POST");
-    await owner.locator('.ver-row:not(.is-current) ::-p-aria([name="Roll back to this version"][role="button"])').click();
-    const rollback = '[role="alertdialog"]';
-    await owner.waitForFunction(selector => (document.querySelector(selector) as HTMLElement)?.innerText.includes("Roll back to this version?"), {}, rollback);
-    await owner.locator(rollback + ' ::-p-aria([name="Confirm"][role="button"])').click();
-    assert.equal((await rollbackResponse).status(), 200);
-    await owner.waitForFunction(() => document.querySelectorAll('.ver-row').length === 3);
+    await versions();
+    assert.deepEqual(await owner.$$eval(".ver-row", rows => rows.map(row => !!row.querySelector(".ver-official"))), [false, true]);
+    await owner.locator(uploadNew).click();
+    await owner.waitForSelector(uploadPanel);
+    // The upload panel replaces the list.
+    await owner.waitForSelector(".version-list", { hidden: true });
+    await owner.locator('[role=dialog] ::-p-aria([name="Cancel"][role="button"])').click();
+    await owner.waitForSelector(uploadPanel, { hidden: true });
+    await openPage(owner, reader + "?version=" + fixture.first);
+    await versions();
+    const [restored] = await Promise.all([owner.waitForResponse(r => r.url().endsWith("/rollback") && r.request().method() === "POST"),
+      owner.locator('::-p-aria([name="Restore this version"][role="button"])').click()]);
+    assert.equal(restored.status(), 200);
+    await owner.waitForFunction(path => location.pathname + location.search === path, {}, new URL(reader).pathname);
     status = await owner.evaluate(url => fetch(url).then(r => r.json()), official);
     assert.notEqual(status.currentVersionId, fixture.first);
     assert.notEqual(status.currentVersionId, fixture.second);
+    await opened(status.currentVersionId);
     const version = status.currentVersionId;
     const preview = await owner.goto(reader + "?version=" + version, { waitUntil: "domcontentloaded" });
     assert.equal(preview!.status(), 200);
@@ -103,10 +74,10 @@ for (const mount of ["", "/migration"]) {
     try {
       const viewer = await viewerContext.newPage();
       await openPage(viewer, publicUrl + "/v/" + encodeURIComponent(shareToken));
-      await revealReader(viewer);
-      await viewer.waitForSelector(".official-version-trigger", { visible: true });
-      await viewer.click(".official-version-trigger");
-      assert.equal(await viewer.$(".official-designate"), null);
+      await openReaderMore(viewer);
+      await viewer.locator(readerItem("Versions")).click();
+      await viewer.waitForSelector(".ver-row");
+      assert.equal(await viewer.$(".version-list button"), null);
       const denied = await viewer.evaluate(async url => (await fetch(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ versionId: "invalid" }) })).status, official);
       assert.ok([401, 403].includes(denied));
     } finally { await viewerContext.close(); }
@@ -117,12 +88,10 @@ for (const mount of ["", "/migration"]) {
     owner.on("request", request => request.url() === official
       ? request.respond({ status: 503, contentType: "application/json", body: "{}" })
       : request.continue());
-    const unavailable = owner.waitForResponse(r => r.url() === official && r.status() === 503);
     await openPage(owner, reader + "?version=" + fixture.first);
-    await openReaderMore(owner);
-    await unavailable;
+    await versions();
     assert.equal(await owner.$eval("[data-artifact-version]", el => (el as HTMLElement).dataset.artifactVersion), fixture.first);
-    await owner.locator(".reader-card" + uploadNew).click();
+    await owner.locator(uploadNew).click();
     await owner.waitForSelector(uploadPanel);
     await owner.setViewport({ width: 390, height: 844 });
     assert.ok(await owner.$eval(uploadPanel, el => {
