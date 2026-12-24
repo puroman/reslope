@@ -28,8 +28,8 @@ export default function AdminSystemPage() {
   const [failure, fail] = useState("");
   const params = new URLSearchParams({ limit: "200" });
   if (filter.trim()) params.set("target", filter.trim());
-  const log = useAdminData<{ entries: AdminLogEntry[] }>(`/api/admin/log?${params}`);
-  const overview = useAdminData<{ runtime: { lines: string[] } }>("/api/admin/overview");
+  const log = useAdminData<{ entries: AdminLogEntry[] }>(`/api/v1/admin/log?${params}`);
+  const overview = useAdminData<{ runtime: { lines: string[] } }>("/api/v1/admin/overview");
   const error = failure || overview.error || log.error;
 
   async function execute(job: Operation) {
@@ -42,7 +42,7 @@ export default function AdminSystemPage() {
     try {
       let indexed = 0;
       for (let pass = 1; pass <= 40; pass++) {
-        const { result } = await json<{ result: { indexed: number; remaining: number } }>("/api/admin/maintenance",
+        const { result } = await json<{ result: { indexed: number; remaining: number } }>("/api/v1/admin/maintenance",
           { method: "POST", body: { task, dryRun } });
         if (task !== "backfill-text") {
           report(`${task}${dryRun ? " (" + t("dry run") + ")" : ""}: ${JSON.stringify(result)}`);

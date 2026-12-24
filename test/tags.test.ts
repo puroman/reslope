@@ -46,7 +46,7 @@ describe("tagging artifacts", () => {
     const { site } = await createSite({ mode: "paste", html: "<h1>Tagged</h1>" }, { ownerId: owner.user.id });
     const { GET, PUT } = await import("@/lib/application/labels");
     const put = (who: Awaited<ReturnType<typeof actor>>, tags: unknown) =>
-      PUT(new Request(`${origin}/api/sites/${site.slug}/tags`, { method: "PUT", headers: who.headers, body: JSON.stringify({ tags }) }), params(site.slug));
+      PUT(new Request(`${origin}/api/v1/artifacts/${site.slug}/tags`, { method: "PUT", headers: who.headers, body: JSON.stringify({ tags }) }), params(site.slug));
 
     const first = await put(owner, ["Project: Cloud", "type:report", "email", "email"]);
     expect(first.status).toBe(200);
@@ -62,7 +62,7 @@ describe("tagging artifacts", () => {
     expect((await put(owner, ["fine", "!!!"])).status).toBe(400);
     expect((await put(owner, Array.from({ length: 21 }, (_, i) => `t${i}`))).status).toBe(400);
 
-    const read = await GET(new Request(`${origin}/api/sites/${site.slug}/tags`, { headers: owner.headers }), params(site.slug));
+    const read = await GET(new Request(`${origin}/api/v1/artifacts/${site.slug}/tags`, { headers: owner.headers }), params(site.slug));
     const readBody = await read.json();
     expect(readBody.tags).toEqual(["email", "project:cloud", "type:report"]);
     expect(readBody.groups.map((g: { name: string }) => g.name)).toEqual(["project", "type"]);

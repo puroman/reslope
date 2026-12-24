@@ -14,21 +14,21 @@ export function TagGroupSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    json<{ groups: Group[] }>("/api/admin/tag-groups").then((r) => setGroups(r.groups)).catch((e: Error) => setError(e.message));
+    json<{ groups: Group[] }>("/api/v1/admin/tag-groups").then((r) => setGroups(r.groups)).catch((e: Error) => setError(e.message));
   }, [json]);
 
   async function add() {
     if (busy || !name.trim()) return;
     setBusy(true); setError("");
     try {
-      const r = await json<{ groups: Group[] }>("/api/admin/tag-groups", { method: "POST", body: { name, label: label || undefined } });
+      const r = await json<{ groups: Group[] }>("/api/v1/admin/tag-groups", { method: "POST", body: { name, label: label || undefined } });
       setGroups(r.groups); setName(""); setLabel("");
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function remove(group: string) {
     setBusy(true); setError("");
     try {
-      const r = await json<{ groups: Group[] }>(`/api/admin/tag-groups?name=${encodeURIComponent(group)}`, { method: "DELETE" });
+      const r = await json<{ groups: Group[] }>(`/api/v1/admin/tag-groups?name=${encodeURIComponent(group)}`, { method: "DELETE" });
       setGroups(r.groups);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }

@@ -39,7 +39,7 @@ function tasks(userId: string | null | undefined, base: string, request: typeof 
     read = new AbortController();
     const { signal } = read;
     try {
-      const response = await request("/api/uploads/jobs", { signal, headers: { "x-reslope-account": userId ?? "anonymous" } });
+      const response = await request("/api/v1/uploads/jobs", { signal, headers: { "x-reslope-account": userId ?? "anonymous" } });
       if (signal.aborted) return;
       if (response.status === 409) {
         reset();
@@ -66,7 +66,7 @@ function tasks(userId: string | null | undefined, base: string, request: typeof 
     const { signal } = account;
     update({ pending: [...view.pending, versionId] });
     try {
-      const response = await request("/api/uploads/" + encodeURIComponent(versionId) + "/retry", { method: "POST", signal });
+      const response = await request("/api/v1/uploads/" + encodeURIComponent(versionId) + "/retry", { method: "POST", signal });
       if (!response.ok) throw new Error();
       const replacement = await response.json();
       if (signal.aborted) return;

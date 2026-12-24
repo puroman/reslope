@@ -5,8 +5,8 @@ import { identityRouter, withParam } from "./identity-router";
 
 export function shareReaderRoutes() {
   return identityRouter({
-    "/api/collections/:token": { GET: withParam("token", readCollection) },
-    "/api/shares/:token": { GET: withParam("token", readShare) },
-    "/api/shares/:token/unlock": { POST: withParam("token", unlockShare) },
+    "/api/v1/collections/:token": { GET: withParam("token", readCollection) },
+    "/api/v1/shares/:token": { GET: withParam("token", readShare) },
+    "/api/v1/shares/:token/unlock": { POST: withParam("token", unlockShare) },
   });
 }

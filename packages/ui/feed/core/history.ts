@@ -59,7 +59,7 @@ export function recentPreview({ slug, versionId, shareToken }: Entrance) {
   return "/api/preview/" + encode(slug) + "?" + params;
 }
 export function metadata({ slug, shareToken, versionId }: Entrance) {
-  const path = shareToken ? "/api/shares/" + encode(shareToken) : "/api/sites/" + encode(slug);
+  const path = shareToken ? "/api/v1/shares/" + encode(shareToken) : "/api/v1/artifacts/" + encode(slug);
   const params = new URLSearchParams("view=metadata");
   if (versionId) params.append("version", versionId);
   return path + "?" + params;

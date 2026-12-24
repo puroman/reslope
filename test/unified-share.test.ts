@@ -29,9 +29,9 @@ async function setup() {
   function req(cookie: string, path: string, init?: RequestInit) {
     return new Request(origin + path, { ...init, headers: { cookie, origin, "content-type": "application/json", ...init?.headers } });
   }
-  const path = `/api/sites/${site.slug}/sharing?panel=1`;
+  const path = `/api/v1/artifacts/${site.slug}/sharing?panel=1`;
   const read = (cookie: string, suffix = "", reason = "") => sharing(req(cookie, path + suffix, { headers: managementReasonHeaders(reason) }), context);
-  const policyPath = `/api/sites/${site.slug}/main-sharing`;
+  const policyPath = `/api/v1/artifacts/${site.slug}/main-sharing`;
   const changed = await setMainSharing(req(owner.cookie, policyPath, { method: "PUT",
     body: JSON.stringify({ action: "custom", policy: { audience: "private", comments: true } }),
   }), context);
@@ -64,7 +64,7 @@ it("uses the existing grant API for create, change, removal and undo without cha
   const after = await main();
   expect(after.policy).toEqual(initial.policy);
   expect(after.revision).toBe(initial.revision);
-  expect(write.mock.calls.every(([path]) => String(path).startsWith("/api/authorization/bindings"))).toBe(true);
+  expect(write.mock.calls.every(([path]) => String(path).startsWith("/api/v1/authorization/bindings"))).toBe(true);
 });
 
 it("scopes the roster and search to account access and keeps administrative writes behind an audited reason", async () => {

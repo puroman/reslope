@@ -42,7 +42,7 @@ for (const [name, schema] of Object.entries({ ArtifactStatus: artifactStatusSche
 const jsonResponse = (description, schema) => ({
   description, ...(schema && { content: { "application/json": { schema } } }),
 });
-const find = document.paths["/api/search"].get;
+const find = document.paths["/api/v1/search"].get;
 find.parameters.push(...["passages", "max_chars", "cursor"].map(name => ({
   name, in: "query", schema: findRequestSchema.properties[name],
 })));
@@ -57,7 +57,7 @@ for (const field of ["notice", "next", "omitted"]) {
 }
 document.components.schemas.GrepRecoveryError = grepRecoveryErrorSchema;
 const grepRecovery = { $ref: "#/components/schemas/GrepRecoveryError" };
-document.paths["/api/sites/{slug}/grep"] = {
+document.paths["/api/v1/artifacts/{slug}/grep"] = {
   get: {
     operationId: "grepArtifact",
     summary: "Search an artifact for literal text",
@@ -85,7 +85,7 @@ const capabilities = { type: "object" };
 const content = { type: "string" };
 const method = { enum: ["source", "visual", "api"] };
 const validationError = { type: "object", properties: { error: { type: "string" } }, required: ["error"] };
-document.paths["/api/sites/{slug}/edit"] = {
+document.paths["/api/v1/artifacts/{slug}/edit"] = {
   post: {
     operationId: "editArtifactFile",
     summary: "Patch or replace one artifact file",
@@ -129,7 +129,7 @@ const readResponseSchema = {
   },
   additionalProperties: true,
 };
-document.paths["/api/sites/{slug}/text"] = {
+document.paths["/api/v1/artifacts/{slug}/text"] = {
   get: {
     operationId: "readArtifactText",
     summary: "Read artifact text and status",

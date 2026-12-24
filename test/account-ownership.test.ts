@@ -21,7 +21,7 @@ it("refuses a claim confirmed for another member of the same tenant", async () =
   const first = await member("first"), second = await member("second");
   const browser = ensureAnonId(new Request(origin));
   const { site } = await createSite({ mode: "paste", html: "<p>Mine</p>" }, { anonOwnerId: browser.anonId! });
-  const submit = (accountId?: string) => claim(new Request(origin + "/api/me/adopt", {
+  const submit = (accountId?: string) => claim(new Request(origin + "/api/v1/me/adopt", {
     method: "POST", headers: { origin, cookie: second.cookie + "; " + browser.cookie!.split(";")[0] },
     body: JSON.stringify({ accountId, tenantId: "init", siteIds: [site.id] }),
   }));
@@ -35,14 +35,14 @@ it("refuses a claim confirmed for another member of the same tenant", async () =
 
 it("accepts a personal token without a browser account field", async () => {
   const owner = await member("terminal");
-  const response = await issueToken(new Request(origin + "/api/me/tokens", {
+  const response = await issueToken(new Request(origin + "/api/v1/me/tokens", {
     method: "POST", headers: { origin, cookie: owner.cookie, "content-type": "application/json" },
     body: JSON.stringify({ name: "Terminal" }),
   }));
   expect(response.status).toBe(201);
   const browser = ensureAnonId(new Request(origin));
   const { site } = await createSite({ mode: "paste", html: "<p>Terminal</p>" }, { anonOwnerId: browser.anonId! });
-  const result = await claim(new Request(origin + "/api/me/adopt", {
+  const result = await claim(new Request(origin + "/api/v1/me/adopt", {
     method: "POST", headers: { authorization: "Bearer " + (await response.json()).token, cookie: browser.cookie!.split(";")[0] },
     body: JSON.stringify({ tenantId: "init" }),
   }));
@@ -52,7 +52,7 @@ it("accepts a personal token without a browser account field", async () => {
 
 it("keeps a job poll from following another tab into a different account", async () => {
   const first = await member("first"), second = await member("second");
-  const poll = (cookie: string, account: string) => tasks(new Request(origin + "/api/uploads/jobs", {
+  const poll = (cookie: string, account: string) => tasks(new Request(origin + "/api/v1/uploads/jobs", {
     headers: { cookie, "x-reslope-account": account },
   }));
   expect((await poll(second.cookie, first.id)).status).toBe(409);
@@ -66,7 +66,7 @@ it("excludes a taken-down artifact from the claim count and a stale submission",
   const owner = await member("claimant");
   const browser = ensureAnonId(new Request(origin));
   const headers = { origin, cookie: owner.cookie + "; " + browser.cookie!.split(";")[0] };
-  const url = origin + "/api/me/adopt";
+  const url = origin + "/api/v1/me/adopt";
   const list = async () => (await (await available(new Request(url, { headers }))).json()).sites;
   const { site } = await createSite({ mode: "paste", html: "<p>Draft</p>" }, { anonOwnerId: browser.anonId! });
   expect(await list()).toHaveLength(1);
@@ -83,7 +83,7 @@ it("claims only the displayed IDs that still belong to this browser", async () =
   const owner = await member("reviewed");
   const browser = ensureAnonId(new Request(origin));
   const headers = { origin, cookie: owner.cookie + "; " + browser.cookie!.split(";")[0] };
-  const url = origin + "/api/me/adopt";
+  const url = origin + "/api/v1/me/adopt";
   const publish = async (anonOwnerId = browser.anonId!) =>
     (await createSite({ mode: "paste", html: "<p>Draft</p>" }, { anonOwnerId })).site;
   const shown = await publish();

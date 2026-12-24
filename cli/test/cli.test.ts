@@ -68,7 +68,7 @@ it("prints the device code first and persists the approved account for later com
   const login = await command(0, "--base", server.url + "/", "login", "--no-open");
   expect(login.output[0]).toContain("ABCD-EFGH");
   expect(login.last).toContain("Signed in as dev@example.com");
-  expect(server.state.requests.filter(request => request.path === "/api/device/poll")).toHaveLength(2);
+  expect(server.state.requests.filter(request => request.path === "/api/v1/device/poll")).toHaveLength(2);
   const profile = join(dir, "profile");
   const token = join(profile, "tokens", hostKey(server.url));
   expect(statSync(token).mode & 0o777).toBe(0o600);
@@ -338,7 +338,7 @@ for (const [slug, args] of [
       return Response.json({ slug, url: "/s/" + slug, text: "Cove" });
     } });
     expect((await command(0, "--base", example, ...args)).json().text).toBe("Cove");
-    expect(paths.at(-1)).toBe("/api/sites/" + slug + "/text");
+    expect(paths.at(-1)).toBe("/api/v1/artifacts/" + slug + "/text");
   });
 }
 
@@ -398,10 +398,10 @@ it("passes comment filters, continuation and historical read parameters without 
   expect(last().searchParams.get("versionId")).toBe("past");
   for (const flags of [[], ["--cursor", "next-page"]]) {
     expect((await execute(0, "comments", "read", "bay", "question", ...flags)).json().dataTrust).toBe("untrusted");
-    expect(last().pathname).toBe("/api/sites/bay/comments/question" + (flags.length ? "/messages" : ""));
+    expect(last().pathname).toBe("/api/v1/artifacts/bay/comments/question" + (flags.length ? "/messages" : ""));
   }
   await execute(0, "comments", "context", "bay", "question");
-  expect(last().pathname).toBe("/api/sites/bay/comments/question/agent-context");
+  expect(last().pathname).toBe("/api/v1/artifacts/bay/comments/question/agent-context");
   expect(requests.at(-1)!.headers.get("x-artifact-share")).toBe("link-for-review");
   await execute(0, "read", "bay", "--version-id", "past");
   expect(last().searchParams.get("version_id")).toBe("past");

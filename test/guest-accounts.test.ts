@@ -169,7 +169,7 @@ describe("guest sign-in", () => {
 
     it("is edited through the admin API, validated, and audited as additions and removals", async () => {
       vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "api-token");
-      const put = (values: Record<string, unknown>) => settingsRoute(new Request(`${origin}/api/admin/settings`, { method: "PUT", headers: { authorization: "Bearer api-token", "content-type": "application/json", "x-forwarded-proto": "https" }, body: JSON.stringify({ values }) }));
+      const put = (values: Record<string, unknown>) => settingsRoute(new Request(`${origin}/api/v1/admin/settings`, { method: "PUT", headers: { authorization: "Bearer api-token", "content-type": "application/json", "x-forwarded-proto": "https" }, body: JSON.stringify({ values }) }));
       expect((await put({ signInEmails: "not-an-address" })).status).toBe(400);
       expect((await put({ signInPolicy: "closed" })).status).toBe(400);
       expect((await put({ signInPolicy: "restricted", signInEmails: "a.audit@gmail.com\nb.audit@gmail.com" })).status).toBe(200);
@@ -239,11 +239,11 @@ describe("what a guest can read", () => {
     const guest = await account("ann.share@gmail.com");
     const site = await teamSite(owner, "private");
     const mint = async (body: Record<string, unknown>, emails?: string[]) => {
-      const response = await createShareRoute(owner.request(`/api/sites/${site.slug}/shares`, json(body, "POST")), ctx(site.slug));
+      const response = await createShareRoute(owner.request(`/api/v1/artifacts/${site.slug}/shares`, json(body, "POST")), ctx(site.slug));
       expect(response.status).toBe(201);
       const created = await response.json();
       if (emails) {
-        const edited = await editShareRoute(owner.request(`/api/sites/${site.slug}/shares/${created.share.id}`, json({ grants: emails.map((email) => ({ email })) }, "PATCH")), { params: Promise.resolve({ slug: site.slug, shareId: created.share.id }) });
+        const edited = await editShareRoute(owner.request(`/api/v1/artifacts/${site.slug}/shares/${created.share.id}`, json({ grants: emails.map((email) => ({ email })) }, "PATCH")), { params: Promise.resolve({ slug: site.slug, shareId: created.share.id }) });
         expect(edited.status).toBe(200);
       }
       return created.token as string;
@@ -339,21 +339,21 @@ describe("what a guest can publish", () => {
     await resolveSession(guest.request());
     const { site } = await createSite({ mode: "paste", html: "<h1>Mine</h1>" }, { ownerId: guest.user.id });
     for (const visibility of ["team", "unlisted", "public"]) {
-      const response = await visibilityRoute(guest.request(`/api/sites/${site.slug}/sharing`, json({ visibility })), ctx(site.slug));
+      const response = await visibilityRoute(guest.request(`/api/v1/artifacts/${site.slug}/sharing`, json({ visibility })), ctx(site.slug));
       expect([visibility, response.status]).toEqual([visibility, 403]);
     }
-    expect((await visibilityRoute(guest.request(`/api/sites/${site.slug}/sharing`, json({ visibility: "private" })), ctx(site.slug))).status).toBe(200);
+    expect((await visibilityRoute(guest.request(`/api/v1/artifacts/${site.slug}/sharing`, json({ visibility: "private" })), ctx(site.slug))).status).toBe(200);
     for (const audience of ["login", "tenant", "anyone", "public", "passcode"]) {
-      const response = await mainSharingRoute(guest.request(`/api/sites/${site.slug}/main-sharing`, json({ action: "custom", policy: { audience, comments: true } })), ctx(site.slug));
+      const response = await mainSharingRoute(guest.request(`/api/v1/artifacts/${site.slug}/main-sharing`, json({ action: "custom", policy: { audience, comments: true } })), ctx(site.slug));
       expect([audience, response.status]).toEqual([audience, 403]);
     }
     for (const policy of ["public", "login", "passcode"]) {
-      const response = await createShareRoute(guest.request(`/api/sites/${site.slug}/shares`, json({ policy }, "POST")), ctx(site.slug));
+      const response = await createShareRoute(guest.request(`/api/v1/artifacts/${site.slug}/shares`, json({ policy }, "POST")), ctx(site.slug));
       expect([policy, response.status]).toEqual([policy, 403]);
     }
-    expect((await createShareRoute(guest.request(`/api/sites/${site.slug}/shares`, json({ policy: "people", emails: ["ana@work.example"] }, "POST")), ctx(site.slug))).status).toBe(201);
+    expect((await createShareRoute(guest.request(`/api/v1/artifacts/${site.slug}/shares`, json({ policy: "people", emails: ["ana@work.example"] }, "POST")), ctx(site.slug))).status).toBe(201);
     for (const subject of [{ type: "everyone" }, { type: "tenant", id: site.tenantId }, { type: "user", id: colleague.user.id }]) {
-      const response = await bindingRoute(guest.request("/api/authorization/bindings", json({ resource: { type: "site", id: site.id }, subject, roleId: "viewer" }, "POST")));
+      const response = await bindingRoute(guest.request("/api/v1/authorization/bindings", json({ resource: { type: "site", id: site.id }, subject, roleId: "viewer" }, "POST")));
       expect([subject.type, response.status]).toEqual([subject.type, 403]);
     }
     const fresh = (await getSite(site.id))!;
@@ -361,7 +361,7 @@ describe("what a guest can publish", () => {
     expect((await getSiteSharing(fresh)).policy.audience).toBe("private");
     expect(await canReadSite(anonymous(), fresh)).toBe(false);
     expect(await canReadSite(colleague.request(), fresh)).toBe(false);
-    expect((await authorizationSubjects(guest.request(`/api/authorization/subjects?type=user&q=a`), { type: "site", id: site.id })).subjects).toEqual([]);
+    expect((await authorizationSubjects(guest.request(`/api/v1/authorization/subjects?type=user&q=a`), { type: "site", id: site.id })).subjects).toEqual([]);
   });
 
   it("forks a public artifact into a private copy", async () => {
@@ -381,9 +381,9 @@ describe("what a guest can publish", () => {
     await resolveSession(guest.request());
     expect(await isGuestUser(guest.user.id)).toBe(true);
     const site = await teamSite(owner, "private");
-    const grant = await bindingRoute(owner.request("/api/authorization/bindings", json({ resource: { type: "site", id: site.id }, subject: { type: "user", id: guest.user.id }, roleId: "viewer" }, "POST")));
+    const grant = await bindingRoute(owner.request("/api/v1/authorization/bindings", json({ resource: { type: "site", id: site.id }, subject: { type: "user", id: guest.user.id }, roleId: "viewer" }, "POST")));
     expect(grant.status).toBe(403);
-    const transfer = await ownershipRoute(owner.request(`/api/sites/${site.slug}/ownership`, json({ email: "ann@gmail.com" }, "POST")), ctx(site.slug));
+    const transfer = await ownershipRoute(owner.request(`/api/v1/artifacts/${site.slug}/ownership`, json({ email: "ann@gmail.com" }, "POST")), ctx(site.slug));
     expect(transfer.status).toBe(403);
     expect((await getSite(site.id))!.ownerId).toBe(owner.user.id);
   });

@@ -17,13 +17,13 @@ for (const mount of ["", "/migration"]) {
         body: JSON.stringify({ title: "Official version fixture", visibility: "public", html: "<h1>First revision</h1>" }) });
       if (!create.ok) throw Error("create failed");
       const first = await create.json();
-      const update = await fetch(base + "/api/sites/" + first.slug + "/edit?expected_version=" + first.versionId,
+      const update = await fetch(base + "/api/v1/artifacts/" + first.slug + "/edit?expected_version=" + first.versionId,
         { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: "<h1>Second revision</h1>" }) });
       if (!update.ok) throw Error("update failed");
       const second = await update.json();
       return { slug: first.slug, first: first.versionId, second: second.versionId };
     }, publicUrl);
-    const reader = publicUrl + "/s/" + fixture.slug, official = publicUrl + "/api/sites/" + fixture.slug + "/official";
+    const reader = publicUrl + "/s/" + fixture.slug, official = publicUrl + "/api/v1/artifacts/" + fixture.slug + "/official";
     await openPage(owner, reader + "?version=" + fixture.first);
     await revealReader(owner);
     for (const [width, version] of [[390, fixture.second], [1440, fixture.first]]) {
@@ -98,7 +98,7 @@ for (const mount of ["", "/migration"]) {
       const r = await fetch(url, {method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({policy: "public", mode: "view", versionId})});
       if (!r.ok) throw Error("share failed " + r.status);
       return (await r.json()).token;
-    }, {url: publicUrl + "/api/sites/" + fixture.slug + "/shares", versionId: fixture.first});
+    }, {url: publicUrl + "/api/v1/artifacts/" + fixture.slug + "/shares", versionId: fixture.first});
     const viewerContext = await signedOutContext(browser, publicUrl);
     try {
       const viewer = await viewerContext.newPage();

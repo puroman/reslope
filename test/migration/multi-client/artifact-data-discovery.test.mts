@@ -49,7 +49,7 @@ for (const mount of ["", "/migration"]) {
       const account = `button[name=account][value=${role}]`;
       await page.waitForSelector(account);
       await Promise.all([page.waitForNavigation(), page.click(account)]);
-      const status = await json(page, "/api/auth/me");
+      const status = await json(page, "/api/v1/auth/me");
       assert.equal(status.user?.email, role === "guest" ? "guest@outside.example.test" : "owner@team.example.test");
       return status.user;
     }
@@ -74,7 +74,7 @@ for (const mount of ["", "/migration"]) {
       if (result.slug) return result;
       assert.ok(result.versionId, JSON.stringify(result));
       return until(async () => {
-        const job = await json(owner, "/api/uploads/" + result.versionId);
+        const job = await json(owner, "/api/v1/uploads/" + result.versionId);
         assert.notEqual(job.status, "failed", JSON.stringify(job));
         return job.status === "completed" && job.result;
       }, "fixture package publication");
@@ -126,8 +126,8 @@ for (const mount of ["", "/migration"]) {
 
     await signIn(owner, "owner");
     const guestUser = await signIn(guest, "guest");
-    const { versionId: uploadId } = await json(owner, "/api/uploads", "POST", { title: "Slow database discovery" });
-    const upload = "/api/uploads/" + uploadId + "/files/";
+    const { versionId: uploadId } = await json(owner, "/api/v1/uploads", "POST", { title: "Slow database discovery" });
+    const upload = "/api/v1/uploads/" + uploadId + "/files/";
     for (const [name, bytes] of [
       ["index.html", Buffer.from(pageHtml("Slow discovery", '<a id="continue" href="next.html">Continue</a>', '<img alt="" src="slow.gif">'))],
       ["next.html", Buffer.from(pageHtml("Next page"))],
@@ -141,7 +141,7 @@ for (const mount of ["", "/migration"]) {
     const slowSite = await publish({
       title: "Slow database discovery", visibility: "public", capabilities: declaration, upload_id: uploadId,
     });
-    const slowEndpoint = "/api/sites/" + slowSite.slug;
+    const slowEndpoint = "/api/v1/artifacts/" + slowSite.slug;
     const slowReader = publicUrl + "/s/" + slowSite.slug;
     await seed(slowEndpoint);
 
@@ -202,12 +202,12 @@ for (const mount of ["", "/migration"]) {
     assert.equal(await guestReader!.$eval("output", (el: any) => el.dataset.read), "42");
     await follow(guestReader!, "#continue");
     await output(guestReader!, "Next page", false);
-    const moderationPath = "/api/admin/sites/" + slowSite.slug;
+    const moderationPath = "/api/v1/admin/artifacts/" + slowSite.slug;
     await json(owner, moderationPath, "PATCH", { takenDown: true, reason: "Reader discovery fixture" });
     await assertInvalidated(guestReader!, 410);
     await json(owner, moderationPath, "PATCH", { takenDown: false });
 
-    const scopePath = "/api/me/sharing/scopes";
+    const scopePath = "/api/v1/me/sharing/scopes";
     const scope = { folderId: null, enabled: true, policy: { audience: "login", comments: true } };
     const preview = await json(owner, scopePath, "POST", scope);
     await json(owner, scopePath, "POST", { ...scope, confirmation: preview.confirmation });
@@ -242,7 +242,7 @@ for (const mount of ["", "/migration"]) {
     const pinned = await publish({
       title: "Package database reader", visibility: "private", capabilities: declaration, files: packageFiles("Pinned"),
     });
-    const endpoint = "/api/sites/" + pinned.slug;
+    const endpoint = "/api/v1/artifacts/" + pinned.slug;
     await seed(endpoint);
     async function createShare(label: string) {
       const link = await json(owner, endpoint + "/shares", "POST",
@@ -302,7 +302,7 @@ for (const mount of ["", "/migration"]) {
     await active!.$eval('[data-expand="true"]', (button: any) => button.click());
     await follow(active!, 'a[href="reports/index.html"]');
     await output(active!, "Pinned first", false);
-    await json(owner, "/api/admin/users/" + guestUser.id, "PATCH", { disabled: true, reason: "Reader discovery fixture" });
+    await json(owner, "/api/v1/admin/users/" + guestUser.id, "PATCH", { disabled: true, reason: "Reader discovery fixture" });
     await assertInvalidated(active!);
   });
 }

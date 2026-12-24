@@ -22,7 +22,7 @@ async function retryLookup(page: Page, base: string, path: string, retry: any, d
     if (request.url() === base + path && ++attempts < 3) {
       return request.respond({ status: 503, contentType: "application/json", body: "{}" });
     }
-    if (request.url() === base + (path === "/api/tenants" ? "/api/me/adopt" : "/api/tenants")) other++;
+    if (request.url() === base + (path === "/api/v1/tenants" ? "/api/v1/me/adopt" : "/api/v1/tenants")) other++;
     return request.continue();
   };
   await page.setRequestInterception(true);
@@ -61,7 +61,7 @@ for (const mount of ["", "/migration"]) {
       body.set("mode", "paste");
       body.set("title", "Browser draft");
       body.set("html", "<h1>Before sign-in</h1>");
-      const response = await fetch(base + "/api/sites", { method: "POST", body });
+      const response = await fetch(base + "/api/v1/artifacts", { method: "POST", body });
       if (!response.ok) throw Error("Fixture publication returned " + response.status);
       const { slug, versionId } = await response.json();
       return { slug, versionId };
@@ -85,7 +85,7 @@ for (const mount of ["", "/migration"]) {
     await openPage(page, publicUrl + "/me#claim=" + record.slug);
     await page.waitForSelector('#feed-scope-owned[aria-current=true]');
     await page.setViewport({ width: 390, height: 844 });
-    await retryLookup(page, publicUrl, "/api/me/adopt", "Retry checking unclaimed artifacts", "/me/claim");
+    await retryLookup(page, publicUrl, "/api/v1/me/adopt", "Retry checking unclaimed artifacts", "/me/claim");
     assert.deepEqual(await stored(), original, "An old bookmark cannot claim an artifact");
     assert.equal(await page.$('nav[aria-label=Settings] a[href$="/tenants"]'), null);
     await page.locator('nav[aria-label=Settings] a[href$="/me/claim"]').click();
@@ -113,7 +113,7 @@ for (const mount of ["", "/migration"]) {
       const admin = await adminContext.newPage();
       admin.setDefaultTimeout(7000);
       await signIn(admin, publicUrl, "/tenants");
-      await retryLookup(admin, publicUrl, "/api/tenants", "Retry tenant settings access", "/tenants");
+      await retryLookup(admin, publicUrl, "/api/v1/tenants", "Retry tenant settings access", "/tenants");
       await admin.locator('nav[aria-label=Settings] a[href$="/tenants"]').click();
       await admin.waitForSelector(".tenant-settings-sections .sharing-defaults-form");
       assert.equal(await admin.$eval(".tenant-detail-title h2", el => el.textContent), "Fixture Team");

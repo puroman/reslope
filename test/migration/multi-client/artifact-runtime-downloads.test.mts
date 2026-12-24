@@ -46,7 +46,7 @@ for (const mount of ["", "/migration"]) {
     const initial = await publish({ title: "Downloads fixture", visibility: "public" });
     const site = await publish({ slug: initial.slug, expected_version: initial.versionId, capabilities: { downloads: true } });
     const route = "/s/" + site.slug;
-    const api = "/api/sites/" + site.slug;
+    const api = "/api/v1/artifacts/" + site.slug;
 
     async function render(page: Page, path: string, selector = "iframe.fs-frame") {
       await openPage(page, publicUrl + path);

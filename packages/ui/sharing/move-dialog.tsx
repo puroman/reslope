@@ -22,7 +22,7 @@ export default function MoveSharingDialog({ slugs, folders, initialFolderId, ini
   const [preview, setPreview] = useState(initialPreview ?? null);
   const [error, setError] = useState("");
   const send = useCallback((confirmation?: string) =>
-    json<SharingPreview>("/api/me/sharing/move", { method: "POST", body: { slugs, folderId, confirmation } }), [folderId, json, slugs]);
+    json<SharingPreview>("/api/v1/me/sharing/move", { method: "POST", body: { slugs, folderId, confirmation } }), [folderId, json, slugs]);
   useEffect(() => {
     if (initialPreview) return;
     let current = true;

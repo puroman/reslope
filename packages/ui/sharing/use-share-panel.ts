@@ -7,7 +7,7 @@ export function useSharePanelData(slug: string, enabled: boolean, request: typeo
   const [data, setData] = useState<SharePanelData | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
   const latest = useRef<AbortController>(null);
-  const endpoint = `/api/sites/${encodeURIComponent(slug)}/sharing?panel=1`;
+  const endpoint = `/api/v1/artifacts/${encodeURIComponent(slug)}/sharing?panel=1`;
   const load = useCallback(async (cursor?: string) => {
     latest.current?.abort();
     const { signal } = latest.current = new AbortController();

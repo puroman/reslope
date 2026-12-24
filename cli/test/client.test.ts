@@ -28,7 +28,7 @@ it("keeps one mount prefix on both API calls and returned links", async () => {
   const other = "https://archive.example.test/v/item";
   expect(client.absolute(other)).toBe(other);
   await client.me();
-  expect(String(send.mock.calls[0][0])).toBe(mount + "/api/auth/me");
+  expect(String(send.mock.calls[0][0])).toBe(mount + "/api/v1/auth/me");
 });
 
 it("sends a bearer to the account endpoint and reads the published skill", async ({ server }) => {

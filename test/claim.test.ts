@@ -18,10 +18,10 @@ it.each([
   { proof: "shared edit token", source: browser, valid: true },
   { proof: "matching legacy token", source: undefined, valid: true },
   { proof: "wrong legacy token", source: undefined, valid: false },
-])("POST /api/me/adopt declines $proof", async ({ source, valid }) => {
+])("POST /api/v1/me/adopt declines $proof", async ({ source, valid }) => {
   const { slug, id, editToken } = await upload(source);
   const login = await mintSession(request("/"), (await account()).id);
-  const response = await adopt(request("/api/me/adopt", { origin, cookie: login.cookie.split(";")[0] }, "POST", {
+  const response = await adopt(request("/api/v1/me/adopt", { origin, cookie: login.cookie.split(";")[0] }, "POST", {
     sites: [{ slug, editToken: valid ? editToken : "different" }],
   }));
   expect(response.status).toBe(400);

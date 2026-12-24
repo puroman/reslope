@@ -36,9 +36,9 @@ export default function AuthorizationForm({ resource, binding, request, busy, er
   const [memberId, setMemberId] = useState("");
   const [term, setTerm] = useState("");
   const [roleId, setRoleId] = useState(binding?.roleId ?? "");
-  const roles = usePages<{ id: string }>(request, `/api/authorization/roles?${query}&subjectType=${type}`, "roles");
+  const roles = usePages<{ id: string }>(request, `/api/v1/authorization/roles?${query}&subjectType=${type}`, "roles");
   const subjects = usePages<Candidate>(request, binding || type === "everyone" ? null
-    : `/api/authorization/subjects?${query}&type=${type}&q=${encodeURIComponent(term)}`, "subjects");
+    : `/api/v1/authorization/subjects?${query}&type=${type}&q=${encodeURIComponent(term)}`, "subjects");
   const subject: Subject = type === "everyone" ? { type } : { type, id: type === "user" ? memberId : subjects.rows?.[0]?.id };
   const ready = roles.rows?.some(({ id }) => id === roleId) && (binding || type === "everyone" || (subjects.rows && subject.id));
   const failure = error || roles.error || subjects.error;

@@ -5,11 +5,11 @@ import { POST as edit } from "@/lib/application/edit";
 import { GET as preview } from "@/lib/application/preview-file";
 import { makeZip } from "./helpers";
 
-const collection = "http://test.local/api/sites";
+const collection = "http://test.local/api/v1/artifacts";
 const local = "http://x/";
 const context = (slug: string) => ({ params: Promise.resolve({ slug }) });
 const editor = (token: string) => ({ "x-edit-token": token });
-const item = (slug: string) => local + "api/sites/" + slug;
+const item = (slug: string) => local + "api/v1/artifacts/" + slug;
 
 function post(url: string, input: unknown, headers: Record<string, string> = {}) {
   return new Request(url, {
@@ -143,7 +143,7 @@ describe("Finding a publication and its editable source", () => {
   });
 
   it("reports an unknown slug without requiring an edit token", async () => {
-    expect((await source(new Request("http://x/api/sites/nope"), context("nope"))).status).toBe(404);
+    expect((await source(new Request("http://x/api/v1/artifacts/nope"), context("nope"))).status).toBe(404);
   });
 });
 

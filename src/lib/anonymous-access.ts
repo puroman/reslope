@@ -1,4 +1,4 @@
-import { localPath } from "@/lib/app-path";
+import { requestPath } from "@/lib/app-path";
 import { isSecureRequest, readCookie } from "@/lib/http";
 
 type Receipt = [slug: string, token: string];
@@ -25,8 +25,7 @@ function saved(request: Request, name: string): Receipt[] {
 }
 
 export function anonymousEditToken(request: Request) {
-  const path = localPath(new URL(request.url).pathname);
-  const slug = /^\/(?:s|api\/(?:preview|sites))\/([\w-]+)(?=[~/]|$)/.exec(path)?.[1];
+  const slug = /^\/(?:s|api\/(?:preview|v1\/artifacts))\/([\w-]+)(?=[~/]|$)/.exec(requestPath(request))?.[1];
   if (!slug) return "";
   for (const [site, token] of saved(request, key(isSecureRequest(request)))) {
     if (site === slug) return token;

@@ -144,7 +144,7 @@ The result is `{status: "saved"}`, or the call rejects with:
 
 `src/lib/artifact-data-runtime.ts` is added to each page before its own scripts. It sends JSON-RPC
 messages to the reader (`apps/web/src/artifact-host.ts`), which accepts them only from its own frame and calls
-`/api/sites/<slug>/data/*` with the visitor's session or share link. The page never sees either of them. The
+`/api/v1/artifacts/<slug>/data/*` with the visitor's session or share link. The page never sees either of them. The
 messages are typed in `packages/contracts/src/artifact-data-runtime.ts`.
 
 A page's files are served under a key that is valid for 30 minutes. After that, files the page has not

@@ -100,7 +100,7 @@ export function useSights(box: RefObject<HTMLElement | null>, enabled: boolean, 
 /** Likes and versions, for readers who are signed in on the artifact's own page. */
 export function useEngagement(slug: string, enabled: boolean, open: boolean) {
   const { path } = useUi();
-  const site = path(`/api/sites/${encodeURIComponent(slug)}`);
+  const site = path(`/api/v1/artifacts/${encodeURIComponent(slug)}`);
   const likes = useMemo(() => createLikes({
     read: () => commentRequest<Likes>(site + "/likes?activity"),
     save: liked => commentRequest<Likes>(site + "/likes", undefined, { method: "PUT", body: JSON.stringify({ liked, activity: true }) }),

@@ -30,7 +30,7 @@ export default function ShareViews({ slug, managedRequest }: { slug: string; man
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const controller = new AbortController(), { signal } = controller;
-    const read = <T,>(part: string) => sharingRequest<T>(request, `/api/sites/${encodeURIComponent(slug)}/${part}`, { signal });
+    const read = <T,>(part: string) => sharingRequest<T>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/${part}`, { signal });
     Promise.all([read<Visits>("views"), read<{ shares: ShareListItem[] }>("shares").catch(() => ({ shares: [] }))]).then(([{ views, summary }, { shares }]) => {
       if (!signal.aborted) setVisits({ summary, shares, views: [...views].sort((a, b) => b.viewedAt - a.viewedAt), now: Date.now() });
     }, failure => { if (!signal.aborted) setError(failureText(failure)); });

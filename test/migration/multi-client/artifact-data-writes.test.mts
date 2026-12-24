@@ -78,7 +78,7 @@ for (const mount of ["", "/migration"]) {
     const publish = (body: any) => request("/api/v1/publications", "POST", body);
     const capabilities = { db: { rules: [{ path: "scores/locked", write: "owner" }] } };
     const site = await publish({ title: "Shared scores", visibility: "private", html: html("First version"), capabilities });
-    const api = "/api/sites/" + site.slug;
+    const api = "/api/v1/artifacts/" + site.slug;
     const reader = publicUrl + "/s/" + site.slug;
     await request(api + "/data/write", "POST", {
       action: "batch", writes: [
@@ -96,7 +96,7 @@ for (const mount of ["", "/migration"]) {
       const test = window.writeTest = { hold: false, lose: false, fail: false, holdAccountCheck: false, calls: [] } as any;
       window.fetch = async (input, init) => {
         const url = new URL(input as string | URL, location.href);
-        if (test.holdAccountCheck && url.pathname.endsWith("/api/auth/me")) return new Response(null, { status: 503 });
+        if (test.holdAccountCheck && url.pathname.endsWith("/api/v1/auth/me")) return new Response(null, { status: 503 });
         if (url.pathname !== path) return fetch(input, init);
         const headers = new Headers(init!.headers);
         test.calls.push({
@@ -217,7 +217,7 @@ for (const mount of ["", "/migration"]) {
     const otherTab = await writerContext.newPage();
     await openPage(otherTab, publicUrl + "/");
     assert.equal(await otherTab.evaluate(async url => (await fetch(url, { method: "POST" })).status,
-      publicUrl + "/api/auth/logout"), 200);
+      publicUrl + "/api/v1/auth/logout"), 200);
     await signIn(otherTab, "team");
     await otherTab.close();
     await writer.evaluate(() => { window.writeTest.hold = false; window.writeTest.resume(); });

@@ -111,7 +111,7 @@ it("wakes every subscriber after the database listener reconnects, because it ma
 it("lists opens for any positive limit", async () => {
   const { site } = await createSite({ mode: "paste", html: "<h1>Seen</h1>" });
   await recordSiteOpen({ shareId: null, siteId: site.id, userId: null, anonId: "reader", ip: null, userAgent: null, viewedAt: Date.now() }, 0);
-  const list = async (limit: string) => (await (await views(new Request(`${origin}/api/sites/${site.slug}/views?limit=${limit}`, { headers: { "x-edit-token": site.editToken } }),
+  const list = async (limit: string) => (await (await views(new Request(`${origin}/api/v1/artifacts/${site.slug}/views?limit=${limit}`, { headers: { "x-edit-token": site.editToken } }),
     { params: Promise.resolve({ slug: site.slug }) })).json()).views?.length;
   for (const limit of ["1", "0", "-3", "many", "0.5", "9999"]) expect(await list(limit), limit).toBe(1);
 });

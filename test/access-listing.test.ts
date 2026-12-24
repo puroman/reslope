@@ -13,8 +13,8 @@ import { isolatePostgres } from "./fixtures/isolated-postgres";
 import { isolatedSharing } from "./fixtures/sharing";
 
 const origin = "http://test.local";
-const query = origin + "/api/search?q=zebrafish";
-const library = origin + "/api/me/sites";
+const query = origin + "/api/v1/search?q=zebrafish";
+const library = origin + "/api/v1/me/artifacts";
 
 isolatePostgres();
 isolatedSharing({
@@ -41,7 +41,7 @@ async function listing(response: Response) {
 
 it("lists each main link for its publisher and only discoverable pages for other readers", async ({ onTestFinished }) => {
   const cookie = await signIn("alice");
-  const issued = await createToken(new Request(origin + "/api/me/tokens", {
+  const issued = await createToken(new Request(origin + "/api/v1/me/tokens", {
     method: "POST", headers: { cookie, origin, "content-type": "application/json" },
     body: JSON.stringify({ name: "alice" }),
   }));

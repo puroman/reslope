@@ -13,7 +13,7 @@ import Dialog from "./sharing-dialog";
 import { failureText } from "./sharing-request";
 
 type Props = { folderId: string | null; deleting?: boolean; onSaved(): void; onClose(): void };
-const endpoint = "/api/me/sharing/scopes";
+const endpoint = "/api/v1/me/sharing/scopes";
 
 function heading(folder: boolean, deleting: boolean, stopping: boolean, review: ScopePreview | null) {
   if (deleting) return ["Delete folder?", review ? "Delete folder" : "Continue"];

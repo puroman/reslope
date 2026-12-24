@@ -1,6 +1,8 @@
+import { API_VERSION, API_VERSION_HEADER, currentApiPath } from "@reslope/contracts/api-paths";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import { requestBase } from "@/lib/public-base";
 import { Hono } from "hono";
+import { getPath } from "hono/utils/url";
 import { rbacQuery } from "@/lib/db";
 import * as mcp from "@/lib/mcp/transport";
 import { PUT as writeChunk } from "@/lib/application/upload-chunk";
@@ -22,13 +24,23 @@ import { readAnonymousFeed, readExplore, readFeed } from "../directory";
 import { readInstance } from "../instance";
 
 export function routes(basePath: string, shutdown: AbortSignal) {
-  const app = new Hono();
+  // Addresses from before 0.3 reach the same handlers until 0.4. Issue 76 lists what to remove then.
+  const app = new Hono({
+    getPath(request) {
+      const path = getPath(request);
+      return path.startsWith(basePath + "/api/") ? basePath + currentApiPath(path.slice(basePath.length)) : path;
+    },
+  });
   app.use(async (c, next) => {
     await next();
+    if (/^\/api\/v\d/.test(c.req.path.slice(basePath.length))) {
+      c.header(API_VERSION_HEADER, API_VERSION);
+      if (getPath(c.req.raw) !== c.req.path) c.header("Link", `<${c.req.path}>; rel="successor-version"`);
+    }
     if (c.res.status >= 400) c.header(AGENT_HELP_HEADER, agentRecovery(requestBase(c.req.raw), c.res.status));
   });
   const mounted = new Hono().basePath(basePath || "/");
-  const version = "/api/uploads/:versionId";
+  const version = "/api/v1/uploads/:versionId";
   const files = `${version}/files/:relpath{.+}`;
   const handoff = `${version}/handoff`;
   const params = (versionId: string) => ({ params: Promise.resolve({ versionId }) });
@@ -61,7 +73,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   for (const path of OIDC_CALLBACK_PATHS) mounted.get(path, c => finishBrowserLogin(c.req.raw));
   mounted.post("/mcp", c => mcp.POST(c.req.raw));
   mounted.on(["GET", "DELETE"], "/mcp", () => mcp.GET());
-  mounted.post("/api/uploads", c => openUpload(c.req.raw));
+  mounted.post("/api/v1/uploads", c => openUpload(c.req.raw));
   mounted.get(version, c => uploadStatus(c.req.raw, params(c.req.param("versionId"))));
   mounted.put(`${version}/chunks`, c => writeChunk(c.req.raw, params(c.req.param("versionId"))));
   mounted.put(files, c => writeFile(c.req.raw, {
@@ -79,7 +91,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     ["/api/auth/login", "GET, HEAD, OPTIONS"],
     ...OIDC_CALLBACK_PATHS.map(path => [path, "GET, HEAD, OPTIONS"] as const),
     ["/mcp", "DELETE, GET, HEAD, OPTIONS, POST"],
-    ["/api/uploads", "OPTIONS, POST"],
+    ["/api/v1/uploads", "OPTIONS, POST"],
     [version, "GET, HEAD, OPTIONS"],
     [`${version}/chunks`, "OPTIONS, PUT"],
     [files, "OPTIONS, PUT"],
@@ -90,6 +102,11 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     mounted.options(path, () => new Response(null, { status: 204, headers: { allow } }));
     mounted.all(path, () => new Response(null, { status: 405 }));
   }
+  mounted.all("/api/:version{v[0-9]+}/*", c => c.req.param("version") === "v" + API_VERSION ? c.notFound() : c.json({
+    error: `This server speaks API version ${API_VERSION}. Update the app or the server.`,
+    code: "api_version_unsupported",
+    apiVersions: [API_VERSION],
+  }, 404));
   app.route("/", mounted);
   return app;
 }

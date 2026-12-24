@@ -51,11 +51,11 @@ describe("descriptions", () => {
     const owner = await actor(), stranger = await actor();
     const { site, version } = await createSite({ mode: "paste", html: "<h1>Quarterly numbers</h1>" }, { ownerId: owner.user.id });
     const { PUT, GET } = await import("@/lib/application/site-description");
-    expect((await PUT(put(`/api/sites/${site.slug}/description`, stranger.headers, { description: "nope" }), params(site.slug))).status).toBeGreaterThanOrEqual(403);
-    const saved = await PUT(put(`/api/sites/${site.slug}/description`, owner.headers, { description: "Churn by cohort for the Q3 board pack" }), params(site.slug));
+    expect((await PUT(put(`/api/v1/artifacts/${site.slug}/description`, stranger.headers, { description: "nope" }), params(site.slug))).status).toBeGreaterThanOrEqual(403);
+    const saved = await PUT(put(`/api/v1/artifacts/${site.slug}/description`, owner.headers, { description: "Churn by cohort for the Q3 board pack" }), params(site.slug));
     expect(saved.status).toBe(200);
     expect(await saved.json()).toEqual({ description: "Churn by cohort for the Q3 board pack" });
-    expect(await (await GET(new Request(`${origin}/api/sites/${site.slug}/description`, { headers: owner.headers }), params(site.slug))).json()).toEqual({ description: "Churn by cohort for the Q3 board pack" });
+    expect(await (await GET(new Request(`${origin}/api/v1/artifacts/${site.slug}/description`, { headers: owner.headers }), params(site.slug))).json()).toEqual({ description: "Churn by cohort for the Q3 board pack" });
     const [current] = await rbacQuery("SELECT current_version_id FROM sites WHERE id=$1", [site.id]);
     expect(current.current_version_id).toBe(version.id);
 
@@ -70,11 +70,11 @@ describe("descriptions", () => {
     const hits = await searchSites({ userId: owner.user.id }, "cohort", 10);
     expect(hits.map((hit) => hit.slug)).toContain(site.slug);
     expect(hits.find((hit) => hit.slug === site.slug)?.description).toBe("Churn by cohort for the Q3 board pack");
-    expect((await PUT(put(`/api/sites/${site.slug}/description`, owner.headers, { description: "Retention by plan" }), params(site.slug))).status).toBe(200);
+    expect((await PUT(put(`/api/v1/artifacts/${site.slug}/description`, owner.headers, { description: "Retention by plan" }), params(site.slug))).status).toBe(200);
     expect((await searchSites({ userId: owner.user.id }, "retention", 10)).map((hit) => hit.slug)).toContain(site.slug);
 
-    expect((await PUT(put(`/api/sites/${site.slug}/description`, owner.headers, { description: "" }), params(site.slug))).status).toBe(200);
-    expect(await (await GET(new Request(`${origin}/api/sites/${site.slug}/description`, { headers: owner.headers }), params(site.slug))).json()).toEqual({ description: null });
+    expect((await PUT(put(`/api/v1/artifacts/${site.slug}/description`, owner.headers, { description: "" }), params(site.slug))).status).toBe(200);
+    expect(await (await GET(new Request(`${origin}/api/v1/artifacts/${site.slug}/description`, { headers: owner.headers }), params(site.slug))).json()).toEqual({ description: null });
     await (await import("@/lib/thumbnails")).flushThumbnailsForTests();
   });
 });
@@ -89,7 +89,7 @@ describe("custom previews and server cards", () => {
     requests = [];
 
     const { PUT, GET } = await import("@/lib/application/site-preview");
-    const res = await PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { card: { headline: "Churn <review>", summary: "Q3 by cohort", facts: ["Cloud", "Q3 2026"], accent: "#ff3366" } }), params(site.slug));
+    const res = await PUT(put(`/api/v1/artifacts/${site.slug}/preview`, owner.headers, { card: { headline: "Churn <review>", summary: "Q3 by cohort", facts: ["Cloud", "Q3 2026"], accent: "#ff3366" } }), params(site.slug));
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ source: "card", revision: 1 });
     await flushThumbnailsForTests();
@@ -101,7 +101,7 @@ describe("custom previews and server cards", () => {
     const [current] = await rbacQuery("SELECT current_version_id FROM sites WHERE id=$1", [site.id]);
     expect(current.current_version_id).toBe(version.id);
     expect((await readThumbnail(site.id))?.versionId).toBe(`${version.id}.p1`);
-    expect(await (await GET(new Request(`${origin}/api/sites/${site.slug}/preview`, { headers: owner.headers }), params(site.slug))).json()).toMatchObject({ source: "card", revision: 1, card: { headline: "Churn <review>" } });
+    expect(await (await GET(new Request(`${origin}/api/v1/artifacts/${site.slug}/preview`, { headers: owner.headers }), params(site.slug))).json()).toMatchObject({ source: "card", revision: 1, card: { headline: "Churn <review>" } });
 
     requests = [];
     await editSite(site.slug, { content: "<h1>Plain page v2</h1>" }, testAudit());
@@ -115,13 +115,13 @@ describe("custom previews and server cards", () => {
     const { flushThumbnailsForTests, readThumbnail } = await import("@/lib/thumbnails");
     await flushThumbnailsForTests(); requests = [];
     const { PUT, DELETE } = await import("@/lib/application/site-preview");
-    expect((await PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { png: PNG.toString("base64") }), params(site.slug))).status).toBe(200);
+    expect((await PUT(put(`/api/v1/artifacts/${site.slug}/preview`, owner.headers, { png: PNG.toString("base64") }), params(site.slug))).status).toBe(200);
     await flushThumbnailsForTests();
     expect(requests).toHaveLength(0);
     expect(await readThumbnail(site.id)).toMatchObject({ contentType: "image/png" });
-    expect((await PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { png: Buffer.from("not a png").toString("base64") }), params(site.slug))).status).toBe(400);
+    expect((await PUT(put(`/api/v1/artifacts/${site.slug}/preview`, owner.headers, { png: Buffer.from("not a png").toString("base64") }), params(site.slug))).status).toBe(400);
 
-    expect((await PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { html: "<h1>Card</h1><script>alert(1)</script>" }), params(site.slug))).status).toBe(200);
+    expect((await PUT(put(`/api/v1/artifacts/${site.slug}/preview`, owner.headers, { html: "<h1>Card</h1><script>alert(1)</script>" }), params(site.slug))).status).toBe(200);
     await flushThumbnailsForTests();
     expect(requests.at(-1)?.path).toBe("/forms/chromium/screenshot/html");
     expect(requests.at(-1)?.html).toContain("<h1>Card</h1>");
@@ -130,7 +130,7 @@ describe("custom previews and server cards", () => {
     expect(requests.at(-1)?.html).toContain("default-src 'none'");
 
     requests = [];
-    expect((await DELETE(new Request(`${origin}/api/sites/${site.slug}/preview`, { method: "DELETE", headers: owner.headers }), params(site.slug))).status).toBe(200);
+    expect((await DELETE(new Request(`${origin}/api/v1/artifacts/${site.slug}/preview`, { method: "DELETE", headers: owner.headers }), params(site.slug))).status).toBe(200);
     await flushThumbnailsForTests();
     expect(requests.map((r) => r.path)).toEqual(["/forms/chromium/screenshot/url"]);
     expect((await readThumbnail(site.id))?.versionId).toMatch(/\.p3$/);
@@ -142,17 +142,17 @@ describe("custom previews and server cards", () => {
     const { flushThumbnailsForTests, readThumbnail } = await import("@/lib/thumbnails");
     await flushThumbnailsForTests();
     const preview = await import("@/lib/application/site-preview");
-    await preview.PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { auto: true }), params(site.slug));
+    await preview.PUT(put(`/api/v1/artifacts/${site.slug}/preview`, owner.headers, { auto: true }), params(site.slug));
     await flushThumbnailsForTests();
     expect((await readThumbnail(site.id))?.versionId).toBe(`${version.id}.p1`);
     requests = [];
     const description = await import("@/lib/application/site-description");
-    await description.PUT(put(`/api/sites/${site.slug}/description`, owner.headers, { description: "Now with a summary" }), params(site.slug));
+    await description.PUT(put(`/api/v1/artifacts/${site.slug}/description`, owner.headers, { description: "Now with a summary" }), params(site.slug));
     await flushThumbnailsForTests();
     expect(requests.at(-1)?.html).toContain("Now with a summary");
     expect((await readThumbnail(site.id))?.versionId).toBe(`${version.id}.p2`);
     const tags = await import("@/lib/application/labels");
-    await tags.PUT(put(`/api/sites/${site.slug}/tags`, owner.headers, { tags: ["type:report"] }), params(site.slug));
+    await tags.PUT(put(`/api/v1/artifacts/${site.slug}/tags`, owner.headers, { tags: ["type:report"] }), params(site.slug));
     await flushThumbnailsForTests();
     expect((await readThumbnail(site.id))?.versionId).toBe(`${version.id}.p3`);
   });
@@ -165,7 +165,7 @@ describe("custom previews and server cards", () => {
     expect(requests.at(-1)?.url).toMatch(/preview\.html$/);
     requests = [];
     const preview = await import("@/lib/application/site-preview");
-    await preview.PUT(put(`/api/sites/${site.slug}/preview`, owner.headers, { page: true }), params(site.slug));
+    await preview.PUT(put(`/api/v1/artifacts/${site.slug}/preview`, owner.headers, { page: true }), params(site.slug));
     await flushThumbnailsForTests();
     expect(requests).toHaveLength(1);
     expect(requests[0].url).not.toMatch(/preview\.html$/);

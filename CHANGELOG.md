@@ -6,7 +6,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## 0.3.0 (2026-12-24)
 
-The new look now covers every screen, uploading takes one button, and the database upgrades itself.
+The new look now covers every screen, uploading takes one button, the API has addresses with a version, and the database upgrades itself.
 
 ### Added
 
@@ -14,6 +14,7 @@ The new look now covers every screen, uploading takes one button, and the databa
 
 ### Changed
 
+- **New API addresses, with a version.** Everything is under `/api/v1`, and artifacts are at `/api/v1/artifacts` instead of `/api/sites`. The old addresses and older CLIs work until 0.4. The [address list](docs/API.md) shows what stays stable. Links to artifacts don't change. ([#79](https://github.com/puroman/reslope/pull/79))
 - **One “Upload” button instead of a menu.** It sits in the top bar of the library and opens the file dialog at once. To upload a folder, drop it on the page or zip it. To update an artifact, choose “Upload new version” in its own menu. ([#66](https://github.com/puroman/reslope/pull/66))
 - **The “Publish this page” bookmark button is on the Setup page.** It was in the upload menu. ([#66](https://github.com/puroman/reslope/pull/66))
 - **“Select” is inside “Display” on a phone.** This makes room for the upload button. ([#66](https://github.com/puroman/reslope/pull/66))
@@ -29,11 +30,13 @@ The new look now covers every screen, uploading takes one button, and the databa
 
 ### Removed
 
-- **“Paste HTML” and the `/publish` page are gone.** Save the HTML as a file and upload it. The API, the CLI, agents and the bookmark button work as before. ([#57](https://github.com/puroman/reslope/pull/57), [#58](https://github.com/puroman/reslope/pull/58))
+- **“Paste HTML” and the `/publish` page are gone.** Save the HTML as a file and upload it. The API, the CLI, agents and the bookmark button still accept HTML. ([#57](https://github.com/puroman/reslope/pull/57), [#58](https://github.com/puroman/reslope/pull/58))
 
 ### Fixed
 
 - **“Upload new version” offers only what the artifact can take.** For an artifact made from one HTML file, the dialog no longer offers a folder or an archive, which the server then refused. ([#63](https://github.com/puroman/reslope/pull/63))
+- **“Upload new version” is clear about documents and dropped folders.** For a PDF or Office document, the file button names only those formats. A folder or an archive dropped on an artifact made from one HTML file is refused at once, before anything is sent. ([#84](https://github.com/puroman/reslope/pull/84))
+- **A click on the “Publish this page” bookmark button explains what to do.** It says to drag the button to your bookmarks bar. Before, a click offered to publish the page you were on. ([#84](https://github.com/puroman/reslope/pull/84))
 - **The list for mentioning someone shows names again,** not only initials. ([#52](https://github.com/puroman/reslope/pull/52))
 - **Wide tables on a phone scroll by themselves.** Before, they shrank the whole page. ([#50](https://github.com/puroman/reslope/pull/50))
 - **Link cards in the Share dialog fit a phone screen.** ([#46](https://github.com/puroman/reslope/pull/46))
@@ -47,6 +50,7 @@ No setting changes, and you do not run anything on the database yourself.
 3. If the API does not start and its log says `Database migration … failed`, the database is unchanged. Start 0.2.2 again and report the message.
 4. Save open edits, then reload open tabs.
 5. Replace links to `/publish` with a link to the library.
+6. Before 0.4, change your own scripts and any proxy rules for single addresses: `/api/sites` becomes `/api/v1/artifacts`, `/api/me/sites` becomes `/api/v1/me/artifacts`, `/api/admin/sites` becomes `/api/v1/admin/artifacts`, and most other `/api/…` addresses become `/api/v1/…`. Sign-in, connector and Slack addresses [stay where they are](docs/API.md#addresses-that-never-move).
 
 You can go back to 0.2.2 on the upgraded database. A backup from before the upgrade can only be restored into an empty database. If you come from 0.2.0, read the [steps for 0.2.1](#021-2026-12-23) first.
 

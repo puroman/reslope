@@ -34,7 +34,7 @@ for (const mount of mounts) {
       if (response.status !== 200) throw Error("Fixture publication HTTP " + response.status);
       return response.json();
     }, publicUrl);
-    const reader = publicUrl + "/s/" + slug, endpoint = mount + "/api/sites/" + slug + "/comments";
+    const reader = publicUrl + "/s/" + slug, endpoint = mount + "/api/v1/artifacts/" + slug + "/comments";
     const response = await openPage(page, reader + "/comments");
     assert.equal(new URL(response.url()).pathname, mount + "/s/" + slug);
     assert.equal(new URL(page.url()).searchParams.get("comments"), "all");
@@ -84,7 +84,7 @@ for (const mount of mounts) {
       if (r.status !== 201 && r.status !== 200) throw Error("Share creation HTTP " + r.status);
       const data = await r.json();
       return { token: data.token, id: data.share.id };
-    }, { url: publicUrl + "/api/sites/" + slug + "/shares", versionId });
+    }, { url: publicUrl + "/api/v1/artifacts/" + slug + "/shares", versionId });
 
     const participant = await browser.createBrowserContext(), member = await participant.newPage();
     member.setDefaultTimeout(12_000);
@@ -134,7 +134,7 @@ for (const mount of mounts) {
     assert.ok(!(await anonymous.content()).includes(note));
 
     const removed = await page.evaluate(async path => (await fetch(path, { method: "DELETE" })).status,
-      mount + "/api/sites/" + slug + "/shares/" + share.id);
+      mount + "/api/v1/artifacts/" + slug + "/shares/" + share.id);
     assert.equal(removed, 200);
     await member.reload();
     await member.waitForFunction(() => !document.querySelector(".fs-viewer") && !!document.querySelector("main h1"));
@@ -150,7 +150,7 @@ for (const mount of mounts) {
         body: JSON.stringify({ versionId }) });
       if (!reply.ok) throw Error("Rollback returned HTTP " + reply.status);
       return (await reply.json()).versionId;
-    }, { url: publicUrl + "/api/sites/" + slug + "/rollback", versionId });
+    }, { url: publicUrl + "/api/v1/artifacts/" + slug + "/rollback", versionId });
     assert.notEqual(restored, versionId);
     await openPage(page, reader + "?comments=all");
     await page.waitForSelector(`[data-artifact-version="${restored}"]`);

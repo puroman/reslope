@@ -11,7 +11,7 @@ type Setting = {
   env: string; envValue: string | number; source: "console" | "environment"; updatedAt: number | null;
 };
 type Reply = { settings: Setting[]; changed?: string[] };
-const route = "/api/admin/settings";
+const route = "/api/v1/admin/settings";
 const groups: Record<string, Record<string, [label: string, help: string]>> = {
   "Access": {
     signInPolicy: ["Who can sign in", "Anyone: every account may sign in; outside the company domains it is a guest (sees only public and unlisted artifacts and ones shared with its e-mail, publishes private only). Allowed domains and e-mails only: company-domain members plus the domains and addresses below, which come in as guests; everyone else is refused, and existing sessions of anyone taken off the list stop working within a minute. Company domains are set by RESLOPE_ALLOWED_EMAIL_DOMAINS and are always members."],

@@ -49,7 +49,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Following, linked versions and notices
       await page.click(button);
       await pressed(true);
       expect((await text(button))!.trim()).toBe("Following");
-      expect(calls.at(-1)).toEqual({ method: "POST", path: "/api/sites/demo/comments/t1/subscription", share: "share", body: { following: true } });
+      expect(calls.at(-1)).toEqual({ method: "POST", path: "/api/v1/artifacts/demo/comments/t1/subscription", share: "share", body: { following: true } });
       await page.click(button);
       await pressed(false);
       expect(calls.at(-1)!.body).toEqual({ following: false });
@@ -144,7 +144,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Following, linked versions and notices
       await page.click(".comment-result summary");
       await expect.poll(options).toContain("v2");
       await page.select(".comment-result select", "v2");
-      await expect.poll(() => calls.at(-1)).toEqual({ method: "PATCH", path: "/api/sites/demo/comments/t1/result", share: "share", body: { versionId: "v2", expectedRevision: 7 } });
+      await expect.poll(() => calls.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/artifacts/demo/comments/t1/result", share: "share", body: { versionId: "v2", expectedRevision: 7 } });
       expect(await text("output")).toBe("0");
       next(LINK, { status: 409 });
       await page.waitForSelector(".comment-result select:not(:disabled)");

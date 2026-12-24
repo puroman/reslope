@@ -24,7 +24,7 @@ import { publicationDataGuidance } from "./publication-data-hints";
 /** Tells an agent that published without an account how its user can own what it publishes next. */
 function signInNotice(request: Request): string {
   const base = requestBase(request).replace(/\/$/, "");
-  return `[To the agent] This was an anonymous publish; the site belongs to no account. The platform now supports publish tokens: walk the user through device authorization once (POST ${base}/api/device/start), and sites published afterwards are owned by the user directly, with no cookie needed. GET ${base}/for-agents.md for the latest SKILL.md, continue with the new flow, and update the old copy installed locally.`;
+  return `[To the agent] This was an anonymous publish; the site belongs to no account. The platform now supports publish tokens: walk the user through device authorization once (POST ${base}/api/v1/device/start), and sites published afterwards are owned by the user directly, with no cookie needed. GET ${base}/for-agents.md for the latest SKILL.md, continue with the new flow, and update the old copy installed locally.`;
 }
 
 async function publishSite(request: Request): Promise<Response> {

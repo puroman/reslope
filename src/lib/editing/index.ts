@@ -40,7 +40,7 @@ export function editApplies(
   const current = site.currentVersionId === expected;
   if (mode === "patch" && !current) return false;
   if (site.kind === "document" && mode !== "capabilities") {
-    throw new BadRequestError("Document sites cannot be edited online; re-upload the whole file with POST /api/sites/<slug>/versions to publish a new version");
+    throw new BadRequestError("Document sites cannot be edited online; re-upload the whole file with POST /api/v1/artifacts/<slug>/versions to publish a new version");
   }
   if (mode === "batch" && (!expected || (base && base !== expected))) {
     throw new BadRequestError("Batch edits require the expected version as their base");

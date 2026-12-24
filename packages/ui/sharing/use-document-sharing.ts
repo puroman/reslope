@@ -12,7 +12,7 @@ export function useDocumentSharing(slug: string, enabled: boolean, request: type
   const [busy, setBusy] = useState(false);
   const [discussion, setDiscussion] = useState<MainDiscussion | null>(null);
   const writing = useRef(false), reading = useRef<AbortController>(null);
-  const site = `/api/sites/${encodeURIComponent(slug)}`, endpoint = `${site}/main-sharing`, discussionEndpoint = `${site}/comment-settings`;
+  const site = `/api/v1/artifacts/${encodeURIComponent(slug)}`, endpoint = `${site}/main-sharing`, discussionEndpoint = `${site}/comment-settings`;
 
   const load = useCallback(async () => {
     if (writing.current) return;

@@ -9,7 +9,7 @@ export function compatibilityRoutes() {
   return identityRouter({
     "/s/:slug/og-image.png": { GET: withParam("slug", siteCardImage) },
     "/v/:token/og-image.png": { GET: withParam("token", shareCardImage) },
-    "/api/sites/:slug/claim": { POST: retiredClaim },
+    "/api/v1/artifacts/:slug/claim": { POST: retiredClaim },
     "/api/slack/events": { POST: withRequest(slackEvents) },
     "/api/slack/card/:slug": { GET: withParam("slug", slackCardImage) },
   });

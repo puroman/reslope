@@ -76,13 +76,13 @@ function bySlug(handle: SiteHandler): Adapter {
 
 export function publicationRoutes(shutdown: AbortSignal) {
   const app = new Hono();
-  const item = "/api/sites/:slug";
+  const item = "/api/v1/artifacts/:slug";
   const data = item + "/data";
   const live = item + "/connectors";
   const comment = item + "/comments/:threadId";
   const routes: Record<string, Methods> = {
     "/api/v1/publications": { POST: c => publish(c.req.raw) },
-    "/api/sites": { GET: c => collection.GET(c.req.raw), POST: c => collection.POST(c.req.raw) },
+    "/api/v1/artifacts": { GET: c => collection.GET(c.req.raw), POST: c => collection.POST(c.req.raw) },
     [item]: { GET: bySlug(site.GET), PATCH: bySlug(site.PATCH), DELETE: bySlug(site.DELETE) },
     [`${item}/ownership`]: { POST: bySlug(siteOwnership.POST), DELETE: bySlug(siteOwnership.DELETE) },
     [`${item}/admin-activity`]: { GET: bySlug(siteAdminActivity.GET) },
@@ -121,9 +121,9 @@ export function publicationRoutes(shutdown: AbortSignal) {
     [`${item}/main-sharing/unlock`]: { POST: bySlug(mainPasscodeUnlock.POST) },
     [`${item}/comment-settings`]: { GET: bySlug(commentSettings.GET), PATCH: bySlug(commentSettings.PATCH) },
     [`${item}/views`]: { GET: bySlug(siteViews.GET) },
-    "/api/users/search": { GET: c => userSearch.GET(c.req.raw) },
-    "/api/search": { GET: c => search.GET(c.req.raw) },
-    "/api/tags": { GET: c => tagCatalog.GET(c.req.raw) },
+    "/api/v1/users/search": { GET: c => userSearch.GET(c.req.raw) },
+    "/api/v1/search": { GET: c => search.GET(c.req.raw) },
+    "/api/v1/tags": { GET: c => tagCatalog.GET(c.req.raw) },
     [`${item}/comments/agent-list`]: { GET: bySlug(discussion.agentList.GET) },
     [`${item}/comments`]: { GET: bySlug(discussion.threads.GET), POST: bySlug(discussion.threads.POST) },
     [`${item}/comments/aggregate`]: { GET: bySlug(discussion.aggregate.GET) },
@@ -152,9 +152,9 @@ export function publicationRoutes(shutdown: AbortSignal) {
     [`${item}/description`]: { GET: bySlug(description.GET), PUT: bySlug(description.PUT) },
     [`${item}/preview`]: { GET: bySlug(preview.GET), PUT: bySlug(preview.PUT), DELETE: bySlug(preview.DELETE) },
     [`${item}/sharing`]: { GET: bySlug(sharing.GET), PUT: bySlug(sharing.PUT) },
-    "/api/operations/:key": { GET: c => operation.GET(c.req.raw, { params: Promise.resolve({ key: c.req.param().key }) }) },
-    "/api/uploads/jobs": { GET: c => uploadJobs.GET(c.req.raw) },
-    "/api/uploads/:versionId/retry": { POST: c => uploadRetry.POST(c.req.raw, {
+    "/api/v1/operations/:key": { GET: c => operation.GET(c.req.raw, { params: Promise.resolve({ key: c.req.param().key }) }) },
+    "/api/v1/uploads/jobs": { GET: c => uploadJobs.GET(c.req.raw) },
+    "/api/v1/uploads/:versionId/retry": { POST: c => uploadRetry.POST(c.req.raw, {
       params: Promise.resolve({ versionId: c.req.param().versionId }),
     }) },
   };
@@ -162,7 +162,7 @@ export function publicationRoutes(shutdown: AbortSignal) {
     for (const [method, handle] of Object.entries(methods)) {
       app.on(method, path, async c => {
         const response = await handle(c);
-        if (!(path === "/api/sites" && method === "GET") && !([item + "/download", item + "/export", item + "/events"].includes(path) && response.headers.has("cache-control"))) {
+        if (!(path === "/api/v1/artifacts" && method === "GET") && !([item + "/download", item + "/export", item + "/events"].includes(path) && response.headers.has("cache-control"))) {
           response.headers.set("cache-control", "private, no-store");
         }
         return response;

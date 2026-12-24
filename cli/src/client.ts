@@ -1,6 +1,7 @@
 import { renderRetrievalHttpCall, type FindAnswer, type FindRequest, type Hit, type OutlineRow, type GrepAnswer, type GrepRequest, type PatchAnswer, type PatchRequest } from "./retrieval-contract.js";
 import { DEFAULT_UPLOAD_LIMITS, type UploadLimits } from "./upload-contract.js";
 import type { ArtifactStatus, LifecycleChange } from "./artifact-status.js";
+import { API_VERSION_HEADER, previousApiPath } from "./api-paths.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type {
@@ -169,8 +170,8 @@ type UploadStatus = {
   partialFiles?: { path: string; sealed?: boolean; chunks: { bytes: number; sha256?: string }[] }[];
 };
 const enc = encodeURIComponent;
-const site = (slug: string) => "/api/sites/" + enc(slug);
-const session = (id: string) => "/api/uploads/" + enc(id);
+const site = (slug: string) => "/api/v1/artifacts/" + enc(slug);
+const session = (id: string) => "/api/v1/uploads/" + enc(id);
 const filePath = (id: string, name: string) => session(id) + "/files/" + safeRelativePath(name, true).split("/").map(enc).join("/");
 const version = (expected_version?: string) => ({ expected_version });
 const bytesOf = (res: Response) => res.bytes();
@@ -190,6 +191,8 @@ export class ReslopeClient {
   private readonly operation = new AsyncLocalStorage<string>();
   private identity?: Promise<Me>;
   private cookie?: string;
+  /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. */
+  private before03 = false;
   private context: Pick<ClientOptions, "tenantId" | "shareToken">;
   constructor(private readonly options: ClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
@@ -230,8 +233,12 @@ export class ReslopeClient {
   // Keep body consumption inside the attempt. An interrupted response is uncertain
   // for every POST except a data write protected by a server receipt.
   private async request<T>(method: string, path: string, opts: Options = {}, decode?: (res: Response) => Promise<T>): Promise<T> {
-    const url = new URL(this.baseUrl + path);
-    for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+    const address = (previous = this.before03) => {
+      const url = new URL(this.baseUrl + (previous ? previousApiPath(path) : path));
+      for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+      return url;
+    };
+    let url = address();
     const { token, fetch: send = fetch, sleep = delay, retries = 3 } = this.options;
     const { tenantId, shareToken } = this.context;
     const { mcp, receipt, body } = opts;
@@ -278,6 +285,14 @@ export class ReslopeClient {
           }
           res = await send(destination.href, request);
         }
+        // No route answered, so nothing ran and the call can be sent again.
+        if (res.status === 404 && request === init && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
+          this.before03 = true;
+          url = address();
+          attempt--;
+          await res.body?.cancel();
+          continue;
+        }
         await assertUnchanged(body);
         const owner = url.protocol === "https:" ? "__Host-reslope_anon=" : "reslope_anon=";
         for (const line of res.headers.getSetCookie()) if (line.startsWith(owner)) this.cookie = line.split(";")[0];
@@ -303,9 +318,9 @@ export class ReslopeClient {
   private post<T>(path: string, body?: object, query?: Query) { return this.request<T>("POST", path, { body, query }); }
   private put<T>(path: string, body: object, query?: Query) { return this.request<T>("PUT", path, { body, query }); }
 
-  me() { return this.get<Me>("/api/auth/me"); }
-  deviceStart() { return this.post<DeviceStart>("/api/device/start"); }
-  devicePoll(device_code: string) { return this.post<DevicePoll>("/api/device/poll", { device_code }); }
+  me() { return this.get<Me>("/api/v1/auth/me"); }
+  deviceStart() { return this.post<DeviceStart>("/api/v1/device/start"); }
+  devicePoll(device_code: string) { return this.post<DevicePoll>("/api/v1/device/poll", { device_code }); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
   private preflight() {
     if (this.identity) return this.identity;
@@ -327,13 +342,13 @@ export class ReslopeClient {
   }
 
   createPaste(html: string, title?: string, official?: boolean, capabilities?: CapabilityDeclaration, draft?: boolean) {
-    return this.post<CreatedSite>("/api/sites", { mode: "paste", html, title, official, capabilities, draft });
+    return this.post<CreatedSite>("/api/v1/artifacts", { mode: "paste", html, title, official, capabilities, draft });
   }
   createFile(name: string, bytes: Uint8Array, title?: string, official?: boolean, capabilities?: CapabilityDeclaration, draft?: boolean) {
-    return this.post<CreatedSite>("/api/sites", form("file", name, bytes, official, capabilities, title, draft));
+    return this.post<CreatedSite>("/api/v1/artifacts", form("file", name, bytes, official, capabilities, title, draft));
   }
   createZip(bytes: Uint8Array, title?: string, official?: boolean, capabilities?: CapabilityDeclaration, draft?: boolean) {
-    return this.post<CreatedSite>("/api/sites", form("zip", "site.zip", bytes, official, capabilities, title, draft));
+    return this.post<CreatedSite>("/api/v1/artifacts", form("zip", "site.zip", bytes, official, capabilities, title, draft));
   }
   replaceWithFile(slug: string, name: string, bytes: Uint8Array, expected?: string, official?: boolean, capabilities?: CapabilityDeclaration) {
     return this.post<VersionResult>(site(slug) + "/versions", form("file", name, bytes, official, capabilities), version(expected));
@@ -352,10 +367,10 @@ export class ReslopeClient {
     return this.post<VersionResult>("/api/v1/publications", { slug, capabilities, expected_version });
   }
   operationStatus(key: string) {
-    return this.get<{ status: "completed" | "running" | "retryable"; result?: VersionResult; expiresAt: number }>("/api/operations/" + enc(key));
+    return this.get<{ status: "completed" | "running" | "retryable"; result?: VersionResult; expiresAt: number }>("/api/v1/operations/" + enc(key));
   }
   openUpload(input: { title?: string; slug?: string; package?: PackageInput } = {}) {
-    return this.post<{ versionId: string }>("/api/uploads", input);
+    return this.post<{ versionId: string }>("/api/v1/uploads", input);
   }
   uploadStatus(id: string) { return this.get<UploadStatus>(session(id)); }
   async uploadFile(id: string, name: string, source: string | Blob) {
@@ -433,11 +448,11 @@ export class ReslopeClient {
       site(slug) + "/official", { body: { versionId: id ?? undefined, expectedRevision } });
   }
   setLifecycle(slug: string, change: LifecycleChange) { return this.put<{ slug: string; status: ArtifactStatus }>(site(slug) + "/lifecycle", change); }
-  publicSites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/sites", { limit, cursor }); }
-  mySites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/me/sites", { limit, cursor }); }
-  listFolders() { return this.get<{ folders: Folder[]; assign: Record<string, string> }>("/api/me/folders"); }
+  publicSites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/artifacts", { limit, cursor }); }
+  mySites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/me/artifacts", { limit, cursor }); }
+  listFolders() { return this.get<{ folders: Folder[]; assign: Record<string, string> }>("/api/v1/me/folders"); }
   moveToFolder(slug: string, folderId: string | null) {
-    return this.put<{ ok: true; slug: string; folderId: string | null }>("/api/me/folders/assignments", { slug, folderId });
+    return this.put<{ ok: true; slug: string; folderId: string | null }>("/api/v1/me/folders/assignments", { slug, folderId });
   }
   rename(slug: string, title: string) { return this.request<{ slug: string; title: string }>("PATCH", site(slug), { body: { title } }); }
   delete(slug: string) { return this.request<{ deleted: true; slug: string }>("DELETE", site(slug)); }
@@ -520,7 +535,7 @@ export class ReslopeClient {
   grep(args: GrepRequest & { slug: string }) {
     return this.get<GrepAnswer>(renderRetrievalHttpCall({ op: "grep", args }).path);
   }
-  tagCatalog() { return this.get<{ groups: { name: string; label: string }[]; tags: { tag: string; count: number }[] }>("/api/tags"); }
+  tagCatalog() { return this.get<{ groups: { name: string; label: string }[]; tags: { tag: string; count: number }[] }>("/api/v1/tags"); }
   siteTags(slug: string) { return this.get<{ tags: string[] }>(site(slug) + "/tags"); }
   setSiteTags(slug: string, tags: string[]) { return this.put<{ tags: string[]; newTags: string[] }>(site(slug) + "/tags", { tags }); }
   siteTitle(slug: string, version_id?: string) { return this.get<{ title: string }>(site(slug), { view: "metadata", version_id }); }

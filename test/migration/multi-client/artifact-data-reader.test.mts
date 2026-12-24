@@ -58,7 +58,7 @@ for (const mount of mounts) {
     const site = await publish({
       title: "Database reader", visibility: "private", html: html("Pinned revision"), capabilities: { db: { rules: [ownerOnly] } },
     });
-    const endpoint = "/api/sites/" + site.slug;
+    const endpoint = "/api/v1/artifacts/" + site.slug;
     const seeded = await request(endpoint + "/data/write", "POST", {
       action: "batch", writes: ["live", "other", "owner"].map(path => ({ action: "set", path: "scores/" + path, data: { score: 42 } })),
     });

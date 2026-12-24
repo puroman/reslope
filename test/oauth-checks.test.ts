@@ -102,7 +102,7 @@ it("rejects metadata with a private DNS answer or a forbidden port before sendin
   }
 });
 
-it.each(["/oauth/register", "/oauth/revoke", "/oauth/token", "/oauth/userinfo", "/oauth/decision", "/api/device/start", "/api/device/approve"])(
+it.each(["/oauth/register", "/oauth/revoke", "/oauth/token", "/oauth/userinfo", "/oauth/decision", "/api/v1/device/start", "/api/v1/device/approve"])(
   "limits repeated requests to %s", async path => {
     vi.stubEnv("RESLOPE_RATE_LIMIT", "on");
     vi.stubEnv("RESLOPE_RATE_LIMIT_BURST", "1");
@@ -179,7 +179,7 @@ it("keeps an API grant read-only by default and out of MCP", async () => {
   const tokens = await (await exchange({ grant_type: "authorization_code", code, code_verifier, resource, redirect_uri })).json();
   const headers = { authorization: "Bearer " + tokens.access_token };
   expect(await resolveSession(new Request(origin + "/mcp", { headers }))).toBeNull();
-  expect(await resolveSession(new Request(origin + "/api/auth/me", { headers }))).toMatchObject({ scopes: ["artifacts:read"] });
+  expect(await resolveSession(new Request(origin + "/api/v1/auth/me", { headers }))).toMatchObject({ scopes: ["artifacts:read"] });
   const refresh = { grant_type: "refresh_token", refresh_token: tokens.refresh_token };
   expect(await (await exchange({ ...refresh, resource: origin + "/mcp" })).json()).toMatchObject({ error: "invalid_target" });
   expect((await exchange({ ...refresh, resource })).status).toBe(200);

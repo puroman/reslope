@@ -30,7 +30,7 @@ async function attempt(failure: "collision" | "offline" | "exhausted") {
   if (failure === "offline") save.mockRejectedValue(new Error("connect ECONNREFUSED"));
   if (failure === "collision") save.mockRejectedValueOnce(new Collision()).mockResolvedValue(undefined);
   if (failure === "exhausted") save.mockRejectedValue(new Collision());
-  const response = await deviceStart(new Request("http://x/api/device/start", { method: "POST" }));
+  const response = await deviceStart(new Request("http://x/api/v1/device/start", { method: "POST" }));
   return { response, codes: save.mock.calls.map(([grant]) => grant.userCode) };
 }
 

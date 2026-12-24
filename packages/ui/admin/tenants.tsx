@@ -15,7 +15,7 @@ type Task = { tenant: TenantRow; mode: "name" | "status" };
 
 export default function AdminTenantsPage({ navigate }: { navigate: (path: string) => void }) {
   const { t, Link } = useUi();
-  const { data, error, reload } = useAdminData<{ tenants: TenantRow[] }>("/api/tenants");
+  const { data, error, reload } = useAdminData<{ tenants: TenantRow[] }>("/api/v1/tenants");
   const [search, setSearch] = useState(""), [status, setStatus] = useState("all");
   const [creating, setCreating] = useState(false), [task, setTask] = useState<Task>();
   const [done, setDone] = useState("");

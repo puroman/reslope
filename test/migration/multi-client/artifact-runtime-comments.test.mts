@@ -59,7 +59,7 @@ for (const mount of ["", "/migration"]) {
 
     const site = await publish({ title: "Composer only", visibility: "public", capabilities: { comments: "composer_only" } });
     const main = "/s/" + site.slug;
-    const api = "/api/sites/" + site.slug;
+    const api = "/api/v1/artifacts/" + site.slug;
     await assertDenied((await render(anonymous, main))!);
     const ownerFrame = await render(owner, main);
     assert.deepEqual(await ownerFrame!.evaluate(async () => {

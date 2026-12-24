@@ -120,7 +120,7 @@ type Download = { slug: string; version_id?: string; path?: string; offset?: num
 export async function download(request: Request, base: string, { slug, version_id, path, offset = 0, length = CHUNK_BYTES }: Download) {
   if (path !== undefined && !version_id) throw new BadRequestError("version_id is required with path");
   if (path === undefined && (offset || length !== CHUNK_BYTES)) throw new BadRequestError("Download parameters require path");
-  const route = "/api/sites/" + encodeURIComponent(slug) + "/export";
+  const route = "/api/v1/artifacts/" + encodeURIComponent(slug) + "/export";
   const source = apiRequest(request, route + (version_id ? "?version_id=" + encodeURIComponent(version_id) : ""));
   const view = await getReadableView(source, slug);
   if (!view?.readable) throw Object.assign(new Error("Site or requested version not accessible"), { statusCode: 404 });
@@ -136,7 +136,7 @@ export async function download(request: Request, base: string, { slug, version_i
 }
 
 export async function image(request: Request, slug: string, id: string) {
-  const source = apiRequest(request, `/api/sites/${encodeURIComponent(slug)}/comments/attachments/${encodeURIComponent(id)}`);
+  const source = apiRequest(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/comments/attachments/${encodeURIComponent(id)}`);
   const { attachment, bytes } = await readCommentAttachment(source, slug, id);
   const mime = attachment.mimeType;
   if (!bytes.length || bytes.length > COMMENT_ATTACHMENT_MAX_BYTES || (mime !== "image/png" && mime !== "image/jpeg")) throw new Error("Invalid stored comment image");

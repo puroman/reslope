@@ -16,9 +16,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Leaving a transfer in the browser", ()
     screen = await openScreen("test/fixtures/upload-leave-browser.tsx", async (request, response) => {
       const path = new URL(request.url!, "http://localhost").pathname;
       const reply = (data: object, status = 200) => response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(data));
-      if (path === "/api/auth/me") reply({ user: { id: "curator" }, uploadLimits: { archiveChunks: 1, packageUploads: 1 } });
-      else if (path === "/api/uploads/old") reply({ versionId: "old", status: previous });
-      else if (path === "/api/uploads" && request.method === "POST") {
+      if (path === "/api/v1/auth/me") reply({ user: { id: "curator" }, uploadLimits: { archiveChunks: 1, packageUploads: 1 } });
+      else if (path === "/api/v1/uploads/old") reply({ versionId: "old", status: previous });
+      else if (path === "/api/v1/uploads" && request.method === "POST") {
         starts++;
         reply({ error: "Stopped at the start of the new transfer" }, 400);
       } else reply({ jobs: [] });
@@ -69,7 +69,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Leaving a transfer in the browser", ()
 
     it.each(["queued", "completed"] as const)("can start again instead of using a %s job", async status => {
       await choose(status);
-      const opened = page.waitForResponse(req => req.request().method() === "POST" && req.url().endsWith("/api/uploads"));
+      const opened = page.waitForResponse(req => req.request().method() === "POST" && req.url().endsWith("/api/v1/uploads"));
       await page.click(question + ' button[type="button"]');
       expect((await opened).status()).toBe(400);
       await page.waitForSelector(hint, { hidden: true });

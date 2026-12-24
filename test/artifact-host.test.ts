@@ -542,7 +542,7 @@ it("keeps polling while backing off a transient feed failure, including across v
 it("routes connector calls through the reader's bound version and relays a denied run", async () => {
   const fetchedAt = new Date(start).toISOString();
   const runtime = vi.fn((url: URL, init: RequestInit) => {
-    expect(url.pathname + url.search).toBe("/api/sites/site/data/runtime?version_id=version");
+    expect(url.pathname + url.search).toBe("/api/v1/artifacts/site/data/runtime?version_id=version");
     expect(new Headers(init.headers).get("x-artifact-share")).toBe("share");
     const input = JSON.parse(String(init.body));
     if (input.action === "permissions") return Response.json({ connectors: "granted" });

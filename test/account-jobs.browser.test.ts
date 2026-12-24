@@ -4,8 +4,8 @@ import { AUTH_CHANGE_KEY } from "@reslope/ui/account/session-change";
 import { recordedApi, type Call } from "./fixtures/recorded-api";
 import { openScreen } from "./fixtures/screen";
 
-const list = (call: Call) => call.path === "/api/uploads/jobs";
-const submit = (call: Call) => call.path === "/api/me/adopt" && call.method === "POST";
+const list = (call: Call) => call.path === "/api/v1/uploads/jobs";
+const submit = (call: Call) => call.path === "/api/v1/me/adopt" && call.method === "POST";
 const receipt = "reslope:upload-read:/:sam";
 const row = '[data-job-id="ver_one"]';
 
@@ -19,10 +19,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
       result: status === "completed" ? { slug: "notes", editToken: "synthetic" } : undefined,
     }] }];
     if (submit(call)) { claimed = true; return [200, { adopted: 1 }]; }
-    if (call.path === "/api/me/adopt") return [200, { sites: claimed ? [] : [{ id: "site_draft", slug: "draft", title: "Browser draft" }] }];
-    if (call.path === "/api/me/sharing/preferences") return [200, { defaultTenant: { name: "Studio", id: "studio", disabledAt: null } }];
-    if (call.path === "/api/auth/me") return [200, { user: account ? { id: account } : null }];
-    if (call.path === "/api/tenants") return [200, { tenants: [] }];
+    if (call.path === "/api/v1/me/adopt") return [200, { sites: claimed ? [] : [{ id: "site_draft", slug: "draft", title: "Browser draft" }] }];
+    if (call.path === "/api/v1/me/sharing/preferences") return [200, { defaultTenant: { name: "Studio", id: "studio", disabledAt: null } }];
+    if (call.path === "/api/v1/auth/me") return [200, { user: account ? { id: account } : null }];
+    if (call.path === "/api/v1/tenants") return [200, { tenants: [] }];
     return [200, { hasUnread: false }];
   }, () => { account = "sam"; status = "processing"; claimed = false; });
 
@@ -49,7 +49,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
     document.dispatchEvent(new Event("visibilitychange"));
   }, state);
   const change = async () => {
-    const check = api.hold(call => call.path === "/api/auth/me");
+    const check = api.hold(call => call.path === "/api/v1/auth/me");
     await page.evaluate(key => window.dispatchEvent(new StorageEvent("storage", { key })), AUTH_CHANGE_KEY);
     await check.arrived;
     return check;
