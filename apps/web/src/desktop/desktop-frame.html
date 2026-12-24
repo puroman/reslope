@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- What keeps the HTML away from the app is the frame's sandbox, which leaves it without an origin. This policy allows
+         what the same HTML may do in the web app's frame, and leaves out plugins and plain http: to other hosts. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: wss: data: blob: 'unsafe-inline' 'unsafe-eval'; object-src 'none'" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Preview</title>
+    <script>
+      // SECURITY: with an origin this document could act for the person, so it does nothing outside a sandboxed frame,
+      // and it listens only to the page of its own address. The braces keep the names away from the HTML.
+      if (window.origin === "null" && parent !== window) {
+        const page = parent;
+        const receive = ({ source, origin, data }) => {
+          if (source !== page || origin !== location.origin || typeof data?.frameHtml !== "string") return;
+          removeEventListener("message", receive);
+          document.open();
+          // As in `srcdoc`: no quirks mode without a doctype, and a byte order mark is not text.
+          document.write("<!doctype html>" + data.frameHtml.replace(/^\uFEFF/, ""));
+          document.close();
+        };
+        addEventListener("message", receive);
+        addEventListener("load", () => page.postMessage("reslope:frame-ready", location.origin), { once: true });
+      }
+    </script>
+  </head>
+  <body></body>
+</html>
