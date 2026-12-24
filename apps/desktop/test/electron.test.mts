@@ -108,12 +108,17 @@ const stray = (address: string) => {
   strays.push(address);
   return "<!doctype html><title>Server</title>A page from the server";
 };
+const person = { id: "person-1", displayName: "Ada", email: "ada@example.test", avatarUrl: null };
 /** What the upload could read, by name. */
 const reads = new Map<string, string>();
+/** Who asked the server for the account: with or without the cookie of the session, and as the server itself or from another site. */
+const accountCalls: string[] = [];
 const pages = createServer(async (request, response) => {
   const url = request.url!, path = pathOf(request);
   if (!path.startsWith("/api/")) return response.writeHead(503, { "content-type": "text/html" }).end(stray(url));
   if (path === "/api/test/redirect") return response.writeHead(302, { location: url.slice("/api/test/redirect?".length) }).end();
+  // As the real server sets it after a person signed in.
+  if (path === "/api/test/sign-in") return response.writeHead(200, { "set-cookie": "session=1; HttpOnly; SameSite=Lax; Path=/" }).end();
   if (path.startsWith("/api/test/")) {
     let body = "";
     for await (const chunk of request) body += chunk;
@@ -132,7 +137,9 @@ const pages = createServer(async (request, response) => {
     return sendUpload(response, `<!doctype html><title>Test page</title><body><script>(${addLinks})("frame"); (${watchMouse})("frame"); (${readAll})(${JSON.stringify([neighbourAddress, shippedFile])})</script>
       <iframe src="/api/preview/hostile/inner"></iframe>`);
   }
-  sendJson(response, answerApi("Pages", ["hostile"], path));
+  const signedIn = !!request.headers.cookie?.includes("session=1");
+  if (path === "/api/v1/auth/me") accountCalls.push(`${request.headers["sec-fetch-site"]} ${signedIn ? "signed in" : "nobody"}`);
+  sendJson(response, answerApi("Pages", ["hostile"], path, signedIn ? person : null));
 }).on("upgrade", (request, socket) => { ownSockets.push(request.url!); socket.destroy(); });
 
 /** Tries to read, as the person, what only the interface may read. */
@@ -152,6 +159,7 @@ const held = new Map<string, { asked: boolean; answers: (() => void)[] }>();
 const installations = createServer((request, response) => {
   const path = pathOf(request), at = path.indexOf("/api/"), [, place] = path.split("/");
   if (at < 0) return response.writeHead(503, { "content-type": "text/html" }).end(stray(path));
+  if (path.startsWith("/api/preview/", at)) return sendUpload(response, "<!doctype html><title>Upload</title>");
   if (path.slice(at) !== "/api/v1/instance") return sendJson(response, answerApi(place, ["guide"], path.slice(at)));
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
@@ -212,6 +220,7 @@ before(async () => {
   shippedFile = "reslope-ui://files/assets/" + readdirSync(join(import.meta.dirname, "../dist/interface/assets")).find(name => name.endsWith(".png"));
   start("--server", await listen(pages));
   await eventually(() => ask("order").catch(() => null), [0, 1], 45_000);
+  await ask("run", 1, `fetch("/api/test/sign-in").then(answer => answer.text())`);
   await ask("run", 1, `void location.assign("/s/hostile")`);
   await eventually(() => ask("address", 1), pagesAddress() + "/s/hostile");
   await eventually(() => ask("loading", 1), false);
@@ -259,8 +268,10 @@ it("gives an uploaded page nothing of the person's, the app's or another program
   assert.deepEqual(Object.fromEntries(reads), { account: "failed", neighbour: "failed", file: "failed", picture: "failed" });
   // The interface can draw the same file.
   assert.equal(await ask("run", 1, `new Promise(done => Object.assign(new Image(), { onload: () => done(true), onerror: () => done(false), src: ${JSON.stringify(shippedFile)} }))`), true);
-  // The same account can be read by the interface, so the server does answer.
-  assert.equal(await ask("run", 1, `fetch("/api/v1/auth/me").then(answer => answer.json()).then(({ oidcEnabled }) => oidcEnabled)`), true);
+  // The interface is signed in and can read the same account. The upload's request reached the server as nobody's.
+  assert.equal(await ask("run", 1, `fetch("/api/v1/auth/me").then(answer => answer.json()).then(({ user }) => user.email)`), person.email);
+  assert.equal(accountCalls.at(-1), "same-origin signed in");
+  assert.deepEqual(accountCalls.filter(call => !call.startsWith("same-origin")), ["cross-site nobody"]);
   const [sandbox, open] = await ask("run", 1, `(frame => [frame.getAttribute("sandbox"), String(frame.contentDocument)])(document.querySelector("main iframe"))`);
   assert.match(sandbox, /allow-scripts/);
   assert.doesNotMatch(sandbox, /allow-same-origin/);
@@ -459,6 +470,8 @@ it("adds servers and switches without loading a page again", async () => {
 /** What the page in a server's view shows. */
 const reading = (view: number) => ask("run", view, "document.body.innerText").catch(() => "");
 const showsPage = (view: number, text: string) => eventually(async () => (await reading(view)).includes(text), true);
+/** On the start page of a server, without an account. */
+const home = "Sign in to see the artifacts shared with you.";
 /** Goes to an address as a script of the interface does. */
 const goTo = (view: number, address: string) => ask("run", view, `void location.assign(${JSON.stringify(address)})`);
 
@@ -473,7 +486,7 @@ it("draws every page from the app's files, and asks the server for its API only"
   await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
   await goTo(2, "/Studio/for-agents");
   await showsPage(2, "This page opens in your browser.");
-  for (const [step, text] of [["back", "guide of Studio"], ["back", "Recently updated"], ["back", ""], ["forward", "Recently updated"], ["forward", "guide of Studio"], ["forward", "This page opens in your browser."]]) {
+  for (const [step, text] of [["back", "guide of Studio"], ["back", "Recently updated"], ["back", home], ["forward", "Recently updated"], ["forward", "guide of Studio"], ["forward", "This page opens in your browser."]]) {
     const count = loads.length, address = await ask("address", 2);
     await ask("run", 2, `void history.${step}()`);
     await eventually(async () => await ask("address", 2) !== address, true);
@@ -533,6 +546,61 @@ it("answers only a page load that has its one-time value", async () => {
   assert.deepEqual(strays, []);
 });
 
+it("never leaves its answer to a page load open", async () => {
+  await startWithServers();
+  await goTo(2, "/Studio/explore");
+  await showsPage(2, "guide of Studio");
+  const answering = (expected: boolean, ms?: number) => eventually(() => ask("answering", 2), expected, ms);
+  /** Presses Back, and keeps the load from getting its answer. */
+  const pendingBack = async () => {
+    await answering(false);
+    await ask("hold", true);
+    await ask("run", 2, "void history.back()");
+    await answering(true);
+  };
+  // The load is stopped.
+  await pendingBack();
+  await ask("stop", 2);
+  await answering(false, 2000);
+  // Others take its place, one after the other.
+  await pendingBack();
+  await ask("menu", "View", "Reload page");
+  await ask("menu", "View", "Reload page");
+  await answering(true);
+  await ask("hold", false);
+  await ask("menu", "View", "Reload page");
+  await answering(false, 2000);
+  await showsPage(2, "guide of Studio");
+  assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
+  // Its page ends.
+  await pendingBack();
+  await ask("crash", 2);
+  await answering(false, 2000);
+  await ask("hold", false);
+  await eventually(() => shows("h1"), "This page stopped working.");
+  await click(".btn.primary", "Reload page");
+  await eventually(() => ask("order"), [0, 2]);
+  await showsPage(2, "guide of Studio");
+  // Nothing happens to it at all.
+  await goTo(2, "/Studio/s/guide");
+  await eventually(() => ask("address", 2), installationsAddress + "/Studio/s/guide");
+  await pendingBack();
+  await answering(false, 7000);
+  // Its view goes away. The next one opens the start page.
+  await ask("hold", false);
+  await ask("menu", "View", "Reload page");
+  await eventually(() => ask("loading", 2), false);
+  await pendingBack();
+  await ask("close", 2);
+  await answering(false, 2000);
+  await ask("hold", false);
+  await click(".btn.primary", "Try again");
+  await eventually(() => ask("order"), [0, 3]);
+  await showsPage(3, home);
+  assert.equal(await ask("address", 3), installationsAddress + "/Studio/");
+  assert.deepEqual(strays, []);
+});
+
 it("says that signing in is not there yet, and opens the guide for agents in the browser", async () => {
   await startWithServers();
   await goTo(2, "/Studio/api/auth/login?silent=1&return_to=/Studio/");
@@ -556,6 +624,37 @@ it("says that signing in is not there yet, and opens the guide for agents in the
   assert.deepEqual(strays, []);
 });
 
+it("opens a page of the server in the browser only for the link that a person pressed", async () => {
+  await startWithServers();
+  await goTo(2, "/Studio/s/guide");
+  await eventually(() => ask("runInUpload", 2, "document.title").catch(() => null), "Upload");
+  await drawn(2);
+  await ask("run", 2, `document.body.insertAdjacentHTML("beforeend", '<a id="test" target="_blank" rel="noopener" style="position:fixed;z-index:99;inset:0 auto auto 0;width:90px;height:30px"></a>')`);
+  const before = opened.length;
+  const press = async (address: string) => {
+    await ask("run", 2, `void (document.querySelector("#test").href = ${JSON.stringify(address)})`);
+    await ask("click", 2, 40, 15);
+    await pause(400);
+    return opened.slice(before);
+  };
+  const expected: string[] = [];
+  for (const [address, opens] of [["/Studio/oauth/authorize?client_id=app", true], ["/Studio/activate?code=ABCD-EFGH", true], ["/Studio/for-agents/reference", true],
+    ["/Studio/activated", false], ["/Studio/api/v1/instance", false], ["/Studio/explore", false], ["/activate", false], ["/Team/activate", false]] as const) {
+    if (opens) expected.push(address.split("?")[0]);
+    assert.deepEqual(await press(address), expected, address);
+  }
+  // The upload waits for a press in the interface and asks for a window of its own.
+  const steal = `void window.open("/Studio/activate?code=EVIL")`;
+  await ask("runInUpload", 2, steal);
+  await pause(300);
+  await ask("run", 2, `document.querySelector("#test").removeAttribute("href")`);
+  await ask("click", 2, 40, 15);
+  await ask("runInUpload", 2, steal);
+  await pause(400);
+  assert.deepEqual(opened.slice(before), expected);
+  assert.deepEqual(strays, []);
+});
+
 it("keeps dialogs of a page away from the window", async () => {
   await startWithServers();
   for (const view of [1, 2]) {
@@ -572,7 +671,7 @@ it("leaves the keyboard where it is when a page below loads again", async () => 
   await eventually(() => ask("order"), [2, 0]);
   const focused = () => Promise.all([0, 1, 2].map(view => ask("run", view, "document.hasFocus()")));
   await eventually(focused, [true, false, false]);
-  // Only the server that is open can be loaded again after a crash.
+  // The app loads a page again after a crash only when a person asks, and only for the server that is open.
   for (const [view, place, again] of [[1, "Team", "itself"], [2, "Studio", "itself"], [2, "Studio", "crash"]] as const) {
     const count = loads.length;
     if (again === "itself") await ask("run", view, "void location.reload()");
@@ -585,6 +684,12 @@ it("leaves the keyboard where it is when a page below loads again", async () => 
     await pause(300);
     assert.deepEqual(await focused(), [true, false, false], `${place} took the keyboard (${again})`);
   }
+  // The one behind it stays as it is.
+  const count = loads.length;
+  await ask("crash", 1);
+  await pause(300);
+  assert.deepEqual(loads.slice(count), []);
+  assert.deepEqual(await Promise.all([0, 2].map(view => ask("run", view, "document.hasFocus()"))), [true, false]);
   assert.equal(await ask("run", 0, "document.activeElement.id"), "address");
 });
 

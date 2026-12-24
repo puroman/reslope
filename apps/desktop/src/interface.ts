@@ -32,7 +32,7 @@ export function serveFiles({ protocol }: Session, { origin }: Server) {
   protocol.handle(scheme, ({ url }) => {
     const file = files.get(url);
     if (!file) return Response.error();
-    return new Response(readFileSync(file), { headers: { "content-type": types[extname(file)], "access-control-allow-origin": origin } });
+    return new Response(readFileSync(file), { headers: { "content-type": types[extname(file)], "x-content-type-options": "nosniff", "access-control-allow-origin": origin } });
   });
 }
 

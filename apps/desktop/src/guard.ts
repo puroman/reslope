@@ -42,13 +42,17 @@ export function guardContents(contents: WebContents, server: Server, { openPage,
   function leave(address: string) {
     if (opensInBrowser(address, server.origin) && spendPress()) void shell.openExternal(address);
   }
+  /** An upload can ask for a window right after a press in the interface. A pressed link has the focus, so that link has to lead to the address. */
+  async function openPressed(address: string) {
+    const link = await contents.mainFrame.executeJavaScript(`document.activeElement?.closest("a")?.href`).catch(() => null);
+    if (link === address) await shell.openExternal(address);
+  }
   /** Follows a link of the interface to an address of the server. */
   function follow(address: string, inWindow: boolean) {
     const to = destination(address, server);
     // An upload can also ask for a new window, so that needs a press.
     if (to === "sign-in" && (inWindow || spendPress())) signIn();
-    // The guide is the one page of the server that the browser shows.
-    else if (to === "guide" && spendPress()) void shell.openExternal(address);
+    else if (to === "browser" && spendPress()) void openPressed(address);
     else if (to && to !== "sign-in" && inWindow) openPage(address);
   }
 
