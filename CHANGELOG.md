@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Changed
+
+- **The desktop app shows its own interface.** It no longer loads web pages from a server. The screens ship with the app, and a server is asked only for data and previews. ([details](apps/desktop/README.md#where-the-interface-comes-from), [#162](https://github.com/puroman/reslope/pull/162))
+
 ## 0.3.3 (2026-12-24)
 
 The Share dialog now shows who can open a link and keeps the access you chose. This release also adds server support and components for the desktop and phone apps still in development.

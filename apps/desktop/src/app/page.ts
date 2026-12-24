@@ -41,7 +41,7 @@ const button = (label: Child, look: string, click: () => void, properties: Prope
   h("button", { type: "button", class: look, click, ...properties }, label);
 
 let state: State = { servers: [], trouble: null, mac: true };
-let screen: Screen | "sign-in" | null = null, menu = false, removing: string | null = null;
+let screen: Screen | null = null, menu = false, removing: string | null = null;
 let form: { address: string; problem?: Problem; shown?: string; checking?: boolean } = { address: "" };
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
