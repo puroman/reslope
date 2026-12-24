@@ -1,14 +1,19 @@
 import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useData } from "@/data";
 import { t } from "@/i18n";
 
-/** The first screen of a new installation: it asks for the server's address. */
-export function OpenLibrary({ onContinue }: { onContinue: (address: string) => void }) {
+/** The first screen of a new installation: it asks for the server's address. `initialAddress` is in the field from the
+    start, with the keyboard open. */
+export function OpenLibrary({ initialAddress = "" }: { initialAddress?: string }) {
   const { top } = useSafeAreaInsets();
-  const [typed, setTyped] = useState("");
+  const { addServer } = useData();
+  const [typed, setTyped] = useState(initialAddress);
   const [typing, setTyping] = useState(false);
   const address = typed.trim();
+  // Checking the server, its messages and the sign-in come with the next piece.
+  const submit = () => { if (address) void addServer(address); };
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5 pb-6" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={{ paddingTop: top + (typing ? 24 : 64) }}>
@@ -31,13 +36,14 @@ export function OpenLibrary({ onContinue }: { onContinue: (address: string) => v
         autoCapitalize="none"
         autoComplete="url"
         autoCorrect={false}
+        autoFocus={initialAddress !== ""}
         inputMode="url"
         enterKeyHint="go"
         value={typed}
         onChangeText={setTyped}
         onFocus={() => setTyping(true)}
         onBlur={() => setTyping(false)}
-        onSubmitEditing={() => { if (address) onContinue(address); }}
+        onSubmitEditing={submit}
       />
       <Pressable
         accessibilityRole="button"
@@ -46,7 +52,7 @@ export function OpenLibrary({ onContinue }: { onContinue: (address: string) => v
         disabled={!address}
         // Without this, Android dims the label a second time.
         needsOffscreenAlphaCompositing
-        onPress={() => onContinue(address)}
+        onPress={submit}
       >
         <Text className="text-base font-medium text-primary-foreground">{t("Continue")}</Text>
       </Pressable>
