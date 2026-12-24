@@ -1,5 +1,25 @@
 import { server } from "./server";
 
+/**
+ * Why a call on the connections failed. Neither the message nor `detail` ever carries a secret.
+ * - `unknown`: no such connection, for example because it was removed meanwhile.
+ * - `no-tokens`: the connection is signed out.
+ * - `changed`: it was removed or got other tokens during a refresh. The refreshed ones were not saved.
+ * - `refresh`: the refresh itself failed. `detail` is what the refresh gave as the reason.
+ * - `cancelled`: the caller no longer wanted the change just before it was made.
+ * - `storage`: one of the two stores failed, or holds something this version must not touch.
+ */
+export class ConnectionError extends Error {
+  readonly code: "unknown" | "no-tokens" | "changed" | "refresh" | "cancelled" | "storage";
+  readonly detail?: unknown;
+  constructor(code: ConnectionError["code"], message: string, detail?: unknown) {
+    super(message);
+    this.name = "ConnectionError";
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
 export interface Account {
   subject?: string;
   email?: string;
@@ -87,7 +107,7 @@ export function decode(raw: string | null): State {
   if (!raw) return empty;
   let data;
   try { data = JSON.parse(raw); } catch { return empty; }
-  if (typeof data?.version === "number" && data.version > 1) throw new Error("Unsupported connection list version");
+  if (typeof data?.version === "number" && data.version > 1) throw new ConnectionError("storage", "Unsupported connection list version");
   if (!Array.isArray(data?.connections) || ![undefined, 1].includes(data.version)) return empty;
   const ids = new Set<string>();
   const connections: Connection[] = [];
