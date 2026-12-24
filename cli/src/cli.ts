@@ -5,13 +5,14 @@ import { format } from "node:util";
 import { Command, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
-import { ApiError, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CreatedSite,
+import { ApiError, PackageError, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CreatedSite,
   type Me, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
 import { clearToken, readToken, resolveBaseUrl } from "./config.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
 import { t } from "./i18n.js";
-import { pushTarget, readLink, unpack, writeLink } from "./link.js";
+import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
+  type Changes, type Link } from "./link.js";
 import { loginStart, loginWait } from "./login.js";
 import { mb, publishHtml, publishPath, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit } from "./retrieval-contract.js";
@@ -116,6 +117,7 @@ Common tasks:
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
   reslope pull YOUR_SLUG                     # download into a linked folder
+  reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
   reslope comments list YOUR_SLUG --json     # read feedback before revising
   reslope info YOUR_SLUG                     # version and file names
@@ -360,29 +362,95 @@ function publishing(s: Session) {
     });
 }
 
+type LinkState = "same" | "changed-here" | "newer-on-server" | "changed-on-both";
+
 function linking(s: Session) {
   const { program, emit, client, base, out, err, json } = s;
+  function sameServer(dir: string, link: Link) {
+    if (link.base !== base()) usage(`${dir} is linked to ${link.base}. Pass --base ${link.base} or pull into a new folder.`);
+  }
+  async function linked(dir: string) {
+    const link = await readLink(dir) ?? usage(t("{dir} is not linked to an artifact. Link it with reslope push {dir}, or download one with reslope pull <slug>.", { dir }));
+    sameServer(dir, link);
+    return link;
+  }
+  /** Compares the folder with its record, and the version it is linked to with the server's. */
+  async function standing(c: ReslopeClient, dir: string, link: Link) {
+    const { version, kind } = await c.getSite(link.slug), packages = await packagePaths(c, link.kind ?? kind);
+    const recorded = await baseline(c, link, packages), changes = changesIn(await localFiles(dir, packages), recorded);
+    const here = Object.values(changes).some(paths => paths.length), newer = version.id !== link.versionId;
+    const state: LinkState = here ? newer ? "changed-on-both" : "changed-here" : newer ? "newer-on-server" : "same";
+    return { state, changes, recorded, currentVersionId: version.id };
+  }
+  const listed = ({ changed, added, removed }: Changes) => [
+    ...changed.map(file => t("  changed  {file}", { file })), ...added.map(file => t("  added    {file}", { file })),
+    ...removed.map(file => t("  removed  {file}", { file })),
+  ];
+
+  async function updateInPlace(dir: string, takeServer: boolean) {
+    const link = await linked(dir), c = client(false), { slug } = link;
+    let before: Record<string, string> | undefined;
+    if (!takeServer) {
+      const { state, changes, recorded, currentVersionId } = await standing(c, dir, link);
+      before = recorded;
+      if (state === "changed-on-both") throw new CliError([
+        t("{slug} has a newer version {id}, and this folder changed too. Nothing was replaced. Changed in this folder:", { slug, id: currentVersionId }),
+        ...listed(changes),
+        t("Take the server's side and lose these changes: reslope pull --take-server {dir}", { dir }),
+        t("Keep this folder's side as the next version: reslope push --expected-version {id} {dir}", { id: currentVersionId, dir }),
+      ].join("\n"), 4);
+      if (state !== "newer-on-server")
+        return emit({ slug, versionId: link.versionId, dir, updated: false, state }, () => out(state === "same"
+          ? t("{dir} is up to date with {slug} version {id}", { dir, slug, id: link.versionId })
+          : t("Nothing newer to pull. {dir} has changes that are not pushed yet.", { dir })));
+    }
+    const [{ versionId, zip }, { kind }] = await Promise.all([c.export(slug), c.getSite(slug)]);
+    if (!versionId) throw new CliError("The server did not report the exported version");
+    const packages = await packagePaths(c, kind), incoming = sentFiles(unzip(zip), packages);
+    const local = await localFiles(dir, packages);
+    // The download takes time, and the folder can change meanwhile.
+    if (before && Object.values(changesIn(local, before)).some(paths => paths.length))
+      throw new CliError("This folder changed during the download. Nothing was replaced. Run reslope pull again.", 4);
+    const kept = await replaceFiles(dir, local, incoming, { ...link, versionId, kind });
+    emit({ slug, versionId, dir, files: incoming.size, updated: true, kept }, () => {
+      out(t("Updated {dir} to {slug} version {id} ({n} files)", { dir, slug, id: versionId, n: incoming.size }));
+      if (kept.length) out(t("Hidden files that are not in this version were left in place: {list}", { list: kept.join(", ") }));
+    });
+  }
+
   program.command("push")
     .description(t("Publish a folder. The first push creates an artifact and links the folder to it in .reslope.json; later pushes add a new version."))
     .argument("[dir]", t("folder to publish"), ".")
     .option("-t, --title <title>", t("title for a new artifact"))
     .option("--description <text>", t("one-line description, up to 200 characters"))
     .option("--visibility <state>", t("request main-link access (private, team, unlisted or public)"), parseVisibility)
-    .action(async (dir: string, flags: { title?: string; description?: string; visibility?: AccessLevel }) => {
+    .option("--expected-version <id>", t("put this folder on top of this server version instead of the linked one"))
+    .action(async (dir: string, flags: { title?: string; description?: string; visibility?: AccessLevel; expectedVersion?: string }) => {
       const link = await readLink(dir), c = client(), onProgress = json() ? undefined : err;
-      if (link && link.base !== base()) usage(`${dir} is linked to ${link.base}. Pass --base ${link.base} or pull into a new folder.`);
+      if (link) sameServer(dir, link);
       if (link && flags.title !== undefined) usage("--title only names a new artifact. Rename with reslope update <slug> --title.");
+      if (!link && flags.expectedVersion !== undefined) usage("--expected-version needs a linked folder");
+      // Recorded before the upload: an edit made meanwhile then counts as a change.
+      const local = await localFiles(dir, await packagePaths(c, link?.kind));
+      const expectedVersion = flags.expectedVersion ?? link?.versionId;
       const site = link
-        ? await updateFromPath(c, link.slug, await pushTarget(dir, link.kind), { expectedVersion: link.versionId, visibility: flags.visibility, onProgress })
-          .catch((error: unknown) => {
-            if (error instanceof ApiError && error.status === 409)
-              throw new CliError(t("{slug} has a newer version {id} than this folder. Pull it into a new folder, merge your changes there, then push.", { slug: link.slug, id: error.currentVersionId ?? "" }), 4);
+        ? await updateFromPath(c, link.slug, await pushTarget(dir, link.kind), { expectedVersion, visibility: flags.visibility, onProgress })
+          .catch(async (error: unknown) => {
+            let conflict = error instanceof ApiError && error.status === 409 ? error.currentVersionId ?? "<id>" : undefined;
+            // A package is checked after the upload, and its failure does not name the reason.
+            if (error instanceof PackageError) {
+              const { version } = await c.getSite(link.slug);
+              if (version.id !== expectedVersion) conflict = version.id;
+            }
+            if (conflict)
+              throw new CliError(t("{slug} has a newer version {id} than this folder. See where the folder stands with reslope status {dir}. Take the newer version with reslope pull {dir}, or put this folder on top of it with reslope push --expected-version {id} {dir}.", { slug: link.slug, id: conflict, dir }), 4);
             throw error;
           })
         : (await publishPath(c, dir, { title: flags.title, visibility: flags.visibility, onProgress })).site;
       const described = await details(c, site, flags);
       const versionId = site.versionId ?? (await c.getSite(site.slug)).version.id;
-      await writeLink(dir, { base: base(), slug: site.slug, versionId, kind: site.kind });
+      const files = digests(sentFiles(local, await packagePaths(c, site.kind)));
+      await writeLink(dir, { base: base(), slug: site.slug, versionId, kind: site.kind, files });
       emit({ ...described, slug: site.slug, kind: site.kind, versionId, created: !link, siteUrl: c.absolute(site.url) }, r => {
         out(`${r.created ? "Published" : "Updated"} ${r.slug}: version ${r.versionId}`);
         out("  site:  " + r.siteUrl);
@@ -390,15 +458,37 @@ function linking(s: Session) {
       partial(site, !!flags.visibility, described.descriptionError, undefined, !!link);
     });
   program.command("pull")
-    .description(t("Download an artifact into a new folder and link the folder, so reslope push publishes your changes as its next version"))
-    .argument("<slug>").argument("[dir]", t("new or empty folder (default: the slug)"))
-    .action(async (slug: string, dir?: string) => {
-      const c = client(false), target = dir ?? slug;
-      const [{ versionId, zip }, info] = await Promise.all([c.export(slug), c.getSite(slug)]);
+    .description(t("Download an artifact into a new folder and link the folder, so reslope push publishes your changes as its next version. Without a slug, bring the server's newer version into a linked folder."))
+    .argument("[slug]", t("artifact to download, or a linked folder to update (default: the current folder)"))
+    .argument("[dir]", t("new or empty folder (default: the slug)"))
+    .option("--take-server", t("update a linked folder even if it changed; its own changes are lost"))
+    .action(async (slug: string | undefined, dir: string | undefined, flags: { takeServer?: boolean }) => {
+      if (dir === undefined && await inPlace(slug)) return updateInPlace(slug ?? ".", !!flags.takeServer);
+      if (flags.takeServer) usage("--take-server updates a linked folder: run it there, or name the folder");
+      const c = client(false), target = dir ?? slug!;
+      const [{ versionId, zip }, info] = await Promise.all([c.export(slug!), c.getSite(slug!)]);
       if (!versionId) throw new CliError("The server did not report the exported version");
-      const files = await unpack(zip, target);
-      await writeLink(target, { base: base(), slug, versionId, kind: info.kind });
-      emit({ slug, versionId, dir: target, files }, r => out(`Pulled ${slug} version ${r.versionId} into ${r.dir} (${r.files} files)`));
+      const entries = unzip(zip), packages = await packagePaths(c, info.kind);
+      await unpack(entries, target);
+      await writeLink(target, { base: base(), slug: slug!, versionId, kind: info.kind, files: digests(sentFiles(entries, packages)) });
+      emit({ slug, versionId, dir: target, files: entries.size }, r => out(`Pulled ${slug} version ${r.versionId} into ${r.dir} (${r.files} files)`));
+    });
+  program.command("status")
+    .description(t("Compare a linked folder with its artifact: the same, changed here, newer on the server, or changed on both sides. Changes nothing."))
+    .argument("[dir]", t("linked folder"), ".")
+    .action(async (dir: string) => {
+      const link = await linked(dir), { slug, versionId } = link;
+      const { state, changes, currentVersionId } = await standing(client(false), dir, link);
+      emit({ state, slug, dir, linkedVersionId: versionId, currentVersionId, changes }, () => {
+        const values = { slug, dir, id: versionId, current: currentVersionId };
+        out({
+          same: t("The same: {dir} matches {slug} version {id}", values),
+          "changed-here": t("Changed here: {dir} has changes since {slug} version {id}. Publish them with reslope push {dir}", values),
+          "newer-on-server": t("Newer on the server: {slug} is at version {current}, {dir} is at {id}. Get it with reslope pull {dir}", values),
+          "changed-on-both": t("Changed on both sides: {slug} is at version {current}, and {dir} has changes since version {id}. Run reslope pull {dir} to see the choices", values),
+        }[state]);
+        listed(changes).forEach(out);
+      });
     });
 }
 
