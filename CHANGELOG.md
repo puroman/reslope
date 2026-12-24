@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+## 0.3.2 (2026-12-24)
+
+The bar and every panel now lie over the artifact and no longer move it.
+
 ### Added
 
 - **The server can run for one person on their own computer.** Local mode needs no sign-in provider and answers only on that computer. This is the server part of the desktop app. ([details](docs/LOCAL-MODE.md), [#35](https://github.com/puroman/reslope/issues/35))
