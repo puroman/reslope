@@ -41,10 +41,9 @@ const scales = `
   --control-xs: 24px; --control-sm: 28px; --control-md: 32px; --control-lg: 40px;
   --icon-sm: 14px; --icon-md: 16px; --icon-lg: 20px;
 
-  /* Shape: controls take --radius. The old names step around it. */
+  /* Shape: controls take --radius, larger surfaces the steps above it. */
   --radius: 8px;
-  --radius-xs: calc(var(--radius) - 4px); --radius-sm: var(--radius);
-  --radius-md: calc(var(--radius) + 2px); --radius-lg: calc(var(--radius) + 4px); --radius-full: 999px;
+  --radius-md: calc(var(--radius) + 2px); --radius-lg: calc(var(--radius) + 4px);
 
   /* Layers. */
   --layer-raised: 1; --layer-sticky: 10; --layer-header: 20; --layer-overlay: 30;
@@ -89,7 +88,7 @@ const motionAndTransparency = `
 }
 @media (prefers-reduced-transparency: reduce) {
   :root, html[data-theme="dark"], html:not([data-theme]) {
-    --glass: var(--color-bg-raised); --glass-strong: var(--color-bg-raised); --blur: none;
+    --glass: var(--card); --glass-strong: var(--card); --blur: none;
   }
 }
 `;
@@ -207,24 +206,15 @@ function theme({ accent }) {
   };
 }
 
-/** The names the stylesheets use today. `--color-accent` is the brand color; shadcn's `--accent` is a hover surface. */
-const aliases = {
-  "bg": "background", "bg-subtle": "muted", "bg-raised": "card", "bg-hover": "accent",
-  "border-subtle": "border", "border": "input",
-  "text": "foreground", "text-tertiary": "muted-foreground",
-  "primary": "primary", "on-primary": "primary-foreground",
-  "accent": "brand", "focus": "brand", "focus-outline": "ring",
-  "success": "success", "warning": "warning", "warning-text": "warning-foreground", "danger": "destructive",
-};
-/** Steps between the shadcn names that only the old names have. */
+/** Colors that have no shadcn name. They keep the --color- prefix. */
 const steps = {
   light: {
     "bg-active": zinc[200], "border-strong": zinc[400], "border-field": { ...zinc[400], L: .63 }, "text-secondary": zinc[600], "text-disabled": { ...zinc[400], L: .55 },
-    "primary-hover": zinc[800], "tooltip": zinc[900], "on-tooltip": zinc[50], "success-on-dark": { L: .78, C: .15, H: 150 },
+    "tooltip": zinc[900], "on-tooltip": zinc[50],
   },
   dark: {
     "bg-active": zinc[800], "border-strong": zinc[600], "border-field": { ...zinc[600], L: .565 }, "text-secondary": zinc[300], "text-disabled": { ...zinc[600], L: .615 },
-    "primary-hover": zinc[300], "tooltip": zinc[800], "on-tooltip": zinc[50], "success-on-dark": { L: .78, C: .15, H: 150 },
+    "tooltip": zinc[800], "on-tooltip": zinc[50],
   },
 };
 
@@ -266,11 +256,10 @@ function colorDeclarations(colors, mode) {
   const statusOpacity = light ? 12 : 18;
   return [
     ...Object.entries(colors).map(([name, color]) => `--${name}: ${formatColor(color)};`),
-    ...Object.entries(aliases).map(([name, source]) => `--color-${name}: var(--${source});`),
     ...Object.entries(steps[mode]).map(([name, color]) => `--color-${name}: ${formatColor(color)};`),
-    `--color-accent-subtle: color-mix(in oklch, var(--color-accent) ${light ? 14 : 22}%, transparent);`,
-    ...["success", "warning", "danger"].map(name =>
-      `--color-${name}-subtle: color-mix(in oklch, var(--color-${name}) ${statusOpacity}%, transparent);`),
+    `--color-accent-subtle: color-mix(in oklch, var(--brand) ${light ? 14 : 22}%, transparent);`,
+    ...Object.entries({ success: "success", danger: "destructive" }).map(([name, source]) =>
+      `--color-${name}-subtle: color-mix(in oklch, var(--${source}) ${statusOpacity}%, transparent);`),
     `--color-scrim: ${light ? "oklch(14.1% 0.005 286 / .32)" : "oklch(0% 0 0 / .6)"};`,
     ...avatarTones.map((hex, tone) => `--color-avatar-${tone}: ${formatColor(hexToOklch(hex))};`),
     `--color-on-avatar: ${formatColor(onAvatar)};`,
@@ -286,8 +275,8 @@ function effectDeclarations(mode) {
     `--shadow-md: 0 4px 16px ${shade(light ? .1 : .5)}, 0 1px 3px ${shade(light ? .06 : .3)};`,
     `--shadow-lg: 0 16px 48px ${shade(light ? .16 : .6)}, 0 2px 6px ${shade(light ? .06 : .3)};`,
     `--chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='${light ? "%23777" : "%23aaa"}' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");`,
-    `--glass: color-mix(in oklch, var(--color-bg-raised) ${light ? 76 : 86}%, transparent);`,
-    `--glass-strong: color-mix(in oklch, var(--color-bg-raised) ${light ? 92 : 95}%, transparent);`,
+    `--glass: color-mix(in oklch, var(--card) ${light ? 76 : 86}%, transparent);`,
+    `--glass-strong: color-mix(in oklch, var(--card) ${light ? 92 : 95}%, transparent);`,
   ];
 }
 

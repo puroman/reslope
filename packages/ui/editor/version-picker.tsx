@@ -64,7 +64,7 @@ export default function VersionPicker({ slug, kind, title, notice, versions, cur
     const preview = path(presentationLink(slug, id, shareToken));
     return <div className="ver-row flex flex-row flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-border bg-card px-4 py-3 shadow-(--shadow-xs)" key={id}>
       <div className="grid min-w-48 flex-1 gap-0.5">
-        <div className="flex items-center gap-2"><span className="ver-num text-base/6 font-medium tabular-nums sm:text-sm/5">{number}</span><Chip>{action}</Chip></div>
+        <div className="flex items-center gap-2"><span className="ver-num text-base/6 font-medium tracking-(--tracking-tight) tabular-nums sm:text-sm/5">{number}</span><Chip>{action}</Chip></div>
         <div className={cn("flex flex-wrap items-center gap-1.5 text-muted-foreground", smallText)}>
           <span>{time}</span><span aria-hidden="true">·</span>
           <span>{countText(t, fileCount, "{n} file", "{n} files")}</span><span aria-hidden="true">·</span>

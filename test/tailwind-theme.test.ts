@@ -15,7 +15,7 @@ describe("Tailwind on the generated theme", () => {
     }
   });
 
-  it("keeps the mapping out of the page, where the old --color-accent is the brand color", () => {
+  it("keeps the mapping out of the page", () => {
     expect(read("apps/web/src/tailwind.css")).toContain("@theme inline reference {");
   });
 });

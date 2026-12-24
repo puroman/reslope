@@ -1,7 +1,6 @@
 import { config } from "@/lib/config";
 import tokens from "../../packages/ui/design/tokens.min.css?raw";
-import focus from "../../packages/ui/design/focus-card.css?raw";
-import buttons from "./standalone-button.css?raw";
+import styles from "./standalone-page.css?raw";
 
 export { tokens as standaloneTokens };
 
@@ -16,10 +15,10 @@ export function standaloneErrorPage({ title, heading, message, actions }: {
   actions: { href: string; label: string; primary?: boolean }[];
 }): string {
   const links = actions.map(({ href, label, primary }) =>
-    `<a class="ds-button ds-button-link" data-variant="${primary ? "primary" : "secondary"}" href="${escapePageText(href)}">${escapePageText(label)}</a>`).join("");
+    `<a class="ds-button" data-variant="${primary ? "primary" : "secondary"}" href="${escapePageText(href)}">${escapePageText(label)}</a>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapePageText(title)} — ${escapePageText(config.instanceDisplayName)}</title>
-<style>${tokens}${focus}${buttons}
+<style>${tokens}${styles}
 body{margin:0}*{box-sizing:border-box}.focus-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-2)}
 </style></head><body><main class="ds-focus-surface"><div class="ds-focus-card">
 <span class="ds-focus-glyph" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
