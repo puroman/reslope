@@ -7,10 +7,12 @@ export const listen = async (server: Server) => {
   return "http://127.0.0.1:" + (server.address() as AddressInfo).port;
 };
 
+/** The answer of the API. `status` is also the status of the response. */
+type Answer = { status?: number; [field: string]: unknown } | null;
 const query = { page: 0, pageSize: 30, q: "", sort: "updated", kind: "all", tags: [] };
 
 /** What the interface asks a server for, without an account. `slugs` are the public artifacts. Returns null for an address that it does not know. */
-export function answerApi(place: string, slugs: string[], route: string): { status?: number } | null {
+export function answerApi(place: string, slugs: string[], route: string): Answer {
   const site = (slug: string) => ({ slug, title: `${slug} of ${place}`, description: "", kind: "single", createdAt: 1, updatedAt: 1, tags: [] });
   if (route === "/api/v1/instance") return { displayName: place, signInEnabled: true, guestSignInEnabled: false, apiVersions: ["1"] };
   if (route === "/api/v1/auth/me") return { oidcEnabled: true, isAdmin: false, user: null };
@@ -20,7 +22,7 @@ export function answerApi(place: string, slugs: string[], route: string): { stat
   return slug ? { ...site(slug), version: { id: "ver-1" } } : null;
 }
 
-export function sendJson(response: ServerResponse, body: { status?: number } | null) {
+export function sendJson(response: ServerResponse, body: Answer) {
   response.writeHead(body?.status ?? (body ? 200 : 404), { "content-type": "application/json" }).end(JSON.stringify(body ?? {}));
 }
 

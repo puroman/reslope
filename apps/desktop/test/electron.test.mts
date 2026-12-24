@@ -156,7 +156,7 @@ const installations = createServer((request, response) => {
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
   if (place === "web") return response.end("<!doctype html>");
-  if (place === "old") return sendJson(response, { displayName: place, signInEnabled: true } as object);
+  if (place === "old") return sendJson(response, { displayName: place, signInEnabled: true });
   const wait = held.get(place), answer = () => sendJson(response, answerApi(place, [], "/api/v1/instance"));
   if (wait?.asked) return void wait.answers.push(answer);
   if (wait) wait.asked = true;
