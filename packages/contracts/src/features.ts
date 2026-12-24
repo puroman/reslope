@@ -9,7 +9,7 @@ export const serverFeatures = {
   "app-session": "`POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]`",
   "app-sign-in-phone": "Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in`",
   "comments-overview": "`GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required",
-  "expected-account": "A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused with `session_ended`",
+  "expected-account": "A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused",
   "preview-address": "`GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app",
 } as const;
 

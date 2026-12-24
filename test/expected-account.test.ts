@@ -7,7 +7,7 @@ import { config } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
 import { mintSession } from "@/lib/session";
-import { insertPublishToken, listOauthConnections, revokeBrowserSessions, revokeOauthGrant, revokePublishToken } from "@/lib/db-accounts";
+import { getSession, insertPublishToken, listOauthConnections, revokeBrowserSessions, revokeOauthGrant, revokePublishToken } from "@/lib/db-accounts";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
 import { withoutExpectation } from "@/lib/expected-account";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
@@ -244,6 +244,9 @@ async function endingAt(n: number, end: () => Promise<unknown>, work: () => Prom
 
 const table = app.routes.filter(({ method }) => !["ALL", "OPTIONS"].includes(method));
 
+/** They act for whoever holds a ticket, not for the signed-in person, so they refuse the header. */
+const byTicket = ["POST /api/v1/device/start", "POST /api/v1/device/poll", "PUT /api/v1/uploads/:versionId/handoff"];
+
 /** They do not check the header. Every other address does, and a new one outside /api/v1 needs its reason here. */
 const outside: [RegExp, string][] = [
   [/^\/(?:healthz|readyz)$/, "the same for everybody"],
@@ -265,7 +268,8 @@ it("covers every address under /api/v1, and names the others", async () => {
       continue;
     }
     const call = { method, path: fill(path, items), data: method === "GET" ? undefined : {} };
-    expect([method, path, ended(await send(call, ada.headers, ada.id))]).toEqual([method, path, true]);
+    const { status, json } = await send(call, ada.headers, ada.id);
+    expect([method, path, status, json.code]).toEqual([method, path, ...byTicket.includes(`${method} ${path}`) ? [400, "account_not_used"] : [401, "session_ended"]]);
     checked.add(path);
   }
   expect(await dump()).toEqual(before);
@@ -320,8 +324,52 @@ it.each(names)("%s: saves nothing after the session ended, whenever that is", as
   expect(moments).toContain("ended");
 });
 
-it("does not hold one person to the account that another one's app expects", async () => {
+const post = (path: string, data: unknown = {}): Call => ({ method: "POST", path, data });
+const refusal = ({ status, json, echo }: Answer) => [status, json.code, echo];
+
+it("refuses a token next to a session cookie, and touches neither account", async () => {
+  const ada = await withToken(), ben = await person(), both = { ...ada.headers, ...ben.headers };
+  const before = await dump(), refused = [400, "two_credentials", null];
+  for (const account of [ada.id, ben.id]) for (const call of [post("auth/logout"), post("artifacts", draft), { path: "feed" }]) {
+    expect(refusal(await send(call, both, account))).toEqual(refused);
+  }
+  expect((await getSession(ben.session.id))?.revokedAt).toBeNull();
+  expect(await dump()).toEqual(before);
+  expect((await send({ path: "feed" }, both)).status).toBe(200);
+});
+
+it("refuses the header where a ticket decides whose account it is", async () => {
   const ada = await person(), ben = await person();
+  const { user_code, device_code } = (await send(post("device/start"), {})).json;
+  expect((await send(post("device/approve", { user_code }), ben.headers, ben.id)).status).toBe(200);
+  const { versionId } = (await send(post("uploads", { package: { source: "archive", name: "site.zip" } }), ben.headers)).json;
+  const path = `uploads/${versionId}/handoff`, ticket = (await send(post(path), ben.headers, ben.id)).json.headers;
+  const calls: [Call, Headers][] = [[post("device/start"), {}], [post("device/poll", { device_code }), {}], [{ method: "PUT", path, bytes: "PK" }, ticket]];
+  const before = await dump();
+  for (const [call, headers] of calls) expect(refusal(await send(call, { ...headers, ...ada.headers }, ada.id))).toEqual([400, "account_not_used", null]);
+  expect(await dump()).toEqual(before);
+  // The tickets are not spent.
+  for (const [call, headers] of calls) expect((await send(call, headers)).status, call.path).toBe(200);
+});
+
+it("never hides why an upload was thrown away behind an ended session", async () => {
+  const answers = new Set<number>();
+  for (let n = 1; ; n++) {
+    const ada = await person(), { versionId } = (await send(post("uploads"), ada.headers)).json, commit = post(`uploads/${versionId}/commit`);
+    // A website without a page can never be published, so the server deletes it.
+    await send({ method: "PUT", path: `uploads/${versionId}/files/notes.txt`, bytes: "Notes" }, ada.headers);
+    const { answer, fired } = await endingAt(n, ada.end, () => send(commit, ada.headers, ada.id));
+    const { cookie } = await mintSession(new Request(home), ada.id);
+    const again = await send(commit, { origin: home, cookie: cookie.split(";")[0] }, ada.id);
+    answers.add(answer.status);
+    expect([n, answer.status, again.status]).toEqual([n, ...ended(answer) ? [401, 400] : [400, 404]]);
+    if (!fired) break;
+  }
+  expect([...answers].sort()).toEqual([400, 401]);
+});
+
+it("does not hold one person to the account that another one's app expects", async () => {
+  const ada = await withToken(), ben = await person(), both = { ...ada, headers: { ...ada.headers, ...ben.headers } };
   const page = { ...draft, capabilities: { db: { rules: [{ path: "docs", read: "view", write: "view" }] } } };
   const { slug } = (await send({ method: "POST", path: "artifacts", data: page }, ada.headers)).json;
   await send({ method: "PUT", path: `artifacts/${slug}/sharing`, data: { visibility: "public" } }, ada.headers);
@@ -330,4 +378,9 @@ it("does not hold one person to the account that another one's app expects", asy
   const answers = await Promise.all([write("a", ada, ada.id), write("b", ben), write("c", ben, ben.id), write("d", ben, ada.id)]);
   expect(answers.map(({ status, echo }) => [status, echo]), answers.map(answer => answer.text).join()).toEqual([[200, ada.id], [200, null], [200, ben.id], [401, null]]);
   if (config.dbDriver === "sqlite") expect(new Set(answers.slice(0, 3).map(answer => answer.json.generation)).size).toBe(1);
+  // A request of Ada's that also carries Ben's cookie. With the header it is refused, without it is hers.
+  for (const [account, status] of [[ada.id, 400], [undefined, 200]] as const) {
+    const pair = (name: string, first: Person, second: Person) => Promise.all([first, second].map(who => write(name + status + who.id, who, who === ben ? ben.id : account)));
+    expect([...await pair("e", both, ben), ...await pair("f", ben, both)].map(answer => answer.status)).toEqual([status, 200, 200, status]);
+  }
 });

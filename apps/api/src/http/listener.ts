@@ -4,8 +4,10 @@ import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { errorResponse, privateJson } from "@/lib/api-http";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { serveAccount } from "@/lib/expected-account";
+import { requestCookies } from "@/lib/http";
 import { requestBase } from "@/lib/public-base";
 import { resolveSession } from "@/lib/session";
+import { bearer } from "@/lib/sign-in/credentials";
 import { Hono } from "hono";
 import { getPath } from "hono/utils/url";
 import { rbacQuery } from "@/lib/db";
@@ -40,9 +42,18 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     }
     if (c.res.status >= 400) c.header(AGENT_HELP_HEADER, agentRecovery(requestBase(c.req.raw), c.res.status));
   });
+  const misplaced = (error: string, code: string) => privateJson({ error, code }, 400);
+  // A ticket decides whose account these are for, whoever is signed in.
+  for (const [method, path] of [["POST", "/api/v1/device/start"], ["POST", "/api/v1/device/poll"], ["PUT", "/api/v1/uploads/:versionId/handoff"]]) {
+    app.on(method, basePath + path, async (c, next) => c.req.raw.headers.has(ACCOUNT_HEADER)
+      ? misplaced(`This address does not use the signed-in account. Leave out ${ACCOUNT_HEADER}.`, "account_not_used") : next());
+  }
   app.use(async (c, next) => {
     const request = c.req.raw, account = request.headers.get(ACCOUNT_HEADER);
     if (account === null || !c.req.path.startsWith(basePath + "/api/v1/")) return next();
+    if (bearer(request.headers.get("authorization")) && requestCookies(request).hasSession) {
+      return misplaced(`Send a token or a session cookie with ${ACCOUNT_HEADER}, not both.`, "two_credentials");
+    }
     const look = () => resolveSession(request, { readOnly: true }).then(() => null, errorResponse);
     const outcome = await serveAccount(account, request, assertSessionCurrent, async () => {
       const refusal = await look();
