@@ -61,6 +61,13 @@ export async function details(id: string) {
   return { sites, audit: audit.map(({ token_id, token_name, ...entry }) => ({ ...entry, token: toLogToken({ token_id, token_name }) })) };
 }
 
+/** Every artifact that is not deleted, newest first. `term` is a pattern for LIKE. */
+export function artifacts(id: string, term: string, offset: number) {
+  return rbacQuery(`SELECT id, slug, title, owner_id, taken_down_at FROM sites
+    WHERE tenant_id=$1 AND deleted_at IS NULL AND (LOWER(title) LIKE LOWER($2) ESCAPE '!' OR LOWER(slug) LIKE LOWER($2) ESCAPE '!')
+    ORDER BY created_at DESC, id LIMIT 51 OFFSET $3`, [id, term, offset]);
+}
+
 export function members(id: string) {
   return rbacQuery(`SELECT m.user_id, m.role, u.display_name, u.email, u.disabled_at, (u.tenant_id=m.tenant_id) AS is_default,
     (SELECT count(*) FROM sites WHERE owner_id=u.id AND tenant_id=m.tenant_id AND deleted_at IS NULL) AS site_count
