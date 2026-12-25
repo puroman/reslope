@@ -374,6 +374,14 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(await page.$eval(".unified-footer-status", node => node.textContent)).toBe("Link copied");
   });
 
+  it("shows the link for copying by hand when the browser refuses the clipboard", async () => {
+    await open();
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("no")); });
+    await button("Copy link").click();
+    await shows("Automatic copy failed. Select and copy the address below.");
+    expect(await page.$eval('input[aria-label="Artifact link"]', node => (node as HTMLInputElement).value)).toBe(`${screen.origin}/s/demo`);
+  });
+
   it("locks every control while a change is saved and shows no old level before the new one", async () => {
     await open();
     const saving = api.hold(savesLink), read = api.hold(readsLink);

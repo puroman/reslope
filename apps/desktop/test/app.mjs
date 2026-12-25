@@ -207,6 +207,7 @@ const actions = {
     process.kill(views[view].getOSProcessId(), "SIGKILL");
     await gone;
   },
+  focus: view => views[view].focus(),
   reload: view => views[view].reload(),
   loading: view => views[view].isLoading(),
   enabled: () => BaseWindow.getAllWindows()[0].isEnabled(),

@@ -35,7 +35,8 @@ document.components.schemas.ConnectorDeclaration = JSON.parse(JSON.stringify(con
     : value,
 ));
 for (const [name, schema] of Object.entries({ ArtifactStatus: artifactStatusSchema, LifecycleChange: lifecycleChangeSchema })) {
-  const definition = z.toJSONSchema(schema);
+  // As input, so that an answer may gain fields. A strict object still refuses them.
+  const definition = z.toJSONSchema(schema, { io: "input" });
   delete definition.$schema;
   document.components.schemas[name] = definition;
 }

@@ -80,6 +80,7 @@ describe("cached thumbnails", () => {
     const mine = await GET(new Request(`${origin}/api/thumbnails/${site.slug}?v=${version.id}`, { headers: owner.headers }), params(site.slug));
     expect(mine.status).toBe(200);
     expect(mine.headers.get("cache-control")).toContain("immutable");
+    expect(mine.headers.get("x-thumbnail-version")).toBe(version.id);
     expect([...new Uint8Array(await mine.arrayBuffer())]).toEqual([...IMAGE]);
     expect((await GET(new Request(`${origin}/api/thumbnails/${site.slug}`, { headers: stranger.headers }), params(site.slug))).status).toBe(404);
 

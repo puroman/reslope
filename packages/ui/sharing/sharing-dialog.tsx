@@ -6,14 +6,12 @@ import { fieldset } from "./classes";
 import { failureText } from "./sharing-request";
 
 /** A form in a dialog. It stays open and locked while it saves, and shows why it could not. */
-export default function SharingDialog({ title, confirmLabel, headerActions, children, disabled = false, danger, onBack, onClose, onSubmit }: {
+export default function SharingDialog({ title, confirmLabel, children, disabled = false, danger, onClose, onSubmit }: {
   title: string;
   confirmLabel: string;
-  headerActions?: ReactNode;
   children: ReactNode;
   disabled?: boolean;
   danger?: boolean;
-  onBack?: () => void;
   onClose: () => void;
   onSubmit: () => Promise<void>;
 }) {
@@ -31,9 +29,8 @@ export default function SharingDialog({ title, confirmLabel, headerActions, chil
   }
   return <Dialog open={open} size="wide" placement="top" disablePointerDismissal closeDisabled={busy}
     title={title} onOpenChange={next => { if (!next && !busy) close(); }} onOpenChangeComplete={next => { if (!next) onClose(); }}
-    headerActions={headerActions && <fieldset className="m-0 flex min-w-0 items-center gap-4 border-0 p-0" disabled={busy}>{headerActions}</fieldset>}
     footer={<>
-      <Button disabled={busy} onClick={onBack ?? close}>{t(onBack ? "Back" : "Cancel")}</Button>
+      <Button disabled={busy} onClick={close}>{t("Cancel")}</Button>
       <Button type="submit" form={form} variant={danger ? "danger" : "primary"} disabled={busy || disabled}>{busy ? t("Saving…") : confirmLabel}</Button>
     </>}>
     <form id={form} onSubmit={event => void submit(event)}>

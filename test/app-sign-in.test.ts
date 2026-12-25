@@ -16,7 +16,8 @@ const count = (path: string) => sent.filter(request => request.path === path).le
 const renewals = () => sent.filter(({ path, body }) => path === "/oauth/token" && body.includes("grant_type=refresh_token"));
 const approvals = (person: Person) => person.server.inside(() => listOauthConnections(person.id));
 const signedOut = { ok: false, reason: "signed-out" };
-const on = (path: string, fault: Response | "undelivered" | "lost" | "silent" | "redirected") =>
+type Fault = Response | "undelivered" | "lost" | "silent" | "redirected";
+const on = (path: string, fault: Fault) =>
   (request: Sent) => request.path === path ? fault instanceof Response ? fault.clone() : fault : undefined;
 /** Fails only the first request to end an approval. */
 const oneFailedRevoke = (left = 1) => (request: Sent) => request.path === "/oauth/revoke" && left-- > 0 ? new Response(null, { status: 503 }) : undefined;
@@ -382,6 +383,34 @@ it("drops a name and an email that are not text", async () => {
   expect((await app.connect(ada)).account).toEqual({ subject: ada.id, email: undefined, displayName: undefined });
 });
 
+it("cleans the name and the email of a person, and compares them as the server sent them", async () => {
+  const server = installServer("https://one.example.org"), app = installApp(), ada = await server.person("Ada"), ben = await server.person("Ben");
+  const says = (id: string, displayName: string, email: string) => { server.fault = on("/api/v1/auth/me", refusing(200, { user: { id, displayName, email } })); };
+  const shown = { subject: ada.id, email: "ada@example.test", displayName: "Ada L" };
+  says(ada.id, " Ada\u202e\n\u200b L ", "ada@example.test\u2028");
+  const connection = await app.connect(ada);
+  expect(connection).toMatchObject({ account: shown, label: "ada@example.test" });
+
+  const attempt = await app.start(server.baseUrl, { connectionId: connection.id });
+  says(ben.id, "B".repeat(500), "\u200b");
+  expect(await attempt.finish(await browse(ben, attempt)))
+    .toEqual({ ok: false, reason: "wrong-account", account: { subject: ben.id, email: undefined, displayName: "B".repeat(60) } });
+  says(ada.id, "\u3164", "a".repeat(300) + "@example.test");
+  expect((await app.connect(ada, { connectionId: connection.id })).account).toEqual({ subject: ada.id, email: "a".repeat(254), displayName: undefined });
+
+  // Joiners belong to a name. One that starts with nothing to see, or never ends, is no name.
+  for (const [sent, kept] of [["علی\u200cرضا 👩\u200d🔬", "علی\u200cرضا 👩\u200d🔬"], ["\u3164".repeat(60) + "Ada", undefined], ["\u202e".repeat(5_000_000) + "A", undefined]]) {
+    says(ada.id, sent!, "ada@example.test");
+    expect((await app.connect(ada, { connectionId: connection.id })).account.displayName).toBe(kept);
+  }
+
+  // Known by its email only, as from the command line. An email that just looks the same is somebody else.
+  const imported = await app.connections.add({ baseUrl: server.baseUrl, account: { email: "ben@example.test" } });
+  const again = await app.start(server.baseUrl, { connectionId: imported.id });
+  says(ben.id, "Ben", "ben@example.test\u200b");
+  expect(await again.finish(await browse(ben, again))).toMatchObject({ ok: false, reason: "wrong-account", account: { email: "ben@example.test" } });
+});
+
 it("tells the network stack to refuse redirects in every request", async () => {
   const { server, app, connection } = await one();
   await app.open(connection.id);
@@ -434,13 +463,37 @@ it("says that a server is too old, and its release only when it is one", async (
   const { server, app, connection } = await one();
   // Servers up to 0.3.2 say no release.
   for (const [release, told] of [[undefined, {}], ["0.3.0", { release: "0.3.0" }], ["<b>Call this number</b>", {}]] as const) {
-    server.fault = ({ path }) => path === "/api/v1/instance" ? refusing(200, { release }) : path === "/api/v1/auth/app-session" ? refusing(404) : undefined;
+    server.fault = ({ path }) => path === "/api/v1/instance" ? refusing(200, { displayName: "Reslope", signInEnabled: true, apiVersions: ["1"], release }) : path === "/api/v1/auth/app-session" ? refusing(404) : undefined;
     expect(await app.open(connection.id)).toEqual({ ok: false, reason: "too-old", ...told });
   }
   // A server that went back to 0.3.0 does not know the app any more. The tokens work again after the next update.
   later(2 * 60 * minute);
   server.fault = ({ path }) => path === "/api/v1/instance" ? refusing(200) : path === "/oauth/token" ? refusing(401, { error: "invalid_client" }) : undefined;
   expect(await app.open(connection.id)).toEqual({ ok: false, reason: "too-old" });
+  server.fault = undefined;
+  expect(await app.open(connection.id)).toMatchObject({ ok: true });
+});
+
+it("takes a 404 for an old server only when the server itself says so", async () => {
+  const { server, app, connection } = await one(), instance = "/api/v1/instance", session = "/api/v1/auth/app-session";
+  const says = { displayName: "Reslope", signInEnabled: true, apiVersions: ["1"], features: ["app-session"], release: "0.4.0" };
+  const offline = { ok: false, reason: "offline" }, old = { ok: false, reason: "too-old", release: "0.4.0" };
+  const refuse = (path: string, answer: Fault) => { server.fault = request => on(instance, answer)(request) ?? on(path, refusing(404))(request); };
+  for (const [answer, result] of [
+    // A proxy answers while the server is away, or the server is back already.
+    [refusing(404), offline], [refusing(502), offline], ["undelivered", offline], [new Response("<!doctype html>"), offline], [refusing(200, { release: "0.3.0" }), offline],
+    [refusing(200, says), offline], [refusing(200, { ...says, apiVersions: ["1", "2"] }), offline],
+    [refusing(200, { ...says, features: [] }), old], [refusing(200, { ...says, features: undefined }), old], [refusing(200, { ...says, apiVersions: undefined }), old], [refusing(200, { ...says, apiVersions: ["2"] }), old],
+  ] as [Fault, object][]) {
+    refuse(session, answer);
+    expect(await app.open(connection.id)).toEqual(result);
+  }
+  // In the middle of a sign-in, and when tokens are renewed.
+  const attempt = await app.start(server.baseUrl), returned = await browse(await server.person("Ben"), attempt);
+  refuse("/oauth/token", refusing(200, says));
+  expect(await attempt.finish(returned)).toEqual(offline);
+  later(2 * 60 * minute);
+  expect(await app.open(connection.id)).toEqual(offline);
   server.fault = undefined;
   expect(await app.open(connection.id)).toMatchObject({ ok: true });
 });

@@ -109,6 +109,19 @@ it.each(["Switch account", "Sign out"])("blocks both actions until %s finishes a
   expect(button("Sign out").disabled || button("Switch account").disabled).toBe(false);
 });
 
+it("signs out before it goes to the login for another account", async () => {
+  let done!: () => void;
+  const logoutAuth = vi.fn(() => new Promise<void>(resolve => { done = resolve; }));
+  await menu({ loginHref: (_returnTo, switching) => switching ? "#login-as-another" : "#login", logoutAuth });
+  await click("Sam");
+  await click("Switch account");
+  expect(logoutAuth).toHaveBeenCalledOnce();
+  expect(window.location.hash).toBe("");
+  await act(async () => done());
+  expect(window.location.hash).toBe("#login-as-another");
+  window.location.hash = "";
+});
+
 type Answer = { status?: number; body: unknown } | "none";
 const workspace = { id: "studio", name: "Studio", disabledAt: null };
 const defaults = { policy: { audience: "tenant", comments: true }, tenantPolicy: { audience: "tenant", comments: true }, inherited: true };
@@ -233,7 +246,7 @@ it("shows no value after a change without an answer until the server says what i
 it("offers no choice while a shared library decides, and says when a shared folder does", async () => {
   await settings({ "/me/sharing/scopes": { body: { enabled: true, policy: { audience: "anyone", comments: true } } } });
   expect(host.querySelector("#new-artifacts select, #new-artifacts [role=switch]")).toBeNull();
-  expect(host.querySelector("#new-artifacts")!.textContent).toMatch(/Your shared library decides this\..*Anyone with the link/);
+  expect(host.querySelector("#new-artifacts")!.textContent).toMatch(/Your shared library decides this\. To change it, run reslope folders share all\..*Anyone with the link/);
   await act(async () => root.unmount());
   root = createRoot(host);
   await settings({ "/me/sharing/summary": { body: { sharedFolders: ["f1"], allShared: false } } });
