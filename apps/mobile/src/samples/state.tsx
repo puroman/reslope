@@ -5,15 +5,24 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DataProvider, type Data } from "@/data";
 import { sampleData, servers } from "@/samples/data";
 import { useMarker } from "@/samples/marker";
+import { Library, Reader } from "@/samples/over";
 import { Account, HeaderAndIcons, Settings } from "@/samples/parts";
 import { OpenLibrary } from "@/screens/open-library";
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
-export const states: Record<string, { screen: ReactElement; data?: Partial<Data> }> = {
+export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
   "first-address": { screen: <OpenLibrary /> },
   "first-typing": { screen: <OpenLibrary initialAddress={servers.team.host} /> },
   "settings-main": { screen: <Settings /> },
   "accounts-signout": { screen: <Account server={servers.team} signingOut /> },
+  "accounts-two": { screen: <Library />, tap: ["Team", "Settings"] },
+  "first-done": { screen: <Library signedIn /> },
+  "reader-controls": { screen: <Reader dark={false} /> },
+  "reader-controls-over-dark": { screen: <Reader dark /> },
+  "reader-more": { screen: <Reader dark={false} />, tap: ["More", "Unpin"] },
+  "reader-versions": { screen: <Reader sheet="versions" /> },
+  "comments-list": { screen: <Reader sheet="half" /> },
+  "comments-full": { screen: <Reader sheet="full" /> },
   "header-and-icons": { screen: <HeaderAndIcons /> },
 };
 
@@ -21,7 +30,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
 export function State() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const state = Object.hasOwn(states, name) ? states[name] : undefined;
-  const marker = useMarker(state ? name : "");
+  const marker = useMarker(state ? name : "", state?.tap);
   // A development warning would lie over the picture. The router loads this file at every start, so hide them only here.
   useFocusEffect(useCallback(() => {
     LogBox.ignoreAllLogs(true);
