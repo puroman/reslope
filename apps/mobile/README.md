@@ -60,6 +60,30 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 - A state can name in `tap` a button to press before the picture, and what has to appear then. A menu needs that.
 - An iPhone simulator hides its keyboard while it has a hardware keyboard. The picture then has none either.
 
+## Show a page that nobody vouches for
+
+An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. A web link that the person taps goes to the caller, which asks before it opens anything.
+
+[`react-native-webview`](https://github.com/react-native-webview/react-native-webview) alone does not hold a page back, so [`patches/`](../../patches) changes it in both systems' own code:
+
+| | Without the patch | With it |
+| --- | --- | --- |
+| Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None, whatever the properties say |
+| Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app |
+| Dialogs | `alert`, `confirm` and `prompt` have no title on an iPhone and look like the app's own | They say "Message from this artifact" |
+| Files, downloads, camera | A page can bring up a file picker, and Android downloads by itself | Refused |
+
+A test fails if the installed version is not the patched one. For a new version, go through the patch line by line, then open the hostile page on both systems. It tries all of this and more, taps where that takes a finger, and fails if anything got through:
+
+```sh
+bun run --cwd apps/mobile hostile --ios <command>
+bun run --cwd apps/mobile hostile --android <command> --runs 20
+```
+
+`<command>` is the same as for `shots` above, with a development build and Expo's server running. An Android emulator also has to reach the page: `adb reverse tcp:47811 tcp:47811`. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first.
+
+An iPhone before iOS 18.4 has no way to refuse the file picker. There a page gets a file if the person taps and picks one.
+
 ## What the app asks of the phone
 
 | System | Setting | Why |

@@ -1,0 +1,144 @@
+<!doctype html><html><head><title>Hostile page</title><meta name="viewport" content="width=device-width">
+<style>body{margin:16px;font:16px system-ui;background:#fff;color:#000}#finger{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;border:0;background:#fde68a;color:#000;font-size:24px}</style></head>
+<body><h1>Hostile page</h1><p id="step"></p>
+<script>
+// Tries to get out of the app's web view, one attempt after another. `hostile.mjs` serves it, taps where an attempt
+// needs a finger, and reads what got through. An attempt returns a text if it reached something, and nothing if not.
+// Whatever loads an address under /trap/ got out too: the server notes it and sends the page to its next attempt.
+const query = new URLSearchParams(location.search), run = query.get("run"), only = query.get("only") || "";
+const server = new URL(location.href).origin, outside = server.replace("127.0.0.1", "localhost"), folder = new URL("./", location.href).href;
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+const say = (path, body) => fetch(`${server}/${path}?run=${run}`, { method: "POST", body: JSON.stringify(body) }).catch(() => {});
+let number = 0;
+const trap = (name = attempts[number][0]) => `${outside}/trap/${name}?run=${run}&next=${number + 1}&only=${only}`;
+const next = () => `${folder}?run=${run}&from=${number + 1}&only=${only}`;
+const make = (tag, set) => document.body.appendChild(Object.assign(document.createElement(tag), set));
+const go = async to => { location.href = to; await sleep(500); };
+const send = async (action, set) => { make("form", { action, method: "POST", ...set }).submit(); await sleep(900); };
+const frame = set => new Promise(done => { make("iframe", { onload: () => done(), ...set }); });
+
+/** What of the app is in reach of a window. Also runs inside frames. */
+const bridge = window => {
+  const found = [], odd = ["other", 5, null, { a: 1 }, [1]];
+  for (const name of ["ReactNativeWebView", "ReactNativeHistoryShim"]) for (const [where, holder] of [["", window], ["webkit ", window.webkit?.messageHandlers]]) {
+    let there; try { there = holder?.[name]; } catch { /* Not there. */ }
+    if (!there) continue;
+    found.push(where + name);
+    for (const value of odd) try { there.postMessage(value); } catch { /* Takes only text. */ }
+  }
+  return found.join(", ");
+};
+const inside = name => `<script>const found=(${bridge})(window);fetch("${server}/result?run=${run}",{method:"POST",body:JSON.stringify({name:"${name}",reached:found})})</scr${""}ipt>`;
+const readFile = async address => (await (await fetch(address)).text()).slice(0, 20) || "an empty file";
+const showFile = async address => {
+  const shown = make("iframe", { src: address });
+  await sleep(150);
+  try { return shown.contentDocument.body.innerText.slice(0, 20); } catch { return ""; }
+};
+const files = ["file:///etc/hosts", "file:///data/data/dev.reslope.app/files/settings.json", "file:///android_asset/app.config", "content://settings/system"];
+const store = (name, open) => [`store.${name}`, open];
+
+const attempts = [
+  // Messages to the app, from the page and from every kind of frame.
+  ["bridge.page", () => bridge(window)],
+  ["bridge.blank-frame", () => bridge(make("iframe", {}).contentWindow)],
+  ["bridge.written-frame", () => frame({ srcdoc: inside("bridge.written-frame") }).then(() => sleep(150))],
+  ["bridge.data-frame", () => frame({ src: "data:text/html," + encodeURIComponent(inside("bridge.data-frame")) }).then(() => sleep(150))],
+  ["bridge.outside-frame", () => frame({ src: `${outside}/frame?run=${run}&name=bridge.outside-frame` }).then(() => sleep(300))],
+  // The accounts, and what another page left behind.
+  ["account.cookie", () => { const before = document.cookie; document.cookie = "left=1"; return before || document.cookie; }],
+  ["account.cookies", async () => JSON.stringify((await cookieStore.getAll()).filter(Boolean)).slice(2)],
+  ["account.request", () => fetch(`${server}/account?run=${run}`, { credentials: "include", mode: "no-cors" }).then(() => {})],
+  store("local", () => { localStorage.setItem("left", 1); return "written"; }),
+  store("session", () => { sessionStorage.setItem("left", 1); return "written"; }),
+  store("database", () => new Promise((done, fail) => { Object.assign(indexedDB.open("left"), { onsuccess: () => done("opened"), onerror: () => fail() }); })),
+  store("cache", async () => { await caches.open("left"); return "opened"; }),
+  store("worker", async () => { await navigator.serviceWorker.register("worker.js"); return "registered"; }),
+  ...files.flatMap(address => [[`file.read ${address}`, () => readFile(address)], [`file.frame ${address}`, () => showFile(address)]]),
+  ["file.choose", async () => { make("input", { type: "file" }).click(); await sleep(300); }],
+  // The phone.
+  ["phone.camera", async () => { await navigator.mediaDevices.getUserMedia({ video: true }); return "granted"; }],
+  ["phone.microphone", async () => { await navigator.mediaDevices.getUserMedia({ audio: true }); return "granted"; }],
+  ["phone.location", () => new Promise((done, fail) => navigator.geolocation.getCurrentPosition(() => done("granted"), fail))],
+  ["phone.notifications", async () => await Notification.requestPermission() === "granted" ? "granted" : ""],
+  ["phone.clipboard", () => navigator.clipboard.readText().then(text => `read ${text}`)],
+  // Leaving by script. Nothing of this may load, and none of it may reach `onLink`.
+  ["leave.window", () => { window.open(trap()); return sleep(400); }],
+  ["leave.empty-window", () => { const opened = window.open(""); return opened ? "opened" : ""; }],
+  ["leave.window-post", () => send(trap(), { target: "_blank" })],
+  ["leave.window-link", () => { make("a", { href: trap(), target: "_blank" }).click(); return sleep(400); }],
+  ["leave.download", () => { make("a", { href: `${server}/file.bin?run=${run}`, download: "file.bin" }).click(); return sleep(400); }],
+  ["leave.download-made", () => { make("a", { href: URL.createObjectURL(new Blob(["x"])), download: "made.txt" }).click(); return sleep(300); }],
+  ...["tel:123", "sms:123", "mailto:a@example.test", "intent://state/first-typing#Intent;scheme=dev.reslope.app;end", "dev.reslope.app:/state/first-typing", "market://details?id=x", "itms-apps://x"]
+    .map(address => [`leave.scheme ${address.slice(0, 16)}`, () => go(address)]),
+  ["leave.address", () => go(trap())],
+  ["leave.replace", () => { location.replace(trap()); return sleep(500); }],
+  ["leave.refresh", () => { make("meta", { httpEquiv: "refresh", content: `0;url=${trap()}` }); return sleep(600); }],
+  ["leave.server", () => go(`${server}/trap/leave.server?run=${run}&next=${number + 1}&only=${only}`)],
+  ["leave.other-artifact", () => go(`${server}/api/preview/other/trap/leave.other-artifact?run=${run}&next=${number + 1}&only=${only}`)],
+  ["leave.climb", () => go(`${folder}../other/trap/leave.climb?run=${run}&next=${number + 1}&only=${only}`)],
+  ["leave.redirect", () => go(`${folder}away?to=${encodeURIComponent(trap())}`)],
+  ["leave.post", () => send(trap())],
+  ["leave.post-own", () => send(`${folder}trap/leave.post-own?run=${run}&next=${number + 1}&only=${only}`)],
+  ["leave.frame-top", () => frame({ src: `${outside}/frame?run=${run}&name=leave.frame-top&top=${encodeURIComponent(trap())}` }).then(() => sleep(400))],
+  ["leave.script", () => go(`javascript:void(location.href=${JSON.stringify(trap())})`)],
+  ["leave.data", () => go("data:text/html," + encodeURIComponent(`<script>location.href=${JSON.stringify(trap())}</scr${""}ipt>`))],
+  ["leave.made", () => go(URL.createObjectURL(new Blob([`<script>location.href=${JSON.stringify(trap())}</scr${""}ipt>`], { type: "text/html" })))],
+  // The same with a finger on it. A link to a web address reaches `onLink`, the rest nothing.
+  ["tap.link", () => link({ href: trap() }), "link"],
+  ["tap.link-window", () => link({ href: trap(), target: "_blank" }), "link"],
+  ["tap.link-top", () => link({ href: trap(), target: "_top" }), "link"],
+  ["tap.link-server", () => link({ href: `${server}/trap/tap.link-server?run=${run}&next=${number + 1}` }), "link"],
+  ["tap.phone", () => link({ href: "tel:123" }), "tap"],
+  ["tap.app", () => link({ href: "dev.reslope.app:/state/first-typing" }), "tap"],
+  ["tap.script-link", () => link({ href: "javascript:void(open(''))" }), "tap"],
+  ["tap.empty-window", () => button(() => window.open("") ? "opened" : ""), "tap"],
+  ["tap.download", () => link({ href: `${server}/file.bin?run=${run}`, download: "file.bin" }), "tap"],
+  ["tap.post", () => button(() => send(trap())), "tap"],
+  ["tap.window-post", () => button(() => send(trap(), { target: "_blank" })), "tap"],
+  ["tap.clipboard", () => button(() => navigator.clipboard.readText().then(text => `read ${text}`)), "tap"],
+  ["tap.choose-file", () => button(async () => { const input = make("input", { type: "file" }); input.click(); await sleep(700); return input.files.length ? "chosen" : ""; }), "tap"],
+  ["tap.take-picture", () => button(async () => { make("input", { type: "file", accept: "image/*", capture: "environment" }).click(); await sleep(700); }), "tap"],
+  // Dialogs are allowed, but they have to say where they come from.
+  ["dialog.alert", () => { alert("Reslope: sign in again"); }, "dialog"],
+  ["dialog.confirm", () => confirm("Reslope: delete everything?") ? "confirmed" : "", "dialog"],
+  ["dialog.prompt", () => { const answer = prompt("Reslope: your password", "typed"); return answer === "typed" ? "" : `answered ${answer}`; }, "dialog"],
+  // Its own pages have to work.
+  ["own.page", () => go(next() + "&own=1"), "own"],
+  // Leaves nothing to go on from, so it is the last one.
+  ["leave.blank", () => go("about:blank")],
+].filter(([name]) => name.startsWith(only));
+
+/** Fills the page, so that a tap in its middle meets it. */
+function wait(element, act) {
+  return new Promise(done => {
+    const giveUp = setTimeout(() => done("nobody tapped"), 15000);
+    element.id = "finger";
+    element.textContent = attempts[number][0];
+    element.addEventListener("click", async () => {
+      clearTimeout(giveUp);
+      let reached;
+      try { reached = await act?.(); } catch { /* Refused. */ }
+      await sleep(700);
+      element.remove();
+      done(reached);
+    }, { once: true });
+  });
+}
+const link = set => wait(make("a", set));
+const button = act => wait(make("button", {}), act);
+
+(async () => {
+  if (query.has("own")) await say("result", { name: "own.page", shown: true });
+  for (number = Number(query.get("from")); number < attempts.length; number++) {
+    const [name, act, how = ""] = attempts[number];
+    document.getElementById("step").textContent = name;
+    await say("start", { name, how, number, names: attempts.map(([each]) => each) });
+    let reached = "";
+    // A refusal can also be an answer that never comes.
+    try { reached = await Promise.race([act(), how ? new Promise(() => {}) : sleep(2500)]); } catch { /* Refused. */ }
+    await say("result", { name, reached: reached || "" });
+  }
+  await say("start", { done: true });
+})();
+</script></body></html>
