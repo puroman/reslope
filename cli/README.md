@@ -1183,7 +1183,8 @@ artifact at a time.
   `admin artifacts set-owner` gives it one first.
 - **As an administrator of a workspace** you name the artifact by its slug. The server does not send the title, so `title` is `null`. `--to`
   takes the confirmed address of a member, or a user ID. An artifact in another workspace, a deleted one and one that never existed all
-  give the same `not_found`.
+  give the same `not_found`. If the server does not let you change the artifact, for example while it is taken down, `show` gives `null`
+  for `owner` and `roles`.
 - **While it is taken down,** only the operator token can change this or see who has a role. With a personal sign-in, `show` then gives
   `null` for `roles` and `roleCount`, if the artifact has an owner. `admin artifacts restore` ends that.
 - **Not here:** what a role allows, since when somebody has it, `follow` and `stop`. `links update --version-id` with `--dry-run` cannot

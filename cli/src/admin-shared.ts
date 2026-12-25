@@ -71,7 +71,7 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
   const say = (lines: string[]) => lines.forEach(line => io.out(oneLine(line)));
   /** What is missing, whom to ask for it, and the command. Only the powers somebody has can tell which of the two administrators of artifacts they are. */
   function lacking(power: Need, personal?: true, scopes = chosen().selection?.powers?.scopes ?? []) {
-    const command = (word: Power) => next("login --allow " + word), unknown = power === "artifacts" && !["admin", "workspaces"].some(scope => scopes.includes(scope));
+    const command = (word: Power) => next("login --allow " + word), unknown = power === "artifacts" && !["admin", "workspaces", "artifacts"].some(scope => scopes.includes(scope));
     const word = unknown || power === "artifacts" && scopes.includes("admin") ? "admin" : wordFor(power);
     return { allow: command(word), way: (unknown ? t(who.artifacts, { command: command("artifacts") }) + " " : "") + ways(word, command(word), personal), why: word === "artifacts" ? withoutSharing : ["artifacts", "download"].includes(power) ? withoutArtifacts : undefined };
   }
