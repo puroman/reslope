@@ -228,6 +228,15 @@ it("keeps the page and its open dialog when a request in the background finds th
   assert.equal(await shows("h1"), null);
 });
 
+it("keeps the page when the person comes back to the window just after the session ended", async () => {
+  await quiet();
+  await endSession();
+  await ask("run", 1, `void (window.kept = window.dispatchEvent(new Event("focus")))`);
+  await quiet();
+  assert.equal(await ask("run", 1, "window.kept"), true);
+  assert.match(await reading(1), /Confirm upload[^]*kept\.html/);
+});
+
 it("says that an upload failed when the session ended just before it, and takes the next one", async () => {
   await endSession();
   const before = server.calls.length;
