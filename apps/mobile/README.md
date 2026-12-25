@@ -58,7 +58,7 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 - `--ios` and `--android` are each an [`agent-device`](https://github.com/callstack/agent-device) command that is bound to one device. One of them is enough.
 - The build has to be installed and Expo's server running. The devices are left in light mode.
 - A state can name in `tap` a button to press before the picture, and what has to appear then. A menu needs that.
-- `reader-artifact`, `reader-deadlink` and `reader-dialog` show a page that `shots` itself serves. An Android emulator reaches it after `adb reverse tcp:47811 tcp:47811`.
+- `reader-artifact`, `reader-controls`, `reader-controls-over-dark`, `reader-deadlink` and `reader-dialog` show a page that `shots` itself serves. An Android emulator reaches it after `adb reverse tcp:47811 tcp:47811`.
 - An iPhone simulator hides its keyboard while it has a hardware keyboard. The picture then has none either.
 
 ## Show a page that nobody vouches for
@@ -151,7 +151,7 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 
 ## An open artifact
 
-A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact on the whole screen, with nothing of the app around it. The way back is the system's own.
+A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact on the whole screen, with one round button of the app over it. The system's own way back works too.
 
 - **The address** of the page is the work of [`createReading`](src/screens/reading.ts), without anything of a screen in it. Whoever has the address can open the artifact for half an hour, so it lives there in memory and nowhere else. The route has the artifact's name, title and version.
 - **It is renewed** two minutes before it ends, and as soon as the person comes back to the app. The page stays as it is. If the server gives no new one because the person may not open the artifact any more, the page goes. If the whole session has ended meanwhile, the next link in the page leads to its first page, under a new session.
@@ -159,6 +159,10 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **A newer version** that takes the place of the open one does not reload the page. It comes with the first link that fails.
 - **Below the clock** the page starts on both systems. On an iPhone it scrolls away under the clock, and a page with `viewport-fit=cover` has the whole screen. Android's web view cannot do either, so there every page ends at the clock, and above the three buttons on a phone that has them.
 - **Around the page** is its own color, not the app's. The clock and Android's buttons are dark or light as that color needs it, whatever the phone has. Android 8 and 9 lay a veil of their own behind the three buttons. The app takes the color from the screen, so it follows while the person scrolls. On Android the page's own color beside a card counts, and a header over the whole width does too.
+- **The controls** are in [`controls.tsx`](src/screens/controls.tsx). The button brings Back, Share and More. A touch of the page puts them away and still reaches the page: the app hears of it on the view around the web view, and puts nothing into the page.
+- **The button can be dragged** along both sides, which is the work of [`Handle`](src/parts/handle.tsx). Its place counts for every artifact. The app keeps it as a part of the height, so it is right on another screen too.
+- **With a screen reader** each touch only explores, so there the controls stay until the person goes back once. The next time leaves the artifact.
+- **Readable over every page:** on an iPhone the glass is dark over a dark page and light over a light one, whatever the phone has. An iPhone only says which color is at the top. On Android the controls have a surface in the app's own color, with a line or a shadow where it ends.
 - **A link to another site** opens in the system's browser sheet over the app, which shows the host.
 - **The browser** opens what the app cannot show yet: a document, and an artifact that uses something of the server that is not in the list `able` in [`artifact.tsx`](src/screens/artifact.tsx), such as shared data.
 - **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.

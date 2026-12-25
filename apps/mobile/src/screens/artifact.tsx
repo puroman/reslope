@@ -15,6 +15,7 @@ import { isDark } from "@/parts/contrast";
 import { Header, useTopSpace } from "@/parts/header";
 import { useKeyboardHeight } from "@/parts/keyboard";
 import { Loading } from "@/parts/loading";
+import { Controls, useControls } from "@/screens/controls";
 import { useReading, type Reading } from "@/screens/reading";
 
 interface Props {
@@ -34,7 +35,7 @@ const able: string[] = [];
 /** Without a list there is nothing special about it. A name that the app does not know is something it cannot do. */
 const opensHere = ({ uses = [] }: PreviewAddress) => uses.every(name => able.includes(name));
 
-/** One artifact on the whole screen, with nothing of the app around it. */
+/** One artifact on the whole screen, with nothing of the app around it and one button over it. */
 export function ArtifactPage({ library, slug, title, version, onBack, onLeave }: Props) {
   const { previewAddress, openInBrowser, openLink } = useData(), [edges, setEdges] = useState<Edges>();
   const { address, shown, stopped, problem, reading } = useReading(async (signal, known) => {
@@ -44,8 +45,9 @@ export function ArtifactPage({ library, slug, title, version, onBack, onLeave }:
     // The card can be old, and its version replaced since then.
     return version && !answer.ok && answer.reason === "missing" ? ask({}) : answer;
   });
-  // For the browser. The card's version can be gone, so it gets the one that the server has.
-  const elsewhere = address && !opensHere(address) && `/s/${encodeURIComponent(slug)}${version ? `?version=${encodeURIComponent(address.versionId)}` : ""}`;
+  // The card's version can be gone, so this names the one that the server has.
+  const page = `/s/${encodeURIComponent(slug)}${version && address ? `?version=${encodeURIComponent(address.versionId)}` : ""}`;
+  const elsewhere = address && !opensHere(address) && page, there = shown && !stopped && !problem, { open, setOpen, touched } = useControls(there);
   // Only in front: something else can lie above this page by now, and going back would close that.
   useFocusEffect(useCallback(() => {
     if (!elsewhere) return;
@@ -62,13 +64,17 @@ export function ArtifactPage({ library, slug, title, version, onBack, onLeave }:
     );
   }
   return (
-    <Screen edges={shown ? edges : undefined} onLeave={onLeave}>
+    <Screen edges={shown ? edges : undefined} onEscape={open ? () => setOpen(false) : onLeave}>
       <Bars edges={shown ? edges : undefined} />
       <Header title={title} hidden={!stopped} />
       {address && !elsewhere && (
-        <ArtifactView address={address.url} page={address.versionId} onShow={reading.shown} onEdges={setEdges} onStop={reading.stopped}
-          onFail={why => void reading.failed(why)} onLink={openLink} />
+        // Hears of a touch as the page does, and takes nothing from it.
+        <View className="flex-1" onTouchStart={touched}>
+          <ArtifactView address={address.url} page={address.versionId} onShow={reading.shown} onEdges={setEdges} onStop={reading.stopped}
+            onFail={why => void reading.failed(why)} onLink={openLink} />
+        </View>
       )}
+      {there && <Controls library={library} slug={slug} title={title} page={page} edges={edges} open={open} setOpen={setOpen} onLeave={onLeave} />}
       {!shown && !stopped && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}
     </Screen>
   );
@@ -84,11 +90,11 @@ function Bars({ edges }: { edges?: Edges }) {
 /** An iPhone's web view fills the screen: the system keeps the start of the page below the clock and puts its color around it.
     Android's does not know how, so there the page has the screen below the clock and above the three buttons, if there are any,
     and the app continues its colors. It ends above the keyboard too, which would hide the field that the person types in. */
-function Screen({ edges, onLeave, children }: { edges?: Edges; onLeave: () => void; children: ReactNode }) {
+function Screen({ edges, onEscape, children }: { edges?: Edges; onEscape: () => void; children: ReactNode }) {
   const top = useTopSpace(), { bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   // VoiceOver's gesture for back has to work from inside the page too, where nothing else hears it. If this view may collapse, the
   // system gets the page beside it and not in it.
-  if (Platform.OS === "ios") return <View className="flex-1 bg-background" collapsable={false} onAccessibilityEscape={onLeave}>{children}</View>;
+  if (Platform.OS === "ios") return <View className="flex-1 bg-background" collapsable={false} onAccessibilityEscape={onEscape}>{children}</View>;
   // The line that stands for gestures needs less, and a page may run under that.
   const height = bottom > 40 ? bottom : 0;
   return (
