@@ -25,7 +25,7 @@ export function useVersions(slug: string, open: string, wanted: boolean, share?:
 }
 
 /** One list: a line opens its version. Below it, what this person may do with the one that is open. */
-export default function VersionHistory({ slug, list: { fresh: data, error }, selected, href, Link, onChoose, onUpload, onRestoring, onRestored, mayRestore }: {
+export default function VersionHistory({ slug, list: { fresh: data, error, reload }, selected, href, Link, onChoose, onUpload, onRestoring, onRestored, mayRestore }: {
   slug: string;
   list: ReturnType<typeof useVersions>;
   selected: string;
@@ -55,9 +55,12 @@ export default function VersionHistory({ slug, list: { fresh: data, error }, sel
       .then(() => undefined, (error: Error) => error.message);
     setBusy(false);
     onRestoring?.(false);
-    // Also after a failure: the server may have restored it, and only its answer was lost.
+    if (failure) {
+      // The server may have restored it, and only its answer was lost.
+      void reload();
+      return setProblem(failure);
+    }
     window.dispatchEvent(new Event(OFFICIAL_CHANGED));
-    if (failure) return setProblem(failure);
     onRestored(version.number);
   }
   const failure = problem || error?.message;

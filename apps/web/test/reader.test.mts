@@ -247,6 +247,20 @@ test("a restore or a new name without an answer gives the dialog back", async t 
   await page.waitForSelector(".reader-title-input", { hidden: true });
 });
 
+test("a restore without a connection leaves the artifact on the screen", async t => {
+  const { page, open } = await start(t);
+  await open("/s/q3?version=ver-prior", "owner");
+  await openReaderMore(page);
+  await page.locator(readerItem("Versions")).click();
+  await page.waitForSelector(".version-list ::-p-text(Restore version 2)");
+  await page.setOfflineMode(true);
+  await page.locator(".version-list ::-p-text(Restore version 2)").click();
+  await page.waitForSelector(".version-list [role=alert] ::-p-text(Failed to restore)");
+  await new Promise(resolve => setTimeout(resolve, 500));
+  assert.ok(await page.$('[data-artifact-version="ver-prior"] .fs-frame'));
+  assert.ok(await page.$(".version-list [role=alert] ::-p-text(Failed to restore)"));
+});
+
 test("a list from before the open version is not shown when it cannot be read again", async t => {
   const { api, page, open } = await start(t);
   await open("/s/q3", "owner");
