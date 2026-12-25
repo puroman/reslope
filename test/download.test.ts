@@ -63,11 +63,11 @@ describe("Saving bytes from the application", () => {
 
   it.each([
     [403, JSON.stringify({ error: "No export permission" }), "No export permission"],
-    [502, "gateway error", "Download failed (502)"],
-  ] as const)("shows the error for HTTP %i without saving the response", async (status, body, message) => {
+    [502, JSON.stringify({ error: "Request failed" }), ""],
+  ] as const)("passes on a refusal, but not the words of a broken server, for HTTP %i without saving the response", async (status, body, message) => {
     const { node, save } = browser();
     const request = async () => new Response(body, { status });
-    await expect(downloadSite(request, "test", undefined)).rejects.toThrow(message);
+    await expect(downloadSite(request, "test", undefined)).rejects.toThrow(new Error(message));
     expect(node.click).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
   });

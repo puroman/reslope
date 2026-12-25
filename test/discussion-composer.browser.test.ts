@@ -113,7 +113,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     api.refuse(503, isPost, 2);
     await send();
     const alerts = () => page.$$eval('[role="alert"]', nodes => nodes.map(node => [node.textContent, node.closest(".comment-composer") !== null]));
-    const once = [["Could not save or load comments. Try again. Your draft is preserved. Retry", true]];
+    const once = [["Could not save the change. Your draft is preserved. Try again", true]];
     await page.waitForSelector(".comment-composer .comment-error");
     expect(await alerts()).toEqual(once);
     // A new element is announced again when the next attempt fails as well.
@@ -126,6 +126,15 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.locator(".comment-send-again").click();
     await closed();
     expect(await alerts()).toEqual([]);
+  });
+
+  it("does not say that a comment is unsaved when the answer got lost", async () => {
+    await open();
+    await write("Please check the total");
+    api.refuse(502, isPost);
+    await send();
+    await page.waitForSelector(".comment-composer .comment-error");
+    expect(await text(".comment-composer .comment-error")).toContain("No answer from the server. The change may have been saved.");
   });
 
   it("starts a comment on a place from the header of a phone and still offers replies", async () => {
@@ -448,7 +457,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     api.refuse(503, isUpload);
     await attach("one.png");
     await page.waitForSelector('.comment-upload-pending [role="alert"]');
-    await press("Retry");
+    await press("Try again");
     await attached(1);
     await attach("two.png", "three.png", "four.png", "five.png");
     await attached(4);
@@ -535,6 +544,17 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await send();
     await closed();
     expect(api.posted()).toMatchObject([{ body: "Hi! Ask @Ben today", mentions: [{ userId: "u-ben", label: "Ben", start: 8, end: 12 }] }]);
+  });
+
+  it("looks for people again from the keyboard", async () => {
+    await open();
+    await write("Ask ");
+    api.refuse(503, ({ path }) => path.endsWith("/mentions"));
+    await page.locator('[aria-label="Mention someone"]').click();
+    const again = await page.waitForSelector(".comment-mention-menu ::-p-text(Try again)");
+    await again!.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForSelector('.comment-mention-menu [role="option"]');
   });
 
   it("keeps the text on the screen when the browser refuses to store it", async () => {

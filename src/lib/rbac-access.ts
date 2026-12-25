@@ -13,7 +13,7 @@ import { ANONYMOUS_TENANT, INIT_TENANT, type ResourceRole, type TenantRole } fro
 import type { RbacQuery } from "@/lib/rbac-store";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { resolveSession } from "@/lib/session";
-import { auditor, personalTokenId, requirePower, type Auditor } from "@/lib/token-powers";
+import { auditor, personalTokenId, requirePower, tokenHas, type Auditor } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 export async function tenantActive(id: string) {
@@ -75,10 +75,17 @@ async function administrator(request: Request, tenant: string, session: Session 
   return await memberRole(tenant, session.userId) === "admin" ? "tenant-admin" : null;
 }
 
+/** What the power `artifacts` of a personal token is worth for the artifacts of a workspace. */
+export async function artifactPower(session: Session | null, tenant: string): Promise<ResourceRole | null> {
+  if (!session || !await tokenHas(session, "artifacts")) return null;
+  if (await tokenAdmin(session, "artifacts")) return "platform-admin";
+  return await memberRole(tenant, session.userId) === "admin" ? "tenant-admin" : null;
+}
+
 export async function managementRole(request: Request, site: Site, session: Session | null): Promise<ResourceRole | null> {
   if (!managementReason(request)) return null;
-  if (administers(request, site.id) && await tokenAdmin(session, "artifacts")) return "platform-admin";
-  return administrator(request, site.tenantId, session);
+  const given = administers(request, site.id) ? await artifactPower(session, site.tenantId) : null;
+  return given ?? administrator(request, site.tenantId, session);
 }
 
 /** What `administrator` is for a browser, for a personal token. Only the management of a workspace asks here, never access to an artifact. */

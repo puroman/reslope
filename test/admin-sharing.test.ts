@@ -6,7 +6,7 @@ import { getSiteBySlug } from "@/lib/db-sites";
 import { managementRole } from "@/lib/rbac-access";
 import { resolveSession } from "@/lib/session";
 import { bearer, home, member, separateAccounts } from "./fixtures/agent-account";
-import { administers, brief, library, made, send, serverAdmins, token, type Headers } from "./fixtures/scoped-tokens";
+import { brief, library, made, send, serverAdmins, token, type Headers } from "./fixtures/scoped-tokens";
 
 /** Runs once, right after the next entry in the server's log, or fails instead of it. */
 const log = vi.hoisted(() => ({ fails: false, then: undefined as (() => Promise<unknown>) | undefined }));
@@ -108,7 +108,6 @@ const calls = [["GET", "/sharing"], ["PUT", "/sharing", { visibility: "public" }
 it("changes and shows nothing without a reason, the power, the role or a record", async () => {
   const { ada, ben, headers, sent, address, entries } = await start();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  await administers(ben);
   const before = await state();
   const [older, person] = [(await token(ada, "sign-ins workspaces admin")).headers, (await token(ben, "sign-ins workspaces artifacts")).headers];
   for (const [method, path, data] of calls) {

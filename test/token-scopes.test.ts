@@ -98,13 +98,14 @@ describe("approving", () => {
     expect(await outcome(ada, ["sign-ins", "workspaces"])).toBe("workspaces");
     expect(await outcome(workspace, ["workspaces"])).toBe("approved");
     expect(await outcome(workspace, ["workspaces", "admin"])).toBe("admin");
-    expect(await outcome(workspace, ["artifacts"])).toBe("artifacts");
+    expect(await outcome(workspace, ["artifacts"])).toBe("approved");
+    expect(await outcome(ada, ["artifacts"])).toBe("artifacts");
     expect(await outcome(server, ["admin"])).toBe("approved");
     expect(await outcome(server, ["admin", "artifacts"])).toBe("approved");
     vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator");
     expect(await outcome(ada, ["admin"], bearer("operator"))).toBe("admin");
     await rbacQuery("UPDATE tenants SET disabled_at=1 WHERE id=$1", [INIT_TENANT]);
-    try { expect(await outcome(workspace, ["workspaces"])).toBe("workspaces"); }
+    try { for (const scope of ["workspaces", "artifacts"]) expect(await outcome(workspace, [scope])).toBe(scope); }
     finally { await rbacQuery("UPDATE tenants SET disabled_at=NULL WHERE id=$1", [INIT_TENANT]); }
   });
 

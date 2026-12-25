@@ -32,6 +32,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `token-sign-out` | `DELETE /api/v1/me/tokens/current` ends the personal token that the request carries |
 | `upload-cancel` | `DELETE /api/v1/uploads/<versionId>` gives up an open upload |
 | `upload-list` | `GET /api/v1/uploads` lists your open uploads. The list and each upload show the target and progress. `GET /api/v1/operations/<key>` identifies the upload holding the key |
+| `workspace-admin-sharing` | The addresses of `admin-sharing` also serve an administrator of a workspace, for the artifacts in it, with a personal token that has the scope `artifacts`. The download does not |
 
 **If you write a client:**
 
@@ -87,7 +88,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 `POST /api/v1/device/start` takes two optional fields. `name` is what your program calls itself: one line, at most 60 characters. It becomes the name of the token. `scopes` asks for more than an ordinary token has: `sign-ins`, `workspaces`, `admin` or `artifacts`. A server without the feature `admin-download` does not know `artifacts` and refuses the request.
 
 - **What each one opens** is listed [below](#give-a-token-extra-powers). Everything else works as with an ordinary token.
-- The person sees the name, each power and the end date, and allows all of it or nothing. They need the role themselves: `workspaces` takes an administrator of a workspace, `admin` and `artifacts` an administrator of the server.
+- The person sees the name, each power and the end date, and allows all of it or nothing. They need the role themselves: `workspaces` takes an administrator of a workspace, `admin` one of the server, and `artifacts` either of them. A server without the feature `workspace-admin-sharing` wants an administrator of the server for `artifacts` too.
 - The token ends 30 days after the approval. From then on every request with it gets `401` with the code `token_expired`, or `session_ended` if it also names an account. A token without scopes does not end.
 - The answer of `POST /api/v1/device/poll`, `GET /api/v1/auth/me` (under `token`) and the list of tokens show `scopes` and `expiresAt`, in milliseconds.
 
@@ -242,12 +243,13 @@ A personal token publishes and works with your artifacts. For more, ask for a sc
 | `sign-ins` | `GET /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
 | `workspaces` | `GET, PATCH /tenants/<tenantId>`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
 | `admin` | Everything under `/admin/` except the download and the sharing of an artifact, `POST /tenants`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /tenants` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
-| `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else, so ask for `admin` as well to find artifacts | Administrator of the server |
+| `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else. An administrator of the server also needs `admin` to find artifacts | Administrator of the server. For everything but `download` also of the workspace that the artifact is in |
 
 All addresses start with `/api/v1`.
 
 - **Without the scope** you get `403` with `{"code": "insufficient_scope", "scope": "workspaces"}`. The scope is the word to ask for.
 - **With the scope but without the role** you get `403` with the code `role_required`. A new token does not help.
+- **For a role you may not know about** you get `404`, as for an ID that does not exist: `/authorization/bindings/<id>` for a role on a workspace you do not administer, and everything under `/authorization/` about an artifact you cannot open.
 - **Never, with any scope:** create a token, approve a device or an app, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The one exception is what `artifacts` opens. The addresses under `/api/v1/artifacts/` stay closed, also with that scope. The tools of an agent and the tokens of apps gain nothing either.
 - **The log names the token.** The server's log and the record of a workspace have `token` with its `id` and `name`, next to the person. It is `null` for a browser and in older entries.
 
@@ -301,8 +303,8 @@ These three answer with `site`, which has `id`, `slug`, `updatedAt`, `takenDownA
 
 - **Reason:** required in the header `X-Management-Reason`, up to 500 characters. With `X-Management-Reason-Encoding: percent` the server decodes it, which you need for anything but plain ASCII. Without a usable reason you get `400` with the code `reason_required`.
 - **Log:** `site.download`, `site.access_view` or `site.access_change`, with the person, their token and the reason. It is saved before the server does anything else. If that fails, so does the request. The entry says what was asked for, so it is also there if the server then refuses the change. The artifact's owner sees the action and the reason, but not who it was.
-- **Who:** as above, but a personal token needs the scope `artifacts`. The scope `admin` alone is refused.
-- **Not found:** `404` if the artifact does not exist or is deleted, or if its workspace is disabled.
+- **Who:** as above, but a personal token needs the scope `artifacts`. The scope `admin` alone is refused. With that scope an administrator of a workspace may also see and change who can open the artifacts in it, but not download them.
+- **Not found:** `404` if the artifact does not exist or is deleted, or if its workspace is disabled. An administrator of a workspace gets the same answer for an artifact in another one.
 
 **Download any artifact.** `GET /api/v1/admin/artifacts/<slug>/download` sends the current version as it was uploaded, or as a ZIP of its files. With `version` it sends another version. It also works for an artifact that is private or taken down.
 
@@ -311,7 +313,7 @@ Shared data and comments are not included.
 **See and change who can open any artifact.** These addresses under `/api/v1/admin/artifacts/<slug>/` take and answer the same as those of the owner under `/api/v1/artifacts/<slug>/`:
 
 - `GET, PUT sharing`: the access level, and with `?panel=1` the people and roles
-- `GET, PUT main-sharing`: the main link with its passcode
+- `GET, PUT main-sharing`: the main link with its passcode. `GET` also has `artifact` with the `title`, `tenantId`, `ownerId` and `takenDownAt`
 - `GET, POST shares`; `PATCH, DELETE shares/<shareId>`; `POST, DELETE shares/<shareId>/grants`: separate links and who is invited to them
 - `GET, POST bindings`; `PATCH, DELETE bindings/<id>`: roles. They work like `/api/v1/authorization/bindings`, but without `resource`, because the address names the artifact
 
@@ -322,7 +324,7 @@ While an artifact is taken down, only the operator token can change who can open
 | `400` | A parameter or field is missing or outside its limits. For an account: it does not exist, is already in that state, or cannot be disabled, because it is your own, administers the server or is the only active administrator of an enabled workspace. For a workspace: it is unknown, disabled or `anonymous`, or the account is a guest and it is not `init`. For an artifact: it does not exist, is already in that state, is deleted when you take it down or end that, or the server has started to remove its files |
 | `401` | You don't administer this server, or a change with a web session came without the right `Origin`. The answer does not say whether a token has ended or belongs to nobody. `GET /api/v1/auth/me` does |
 | `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
-| `403` with `code: "role_required"` | A personal token with the scope, but its person does not administer this server |
+| `403` with `code: "role_required"` | A personal token with the scope, but its person does not administer this server. For the sharing of an artifact: nor any workspace |
 | `429` | Too many requests. Not for the default workspace |
 
 Every error has `error`, a sentence for people.

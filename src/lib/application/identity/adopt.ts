@@ -3,13 +3,13 @@ import { errorResponse, json } from "@/lib/api-http";
 import { AuthError, EditForbiddenError } from "@/lib/auth";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
-import { isGuestUser } from "@/lib/guest";
+import { assertMayOwn } from "@/lib/guest";
 import { toSite } from "@/lib/metadata-model";
 import { tenantActive, recordRbacAudit } from "@/lib/rbac-access";
 import { isTokenSession } from "@/lib/publish-token";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { moveRevision } from "@/lib/sharing/main";
-import { destination, requireMembership, requireOwner, signedIn } from "@/lib/sign-in/accounts";
+import { destination, requireMembership, signedIn } from "@/lib/sign-in/accounts";
 import type { Session } from "@/lib/types";
 
 const claimable = "owner_id IS NULL AND deleted_at IS NULL AND taken_down_at IS NULL AND tenant_id='anonymous'";
@@ -28,6 +28,7 @@ function transfer(session: Session, tenant: string, browser: string, ids?: strin
   const owner = session.userId;
   return rbacTransaction(async query => {
     await assertSessionCurrent(query, session);
+    await assertMayOwn(query, owner);
     const membership = await query(`SELECT 1 FROM tenants t
       JOIN authorization_tenant_members m ON t.id = m.tenant_id
       WHERE t.id=$1 AND t.disabled_at IS NULL AND m.user_id=$2`, [tenant, owner]);
@@ -50,7 +51,6 @@ export async function POST(request: Request) {
   try {
     if (!csrfSafe(request)) throw new AuthError("Confirm ownership on this site");
     const session = signedIn(await resolveSession(request));
-    await requireOwner(session, isGuestUser);
     const { tenantId, accountId, siteIds } = await request.json() ?? {};
     const target = destination(tenantId);
     if (target === null) return json({ error: "Select a tenant for these artifacts" }, 400);
