@@ -590,7 +590,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     });
   }
   async function like() {
-    const failed = t("Your like was not saved. Try again.");
+    const failed = t("Could not confirm your like. Try again.");
     try {
       const loved = await pressLike();
       if (notice.text === failed) setNotice("");

@@ -464,7 +464,7 @@ test("anonymous authorization uses the gateway address for API rate limits", asy
   };
   const consent = await fetch(web + "/oauth/authorize?client_id=fixture", { headers });
   assert.equal(consent.status, 200);
-  assert.match(await consent.text(), /Sign in to connect an app/);
+  assert.match(await consent.text(), /Sign in to connect an app\b/);
   const authorization = api.requests.find(request => request.path === basePath + "/api/v1/oauth/authorize");
   assert.equal(authorization!.realIp, headers["x-real-ip"]);
   assert.equal(authorization!.forwardedFor, headers["x-forwarded-for"]);

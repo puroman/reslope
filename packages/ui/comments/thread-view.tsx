@@ -139,14 +139,14 @@ export function ThreadHeader({ detail, source, at, count, busy, menu, onStep, on
 }) {
   const t = useT(), { permissions, thread } = detail;
   const resolved = thread.resolution.status === "resolved";
-  return <header className={cn("flex flex-none items-center gap-0.5 border-b border-border p-1.5", touchRow, onBack && "comment-panel-header min-h-12 touch-none py-0 pe-(--panel-tools) in-data-[mode=float]:cursor-grab in-data-[mode=sheet]:min-h-10.5 in-data-[mode=sheet]:pt-0.5")}>
+  return <header className={cn("@container flex flex-none items-center gap-0.5 border-b border-border p-1.5", touchRow, onBack && "comment-panel-header min-h-12 touch-none py-0 pe-(--panel-tools) in-data-[mode=float]:cursor-grab in-data-[mode=sheet]:min-h-10.5 in-data-[mode=sheet]:pt-0.5")}>
     {onBack && <Button variant="ghost" size="sm" iconOnly aria-label={t("All comments")} onClick={onBack}><ArrowLeft /></Button>}
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Previous comment")} title={`${t("Previous comment")} (P)`} disabled={at < 1} onClick={() => onStep(-1)}><ChevronUp /></Button>
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Next comment")} title={`${t("Next comment")} (N)`} disabled={at < 0 || at >= count - 1} onClick={() => onStep(1)}><ChevronDown /></Button>
     <span className={cn("thread-count min-w-0 flex-1 truncate px-1 whitespace-nowrap max-sm:invisible max-sm:w-0 max-sm:px-0 tabular-nums", quietText)}>{at >= 0 && t("{n} of {count}", { n: at + 1, count })}</span>
-    {(resolved ? permissions.canReopen : permissions.canResolve) && <Button variant="ghost" size="sm" aria-disabled={busy || undefined}
+    {(resolved ? permissions.canReopen : permissions.canResolve) && <Button variant="ghost" size="sm" className="pointer-coarse:min-w-11" aria-disabled={busy || undefined}
       title={resolved ? undefined : `${t("Resolve and open the next comment")} (E)`} onClick={() => { if (!busy) onToggleResolved(); }}>
-      {resolved ? <RotateCcw /> : <Check />}{t(resolved ? "Reopen" : "Resolve")}
+      {resolved ? <RotateCcw /> : <Check />}<span className="@max-[18rem]:sr-only">{t(resolved ? "Reopen" : "Resolve")}</span>
     </Button>}
     <Popover label={t("Comment options")} align="end" trigger={<Button variant="ghost" size="sm" iconOnly className="thread-options" aria-label={t("Comment options")}><Ellipsis /></Button>}>
       <div className={cn("comment-workspace thread-menu -m-1 grid w-65 gap-1 max-sm:w-76", bodyText)}><p className={cn("m-0 px-2 py-1", quietText)}>{source}</p>{menu}</div>

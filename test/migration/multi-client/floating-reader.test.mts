@@ -116,7 +116,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
     ? request.respond({status:503,body:"Unavailable"}) : request.continue();
   page.on("request", rejectLove);
   await page.locator(".quick-love").click();
-  await page.waitForFunction(() => document.body.innerText.includes("Your like was not saved"));
+  await page.waitForFunction(() => document.body.innerText.includes("Could not confirm your like"));
   assert.equal(await page.$(".love-cloud"),null);
   await page.setRequestInterception(false);
   page.off("request", rejectLove);

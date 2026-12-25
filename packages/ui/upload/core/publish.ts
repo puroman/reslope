@@ -132,7 +132,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
     if (title) form.set("title", title);
     const path = version ? `/api/v1/artifacts/${encodeURIComponent(version.slug)}/versions?${new URLSearchParams({ expected_version: version.expected })}` : "/api/v1/artifacts";
     const answer = await publishOnce(path, attempt, { body: form });
-    return accept(answer, version ? t("The new version was not uploaded") : t("Publish failed ({status})", { status: answer.status }));
+    return accept(answer, version ? t("Could not confirm the new version. Try again to check.") : t("Publish failed ({status})", { status: answer.status }));
   }
 
   /** Sends what the server does not have yet. False means that it holds a different archive. */
@@ -206,7 +206,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
         if (mine == null) return null;
         if (remembered) saved.delete(remembered.key);
         if (mine) {
-          if (version && job.status === "failed" && job.retryable) await ask(`/api/v1/uploads/${attempt.session}/retry`, t("The new version was not uploaded"), { method: "POST" });
+          if (version && job.status === "failed" && job.retryable) await ask(`/api/v1/uploads/${attempt.session}/retry`, t("Could not confirm the new version. Try again to check."), { method: "POST" });
           return finish(attempt.session);
         }
         startOver();
@@ -233,7 +233,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
     const query = new URLSearchParams({ ...(version && { expected_version: version.expected }), ...(options && { async: "1" }) });
     attempt.committed = true;
     const answer = await publishOnce(`/api/v1/uploads/${attempt.session}/commit?${query}`, attempt, json({ official: Boolean(official), draft: draft || undefined }));
-    const data = accept(answer, version ? t("The new version was not uploaded") : t("Could not finish the upload"));
+    const data = accept(answer, version ? t("Could not confirm the new version. Try again to check.") : t("Could not finish the upload"));
     if (!jobIn(answer)) return published(data, upload);
     if (remembered) saved.delete(remembered.key);
     return finish(attempt.session);
