@@ -4,15 +4,23 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Breaking changes
+
+- **"Upload new version" no longer offers "Set as official version" and "Choose folder".** An official version stays the official one; `reslope versions official` changes it. For an artifact made from a folder, choose an archive, or use `reslope update` with the folder.
+
 ### Changed
 
+- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name.
+- **"Upload new version" works like "Upload".** It opens the file dialog at once, then asks one short question that names the next version and who will be able to open it. You can go on reading while the file is on its way, and then see the new version. An older version that you opened stays open and offers the new one. If someone else published meanwhile, you are asked again.
 - **The pages before an artifact are much plainer.** Approving a program, "Access denied", "Page not found" and a link that no longer works each show a title, one or two sentences and one main button. The approval still says who the program acts as, what it may do and how to stop it.
-- **Signing in from the Reslope app takes one short page.** It names the account, says that the app gets full access and warns you to allow only a sign-in you started yourself. "Switch account" is there too, and on a phone every button is on the first screen.
 - **Without signing in, a private artifact asks you to sign in.** With an account that has no access, the page names it and offers "Switch account".
 - **A shared folder looks like the library.** Its cards have pictures, and the name of the person who shared it stands once at the top. "Can comment" and the workspace on each card are gone.
+- **Signing in from the Reslope app takes one short page.** It names the account, says that the app gets full access and warns you to allow only a sign-in you started yourself. "Switch account" is there too, and on a phone every button is on the first screen.
 
 ### Fixed
 
+- **A refused or interrupted upload keeps your file.** The message offers "Try again", so you do not have to choose the file again. ([#300](https://github.com/puroman/reslope/issues/300))
+- **"Upload new version" refuses a file of the wrong kind at once.** If you choose an archive for a PDF, for example, it says which files fit, before anything is sent. ([#86](https://github.com/puroman/reslope/issues/86))
 - **"Switch account" on "Access denied" no longer signs you out in the desktop app.** It leads to your other accounts, like the account menu. ([#339](https://github.com/puroman/reslope/issues/339))
 
 ## 0.3.6 (2026-12-25)

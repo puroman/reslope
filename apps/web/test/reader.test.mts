@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import type { Page } from "puppeteer-core";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { openChromium, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
@@ -185,6 +188,70 @@ test("a new version is not called older because of a list from before it", async
   await page.waitForSelector('.ver-row[aria-current="true"] ::-p-text(Version 4)');
   assert.equal(await page.$(".reader-state"), null);
 });
+
+const NEW = { id: "ver-new", number: 4, current: true, source: "upload", fileCount: 1, createdAt: Date.now(), entry: "index.html", byteSize: 1460 };
+const question = "[role=dialog][data-open]:has(.upload-content)";
+/** Presses "Upload new version", which opens the file dialog of the browser at once. */
+async function chooseNext(t: TestContext, page: Page, name: string) {
+  const directory = await mkdtemp(join(tmpdir(), "artifact-web-version-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, name), "<h1>Next</h1>");
+  await openReaderMore(page);
+  await page.locator(readerItem("Versions")).click();
+  await page.waitForSelector(".ver-row");
+  const [chooser] = await Promise.all([page.waitForFileChooser(), page.locator(".version-list ::-p-text(Upload new version)").click()]);
+  await chooser.accept([join(directory, name)]);
+  await page.waitForSelector(question);
+}
+
+for (const [from, meanwhile] of [["", ""], ["?version=ver-prior", ""], ["", "?version=ver-prior"]]) {
+  const stays = from || meanwhile;
+  test(`an upload from ${from || "the newest version"}${meanwhile && ", with an older one opened meanwhile,"} ${stays ? "only offers" : "shows"} the new version`, async t => {
+    const { api, page, open } = await start(t);
+    api.changeReader({ kind: "single" });
+    await open("/s/q3" + from, "owner");
+    await chooseNext(t, page, "next.html");
+    await page.waitForSelector(".version-list", { hidden: true });
+    assert.match(await page.$eval(question, dialog => dialog.textContent!), /It becomes version 4 of “.+”\. .*The owner and everyone it is shared with will be able to open it\./);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(question, { hidden: true });
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More");
+    await chooseNext(t, page, "next.html");
+    let address = "", published = false, answer = () => {};
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      if (!request.url().includes("/q3/versions")) return void request.continue();
+      if (request.method() !== "POST") {
+        const older = ["ver-current", "ver-prior"].map((id, index) => ({ ...NEW, id, number: 3 - index, current: !published && !index }));
+        return void request.respond({ contentType: "application/json", body: JSON.stringify({ versions: [...published ? [NEW] : [], ...older], currentVersionId: published ? NEW.id : "ver-current" }) });
+      }
+      address = request.url();
+      answer = () => {
+        published = true;
+        // An address that names a version goes on getting that one.
+        if (!stays) api.changeReader({ kind: "single", version: NEW });
+        void request.respond({ contentType: "application/json", body: JSON.stringify({ slug: "q3", versionId: NEW.id }) });
+      };
+    });
+    await page.setViewport({ width: 390, height: 800 });
+    await page.locator(question + " button[data-variant=primary]").click();
+    await page.waitForSelector(".inline-upload-feedback");
+    while (!address) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.ok(await page.evaluate(() => document.querySelector(".inline-upload-feedback")!.getBoundingClientRect().bottom <= document.querySelector("#reader-tools")!.getBoundingClientRect().top), "the progress leaves the controls free");
+    if (meanwhile) {
+      await openReaderMore(page);
+      await page.locator(readerItem("Versions")).click();
+      await page.locator(`.ver-row[href$="${meanwhile}"]`).click();
+      await page.waitForSelector('[data-artifact-version="ver-prior"]');
+    }
+    answer();
+    await page.waitForSelector(".reader-note ::-p-text(Version 4 is ready)");
+    if (stays) await page.waitForSelector(".reader-way-out ::-p-text(Open version 4)");
+    await page.waitForSelector(`[data-artifact-version="${stays ? "ver-prior" : "ver-new"}"]`);
+    assert.equal(new URL(address).searchParams.get("expected_version"), "ver-current", "also from an older version");
+    assert.equal(new URL(page.url()).search, stays);
+  });
+}
 
 test("the versions stay open until a restore has its answer", async t => {
   const { page, open } = await start(t);
