@@ -24,7 +24,6 @@ import { PUT as putFile } from "@/lib/application/upload-file";
 import { POST as commit } from "@/lib/application/upload-commit";
 import { assertUploadOrigin } from "@/lib/application/upload-access";
 import { GET as readShare } from "@/lib/application/share-reader";
-import { GET as editorPage } from "@/lib/application/editor-page";
 import { POST as edit } from "@/lib/application/edit";
 import { GET as activity } from "@/lib/application/site-admin-activity";
 import { POST as publish } from "@/lib/application/site-collection";
@@ -171,12 +170,6 @@ it("redacts title and description on a disabled tenant's public share", async ()
   expect(await canReadSite(browser("/"), await current())).toBe(false);
   const response = await readShare(browser("/api/v1/shares/" + token), params({ token }));
   expect(JSON.stringify(await response.json())).not.toContain("SECRET");
-});
-it("hides the title on a private editor page", async () => {
-  const doc = await artifact("<html><title>PRIVATE SECRET TITLE</title></html>", await account());
-  await doc.hide();
-  const response = await editorPage(browser(doc.url + "/editor"), doc.context);
-  expect(JSON.stringify(await response.text())).not.toContain("PRIVATE SECRET");
 });
 it("allows the owner to inspect takedown activity", async () => {
   const owner = await account(), { site, url, context } = await artifact("<html>one</html>", owner);

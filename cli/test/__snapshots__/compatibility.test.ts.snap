@@ -51,13 +51,15 @@ Commands:
   status [dir]                     Compare a linked folder with its artifact:
                                    the same, changed here, newer on the server,
                                    or changed on both sides. Changes nothing.
-  versions                         List, restore and designate versions of an
-                                   artifact
+  versions                         List, compare, await, restore and designate
+                                   versions of an artifact
   lifecycle                        Manage artifact lifecycle
   edit [options] <slug> <path>     Edit one remote text file using exact
                                    replacements or a complete local file
   fork [options] <slug>            Copy a remote artifact into a new independent
                                    artifact, leaving its source unchanged
+  open [options] <slug>            Open an artifact in the browser, and print
+                                   its address
   info [options] <slug>            Inspect a remote artifact: kind, current
                                    version, files and history; optionally
                                    sharing records
@@ -150,6 +152,9 @@ Common tasks:
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope access people YOUR_SLUG            # who has a role on it; access grant and revoke change that
   reslope info YOUR_SLUG                     # version and file names
+  reslope open YOUR_SLUG                     # in the browser; --print only shows the address
+  reslope versions diff YOUR_SLUG            # what the newest version changed
+  reslope versions wait YOUR_SLUG            # until there is a new version
   reslope uploads list                       # my uploads: open, submitted, and what failed
   reslope data ls YOUR_SLUG                  # visible shared data collections
   reslope admin status                       # run the server: state, accounts, artifacts, settings
@@ -1325,6 +1330,9 @@ Options:
   --new <text>             Replacement text, or an empty string to delete the
                            match
   --expected-version <id>  Version read before editing. Conflicts exit 4.
+  --from-version <id>      With --file: build on this earlier version instead of
+                           the current one. What came after it is not in the new
+                           version.
   --capabilities <file>    version capability declaration as a JSON file; omit
                            to inherit, use {} to clear
   -h, --help               display help for command",
@@ -1341,6 +1349,8 @@ Options:
                      <slug>-with-data.zip); you must manage the data
   --manifest         return the file list, version and capability declaration as
                      JSON
+  --original         the uploaded file itself, byte for byte (default <slug>
+                     with its own ending)
   -h, --help         display help for command",
   "reslope find": "Usage: reslope find [options] [query...]
 
@@ -1563,8 +1573,9 @@ Inspect a remote artifact: kind, current version, files and history; optionally
 sharing records
 
 Options:
-  --shares    include share summaries (requires owner permission)
-  -h, --help  display help for command",
+  --shares           include share summaries (requires owner permission)
+  --version-id <id>  show the files and details of this version
+  -h, --help         display help for command",
   "reslope lifecycle": "Usage: reslope lifecycle [options] [command]
 
 Manage artifact lifecycle
@@ -1689,6 +1700,15 @@ Options:
 
 Options:
   -h, --help  display help for command",
+  "reslope open": "Usage: reslope open [options] <slug>
+
+Open an artifact in the browser, and print its address
+
+Options:
+  --version-id <id>  open this version
+  --print            only print the address
+  -h, --help         display help for command
+The browser uses its own sign-in. The address never contains a token.",
   "reslope outline": "Usage: reslope outline [options] <slug>
 
 Show the extracted text outline of an artifact
@@ -1777,6 +1797,10 @@ Options:
   --expected-version <id>          require this current artifact version before
                                    writing
   --expected-preview-revision <n>  require this preview revision before writing
+  --save <file>                    save the picture that the library shows to
+                                   this file
+  --for <what>                     with --save: the picture that chats show for
+                                   a link to the artifact (choices: "link")
   -h, --help                       display help for command",
   "reslope publish": "Usage: reslope publish [options] <path>
 
@@ -2161,19 +2185,37 @@ Options:
 Without --wait the exit code is 0 for every state, also for a failed upload: read status, reason and retryable.",
   "reslope versions": "Usage: reslope versions [options] [command]
 
-List, restore and designate versions of an artifact
+List, compare, await, restore and designate versions of an artifact
 
 Options:
   -h, --help                             display help for command
 
 Commands:
-  list <slug>                            Show the version history, newest first
+  list <slug>                            Show the version history, newest first, and who made each version
   restore <slug> <versionId>             Restore an earlier version as a new current version
   official [options] <slug> [versionId]  Designate the single official version, or clear it; latest contents are unchanged
-  help [command]                         display help for command",
+  diff [options] <slug> [from] [to]      Compare two versions: files added, removed and changed, and the changed lines of text files
+  wait [options] <slug>                  Wait until there is a new version, and print its ID
+  help [command]                         display help for command
+
+For an artifact that is itself named like one of these commands, write the command first: reslope versions list diff",
+  "reslope versions diff": "Usage: reslope versions diff [options] <slug> [from] [to]
+
+Compare two versions: files added, removed and changed, and the changed lines of
+text files
+
+Arguments:
+  slug
+  from        version ID (default: the one before the current)
+  to          version ID (default: the current one)
+
+Options:
+  --stat      only list the files
+  -h, --help  display help for command
+Exit codes: 0 no difference, 6 differences. Nothing is written to disk. Of binary files and those over 1 MB only the sizes are shown. After 500 lines the rest is counted, and a line is cut after 500 characters.",
   "reslope versions list": "Usage: reslope versions list [options] <slug>
 
-Show the version history, newest first
+Show the version history, newest first, and who made each version
 
 Options:
   -h, --help  display help for command",
@@ -2191,6 +2233,17 @@ Restore an earlier version as a new current version
 
 Options:
   -h, --help  display help for command",
+  "reslope versions wait": "Usage: reslope versions wait [options] <slug>
+
+Wait until there is a new version, and print its ID
+
+Options:
+  --after <version>    the version you know (default: the current one); if there
+                       is a newer one already, it ends at once
+  --data               end also when the shared data that you can read changes
+  --timeout <seconds>  give up after this time (1-86400, default 600)
+  -h, --help           display help for command
+Exit codes: 0 there is something new, 1 with the code timeout when the time is up.",
   "reslope views": "Usage: reslope views [options] <slug>
 
 Show how often an artifact was opened in the last seven days, then who opened it

@@ -1,5 +1,5 @@
 import { Button, Form, HStack, Image, LabeledContent, RNHostView, Section, Spacer, Text, VStack } from "@expo/ui/swift-ui";
-import { accessibilityHidden, background, font, foregroundStyle, listRowBackground, listRowInsets, scrollContentBackground, scrollEdgeEffectStyle } from "@expo/ui/swift-ui/modifiers";
+import { accessibilityElement, accessibilityHidden, background, font, foregroundStyle, listRowBackground, listRowInsets, scrollContentBackground, scrollEdgeEffectStyle } from "@expo/ui/swift-ui/modifiers";
 import { useWindowDimensions } from "react-native";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useColors } from "@/theme";
@@ -13,15 +13,13 @@ interface BaseRow {
   title: string;
 }
 
-/** A row that only shows a value. */
-interface ValueRow extends BaseRow {
-  value: string;
-  subtitle?: never;
+/** A row that only shows something, beside its title or below it. */
+type PlainRow = BaseRow & {
   icon?: never;
   kind?: never;
   opens?: never;
   onPress?: never;
-}
+} & ({ value: string; subtitle?: never } | { subtitle: string; value?: never });
 
 /** A row to tap, with either a second line or a value. */
 type ActionRow = BaseRow & {
@@ -38,7 +36,7 @@ interface Setting extends BaseRow {
   onChange: (on: boolean) => void;
 }
 
-export type Row = ValueRow | ActionRow | Setting;
+export type Row = PlainRow | ActionRow | Setting;
 
 export interface GroupProps {
   title?: string;
@@ -96,16 +94,20 @@ function GroupRow(row: Row) {
     font({ textStyle: "body", weight: kind === "danger" ? "regular" : "medium" }),
     foregroundStyle(kind === "action" ? colors["accent-text"] : kind === "danger" ? colors.destructive : colors.foreground),
   ];
-  if (!onPress) return <LabeledContent label={<Text modifiers={strong}>{title}</Text>} modifiers={[card]}><Text modifiers={[font({ textStyle: "body" }), quiet]}>{value}</Text></LabeledContent>;
+  if (value && !onPress) return <LabeledContent label={<Text modifiers={strong}>{title}</Text>} modifiers={[card]}><Text modifiers={[font({ textStyle: "body" }), quiet]}>{value}</Text></LabeledContent>;
   const below = row.subtitle ?? (stacked ? value : undefined);
+  const texts = (
+    <VStack alignment="leading" spacing={2}>
+      <Text modifiers={strong}>{title}</Text>
+      {below && <Text modifiers={[font({ textStyle: "footnote" }), quiet]}>{below}</Text>}
+    </VStack>
+  );
+  if (!onPress) return <HStack modifiers={[card, accessibilityElement("combine")]}>{texts}</HStack>;
   return (
     <Button onPress={onPress} modifiers={[card]}>
       <HStack spacing={12}>
         {icon && <Image systemName={icons[icon] as SymbolName} modifiers={[...strong, accessibilityHidden(true)]} />}
-        <VStack alignment="leading" spacing={2}>
-          <Text modifiers={strong}>{title}</Text>
-          {below && <Text modifiers={[font({ textStyle: "footnote" }), quiet]}>{below}</Text>}
-        </VStack>
+        {texts}
         <Spacer />
         {!stacked && value && <Text modifiers={[font({ textStyle: "body" }), quiet]}>{value}</Text>}
         {opens && <Image systemName={ends[opens] as SymbolName} modifiers={[font({ textStyle: "footnote", weight: "semibold" }), quiet, accessibilityHidden(true)]} />}

@@ -4,7 +4,7 @@ import { ApiError } from "./client.js";
 import { AddressError } from "./config.js";
 import { t } from "./i18n.js";
 
-/** Only `admin diff` ends with `differences`. It is a result, so it prints no error. */
+/** Only `admin diff` and `versions diff` end with `differences`. It is a result, so it prints no error. */
 export const EXIT = { failed: 1, usage: 2, signIn: 3, changed: 4, partly: 5, differences: 6 } as const;
 
 interface Detail {

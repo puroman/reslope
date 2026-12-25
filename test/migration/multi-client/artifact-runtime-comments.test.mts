@@ -123,6 +123,7 @@ for (const mount of ["", "/migration"]) {
     });
     await owner.waitForSelector(close, { visible: true });
     await owner.click(close);
+    await owner.waitForSelector(close, { hidden: true });
 
     await publish({ slug: site.slug, expected_version: full.versionId, capabilities: {} });
     assert.deepEqual(await pinned!.evaluate(async () => {

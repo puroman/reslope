@@ -1,15 +1,14 @@
-import { useState } from "react";
-import { t } from "@/i18n";
-import { Message } from "@/parts/message";
-import { OpenLibrary } from "@/screens/open-library";
+import { Redirect, router } from "expo-router";
+import { useData } from "@/data";
+import { Library } from "@/screens/library";
+import { Unreadable } from "@/screens/unreadable";
 
-/** Until the app can sign in, it only says that it could use the server. */
-export default function FirstRun() {
-  const [usable, setUsable] = useState<{ name: string }>();
-  return (
-    <>
-      <OpenLibrary onFound={({ name }) => setUsable({ name })} />
-      {usable && <Message text={t("The app can use {name}. It can’t sign in yet.", usable)} onDone={() => setUsable(undefined)} />}
-    </>
-  );
+/** The library that the person had open last, or the way to a first one. */
+export default function Start() {
+  const { current, arrival, unreadable } = useData().accounts;
+  if (unreadable) return <Unreadable />;
+  if (!current) return <Redirect href="/welcome" />;
+  // With a key for each account, nothing of one can stay on the screen or arrive in another.
+  return <Library key={`${current.id} ${arrival ?? ""}`} library={current} signedIn={arrival !== undefined}
+    onAccount={() => router.navigate(`/account/${current.id}`)} onSettings={() => router.navigate("/settings")} />;
 }

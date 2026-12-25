@@ -16,7 +16,8 @@ type Identity = { id: string; email: string | null; name?: string; createdAt?: n
 type Grant = { name?: string; scopes?: string[];  status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
 type Ticket = { versionId: string; createdAt: number; source: "folder" | "archive" | null; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
 type Job = PackageJob & { owner: string | null };
-type Edition = { createdAt: number; id: string; source: string; files: Tree };
+/** `archive` is what was uploaded, if that was one, `by` who made it. */
+type Edition = { createdAt: number; id: string; source: string; files: Tree; archive?: { name: string; bytes: Uint8Array }; by?: string | null };
 type Page = {
   slug: string; title: string; kind: SiteKind; versions: Edition[];
   owner: string | null; visibility: string; deleted?: boolean;
@@ -104,6 +105,10 @@ function select(page: Page, id: string | null) {
   return { previousOfficialVersionId, officialVersionId: id };
 }
 
+const zipped = (files: Tree, id: string, headers = {}) => new Response(new Uint8Array(zipSync(files)), { headers: { "content-type": "application/zip", "x-artifact-version": id, ...headers } });
+/** A document has the server's viewer page beside it. */
+const stored = (page: Page, files: Tree): Tree => page.kind === "document" ? { "index.html": utf8("viewer"), ...Object.fromEntries(Object.entries(files).map(([path, bytes]) => ["original/" + path, bytes])) } : files;
+
 function read(page: Page, query: URLSearchParams) {
   const file = query.get("file");
   const limit = Number(query.get("max_chars") ?? 20_000);
@@ -182,6 +187,10 @@ export class Library {
   home: { id: string; name: string; disabledAt: number | null } | null = { id: "ws_design", name: "Design", disabledAt: null };
   ownDefaults = new Map<string, Policy>();
   requests: { method: string; path: string; auth: string | null }[] = [];
+  /** The pictures by their address. */
+  pictures = new Map<string, { type: string; bytes: string }>();
+  /** When the shared data of an artifact last changed. Without an entry it has none. */
+  dataTimes = new Map<string, number>();
   approveAfterPolls = 1;
   /** Who the next device sign-in approves. A server reports no email for an account without a verified one. */
   loginEmail: string | null = "dev@example.com";
@@ -431,21 +440,34 @@ export class Library {
 
   private async site(request: Request, url: URL, owner: string | null, slug: string, action = "", item?: string) {
     const page = this.sites.get(slug);
-    const visitor = owner === null && request.headers.has("authorization");
+    const visitor = owner === null && (request.headers.has("authorization") || !!page?.owner);
     const operator = this.isOperator(request), link = this.shares.find(row => row.token === request.headers.get("x-artifact-share") && row.slug === slug && !row.revoked);
-    if (!page || page.deleted || (visitor && !operator && !link && page.visibility === "private")) fail(404, "site not found");
+    const everyone = this.mainLinks.get(slug)?.roles?.some(row => row.subject_type === "everyone");
+    if (!page || page.deleted || (visitor && !operator && !link && !everyone && page.visibility === "private")) fail(404, "site not found");
+    // A link can be pinned to an earlier version.
     const head = page.versions.find(row => row.id === link?.versionId) ?? current(page);
     const canEdit = owner !== null && (page.owner === owner || page.owner === null);
     const method = request.method;
     const command = method + " " + action;
-    const query = url.searchParams;
-    // A link can be pinned to an earlier version.
-    const shown = page.versions.find(row => row.id === link?.versionId) ?? head, paths = Object.keys(shown.files);
+    const query = url.searchParams, asked = query.get("version_id") ?? query.get("version"), edition = asked ? page.versions.find(row => row.id === asked) : head;
+    const paths = Object.keys(edition?.files ?? {});
     switch (command) {
-      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit }, discussion: { siteId: "site_" + slug, filePath: paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(shown), site: listing(page), sourceAccess: canEdit,
-        ...(canEdit && { files: Object.keys(head.files), content: "", file: "index.html" }) });
+      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit }, discussion: { siteId: "site_" + slug, filePath: paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(edition ?? fail(404, "site not found")), site: listing(page), sourceAccess: canEdit,
+        ...(canEdit && { files: paths, content: "", file: "index.html" }) });
       case "GET text": return read(page, query);
-      case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(version) });
+      case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(row => ({ ...version(row), ...query.has("activity") && owner !== null && row.by !== undefined && { actor: { name: row.by, own: false } } })).reverse() });
+      case "GET export": {
+        if (!edition) fail(404, "version not accessible");
+        const withData = query.get("include_data") === "1";
+        if (withData && !canEdit) fail(403, "Data manager access required.", { code: "not_granted" });
+        return zipped({ ...edition.files, ...withData && { ".artifact-data/snapshot.sqlite": utf8("SQLite") } }, edition.id);
+      }
+      case "GET download": {
+        if (!edition) fail(404, "site not found");
+        const { archive, id, files } = edition, name = (value: string) => ({ "content-disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(value) });
+        return archive ? new Response(new Uint8Array(archive.bytes), { headers: { ...name(archive.name), "x-artifact-version": id } }) : zipped(stored(page, files), id, name(`${slug}-${id}.zip`));
+      }
+      case "GET data": if (item === "freshness") return json({ updatedAt: this.dataTimes.get(slug) ?? fail(404, "site not found", { code: "capability_disabled" }) });
       case "GET official": return json(pointer(page));
       case "GET fork": {
         const id = query.get("source_version_id"), { documents, collections, copyOff } = page.data ?? {};
@@ -541,15 +563,6 @@ export class Library {
         return json({ views: opens.slice(0, limit), summary: { windowMs: 604_800_000, opens: opens.length, uniqueViewers: opens.length,
           lastViewedAt: opens[0]?.viewedAt ?? null } });
       }
-      case "GET export": {
-        const asked = query.get("version_id"), edition = asked ? page.versions.find(row => row.id === asked) : head;
-        if (!edition) fail(404, "version not accessible");
-        const withData = query.get("include_data") === "1", extra = withData ? { ".artifact-data/snapshot.sqlite": utf8("SQLite") } : undefined;
-        if (withData && !canEdit) fail(403, "Data manager access required.", { code: "not_granted" });
-        return new Response(new Uint8Array(zipSync({ ...edition.files, ...extra })), {
-          headers: { "content-type": "application/zip", "x-artifact-version": edition.id },
-        });
-      }
       case "POST shares": return this.link(page, url.origin, await request.json());
       case "POST rollback": {
         const { versionId } = await request.json();
@@ -560,10 +573,10 @@ export class Library {
       case "POST edit": {
         if (page.kind === "document") fail(400, "document sites are updated by re-uploading the file");
         this.match(page, query.get("expected_version"));
-        const { path, content } = await request.json();
+        const { path, content, baseVersionId } = await request.json(), base = baseVersionId ? page.versions.find(row => row.id === baseVersionId) ?? fail(404, "version not found") : head;
         if (path && page.kind === "single") fail(400, "single-page sites take content only");
         if (!path && page.kind === "folder") fail(400, "folder sites need a path");
-        const files = { ...head.files, [path || Object.keys(head.files)[0]]: utf8(content) };
+        const files = { ...base.files, [path || Object.keys(base.files)[0]]: utf8(content) };
         return json({ ...this.save(page, { files }, "edit"), liveNextSteps: this.liveNextSteps?.(slug) });
       }
       case "POST versions": {
@@ -1258,6 +1271,8 @@ export class Library {
       --this.rateLimitNext;
       return json({ error: "rate limited" }, 429);
     }
+    const picture = this.pictures.get(url.pathname);
+    if (picture) return new Response(picture.bytes, { headers: { "content-type": picture.type } });
     const known = auth?.startsWith("Bearer ") ? this.tokens.get(auth.slice(7)) : undefined, identity = known?.ended ? undefined : known;
     const key = request.headers.get("idempotency-key");
     // A repeat gets the answer that was saved, with the access of that time. A job answers for itself.
