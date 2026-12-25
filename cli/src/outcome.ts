@@ -9,8 +9,8 @@ export const EXIT = { failed: 1, usage: 2, signIn: 3, changed: 4, partly: 5 } as
 
 interface Detail {
   code?: string;
-  /** A command that continues from here. */
-  next?: string;
+  /** A command that continues from here. Null if there is none, not even signing in. */
+  next?: string | null;
   /** What went wrong underneath. It gives the exit code, and the text if there is no message. */
   cause?: unknown;
   /** The server may have refused because of the token. */
@@ -24,7 +24,7 @@ export class CliError extends Error {
 }
 export function usage(message: string): never { throw new CliError(message, EXIT.usage); }
 
-export interface Failure { exit: number; code: string; message: string; next?: string; denied: boolean; told: boolean }
+export interface Failure { exit: number; code: string; message: string; next?: string | null; denied: boolean; told: boolean }
 
 const ownCodes: Record<number, string> = {
   [EXIT.failed]: "failed", [EXIT.usage]: "usage", [EXIT.signIn]: "sign_in_required", [EXIT.changed]: "conflict", [EXIT.partly]: "partly_done",
@@ -69,7 +69,7 @@ export function describe(error: unknown): Failure {
   const code = detail.code ?? (connection ? "connection" : exit === EXIT.partly || !api ? ownCodes[exit] : api.code ?? statusCodes[api.status] ?? ownCodes[exit]);
   return {
     exit, code, message: own && !own.message && detail.cause ? text(detail.cause) : text(error),
-    next: detail.next ?? (connection ? "reslope accounts" : undefined),
+    next: detail.next === undefined && connection ? "reslope accounts" : detail.next,
     denied: exit !== EXIT.partly && (detail.denied ?? doubtful),
     told: detail.told ?? false,
   };

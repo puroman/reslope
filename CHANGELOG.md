@@ -10,6 +10,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **`rslp` is a short second name for `reslope` on the command line.** It has the same commands, connections and output. ([details](cli/README.md#from-checkout-to-first-report))
 - **You can choose who may comment, and see who opened an artifact, from the command line.** `reslope comments policy` turns comments off or limits them to signed-in people or members. `reslope views` shows the opens of the last seven days, then who and when. ([details](cli/README.md#choose-who-may-comment))
 - **You can change a separate link from the command line, and its address stays the same.** `reslope access links update` changes its name, who can open it, what they may do, its expiry, version, passcode and people. `reslope access links list` shows the links, and `access links create --to` invites people right away. ([details](cli/README.md#independent-links))
+- **You can see the state of your server and manage its accounts from the command line.** `reslope admin status` and `admin log` show counts, warnings and what administrators did. `reslope admin users` finds accounts, disables and enables them, and sets their default workspace. It needs the operator token. ([details](cli/README.md#administer-a-server))
 
 ### Changed
 
@@ -33,6 +34,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Fixed
 
+- **A forgotten value no longer swallows the next option on the command line.** With `reslope update SLUG report.pdf --title --official`, `--official` became the title, and the version did not become official. Every command now stops with exit code 2. If a value really looks like an option, write `--title=--official`. ([details](cli/README.md#exit-codes))
 - **`reslope push` saves the description together with `--visibility`.** Before, it was dropped without a word. ([#180](https://github.com/puroman/reslope/issues/180))
 - **Saving the people of a link keeps everybody on it.** Somebody invited by address and by account lost the account entry, so the link could stop opening for them after their address changed. ([#202](https://github.com/puroman/reslope/issues/202))
 
