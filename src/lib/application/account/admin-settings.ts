@@ -15,7 +15,8 @@ async function settings(request: Request, save: boolean) {
   }
   const admin = await requireAdminWrite(request);
   const { values } = input.parse(await request.json());
-  const audit = (summary: string) => recordAdminAction(request, admin, "settings.update", { kind: "system", id: "settings" }, summary);
+  // Runs inside the transaction that saves the values: whoever may no longer change them undoes it.
+  const audit = async (summary: string) => recordAdminAction(request, await requireAdminWrite(request), "settings.update", { kind: "system", id: "settings" }, summary);
   const changed = await saveSettings(values, admin.userId, audit);
   return json({ settings: await describeSettings(), changed });
 }

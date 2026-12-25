@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { recordAdminAction, requireAdmin, requireAdminWrite, resolveAdmin, type AdminActor } from "@/lib/admin";
+import { adminChange, recordAdminAction, requireAdmin, requireAdminWrite, resolveAdmin, tokenAdmin, type AdminActor } from "@/lib/admin";
 import { errorResponse, json } from "@/lib/api-http";
 import { AuthError } from "@/lib/auth";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
@@ -8,9 +8,10 @@ import { getUser, getUserByVerifiedEmail } from "@/lib/db-accounts";
 import * as records from "@/lib/db-organisations";
 import { BadRequestError } from "@/lib/errors";
 import { createId } from "@/lib/metadata-model";
-import { checkEdit, identifier, membership, register, setDefault, update } from "@/lib/organisations";
+import { checkEdit, checkMembershipChange, identifier, membership, register, setDefault, update } from "@/lib/organisations";
 import { changeTenantMember, requireTenantManager } from "@/lib/rbac-access";
 import { csrfSafe, resolveSession } from "@/lib/session";
+import { auditor } from "@/lib/token-powers";
 
 type Route<Key extends string = "tenantId"> = { params: Promise<Record<Key, string>> };
 function endpoint<Args extends unknown[]>(run: (request: Request, ...args: Args) => Promise<unknown>, status = 200) {
@@ -24,7 +25,7 @@ function endpoint<Args extends unknown[]>(run: (request: Request, ...args: Args)
 
 export const list = endpoint(async request => {
   const session = await resolveSession(request);
-  if (await resolveAdmin(request, session)) return { tenants: await records.directory(null) };
+  if (await resolveAdmin(request, session) || await tokenAdmin(session)) return { tenants: await records.directory(null) };
   if (!session) throw new AuthError("Sign in to list workspaces");
   return { tenants: await records.directory(session.userId) };
 });
@@ -35,13 +36,8 @@ export const availability = endpoint(async request => {
   return { slug, available: await records.available(slug) };
 });
 
-async function platformWrite<T>(request: Request, apply: (store: ReturnType<typeof records.changes>, actor: AdminActor) => Promise<T>) {
-  const session = await resolveSession(request);
-  return rbacTransaction(async query => {
-    await assertSessionCurrent(query, session);
-    const actor = await requireAdminWrite(request);
-    return apply(records.changes(query, actor.userId), actor);
-  });
+function platformWrite<T>(request: Request, apply: (store: ReturnType<typeof records.changes>, actor: AdminActor) => Promise<T>): Promise<T> {
+  return adminChange(request, (query, actor) => apply(records.changes(query, actor), actor));
 }
 
 export const create = endpoint(async request => {
@@ -94,7 +90,7 @@ export const edit = endpoint(async (request, route: Route) => {
     await assertSessionCurrent(query, session);
     await requireTenantManager(request, tenantId, session);
     if (edit.disabled !== undefined) await requireAdminWrite(request);
-    return update(records.changes(query, session?.userId ?? null), tenantId, edit, Date.now);
+    return update(records.changes(query, auditor(session)), tenantId, edit, Date.now);
   });
 });
 
@@ -104,9 +100,12 @@ export const changeMember = endpoint(async (request, route: Route) => {
   const input = await request.json() ?? {};
   await requireTenantManager(request, tenantId);
   const byEmail = typeof input.email === "string";
-  const user = byEmail ? (await getUserByVerifiedEmail(input.email.trim()))?.id : input.userId;
-  if (byEmail && !user) return json({ code: "user_not_found", error: "No verified account matches that address" }, 404);
-  const { userId, role } = membership(user, input.role);
-  await changeTenantMember(request, tenantId, userId, role, byEmail ? "add" : "change");
-  return { ok: true };
+  const expected = byEmail ? z.string().optional().parse(input.userId) : undefined;
+  // Before the lookup, so that a request which cannot succeed says nothing about the account.
+  const { role } = membership(byEmail ? input.email : input.userId, input.role);
+  if (byEmail) checkMembershipChange("add", false, role === null);
+  const user = byEmail ? (await getUserByVerifiedEmail(input.email.trim(), expected))?.id : input.userId;
+  if (byEmail && !user) return json({ code: "user_not_found", error: `No verified account matches that address${expected === undefined ? "" : " and ID"}` }, 404);
+  await changeTenantMember(request, tenantId, user, role, byEmail ? "add" : "change");
+  return { ok: true, userId: user };
 });
