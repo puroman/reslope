@@ -104,7 +104,7 @@ it.each<[string, Roles]>([
   const expected = (scope: string, scopes: string[]) => {
     if (["workspaces", "admin"].includes(scope) && server && scopes.includes("admin")) return undefined;
     if (!scopes.includes(scope)) return "insufficient_scope " + scope;
-    return scope === "sign-ins" || (scope === "workspaces" && workspace) || (scope === "artifacts" && server) ? undefined : "role_required " + scope;
+    return scope === "sign-ins" || (scope === "workspaces" && workspace) || (scope === "artifacts" && (server || workspace)) ? undefined : "role_required " + scope;
   };
   const list = calls(String(binding), ben.id), seen = new Set<string>();
   expect(list.length).toBeGreaterThan(160);
