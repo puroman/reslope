@@ -24,7 +24,7 @@ for (const mount of ["", "/migration"]) {
         assert.match(response!.headers()["x-robots-tag"], /noindex/, route);
         await page.waitForFunction(() => !document.getElementById("web-state"));
         assert.equal(await page.$eval("main#main", el => (el as HTMLElement).innerText.replace(/\s+/g, " ")),
-          "Administration is in the command line An administrator signs in with this command. reslope login --allow admin Copy Back to the library Read the guide", route);
+          `Administration is in the command line ${route === "/tenants" ? "The administrator of a workspace signs in with this command. reslope login --allow workspaces" : "An administrator signs in with this command. reslope login --allow admin"} Copy Back to the library Read the guide`, route);
       }
     }
     await checkPages();
