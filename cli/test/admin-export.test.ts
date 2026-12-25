@@ -282,7 +282,7 @@ it("is named only below reslope admin", async () => {
     let text = "";
     command.configureOutput({ writeOut: more => { text += more; } }).outputHelp();
     // The power says what it includes, because a person approves it there.
-    if (words[0] !== "login" && /admin artifacts (export|access)|management.reason|recorded reason|downloading anybody/i.test(text)) everyday.push(words.join(" "));
+    if (words[0] !== "login" && /admin artifacts (export|versions|access)|management.reason|recorded reason|downloading anybody/i.test(text)) everyday.push(words.join(" "));
     if (command.options.some(option => option.long === "--reason") && words.join(" ") !== "lifecycle set") everyday.push(words.join(" ") + " --reason");
     for (const child of command.commands) walk(child, [...words, child.name()]);
   })(buildProgram(), []);
@@ -326,7 +326,7 @@ it("lists no versions without the reason, the feature, the power or the role, an
 
 it("says that a look may be recorded when the answer to it is lost or empty, and does not repeat it", async ({ server }) => {
   const { slug } = await private_(server);
-  for (const reply of [() => new Response("", { status: 504 }), () => Response.json({}), () => new Response("<p>gateway</p>", { headers: { "content-type": "text/html" } })]) {
+  for (const reply of [() => new Response("", { status: 504 }), () => Response.json({}), () => Response.json({ versions: "none", currentVersionId: null }), () => new Response("<p>gateway</p>", { headers: { "content-type": "text/html" } })]) {
     let sent = 0;
     const { code, value, error } = await administrator(server, { intercept: (_, url) => url.pathname.endsWith("/versions") ? (sent++, reply()) : undefined })("artifacts", "versions", slug, "--reason", REASON, "--json");
     expect({ code, value, error, sent }).toMatchObject({ code: 1, value: undefined, sent: 1, error: { message: expect.stringMatching(/may have recorded this look with your reason already/), next: expect.stringMatching(/admin log$/) } });
