@@ -23,7 +23,8 @@ const READERS: Record<Audience, string> = {
 /** Says who can open the next upload. A new version keeps the access of its artifact.
     Without an account the server decides and does not say, so nothing is promised. */
 function useReaders(guest: boolean, version?: NextVersion) {
-  const { t, json } = useUi();
+  const { t, json, emailDomains } = useUi();
+  const open = (audience: Audience) => audience === "login" && emailDomains.length ? t("People at {domains} will be able to open it.", { domains: emailDomains.join(", ") }) : t(READERS[audience]);
   const [next, setNext] = useState<Awaited<ReturnType<typeof readNewArtifactPolicy>>>(null);
   useEffect(() => {
     if (guest || version) return;
@@ -31,9 +32,9 @@ function useReaders(guest: boolean, version?: NextVersion) {
     readNewArtifactPolicy(json).then(answer => { if (current) setNext(answer); }, () => {});
     return () => { current = false; };
   }, [json, guest, version]);
-  if (version) return version.audience && t(version.audience === "private" ? "Only the owner, people added to it and administrators will be able to open it." : READERS[version.audience]);
+  if (version) return version.audience && (version.audience === "private" ? t("The owner and everyone it is shared with will be able to open it.") : open(version.audience));
   if (guest) return t(READERS.private);
-  return next && (next.several && next.policy.audience === "tenant" ? t("Members of {workspace} will be able to open it.", { workspace: next.workspace.name }) : t(READERS[next.policy.audience]));
+  return next && (next.several && next.policy.audience === "tenant" ? t("Members of {workspace} will be able to open it.", { workspace: next.workspace.name }) : open(next.policy.audience));
 }
 
 /** Asks before a new page or a new version is uploaded. Closing it any other way than with the upload button gives false.

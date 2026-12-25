@@ -299,9 +299,9 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {liveSetup && <MenuItem label={t("Connections")} icon={<Radio size={16} />} onClick={() => setLiveOpen(true)} />}
   </>;
   const upload = useUpload({ request, published(_, version) {
-    // An unsent comment keeps its version open.
+    // An unsent comment keeps its version open, and so does an address that names one: there the reader offers the new version.
     if (isLive) requestArtifactRefresh(slug, true);
-    else if (allowVersionChange()) void navigate(route, { state: location.state });
+    else window.dispatchEvent(new Event(OFFICIAL_CHANGED));
     setMessage(t("Version {n} is ready", { n: version!.number }));
   } });
   const versionList = <VersionHistory slug={slug} list={list} selected={selectedVersion} href={({ id }) => versionHref(id)} Link={VersionLink}
