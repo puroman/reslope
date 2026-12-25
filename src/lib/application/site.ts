@@ -8,6 +8,7 @@ import { apiAuditContext } from "@/lib/audit";
 import { describePermissions, requirePermission, requireVisiblePermission } from "@/lib/authz";
 import { config } from "@/lib/config";
 import { canManageDataCopy, dataCopyAllowed } from "@/lib/data/fork";
+import { rbacQuery } from "@/lib/db";
 import { countVersions } from "@/lib/db-sites";
 import { afterResponse } from "@/lib/deferred-work";
 import { mainAccessBySlug } from "@/lib/listing-access";
@@ -26,6 +27,7 @@ import { logSiteOpen } from "@/lib/share";
 import { anonymousCanRead, isLinkPreviewBot, readCardDescription, thumbnailKeyFor } from "@/lib/share-card";
 import { readerVisit } from "@/lib/site-author";
 import { getDescription } from "@/lib/site-details";
+import { readSiteConnectors } from "@/lib/site-connectors";
 import { describePreview, getSitePreview, refreshDerivedPreview } from "@/lib/site-preview";
 import { deleteSite, getSiteView, publicSite, renameSite, siteUrl } from "@/lib/sites";
 import { getStorage } from "@/lib/storage";
@@ -88,17 +90,18 @@ async function readerCard(request: Request, { site, version }: View, description
 /** What the reader page shows around the artifact and lets this reader do. */
 async function readerControls(request: Request, view: View, permissions: Permissions, description: string | null) {
   const { site, version, session } = view;
-  const [details, visit, data, card, ownsSite] = await Promise.all([
+  const [details, visit, data, card, liveSetup] = await Promise.all([
     readerDetails(site, session?.userId), readerVisit(site, version.entry, countVersions(site.id)), readerData(request, view),
     readerCard(request, view, description),
-    // A publish token cannot open the setup screens, whoever owns it.
-    session !== null && !isTokenSession(session) && accountSiteRole(site, session).then(role => role === "owner"),
+    // A publish token cannot open the setup screens, whoever owns it. They list the connectors of the current version.
+    session !== null && !isTokenSession(session) && accountSiteRole(site, session).then(async role =>
+      role === "owner" && Boolean((await readSiteConnectors(rbacQuery, site.id))?.connectors.length)),
   ]);
   const { canRename, canDelete, needsLogin, canEditContent, canRollback, canManageLifecycle } = permissions;
   const editable = canEditContent && site.kind !== "document" && !version.packageMeta;
   return {
     ...data, ...card, details, visit,
-    ...(ownsSite && { liveSetup: true }),
+    ...(liveSetup && { liveSetup: true }),
     canFork: !site.takenDownAt,
     ...(config.oidcEnabled && policy.createPolicy === "login" && !session && { forkNeedsLogin: true }),
     discussion: {

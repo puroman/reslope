@@ -865,6 +865,28 @@
         ]
       }
     },
+    "/api/v1/me/tokens/current": {
+      "delete": {
+        "operationId": "endCurrentPersonalToken",
+        "summary": "End the personal token that the request carries",
+        "responses": {
+          "200": {
+            "description": "The token has ended and is refused from now on."
+          },
+          "401": {
+            "description": "The request carries no token that is still valid."
+          },
+          "403": {
+            "description": "A browser session or an app's token. The message names the address that ends it."
+          }
+        },
+        "security": [
+          {
+            "ArtifactBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/tokens/{id}": {
       "delete": {
         "operationId": "deletePersonalToken",
