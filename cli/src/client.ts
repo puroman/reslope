@@ -247,7 +247,8 @@ export class ReslopeClient {
   withOperation<T>(key: string, work: () => Promise<T>) { return this.operation.run(key, work); }
   redact(text: string) {
     for (const secret of [this.options.token, this.context.shareToken, this.cookie?.split("=")[1], this.passcode])
-      if (secret) text = text.replaceAll(secret, "[redacted]");
+      // Also as it looks inside JSON, where a quote or backslash is escaped.
+      if (secret) text = text.replaceAll(secret, "[redacted]").replaceAll(JSON.stringify(secret).slice(1, -1), "[redacted]");
     return text;
   }
   private async failure(res: Response) {

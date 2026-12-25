@@ -37,7 +37,7 @@ export interface LinkRequest {
 
 /** As on the server, which refuses a longer list as a whole. */
 export function assertPeopleFit(people: unknown[]) {
-  if (people.length > 500) usage(t("A link can have at most 500 people, and this makes {count}", { count: people.length }));
+  if (people.length > 500) usage(t("At most 500 people can be saved on a link at once, and this makes {count}", { count: people.length }));
 }
 
 /** What a request changes on this link, and the link afterwards. What is already so is left out. */
