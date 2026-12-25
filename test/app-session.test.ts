@@ -7,7 +7,7 @@ import { disconnect } from "@/lib/application/identity/linked-accounts";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { sha256hex } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
-import { insertPublishToken, listOauthConnections, pruneOauth } from "@/lib/db-accounts";
+import { insertPublishToken, listOauthConnections, pruneOauth, repeatOauthRefreshToken, touchOauthToken } from "@/lib/db-accounts";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
 import { bearer, member, separateAccounts, type Member } from "./fixtures/agent-account";
@@ -281,4 +281,87 @@ it.each([["cursor://app.example.org/path", "cursor://app.example.org"], ["com.ex
   const { client_id } = await reply.json();
   expect(await prepareAuthorization(ask("x".repeat(43), { client_id, redirect_uri, scope: "openid artifacts:read" }), session, base()))
     .toMatchObject({ kind: "consent", returnKind: "native", returnHost });
+});
+
+type Pair = { access_token: string; refresh_token: string };
+const minute = 60_000;
+async function renewed(refresh_token: string, client_id = app.client_id): Promise<Pair | null> {
+  const reply = await send("/oauth/token", { grant_type: "refresh_token", client_id, refresh_token }), body = await reply.json();
+  if (reply.status !== 200) expect(body).toMatchObject({ error: "invalid_grant" });
+  return reply.status === 200 ? body : null;
+}
+/** Later, after the hourly clean-up has run. */
+async function later(time: number) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + time);
+  await pruneOauth();
+}
+const opens = async ({ access_token }: Pair) => (await open(access_token)).status;
+
+it.each([0, minute, 120 * minute, 6 * 24 * 60 * minute])("an app that lost the answer to a renewal renews again after %i ms", async wait => {
+  const user = await member(), { tokens } = await connect(user);
+  const lost = (await renewed(tokens.refresh_token))!;
+  for (let time = 0; time < 2; time++) {
+    await later(wait / 2);
+    const next = (await renewed(tokens.refresh_token))!;
+    if (time) expect(await opens(next)).toBe(200);
+  }
+  expect(await opens(lost)).toBe(401);
+  expect(await listOauthConnections(user.id)).toHaveLength(1);
+});
+
+it.each(["access", "refresh"] as const)("an old refresh token ends the connection once the new %s token was used", async kind => {
+  const user = await member(), { tokens } = await connect(user);
+  await later(minute);
+  let last = (await renewed(tokens.refresh_token))!;
+  if (kind === "access") expect(await opens(last)).toBe(200);
+  else { await later(minute); last = (await renewed(last.refresh_token))!; }
+  expect(await renewed(tokens.refresh_token)).toBeNull();
+  await later(minute);
+  expect(await renewed(tokens.refresh_token)).toBeNull();
+  expect(await opens(last)).toBe(401);
+  expect(await listOauthConnections(user.id)).toEqual([]);
+});
+
+it.each(["used", "unused"] as const)("a thief who renews first loses the new tokens to the app, and trying again ends the connection: %s", async use => {
+  const user = await member(), { tokens } = await connect(user);
+  const stolen = (await renewed(tokens.refresh_token))!;
+  await later(60 * minute);
+  const own = (await renewed(tokens.refresh_token))!;
+  expect(await opens(stolen)).toBe(401);
+  if (use === "used") expect(await opens(own)).toBe(200);
+  await later(minute);
+  expect(await renewed(stolen.refresh_token)).toBeNull();
+  expect(await opens(own)).toBe(401);
+  expect(await listOauthConnections(user.id)).toEqual([]);
+});
+
+it("a repeat does not revive a connection that nobody renewed for 30 days", async () => {
+  const { tokens } = await connect(await member());
+  await renewed(tokens.refresh_token);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + 31 * 24 * 60 * minute);
+  expect(await renewed(tokens.refresh_token)).toBeNull();
+});
+
+it("a token whose first use and a repeat meet counts for only one of them", async () => {
+  const { tokens } = await connect(await member()), next = (await renewed(tokens.refresh_token))!;
+  const id = sha256hex(next.access_token);
+  expect(await repeatOauthRefreshToken(sha256hex(tokens.refresh_token))).toBe(true);
+  expect(await touchOauthToken(id)).toBe(false);
+  const other = (await connect(await member())).tokens, used = (await renewed(other.refresh_token))!;
+  expect(await touchOauthToken(sha256hex(used.access_token))).toBe(true);
+  expect(await repeatOauthRefreshToken(sha256hex(other.refresh_token))).toBe(false);
+});
+
+it("a repeat helps no other client, no disabled account and no connection that ended", async () => {
+  const user = await member(), [other, ended, disabled] = [await connect(user), await connect(user), await connect(user)].map(({ tokens }) => tokens.refresh_token);
+  for (const token of [other, ended, disabled]) await renewed(token);
+  await later(minute);
+  expect(await renewed(other, notebook.client_id)).toBeNull();
+  await revoke.POST(new Request(url("/oauth/revoke"), { method: "POST", body: new URLSearchParams({ client_id: app.client_id, token: ended }) }));
+  expect(await listOauthConnections(user.id)).toHaveLength(1);
+  expect(await renewed(ended)).toBeNull();
+  await rbacQuery("UPDATE users SET disabled_at=1 WHERE id=$1", [user.id]);
+  expect(await renewed(disabled)).toBeNull();
 });
