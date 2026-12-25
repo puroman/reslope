@@ -83,7 +83,7 @@ export async function baseline(c: ReslopeClient, link: Link, packages: boolean) 
   try { return digests(sentFiles(unzip((await c.export(link.slug, link.versionId)).zip), packages)); }
   catch (error) {
     if (!(error instanceof ApiError && [403, 404].includes(error.status))) throw error;
-    throw new Error(t("An older reslope linked this folder without recording its files, and version {id} cannot be downloaded to compare. Whether the folder changed is unknown: {message}", { id: link.versionId, message: error.message }));
+    throw new Error(t("An older reslope linked this folder without recording its files, and version {id} cannot be downloaded to compare. Whether the folder changed is unknown: {message}", { id: link.versionId, message: error.message }), { cause: error });
   }
 }
 
