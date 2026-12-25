@@ -407,7 +407,7 @@
             }
           },
           "400": {
-            "description": "Unknown artifact, already in that state, no reason to take it down, deleted when it should be live, or its files are removed and it cannot be recovered.",
+            "description": "Unknown artifact, already in that state, no reason to take it down, deleted when it should be live, or the server has started to remove its files and it cannot be recovered.",
             "content": {
               "application/json": {
                 "schema": {
@@ -840,7 +840,7 @@
             }
           },
           "400": {
-            "description": "Unknown account, already in that state, no reason to disable, or an account that cannot be disabled: your own, an administrator of this server, or the only active administrator of a workspace.",
+            "description": "Unknown account, already in that state, no reason to disable, or an account that cannot be disabled: your own, an administrator of this server, or the only active administrator of an enabled workspace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2374,11 +2374,11 @@
             },
             "deletedSites": {
               "type": "integer",
-              "description": "Deleted artifacts that can still be restored."
+              "description": "Deleted artifacts whose files are not yet removed for good."
             },
             "byteTotal": {
               "type": "integer",
-              "description": "Stored bytes, with older versions and artifacts that can still be restored."
+              "description": "Stored bytes, with older versions and deleted artifacts whose files are not yet removed for good."
             }
           }
         },
@@ -2474,7 +2474,7 @@
         },
         "isAdmin": {
           "type": "boolean",
-          "description": "Whether the account administers this server."
+          "description": "Whether the verified address is in RESLOPE_ADMIN_EMAILS. A disabled account administers nothing."
         },
         "tenantId": {
           "type": [
@@ -2508,7 +2508,7 @@
         },
         "byteTotal": {
           "type": "integer",
-          "description": "Stored bytes, with older versions and artifacts that can still be restored."
+          "description": "Stored bytes, with older versions and deleted artifacts whose files are not yet removed for good."
         },
         "lastLoginAt": {
           "type": [
