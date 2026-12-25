@@ -50,7 +50,30 @@ it("asks once more when the person may have read something while an answer was o
   assert.deepEqual(waiting(), []);
 });
 
-it("waits as long as a server asks, and longer each time it does not answer", async () => {
+it("asks only the server again whose answer was on its way, and then stops", async () => {
+  const unread = createUnread({ accounts: async () => ["one", "two", "three"].map(id => ({ id, baseUrl: id })), changed: () => {},
+    ask: async id => { asked.push(id); await new Promise(done => setTimeout(done, 5)); return some(1); } }), asked: string[] = [];
+  const first = unread.look(true);
+  await pause();
+  await Promise.all([first, unread.look(true)]);
+  // Endless, if one server's second question makes the others ask again.
+  await new Promise(done => setTimeout(done, 100));
+  assert.deepEqual(asked.sort(), ["one", "one", "three", "three", "two", "two"]);
+});
+
+it("asks the next account when only one of them fails", async () => {
+  const { unread, asks, waiting, look, later } = setup([["ann", "one"], ["ben", "one"]]);
+  for (let day = 0; day < 3; day++) {
+    await look();
+    await asks[0].answer(null);
+    assert.deepEqual(waiting(), ["ben"]);
+    await asks[0].answer(some(day + 1));
+    assert.deepEqual([unread.of("ann"), unread.of("ben"), waiting()], [undefined, some(day + 1), []]);
+    later(300);
+  }
+});
+
+it("waits as long as a server asks, and longer each time it does not answer, unless the person looks", async () => {
   const { unread, asks, waiting, look, later } = setup([["ann", "one"], ["ben", "one"]]);
   await look();
   await asks[0].answer(some(2));
@@ -60,21 +83,28 @@ it("waits as long as a server asks, and longer each time it does not answer", as
   assert.deepEqual(waiting(), []);
   later(1);
   for (const seconds of [60, 120, 240, 480, 960, 1800, 1800]) {
-    await look(true);
+    await look();
     assert.deepEqual(waiting(), ["ann"], String(seconds));
     await asks[0].fail();
     // Nobody else on this server is asked either.
     later(seconds - 1);
-    await look(true);
+    await look();
     assert.deepEqual(waiting(), [], String(seconds));
     later(1);
   }
   assert.deepEqual(unread.of("ann"), some(2));
+  await look();
+  await asks[0].fail();
+  // The person opens the menu, and again and again.
+  later(9);
+  await look(true);
+  assert.deepEqual(waiting(), []);
+  later(1);
   await look(true);
   await asks[0].answer(some(1));
   await asks[0].fail();
   later(60);
-  await look(true);
+  await look();
   assert.deepEqual(waiting(), ["ann"], "An answer does not end the longer waits");
 });
 

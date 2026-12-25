@@ -274,15 +274,15 @@ async function start() {
   async function askUnread(id: string, baseUrl: string): Promise<Answer> {
     try {
       const answer = await requests.fetchFor(id)(baseUrl + "/api/v1/notifications?unread=1", { signal: AbortSignal.timeout(15_000) });
-      if (answer.status >= 500) throw new Error("No answer");
       const page = answer.ok ? await answer.json() : null;
       return Array.isArray(page?.items) ? { count: page.items.length, more: !!page.nextCursor } : null;
     } catch (error) {
       const failure = error instanceof RequestError ? error.failure : null;
       if (failure?.reason === "busy") return failure;
-      if (failure?.reason !== "signed-out" && failure?.reason !== "wrong-account") throw error;
       // The app finds out here that a sign-in has ended, also of an account that nobody opens.
-      if (await sessionOf(id) === "expired") ownView.sendState(await state());
+      if (failure?.reason === "signed-out" || failure?.reason === "wrong-account") {
+        if (await sessionOf(id) === "expired") ownView.sendState(await state());
+      } else if (await reached(baseUrl) === "down") throw error;
       return null;
     }
   }
