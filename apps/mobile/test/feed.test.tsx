@@ -78,7 +78,8 @@ describe("the list", () => {
     void feed.more();
     assert.deepEqual([shown(), feed.now().stuck, pages()], ["ab", true, [0, 1]]);
     void feed.moreAgain();
-    assert.equal(feed.now().stuck, false);
+    // The covers did not come either.
+    assert.deepEqual([feed.now().stuck, feed.now().round], [false, 2]);
     await answer(page("c"));
     assert.deepEqual([shown(), pages()], ["abc", [0, 1, 1]]);
   });

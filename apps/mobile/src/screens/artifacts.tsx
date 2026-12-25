@@ -19,6 +19,7 @@ const Gap = () => <View className="h-5.5" />;
 export function Artifacts({ library }: { library: Library }) {
   const { openInBrowser } = useData(), { name } = library;
   const { bottom } = useSafeAreaInsets(), top = useTopSpace(), colors = useColors();
+  const space = Platform.OS === "ios" ? { top: 0, bottom: 0 } : { top, bottom };
   const { pinned, artifacts, next, refreshing, problem, stuck, missed, round, refresh, more, moreAgain, scrolled } = useFeed(library);
   const [read, setRead] = useState(0);
   const [queue] = useState(coverQueue);
@@ -66,10 +67,10 @@ export function Artifacts({ library }: { library: Library }) {
           </View>
         )}
         className="flex-1"
-        contentContainerStyle={{ paddingTop: top + 14, paddingHorizontal: 16, paddingBottom: bottom + 24 }}
-        contentInsetAdjustmentBehavior="never"
-        scrollIndicatorInsets={{ top, bottom }}
-        refreshControl={<RefreshControl {...pull.props} progressViewOffset={Platform.OS === "ios" ? top : 0} />}
+        contentContainerStyle={{ paddingTop: space.top + 14, paddingHorizontal: 16, paddingBottom: space.bottom + 24 }}
+        // An iPhone puts the spinner below its header only if the system itself keeps that space free.
+        contentInsetAdjustmentBehavior="automatic"
+        refreshControl={pull}
         onEndReached={() => void more()}
         onEndReachedThreshold={2}
         onViewableItemsChanged={lookAtList}

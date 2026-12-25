@@ -20,7 +20,7 @@ export interface Feed {
   stuck: boolean;
   /** How often the person asked for the list again and got none. */
   missed: number;
-  /** How often the list came. A picture that was missing is asked for again with it. */
+  /** Goes up when the list comes and with every "Try again". Pictures that did not come are asked for again then. */
   round: number;
 }
 
@@ -90,7 +90,7 @@ export function createFeed(read: (page: number, signal: AbortSignal) => Promise<
     refresh: () => load(true),
     more,
     moreAgain() {
-      set({ stuck: false });
+      set({ stuck: false, round: feed.round + 1 });
       return more();
     },
     /** Whether the person has left the top. The list then only changes if they ask for it. */
