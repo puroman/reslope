@@ -1,0 +1,127 @@
+{
+  "paths": {
+    "/api/v1/artifacts/{slug}/main-sharing": {
+      "parameters": [{ "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "get": {
+        "operationId": "readMainSharing",
+        "summary": "Read the main link, passcode and sharing choices",
+        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }, { "OperatorBearer": [] }],
+        "responses": {
+          "200": { "description": "Main link state, revision, passcode, viewer access and the rule the artifact could follow." },
+          "403": { "description": "Permission to manage sharing is required." },
+          "404": { "description": "Artifact not found." }
+        }
+      },
+      "put": {
+        "operationId": "setMainSharing",
+        "summary": "Set the main link, follow a rule, stop sharing or reset the passcode",
+        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }, { "OperatorBearer": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MainLinkChange" } } }
+        },
+        "responses": {
+          "200": { "description": "Saved main link state and passcode." },
+          "400": { "description": "Invalid change." },
+          "401": { "description": "Invalid credential or browser origin." },
+          "403": { "description": "The caller cannot make this change." },
+          "404": { "description": "Artifact not found." },
+          "409": { "description": "The main link or the rule it would follow changed, or there is no passcode to replace." }
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/shares/{shareId}/grants": {
+      "parameters": [
+        { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+        { "name": "shareId", "in": "path", "required": true, "schema": { "type": "string" } }
+      ],
+      "post": {
+        "operationId": "inviteToShare",
+        "summary": "Invite a person to a separate link by account id or email",
+        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }, { "OperatorBearer": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ShareInvitation" } } }
+        },
+        "responses": {
+          "200": { "description": "Invited person and linked or pending status." },
+          "400": { "description": "Send a userId or a valid email." },
+          "401": { "description": "Invalid credential or browser origin." },
+          "403": { "description": "Permission to manage sharing is required." },
+          "404": { "description": "Artifact, link or account not found." }
+        }
+      },
+      "delete": {
+        "operationId": "removeFromShare",
+        "summary": "Remove an invitation by account id or email",
+        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }, { "OperatorBearer": [] }],
+        "parameters": [
+          { "name": "userId", "in": "query", "schema": { "type": "string" } },
+          { "name": "email", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Remaining invitations." },
+          "400": { "description": "Send a userId or a valid email." },
+          "401": { "description": "Invalid credential or browser origin." },
+          "403": { "description": "Permission to manage sharing is required." },
+          "404": { "description": "Artifact or link not found." }
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/comment-settings": {
+      "parameters": [{ "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "get": {
+        "operationId": "readCommentSettings",
+        "summary": "Read who may comment through the main link",
+        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
+        "responses": {
+          "200": { "description": "Main comment policy and reader access." },
+          "400": { "description": "Query parameters are not accepted." },
+          "403": { "description": "Missing app scope." },
+          "404": { "description": "Settings not found for this caller." }
+        }
+      },
+      "patch": {
+        "operationId": "setCommentSettings",
+        "summary": "Choose who may comment through the main link",
+        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object", "required": ["mainPolicy"], "additionalProperties": false,
+                "properties": { "mainPolicy": { "enum": ["off", "login", "members"] } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Saved main comment policy and reader access." },
+          "400": { "description": "Invalid change or query parameters." },
+          "401": { "description": "Sign in and use the correct browser origin." },
+          "403": { "description": "Missing app scope." },
+          "404": { "description": "Settings not found for this caller." },
+          "413": { "description": "The body exceeds 64 KiB." },
+          "429": { "description": "Too many requests." }
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/views": {
+      "get": {
+        "operationId": "listArtifactViews",
+        "summary": "List visits and count the audience over the last seven days",
+        "security": [{ "SessionCookie": [] }, { "DevelopmentSessionCookie": [] }, { "AutomaticSessionCookie": [] }, { "DevelopmentAutomaticSessionCookie": [] }, { "UserBearer": [] }, { "OperatorBearer": [] }],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 200 } }
+        ],
+        "responses": {
+          "200": { "description": "Latest visits and audience summary." },
+          "403": { "description": "Permission to read the audit log is required." },
+          "404": { "description": "Artifact not found." }
+        }
+      }
+    }
+  }
+}
