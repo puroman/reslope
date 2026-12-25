@@ -6,7 +6,7 @@ type Bind = ReturnType<typeof parameters>["bind"];
 
 /** A thread the viewer may open. Anything else looks the same as a thread that does not exist. */
 export async function openThread(q: Query, viewer: DiscussionViewer, id: string) {
-  const [found] = await selectThreads(q, "WHERE t.id=$1", [id]);
+  const [found] = await selectThreads(q, "WHERE t.id=$1", [id], await viewer.nameColumn());
   if (!found || found.space.siteId !== viewer.site.id) return fail(404, "Discussion not found");
   return { found, access: await readAccess(viewer, found.space) };
 }
@@ -42,11 +42,11 @@ export async function aggregateSources(q: Query, viewer: DiscussionViewer) {
   const { params, bind } = parameters();
   const main: CommentScope = { siteId: viewer.site.id, versionId: viewer.site.currentVersionId, entry: { kind: "main" } };
   const { access, where } = await visibleSpaces(q, viewer, bind, main, "aggregate");
-  const authors = await q(`SELECT DISTINCT u.id,u.display_name FROM comment_threads t JOIN comment_spaces s ON s.id=t.space_id JOIN users u ON u.id=t.created_by WHERE ${where} ORDER BY u.id`, params);
+  const authors = await q(`SELECT DISTINCT u.id,${await viewer.nameColumn()} AS name FROM comment_threads t JOIN comment_spaces s ON s.id=t.space_id JOIN users u ON u.id=t.created_by WHERE ${where} ORDER BY u.id`, params);
   const joined = managesShareDiscussions(access) ? null
     : new Set((await q(`SELECT DISTINCT s.share_id FROM comment_spaces s WHERE ${where} AND s.kind='share'`, params)).map(row => row.share_id));
   return {
-    authors: authors.map(row => ({ id: String(row.id), label: row.display_name == null ? null : String(row.display_name) })),
+    authors: authors.map(row => ({ id: String(row.id), label: row.name == null ? null : String(row.name) })),
     includesShare: (shareId: string) => !joined || joined.has(shareId),
   };
 }
