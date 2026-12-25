@@ -382,6 +382,28 @@ it("drops a name and an email that are not text", async () => {
   expect((await app.connect(ada)).account).toEqual({ subject: ada.id, email: undefined, displayName: undefined });
 });
 
+it("cleans the name and the email of a person, and compares them as the server sent them", async () => {
+  const server = installServer("https://one.example.org"), app = installApp(), ada = await server.person("Ada"), ben = await server.person("Ben");
+  const says = (id: string, displayName: string, email: string) => { server.fault = on("/api/v1/auth/me", refusing(200, { user: { id, displayName, email } })); };
+  const shown = { subject: ada.id, email: "ada@example.test", displayName: "Ada L" };
+  says(ada.id, " Ada\u202e\n\u200b L ", "ada@example.test\u2028");
+  const connection = await app.connect(ada);
+  expect(connection).toMatchObject({ account: shown, label: "ada@example.test" });
+
+  const attempt = await app.start(server.baseUrl, { connectionId: connection.id });
+  says(ben.id, "B".repeat(500), "\u200b");
+  expect(await attempt.finish(await browse(ben, attempt)))
+    .toEqual({ ok: false, reason: "wrong-account", account: { subject: ben.id, email: undefined, displayName: "B".repeat(60) } });
+  says(ada.id, "\u3164", "a".repeat(300) + "@example.test");
+  expect((await app.connect(ada, { connectionId: connection.id })).account).toEqual({ subject: ada.id, email: "a".repeat(254), displayName: undefined });
+
+  // Known by its email only, as from the command line. An email that just looks the same is somebody else.
+  const imported = await app.connections.add({ baseUrl: server.baseUrl, account: { email: "ben@example.test" } });
+  const again = await app.start(server.baseUrl, { connectionId: imported.id });
+  says(ben.id, "Ben", "ben@example.test\u200b");
+  expect(await again.finish(await browse(ben, again))).toMatchObject({ ok: false, reason: "wrong-account", account: { email: "ben@example.test" } });
+});
+
 it("tells the network stack to refuse redirects in every request", async () => {
   const { server, app, connection } = await one();
   await app.open(connection.id);
