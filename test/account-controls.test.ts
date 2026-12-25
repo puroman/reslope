@@ -75,14 +75,14 @@ it("offers a local owner the menu without sign-out or another account", async ()
   expect(host.textContent).not.toMatch(/Sign out|Switch account/);
 });
 
-it("limits admin links and returns focus on Escape", async () => {
+it("has the same menu for an administrator, and returns focus on Escape", async () => {
   await menu();
   await click("Sam");
   const links = () => [...host.querySelectorAll("a")].map(link => link.getAttribute("href"));
   expect(links()).toEqual(["/account"]);
   expect(host.textContent).toContain(user.email);
   await menu({ account: { ...member, isAdmin: true } });
-  expect(links().at(-1)).toBe("/admin");
+  expect(links()).toEqual(["/account"]);
   await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
   expect(document.activeElement).toBe(button("Sam"));
   expect(host.querySelector("[role=menu]")).toBeNull();
@@ -126,7 +126,7 @@ type Answer = { status?: number; body: unknown } | "none";
 const workspace = { id: "studio", name: "Studio", disabledAt: null };
 const defaults = { policy: { audience: "tenant", comments: true }, tenantPolicy: { audience: "tenant", comments: true }, inherited: true };
 const nothing: Record<string, Answer> = {
-  "/uploads/jobs": { body: { jobs: [] } }, "/me/adopt": { body: { sites: [] } }, "/tenants": { body: { tenants: [] } },
+  "/uploads/jobs": { body: { jobs: [] } }, "/me/adopt": { body: { sites: [] } },
   "/me/sharing/preferences": { body: { defaultTenant: workspace, tenants: [workspace] } },
   "/me/sharing/scopes": { body: { enabled: false } }, "/me/sharing/summary": { body: { sharedFolders: [], allShared: false } }, "/me/sharing/preferences?tenantId=studio": { body: defaults },
   "/me/connections": { body: { connections: [] } }, "/me/tokens": { body: { tokens: [] } },
@@ -187,14 +187,6 @@ it.each([["sharing", "new-artifacts"], ["tokens", "apps"], ["connections", "apps
   await settings({}, { requested });
   expect(scroll).toHaveBeenCalledOnce();
   expect(document.activeElement!.id).toBe(id);
-});
-
-it("offers the workspace pages to the person who manages one, unless Administration has them", async () => {
-  const managed = { "/tenants": { body: { tenants: [{ id: "studio", role: "admin", disabledAt: null }] } } };
-  await settings(managed);
-  expect(host.querySelector('#workspace a[href="/team/tenants"]')).not.toBeNull();
-  await settings(managed, { account: { ...member, isAdmin: true } });
-  expect(host.querySelector("#workspace")).toBeNull();
 });
 
 it("says once that something could not be loaded, hides it, and loads everything again", async () => {
