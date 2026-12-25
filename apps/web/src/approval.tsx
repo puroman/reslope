@@ -61,12 +61,18 @@ function destination(kind: Consent["returnKind"], host: string, t: Translator) {
   }
 }
 
+/** Two accounts can have the same name. */
+function Email({ accountEmail, accountLabel }: Consent) {
+  return accountEmail && accountEmail !== accountLabel && <span className="mt-1 block text-[13px]/[18px] wrap-anywhere text-muted-foreground">{accountEmail}</span>;
+}
+
 /** Reslope's own app asks for everything. The server gives "session" to its identity alone, but any program on the device can use that identity. */
 function OwnAppPage({ basename, result, t }: Omit<ApprovalProps, "result"> & { result: Consent }) {
   const phone = result.returnKind === "native";
   return <FocusCard title={phone ? t("Approve Reslope on this phone?") : t("Approve Reslope on this computer?")} description={<>
     {t("The app gets full access to your account: it can read, publish and comment as you.")}{" "}
     {t("You are signed in as {account}.", { account: result.accountLabel ?? t("your account") })} {t("You can revoke this in Settings.")}
+    <Email {...result} />
   </>}>
     <Banner icon={<TriangleAlert size={16} />} tone="warning">
       {t("Allow only if you started signing in from the Reslope app yourself just now.")}{" "}
@@ -99,7 +105,7 @@ export function AuthorizationPage({ basename, result, t }: ApprovalProps) {
       const host = result.clientHost ?? t("registered application");
       const account = result.accountLabel ?? t("your account");
       return <FocusCard size="wide" title={t("Allow {app} to use your artifacts?", { app })}
-        description={t("{app} ({host}) will act as {account}. You can revoke this in Settings.", { app, host, account })}>
+        description={<>{t("{app} ({host}) will act as {account}. You can revoke this in Settings.", { app, host, account })}<Email {...result} /></>}>
         <Rows aria-label={t("Requested permissions")} className="w-full">
           {result.scopes.map(scope => <Row key={scope} {...permission(scope, t)} />)}
         </Rows>
