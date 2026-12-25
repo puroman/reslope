@@ -12,6 +12,7 @@ import { createAppView } from "./app/view";
 import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
 import { listen } from "./listener";
+import { createLocal, keepNamesHere } from "./local";
 import { nameOf } from "./names";
 import { askSignIn, fetchIn, platform } from "./network";
 import { read } from "./read";
@@ -37,7 +38,10 @@ const background = () => nativeTheme.shouldUseDarkColors ? "#000000" : "#fcfcfc"
 if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
 
 async function start() {
-  const { values } = parseArgs({ options: { server: { type: "string" } }, strict: false });
+  const { values } = parseArgs({ options: { server: { type: "string" }, "local-parts": { type: "string" } }, strict: false });
+  // Only for development and tests, until the app has screens for it. A packaged app never starts a library.
+  const parts = !app.isPackaged && typeof values["local-parts"] === "string" && values["local-parts"];
+  if (parts) keepNamesHere();
   await app.whenReady();
   const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
   const cleanUp = await createCleanUp(join(data, "clean-up.json"));
@@ -58,6 +62,7 @@ async function start() {
     ask: askUnread,
     changed: () => void state().then(ownView.sendState),
   });
+  const local = parts ? createLocal(parts, data, () => {}) : null;
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
 
   const views = new Map<string, ServerView>();
@@ -551,7 +556,8 @@ async function start() {
   app.on("will-quit", event => {
     if (finished) return;
     event.preventDefault();
-    void Promise.race([Promise.all(leaving.values()), new Promise(done => setTimeout(done, 3000))]).then(() => setImmediate(() => {
+    // The library has a limit of its own.
+    void Promise.all([Promise.race([Promise.all(leaving.values()), new Promise(done => setTimeout(done, 3000))]), local?.stop()]).then(() => setImmediate(() => {
       // One step later, because Electron ignores this while it still handles a quit that a signal of the system started.
       finished = true;
       app.quit();
@@ -560,6 +566,7 @@ async function start() {
   for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
   unread.start();
+  void local?.start();
   await Promise.all([ownView.load(), update(), keepSignedIn()]);
 }
 
