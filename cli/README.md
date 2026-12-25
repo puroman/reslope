@@ -403,10 +403,16 @@ the app only. An ambiguous gateway error gives no such assurance.
    without resending completed files. Older servers commit synchronously.
 3. Unfinished uploads expire six hours after they start. Completed results are recoverable by key
    for seven days. After expiry or deletion, inspect the previous publication first. Choose
-   `--operation-key <new-key>` only to publish again deliberately.
+   `--operation-key <new-key>` only to publish again deliberately. Repeating the command within
+   seven days sends the files again only if the server says that the upload is gone and that it has
+   no result for the key. If the outcome is unknown, the command publishes nothing and `next` shows
+   where to look. While a publication still runs, or the server answers 5xx, repeat it later.
 4. Exit 5 means content was saved. Record the version. For incomplete access or description changes
-   repeat the same inputs and key. Retry a failed independent link separately. On older servers
-   without operation status, verify uncertain writes manually. Server errors never justify automatic
+   repeat the same inputs and key. If `next` is `reslope access SLUG`, look first instead: the access is
+   not the one you asked for, or could not be read, and somebody may have changed it. If it is
+   `reslope info SLUG`, look whether the description was saved. Retry a failed independent link
+   separately. On older servers without operation status, a repeat with your own key can stop although
+   nothing was published: verify uncertain writes manually. Server errors never justify automatic
    replay of a non-idempotent POST.
 
 The CLI writes journals atomically under `<config-dir>/uploads/` with mode 0600. Fixed ZIP
