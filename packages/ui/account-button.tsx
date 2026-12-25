@@ -24,7 +24,7 @@ type Props = {
 };
 
 type ExitProps = { pending: boolean; leave: (switchAccount: boolean) => void };
-/* One component for each action, because the desktop app does something else for them. */
+/* One component for each action, so that the desktop build can do something else for it. */
 function SwitchAccount({ pending, leave }: ExitProps) {
   const { t } = useUi();
   return <Button variant="menu" role="menuitem" className={menuRow} disabled={pending} onClick={() => leave(true)}><Repeat size={14} /> {t("Switch account")}</Button>;
