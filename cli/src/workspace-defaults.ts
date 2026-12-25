@@ -1,5 +1,6 @@
 /** `reslope workspace defaults`: the access that new artifacts of a workspace start with, and whether viewers may edit its artifacts. */
 import { Option, type Command } from "commander";
+import { reads } from "./arguments.js";
 import { changeOptions, existingStay, policyOptions, policyView, type Flags } from "./access-several.js";
 import type { AdminTools } from "./admin-shared.js";
 import { audienceHelp, opensFurther, serverWord } from "./audience.js";
@@ -67,7 +68,7 @@ export function workspaceDefaults(session: Session, workspace: Command, { say, s
   }
   const closed = ({ disabledAt }: Workspace) => disabledAt === null ? [] : [t("The workspace is disabled. Until it is enabled, nobody can open its artifacts or publish into it.")];
 
-  defaults.command("show").description(t("Show the access that new artifacts in a workspace start with, and whether viewers may edit its artifacts")).argument("<workspace>", id)
+  reads(defaults.command("show")).description(t("Show the access that new artifacts in a workspace start with, and whether viewers may edit its artifacts")).argument("<workspace>", id)
     .addHelpText("after", t("Your own defaults, which go first for what you publish, are in: reslope defaults show"))
     .action((word: string) => manage(async (c, rows) => {
       const row = await open(c, rows, word), now = await read(c, row);

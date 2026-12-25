@@ -7,7 +7,6 @@ import { projectStatus } from "@/lib/artifact-status";
 import { apiAuditContext } from "@/lib/audit";
 import { describePermissions, requirePermission, requireVisiblePermission } from "@/lib/authz";
 import { config } from "@/lib/config";
-import { canManageDataCopy, dataCopyAllowed } from "@/lib/data/fork";
 import { rbacQuery } from "@/lib/db";
 import { countVersions } from "@/lib/db-sites";
 import { afterResponse } from "@/lib/deferred-work";
@@ -67,15 +66,8 @@ async function readerDetails(site: Site, userId: string | undefined): Promise<Re
 
 /** What the reader page needs to talk to the artifact's shared data. */
 async function readerData(request: Request, { site, version, session }: View) {
-  if (!version.capabilities.db) return {};
-  const [dataLevel, managesCopies] = await Promise.all([
-    session ? readerDataLevel(request, site.id, version.id) : undefined, canManageDataCopy(request, site, session),
-  ]);
-  return {
-    ...(dataLevel && { dataLevel }),
-    ...(!site.takenDownAt && { forkData: true }),
-    ...(managesCopies && { dataCopyAllowed: await dataCopyAllowed(site.id) }),
-  };
+  const dataLevel = version.capabilities.db && session ? await readerDataLevel(request, site.id, version.id) : undefined;
+  return dataLevel ? { dataLevel } : {};
 }
 
 /** The card a link preview would show, for an artifact that anyone may open. */

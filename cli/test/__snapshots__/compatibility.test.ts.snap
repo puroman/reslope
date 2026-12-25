@@ -13,6 +13,9 @@ Options:
                                    config)
   --account <name>                 act as this connection for one call (names:
                                    reslope accounts)
+  --anonymous                      work without an account, also if you are
+                                   signed in; the proof of what you publish
+                                   stays on this computer
   --tenant <id>                    destination tenant (or RESLOPE_TENANT)
   --share-token <token>            share context (or RESLOPE_SHARE_TOKEN)
   --json                           machine-readable output
@@ -48,7 +51,7 @@ Commands:
                                    your changes as its next version. Without a
                                    slug, bring the server's newer version into a
                                    linked folder.
-  status [dir]                     Compare a linked folder with its artifact:
+  status [options] [dir]           Compare a linked folder with its artifact:
                                    the same, changed here, newer on the server,
                                    or changed on both sides. Changes nothing.
   versions                         List, compare, await, restore and designate
@@ -91,7 +94,7 @@ Commands:
                                    mark-read marks comments as read
   like <slug>                      Like an artifact
   unlike <slug>                    Take back my like
-  likes <slug>                     Show how many like an artifact, and who, the
+  likes [options] <slug>           Show how many like an artifact, and who, the
                                    last ones first
   activity [options] <slug>        Show versions, likes and comments as one
                                    history, newest first
@@ -131,12 +134,20 @@ Commands:
                                    first, and need a yes
   transfer [options] <slug>        Hand an artifact over to a new owner. You
                                    cannot take it back
+  claim [options] [slug...]        Put artifacts that were published without an
+                                   account from this computer into your account.
+                                   Without a slug, only lists them
   mcp                              Run a local MCP server over stdio that
                                    forwards to this server's /mcp with this
                                    CLI's credential
   skill                            Print the platform's publishing guide for
                                    agents (/for-agents.md)
-  help [command]                   display help for command
+  setup                            Give an agent the instructions of this server
+                                   as files, or connect a client to its agent
+                                   tools
+  help [command...]                Show how to use a command. With --json, every
+                                   command with its arguments and options as
+                                   data
 
 Common tasks:
   reslope login --base https://your-server
@@ -151,6 +162,8 @@ Common tasks:
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
   reslope publish report.html --tag type:report --folder FOLDER_ID    # publish and file it at once
+  reslope publish page.html --anonymous      # without an account; find --anonymous lists it
+  reslope claim --all                        # after signing in: put it into the account
   reslope pull YOUR_SLUG                     # download into a linked folder
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
@@ -159,6 +172,7 @@ Common tasks:
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope access people YOUR_SLUG            # who has a role on it; access grant and revoke change that
   reslope info YOUR_SLUG                     # version and file names
+  reslope info ADDRESS                       # what a link opens and allows, or what is missing
   reslope open YOUR_SLUG                     # in the browser; --print only shows the address
   reslope versions diff YOUR_SLUG            # what the newest version changed
   reslope versions wait YOUR_SLUG            # until there is a new version
@@ -166,8 +180,9 @@ Common tasks:
   reslope data ls YOUR_SLUG                  # visible shared data collections
   reslope admin status                       # run the server: state, accounts, artifacts, settings
   reslope workspace list                     # workspaces, their members and roles
+  reslope setup agent                        # the instructions for an agent as files, and what is there
 
-Use --json for agents/scripts and <command> --help for options.
+Use --json for agents/scripts and <command> --help for options. reslope help --json lists every command as data.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.",
   "reslope access": "Usage: reslope access [options] [command] <slug> [state]
 
@@ -466,9 +481,12 @@ Options:
 Show versions, likes and comments as one history, newest first
 
 Options:
-  --limit <n>  how many, 1 to 100 (default: 30)
-  -h, --help   display help for command
-A thread stands at the time of its last change. What this sign-in may not see is named as missing. Looking marks nothing as read.",
+  --limit <n>             how many, 1 to 100 (default: 30)
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+A thread stands at the time of its last change. What this sign-in may not see is named as missing. Looking marks nothing as read.
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope admin": "Usage: reslope admin [options] [command]
 
 Administer the server: its state, the log of administrative actions, accounts,
@@ -933,6 +951,21 @@ Arguments:
 Options:
   -h, --help  display help for command
 Such as looking at it, taking it down or deleting it, with the reason. The server does not say here who it was. You need to manage the artifact.",
+  "reslope claim": "Usage: reslope claim [options] [slug...]
+
+Put artifacts that were published without an account from this computer into
+your account. Without a slug, only lists them
+
+Arguments:
+  slug              artifact identifiers
+
+Options:
+  --all             all that the list shows
+  --workspace <id>  the workspace they go to (default: your default workspace)
+  --dry-run         show what would happen, and change nothing
+  --yes             do it without asking
+  -h, --help        display help for command
+The everyday sign-in is enough. It shows what is added, and to which workspace. Without --yes it then asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 5: some were not added. You can repeat the command: what is yours already stays as it is.",
   "reslope comments": "Usage: reslope comments [options] [command]
 
 Read and write comments: read feedback and its exact context before updating the
@@ -943,17 +976,19 @@ Options:
 
 Commands:
   list [options] <slug>                                    Defaults to current version/current entrance; explicit aggregate requires management access
-  summary <slug>                                           Count threads: open, resolved and with unread messages, by page, by who started them and by version
-  unread <slug>                                            Show in which threads there are messages I have not read
+  summary [options] <slug>                                 Count threads: open, resolved and with unread messages, by page, by who started them and by version
+  unread [options] <slug>                                  Show in which threads there are messages I have not read
   mark-read <slug> [thread-id...]                          Mark comments as read: all, or some threads. Only you see it
   follow <slug> <thread-id>                                Follow a thread: get a notification for each new answer
   unfollow <slug> <thread-id>                              Stop following a thread
   handoff [options] <slug> [thread-id...]                  Write the open comments as one request that an agent can work from
   read [options] <slug> <thread-id>                        Read discussion; follow messages.nextCursor using --cursor until null
-  context <slug> <thread-id>                               Exact original version, anchor, quoted context and independent source/edit capabilities
+  context [options] <slug> <thread-id>                     Exact original version, anchor, quoted context and independent source/edit capabilities
   policy [options] <slug> [policy]                         Show or set who may comment on an artifact through its main link
-  add [options] <slug> <text>                              Start a thread about the whole artifact, on its current version
+  add [options] <slug> <text>                              Start a thread about the artifact, one of its files or an exact place, on its current version
   reply [options] <slug> <thread-id> <text>                Answer in a thread
+  image [options] <slug> <thread-id> [image-id]            Save a picture from a comment to a file
+  result [options] <slug> <thread-id>                      Show or say which version answers a thread
   edit <slug> <thread-id> <message-id> <text>              Replace the text of your own message. Its images stay
   delete [options] <slug> <thread-id> <message-id>         Delete a message: your own, or any if you edit or run the artifact
   resolve <slug> <thread-id...>                            Mark threads as resolved
@@ -962,26 +997,41 @@ Commands:
   help [command]                                           display help for command",
   "reslope comments add": "Usage: reslope comments add [options] <slug> <text>
 
-Start a thread about the whole artifact, on its current version
+Start a thread about the artifact, one of its files or an exact place, on its
+current version
 
 Arguments:
   slug
   text                 the text, or - to read it from standard input
 
 Options:
+  --file <path>        the page, picture or PDF of a folder it is about
+                       (default: the first page)
+  --quote <text>       a passage of a web page, as the page shows it
+  --page <n>           a page of a PDF
+  --at <place>         a point X,Y or an area X,Y,WIDTH,HEIGHT in a picture or
+                       on a PDF page, in percent from the top left
   --request-id <uuid>  a UUID of your own: the same command with the same ID
                        never writes a second comment
-  --file <path>        the page of a folder it is about (default: the first
-                       page)
+  --image <file>       a PNG, JPEG or WebP picture of at most 5 MB (repeatable,
+                       up to 4)
+  --mention <who>      a person whose @name is in the text: their whole email
+                       address or user ID (repeatable)
+  --share-id <id>      write in the discussion of this link without its token,
+                       on the version it shows. For the owner and people with
+                       the role admin
   -h, --help           display help for command
-It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions nobody. It has at most 10,000 characters. Reslope tells nobody about a new thread. People see it when they look at the comments.",
+It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions somebody only with --mention. It has at most 10,000 characters. Reslope tells nobody else about a new thread. People see it when they look at the comments. Whoever you mention with --mention gets a notification in Reslope. Their name has to be in the text, as @name. --quote must stand in the page exactly once; a line break counts as a space. The website marks the passage by its words. It cannot do so for text that the page hides or keeps in a form or button, or after the first 100,000 characters. A folder needs --file for a picture or a PDF.",
   "reslope comments context": "Usage: reslope comments context [options] <slug> <thread-id>
 
 Exact original version, anchor, quoted context and independent source/edit
 capabilities
 
 Options:
-  -h, --help  display help for command",
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope comments delete": "Usage: reslope comments delete [options] <slug> <thread-id> <message-id>
 
 Delete a message: your own, or any if you edit or run the artifact
@@ -1026,37 +1076,61 @@ Write the open comments as one request that an agent can work from
 
 Arguments:
   slug
-  thread-id    only these threads (default: the open ones that no version
-               answers yet)
+  thread-id               only these threads (default: the open ones that no
+                          version answers yet)
 
 Options:
-  --limit <n>  at most this many threads (default: 50)
-  -h, --help   display help for command
-It prints the request, sends it nowhere and changes nothing. The comments are marked as quotes of what other people wrote. What is left out or shortened is counted, with the command that shows it.",
+  --limit <n>             at most this many threads (default: 50)
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+It prints the request, sends it nowhere and changes nothing. The comments are marked as quotes of what other people wrote. What is left out or shortened is counted, with the command that shows it.
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
+  "reslope comments image": "Usage: reslope comments image [options] <slug> <thread-id> [image-id]
+
+Save a picture from a comment to a file
+
+Arguments:
+  slug
+  thread-id               thread ID from comments list
+  image-id                which one, if the thread has several
+
+Options:
+  --out <file>            write to this new file, which only you can read
+  --force                 replace the file if it exists
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+The picture is what somebody else sent, so treat it as untrusted. Its own name is only shown; the file gets the name you give.
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope comments list": "Usage: reslope comments list [options] <slug>
 
 Defaults to current version/current entrance; explicit aggregate requires
 management access
 
 Options:
-  --version-id <id>  exact comment version
-  --share-id <id>    filter one discussion in aggregate mode
-  --aggregate        include authorized discussions through the main entrance
-  --all-versions     include all versions; requires --aggregate
-  --status <status>  open | resolved
-  --query <text>     only threads with this text in a message
-  --participated     only threads I wrote in
-  --unread           only threads with a message I have not read, in all
-                     versions
-  --mentioned        only threads that mention me
-  --answered         only threads that a new version answers
-  --author <who>     only threads that this person started: a name, a user ID or
-                     me. For those who edit or run the artifact
-  --cursor <cursor>  nextCursor from previous page; keep the same scope and
-                     version
-  --limit <n>        page size (1-100)
-  -h, --help         display help for command
-All filters must fit. --unread looks in all versions, because Reslope keeps your reading marks for all of them together; for those who edit or run the artifact, it looks in all links too. A thread counts as answered when somebody linked the version that answers it. Listing marks nothing as read. The command for the next page is on standard error.",
+  --version-id <id>       exact comment version
+  --share-id <id>         filter one discussion in aggregate mode
+  --aggregate             include authorized discussions through the main
+                          entrance
+  --all-versions          include all versions; requires --aggregate
+  --status <status>       open | resolved
+  --query <text>          only threads with this text in a message
+  --participated          only threads I wrote in
+  --unread                only threads with a message I have not read, in all
+                          versions
+  --mentioned             only threads that mention me
+  --answered              only threads that a new version answers
+  --author <who>          only threads that this person started: a name, a user
+                          ID or me. For those who edit or run the artifact
+  --cursor <cursor>       nextCursor from previous page; keep the same scope and
+                          version
+  --limit <n>             page size (1-100)
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+All filters must fit. --unread looks in all versions, because Reslope keeps your reading marks for all of them together; for those who edit or run the artifact, it looks in all links too. A thread counts as answered when somebody linked the version that answers it. Listing marks nothing as read. The command for the next page is on standard error.
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope comments mark-read": "Usage: reslope comments mark-read [options] <slug> [thread-id...]
 
 Mark comments as read: all, or some threads. Only you see it
@@ -1101,9 +1175,12 @@ People see how many reacted, not who. Nobody gets a notification.",
 Read discussion; follow messages.nextCursor using --cursor until null
 
 Options:
-  --cursor <cursor>  read another messages page
-  --limit <n>        continuation page size
-  -h, --help         display help for command",
+  --cursor <cursor>       read another messages page
+  --limit <n>             continuation page size
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope comments reopen": "Usage: reslope comments reopen [options] <slug> <thread-id...>
 
 Open resolved threads again
@@ -1127,8 +1204,12 @@ Arguments:
 Options:
   --request-id <uuid>  a UUID of your own: the same command with the same ID
                        never writes a second comment
+  --image <file>       a PNG, JPEG or WebP picture of at most 5 MB (repeatable,
+                       up to 4)
+  --mention <who>      a person whose @name is in the text: their whole email
+                       address or user ID (repeatable)
   -h, --help           display help for command
-It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions nobody. It has at most 10,000 characters. Everybody who follows the thread gets a notification in Reslope, except you. Whoever writes in a thread follows it, unless they chose not to. A resolved thread stays resolved.",
+It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions somebody only with --mention. It has at most 10,000 characters. Everybody who follows the thread gets a notification in Reslope, except you. Whoever writes in a thread follows it, unless they chose not to. A resolved thread stays resolved. Whoever you mention with --mention gets a notification in Reslope. Their name has to be in the text, as @name.",
   "reslope comments resolve": "Usage: reslope comments resolve [options] <slug> <thread-id...>
 
 Mark threads as resolved
@@ -1140,14 +1221,31 @@ Arguments:
 Options:
   -h, --help  display help for command
 Whoever started a thread may do it, and whoever edits or runs the artifact. Nobody gets a notification. Each thread is changed on its own: if some fail, the others are still changed, and the exit code is 5.",
+  "reslope comments result": "Usage: reslope comments result [options] <slug> <thread-id>
+
+Show or say which version answers a thread
+
+Arguments:
+  slug
+  thread-id          thread ID from comments list
+
+Options:
+  --version-id <id>  link this version of the artifact: see reslope versions
+                     list
+  --clear            link no version any more
+  -h, --help         display help for command
+Only people who edit the artifact can link a version. It does not resolve the thread, and nobody gets a notification. If the thread changed meanwhile, nothing is saved (exit code 4).",
   "reslope comments summary": "Usage: reslope comments summary [options] <slug>
 
 Count threads: open, resolved and with unread messages, by page, by who started
 them and by version
 
 Options:
-  -h, --help  display help for command
-It counts all versions. For those who edit or run the artifact, it counts the discussions of all links too; with a share token, only the one of that link. Counting marks nothing as read.",
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+It counts all versions. For those who edit or run the artifact, it counts the discussions of all links too; with a share token, only the one of that link. Counting marks nothing as read.
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope comments unfollow": "Usage: reslope comments unfollow [options] <slug> <thread-id>
 
 Stop following a thread
@@ -1164,8 +1262,11 @@ Followers get a notification in Reslope when somebody else answers. Whoever writ
 Show in which threads there are messages I have not read
 
 Options:
-  -h, --help  display help for command
-Looking marks nothing as read; only mark-read and the website do. Your own messages never count. Nothing counts as unread before your first reading mark, which mark-read or a visit to the comments on the website sets.",
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+Looking marks nothing as read; only mark-read and the website do. Your own messages never count. Nothing counts as unread before your first reading mark, which mark-read or a visit to the comments on the website sets.
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope connectors": "Usage: reslope connectors [options] [command]
 
 Inspect and run Live connectors
@@ -1312,10 +1413,14 @@ Options:
 Get a document and its version
 
 Options:
-  --version-id <id>  use this served content version; current rules still apply
-  --as <level>       narrow your data access (choices: "view", "interact",
-                     "admin")
-  -h, --help         display help for command",
+  --version-id <id>       use this served content version; current rules still
+                          apply
+  --as <level>            narrow your data access (choices: "view", "interact",
+                          "admin")
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope data import": "Usage: reslope data import [options] <slug> <collection> <file>
 
 Import JSONL or a JSON array using stable document IDs
@@ -1334,25 +1439,33 @@ Options:
 Show visible collections or list documents in a collection
 
 Options:
-  --version-id <id>  use this served content version; current rules still apply
-  --as <level>       narrow your data access (choices: "view", "interact",
-                     "admin")
-  --limit <n>        maximum documents per page (1–1000)
-  --cursor <cursor>  continue the same query using its returned cursor
-  -h, --help         display help for command",
+  --version-id <id>       use this served content version; current rules still
+                          apply
+  --as <level>            narrow your data access (choices: "view", "interact",
+                          "admin")
+  --limit <n>             maximum documents per page (1–1000)
+  --cursor <cursor>       continue the same query using its returned cursor
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope data profiles": "Usage: reslope data profiles [options] <slug> [id...]
 
 Show the people behind the data
 
 Arguments:
   slug
-  id                 IDs from the data, such as updated_by (default: everybody
-                     who last changed a document you can read)
+  id                      IDs from the data, such as updated_by (default:
+                          everybody who last changed a document you can read)
 
 Options:
-  --version-id <id>  use this served content version; current rules still apply
-  -h, --help         display help for command
-The server gives names only to signed-in members of the workspace, only of people who can open the artifact, and only if the artifact declares the profile of its users.",
+  --version-id <id>       use this served content version; current rules still
+                          apply
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+The server gives names only to signed-in members of the workspace, only of people who can open the artifact, and only if the artifact declares the profile of its users.
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope data query": "Usage: reslope data query [options] <slug> <collection>
 
 Query documents within a collection
@@ -1367,7 +1480,10 @@ Options:
   --where <json>           JSON array of field/op/value filters
   --order-by <field>       sort by one top-level field
   --direction <direction>  sort direction (default asc) (choices: "asc", "desc")
-  -h, --help               display help for command",
+  --passcode-file <file>   read through a passcode: the file that holds it, or -
+                           for standard input
+  -h, --help               display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope data restore": "Usage: reslope data restore [options] <slug> <generation>
 
 Replace live data with a retained generation
@@ -1540,16 +1656,19 @@ Download the current version as a zip; prints the version id for
 --expected-version
 
 Options:
-  --version-id <id>  export this exact authorized version
-  -o, --out <file>   output file (default <slug>.zip)
-  --with-data        add the shared data as .artifact-data/snapshot.sqlite, to a
-                     new file that only you can read (default
-                     <slug>-with-data.zip); you must manage the data
-  --manifest         return the file list, version and capability declaration as
-                     JSON
-  --original         the uploaded file itself, byte for byte (default <slug>
-                     with its own ending)
-  -h, --help         display help for command",
+  --version-id <id>       export this exact authorized version
+  -o, --out <file>        output file (default <slug>.zip)
+  --with-data             add the shared data as .artifact-data/snapshot.sqlite,
+                          to a new file that only you can read (default
+                          <slug>-with-data.zip); you must manage the data
+  --manifest              return the file list, version and capability
+                          declaration as JSON
+  --original              the uploaded file itself, byte for byte (default
+                          <slug> with its own ending)
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope find": "Usage: reslope find [options] [query...]
 
 Show my remote artifacts; with keywords, search pages, reports and documents you
@@ -1764,16 +1883,33 @@ Options:
   --version-id <id>         Search this exact authorized version
   --cursor <cursor>         Continue a previous search
   --max-chars <n>           Maximum characters in the JSON answer
-  -h, --help                display help for command",
+  --passcode-file <file>    read through a passcode: the file that holds it, or
+                            - for standard input
+  -h, --help                display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
+  "reslope help": "Usage: reslope help [options] [command...]
+
+Show how to use a command. With --json, every command with its arguments and
+options as data
+
+Arguments:
+  command     a command or a group, such as comments add (default: all)
+
+Options:
+  -h, --help  display help for command
+In the JSON, choices and default are there where a command has them as a fixed list or value; otherwise its description names them. changes is false if a command changes nothing on the server and nothing that is kept here; it may save the file that you ask for. asks is true if it can stop for a confirmation, which --yes gives. power is the word for reslope login --allow. exitCodes says how a command can end.",
   "reslope info": "Usage: reslope info [options] <slug>
 
 Inspect a remote artifact: kind, current version, files and history; optionally
 sharing records
 
 Options:
-  --shares           include share summaries (requires owner permission)
-  --version-id <id>  show the files and details of this version
-  -h, --help         display help for command",
+  --shares                include share summaries (requires owner permission)
+  --version-id <id>       show the files and details of this version
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope lifecycle": "Usage: reslope lifecycle [options] [command]
 
 Manage artifact lifecycle
@@ -1782,13 +1918,17 @@ Options:
   -h, --help                    display help for command
 
 Commands:
-  set [options] <slug> <state>
+  set [options] <slug> <state>  Mark an artifact as active, retired or
+                                superseded by another
   help [command]                display help for command",
   "reslope lifecycle set": "Usage: reslope lifecycle set [options] <slug> <state>
 
+Mark an artifact as active, retired or superseded by another
+
 Arguments:
   slug
-  state                           active, retired or superseded
+  state                           the new state (choices: "active", "retired",
+                                  "superseded")
 
 Options:
   --replacement <slug>            Same-workspace replacement
@@ -1809,7 +1949,10 @@ Nobody gets a notification. Everybody who can open the artifact sees how many li
 Show how many like an artifact, and who, the last ones first
 
 Options:
-  -h, --help  display help for command",
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope list": "Usage: reslope list [options]
 
 Compatibility alias: use find without keywords
@@ -1840,8 +1983,11 @@ If the server cannot be reached or is too old, the tokens are only forgotten her
 Compatibility alias: use outline
 
 Options:
-  --version-id <id>  Read this exact authorized version
-  -h, --help         display help for command",
+  --version-id <id>       Read this exact authorized version
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope mcp": "Usage: reslope mcp [options]
 
 Run a local MCP server over stdio that forwards to this server's /mcp with this
@@ -1916,17 +2062,23 @@ Options:
 Open an artifact in the browser, and print its address
 
 Options:
-  --version-id <id>  open this version
-  --print            only print the address
-  -h, --help         display help for command
-The browser uses its own sign-in. The address never contains a token.",
+  --version-id <id>       open this version
+  --print                 only print the address
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+The browser uses its own sign-in. The address never contains a token.
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope outline": "Usage: reslope outline [options] <slug>
 
 Show the extracted text outline of an artifact
 
 Options:
-  --version-id <id>  Read this exact authorized version
-  -h, --help         display help for command",
+  --version-id <id>       Read this exact authorized version
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope people": "Usage: reslope people [options] [command]
 
 Look up people
@@ -2054,14 +2206,17 @@ publishes your changes as its next version. Without a slug, bring the server's
 newer version into a linked folder.
 
 Arguments:
-  slug           artifact to download, or a linked folder to update (default:
-                 the current folder)
-  dir            new or empty folder (default: the slug)
+  slug                    artifact to download, or a linked folder to update
+                          (default: the current folder)
+  dir                     new or empty folder (default: the slug)
 
 Options:
-  --take-server  update a linked folder even if it changed; its own changes are
-                 lost
-  -h, --help     display help for command",
+  --take-server           update a linked folder even if it changed; its own
+                          changes are lost
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope push": "Usage: reslope push [options] [dir]
 
 Publish a folder. The first push creates an artifact and links the folder to it
@@ -2084,14 +2239,18 @@ Read a remote report/document for summarizing or reuse; --file reads one
 original text file
 
 Options:
-  -f, --file <relpath>  one file of the tree, verbatim (text types only)
-  --version-id <id>     read this exact authorized version
-  --at <locator>        locator from find, grep or read; exclusive with --offset
-  --offset <n>          character offset for extracted text, or byte offset with
-                        --file; exclusive with --at
-  --max-chars <n>       cut the text after this many characters (bytes with
-                        --file when paging; default 20000)
-  -h, --help            display help for command",
+  -f, --file <relpath>    one file of the tree, verbatim (text types only)
+  --version-id <id>       read this exact authorized version
+  --at <locator>          locator from find, grep or read; exclusive with
+                          --offset
+  --offset <n>            character offset for extracted text, or byte offset
+                          with --file; exclusive with --at
+  --max-chars <n>         cut the text after this many characters (bytes with
+                          --file when paging; default 20000)
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope rename": "Usage: reslope rename [options] <slug> <title>
 
 Change a site's title
@@ -2162,6 +2321,53 @@ Options:
                         and change nothing
   -h, --help            display help for command
 Several artifacts move together or not at all. Moving into a shared folder replaces the access of an artifact, also one that you set by hand. Moved out, what followed the folder follows your shared library or your sharing defaults, and what you set by hand stays as it is. If sharing changes, the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding.",
+  "reslope setup": "Usage: reslope setup [options] [command]
+
+Give an agent the instructions of this server as files, or connect a client to
+its agent tools
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  agent [options] [agent]  Show what this server has for an agent, where it goes
+                           and what is there already; with --write, write it
+  mcp [client]             Print what connects a client to the agent tools of
+                           this server. It changes no configuration and prints
+                           no token
+  help [command]           display help for command",
+  "reslope setup agent": "Usage: reslope setup agent [options] [agent]
+
+Show what this server has for an agent, where it goes and what is there already;
+with --write, write it
+
+Arguments:
+  agent        claude or codex for the skill, agents for the block in AGENTS.md,
+               cursor for its rule (default: show all) (choices: "claude",
+               "codex", "agents", "cursor")
+
+Options:
+  --user       in your home folder, for every project (the default for claude
+               and codex)
+  --project    in the current folder (the default for agents and cursor)
+  --write      write the files; without this or --out, nothing is written
+  --out <dir>  write them into this folder instead
+  --dry-run    show what --write or --out would do, and write nothing
+  --force      also replace a skill or rule that was changed by hand
+  -h, --help   display help for command
+In AGENTS.md only the block of Reslope is replaced, and the rest stays. It never asks: a file that was changed by hand stops it with exit code 2. No token is sent. The files are instructions that agents follow, so write only those of a server you trust.",
+  "reslope setup mcp": "Usage: reslope setup mcp [options] [client]
+
+Print what connects a client to the agent tools of this server. It changes no
+configuration and prints no token
+
+Arguments:
+  client      claude (Claude Code), codex, cursor (or another client with a JSON
+              file), chatgpt, or stdio for a local command (default: all)
+              (choices: "claude", "codex", "cursor", "chatgpt", "stdio")
+
+Options:
+  -h, --help  display help for command",
   "reslope share": "Usage: reslope share [options] <slug>
 
 Compatibility alias: use access links create
@@ -2189,10 +2395,12 @@ Compare a linked folder with its artifact: the same, changed here, newer on the
 server, or changed on both sides. Changes nothing.
 
 Arguments:
-  dir         linked folder (default: ".")
+  dir                     linked folder (default: ".")
 
 Options:
-  -h, --help  display help for command",
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command",
   "reslope tags": "Usage: reslope tags [options] [slug] [tags...]
 
 List tag groups and tags in use; with a slug, show or replace that artifact's
@@ -2429,7 +2637,7 @@ Options:
   -h, --help                             display help for command
 
 Commands:
-  list <slug>                            Show the version history, newest first, and who made each version
+  list [options] <slug>                  Show the version history, newest first, and who made each version
   restore <slug> <versionId>             Restore an earlier version as a new current version
   official [options] <slug> [versionId]  Designate the single official version, or clear it; latest contents are unchanged
   diff [options] <slug> [from] [to]      Compare two versions: files added, removed and changed, and the changed lines of text files
@@ -2444,19 +2652,25 @@ text files
 
 Arguments:
   slug
-  from        version ID (default: the one before the current)
-  to          version ID (default: the current one)
+  from                    version ID (default: the one before the current)
+  to                      version ID (default: the current one)
 
 Options:
-  --stat      only list the files
-  -h, --help  display help for command
-Exit codes: 0 no difference, 6 differences. Nothing is written to disk. Of binary files and those over 1 MB only the sizes are shown. After 500 lines the rest is counted, and a line is cut after 500 characters.",
+  --stat                  only list the files
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+Exit codes: 0 no difference, 6 differences. Nothing is written to disk. Of binary files and those over 1 MB only the sizes are shown. After 500 lines the rest is counted, and a line is cut after 500 characters.
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope versions list": "Usage: reslope versions list [options] <slug>
 
 Show the version history, newest first, and who made each version
 
 Options:
-  -h, --help  display help for command",
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope versions official": "Usage: reslope versions official [options] <slug> [versionId]
 
 Designate the single official version, or clear it; latest contents are
@@ -2476,12 +2690,16 @@ Options:
 Wait until there is a new version, and print its ID
 
 Options:
-  --after <version>    the version you know (default: the current one); if there
-                       is a newer one already, it ends at once
-  --data               end also when the shared data that you can read changes
-  --timeout <seconds>  give up after this time (1-86400, default 600)
-  -h, --help           display help for command
-Exit codes: 0 there is something new, 1 with the code timeout when the time is up.",
+  --after <version>       the version you know (default: the current one); if
+                          there is a newer one already, it ends at once
+  --data                  end also when the shared data that you can read
+                          changes
+  --timeout <seconds>     give up after this time (1-86400, default 600)
+  --passcode-file <file>  read through a passcode: the file that holds it, or -
+                          for standard input
+  -h, --help              display help for command
+Exit codes: 0 there is something new, 1 with the code timeout when the time is up.
+In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
   "reslope views": "Usage: reslope views [options] <slug>
 
 Show how often an artifact was opened in the last seven days, then who opened it

@@ -1,5 +1,6 @@
 /** `reslope admin tag-groups`, `admin preview-key` and `admin maintenance`. */
 import { Argument, type Command } from "commander";
+import { reads } from "./arguments.js";
 import { cleaning, invalid, readSettings } from "./admin-config.js";
 import { count, when, type AdminTools, type Save } from "./admin-shared.js";
 import type { Session } from "./cli.js";
@@ -59,7 +60,7 @@ function tagGroups(admin: Command, { emit, io, confirmation }: Session, { asAdmi
   const groups = admin.command("tag-groups").description(t("List, add, rename and remove the groups that tags such as project:cloud are sorted into"));
   const groupName = (input: string) => groupNormal(input) ?? usage("The name of a group has 1 to 24 letters, digits, - and _");
 
-  groups.command("list").description(t("List the tag groups with their labels, in the order people see them"))
+  reads(groups.command("list")).description(t("List the tag groups with their labels, in the order people see them"))
     .action(() => asAdmin(async c => {
       const { groups } = await c.tagGroups();
       emit({ tagGroups: groups.map(view) }, () => groups.length ? groups.forEach(row => io.out(groupLine(row))) : io.out(t("No tag groups.")));
@@ -115,7 +116,7 @@ function previewKey(admin: Command, { emit, io, confirmation, next }: Session, {
   const { changed: report } = reports<Key>("previewKey", { view, line: name, name });
   const key = admin.command("preview-key").description(t("See the age of the key behind the addresses of previews, and replace it"));
 
-  key.command("status").description(t("Show the revision of the key and when it was made. The secret itself is never shown"))
+  reads(key.command("status")).description(t("Show the revision of the key and when it was made. The secret itself is never shown"))
     .action(() => asAdmin(async c => {
       const status = await c.previewKey();
       emit({ previewKey: view(status) }, () => io.out(t("Preview key: {key}", { key: name(status) })));
