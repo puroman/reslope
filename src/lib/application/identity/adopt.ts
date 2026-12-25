@@ -10,6 +10,7 @@ import { isTokenSession } from "@/lib/publish-token";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { moveRevision } from "@/lib/sharing/main";
 import { destination, requireMembership, signedIn } from "@/lib/sign-in/accounts";
+import { auditor } from "@/lib/token-powers";
 import type { Session } from "@/lib/types";
 
 const claimable = "owner_id IS NULL AND deleted_at IS NULL AND taken_down_at IS NULL AND tenant_id='anonymous'";
@@ -41,7 +42,7 @@ function transfer(session: Session, tenant: string, browser: string, ids?: strin
     for (const site of moved) {
       await query("UPDATE versions SET created_by=$2 WHERE created_by IS NULL AND site_id=$1", [site.id, owner]);
       await moveRevision(query, site, now);
-      await recordRbacAudit(query, tenant, owner, "site.claim.move", site.id, "anonymous to " + tenant);
+      await recordRbacAudit(query, tenant, auditor(session), "site.claim.move", site.id, "anonymous to " + tenant);
     }
     return moved.map(site => site.slug);
   });

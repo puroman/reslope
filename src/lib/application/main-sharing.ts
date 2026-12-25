@@ -12,6 +12,7 @@ import { resolveSession } from "@/lib/session";
 import { sharingPolicySchema } from "@/lib/application/sharing-input";
 import { SharingRuleError } from "@/lib/sharing/links";
 import type { MainLinkChange } from "@/lib/sharing/main";
+import { auditor } from "@/lib/token-powers";
 
 type Context = { params: Promise<{ slug: string }> };
 const NOT_FOUND = "Document not found";
@@ -59,7 +60,7 @@ export async function GET(request: Request, context: Context): Promise<Response>
 export function siteSharingChange(request: Request, siteId: string, change: MainLinkChange) {
   return withPermissionCommit(request, siteId, change.action === "stop" ? "site.admins.manage" : "site.sharing.manage", async (q, site, session) => {
     await assertMutationOrigin(request, site);
-    return changeMainLink(q, site, change, session?.userId ?? null);
+    return changeMainLink(q, site, change, auditor(session));
   });
 }
 
