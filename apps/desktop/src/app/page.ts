@@ -217,6 +217,17 @@ function askToRemove(id: string) {
   document.querySelector<HTMLElement>(".dialog button")?.focus();
 }
 
+/** After the person signed out, or after the server ended the sign-in. */
+function signedOut(expired: boolean) {
+  const { id = "", name = "", account = "" } = current() ?? {};
+  return card(...expired
+    ? [glyph("key-round", "warn"), h("h1", {}, t("Sign in to {name} again", { name })),
+      h("p", {}, t("Your session as {account} has expired. The account stays in the menu, and your settings are kept.", { account }))]
+    : [glyph("log-out"), h("h1", {}, t("Signed out of {name}", { name })),
+      h("p", {}, t("{account} stays in the menu. The artifacts stay on the server.", { account }))],
+  h("div", { class: "acts" }, signInButton(), button(t("Remove"), "btn ghost", () => askToRemove(id))));
+}
+
 const screens = {
   welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, t("Add a server to see your team’s work.")),
     h("div", { class: "rows clip" }, h("button", { type: "button", class: "pick", "data-first": true, click: () => go("add") }, icon("server", 18),
@@ -229,13 +240,8 @@ const screens = {
     h("div", { class: "acts" }, button(t("Reload page"), "btn primary", () => void app.retry(), { "data-first": true }))),
   down: () => card(glyph("cloud-off", "warn"), h("h1", {}, t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back.")),
     h("div", { class: "acts" }, button(t("Try again"), "btn primary", () => void app.retry(), { "data-first": true }))),
-  "signed-out": () => {
-    const { id = "", name = "", account = "" } = current() ?? {};
-    return card(glyph("key-round", "warn"), h("h1", {}, t("Sign in to {name} again", { name })),
-      h("p", {}, t("Your session as {account} has expired. The account stays in the menu, and your settings are kept.", { account })),
-      h("div", { class: "acts" }, signInButton(),
-        button(t("Remove"), "btn ghost", () => askToRemove(id))));
-  },
+  "signed-out": () => signedOut(false),
+  expired: () => signedOut(true),
   busy: () => stopped("busy"),
   "too-old": () => stopped("too-old"),
   storage: () => stopped("storage"),
