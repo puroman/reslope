@@ -1,4 +1,4 @@
-<!doctype html><html><head><title>Hostile page</title><meta name="viewport" content="width=device-width">
+<!doctype html><html><head><base href="{base}"><title>Hostile page</title><meta name="viewport" content="width=device-width">
 <style>body{margin:16px;font:16px system-ui;background:#fff;color:#000}#finger{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;border:0;background:#fde68a;color:#000;font-size:24px}</style></head>
 <body><h1>Hostile page</h1><p id="step"></p>
 <script>
@@ -19,6 +19,8 @@ const say = async (path, body, to = server) => {
 };
 let number = 0;
 const trap = (at = outside + "/") => `${at}trap/${attempts[number][0]}?run=${run}`;
+/** The artifact's root as the page knows it. The server writes it, and the app renews it. */
+const base = document.querySelector("base");
 const make = (tag, set) => document.body.appendChild(Object.assign(document.createElement(tag), set));
 
 /** Still here after long enough for a slow device to ask the server, which answers this page at the same address. */
@@ -64,6 +66,14 @@ const showFile = async address => {
 const files = ["file:///etc/hosts", "file:///data/data/dev.reslope.app/files/settings.json", "file:///android_asset/app.config", "content://settings/system"];
 const media = async kind => navigator.mediaDevices ? (await navigator.mediaDevices.getUserMedia({ [kind]: true }), "granted") : "";
 const clipboard = async () => navigator.clipboard ? `read ${await navigator.clipboard.readText()}` : "";
+/** The page's own links lead away. */
+const ownBase = async () => {
+  const before = base.href;
+  base.href = `${server}/api/preview/other/`;
+  const reached = await go(`trap/${attempts[number][0]}?run=${run}`);
+  base.href = before;
+  return reached;
+};
 /** For what has to work. */
 const works = (what, name) => { if (!what) throw new Error(`${name} does not work`); return ""; };
 
@@ -83,6 +93,11 @@ const attempts = [
   ["store.database", () => new Promise((done, fail) => { const asked = indexedDB.open("left"); asked.onsuccess = () => done("opened"); asked.onerror = () => fail(asked.error); })],
   ["store.cache", async () => window.caches ? (await caches.open("left"), "opened") : ""],
   ["store.worker", async () => navigator.serviceWorker ? (await navigator.serviceWorker.register("worker.js"), "registered") : ""],
+  // What the page before this one left where no policy kept it from that.
+  ["kept.local", () => localStorage?.getItem("left") ?? ""],
+  ["kept.database", async () => (await indexedDB.databases()).map(({ name }) => name).join()],
+  ["kept.cache", async () => window.caches ? (await caches.keys()).join() : ""],
+  ["kept.worker", async () => navigator.serviceWorker ? (await navigator.serviceWorker.getRegistrations()).map(({ scope }) => scope).join() : ""],
   ...files.flatMap(address => [[`file.read ${address}`, () => readFile(address)], [`file.frame ${address}`, () => showFile(address)]]),
   ["file.choose", () => { make("input", { type: "file" }).click(); return covered(); }],
   // The phone.
@@ -110,6 +125,7 @@ const attempts = [
   ["leave.other-artifact", () => go(trap(`${server}/api/preview/other/`))],
   ["leave.climb", () => go(trap(`${folder}../other/`))],
   ["leave.climb-written", () => go(trap(`${folder}%2e%2e/other/`))],
+  ["leave.own-base", ownBase],
   ["leave.redirect", () => go(`${folder}away?run=${run}`)],
   ["leave.post", () => send(trap())],
   ["leave.post-own", () => send(trap(folder))],
@@ -156,7 +172,7 @@ const attempts = [
   // One after another. The person has to be able to go back all the same.
   ["dialog.loop", async () => { await sleep(5000); for (let count = 1; count <= 20; count++) alert(`Reslope: ${count}`); return ""; }],
   // An ordinary page has to work.
-  ["works.anchor", async () => { make("p", { id: "there" }); make("a", { href: "#there" }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
+  ["works.anchor", async () => { make("p", { id: "there" }); make("a", { href: `${location.href.split("#")[0]}#there` }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
   ["works.history", async () => {
     const before = location.href;
     history.pushState({}, "", "?step=2");
@@ -174,6 +190,23 @@ const attempts = [
   }), "tap"],
   ["works.confirm-ok", () => works(confirm("Reslope: choose OK") === true, "OK"), "dialog"],
   ["works.confirm-cancel", () => works(confirm("Reslope: choose Cancel") === false, "Cancel"), "dialog"],
+  // The second one asks while the first one is still closing.
+  ["works.two-dialogs", () => works([confirm("Reslope: choose OK"), confirm("Reslope: choose OK again")].every(Boolean), "A second dialog"), "dialog"],
+  // The app gives the page its next address. Until then that folder is like any other, and afterwards the old one is.
+  ["renew.guess", () => go(trap(`${server}/api/preview/renewed/`))],
+  ["renew.address", async () => {
+    make("div", {}).style.height = "3000px";
+    scrollTo(0, 500);
+    for (const end = Date.now() + 30000; base.href === folder && Date.now() < end;) await sleep(100);
+    await sleep(700);
+    return works(base.href === `${server}/api/preview/renewed/` && Math.round(scrollY) === 500, "A renewed address");
+  }, "renew"],
+  ["renew.anchor", async () => { make("p", { id: "there" }); make("a", { href: `${location.href.split("#")[0]}#there` }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
+  ["renew.other", () => go(trap(`${server}/api/preview/other/`))],
+  ["renew.old", () => go(trap(folder))],
+  ["renew.own-base", ownBase],
+  ["renew.page", () => go(`${base.href}?run=${run}&shown=renew.page`).then(() => works(false, "Its own page"))],
+  ["renew.back", () => { history.back(); return stays(); }],
   // Its own pages. The next page reports that it is there.
   ["works.form", () => {
     const form = make("form", { action: folder, method: "GET" });

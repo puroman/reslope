@@ -63,7 +63,9 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 
 ## Show a page that nobody vouches for
 
-An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. A web link that the person taps goes to the caller, which asks before it opens anything.
+An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. A web link that the person taps goes to the caller, which asks before it opens anything. The caller also hears why a page did not come.
+
+The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Give the view the renewed one with the same `page`: nothing loads again, and the page is kept to the new folder instead of the old one. Only the app can name that folder.
 
 [`react-native-webview`](https://github.com/react-native-webview/react-native-webview) alone does not hold a page back, so [`patches/`](../../patches) changes it in both systems' own code:
 
@@ -71,7 +73,9 @@ An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/ar
 | --- | --- | --- |
 | Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None, whatever the properties say |
 | Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app |
-| Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen |
+| A renewed address | The page loads again from the start | Only the folder changes |
+| Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen or a sheet |
+| Stored data | Android keeps what a page stored, for all pages of that server | Emptied with each new view, and service workers get no network |
 | Files, downloads, camera | A page can bring up a file picker, and Android downloads by itself | Refused |
 
 A test fails if the installed version is not the patched one. For a new version, go through the patch line by line, then open the hostile page on both systems. It tries all of this and more, and taps where that takes a finger. An attempt counts as refused only if that was seen. The command fails if one got through or was not decided, or if something that an ordinary page needs does not work:
@@ -83,7 +87,7 @@ bun run --cwd apps/mobile hostile --android <command> --runs 20
 
 `<command>` is the same as for `shots` above, with a development build and Expo's server running. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs).
 
-The server sends each artifact with a policy that keeps it from storing anything. If a server leaves it out, its pages could recognise on Android what an earlier page of the same server stored. Cookies are refused in any case.
+The server sends each artifact with a policy that keeps it from storing anything. The last row counts if something on the way takes that out. An Android web view that is too old to empty everything keeps a page's cache then.
 
 An iPhone before iOS 18.4 has no way to refuse the file picker. There a page gets a file if the person taps and picks one.
 

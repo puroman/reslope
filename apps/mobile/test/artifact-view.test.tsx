@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it } from "node:test";
+import { afterEach, beforeEach, it, mock } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { WebViewProps } from "react-native-webview";
@@ -10,7 +10,8 @@ const address = "https://team.example.test/api/preview/report~key/";
 let root: Root;
 let links: string[];
 let stops: number;
-const draw = (to = address) => act(async () => root.render(<ArtifactView address={to} onLink={link => links.push(link)} onStop={() => { stops++; }} />));
+let fails: string[];
+const draw = (to = address, name = "ver_1") => act(async () => root.render(<ArtifactView address={to} page={name} onFail={why => fails.push(why)} onLink={link => links.push(link)} onStop={() => { stops++; }} />));
 const page = () => document.querySelector("iframe");
 const finger = (type: string, pageX = 100, pageY = 100) => act(async () => { page()!.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pageX, pageY })); });
 const tap = async () => { await finger("touchstart"); await finger("touchend"); };
@@ -20,7 +21,9 @@ const report = (targetUrl: string) => act(async () => webView.told.onOpenWindow!
 beforeEach(() => {
   links = [];
   stops = 0;
+  fails = [];
   webView.told = {};
+  webView.scripts.length = 0;
   webView.made = 0;
   announced.length = 0;
   root = createRoot(document.body.appendChild(document.createElement("main")));
@@ -35,8 +38,8 @@ afterEach(async () => {
 // Each of these closes something. Look at `bun run --cwd apps/mobile hostile` on both systems before you change one.
 it("tells the library exactly this", async () => {
   await draw();
-  const { onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, renderError, ...told } = webView.told;
-  for (const handler of [onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, renderError]) assert.equal(typeof handler, "function");
+  const { ref: _view, onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadProgress, onError, onHttpError, renderError, ...told } = webView.told as WebViewProps & { ref: unknown };
+  for (const handler of [onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadProgress, onError, onHttpError, renderError]) assert.equal(typeof handler, "function");
   assert.deepEqual(told, {
     source: { uri: address },
     dialogTitle: "Message from this artifact",
@@ -85,12 +88,74 @@ it("keeps to http only with the person's yes", async () => {
   assert.ok(page());
 });
 
-it("makes a new web view for another address", async () => {
+it("makes a new web view for another page or server", async () => {
   await draw();
   await draw();
   assert.equal(webView.made, 1);
-  await draw("https://team.example.test/api/preview/other/");
+  await draw("https://team.example.test/api/preview/other/", "ver_2");
   assert.equal(webView.made, 2);
+  await draw("https://other.example.test/api/preview/other/", "ver_2");
+  assert.deepEqual([webView.made, webView.scripts], [3, []]);
+});
+
+/** What the scripts of the app make of a page's `<base>`. */
+const base = (href: string | undefined) => {
+  const element = href === undefined ? null : { href }, document = { querySelector: () => element };
+  const answers = webView.scripts.map(script => (0, eval)(`document => eval(${JSON.stringify(script)})`)(document));
+  assert.deepEqual(new Set(answers), new Set([undefined]));
+  return element?.href;
+};
+
+it("gives an open page its renewed address, and loads nothing again", async () => {
+  const next = "https://team.example.test/api/preview/report~$&'\"key2/", last = "https://team.example.test/api/preview/report~key3/";
+  await draw();
+  await act(async () => webView.told.onLoad!({} as never));
+  assert.deepEqual(webView.scripts, []);
+  await draw(next);
+  assert.deepEqual([webView.made, webView.told.source], [1, { uri: new URL(next).href }]);
+  assert.equal(webView.scripts.length, 1);
+  assert.equal(base(`${address}part/`), `${new URL(next).href}part/`);
+  assert.equal(base("https://elsewhere.example.test/"), "https://elsewhere.example.test/");
+  assert.equal(base(undefined), undefined);
+  // Its next page may have been on the way with the old address.
+  webView.scripts.length = 0;
+  await act(async () => webView.told.onLoad!({} as never));
+  assert.equal(base(address), new URL(next).href);
+  await draw(last);
+  assert.equal(base(new URL(next).href), last);
+  assert.equal(webView.made, 1);
+});
+
+it("says why a page did not come, and is empty until it gets another address", async () => {
+  const answer = (statusCode: number) => webView.told.onHttpError!({ nativeEvent: { statusCode } } as never);
+  for (const [count, [fail, why]] of ([[() => answer(404), "missing"], [() => answer(410), "missing"], [() => answer(503), "problem"], [() => answer(403), "problem"], [() => webView.told.onError!({} as never), "unreachable"]] as const).entries()) {
+    await draw(`${address}?${count}`);
+    assert.ok(page());
+    await act(async () => fail());
+    await draw(`${address}?${count}`);
+    assert.deepEqual([fails.at(-1), fails.length, page(), document.body.textContent], [why, count + 1, null, ""]);
+  }
+});
+
+it("does not wait for ever for an answer, but for a slow page", async () => {
+  const progress = (value: number) => act(async () => webView.told.onLoadProgress!({ nativeEvent: { progress: value } } as never));
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    await draw();
+    // How Android writes a tenth.
+    await progress(Math.fround(0.1));
+    await act(async () => mock.timers.tick(29_000));
+    assert.deepEqual(fails, []);
+    await act(async () => mock.timers.tick(1_000));
+    assert.deepEqual([fails, page()], [["unreachable"], null]);
+    await draw(`${address}?again`);
+    await progress(0.3);
+    await act(async () => mock.timers.tick(90_000));
+    assert.deepEqual(fails, ["unreachable"]);
+    assert.ok(page());
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 it("passes on a web link that a person tapped, and no other", async () => {
@@ -139,6 +204,9 @@ for (const event of ["onContentProcessDidTerminate", "onRenderProcessGone"] as c
     assert.equal(page(), null);
     assert.match(document.body.textContent!, /This page stopped/);
     assert.deepEqual([stops, announced], [1, ["This page stopped"]]);
+    // A renewed address does not open it by itself.
+    await draw("https://team.example.test/api/preview/report~key2/");
+    assert.equal(page(), null);
     await act(async () => document.querySelector<HTMLElement>('[role="button"]')!.click());
     assert.ok(page());
     assert.deepEqual([stops, webView.made], [1, 2]);
