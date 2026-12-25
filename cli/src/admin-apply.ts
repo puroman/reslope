@@ -256,7 +256,7 @@ export function administerApply(admin: Command, session: Session, { say, asAdmin
           say(invalidSettings.map(unusable));
         };
         if (!steps.length) return emit({ changed: false, done: [], failed: null, notDone: [], ...counted(0), ...state(found) }, () => { say([t("No differences. Nothing was sent.")]); stays(found); });
-        if (serverChanged) throw new CliError(t("Nothing was sent. The server is not as it was when this file was exported.") + " " + look + (prune ? fresh + " " + t("A run of this file that stopped partway usually changes the revision too.") : "\n" + t("Then export again and make your change there, or take the line \"revision\" out of the file to apply it to the server as it is now.")), EXIT.changed);
+        if (serverChanged) throw new CliError(t("Nothing was sent. The server is not as it was when this file was exported.") + " " + look + (prune ? fresh + " " + t("A run of this file that stopped partway usually changes the revision too.") : "\n" + t("Then export again and make your change there, or take the line \"revision\" out of the file to apply it to the server as it is now.")), EXIT.changed, { next: name === "-" ? null : next("admin diff", name) });
 
         const views = steps.map(view), leaving = removals(steps);
         const headline = prune ? [leaving ? count(leaving, "{n} person is removed from a workspace and loses access.", "{n} people are removed from a workspace and lose access.") : t("Nobody is removed from a workspace.")] : [];

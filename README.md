@@ -84,6 +84,7 @@ All automated checks pass on it, including 5,211 unit tests and 1,740 tests on P
 ## Connect a terminal or agent
 
 - **CLI** · [Install the command](cli/README.md#from-checkout-to-first-report), sign in to an OIDC-enabled server with `reslope login --base https://your-host.example`, then use `reslope publish report.html` and `reslope find weekly`.
+- **Without a browser** · An agent can run a whole server from the command line. [This guide](docs/CLI-ADMIN.md) goes from an empty server to daily work.
 - **MCP** · Connect a client to `https://your-host.example/mcp` or run `reslope mcp` over stdio. See [authentication and examples](docs/MCP.md).
 - **HTTP** · Open `/for-agents.md` on your server for its publishing instructions, access policy and API examples. The [address list](docs/API.md) says which addresses stay stable.
 
