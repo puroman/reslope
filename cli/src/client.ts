@@ -102,7 +102,7 @@ export interface VersionResult extends PublicationEffects {
 export interface SiteInfo extends Artifact {
   description?: string | null;
   status?: ArtifactStatus;
-  site: Record<string, unknown> & { visibility?: string; expiresAt?: number | null; updatedAt?: number; createdAt?: number };
+  site: Record<string, unknown> & { visibility?: string; access?: string; expiresAt?: number | null; updatedAt?: number; createdAt?: number };
   version: VersionCapabilities & { id: string; createdAt?: number; source?: string; fileCount?: number;
     packageMeta?: { source: "folder" | "archive"; directories: string[]; ignored?: string[] } };
   files?: string[];
@@ -484,13 +484,18 @@ export class ReslopeClient {
     const { versionId } = await this.request<{ versionId?: string }>("POST", "/api/v1/uploads", { body: {}, first: true }).catch(error => this.unwelcome(error));
     const given = this.otherCookie;
     if (!given) throw new Error(t("The server gave no proof for work without an account, so nothing was published"));
-    let kept: string;
-    try { kept = await anonymous.keep(given); }
-    catch (error) { throw new Error(t("Nothing was published, because the proof that it is yours could not be stored: {reason}", { reason: this.redact((error as Error).message) }), { cause: error }); }
     this.cookie = given;
     this.otherCookie = undefined;
-    if (versionId) await this.request("DELETE", session(versionId), { retry: false }).catch(() => {});
-    this.cookie = kept;
+    try {
+      // First, so that a failure below leaves no upload there. It also shows whether the server takes this proof at this address.
+      if (versionId) await this.request("DELETE", session(versionId), { retry: false }).catch(error => { if (error instanceof ApiError && error.status === 401) this.unwelcome(error); });
+      this.cookie = await anonymous.keep(given).catch(error => {
+        throw new Error(t("Nothing was published, because the proof that it is yours could not be stored: {reason}", { reason: this.redact((error as Error).message) }), { cause: error });
+      });
+    } catch (error) {
+      this.cookie = undefined;
+      throw error;
+    }
   }
 
   /** With a proof, the server gives the same status at an address that is not its public one. */
