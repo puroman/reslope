@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { SEARCH_DEBOUNCE_MS, searchShouldRun } from "./share-model";
+
+export const MIN_SEARCH_CHARS = 2;
+const SEARCH_DEBOUNCE_MS = 250;
+export const searchShouldRun = (query: string) => query.trim().length >= MIN_SEARCH_CHARS;
+export const isEmailLike = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 type Search<T> = (term: string, signal: AbortSignal) => Promise<T[]>;
 
@@ -17,6 +21,7 @@ export function useMemberSearch<T>(query: string, search: Search<T>) {
     const timer = setTimeout(() => void search(term, controller.signal).then(hits => finish(hits, false), () => finish([], true)), SEARCH_DEBOUNCE_MS);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [attempt, enabled, search, term]);
-  const current = enabled && answer?.term === term && answer.attempt === attempt && answer.search === search ? answer : null;
-  return { hits: current?.hits ?? [], failed: current?.failed ?? false, searching: enabled && !current, retry: () => setAttempt(count => count + 1) };
+  const shown = enabled && answer?.term === term ? answer : null, current = shown?.attempt === attempt && shown.search === search;
+  // The same question asked again keeps its last answer on screen until the new one is here.
+  return { hits: shown?.hits ?? [], failed: Boolean(current && shown?.failed), searching: enabled && !current, retry: () => setAttempt(count => count + 1) };
 }

@@ -108,6 +108,27 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "admin artifacts delete": { args: ["SLUG", "--reason", "Client data", "--yes"], refused: 3, missing: operator },
   "admin artifacts undelete": { args: ["SLUG"], refused: 3, missing: operator },
   "admin artifacts set-owner": { args: ["SLUG", "ann@example.com", "--yes"], refused: 3, missing: operator },
+  "admin config get": { refused: 3, missing: none },
+  "admin config set": { args: ["createPolicy=login", "--yes"], refused: 3, missing: none },
+  "admin config unset": { args: ["createPolicy", "--yes"], refused: 3, missing: none },
+  "admin tag-groups list": { refused: 3, missing: none },
+  "admin tag-groups add": { args: ["client"], refused: 3, missing: none },
+  "admin tag-groups remove": { args: ["type", "--yes"], refused: 3, missing: none },
+  "admin preview-key status": { refused: 3, missing: none },
+  "admin preview-key rotate": { args: ["--yes"], refused: 3, missing: none },
+  "admin export": { refused: 3, missing: none },
+  "admin diff": { args: ["CONFIG"], refused: 3, missing: none },
+  "admin maintenance run": { args: ["backfill-text"], refused: 3, missing: none },
+  "workspace list": { refused: 3, missing: none },
+  "workspace show": { args: ["init"], refused: 3, missing: none },
+  "workspace create": { args: ["design", "Design", "--admin", "ann@example.com"], refused: 3, missing: none },
+  "workspace rename": { args: ["init", "Design"], refused: 3, missing: none },
+  "workspace disable": { args: ["init", "--yes"], refused: 3, missing: none },
+  "workspace enable": { args: ["init"], refused: 3, missing: none },
+  "workspace members list": { args: ["init"], refused: 3, missing: none },
+  "workspace members add": { args: ["init", "ann@example.com"], refused: 3, missing: none },
+  "workspace members set": { args: ["init", "ann@example.com", "--role", "admin"], refused: 3, missing: none },
+  "workspace members remove": { args: ["init", "ann@example.com", "--yes"], refused: 3, missing: none },
   "mcp": { refused: "keeps running and answers each call with the reason", missing: none },
   "skill": { refused: 0, missing: none },
 };
@@ -130,7 +151,7 @@ function fill(dir: string, server: FakeServer, slug: string, args: string[] = []
   const folder = join(dir, "linked");
   put(folder, "index.html", html);
   put(folder, LINK_FILE, JSON.stringify({ base: server.url, slug, versionId: "ver_1", kind: "single", files: {} }));
-  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]') };
+  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), CONFIG: put(dir, "server.yaml", "version: 1\n") };
   return args.map(arg => words[arg] ?? arg);
 }
 
@@ -141,7 +162,7 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     const { code, error, err } = await strict(terminal(), ...name.split(" "), ...fill(dir, server, slug, args));
     expect(code, err.join("\n")).toBe(refused);
     // A personal sign-in does not administer a server, so these commands do not advise it.
-    if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!name.startsWith("admin ") && { next: "reslope login --base " + server.url } });
+    if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!/^(admin |workspace (?!list$))/.test(name) && { next: "reslope login --base " + server.url } });
     else expect(err.join("\n")).toContain("does not accept the stored token");
   });
   if (typeof missing === "number") it(`${name}: an artifact that does not exist exits ${missing}`, async ({ dir, server }) => {

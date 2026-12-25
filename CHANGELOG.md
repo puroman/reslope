@@ -10,9 +10,14 @@ This file lists the changes people notice in each release: what is new, what is 
 - **An app can make sure that a sharing change still means what the person confirmed.** If somebody else changed the main link in between, the server refuses the change instead of giving access or editing to other people than shown. ([details](docs/RBAC.md))
 - **Scripts can rely on the addresses that administer a server.** Those for its state, its log, its accounts, and taking down, deleting and recovering artifacts are now part of the public API, so their documented fields stay. ([details](docs/API.md#administer-a-server), [#204](https://github.com/puroman/reslope/issues/204))
 - **Manage any artifact on your server from the command line.** `reslope admin artifacts` finds an artifact, takes it down, deletes it, brings it back, or gives one without an owner an owner. It needs the operator token. ([details](cli/README.md#administer-a-server))
+- **Change server settings and run maintenance from the command line.** `reslope admin config` shows and changes the live settings, and explains each change before you confirm it. `reslope admin tag-groups` manages tag groups, `reslope admin preview-key` replaces the preview key, and `reslope admin maintenance` runs a cleanup or indexing task now. They need the operator token. ([details](cli/README.md#settings-of-the-server))
+- **Manage workspaces and their members from the command line.** `reslope workspace` lists, creates, renames, disables and enables workspaces. `reslope workspace members` adds and removes people and changes their role, and says what blocks a removal. Everybody can list their own workspaces; the rest needs the operator token. ([details](cli/README.md#manage-workspaces-and-their-members))
+- **Keep the configuration of a server in a file.** `reslope admin export` writes settings, tag groups, workspaces and members as YAML, and `reslope admin diff` shows where a file and the server differ. Both need the operator token. ([details](cli/README.md#the-configuration-as-a-file))
 
 ### Changed
 
+- **Share is one short dialog.** Add people, give each one role, and choose who can open the link and whether they can view or edit. Before the link opens to more or fewer people, the dialog says what changes, and "Stop all sharing" names everyone who loses it. While access can't be loaded, no level is shown.
+- **The same names for access everywhere.** "Members of this workspace", "Signed-in users" and "Anyone with the link" replace the older words, also in what the API returns as a label.
 - **The library is much simpler.** The sidebar has search, six places, your folders and one closed group of tags. A card shows its picture, title, who can open it, whose it is and when it changed. Its "…" menu has Share, Pin, Move to folder and Delete. Everything else about an artifact is in the reader or a command away. Old addresses with filters still open.
 - **The list is a real choice now, also on a phone.** It replaces the table and the feed. Display has Grid, List, Recently updated and Title A–Z.
 - **Before an upload you see who will be able to open it.** One sentence follows your own sharing default, or that of your shared library.
@@ -39,6 +44,11 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Choosing the official version in the library or while uploading is gone.** Use `reslope versions official`, or `--official` when you publish.
 - **The filters for format, sharing, drafts and retired artifacts are gone from the library.** Their old addresses still work, and the title then says that the list is filtered. Your own drafts and retired artifacts always show in All and Yours.
 - **The theme button beside the title is gone.** The theme is in your account menu.
+- **Share does less, and the command line does the rest.** These left Share:
+  - The forms for separate links: `reslope access links list`, `create`, `update` and `revoke`. Share still says how many there are.
+  - Who may comment: `reslope comments policy`. Share still says "Comments are off".
+  - "Who opened it", also in the reader's menu: `reslope views`.
+  - Listing an artifact publicly: `reslope access <slug> public`. Share still says when it is listed.
 
 ## 0.3.4 (2026-12-25)
 
