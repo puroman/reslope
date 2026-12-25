@@ -101,10 +101,10 @@ it.each<[string, Roles]>([
     return send(method, fill(path, used, ben.id).replace(":site", used.slug), { ...headers, ...extra }, data);
   };
   /** What a token with these scopes hears about an operation behind `scope`. Undefined: it is let in. */
-  const expected = (scope: string, scopes: string[]) => {
+  const expected = (scope: string, scopes: string[], name: string) => {
     if (["workspaces", "admin"].includes(scope) && server && scopes.includes("admin")) return undefined;
     if (!scopes.includes(scope)) return "insufficient_scope " + scope;
-    return scope === "sign-ins" || (scope === "workspaces" && workspace) || (scope === "artifacts" && (server || workspace)) ? undefined : "role_required " + scope;
+    return scope === "sign-ins" || (scope === "workspaces" && workspace) || (scope === "artifacts" && (server || workspace && !name.endsWith("/download"))) ? undefined : "role_required " + scope;
   };
   const list = calls(String(binding), ben.id), seen = new Set<string>();
   expect(list.length).toBeGreaterThan(160);
@@ -116,7 +116,7 @@ it.each<[string, Roles]>([
       const { scopes } = personal[n], where = [call.name, scopes.join()];
       if (scope) {
         // Finding workspaces answers with those the person administers, so there is no role to lack.
-        const wanted = expected(scope, scopes), found = call.name.endsWith("resources?") && wanted?.startsWith("role") ? undefined : wanted;
+        const wanted = expected(scope, scopes, call.name), found = call.name.endsWith("resources?") && wanted?.startsWith("role") ? undefined : wanted;
         expect([...where, refusal(answer)]).toEqual([...where, found]);
         expect([...where, answer.status === 401 || (answer.status === 403) !== !!found]).toEqual([...where, false]);
       } else if (fuller.includes(call.name) && server && scopes.includes("admin")) {

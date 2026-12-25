@@ -19,8 +19,9 @@ import { personalTokenId } from "@/lib/token-powers";
 import type { AdminAction, Session, Site } from "@/lib/types";
 
 /**
- * Somebody else's artifact, for an administrator of the server who gives a reason, or with a personal token also for one of
- * its workspace. The only addresses that serve a personal token with a reason: the everyday ones refuse it. The record is saved first, and without it nothing is read or changed.
+ * Somebody else's artifact, for an administrator of the server who gives a reason. Who can open it is also for an administrator
+ * of its workspace, with a personal token. The only addresses that serve a personal token with a reason: the everyday ones
+ * refuse it. The record is saved first, and without it nothing is read or changed.
  */
 type Context<Names extends string> = { params: Promise<Record<Names, string>> };
 type Work<Names extends string> = (request: Request, context: Context<Names>, site: Site) => Promise<Response>;
@@ -32,11 +33,11 @@ async function manager(session: Session): Promise<AdminActor | null> {
     ?? (await administersAnyTenant(userId) ? { kind: "user", userId, tokenId: personalTokenId(session) } : null);
 }
 
-function administered<Names extends string>(action: AdminAction, work: Work<Names | "slug">) {
+function administered<Names extends string>(action: AdminAction, work: Work<Names | "slug">, held?: typeof manager) {
   return async (request: Request, context: Context<Names | "slug">): Promise<Response> => {
     try {
       checkRateLimit(request);
-      const actor = await (request.method === "GET" ? requireAdmin : requireAdminWrite)(request, "artifacts", manager), reason = managementReason(request);
+      const actor = await (request.method === "GET" ? requireAdmin : requireAdminWrite)(request, "artifacts", held), reason = managementReason(request);
       if (!reason) return json({ code: "reason_required", error: "Give a reason of at most 500 characters in X-Management-Reason" }, 400);
       const { slug } = await context.params as Record<"slug", string>, site = await getSiteBySlug(slug);
       if (!site || site.deletedAt || !await tenantActive(site.tenantId)) return siteMissing();
@@ -49,8 +50,8 @@ function administered<Names extends string>(action: AdminAction, work: Work<Name
     }
   };
 }
-const seen = <Names extends string>(work: Work<Names | "slug">) => administered<Names>("site.access_view", work);
-const changed = <Names extends string>(work: Work<Names | "slug">) => administered<Names>("site.access_change", work);
+const seen = <Names extends string>(work: Work<Names | "slug">) => administered<Names>("site.access_view", work, manager);
+const changed = <Names extends string>(work: Work<Names | "slug">) => administered<Names>("site.access_change", work, manager);
 
 /** The current version as it was uploaded, or the one that `version` names. */
 export const download = administered("site.download", async (request, _context, { slug }) => {
