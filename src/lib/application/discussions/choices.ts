@@ -20,7 +20,7 @@ export async function suggestedPeople(request: Request, slug: string, query: { v
   const site = await commentSite(slug);
   const scope = scopeFor(site.id, query);
   await requireCommentAccess(request, site, scope, session);
-  return mentionCandidates(rbacQuery, mentionAudience(site, scope, session.userId), query.q);
+  return mentionCandidates(rbacQuery, mentionAudience(site, scope, session), query.q);
 }
 
 export async function filterChoices(request: Request, { slug }: { slug: string }) {
