@@ -13,7 +13,7 @@ The first start downloads Electron. Then choose **Add a server** and enter the a
 
 - **Adding.** The app reads `/api/v1/instance` before it adds anything. It waits 10 seconds at most, reads 64 KB at most, sends no cookies and follows no redirects. The server must run Reslope 0.3.1 or newer, because older ones cannot sign in an app. For plain `http:` to another computer the app asks you first, and until you agree it sends nothing.
 - **Signing in.** The app opens your browser. Sign in there and approve the app, and it shows the server as you. You stay signed in between starts. If the server ends your sign-in, the app asks you to sign in again. A server without any sign-in opens at once.
-- **Switching.** Use the menu at the top, or Cmd+1 to Cmd+9 (Ctrl on Linux and Windows). The page you leave stays open and is not loaded again.
+- **Switching.** The strip at the top says which server you are in, and as whom. Use its menu, or Cmd+1 to Cmd+9 (Ctrl on Linux and Windows). The page you leave stays open and is not loaded again.
 - **When there is no page.** The app says that the page is loading, that the server can't be reached, or that the page stopped working, and offers to load it again. A server can't be reached when it gives no good answer at `/api/v1/instance`, which the app asks each time it opens a page.
 - **Removing.** Open **Settings** in the same menu. This also ends your sign-in on the server and deletes what the app stored for it on this computer. If the server can't be reached, the app forgets its tokens, and the server's own list of connected applications keeps the entry until it runs out.
 - **For one run.** `dev -- --server https://artifacts.example.com` opens a server without keeping it in the list. Signing in to it keeps it.
@@ -96,7 +96,7 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 
 ## What is not there yet
 
-- **Several accounts on one server,** a list of your accounts, and signing out without removing the server. An address is in the list once, and “Switch account” in the interface does nothing.
+- **Adding a second account on one server,** and signing out in the app itself. The list and the menus can already show several accounts on a server, but “Add a server” goes to the one that is there, and “Switch account” in the interface does nothing.
 - **A button for the server's sidebar in the strip.** Use the one in the web interface.
 - **Links that open a new tab on the same server.** Nothing happens when you click them.
 - **Links to other sites from a touch screen.** Only a mouse and the keyboard count as a click.

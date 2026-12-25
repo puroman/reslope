@@ -1033,6 +1033,46 @@ it("fits long names on every screen of a sign-in", async () => {
   assert.deepEqual(readList(), ["Team", "Studio"]);
 });
 
+it("tells several accounts on one server apart, also with long names in the smallest window", async () => {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  const long = "W".repeat(60), end = "a".repeat(80), host = installationsAddress.replace("http://", "");
+  const rows: [path: string, name: string, account?: object][] = [
+    ["Team", "Team", { subject: "1", email: "ann@example.test" }], ["Studio", "Studio"], ["Team", "Team", { subject: "2", email: "ben@example.test" }],
+    ["other", "Team", { subject: "1", displayName: "Guest" }], ["other", "Team", { subject: "2", displayName: "Guest" }],
+    [long, long, { subject: "1", email: end + "1@example.test" }], [long, long, { subject: "2", email: end + "2@example.test" }],
+  ];
+  const connections = rows.map(([path, label, account = {}], index) => ({ id: String(index), baseUrl: `${installationsAddress}/${path}`, allowInsecureHttp: true, label, account, createdAt: 1 }));
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({ version: 1, currentId: "0", connections }));
+  await startAgain();
+  await makeSmall();
+  const text = (selector: string) => ask("run", 0, `[...document.querySelectorAll(${JSON.stringify(selector)})].map(element => element.innerText)`);
+  /** What sticks out of its box, and what a person cannot read at all. */
+  const spoiled = () => ask("run", 0, `[...document.querySelectorAll(".strip, .strip *, .menu, .menu *")]
+    .filter(element => element.clientWidth && element.scrollWidth > element.clientWidth && getComputedStyle(element).textOverflow !== "ellipsis" || element.matches("b, span, small") && element.getBoundingClientRect().width < 30)
+    .map(({ className, tagName, innerText }) => tagName + "." + className + " " + innerText)`);
+  await eventually(() => ask("labels", "Servers").then(labels => labels.slice(0, 7)), [
+    `Team · ${host}/Team · ann@example.test`, `Team · ${host}/Team · ben@example.test`, "Studio", `Team · ${host}/other · Guest`, `Team · ${host}/other · Guest (2)`,
+    `${long} · ${end}1@example.test`, `${long} · ${end}2@example.test`,
+  ]);
+  for (const [place, strip] of [[1, ["Team", host + "/Team", "ann@example.test"]], [2, ["Team", host + "/Team", "ben@example.test"]], [3, ["Studio", host + "/Studio"]],
+    [5, ["Team", host + "/other", "Guest (2)"]], [7, [long, end + "2@example.test"]]] as [number, string[]][]) {
+    await ask("key", 0, String(place), [modifier]);
+    await eventually(() => text(".switch > :not(svg)"), strip);
+    assert.deepEqual([await spoiled(), await outOfReach(".switch, .switch svg")], [[], []], String(place));
+  }
+  await click(".switch");
+  await eventually(() => text(".server b"), ["Team", "Team", long]);
+  assert.deepEqual(await text(".conn .what"), ["ann@example.test", "ben@example.test", "Studio\n" + host + "/Studio", "Guest", "Guest (2)", end + "1@example.test", end + "2@example.test"]);
+  assert.deepEqual(await spoiled(), []);
+  // Nothing of an account is cut off, because two of them can differ at the end.
+  assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".under .what span")].filter(({ scrollWidth, clientWidth, scrollHeight, clientHeight }) => scrollWidth > clientWidth || scrollHeight > clientHeight).length`), 0);
+  assert.equal(await focus(), `${long} · ${end}2@example.test`);
+  await ask("run", 0, "void (document.querySelector('.menu').scrollTop = 0)");
+  await click(".conn", "ben@example.test");
+  await eventually(() => text(".switch > :not(svg)"), ["Team", host + "/Team", "ben@example.test"]);
+});
+
 /** The control that has the focus in the app's own view. */
 const focus = () => ask("run", 0, "document.activeElement.ariaLabel ?? document.activeElement.innerText.trim()").catch(() => null);
 
