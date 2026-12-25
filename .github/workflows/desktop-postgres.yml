@@ -1,10 +1,17 @@
-name: PostgreSQL for the desktop app
+name: Local library of the desktop app
 # Not on every push. The Linux builds run when their own files change, and all of them by hand on main for a release: gh workflow run desktop-postgres.yml
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - apps/desktop/postgres/**
+      - apps/desktop/parts/**
+      - scripts/archive/**
+      - scripts/local-server.mjs
+      - scripts/runtime-notices.mjs
+      # New versions of Bun, sharp or pdf.js.
+      - package.json
+      - bun.lock
       - .github/workflows/desktop-postgres.yml
 permissions:
   contents: read
@@ -26,13 +33,18 @@ jobs:
       # In an older Ubuntu, because the result needs the C library that it was built with or a newer one.
       - if: runner.os == 'Linux'
         run: |
+          mkdir -p apps/desktop/parts/dist
           docker run --rm -v "$PWD:/reslope" ubuntu:22.04 sh -ec '
             apt-get update
-            apt-get install -y --no-install-recommends gcc libc6-dev make bison flex perl curl ca-certificates bzip2 xz-utils
-            sh /reslope/apps/desktop/postgres/build.sh'
+            apt-get install -y --no-install-recommends gcc libc6-dev make bison flex perl curl ca-certificates bzip2 xz-utils zlib1g-dev libbz2-dev liblzma-dev
+            sh /reslope/apps/desktop/postgres/build.sh
+            sh /reslope/apps/desktop/parts/reader.sh'
           bun run --cwd apps/desktop postgres:test
       - if: runner.os == 'macOS'
         run: bun run --cwd apps/desktop postgres
+      - run: bun install --frozen-lockfile
+      # Everything that the app needs for a library on this computer, and the server from it.
+      - run: bun run --cwd apps/desktop parts
       - uses: actions/upload-artifact@v4
         with:
           name: postgresql-${{ runner.os }}-${{ runner.arch }}
