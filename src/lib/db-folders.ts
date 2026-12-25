@@ -1,4 +1,4 @@
-import { rbacQuery, rbacTransaction } from "@/lib/db";
+import { joinTransaction, rbacQuery } from "@/lib/db";
 import { toFolderAssignment, toUserFolder, type FolderAssignment, type UserFolder } from "@/lib/metadata-model";
 
 export async function listFolders(userId: string): Promise<UserFolder[]> {
@@ -7,7 +7,7 @@ export async function listFolders(userId: string): Promise<UserFolder[]> {
 
 /** False at the limit. The transaction keeps the count and the next position true until the folder is saved. */
 export async function insertFolder(folder: { id: string; userId: string; name: string; createdAt: number }, maxFolders: number): Promise<boolean> {
-  const saved = await rbacTransaction(q => q(
+  const saved = await joinTransaction(q => q(
     `INSERT INTO folders (id, user_id, name, sort, created_at, updated_at)
      SELECT $1, $2, $3, COALESCE(MAX(sort)+1, 0), $4, $4 FROM folders WHERE user_id=$2 HAVING COUNT(*)<$5
      RETURNING id`, [folder.id, folder.userId, folder.name, folder.createdAt, maxFolders]));

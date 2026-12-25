@@ -38,7 +38,7 @@ server settings can change that. Check the returned URL and access before sharin
 | Server | `--account <name>`, `--base <url>`, `RESLOPE_URL`, saved address |
 | Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts). `admin`, `workspace`, and [what shows or ends your sign-ins](#your-tokens-apps-and-notifications) use its [extra powers](#administer-under-your-own-name) |
 | Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
-| Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
+| Destination workspace | `--tenant <workspace>`, `RESLOPE_TENANT`, account default. The [ID or the slug](#name-the-workspace-of-a-call) |
 | Independent link | The [address](#open-a-link-or-read-with-a-passcode) in place of the slug, `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
 
 Browser sign-in is separate. `logout` forgets the saved tokens and ends them on the server. If the server cannot be
@@ -46,6 +46,11 @@ reached, does not confirm it or is too old, they are only forgotten here: the co
 `endedOnServer: false` in `--json`. It never ends or unsets a token in `RESLOPE_TOKEN`.
 
 `--anonymous` uses [no account at all](#publish-without-an-account), whatever the table says.
+
+### Name the workspace of a call
+
+`--tenant` and `RESLOPE_TENANT` take the ID or the slug of a workspace you are in; `reslope workspace list` shows both. If you see no such workspace,
+no change is sent. An exact ID wins over a slug, so in a script that repeats a call, and together with a share link, name the ID.
 
 Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
 `powers` has the extra powers and when they end, as the server says, or is `null`.
@@ -113,7 +118,7 @@ reslope find --anonymous
 reslope edit YOUR_SLUG index.html --old "Tide" --new "Wind" --expected-version VERSION_ID --anonymous
 reslope login
 reslope claim                 # lists what is waiting
-reslope claim YOUR_SLUG --workspace ws_design
+reslope claim YOUR_SLUG --workspace design   # the slug or the ID
 ```
 
 `--anonymous` works with every command that does not need an account. It sends no sign-in, also if you are signed in or `RESLOPE_TOKEN`
@@ -692,7 +697,7 @@ reslope defaults clear                                   # back to the workspace
 - **New artifacts that you publish** start with the default, unless you choose their access when you publish or your whole library is
   shared. A copy never opens further than its original, and artifacts of guest accounts stay private.
 - **Exit code 4:** the defaults changed while you were answering, and nothing was saved.
-- **Each workspace has its own.** Without `--workspace ID` it is your default workspace. If you have none, or it is disabled, the
+- **Each workspace has its own.** Without `--workspace`, which takes the ID or the slug, it is your default workspace. If you have none, or it is disabled, the
   command stops with exit code 2 and lists the possible ones.
 - **It asks only if the new default is open to more people.** Without a terminal and with `--json` that needs `--yes` (otherwise
   exit code 2). `clear` can open further too. `--dry-run` only shows.
@@ -1009,13 +1014,21 @@ reslope logout --powers                    # ends them; you stay signed in
 
 | `--allow` | What works with it | Who can approve it |
 | --- | --- | --- |
-| `admin` | Every command of `admin` and `workspace` | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
+| `admin` | Every command of `admin` and `workspace`. That includes [downloading anybody's artifact](#download-anybodys-artifact) and [changing who can open it](#change-who-can-open-anybodys-artifact), for a reason that is recorded | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
 | `workspaces` | `workspace show`, `rename`, `defaults`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
+| `artifacts` | [`admin artifacts access`](#change-who-can-open-anybodys-artifact) for the artifacts in the workspaces you administer, for a reason that is recorded. For an administrator of the server it reaches every artifact on it and also [downloads](#download-anybodys-artifact) each one, and `admin` includes it | An administrator of a workspace or of the server |
 | `sign-ins` | [`tokens list`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
 
 - **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
   powers you have and the new ones together, so `--allow sign-ins` does not take `admin` away. The command says so before the
   browser opens. The new token then replaces the old one. To leave a power out, run `logout --powers` first.
+- **`workspaces` does not include `artifacts`.** Ask for both with `--allow workspaces,artifacts`. That needs a server with the feature
+  `workspace-admin-sharing`. An older one gives `artifacts` only together with `admin`, and the command says so before it opens anything.
+- **A power that the server would not give again** is never dropped silently: `--allow` names it and asks for nothing. `logout --powers`
+  ends your powers, and then you can go on without it.
+- **Acting on anybody's artifact came later.** A sign-in with `admin` that was approved before, or while the server was too old,
+  does everything else. `admin artifacts export` and `access` then exit with 3, and `login --allow admin` adds them: `whoami` shows
+  them as `artifacts`.
 - **A person has to approve,** with the account that is signed in here. An agent can run the command and pass on the link.
   If another account approves, the new token is ended and nothing is stored.
 - **Everyday commands never use it.** The token is stored beside the everyday one, and only the commands in the table send it.
@@ -1064,7 +1077,7 @@ reslope notifications mark-read --all
 
 These commands need the power `admin` ([see above](#administer-under-your-own-name)), or the operator token of the server, its
 `RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. The server decides; the commands pass on its refusal.
-[`server info`](#is-the-server-up) needs neither.
+[`server info`](#is-the-server-up) needs neither. For a whole job in order, from an empty server on, see [Administer a server without a browser](../docs/CLI-ADMIN.md).
 
 ```bash
 reslope admin status                       # accounts, artifacts, storage, setup, last actions
@@ -1073,8 +1086,9 @@ reslope admin users list --query anna --sort storage
 reslope admin users disable anna@example.com --reason "Left the company" --dry-run
 reslope admin users disable anna@example.com --reason "Left the company" --yes
 reslope admin users enable anna@example.com
-reslope admin users set-workspace anna@example.com WORKSPACE_ID
+reslope admin users set-workspace anna@example.com design   # the slug or the ID
 reslope admin artifacts list --query report --state taken-down
+reslope admin artifacts export SLUG --reason "Asked for by its owner" --out found.zip
 reslope admin artifacts take-down SLUG --reason "Contains client data" --yes
 reslope admin artifacts restore SLUG
 reslope admin artifacts delete SLUG --reason "Contains client data" --yes
@@ -1117,6 +1131,68 @@ reslope admin apply server.yaml --prune --dry-run  # also removes members and ta
 - **Repeating is safe,** except for `preview-key rotate`. What is already so exits with 0 and `"changed": false`. For `disable` and `enable` that also holds
   when somebody else was faster; if they reversed your change, the exit code is 4. `set-workspace` compares with what it read
   first, because the server does not say more: two people who set the same workspace at once both read `"changed": true`.
+
+### Download anybody's artifact
+
+```bash
+reslope admin artifacts export SLUG --reason "Asked for by its owner"
+reslope admin artifacts export SLUG --reason "Asked for by its owner" --version-id VERSION_ID --out found.zip
+```
+
+Only an administrator of the server can do this, also for a private artifact or one that is taken down. It has nothing to do with
+`reslope export`, which gives you only what you may open yourself.
+
+- **The reason is required** (1 to 500 characters). The server records it with the download before it sends anything. The artifact's
+  owner sees both, but not who it was. Administrators see that too, in `reslope admin log`.
+- **You get** the archive as it was uploaded, or else a ZIP of the files. Comments and shared data are not in it.
+- **The file** is new and only you can read it. An existing one is never replaced. Without `--out` it is named after the slug, with
+  the ending of the archive or `.zip`. The command checks the place before it asks the server.
+- **One command makes one record.** It never repeats the request by itself. After a lost connection it saves no file and says that
+  the download may be recorded already.
+- **Exit code 1** with `not_found` if the artifact or version does not exist, the artifact is deleted or its workspace is disabled, and
+  with `not_supported` if the server lacks the feature `admin-download`. Then the reason was not sent.
+
+### Change who can open anybody's artifact
+
+```bash
+reslope admin artifacts access show SLUG --reason "Asked for by its owner"
+reslope admin artifacts access set SLUG --audience private --reason "Leaked link"
+reslope admin artifacts access set SLUG --viewers view --reason "Leaked link"
+reslope admin artifacts access grant SLUG --to PERSON@example.com --role editor --reason "Handover"
+reslope admin artifacts access revoke SLUG --from PERSON@example.com --reason "Handover"
+reslope admin artifacts access links list SLUG --reason "Leaked link"
+reslope admin artifacts access links create SLUG --to PERSON@example.com --reason "Handover"
+reslope admin artifacts access links update SLUG LINK_ID --expires 7 --reason "Leaked link"
+reslope admin artifacts access links revoke SLUG LINK_ID --reason "Leaked link"
+```
+
+An administrator of the server can do this for every artifact, and an administrator of a workspace, after `reslope login --allow artifacts`,
+for the artifacts in it. The commands work like the everyday `reslope access`, with the same previews, questions and exit codes, for one
+artifact at a time.
+
+- **The reason is required** each time, 1 to 500 characters. The server records it with every request about the artifact before it
+  answers, also when you only look, use `--dry-run` or are refused. The artifact's owner sees what was done and the reason, but not who
+  it was. Nothing is recorded for an artifact that you do not administer, that is deleted or not there, or whose workspace is disabled.
+- **Many commands make several records:** `show` makes three, for the main link, the people and the links, and a change usually first
+  reads what is there. `show` gives 50 people at once and then the command for the next ones.
+- **A preview** shows what the command would ask for. The server can still refuse it, for example when the owner is a guest. With
+  a user ID, an administrator of a workspace gets `notChecked`: only the change itself shows whether that is a member.
+- **Passcodes:** `show` only says that there is one. `set --audience passcode` with `--out FILE` or `--show-passcode` sets it, or reads the
+  one it has.
+- **Viewers:** `--viewers edit`, `view` or `inherit` says whether signed-in people whom the main link lets in may edit. Give it on its own.
+- **Independent links:** `links create`, `update` and `revoke` ask nothing, like the everyday ones. `links update` has `--dry-run`. Say who
+  can open a new link, with `--policy` or `--to`: only the everyday command makes a public link without being told.
+- **Roles** are for members of the artifact's workspace, for the whole workspace or for everyone. An artifact without an owner has none:
+  `admin artifacts set-owner` gives it one first.
+- **As an administrator of a workspace** you name the artifact by its slug. An artifact in another workspace, a deleted one and one that
+  never existed all give the same `not_found`. `--to` takes a user ID, or the confirmed address of a member of a workspace that you
+  belong to. `admin artifacts set-owner` and `restore` need an administrator of the server.
+- **While it is taken down,** only the operator token can change this or see who has a role. With a personal sign-in, `show` then gives
+  `null` for `roles` and `roleCount`, if the artifact has an owner. `admin artifacts restore` ends that.
+- **Not here:** what a role allows, since when somebody has it, `follow` and `stop`. `links update --version-id` with `--dry-run` cannot
+  check whether the artifact has that version.
+- **After a lost connection** nothing is repeated, and the message says that the request may be recorded already.
+- **Exit code 1** with `not_supported` if the server lacks the feature `admin-sharing`. Then the reason was not sent.
 
 ### Is the server up?
 

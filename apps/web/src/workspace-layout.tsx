@@ -8,7 +8,6 @@ import { ThemeToggle } from "@reslope/ui/theme";
 import { useUi } from "@reslope/ui/runtime";
 import AccountButton from "@reslope/ui/account-button";
 import NotificationBell from "@reslope/ui/notifications";
-import { useWorkspaceAccount } from "./use-workspace-account";
 
 /** The bell in a top bar is as tall as the other small buttons there. */
 export const bellSize = "[&_.notification-bell]:size-7 [&_.notification-bell]:min-h-7 [&_.notification-bell_svg]:size-4";
@@ -75,9 +74,4 @@ export function WorkspaceLayout({ account, children, section, headerCenter, hasS
       <a className={cn(touchLink, "flex-none no-underline underline-offset-5 hover:text-foreground hover:underline")} href={path("/for-agents")}>{t("Help & docs")}</a>
     </footer>
   </div>;
-}
-
-export function PublicWorkspace({ signInEnabled, children }: { signInEnabled: boolean; children: ReactNode }) {
-  const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
-  return <WorkspaceLayout account={account} refreshAuth={refreshAuth}>{children}</WorkspaceLayout>;
 }

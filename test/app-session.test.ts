@@ -173,6 +173,20 @@ it("gives the permission to no other client and no other address", async () => {
   }
 });
 
+// The approval page shows its short form for this permission, so nobody else may bring it there, by any route or name.
+it("never brings the permission to the approval of another client that calls itself the app", async () => {
+  const { session } = await member(), redirect_uri = "http://127.0.0.1:4777/signed-in";
+  const reply = await register.POST(new Request(url("/oauth/register"), { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client_name: "Reslope app", redirect_uris: [redirect_uri], token_endpoint_auth_method: "none" }) }));
+  const { client_id } = await reply.json();
+  const begin = (change: Record<string, string>) => prepareAuthorization(ask("x".repeat(43), { client_id, redirect_uri, ...change }), session, base());
+  expect(await begin({})).toMatchObject({ kind: "redirect", location: expect.stringContaining("invalid_scope") });
+  expect(await begin({ scope: "artifacts:read" })).toMatchObject({ kind: "consent", clientName: "Reslope app", scopes: ["artifacts:read"] });
+  for (const id of [client_id, app.client_id]) {
+    expect(await begin({ client_id: id, resource: url("/mcp") })).toMatchObject({ kind: "consent", scopes: ["openid", "artifacts:read"] });
+  }
+});
+
 it("accepts only an access token with the permission", async () => {
   const user = await member(), { tokens } = await connect(user);
   const plain = (await connect(user, { scope: "openid artifacts:read artifacts:write" })).tokens;

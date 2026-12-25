@@ -1,5 +1,5 @@
-import { AlertTriangle } from "lucide-react";
-import { Banner, ButtonLink } from "../design";
+import { AlertTriangle, X } from "lucide-react";
+import { Banner, Button, ButtonLink } from "../design";
 import { useUi } from "../runtime";
 import { UploadProblem, type QuotaDetails } from "./core/problem";
 
@@ -13,9 +13,13 @@ function size(bytes: number) {
   return `${name === "KB" ? Math.max(1, Math.round(amount)) : Math.round(amount * 10) / 10} ${name}`;
 }
 
-export function ProblemNotice({ problem: { message, quota }, titled = true }: { problem: UploadProblem; titled?: boolean }) {
+/** `again` repeats the upload with the same file. */
+export function ProblemNotice({ problem: { message, quota }, titled = true, again, close }: { problem: UploadProblem; titled?: boolean; again?: () => void; close?: () => void }) {
   const { t, Link } = useUi();
-  if (!quota) return <Banner tone="danger" announce="assertive">{message}</Banner>;
+  if (!quota) return <Banner tone="danger" announce="assertive" actions={<>
+    {again && <Button size="sm" onClick={again}>{t("Try again")}</Button>}
+    {close && <Button size="sm" variant="ghost" iconOnly aria-label={t("Close")} onClick={close}><X aria-hidden="true" /></Button>}
+  </>}>{message}</Banner>;
   const { kind, used, limit, requested } = quota;
   return <Banner tone="danger" announce="assertive" icon={<AlertTriangle size={16} />} title={titled ? t(quotaTitle(quota)) : undefined}
     actions={<ButtonLink size="sm" component={Link} href="/?scope=owned">{t("View your artifacts")}</ButtonLink>}>

@@ -1,8 +1,7 @@
 import { sharingAudiences } from "@reslope/contracts/sharing-policy";
 import { z } from "zod";
 import { AuthError, EditForbiddenError } from "@/lib/auth";
-import { assertSessionCurrent } from "@/lib/authorized-commit";
-import { rbacTransaction } from "@/lib/db";
+import { commitSignedIn } from "@/lib/authorized-commit";
 import { SCOPE_WRITE } from "@/lib/delegation/scopes";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { csrfSafe, resolveSession } from "@/lib/session";
@@ -23,8 +22,5 @@ export async function commitSharing<T>(request: Request, work: (q: RbacQuery, se
   const session = await sharingSession(request);
   if (!csrfSafe(request) || (session.scopes && !session.scopes.includes(SCOPE_WRITE)))
     throw new EditForbiddenError("Sharing changes require a same-origin write credential");
-  return rbacTransaction(async q => {
-    await assertSessionCurrent(q, session);
-    return work(q, session);
-  });
+  return commitSignedIn(session, q => work(q, session));
 }

@@ -14,7 +14,7 @@ const refusals = { count: "Attach up to 4 images.", file: "Use PNG, JPEG or WebP
 const problems = {
   image_too_large: "Image is too large. Choose a smaller image.",
   image_invalid: "Image could not be decoded. Choose another PNG, JPEG or WebP.",
-  failed: "Upload failed",
+  failed: "Could not upload the image.",
 };
 
 /** The images of the text being written: the button that adds them, those that are there, and those on their way. */
@@ -41,7 +41,7 @@ export function ImageUploads({ composer, writing, endpoint, shareToken, disabled
       </div>)}
       {uploads.map(upload => <div key={upload.id} className={cn("comment-upload-pending flex w-full min-w-0 flex-wrap items-center gap-1.5 rounded-lg border border-border p-2", smallText)}>
         <span className="min-w-0 flex-1 truncate" title={upload.name}>{upload.name}</span><small className={upload.problem ? "text-destructive" : "text-muted-foreground"} role={upload.problem ? "alert" : "status"}>{progress(upload)}</small>
-        {upload.problem ? <Button variant="ghost" size="xs" className="pointer-coarse:min-h-11" onClick={() => composer.retryUpload(upload.id)}>{t("Retry")}</Button>
+        {upload.problem ? <Button variant="ghost" size="xs" className="pointer-coarse:min-h-11" onClick={() => composer.retryUpload(upload.id)}>{t("Try again")}</Button>
           : <progress className="order-1 h-1 w-full accent-brand" max={100} value={upload.percent} aria-label={t("Image upload progress")} />}
         <Button variant="ghost" size="xs" iconOnly className="pointer-coarse:size-11" aria-label={t("Remove image")} onClick={() => take(() => composer.cancelUpload(upload.id))}><X size={14} /></Button>
       </div>)}

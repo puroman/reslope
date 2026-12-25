@@ -1,4 +1,4 @@
-import { rbacQuery } from "@/lib/db";
+import { joinTransaction, rbacQuery } from "@/lib/db";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { canReadSite } from "@/lib/share";
 import type { Session, SiteParticipant } from "@/lib/types";
@@ -57,25 +57,29 @@ export async function importLocalPins(
   request: Request,
   session: Session,
   slugs: readonly string[],
-  now = Date.now(),
+  save: typeof joinTransaction = joinTransaction,
 ): Promise<string[]> {
   const unique = [...new Set(slugs.filter((s) => typeof s === "string" && s.trim().length > 0))].slice(
     0,
     MAX_IMPORT_PINS,
   );
-  let offset = 0;
+  const now = Date.now(), readable: string[] = [];
   for (const slug of unique) {
     const site = await getSiteBySlug(slug);
     if (!site || site.deletedAt) continue;
     if (!(await canReadSite(request, site, session))) continue;
-    await rbacQuery(
-      `INSERT INTO user_site_pins(user_id, site_id, pinned_at)
-       VALUES($1, $2, $3)
-       ON CONFLICT(user_id, site_id) DO NOTHING`,
-      [session.userId, site.id, now - offset],
-    );
-    offset += 1;
+    readable.push(site.id);
   }
+  await save(async (q) => {
+    for (const [offset, id] of readable.entries()) {
+      await q(
+        `INSERT INTO user_site_pins(user_id, site_id, pinned_at)
+         SELECT $1, s.id, $3 FROM sites s WHERE s.id=$2
+         ON CONFLICT(user_id, site_id) DO NOTHING`,
+        [session.userId, id, now - offset],
+      );
+    }
+  });
   return listPinnedSlugs(session.userId);
 }
 
