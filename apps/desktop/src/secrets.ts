@@ -30,6 +30,9 @@ export function secretFiles(folder: string): SecretStore & { available(): boolea
       ready();
       await replaceFile(at(id), safeStorage.encryptString(JSON.stringify(secret)));
     },
-    remove: id => rm(at(id), { force: true }),
+    /** Also what a write left behind when the app ended in the middle of it. */
+    async remove(id) {
+      for (const path of [at(id), at(id) + ".next"]) await rm(path, { force: true });
+    },
   };
 }

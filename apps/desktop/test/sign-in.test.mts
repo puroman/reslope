@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { createServer } from "node:http";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, it } from "node:test";
@@ -135,6 +135,7 @@ after(async () => {
 
 it("signs in through the browser, shows the library, and is still signed in after a restart", async () => {
   await startFresh();
+  await ask("plantCookie", server.address);
   await signIn();
   const { version } = JSON.parse(readFileSync(join(import.meta.dirname, "../../../package.json"), "utf8"));
   assert.equal(await shows(".row"), `O owner@team.example.test ${host()} · Reslope ${version}`);
@@ -143,9 +144,10 @@ it("signs in through the browser, shows the library, and is still signed in afte
   assert.equal(await personIn(1), "owner@team.example.test");
   assert.deepEqual(listed().map(({ label, account }) => [label, account.email]), [["Reslope", "owner@team.example.test"]]);
   assert.equal(await listens(opened[0]), null, "It still listens after the sign-in");
+  const sessions = ofApp("/api/v1/auth/app-session").length;
+  assert.equal(sessions, 1);
 
   await stop();
-  const sessions = ofApp("/api/v1/auth/app-session").length;
   await start();
   await showsPage(1, "Owned 13");
   assert.equal(await personIn(1), "owner@team.example.test");
@@ -177,6 +179,63 @@ it("opens a new session when the old one is lost, without the browser", async ()
   await showsPage(1, "Owned 13");
   assert.equal(await shows("h1"), null);
   assert.equal(opened.length, 1);
+});
+
+it("names the account in what the interface asks for, so that nothing is published for nobody", async () => {
+  const { user: { id } } = await ask("run", 1, `fetch("/api/v1/auth/me").then(answer => answer.json())`);
+  const before = server.calls.length;
+  await ask("loseCookies", 1);
+  const upload = `fetch("/api/v1/uploads", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then(async answer => [answer.status, (await answer.json()).code])`;
+  assert.deepEqual(await ask("run", 1, upload), [401, "session_ended"]);
+  await eventually(() => personIn(1).catch(() => null), "owner@team.example.test");
+  await showsPage(1, "Owned 13");
+  assert.deepEqual(await ask("run", 1, upload), [201, null]);
+  const named = server.calls.slice(before).filter(({ path }) => path.startsWith("/api/v1/")).map(({ path, headers }) => ({ path, account: headers["reslope-account"] }));
+  for (const { path, account } of named) assert.equal(account, /\/(instance|explore|auth\/(me|app-session))$/.test(path) ? undefined : id, path);
+  for (const path of ["/api/v1/auth/me", "/api/v1/auth/app-session"]) assert.ok(named.some(call => call.path === path), path);
+});
+
+it("does not take a request of an uploaded page for one of the interface", async () => {
+  const before = server.calls.length, of = (path: string) => server.calls.slice(before).filter(call => call.path === path && call.headers.origin === "null");
+  server.answerInstead((path, response) => {
+    const page = path === "/api/preview/hostile/";
+    if (!page && !of(path).length) return false;
+    response.writeHead(200, { "content-type": page ? "text/html" : "application/json", "access-control-allow-origin": "*" }).end(page
+      ? `<script>for (const path of ["auth/logout", "uploads"]) fetch("/api/v1/" + path, { method: "POST" });</script>` : `{"ok":true}`);
+    return true;
+  });
+  try {
+    await ask("run", 1, `void document.body.append(Object.assign(document.createElement("iframe"), { sandbox: "allow-scripts", src: "/api/preview/hostile/" }))`);
+    await eventually(() => of("/api/v1/auth/logout").length + of("/api/v1/uploads").length, 2);
+    await pause(500);
+  } finally { server.answerInstead(null); }
+  for (const { headers } of [...of("/api/v1/auth/logout"), ...of("/api/v1/uploads")]) assert.equal(headers["reslope-account"], undefined);
+  assert.equal(await personIn(1), "owner@team.example.test");
+  assert.equal(await shows("h1"), null);
+  assert.ok(!server.calls.slice(before).some(({ path }) => path === "/oauth/revoke"));
+});
+
+it("stays signed out after the person signs out in the interface", async () => {
+  const before = opened.length, owner = server.browser("owner");
+  await owner.signIn();
+  assert.equal((await owner.connections()).length, 1);
+  const sessions = ofApp("/api/v1/auth/app-session").length;
+  await ask("run", 1, `void fetch("/api/v1/auth/logout", { method: "POST" }).then(answer => answer.json()).then(() => location.assign("/"))`);
+  await eventually(() => shows("h1"), "Sign in to Reslope again");
+  await eventually(owner.connections, []);
+  await eventually(() => ask("jar", 1), []);
+  await stop();
+  assert.deepEqual([listed().length, await filesOf(join(profile, "sign-ins"))], [1, []]);
+  await start();
+  await eventually(() => shows("h1"), "Sign in to Reslope again");
+  assert.equal(ofApp("/api/v1/auth/app-session").length, sessions, "It opened a new session after the sign-out");
+
+  await press("Sign in");
+  await fetch(await owner.approve(await browserOpens(before)));
+  await eventually(() => shows("h1"), "Signed in to Reslope");
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  assert.equal(listed().length, 1);
 });
 
 it("asks to sign in again after the server ended the connection", async () => {
@@ -225,6 +284,8 @@ it("ends the sign-in on the server and leaves nothing behind when a server is re
     setTimeout(() => response.writeHead(200, { "set-cookie": "late=1; Path=/; Max-Age=9999" }).end(), 1500);
     return true;
   });
+  // Left behind by a write that did not end.
+  writeFileSync(secret + ".next", "left");
   await ask("run", 1, `void fetch("/api/v1/late", { method: "POST", keepalive: true })`);
   await eventually(() => server.calls.some(({ path }) => path === "/api/v1/late"), true);
   await ask("key", 1, ",", [process.platform === "darwin" ? "meta" : "control"]);
@@ -232,20 +293,23 @@ it("ends the sign-in on the server and leaves nothing behind when a server is re
   const removed = Date.now();
   await press("Remove");
   await eventually(() => shows("h1"), "Settings");
-  await eventually(async () => (await filesOf(join(profile, "sign-ins"))).length, 0);
   await eventually(listed, []);
   assert.deepEqual(await owner.connections(), []);
   const revoke = server.calls.findLast(({ path }) => path === "/oauth/revoke")!;
-  const steps = await ask("steps") as { step: string; at: number }[];
-  const first = (step: string) => steps.find(item => item.step === step && item.at >= removed)!.at;
-  assert.ok(first("page ended") <= revoke.at && revoke.at <= first("cleared"), JSON.stringify([steps, revoke.at]));
-  assert.ok(first("cleared") <= first("secret deleted"));
+  const steps = await ask("steps") as { step: string; at: number; listed?: number }[];
+  const first = (step: string) => steps.find(item => item.step === step && item.at >= removed)!;
+  assert.ok(first("page ended").at <= revoke.at && revoke.at <= first("cleared").at, JSON.stringify([steps, revoke.at]));
+  assert.equal(first("cleared").listed, 1, "It left the list before everything was cleared");
   assert.ok(server.calls.every(({ at, headers, path }) => at <= revoke.at || path === "/api/v1/late" || headers["user-agent"]?.startsWith("Bun")), "The app asked again after the sign-out");
   await pause(2000);
   assert.deepEqual(await ask("jar", 1), []);
   server.answerInstead(null);
 
   await stop();
+  await start();
+  await eventually(() => shows("h1"), "Welcome to Reslope");
+  await stop();
+  assert.deepEqual([listed(), await filesOf(join(profile, "sign-ins"))], [[], []]);
   for (const file of await filesOf(profile)) {
     const content = readFileSync(file);
     for (const value of [...tokens, ...cookies, "late=1"]) assert.ok(!content.includes(value), file);
@@ -291,6 +355,71 @@ it("adds nothing when the person declines or cancels, and stops listening", asyn
   await eventually(() => listens(address), null);
   await eventually(() => shows("h1"), "Welcome to Reslope");
   assert.ok(!existsSync(join(profile, "servers.json")) && !existsSync(join(profile, "sign-ins")));
+});
+
+/** Nothing of a sign-in is here or on the server, also after a restart. `others` came from the tests before. */
+async function nothingLeft(owner: ReturnType<typeof server.browser>, others: { id: string }[]) {
+  await eventually(owner.connections, others);
+  await eventually(listed, []);
+  await stop();
+  assert.deepEqual([listed(), await filesOf(join(profile, "sign-ins"))], [[], []]);
+  await start();
+  await eventually(() => shows("h1"), "Welcome to Reslope");
+}
+
+it("leaves nothing of a sign-in that was cancelled while its session opens", async () => {
+  await startFresh();
+  const owner = server.browser("owner"), session = "/api/v1/auth/app-session", before = ofApp(session).length;
+  await owner.signIn();
+  const others = await owner.connections();
+  await enterAddress();
+  const back = await owner.approve(await browserOpens());
+  const held: ServerResponse[] = [];
+  server.answerInstead((path, response) => path === session && !!held.push(response));
+  try {
+    assert.equal((await fetch(back)).status, 200);
+    await eventually(() => ofApp(session).length, before + 1);
+    assert.equal(await shows("h1"), "Finish signing in in your browser");
+    await press("Cancel");
+    await eventually(() => shows("h1"), "Welcome to Reslope");
+    held[0].destroy();
+    await nothingLeft(owner, others);
+  } finally { server.answerInstead(null); }
+});
+
+it("says that it is signed in only when the session opened, and waits as long as the server asks", async () => {
+  const owner = server.browser("owner"), session = "/api/v1/auth/app-session";
+  const count = (path: string) => ofApp(path).length;
+  await owner.signIn();
+  const others = await owner.connections();
+  let before = [count(session), count("/oauth/token")], address = "";
+  server.answerInstead((path, response) => path === session && !!response.writeHead(401, { "content-type": "application/json" }).end("{}"));
+  try {
+    await enterAddress();
+    await fetch(await owner.approve(await browserOpens()));
+    await eventually(() => shows("h1"), "Sign-in wasn’t approved");
+    // With the first tokens, and once more with renewed ones.
+    assert.deepEqual([count(session), count("/oauth/token")], [before[0] + 2, before[1] + 2]);
+    await nothingLeft(owner, others);
+
+    server.answerInstead((path, response) => path === session && !!response.writeHead(429, { "retry-after": "8" }).end("{}"));
+    before = [count(session), opened.length];
+    await enterAddress();
+    address = await browserOpens();
+    await fetch(await owner.approve(address));
+    await eventually(() => shows("h1"), "Reslope is busy");
+    await press("Try again");
+    await pause(1000);
+    assert.equal(await shows("h1"), "Reslope is busy");
+    assert.deepEqual([count(session), opened.length], [before[0] + 1, before[1] + 1], "It did not wait");
+    assert.deepEqual(await owner.connections(), others);
+  } finally { server.answerInstead(null); }
+  await pause(7500);
+  await press("Try again");
+  address = await browserOpens(before[1] + 1);
+  await fetch(await owner.approve(address));
+  await eventually(() => shows("h1"), "Signed in to Reslope");
+  assert.equal(count(session), before[0] + 2);
 });
 
 it("does not sign in where the sign-in would be stored as plain text", async () => {

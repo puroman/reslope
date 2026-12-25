@@ -10,10 +10,11 @@ import { createSignInFlow, type Host, type Target } from "../src/sign-in/flow.ts
 const target: Target = { baseUrl: "https://team.example.test", allowInsecureHttp: false, name: "Team", address: "team.example.test" };
 const connection = { id: "one", account: { subject: "1", email: "ada@example.test" } } as Connection;
 type Finish = Awaited<ReturnType<Attempt["finish"]>>;
+const session = { ok: true, value: { accountId: "1" } } as const;
 
 /** The flow with the real listener and a sign-in that answers what the test says. */
 function setup(result: Finish = { ok: true, value: { connection, added: true } }, more: Partial<Host> = {}) {
-  const seen = { opened: [] as string[], starts: [] as Parameters<Host["signIn"]["start"]>[0][], cancelled: 0, finished: 0, steps: [] as (string | undefined)[] };
+  const seen = { opened: [] as string[], starts: [] as Parameters<Host["signIn"]["start"]>[0][], cancelled: 0, finished: 0, undone: [] as unknown[][], steps: [] as (string | undefined)[] };
   const flow = createSignInFlow({
     signIn: {
       async start(options) {
@@ -23,7 +24,10 @@ function setup(result: Finish = { ok: true, value: { connection, added: true } }
       },
     },
     canKeep: () => true, ask: async () => ({ can: "ready" }), listen: arrive => listen("Welcome back", arrive), openBrowser: address => { seen.opened.push(address); },
-    changed: () => { seen.steps.push(flow.state()?.step); }, finished: async () => { seen.finished++; }, ...more,
+    changed: () => { seen.steps.push(flow.state()?.step); }, open: async () => {
+      seen.finished++;
+      return session;
+    }, undo: async (...values) => { seen.undone.push(values); }, ...more,
   });
   const back = () => seen.starts.at(-1)!.redirectUri;
   return { flow, seen, back, arrive: (query = "?code=1&state=right") => call(back() + query) };
@@ -57,7 +61,7 @@ it("listens on this computer only, for one address, and only for the return it w
   assert.deepEqual(await arrive(), [200, "Welcome back"]);
   await settled();
   assert.deepEqual(flow.state(), { step: "done", name: "Team", address: "team.example.test", expected: undefined, account: "ada@example.test", release: undefined });
-  assert.deepEqual([seen.finished, seen.opened.length], [1, 1]);
+  assert.deepEqual([seen.finished, seen.opened.length, seen.undone], [1, 1, []]);
   assert.equal(await arrive(), null, "It still listens after the sign-in");
 });
 
@@ -73,7 +77,7 @@ it("says how each sign-in ended, and stops listening", async () => {
     await settled();
     assert.deepEqual({ ...flow.state() }, { name: "Team", address: "team.example.test", expected: undefined, step, ...more });
     assert.equal(await arrive(), null, step);
-    assert.deepEqual([seen.finished, seen.cancelled, flow.browser()], [0, 1, undefined]);
+    assert.deepEqual([seen.finished, seen.cancelled, flow.browser(), seen.undone], [0, 1, undefined, []]);
     // The next try starts from the beginning. After somebody else signed in, the browser asks who it is.
     await flow.retry();
     assert.deepEqual(seen.starts.map(start => start.chooseAccount), [false, step === "wrong-account"]);
@@ -81,10 +85,41 @@ it("says how each sign-in ended, and stops listening", async () => {
   }
 });
 
+it("undoes a sign-in whose session does not open or that cannot be stored, and says why", async () => {
+  for (const [open, step, more] of [
+    [async () => ({ ok: false, reason: "busy", retryAfter: 60 }), "busy"], [async () => ({ ok: false, reason: "offline" }), "offline"],
+    [async () => ({ ok: false, reason: "signed-out" }), "expired"], [async () => ({ ok: false, reason: "too-old", release: "0.3.0" }), "too-old", { release: "0.3.0" }],
+    [async () => { throw new Error("The disk is full"); }, "storage"],
+  ] as [Host["open"], string, object?][]) {
+    const { flow, seen, arrive } = setup(undefined, { open });
+    await flow.begin(target);
+    assert.equal((await arrive())?.[0], 200);
+    await settled();
+    assert.deepEqual({ ...flow.state() }, { name: "Team", address: "team.example.test", expected: undefined, step, ...more });
+    assert.deepEqual([seen.undone, seen.steps.includes("done")], [[["one", true]], false]);
+  }
+});
+
+it("undoes a sign-in that was cancelled while its session opens", async () => {
+  for (const added of [true, false]) {
+    let answer = (_session: typeof session) => {};
+    const { flow, seen, arrive } = setup({ ok: true, value: { connection, added } }, { open: () => new Promise(done => { answer = done; }) });
+    await flow.begin(target);
+    await arrive();
+    assert.equal(flow.state()?.step, "waiting");
+    flow.stop();
+    await settled();
+    assert.deepEqual(seen.undone, [["one", added]]);
+    answer(session);
+    await settled();
+    assert.deepEqual([flow.state(), seen.undone.length, seen.steps.includes("done")], [null, 1, false]);
+  }
+});
+
 it("does not open the browser when the sign-in could not work", async () => {
   for (const [more, step] of [
     [{ canKeep: () => false }, "storage"], [{ ask: async () => ({ can: "too-old" as const }) }, "too-old"], [{ ask: async () => ({ can: "off" as const }) }, "off"],
-    [{ ask: async () => { throw new Error("no answer"); } }, "offline"],
+    [{ ask: async () => { throw new Error("no answer"); } }, "offline"], [{ ask: async () => ({ can: "busy" as const }) }, "busy"],
   ] as [Partial<Host>, string][]) {
     const { flow, seen } = setup(undefined, more);
     await flow.begin(target);

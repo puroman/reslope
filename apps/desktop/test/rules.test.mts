@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { destination, isPress, mayInterfaceRequest, mayNavigate, mayRequest, mayUse, opensInBrowser, partition, serverOf } from "../src/rules.ts";
+import { destination, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayRequest, mayUse, namesAccount, opensInBrowser, partition, serverOf } from "../src/rules.ts";
 
 const hosted = "https://pages.example.test";
 const local = "http://127.0.0.1:4310";
@@ -70,6 +70,20 @@ describe("Addresses outside the server", () => {
   it("does not send a password in a link to the browser", () => {
     assert.equal(opensInBrowser("https://name:secret@example.org/", hosted), false);
   });
+});
+
+it("names the account in every request to /api/v1 but the documented few", () => {
+  for (const base of ["", "/tools"]) {
+    const server = { origin: hosted, base }, named = (method: string, path: string) => namesAccount(method, hosted + base + path, server);
+    for (const call of ["POST /api/v1/uploads", "PUT /api/v1/uploads/one/files/a/handoff", "POST /api/v1/uploads/one/handoff", "GET /api/v1/feed?page=2", "POST /api/v1/auth/logout", "POST /api/v1/device/approve"]) {
+      assert.equal(named(...call.split(" ") as [string, string]), true, call);
+    }
+    for (const call of ["GET /api/v1/instance", "GET /api/v1/explore?q=a", "GET /api/v1/auth/me", "POST /api/v1/auth/app-session", "POST /api/v1/device/start", "POST /api/v1/device/poll", "PUT /api/v1/uploads/one/handoff",
+      "GET /api/preview/one/", "GET /oauth/token", "GET /api/v10/feed"]) assert.equal(named(...call.split(" ") as [string, string]), false, call);
+    assert.equal(namesAccount("POST", "https://cdn.example.org" + base + "/api/v1/uploads", server), false);
+    assert.equal(isSignOut("POST", hosted + base + "/api/v1/auth/logout", server), true);
+    assert.equal(isSignOut("GET", hosted + base + "/api/v1/auth/logout", server), false);
+  }
 });
 
 describe("The server itself", () => {

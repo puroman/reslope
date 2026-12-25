@@ -22,7 +22,7 @@ try {
   const api = await startApi({
     RESLOPE_API_HOST: "127.0.0.1", RESLOPE_API_PORT: "0", RESLOPE_PUBLIC_URL: publicUrl,
     RESLOPE_DATABASE_URL: database.url, RESLOPE_STORAGE_DRIVER: "local", RESLOPE_DATA_DIR: data,
-    RESLOPE_CREATE_POLICY: "login", RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_RATE_LIMIT: "off",
+    RESLOPE_CREATE_POLICY: "open", RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_RATE_LIMIT: "off",
     RESLOPE_SIGN_IN_POLICY: "open", RESLOPE_ALLOWED_EMAIL_DOMAINS: "team.example.test",
     RESLOPE_OIDC_ISSUER: provider.issuer, RESLOPE_OIDC_CLIENT_ID: provider.clientId, RESLOPE_OIDC_CLIENT_SECRET: provider.clientSecret,
   });
