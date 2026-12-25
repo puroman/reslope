@@ -98,7 +98,7 @@ The reader shows pages that other people uploaded, and [we assume that the uploa
 
 The interface and the uploaded pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to a preview, and the server's own policy for it stays as it is.
 
-The app contacts only your servers. Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
+The app contacts only your servers, and GitHub [if you let it look for updates](#updates). Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there, and there is no spell checking for now. macOS has its own.
 
 Each connection has a browser session of its own, named by the connection's id. Cookies and storage of two servers, or of two accounts on one server, never mix. They stay on disk until you remove the server. The session of a server that is open for one run lives in memory.
 
@@ -110,7 +110,7 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 - **Links that open a new tab on the same server.** Nothing happens when you click them.
 - **Links to other sites from a touch screen.** Only a mouse and the keyboard count as a click.
 - **Full screen inside an uploaded page or document.** Use the reader's own button.
-- **An installer, updates and a built-in server.**
+- **A download.** The app is not signed for macOS yet, so nobody can install it from a release.
 
 ## Known limits
 
@@ -177,7 +177,7 @@ This makes the app as people will install it, for the computer you are on, and t
 bun run --cwd apps/desktop package
 ```
 
-It is in `package/dist/app`: Electron, the app in one archive, the folder above and all terms. There is no update yet. On macOS its signature names no developer, so it is for this computer only.
+It is in `package/dist/app`: Electron, the app in one archive, the folder above and all terms. On macOS its signature names no developer, so it is for this computer only.
 
 `package/package.mjs` uses `@electron/packager`, which Electron's own tools are built on. Electron itself comes from its releases on GitHub, and has to have the SHA-256 that its npm package names. The test runs a second app that differs only in its first file, so that nothing shows on the screen.
 
@@ -205,6 +205,17 @@ The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install 
 
 `package/installed.test.mts` starts the installed app, on Ubuntu with that rule. Only the workflow runs it, because it needs the app installed and shows its window.
 
+### Updates
+
+**Settings** shows the version of the app, and has a button to look for a newer one and a switch to let the app do that by itself, at its start and once a day. A packed app has this. Whether the switch is on before a person has touched it is one line, `looksByItself` in `src/updates.ts`, and for now it is off. The answer of the person is in `updates.json` in the data folder.
+
+- **What it asks.** `releases.json` of the newest release on GitHub. The request has no cookie, says only "Reslope", and has nothing about the person, the computer or their servers. GitHub sees the internet address, as with every request. For the download macOS makes the request, and adds the versions of the app and of the system, and the language.
+- **On macOS** the app downloads a newer version from there, and "Update" appears at the top of the window. "Restart to update" in Settings installs it and opens the app again, and quitting installs it too. The app stops the library first, so the new version finds a database that was closed well, and [copies that](#running-a-library-on-this-computer) before it opens it. Electron's `autoUpdater` replaces the app. It takes only an app with a signature of the same developer, so the app does not compare a SHA-256 of its own, which would come from the same place as the file. An app that you packed yourself has no such signature, so it cannot replace itself.
+- **Outside the Applications folder, and on Linux,** the app only says that there is a newer version, and opens its page in the browser.
+- **An older version** in the list is no update, so a release that is taken back changes nothing for those who have it.
+
+To try it from the source, name a list of your own: `bun run --cwd apps/desktop dev --versions=http://127.0.0.1:8000/releases.json`. `package/release.mjs` shows what is in it.
+
 ### For a release
 
 After the tag, on `main`:
@@ -213,7 +224,7 @@ After the tag, on `main`:
 gh workflow run desktop-release.yml -f tag=v0.4.0
 ```
 
-It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, and leaves a draft of the release with the files, their SHA-256 and the section of the changelog. If a test fails on one of them, there is no draft. A second run replaces the files of the draft and keeps its notes. It never touches a release that is published.
+It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, and leaves a draft of the release with the files, their SHA-256, the list for [updates](#updates) and the section of the changelog. If a test fails on one of them, there is no draft. A second run replaces the files of the draft and keeps its notes. It never touches a release that is published.
 
 Only a person can publish the draft. Do not do that yet: the app is not signed for macOS, so a Mac refuses to open it, and the notes begin with that. The workflow uses no secrets.
 

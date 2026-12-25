@@ -3,6 +3,7 @@ import type { Account, Bridge, LibraryFacts, Screen, State, Trouble } from "./ca
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
 import { reasons, type Reason } from "../local/reasons";
+import type { Updates } from "../updates";
 
 declare global { interface Window { reslope: Bridge } }
 /** Drawings from lucide-react, put in by build.mjs. */
@@ -405,6 +406,24 @@ const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2
 /** With the day, unless it is today. */
 const moment = (time: number) => new Date(time).toDateString() === new Date().toDateString() ? clock(time) : new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
+/** Newer versions of the app in Settings. */
+function updatesSection(updates: Updates) {
+  const { on, version } = updates;
+  const about = updates.is === "looking" ? t("Looking for a newer version…") : updates.is === "newest" ? t("No newer version at {time}", { time: moment(updates.at) })
+    : updates.is === "silent" ? t("GitHub gave no answer at {time}", { time: moment(updates.at) }) : updates.is === "loading" ? t("Downloading version {version}…", { version: updates.next })
+    : updates.is === "failed" ? t("Version {version} could not be downloaded.", { version: updates.next }) : updates.is === "ready" ? t("Version {version} is ready. The app opens again with it.", { version: updates.next })
+    : updates.is === "found" ? (state.mac ? t("There is version {version}. To let the app update itself, move it to the Applications folder.", { version: updates.next }) : t("There is version {version}. Install it over this one.", { version: updates.next })) : "";
+  const act = updates.is === "ready" ? button(t("Restart to update"), "btn sm primary", () => void app.getUpdate(), { id: "update" })
+    : updates.is === "found" ? button(t("Get version {version}", { version: updates.next }), "btn sm primary", () => void app.getUpdate(), { id: "update" })
+    : button(t("Look now"), "btn sm", () => void app.lookForUpdate(), { disabled: updates.is === "looking" || updates.is === "loading" });
+  return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Updates")))),
+    h("div", { class: "rows" },
+      h("div", { class: "row", "data-id": "version" }, h("div", { class: "main wrap whole" }, h("b", {}, t("Version {version}", { version })), about && h("small", { role: "status" }, about)), act),
+      h("div", { class: "row", "data-id": "look" }, h("div", { class: "main wrap whole" }, h("b", {}, t("Look for updates")), h("small", {}, (state.mac ? t("At its start and once a day, the app asks GitHub for the newest version and downloads it.") : t("At its start and once a day, the app asks GitHub for the newest version."))
+        + " " + t("GitHub sees your internet address, but nothing about you or your servers."))),
+        h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(on), "aria-label": t("Look for updates"), click: () => void app.lookByItself(!on) }))));
+}
+
 const screens = {
   here: hereScreen,
   welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, state.here ? t("Keep a library on this computer, or add a server to see your team’s work.") : t("Add a server to see your team’s work.")),
@@ -430,7 +449,7 @@ const screens = {
       h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, state.mac ? t("Each account has its own browser session. Sign-ins are kept in the macOS keychain.")
         : t("Each account has its own browser session. Sign-ins are kept in this computer’s password store."))),
         h("button", { type: "button", class: "btn", "data-first": true, click: () => go("add") }, icon("plus"), t("Add server"))),
-      ...Map.groupBy(state.servers.filter(({ here }) => !here), ({ address }) => address).values().map(serverSection)))),
+      ...Map.groupBy(state.servers.filter(({ here }) => !here), ({ address }) => address).values().map(serverSection), state.updates && updatesSection(state.updates)))),
 };
 
 /** A server with its accounts. */
@@ -463,7 +482,11 @@ function strip() {
   return h("header", { class: "strip" },
     button(icon("panel-left"), "btn ghost icon", () => void app.toggleSidebar(), { id: "sidebar", "aria-label": t("Show or hide the sidebar"), title: t("Show or hide the sidebar") + (state.mac ? "  ⌘\\" : "  Ctrl+\\") }),
     h("button", { type: "button", class: "switch", "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
-    h("b", {}, server?.name ?? t("No server yet")), ...about.map(text => text && text !== server!.name && h("span", {}, text)), h("i", { class: "marks" }), icon("chevrons-up-down", 14)));
+    h("b", {}, server?.name ?? t("No server yet")), ...about.map(text => text && text !== server!.name && h("span", {}, text)), h("i", { class: "marks" }), icon("chevrons-up-down", 14)),
+    (state.updates?.is === "ready" || state.updates?.is === "found") && h("button", { type: "button", class: "btn ghost sm", id: "news", title: t("There is version {version}", { version: state.updates.next }), click: () => {
+      go("servers");
+      document.querySelector<HTMLElement>("#update")?.focus();
+    } }, icon("circle-arrow-up"), t("Update")));
 }
 
 /** For the tooltip, because the strip and the menu cut off what is too long. */

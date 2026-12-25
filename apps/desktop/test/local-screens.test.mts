@@ -668,3 +668,86 @@ it("starts at login without a window on macOS, and shows it when the library doe
   await until(onScreen, "The window is not there", 25_000);
   await says(`${name} stopped`);
 });
+
+/** A list of versions that sends the app on to another address, as GitHub does. */
+async function withVersions(work: (address: string, asked: string[], say: (version: string | null) => void) => Promise<void>) {
+  const asked: string[] = [];
+  let version: string | null = null;
+  const github = createServer(({ url, headers }, response) => {
+    if (url === "/latest") return void response.writeHead(302, { location: "/list" }).end();
+    asked.push(`${headers["user-agent"]} ${headers["accept-language"]} ${headers.cookie ?? "without cookies"}`);
+    if (version) sendJson(response, { currentRelease: version, releases: [] });
+    else response.writeHead(404).end();
+  });
+  try { await work(await listen(github) + "/latest", asked, next => { version = next; }); } finally {
+    github.closeAllConnections();
+    github.close();
+  }
+}
+const openSettings = () => app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
+const looks = `document.querySelector("[data-id=look] .sw")`;
+
+it("looks for a newer version only when the person wants it, and installs it after the library has stopped", () => withVersions(async (list, asked, say) => {
+  const installs: number[] = [], opened: string[] = [], open = (...more: string[]) => {
+    app = openApp(profile, parts, "--versions=" + list, ...more);
+    app.on("message", (message: { installs?: number; opened?: string }) => {
+      if (message.installs !== undefined) installs.push(message.installs);
+      if (message.opened) opened.push(message.opened);
+    });
+  };
+  open();
+  await says("Welcome to Reslope");
+  await openSettings();
+  await says("Look for updates");
+  assert.equal(await app.ask("run", 0, `${looks}.ariaChecked`), "false");
+  assert.deepEqual(asked, []);
+  await press("Look now");
+  await says(/GitHub gave no answer at \d/);
+  say("0.0.1");
+  await press("Look now");
+  await says(/No newer version at \d/);
+  // Never a cookie, and nothing about the computer.
+  assert.deepEqual(asked, ["Reslope en without cookies", "Reslope en without cookies"]);
+
+  say("99.0.0");
+  await app.ask("run", 0, `${looks}.click()`);
+  await until(() => app.ask("run", 0, `${looks}.ariaChecked === "true"`), "It is not on");
+  if (process.platform === "darwin") {
+    await says("Downloading version 99.0.0…");
+    await app.ask("updater", "error", "It is signed by somebody else");
+    await says("Version 99.0.0 could not be downloaded.");
+    await press("Look now");
+    await says("Downloading version 99.0.0…");
+    await app.ask("updater", "update-downloaded");
+    await says("Version 99.0.0 is ready.");
+    // The library runs, and the new version must not find its database in use.
+    await press("Back");
+    await press("This Mac");
+    await until(async () => await inFront() === 1, "The page is not there");
+    await press("Update");
+    assert.equal(await focused(), "Restart to update");
+    await app.ask("enter", 0);
+    assert.deepEqual(await app.gone, [0, null]);
+    assert.deepEqual(installs, [0]);
+    assert.match(log(), /Stopped[^\n]*\n*$/);
+    open("--from-downloads");
+    await says("Update");
+  }
+  // Here the person has to install it.
+  await until(() => app.ask("run", 0, `!!document.querySelector("#news, #update")`), "It does not say that there is a new version");
+  if (process.platform === "darwin") await press("Update");
+  await says("There is version 99.0.0.");
+  await press("Get version 99.0.0");
+  await until(() => opened.length, "The browser does not open");
+  assert.deepEqual(opened, ["https://github.com/puroman/reslope/releases/tag/v99.0.0"]);
+  await app.ask("run", 0, `${looks}.click()`);
+  await until(() => app.ask("run", 0, `${looks}.ariaChecked === "false"`), "It is still on");
+  await quit();
+  const before = asked.length;
+  open();
+  await until(() => app.ask("ready").catch(() => false), "The app does not start");
+  await openSettings();
+  await says("Look for updates");
+  await pause(500);
+  assert.equal(asked.length, before);
+}));
