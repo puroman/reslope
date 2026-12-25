@@ -199,8 +199,14 @@ it("notices what somebody else does between the steps", async ({ dir, server }) 
   state.leave(cy, "tenant_1"); state.groups.pop();
   // The address belongs to somebody else by now.
   const moved = await apply(server, dir, text, during(() => { cy.email = "new@example.com"; bo.email = "cy@example.com"; }));
-  expect(moved).toMatchObject({ code: 5, value: { failed: { saved: false, maybeSaved: false, message: expect.stringContaining(`Nothing was changed for cy@example.com (${cy.id})`) } } });
+  expect(moved).toMatchObject({ code: 5, value: { failed: { saved: false, maybeSaved: false, message: expect.stringContaining(`cy@example.com (${cy.id}) was not added to this workspace`) } } });
   expect(role(server, cy.id)).toBeNull();
+  // The same person got a role in another workspace just before: the message must not deny that.
+  bo.email = "bo@example.com";
+  const twice = await apply(server, dir, `workspaces: [{slug: design, members: [{id: ${bo.id}, role: admin}]}, {slug: sales, members: [{id: ${bo.id}, role: member}]}]`, during(() => { bo.email = "newer@example.com"; }));
+  expect(twice).toMatchObject({ code: 5, value: { changed: true, done: [{ step: "member.role", changed: true }], failed: { step: "member.add", saved: false, maybeSaved: false, message: expect.stringContaining("was not added to this workspace") } } });
+  expect(JSON.stringify(twice)).not.toContain("Nothing was changed");
+  expect([role(server, bo.id), role(server, bo.id, "tenant_2")]).toEqual(["admin", null]);
   // Undone right after the last step.
   let named = false;
   const undone = await apply(server, dir, "workspaces: [{slug: design, name: Studio}, {slug: sales, name: Sold}]", { intercept: (method, url) => { if (method === "PATCH" && url.pathname.endsWith("tenant_2")) named = true; else if (named) design.name = "Design"; } });
