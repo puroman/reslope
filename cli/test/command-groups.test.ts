@@ -45,7 +45,7 @@ it("changes access and manages independent links under one command", async ({ se
   expect((await json("access", slug, "unlisted")).visibility).toBe("unlisted");
   await json("access", "links", "create", slug, "--policy", "login");
   expect(server.state.shares).toHaveLength(1);
-  await json("access", "links", "revoke", slug, server.state.shares[0].token);
+  await json("access", "links", "revoke", slug, server.state.shares[0].id);
   expect(server.state.shares).toHaveLength(0);
   expect((await command(2, "access", slug, "everyone")).error).toMatch(/private, team, unlisted or public/);
 });

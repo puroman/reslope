@@ -123,16 +123,16 @@ editor | List the roles I can give | GET /api/v1/authorization/roles | gap | -
 editor | List what I can manage | GET /api/v1/authorization/resources | gap | -
 workspace admin | Manage someone else's artifact with a reason | GET /api/v1/artifacts/{slug}/sharing | gap | -
 signed-in person | Look up a person by name or address | GET /api/v1/users/search | gap | -
-editor | List separate links | GET /api/v1/artifacts/{slug}/shares | gap | reslope_get_artifact
+editor | List separate links | GET /api/v1/artifacts/{slug}/shares | access links list | reslope_get_artifact
 editor | Create a separate link (audience, mode, expiry, version, label) | POST /api/v1/artifacts/{slug}/shares | access links create | reslope_share
-editor | Invite people when creating a link | POST /api/v1/artifacts/{slug}/shares, POST /api/v1/artifacts/{slug}/shares/{shareId}/grants | gap | -
-editor | Rename a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | gap | -
-editor | Change who can open a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | gap | -
-editor | Change view, comment or edit on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | gap | -
-editor | Change or remove the expiry of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | gap | -
-editor | Fix a link to one version, or let it follow the newest | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | gap | -
-editor | Change the passcode of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | gap | -
-editor | Add or remove people on a link | POST /api/v1/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/artifacts/{slug}/shares/{shareId}/grants | gap | -
+editor | Invite people when creating a link | POST /api/v1/artifacts/{slug}/shares, PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links create --to | -
+editor | Rename a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --label | -
+editor | Change who can open a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --policy | -
+editor | Change view, comment or edit on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --mode | -
+editor | Change or remove the expiry of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --expires | -
+editor | Fix a link to one version, or let it follow the newest | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --version-id | -
+editor | Change the passcode of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | access links update --new-passcode | -
+editor | Add or remove people on a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId}, POST /api/v1/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/artifacts/{slug}/shares/{shareId}/grants | access links update --add --remove | -
 editor | Revoke a link | DELETE /api/v1/artifacts/{slug}/shares/{shareId} | access links revoke | reslope_revoke_share
 editor | See who opened an artifact, and how often | GET /api/v1/artifacts/{slug}/views | views | -
 editor | See what administrators did to an artifact | GET /api/v1/artifacts/{slug}/admin-activity | gap | -
