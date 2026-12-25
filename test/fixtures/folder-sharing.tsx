@@ -12,7 +12,6 @@ import type { SharingPreview } from "@reslope/contracts/sharing-policy";
 
 const words = (text: string, values?: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? match));
-const slugs = ["pricing", "report"], folders = [{ id: "f1", name: "Launch" }, { id: "f2", name: "Research" }];
 const known: SharingPreview = { confirmation: "preview-1", excluded: 0, unchanged: 0, items: [{ slug: "pricing", title: "Pricing and plans", tenantName: "Sample Workspace",
   before: { audience: "private", comments: true }, after: { audience: "anyone", comments: true }, source: "folder", sourceName: "Launch", changed: true }] };
 
@@ -27,8 +26,8 @@ function Screen() {
     folder: <ScopeSharingDialog folderId="f1" {...actions} />,
     all: <ScopeSharingDialog folderId={null} {...actions} />,
     delete: <ScopeSharingDialog folderId="f1" deleting {...actions} />,
-    move: <MoveSharingDialog slugs={slugs} folders={folders} initialFolderId={null} {...actions} />,
-    dropped: <MoveSharingDialog slugs={slugs.slice(1)} folders={folders} initialFolderId="f1" initialPreview={known} {...actions} />,
+    move: <MoveSharingDialog slugs={["report"]} folder={{ id: "f1", name: "Launch" }} initialPreview={known} {...actions} />,
+    out: <MoveSharingDialog slugs={["report"]} folder={null} initialPreview={known} {...actions} />,
     personal: <Personal />,
     organization: <DefaultSharingSettings tenantId="t1" />,
   }[location.search.slice(1)];

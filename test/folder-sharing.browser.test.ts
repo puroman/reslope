@@ -92,7 +92,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move and default sharing in th
 
   it("deletes a folder only after a review", async () => {
     await open("delete");
-    await shows("They will move to Unfiled.");
+    await shows("They stay in your library, in no folder.");
     await button("Continue").click();
     await button("Delete folder").click();
     await shows("closed, saved 1");
@@ -133,18 +133,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move and default sharing in th
     expect(await submitDisabled()).toBe(false);
   });
 
-  it("previews every folder before moving there", async () => {
+  it("says what a move changes before it happens, also out of a folder", async () => {
     await open("move");
-    await shows("0 artifacts will follow these settings");
-    await page.select("select", "f1");
+    await shows("Move to Launch");
     await shows("These artifacts will follow the folder's sharing settings.");
     await button("Move and update").click();
     await shows("closed, saved 1");
-    expect(bodies().at(-1)).toEqual({ slugs: ["pricing", "report"], folderId: "f1", confirmation: "preview-1" });
+    expect(bodies()).toEqual([{ slugs: ["report"], folderId: "f1", confirmation: "preview-1" }]);
+    await open("out");
+    await shows("Move out of the folder");
+    await button("Move and update").click();
+    await shows("closed, saved 1");
+    expect(bodies().at(-1)).toEqual({ slugs: ["report"], folderId: null, confirmation: "preview-1" });
   });
 
   it("can retry a move after both the move and its new preview failed", async () => {
-    await open("dropped");
+    await open("move");
     for (let call = 0; call < 2; call++) api.refuse(503, ({ method }) => method === "POST");
     await button("Move and update").click();
     await shows("Refused");
@@ -153,7 +157,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move and default sharing in th
   });
 
   it("shows the new preview when the move no longer matches the one that was confirmed", async () => {
-    await open("dropped");
+    await open("move");
     api.changeElsewhere();
     await button("Move and update").click();
     await shows("Settings changed. Review the new preview.");
