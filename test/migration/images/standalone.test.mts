@@ -244,7 +244,7 @@ for (const prefix of ["", "/team/artifacts"]) {
         document.querySelector('meta[name="theme-color"]')?.content === "rgb(18, 52, 86)";
     });
     await phone.tap(".reader-indicator");
-    await phone.waitForSelector(".reader-header", { visible: true });
+    await phone.waitForSelector("#reader-tools", { visible: true });
     await hideReader(phone);
     await phone.close();
 

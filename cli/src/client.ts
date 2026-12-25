@@ -165,6 +165,21 @@ export interface Me { operator?: boolean; uploadLimits?: UploadLimits; user: { i
 export const refusedToken = ({ user, operator }: Pick<Me, "user" | "operator">) =>
   user || operator ? null : operator === false ? "token_unknown" : undefined;
 
+export interface AdminAccount {
+  id: string; email: string | null; emailVerified: boolean; displayName: string | null; isAdmin: boolean;
+  tenantId: string | null; memberships: { id: string; name: string }[]; siteCount: number; byteTotal: number;
+  lastLoginAt: number | null; disabledAt: number | null; disabledReason: string | null;
+}
+export interface AdminLogRow {
+  id: string; createdAt: number; action: string; actorKind: "user" | "token" | "system"; actorUserId: string | null;
+  targetKind: string; targetId: string; reason: string | null; ip: string | null;
+}
+export interface AdminOverview {
+  overview: Record<"users" | "disabledUsers" | "sites" | "anonymousSites" | "takenDownSites" | "deletedSites" | "byteTotal", number>;
+  runtime: Record<"lines" | "warnings" | "errors", string[]>; recent: AdminLogRow[];
+}
+export interface Workspace { id: string; name: string; disabledAt: number | null }
+
 export class ApiError extends Error {
   override name = "ApiError";
   constructor(readonly status: number, message: string, readonly body: unknown = null) { super(message); }
@@ -617,6 +632,19 @@ export class ReslopeClient {
   commentSettings(slug: string) { return this.get<CommentSettings>(site(slug) + "/comment-settings"); }
   setCommentPolicy(slug: string, mainPolicy: CommentPolicy) { return this.request<CommentSettings>("PATCH", site(slug) + "/comment-settings", { body: { mainPolicy } }); }
   views(slug: string, limit?: number) { return this.get<SiteViews>(site(slug) + "/views", { limit }); }
+
+  adminOverview() { return this.get<AdminOverview>("/api/v1/admin/overview"); }
+  adminLog(target?: string, limit?: number) { return this.get<{ entries: AdminLogRow[] }>("/api/v1/admin/log", { target, limit }); }
+  adminUsers(query: { q?: string; sort?: "recent" | "storage" | "sites"; disabled?: 1; limit: number; offset: number }) {
+    return this.get<{ users: AdminAccount[]; total: number }>("/api/v1/admin/users", query);
+  }
+  setUserDisabled(id: string, disabled: boolean, reason?: string) {
+    return this.request<{ user: Pick<AdminAccount, "disabledAt" | "disabledReason"> }>("PATCH", "/api/v1/admin/users/" + enc(id), { body: { disabled, reason } });
+  }
+  setDefaultWorkspace(user: string, tenantId: string) {
+    return this.request<{ tenantId: string; membershipAdded: boolean }>("PATCH", "/api/v1/admin/users/" + enc(user) + "/tenant", { body: { tenantId } });
+  }
+  workspaces() { return this.get<{ tenants: Workspace[] }>("/api/v1/tenants"); }
 
   // The SDK owns successful response streams and all protocol-level retries.
   mcpFetch: typeof fetch = async (input, init = {}) => {
