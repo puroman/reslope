@@ -9,7 +9,22 @@ import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, ses
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
 
 shell.openExternal = async address => { process.send({ opened: address }); };
+// No test writes the clipboard of the person at this computer: not the app, and not a page, which reports through its console.
 clipboard.writeText = text => { process.send({ copied: text }); };
+const copies = "Copied in a test: ";
+const keepClipboard = `(() => {
+  const report = text => { console.debug(${JSON.stringify(copies)} + text); return true; };
+  if (navigator.clipboard) Object.assign(navigator.clipboard, { writeText: async text => { report(text); }, write: async () => { report("data"); } });
+  const run = document.execCommand;
+  document.execCommand = function (command, ...more) { return /^(copy|cut)$/i.test(command) ? report(String(getSelection())) : run.call(this, command, ...more); };
+})()`;
+app.on("web-contents-created", (_event, contents) => {
+  // A page copies only after a press, so this comes in time.
+  for (const loaded of ["dom-ready", "did-frame-finish-load"]) contents.on(loaded, () => {
+    for (const frame of contents.mainFrame.framesInSubtree) frame.executeJavaScript(keepClipboard).catch(() => {});
+  });
+  contents.on("console-message", ({ message }) => { if (message.startsWith(copies)) process.send({ copied: message.slice(copies.length) }); });
+});
 app.focus = () => note("to the front");
 app.relaunch = () => note("starts again");
 /** When some things happened, for tests about their order. */

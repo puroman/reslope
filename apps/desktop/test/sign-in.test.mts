@@ -205,6 +205,18 @@ it("names the account in what the interface asks for, so that nothing is publish
   for (const path of ["/api/v1/auth/me", "/api/v1/auth/app-session"]) assert.ok(named.some(call => call.path === path), path);
 });
 
+it("keeps what a page copies away from the clipboard of this computer", async () => {
+  await ask("run", 1, `navigator.clipboard.writeText("by the interface")`);
+  await ask("run", 1, `{
+    const text = document.body.appendChild(document.createElement("p"));
+    text.textContent = "by a selection";
+    getSelection().selectAllChildren(text);
+    document.execCommand("copy");
+    text.remove();
+  }`);
+  await eventually(() => copied, ["by the interface", "by a selection"]);
+});
+
 it("does not take a request of an uploaded page for one of the interface", async () => {
   const before = server.calls.length, of = (path: string) => server.calls.slice(before).filter(call => call.path === path && call.headers.origin === "null");
   server.answerInstead((path, response) => {
