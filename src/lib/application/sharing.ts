@@ -9,6 +9,7 @@ import { publicationEffect } from "@/lib/publication-effect-context";
 import { assertMutationOrigin } from "@/lib/request-auth";
 import { accessSummary, teamAudience } from "@/lib/sharing-access";
 import { SharingRuleError } from "@/lib/sharing/links";
+import { readExpected } from "@/lib/sharing/main";
 import { getSiteView, siteUrl } from "@/lib/sites";
 import { policy as settings } from "@/lib/settings";
 import type { Site } from "@/lib/types";
@@ -17,7 +18,9 @@ import { readSharePanel } from "./account/share-panel";
 
 type Context = { params: Promise<{ slug: string }> };
 export const accessLevels = z.enum(["public", "unlisted", "private", "team"]);
-const changeSchema = z.object({ visibility: accessLevels.optional(), viewerAccess: z.enum(viewerAccessChoices).optional() }).strict()
+const changeSchema = z.object({
+  visibility: accessLevels.optional(), viewerAccess: z.enum(viewerAccessChoices).optional(), expectedRevision: z.number().int().nonnegative().optional(),
+}).strict()
   .refine(change => change.visibility || change.viewerAccess, "Choose a visibility or viewerAccess");
 type AccessLevel = z.infer<typeof accessLevels>;
 const notFound = () => new SharingRuleError("site not found", 404);
@@ -43,10 +46,10 @@ export async function GET(request: Request, context: Context): Promise<Response>
       return privateJson(panel);
     }
     await requireVisiblePermission(request, site, "site.sharing.manage");
-    const { audience } = (await getSiteSharing(site)).policy;
+    const { policy: { audience }, revision } = await getSiteSharing(site);
     return privateJson({
       siteId: site.id, visibility: site.visibility, ...await accessSummary(audience, site.tenantId), url: siteUrl(slug),
-      viewerAccess: await siteViewerAccess(site),
+      viewerAccess: await siteViewerAccess(site), revision,
       ...query.get("summary") === "1" ? await memberSummary(request, site) : {},
     });
   } catch (error) {
@@ -57,8 +60,7 @@ export async function GET(request: Request, context: Context): Promise<Response>
 export async function PUT(request: Request, context: Context): Promise<Response> {
   try {
     const { slug } = await context.params;
-    const { visibility, viewerAccess } = changeSchema.parse(await request.json());
-    return json(await applySharing(request, slug, { visibility, viewerAccess }));
+    return json(await applySharing(request, slug, changeSchema.parse(await request.json())));
   } catch (error) {
     return errorResponse(error);
   }
@@ -71,7 +73,7 @@ export const applySiteVisibility = async (request: Request, slug: string, visibi
 };
 
 /** Saves who may open the link and whether they may edit in one commit, so nobody gets in on a half-applied change. */
-async function applySharing(request: Request, slug: string, { visibility, viewerAccess }: z.infer<typeof changeSchema>) {
+async function applySharing(request: Request, slug: string, { visibility, viewerAccess, expectedRevision }: z.infer<typeof changeSchema>) {
   const site = (await getSiteView(slug))?.site;
   if (!site) throw notFound();
   const { actor } = await requireVisiblePermission(request, site, "site.sharing.manage");
@@ -82,6 +84,7 @@ async function applySharing(request: Request, slug: string, { visibility, viewer
   const viewers = await withPermissionCommit(request, site.id, "site.sharing.manage", async (q, current, session) => {
     const actorId = session?.userId ?? null;
     if (access) await effect?.check(q, current.currentVersionId);
+    await readExpected(q, current, expectedRevision);
     const choice = viewerAccess && { viewerAccess: await setSiteViewerAccess(q, current, viewerAccess, actorId) };
     if (visibility === "team") await setMainLink(q, current, { audience: audience!, comments: settings.defaultComments }, { source: "manual", sourceId: null }, actorId);
     else if (audience) await detachMainLink(q, current, { audience });

@@ -34,8 +34,8 @@ export function UploadButton({ bar }: { bar?: boolean }) {
 }
 
 /** Publishes new pages: the state of an upload and what is shown about it. It stays mounted around the library,
-    while its buttons come and go with each view. */
-export function FeedUpload({ write, published, renderJob, children }: PublishActions & { renderJob: (versionId: string) => ReactNode; children: ReactNode }) {
+    while its buttons come and go with each view. `closed` is for a visitor who cannot publish: nothing takes a drop. */
+export function FeedUpload({ write, published, closed, renderJob, children }: PublishActions & { closed?: boolean; renderJob: (versionId: string) => ReactNode; children: ReactNode }) {
   const { t, path } = useUi();
   const [uploads] = useState(() => browserUploads(write, t, path("/")));
   const [asking, setAsking] = useState<Picked | null>(null);
@@ -76,7 +76,7 @@ export function FeedUpload({ write, published, renderJob, children }: PublishAct
   return <UploadContext value={{ busy, browse: () => browseFiles(PAGES, DOCUMENTS, ARCHIVES, "application/zip") }}>
     {children}
     {picker}
-    <PageDrop busy={busy} dropped={files => void drop(files)} />
+    {!closed && <PageDrop busy={busy} dropped={files => void drop(files)} />}
 
     {problem?.quota ? <Dialog open size="wide" title={t(quotaTitle(problem.quota))} onOpenChange={open => { if (!open) setProblem(null); }}
       footer={<Button onClick={() => setProblem(null)}>{t("Close")}</Button>}>

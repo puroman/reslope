@@ -1,6 +1,5 @@
 import { artifactStatusSchema } from "@reslope/contracts/artifact-status";
 import { sharingAudiences } from "@reslope/contracts/sharing-policy";
-import type { EditorPage } from "@reslope/contracts/editor";
 import type { ArtifactMetadata, BrowserAuthorization, BrowserAccount, BrowserIdentity, BrowserNotificationTarget, BrowserShare, PreviewAddress } from "@reslope/contracts/browser";
 import { commentScopeSchema } from "@reslope/contracts/discussions/contracts";
 import type { AnonymousFeedPage, ExploreFilters, ExplorePage, FeedFilters, FeedPage } from "@reslope/contracts/directory";
@@ -233,22 +232,6 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       return authorizationOutcome(data);
     },
 
-    async editor(slug: string, query: URLSearchParams, options: BrowserRequestOptions & { previewOrigin?: string } = {}): Promise<EditorPage> {
-      const params = new URLSearchParams();
-      for (const key of ["version", "pick"]) if (query.has(key)) params.set(key, query.get(key)!);
-      if (options.previewOrigin) params.set("preview_origin", options.previewOrigin);
-      const init = protectedRead(options);
-      const headers = new Headers(init.headers);
-      if (query.get("share")) headers.set("x-artifact-share", query.get("share")!);
-      if (query.get("t")) headers.set("x-edit-token", query.get("t")!);
-      const result = await read("api/v1/artifacts/" + encodeURIComponent(slug) + "/editor", "Unable to load the editor", { ...init, headers }, params);
-      if (result?.mode === "denied") return { mode: "denied", readable: result.readable === true };
-      if (result?.mode === "reader") return { mode: "reader" };
-      if (result?.mode === "picker" && result.picker?.slug === slug && Array.isArray(result.picker.versions)) return result;
-      if (result?.mode === "source" && result.source?.slug === slug && result.source.canEdit === true && Array.isArray(result.source.files)) return result;
-      throw new Error("Invalid editor response");
-    },
-
     async browserAccount(options: BrowserRequestOptions & { operatorAuthorization?: string | null } = {}): Promise<BrowserAccount> {
       const init = protectedRead(options);
       if (options.operatorAuthorization) {
@@ -334,7 +317,6 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const status = artifactStatusSchema.safeParse(data.status).data;
       return { kind: "read", slug, title, description, artifactKind, mode, version: { id: data.version.id }, publicCard,
         ...(status && { status }),
-        ...(discussion && data.forkNeedsLogin === true ? { forkNeedsLogin: true } : {}),
         ...(publicCard && typeof data.cardImageKey === "string" ? { cardImageKey: data.cardImageKey } : {}),
         ...(visit ? { visit } : {}), ...(scope ? { discussion: scope } : {}) };
     },
@@ -398,10 +380,6 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
         ...(status && { status }),
         ...(publicCard ? { publicCard } : {}),
         ...(details ? { details } : {}), ...(visit ? { visit } : {}), ...(scope ? { discussion: scope } : {}),
-        ...(permissions?.canEditContent && (data.editorAction === "edit" || data.editorAction === "new-version") ? { editorAction: data.editorAction } : {}),
-        ...(controls === "reader" && typeof data.canFork === "boolean" ? { canFork: data.canFork } : {}),
-        ...(controls === "reader" && data.forkNeedsLogin === true ? { forkNeedsLogin: true } : {}),
-        ...(controls === "reader" && data.forkData === true ? { forkData: true } : {}),
         ...(controls === "reader" && typeof data.dataCopyAllowed === "boolean" ? { dataCopyAllowed: data.dataCopyAllowed } : {}),
         ...(controls === "reader" && data.liveSetup === true ? { liveSetup: true as const } : {}),
         ...(controls === "reader" && (data.dataLevel === "admin" || data.dataLevel === "owner") ? { dataLevel: data.dataLevel } : {}),

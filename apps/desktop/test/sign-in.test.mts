@@ -277,7 +277,7 @@ it("asks to sign in again after the server ended the connection", async () => {
   const owner = server.browser("owner");
   await owner.signIn();
   for (const { id } of await owner.connections()) await owner.disconnect(id);
-  await ask("run", 1, `void location.assign("/explore")`);
+  await ask("run", 1, `void location.assign("/?scope=public")`);
   await eventually(() => shows("h1"), "Sign in to Reslope again");
   assert.match(await shows(), /Your session as owner@team\.example\.test has expired\./);
   assert.deepEqual(await ask("order"), [1, 0]);
@@ -472,7 +472,7 @@ it("keeps the newest sign-in when a server answers late, and starts none that th
     await showsPage(1, "Owned 13");
     await owner.signIn();
     for (const { id } of await owner.connections()) await owner.disconnect(id);
-    await ask("run", 1, `void location.assign("/explore")`);
+    await ask("run", 1, `void location.assign("/?scope=public")`);
     await eventually(() => shows("h1"), "Sign in to Reslope again");
     server.answerInstead((path, response) => path === session && !!held.push(response));
 

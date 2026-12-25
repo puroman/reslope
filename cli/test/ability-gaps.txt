@@ -127,12 +127,6 @@ See and set whether viewers may edit | workspace defaults set ID --viewers
 Check whether an identifier is free | workspace create --dry-run
 Create a workspace with its first administrator | workspace create SLUG NAME --admin EMAIL
 Disable or enable a workspace | workspace disable ID, workspace enable ID
-Find any artifact: live, taken down, deleted, anonymous | admin artifacts list
-Take an artifact down, with a reason | admin artifacts take-down SLUG --reason
-Bring a taken-down artifact back | admin artifacts restore SLUG
-Delete any artifact, with a reason | admin artifacts delete SLUG --reason
-Recover a deleted artifact | admin artifacts undelete SLUG
-Give an ownerless artifact an owner | admin artifacts set-owner SLUG EMAIL
 Download any artifact with a recorded reason | export SLUG --reason
 Read the live settings and where each value comes from | admin config get
 Change live settings, or return one to the environment value | admin config set, admin config unset, admin apply FILE

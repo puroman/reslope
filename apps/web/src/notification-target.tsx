@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { CommentSession } from "@reslope/ui/comments/session";
 import SharedCommentShell from "@reslope/ui/comments/shared-comment-shell";
 import { ButtonLink, FocusCard } from "@reslope/ui/design";
-import ViewerBrand from "@reslope/ui/editor/viewer-brand";
+import ViewerBrand from "@reslope/ui/reader/viewer-brand";
 import { useUi } from "@reslope/ui/runtime";
 import type { ShellPage } from "./presentation";
 import { RouterLink } from "./router-link";
@@ -24,19 +24,19 @@ function Unavailable() {
   const { t } = useUi();
   return <FocusCard glyph={<LockKeyhole size={20} />} title={t("Access needs to be verified")}
     description={t("Open the original share link to verify access before viewing this discussion.")}>
-    <ButtonLink component={RouterLink} href="/notifications">{t("Back to notifications")}</ButtonLink>
+    <ButtonLink component={RouterLink} href="/">{t("Back to home")}</ButtonLink>
   </FocusCard>;
 }
 
 function Discussion({ userId, oidcEnabled, slug, title, scope, threadId, filePath, packagePaths, notificationId, messageId }: Target) {
-  const { t, path } = useUi();
+  const { t, path, siteName } = useUi();
   const { account: { user, loading, error } } = useWorkspaceAccount(oidcEnabled);
   // The server showed this to `userId`. Someone else may have signed in to this browser since.
   if (!loading && !error && user?.id !== userId) return <Unavailable />;
 
   const version = new URLSearchParams({ __artifact_version: scope.versionId });
   const header = <header className="notification-viewer-header flex min-w-0 items-center gap-4 px-5 max-sm:px-3">
-    <Link className="brand" to="/notifications" aria-label={t("Notifications")} title={t("Notifications")}><ViewerBrand /></Link>
+    <Link className="brand" to="/" aria-label={t("{siteName} home", { siteName })}><ViewerBrand /></Link>
     <strong className="truncate font-medium">{title}</strong>
   </header>;
   return <CommentSession.Provider value={{ auth: { user: { id: userId }, oidcEnabled, loading: false }, replaceBrowserUrl }}>
