@@ -1,23 +1,56 @@
-import { createConnections, memoryStores } from "@reslope/connections";
+import { createArtifactClient } from "@reslope/client";
+import { createConnections, type Secret } from "@reslope/connections";
 import { checkServer as check, readAddress, shortAddress } from "@reslope/connections/check";
+import { createRequests, type SessionCookie } from "@reslope/connections/requests";
+import { createSignIn } from "@reslope/connections/sign-in";
 import { uuid } from "expo";
+import { CryptoDigestAlgorithm, digest, getRandomValues } from "expo-crypto";
 import type { Checked } from "@/data";
 import { jsonFile } from "@/files";
-import { ask } from "@/request";
+import { ask, sender } from "@/request";
+import { secrets } from "@/secrets";
 import { allowsHttp } from "@/settings";
 
+// One of each for the whole app. A second one could renew the same tokens, and that ends the sign-in.
 const file = jsonFile("servers.json");
 
-/** The person's servers. Signing in adds one. Its secrets stay in memory until the app uses the phone's secure store. */
+/** Whether a later version of the app has written the list. This one leaves it alone, so trying again does not help. */
+export function listIsNewer() {
+  try { return JSON.parse(file.read() ?? "{}").version > 1; } catch { return false; }
+}
+
+/** The person's servers. Signing in adds one. */
 export const connections = createConnections({
   store: { read: async () => file.read(), write: async json => file.write(json) },
-  secrets: memoryStores().secrets,
+  secrets: secrets<Secret>("tokens"),
   createId: () => uuid.v4(),
 });
 
-/** What a server has to offer before the app can do anything with it: a sign-in that comes back to a phone and gives a
-    session, and a way to show an artifact. */
-const needs = ["app-session", "app-sign-in-phone", "preview-address"];
+export const signIn = createSignIn({
+  connections,
+  platform: {
+    // It asks only the server that the person signs in to. `sender` decides about http.
+    send: (url, init) => sender(new URL(url).origin)(url, init),
+    // Not `getRandomBytes`: in a development build it can fall back to `Math.random`.
+    randomBytes: length => getRandomValues(new Uint8Array(length)),
+    sha256: async bytes => new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, bytes)),
+  },
+});
+
+/** Every request of an account: `createArtifactClient({ baseUrl, fetch: requests.fetchFor(id) })`. It says "offline" for all
+    that `sender` refuses, so a screen first looks whether the connection is `insecure` and http is off. */
+export const requests = createRequests({
+  connections,
+  signIn,
+  network: {
+    async send(id, url, init) {
+      const connection = await connections.get(id);
+      if (!connection) throw new Error("Nothing was sent: the connection is gone");
+      return sender(connection.baseUrl)(url, init);
+    },
+    cookies: secrets<SessionCookie>("session"),
+  },
+});
 
 /** Asks the server at an address as a person typed it whether the app can use it. Nothing is kept. */
 export async function checkServer(typed: string): Promise<Checked> {
@@ -28,8 +61,11 @@ export async function checkServer(typed: string): Promise<Checked> {
     const answer = await ask(server.baseUrl, address);
     instance = answer.body;
     return answer;
-  }, needs);
+    // Without this one the app cannot show an artifact.
+  }, ["preview-address"]);
   if ("problem" in checked) return checked;
-  // Such a server has everything the app needs, but nobody can sign in. It is told before a browser opens.
-  return JSON.parse(instance).signInEnabled ? checked : { problem: "off", address: shortAddress(server) };
+  // It is told before a browser opens: some of these servers would show an error there and never return to the app.
+  const client = createArtifactClient({ baseUrl: server.baseUrl, fetch: sender(server.baseUrl) as typeof fetch });
+  const signsIn = await client.appSignIn(JSON.parse(instance), "phone");
+  return signsIn === "ready" ? checked : { problem: signsIn === "off" ? "off" : "old", address: shortAddress(server) };
 }
