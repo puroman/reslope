@@ -105,6 +105,8 @@ reslope mcp --account anna@work                  # an MCP relay that stays on th
 
 Limits:
 
+- If `connections.json` is damaged, or a newer `reslope` wrote it, commands that use a sign-in stop with exit code 2 and send
+  nothing. `RESLOPE_TOKEN` and `--anonymous` still work. Update `reslope`, or move the file away and sign in again.
 - A sign-in or sign-out made by an earlier `reslope` after that first run is not picked up for a
   server with a connection. Sign in again.
 - Tokens that earlier versions saved for servers with no connection still work with `--base`. They
