@@ -31,7 +31,7 @@ export async function readRequestBytes(request: Request, max: number) {
 }
 
 export async function readBodyWithinUploadLimit(input: Request, max = limits.inlineUploadMaxBytes) {
-  assertContentLengthWithinLimit(input);
+  checkLength(input.headers.get("content-length"), max, limits.inlineUploadMaxBytes);
   const headers = { "content-type": input.headers.get("content-type") ?? "" };
   return new Response(await readRequestBytes(input, max), { headers });
 }

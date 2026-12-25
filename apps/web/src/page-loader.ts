@@ -1,14 +1,13 @@
 import { ArtifactApiError, type BrowserRequestOptions, type createArtifactClient } from "@reslope/client";
-import { DIRECTORY_PAGE_SIZES, parseDirectoryPageSize, type ExplorePage, type FeedPage } from "@reslope/contracts/directory";
+import { parseDirectoryPageSize, type ExplorePage, type FeedPage } from "@reslope/contracts/directory";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { parseSkillText } from "@reslope/contracts/skill-text";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
 import { marked } from "marked";
 import { data, redirect } from "react-router";
-import type { AdminRoute } from "./admin-routes";
 import { localeFor, URL_LOCALE_COOKIE, type Locale } from "./i18n";
 import { loginPath, mountedPath } from "./paths";
-import { isAccountRoute, READER_NAVIGATION_HEADER, type PageName, type Presentation, type ShellPage } from "./presentation";
+import { READER_NAVIGATION_HEADER, type PageName, type Presentation, type ShellPage } from "./presentation";
 import { sha256Hex } from "./sha256";
 
 function parseAnonymousQuery(params: URLSearchParams): Presentation["query"] & { folder: string; sharing: "all"; scope: "feed" | "pinned" | "owned" | "collab" | "public" } {
@@ -20,19 +19,16 @@ function parseAnonymousQuery(params: URLSearchParams): Presentation["query"] & {
   return { page: Number.isSafeInteger(n) ? Math.max(0, Math.min(n, 100000)) : 0, pageSize: parseDirectoryPageSize(params.get("pageSize")), q: (params.get("q") ?? "").trim().slice(0, 200), sort: params.get("sort") === "title" ? "title" : "updated", kind, tags: [], scope, folder: (params.get("folder") ?? "all").slice(0, 100), sharing: "all" };
 }
 
-/** The largest page there is. A server that sends more must not freeze the browser. */
-const MOST_ITEMS = Math.max(...DIRECTORY_PAGE_SIZES);
-
 /** The library's Public view for a visitor without an account. */
-function publicListing({ sites, total, query }: ExplorePage): Presentation {
-  const items = sites.slice(0, MOST_ITEMS).map(({ slug, title, kind, updatedAt, thumbnailVersion, status }) =>
+function publicListing({ sites, total, query }: ExplorePage, most: number): Presentation {
+  const items = sites.slice(0, most).map(({ slug, title, kind, updatedAt, thumbnailVersion, status }) =>
     ({ id: slug, title, kind, updatedAt, thumbnailVersion, status, visibility: "public" as const }));
   return { items, total, query: { ...query, scope: "public", folder: "all", sharing: "all" } };
 }
 
-function accountListing({ sites, total, query, viewer, folders, tagCounts, permissions, cards }: FeedPage): Presentation {
+function accountListing({ sites, total, query, viewer, folders, tagCounts, permissions, cards }: FeedPage, most: number): Presentation {
   return {
-    items: sites.slice(0, MOST_ITEMS).map(({ slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status }) => {
+    items: sites.slice(0, most).map(({ slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status }) => {
       const permission = permissions[slug];
       const card = cards?.[slug];
       return { id: slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status,
@@ -61,7 +57,7 @@ export type PageLoaderOptions = {
 /** Builds each page's data from the API. Runs in the web server and in a browser page, so it uses nothing from Node.js. */
 export function createPageLoader({ apiClient, basePath, publicBase, requestLocale }: PageLoaderOptions) {
   const basename = basePath || "/";
-  return async (request: Request, page: PageName, identifier?: string, adminView?: AdminRoute["view"], file?: string) => {
+  return async (request: Request, page: PageName, identifier?: string, file?: string) => {
     const url = new URL(request.url);
     const queryLocale = localeFor(url.searchParams.get("lang"));
     const locale = queryLocale ?? requestLocale(request);
@@ -77,17 +73,6 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
       const cookie = request.headers.get("cookie");
       const protocol = request.headers.get("x-forwarded-proto") === "https" ? "https" : "http";
       const browser: BrowserRequestOptions = { signal, ...(cookie ? { credential: { cookie, protocol } } : {}) };
-      if (page === "admin-console") {
-        if (!adminView) throw new Error("Missing administration view");
-        const account = await apiClient.browserAccount({ ...browser, operatorAuthorization: request.headers.get("authorization") })
-          .catch(error => {
-            if (error instanceof ArtifactApiError && (error.status === 401 || error.status === 403)) return null;
-            throw error;
-          });
-        if (!account?.isAdmin) return data<ShellPage>({ page: "not-found", locale }, { status: 404, headers });
-        const instance = await apiClient.instance(signal);
-        return data<ShellPage>({ page: "admin-console", view: adminView, tenantId: identifier, account, instance, locale }, { headers });
-      }
       if (page === "notification-target") {
         const id = identifier ?? "";
         const notification = /^[A-Za-z0-9_-]{1,200}$/.test(id) ? await apiClient.notificationTarget(id, browser).catch(error => {
@@ -98,11 +83,8 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         const target = notification && account?.user ? { ...notification, notificationId: id, userId: account.user.id, oidcEnabled: account.oidcEnabled } : null;
         return data<ShellPage>({ page, locale, target }, { headers });
       }
-      if (isAccountRoute(page)) {
+      if (page === "account") {
         const [account, instance] = await Promise.all([apiClient.browserAccount(browser), apiClient.instance(signal)]);
-        if (page === "authorization" && !account.oidcEnabled && !account.user && !account.isAdmin) {
-          return data<ShellPage>({ page: "not-found", locale }, { status: 404, headers });
-        }
         return data<ShellPage>({ page, locale, account, instance }, { headers });
       }
       if (page === "agent-setup" || page === "agent-reference") {
@@ -128,8 +110,13 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         return data<ShellPage>({ page, locale, instance, authorization }, { headers });
       }
       if (page === "activate") {
-        const [identity, instance] = await Promise.all([apiClient.browserIdentity(browser), apiClient.instance(signal).catch(() => undefined)]);
-        return data<ShellPage>({ page, locale, instance, identity, code: url.searchParams.get("code") ?? "" }, { headers });
+        const [{ oidcEnabled, user }, instance] = await Promise.all([apiClient.browserAccount(browser), apiClient.instance(signal).catch(() => undefined)]);
+        const identity = { oidcEnabled, user: user && { displayName: user.displayName, email: user.email } };
+        return data<ShellPage>({ page, locale, instance, identity, identityDigest: user && sha256Hex(user.id), code: url.searchParams.get("code") ?? "" }, { headers });
+      }
+      if (page === "administration") {
+        const instance = await apiClient.instance(signal).catch(() => undefined);
+        return data<ShellPage>({ page, locale, instance }, { headers });
       }
       if (page === "collection") {
         const instance = await apiClient.instance(signal).catch(() => undefined);
@@ -192,15 +179,17 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         return data<ShellPage>({ page, locale, instance, artifact, previewFile, canonicalUrl, readerBinding: browserRandomId() }, { headers });
       }
       const publicView = (url.searchParams.get("scope") ?? url.searchParams.get("tab")) === "public";
+      // A server that sends more than was asked for must not freeze the browser.
+      const most = parseDirectoryPageSize(url.searchParams.get("pageSize"));
       const [instance, feed] = await Promise.all([apiClient.instance(signal),
         apiClient.feed(url.searchParams, { ...browser, controls: "cards" })
-          .then(accountListing)
+          .then(page => accountListing(page, most))
           .catch(error => {
             if (error instanceof ArtifactApiError && (error.status === 401 || error.status === 403)) return error.status;
             throw error;
           })]);
       const visitor = typeof feed === "number" && (feed === 403 || instance.signInEnabled);
-      const result = publicView && visitor ? await apiClient.explore(url.searchParams, signal).then(publicListing) : feed;
+      const result = publicView && visitor ? await apiClient.explore(url.searchParams, signal).then(page => publicListing(page, most)) : feed;
       if (result === 403) return data<ShellPage>({ page: "forbidden", locale, instance }, { status: 403, headers });
       const origin = publicBase ?? new URL(protocol + "://" + url.host);
       const base = origin.origin + basePath;

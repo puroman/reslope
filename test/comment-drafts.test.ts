@@ -25,7 +25,7 @@ function reading(value: unknown) {
 describe("drafts in the browser", () => {
   it("come back for the same reader and artifact only", () => {
     const { drafts } = memory();
-    const rich = reply({ body: "", bodyFormat: "lightweight", mentions: [], attachments: [image] });
+    const rich = reply({ body: "", bodyFormat: "lightweight", mentions: [], attachments: [image], sent: { body: "Before", bodyFormat: "plain", mentions: [], attachments: [] } });
     drafts().write([rich]);
     expect(drafts().read()).toEqual([rich]);
     expect(drafts("ben").read()).toEqual([]);

@@ -13,7 +13,7 @@ export function discussionApi(now: number) {
   const time = () => Math.round(now + performance.now() - started);
   const threads: { detail: CommentThreadDetail; messages: CommentMessage[] }[] = [];
   const log: Exchange[] = [];
-  const rules: { match: (exchange: Exchange) => boolean; times: number; status?: number; arrive?: () => void; opened?: Promise<void> }[] = [];
+  const rules: { match: (exchange: Exchange) => boolean; times: number; status?: number; lost?: boolean; arrive?: () => void; opened?: Promise<void> }[] = [];
   const shares: { id: string; label: string }[] = [];
   const images = new Map<string, CommentAttachment>();
   const sent = new Map<string, unknown>();
@@ -222,6 +222,8 @@ export function discussionApi(now: number) {
     count: (match: (exchange: Exchange) => boolean) => log.filter(match).length,
     /** Answers the next matching requests with this HTTP status. */
     refuse: (status: number, match: (exchange: Exchange) => boolean, times = 1) => { rules.push({ match, times, status }); },
+    /** Does what the next matching request asks for, but loses the answer on the way. */
+    lose: (match: (exchange: Exchange) => boolean) => { rules.push({ match, times: 1, lost: true }); },
     /** Works out the answer to the next matching request now and delivers it only after release(). */
     hold(match: (exchange: Exchange) => boolean, status?: number) {
       let release!: () => void, arrive!: () => void;
@@ -239,7 +241,8 @@ export function discussionApi(now: number) {
       log.push(exchange);
       const rule = rules.find(({ match }) => match(exchange));
       if (rule && --rule.times === 0) rules.splice(rules.indexOf(rule), 1);
-      const [status, body] = rule?.status ? [rule.status, {}] : answer(exchange, exchange.body ?? {});
+      const answered = rule?.status ? [rule.status, {}] as const : answer(exchange, exchange.body ?? {});
+      const [status, body] = rule?.lost ? [502, {}] as const : answered;
       const snapshot = JSON.stringify(body);
       rule?.arrive?.();
       await rule?.opened;

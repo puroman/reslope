@@ -18,7 +18,8 @@ const editor = `<textarea>Saved source</textarea><button>Download saved version<
     };
   };
   document.querySelector("button").onclick = async () => {
-    await DownloadFlow.downloadSite(fetch, "site", "version", { "x-edit-token": "private-header" },
+    const request = (url, init) => fetch(url, { ...init, headers: { "x-edit-token": "private-header" } });
+    await DownloadFlow.downloadSite(request, "site", "version",
       () => { statusLine.textContent = "failed"; });
     statusLine.textContent = "handed off";
   };

@@ -6,13 +6,11 @@ import type { ShellPage } from "./presentation";
 export function pageTitle(data: ShellPage, t: Translator): string {
   const name = instanceBrand(data.instance?.displayName).displayName;
   const share = data.page === "share" ? data.share : undefined;
-  const shareTitle = (share?.kind === "read" && share.publicCard ? share.title : undefined) ?? t(share?.kind === "gone" ? "This link is no longer valid" : "Protected content");
+  const shareTitle = (share?.kind === "read" && share.publicCard ? share.title : undefined) ?? t(share?.kind === "gone" ? "This link no longer works" : "Protected content");
   const headings = {
     account: t("Settings"),
     "notification-target": t("Notifications"),
-    tenants: t("Tenant settings"),
-    "admin-console": t("Administration"),
-    authorization: t("Authorization"),
+    administration: t("Administration is in the command line"),
     "agent-setup": t("Connect an agent"),
     "agent-reference": t("Full publishing guide"),
     home: name,

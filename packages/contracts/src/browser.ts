@@ -23,6 +23,8 @@ export type BrowserAuthorization =
     clientName: string;
     clientHost: string | null;
     accountLabel: string | null;
+    /** Older servers do not send it. */
+    accountEmail?: string | null;
     scopes: string[];
     returnHost: string;
     returnKind: "web" | "loopback" | "native";

@@ -22,8 +22,8 @@ export function NotificationTargetPage({ target }: { target: Target | null }) {
 /** Says the same whether the discussion is gone or was never this person's to read. */
 function Unavailable() {
   const { t } = useUi();
-  return <FocusCard glyph={<LockKeyhole size={20} />} title={t("Access needs to be verified")}
-    description={t("Open the original share link to verify access before viewing this discussion.")}>
+  return <FocusCard glyph={<LockKeyhole size={20} />} title={t("Open the link first")}
+    description={t("This discussion belongs to a share link. Open that link, then come back.")}>
     <ButtonLink component={RouterLink} href="/">{t("Back to home")}</ButtonLink>
   </FocusCard>;
 }

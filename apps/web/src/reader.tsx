@@ -1,4 +1,4 @@
-import { Button, ButtonLink, ConfirmProvider, Dialog, LucideProvider, Menu, MenuItem, NativeDialog, Popover, Separator } from "@reslope/ui/design";
+import { Banner, Button, ButtonLink, ConfirmProvider, Dialog, LucideProvider, Menu, MenuItem, NativeDialog, Popover, Separator } from "@reslope/ui/design";
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
@@ -42,6 +42,7 @@ import { loadGalleryImage } from "./raster-gallery";
 import { bindArtifactHost } from "./artifact-host";
 import { useReaderCanvas } from "./reader-canvas";
 import { useRuntimeDownload } from "./runtime-download";
+import { useLostPreview } from "./use-lost-preview";
 import { useSameViewer } from "./use-same-viewer";
 
 /* The controls open where the button stands, and on a phone always in the middle. Back stands alone at the left. */
@@ -177,6 +178,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     path(previewTarget(slug, selectedVersion, previewFile ?? "", shareToken, binding)) +
       (gallery ? "&__artifact_gallery=1" : ""), location.search, "",
   );
+  const lost = useLostPreview(frameRef, frameKey, src, previewFile);
   const fragmentBridge = useRef<ReturnType<typeof bindPreviewLocation>>(null);
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -326,6 +328,9 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     <div className={stageWrapClass}>
       <div className="fs-stage">
         {preview}
+        {lost && <div className="absolute inset-0 grid place-items-center bg-background p-4">
+          <Banner again={() => setFrameGeneration(n => n + 1)}>{t("Could not load the artifact.")}</Banner>
+        </div>}
       </div>
     </div>
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={moreTrigger} />}
