@@ -346,7 +346,15 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         approvals.push({ decision: form.get("decision"), origin: request.headers.origin, body });
         return response.writeHead(303, { location: apiPath + "/fixture-callback" }).end();
       }
-      const { user_code: code } = JSON.parse(body);
+      const { user_code: code, scopes } = JSON.parse(body);
+      if (code === "MORE-1234") {
+        const asked = ["sign-ins", "workspaces", "admin"];
+        if (String(scopes) !== String(asked)) return response.writeHead(409).end(JSON.stringify({
+          code: "confirm_scopes", name: "reslope on sample-mac", scopes: asked, expiresAt: Date.UTC(2027, 0, 24, 12),
+        }));
+        approvals.push({ code, scopes, origin: request.headers.origin });
+        return response.end(JSON.stringify({ ok: true }));
+      }
       if (code !== "ABCD-1234") return response.writeHead(404).end(JSON.stringify({ code: "code_invalid" }));
       approvals.push({ code, origin: request.headers.origin });
       return response.end(JSON.stringify({ ok: true }));

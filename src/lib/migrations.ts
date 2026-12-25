@@ -34,4 +34,13 @@ CREATE TABLE IF NOT EXISTS tenant_viewer_access (tenant_id TEXT PRIMARY KEY REFE
     sql: `ALTER TABLE sessions ADD COLUMN grant_id TEXT;
 CREATE INDEX idx_sessions_grant ON sessions(grant_id) WHERE grant_id IS NOT NULL;`,
   },
+  {
+    // A token may carry extra powers that a person approved, and then it ends. Existing tokens have neither.
+    id: "0005-token-scopes",
+    sql: `ALTER TABLE publish_tokens ADD COLUMN scopes TEXT;
+ALTER TABLE publish_tokens ADD COLUMN expires_at BIGINT;
+ALTER TABLE device_grants ADD COLUMN name TEXT;
+ALTER TABLE device_grants ADD COLUMN scopes TEXT;
+ALTER TABLE device_grants ADD COLUMN token_expires_at BIGINT;`,
+  },
 ];

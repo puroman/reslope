@@ -2,6 +2,7 @@ import { API_VERSION, API_VERSION_HEADER } from "@reslope/contracts/api-paths";
 import { agentRecovery, AGENT_HELP_HEADER } from "@reslope/contracts/agent-recovery";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { errorResponse, privateJson } from "@/lib/api-http";
+import { assertTokenNotEnded } from "@/lib/auth";
 import { requestCookies } from "@/lib/http";
 import { requestBase } from "@/lib/public-base";
 import { resolveSession } from "@/lib/session";
@@ -64,6 +65,13 @@ export function routes(basePath: string, shutdown: AbortSignal) {
       c.res = undefined;
       c.res = ended;
     }
+  });
+  // What a program needs to sign in again stays open to it.
+  const renewal = ["/api/v1/instance", "/api/v1/device/start", "/api/v1/device/poll"].map(path => basePath + path);
+  app.use(basePath + "/api/*", async (c, next) => {
+    if (renewal.includes(c.req.path)) return next();
+    try { await assertTokenNotEnded(c.req.raw); } catch (error) { return errorResponse(error); }
+    return next();
   });
   const mounted = new Hono().basePath(basePath || "/");
   const version = "/api/v1/uploads/:versionId";
