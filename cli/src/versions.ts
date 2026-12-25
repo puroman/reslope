@@ -1,21 +1,15 @@
 /** `reslope versions diff` and `versions wait`, and who made a version. */
 import { isUtf8 } from "node:buffer";
 import { unzipSync } from "fflate";
-import { InvalidArgumentError } from "commander";
 import { quote, range } from "./arguments.js";
 import type { Session } from "./cli.js";
 import { ApiError, type ReslopeClient, type VersionRow } from "./client.js";
+import { identifier } from "./copy-transfer.js";
 import { oneLine, t } from "./i18n.js";
 import { changedLines } from "./line-diff.js";
 import { changesIn, digests, unzip, type ZipEntries } from "./link.js";
 import { answer, CliError, EXIT } from "./outcome.js";
 import { mb } from "./publish.js";
-
-/** Refuses what would lead to another address of the server, or what the client would leave out of it. */
-export const identifier = (value: string) => {
-  if (!/^\.*$/.test(value.trim())) return value;
-  throw new InvalidArgumentError(t("the identifier is empty or only dots"));
-};
 
 /** The name as the server gives it. It gives none to a visitor, through a share link, or for an account without one. */
 export const withAuthor = ({ actor, ...row }: VersionRow) => ({ ...row, author: actor?.name ?? null });

@@ -16,7 +16,7 @@ const MOVED = 100;
 /** The name as the server saves it. */
 const clean = (name: string) => name.trim().replace(/\s+/g, " ");
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-const folderText = ({ id, name }: Folder) => oneLine(`"${name}" (${id})`);
+export const folderText = ({ id, name }: Folder) => oneLine(`"${name}" (${id})`);
 const list = (slugs: string[]) => slugs.map(oneLine).join(", ");
 
 /** Everything I own or work on. Without a limit the server sends it in one answer. */

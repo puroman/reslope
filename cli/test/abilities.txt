@@ -31,8 +31,8 @@ signed-in person | Claim artifacts that were made in a browser before signing in
 
 ## Publishing and editing
 author | Publish a file, folder, ZIP or HTML from stdin | POST /api/v1/artifacts, POST /api/v1/publications, POST /api/v1/uploads, PUT /api/v1/uploads/{versionId}/files/{relpath}, PUT /api/v1/uploads/{versionId}/chunks, POST /api/v1/uploads/{versionId}/commit | publish | reslope_publish, reslope_upload_start, reslope_upload_write
-author | Publish with tags and a card in the same call | POST /api/v1/publications | gap | reslope_publish
-author | Publish straight into a folder | PUT /api/v1/me/folders/assignments | gap | -
+author | Publish with tags and a card in the same call | POST /api/v1/publications | publish --tag --card --card-png --card-html | reslope_publish
+author | Publish straight into a folder | PUT /api/v1/me/folders/assignments | publish --folder | -
 anyone | Publish without an account, keep the proof, claim it after signing in | POST /api/v1/artifacts, POST /api/v1/me/adopt | gap | -
 anyone | List and edit what I published without an account | GET /api/v1/anonymous-feed, POST /api/v1/artifacts/{slug}/edit | gap | -
 author | Replace the content as a new version | POST /api/v1/artifacts/{slug}/versions, POST /api/v1/publications | update | reslope_update
@@ -54,10 +54,10 @@ author | Show and replace tags | GET /api/v1/artifacts/{slug}/tags, PUT /api/v1/
 author | Show, set and clear the feed card | GET /api/v1/artifacts/{slug}/preview, PUT /api/v1/artifacts/{slug}/preview, DELETE /api/v1/artifacts/{slug}/preview | preview | reslope_set_preview
 owner | Delete an artifact | DELETE /api/v1/artifacts/{slug} | delete | reslope_delete
 reader | Save a copy as my own artifact | POST /api/v1/artifacts/{slug}/fork | fork | reslope_fork
-reader | Copy a chosen version, or copy including its shared data | POST /api/v1/artifacts/{slug}/fork | gap | reslope_fork
-reader | See whether data can be copied, and how much | GET /api/v1/artifacts/{slug}/fork | gap | -
-owner | Allow or forbid copying the data | PATCH /api/v1/artifacts/{slug}/fork | gap | -
-owner | Transfer an artifact to another member | POST /api/v1/artifacts/{slug}/ownership | gap | -
+reader | Copy a chosen version, or copy including its shared data | POST /api/v1/artifacts/{slug}/fork | fork --version-id --with-data | reslope_fork
+reader | See whether data can be copied, and how much | GET /api/v1/artifacts/{slug}/fork | fork --check | -
+owner | Allow or forbid copying the data | PATCH /api/v1/artifacts/{slug}/fork | set --data-copy | -
+owner | Transfer an artifact to another member | POST /api/v1/artifacts/{slug}/ownership | transfer SLUG --to EMAIL | -
 author | Read the publishing guide | GET /for-agents.md | skill | reslope_guide
 author | Get the agent skill, editor rule or project instructions as files | GET /for-agents/skill.zip, GET /for-agents/AGENTS.md, GET /for-agents/cursor-rule.mdc, GET /for-agents/guide.md | gap | -
 anyone | Get the set-up for connecting an agent, or the bookmark that publishes a page | - | gap | -
@@ -82,7 +82,7 @@ reader | Search inside one artifact | GET /api/v1/artifacts/{slug}/grep | grep |
 reader | Download a version as ZIP, or its manifest | GET /api/v1/artifacts/{slug}/export | export | reslope_export
 reader | Download a public artifact without signing in | GET /api/v1/artifacts/{slug}/export | export | -
 reader | Download the original file byte for byte | GET /api/v1/artifacts/{slug}/download | export --original | -
-editor | Download a version together with its data | GET /api/v1/artifacts/{slug}/export | gap | -
+editor | Download a version together with its data | GET /api/v1/artifacts/{slug}/export | export --with-data | -
 reader | Save the picture of an artifact, to look at it without a browser | GET /api/thumbnails/{slug} | preview --save | -
 reader | Save the picture that chats show for a link | GET /s/{slug}/og-image.png, GET /v/{token}/og-image.png, GET /api/slack/card/{slug} | preview --save --for | -
 reader | Open an artifact or version in the browser, or print its address | GET /api/preview/{slug}, GET /api/preview/{slug}/, GET /api/preview/{slug}/{asset} | open --version-id --print | -
@@ -91,7 +91,7 @@ reader | Open a share link from its address alone: what it is, what it allows | 
 reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | gap | -
 reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | find --collection | -
 reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | versions wait --after --data --timeout | -
-reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | gap | -
+reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | access explain | -
 signed-in person | Look at an artifact with the eyes: full screen, phone size, side by side | - | exception E8 | -
 signed-in person | Edit by clicking in the page (commands edit the same files) | GET /api/v1/artifacts/{slug}/editor, GET /api/v1/artifacts/{slug}/edit-frame | exception E9 | -
 signed-in person | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | - | exception E10 | -
@@ -108,14 +108,14 @@ editor | Draft, retired, superseded, active again | PUT /api/v1/artifacts/{slug}
 editor | See and set who can open the main link | GET /api/v1/artifacts/{slug}/sharing, PUT /api/v1/artifacts/{slug}/sharing | access | reslope_get_visibility, reslope_set_visibility
 editor | Let viewers edit, view only, or inherit | PUT /api/v1/artifacts/{slug}/sharing | access --viewers | reslope_set_visibility
 editor | Open to every signed-in person, not only the workspace | PUT /api/v1/artifacts/{slug}/main-sharing, POST /api/v1/me/sharing/batch | access set --audience | -
-editor | Protect the main link with a passcode | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
-editor | Read the main passcode again | GET /api/v1/artifacts/{slug}/main-sharing | gap | -
-editor | Replace the main passcode | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
+editor | Protect the main link with a passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access set --audience --out --show-passcode | -
+editor | Read the main passcode again | GET /api/v1/artifacts/{slug}/main-sharing | access passcode --out --show-passcode | -
+editor | Replace the main passcode | PUT /api/v1/artifacts/{slug}/main-sharing | access passcode --reset --yes --dry-run | -
 editor | Turn comments on or off for one artifact | PATCH /api/v1/artifacts/{slug}/comment-settings, PUT /api/v1/artifacts/{slug}/main-sharing | comments policy | -
 editor | Choose who may comment: signed-in readers or members | GET /api/v1/artifacts/{slug}/comment-settings, PATCH /api/v1/artifacts/{slug}/comment-settings | comments policy | -
 editor | See where the current access comes from | GET /api/v1/artifacts/{slug}/main-sharing, GET /api/v1/me/sharing/summary | access show | -
-editor | Follow the folder or default sharing again | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
-owner | Stop all sharing at once | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
+editor | Follow the folder or default sharing again | PUT /api/v1/artifacts/{slug}/main-sharing | access follow --yes --dry-run | -
+owner | Stop all sharing at once | PUT /api/v1/artifacts/{slug}/main-sharing | access stop --yes --dry-run | -
 editor | See who has access | GET /api/v1/artifacts/{slug}/sharing, GET /api/v1/authorization/bindings | gap | -
 editor | Give a person a role | POST /api/v1/authorization/bindings, GET /api/v1/authorization/subjects | gap | -
 editor | Give the workspace or everyone a role | POST /api/v1/authorization/bindings | gap | -
@@ -168,20 +168,20 @@ reader | List comments | GET /api/v1/artifacts/{slug}/comments/agent-list | comm
 reader | Search comments, or only those I took part in | GET /api/v1/artifacts/{slug}/comments/agent-list | gap | reslope_comments_list
 reader | Filter comments: unread, mentions me, answered, by author, over all links | GET /api/v1/artifacts/{slug}/comments, GET /api/v1/artifacts/{slug}/comments/aggregate | gap | -
 reader | Count comments, by place, author and version | GET /api/v1/artifacts/{slug}/comments/overview, GET /api/v1/artifacts/{slug}/comments/options | gap | -
-reader | What may I do in this discussion | GET /api/v1/artifacts/{slug}/comments/permissions | gap | -
+reader | What may I do in this discussion | GET /api/v1/artifacts/{slug}/comments/permissions | access explain | -
 author | Collect open comments as one request for an agent | GET /api/v1/artifacts/{slug}/comments/agent-list | gap | reslope_feedback
 reader | Read a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}, GET /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments read | reslope_comment_read
 reader | Read the exact context of a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/agent-context | comments context | reslope_comment_context
 reader | Download an image from a comment | GET /api/v1/artifacts/{slug}/comments/attachments/{id} | gap | reslope_comment_image
-reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | gap | -
+reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | comments add --file --request-id | -
 reader | Comment on an exact place: a quote, a point in a picture, a page of a PDF | POST /api/v1/artifacts/{slug}/comments | gap | -
-reader | Reply | POST /api/v1/artifacts/{slug}/comments/{threadId}/messages | gap | reslope_comment_result
-reader | Edit my message | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | gap | -
-reader | Delete a message | DELETE /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | gap | -
-reader | Resolve or reopen a thread | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/status | gap | reslope_comment_status
+reader | Reply | POST /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments reply --request-id | reslope_comment_result
+reader | Edit my message | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments edit | -
+reader | Delete a message | DELETE /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments delete --yes --dry-run | -
+reader | Resolve or reopen a thread | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/status | comments resolve, comments reopen | reslope_comment_status
 editor | Link the version that answers a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/result, PATCH /api/v1/artifacts/{slug}/comments/{threadId}/result | gap | reslope_comment_result
 reader | Attach or discard an image | POST /api/v1/artifacts/{slug}/comments/attachments, DELETE /api/v1/artifacts/{slug}/comments/attachments/{id} | gap | -
-reader | React to a message | PUT /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions | gap | -
+reader | React to a message | PUT /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions | comments react --remove | -
 reader | Follow or unfollow a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}/subscription, POST /api/v1/artifacts/{slug}/comments/{threadId}/subscription | gap | -
 reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comments/unread, POST /api/v1/artifacts/{slug}/comments/unread | gap | -
 reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | gap | -

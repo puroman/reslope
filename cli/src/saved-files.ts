@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import type { Session } from "./cli.js";
 import type { ReslopeClient } from "./client.js";
+import { identifier } from "./copy-transfer.js";
 import { oneLine, t } from "./i18n.js";
 import { unzip } from "./link.js";
 import { answer, CliError, EXIT } from "./outcome.js";
 import { mb } from "./publish.js";
-import { identifier } from "./versions.js";
 
 /** Replaces the file like `export`, but only once all of it is written. */
 async function save(file: string, bytes: Uint8Array) {

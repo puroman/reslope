@@ -18,7 +18,7 @@ function ManagedTenants() {
   if (!list.data) return <Skeleton height="var(--control-lg)" />;
 
   const options = list.data.tenants.filter(manages);
-  if (!options.length) return <Banner>{t("Tenant settings are available to administrators.")} <Link href="/me/sharing">{t("Sharing preferences")}</Link></Banner>;
+  if (!options.length) return <Banner>{t("Tenant settings are available to administrators.")} <Link href="/account?tab=sharing">{t("Settings")}</Link></Banner>;
   const preferred = options.find(row => row.id === "init") ?? options[0];
   const selected = options.find(row => row.id === choice) ?? (!choice || list.saved ? preferred : undefined);
   function select(id: string) {

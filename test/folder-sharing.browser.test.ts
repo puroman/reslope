@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { folderSharingApi } from "./fixtures/folder-sharing-api";
 import { openScreen } from "./fixtures/screen";
 
-describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing in the browser", () => {
+describe.skipIf(!process.env.E2E_CHROME)("Folder, move and default sharing in the browser", () => {
   const api = folderSharingApi();
   let screen: Awaited<ReturnType<typeof openScreen>>, page: Page;
 
@@ -92,7 +92,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing
 
   it("deletes a folder only after a review", async () => {
     await open("delete");
-    await shows("They will move to Unfiled.");
+    await shows("They stay in your library, in no folder.");
     await button("Continue").click();
     await button("Delete folder").click();
     await shows("closed, saved 1");
@@ -133,18 +133,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing
     expect(await submitDisabled()).toBe(false);
   });
 
-  it("previews every folder before moving there", async () => {
+  it("says what a move changes before it happens, also out of a folder", async () => {
     await open("move");
-    await shows("0 artifacts will follow these settings");
-    await page.select("select", "f1");
+    await shows("Move to Launch");
     await shows("These artifacts will follow the folder's sharing settings.");
     await button("Move and update").click();
     await shows("closed, saved 1");
-    expect(bodies().at(-1)).toEqual({ slugs: ["pricing", "report"], folderId: "f1", confirmation: "preview-1" });
+    expect(bodies()).toEqual([{ slugs: ["report"], folderId: "f1", confirmation: "preview-1" }]);
+    await open("out");
+    await shows("Move out of the folder");
+    await button("Move and update").click();
+    await shows("closed, saved 1");
+    expect(bodies().at(-1)).toEqual({ slugs: ["report"], folderId: null, confirmation: "preview-1" });
   });
 
   it("can retry a move after both the move and its new preview failed", async () => {
-    await open("dropped");
+    await open("move");
     for (let call = 0; call < 2; call++) api.refuse(503, ({ method }) => method === "POST");
     await button("Move and update").click();
     await shows("Refused");
@@ -153,7 +157,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing
   });
 
   it("shows the new preview when the move no longer matches the one that was confirmed", async () => {
-    await open("dropped");
+    await open("move");
     api.changeElsewhere();
     await button("Move and update").click();
     await shows("Settings changed. Review the new preview.");
@@ -162,85 +166,17 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing
     await shows("closed, saved 1");
   });
 
-  it("changes only what was chosen for the selected sites", async () => {
-    await open("bulk");
-    await ready("fieldset.sharing-audiences");
-    expect(await submitDisabled()).toBe(true);
-    await page.select("select", "false");
-    await button("Apply to 2 sites").click();
-    await shows("saved 1");
-    expect(bodies().slice(-2)).toEqual([undefined, "preview-1"].map(confirmation => ({ slugs: ["pricing", "report"], changes: { comments: false }, expectedSnapshot: "snapshot-1", ...(confirmation && { confirmation }) })));
-  });
-
-  it("asks before opening the sites to anyone and lists them in Discover only when told to", async () => {
-    await open("bulk");
-    await ready("fieldset.sharing-audiences");
-    await page.click('input[value="anyone"]');
-    await shows("One site will use custom settings");
-    await button("Apply to 2 sites").click();
-    await shows("0 of 2 sites already listed in Discover");
-    await button("Back").click();
-    await page.waitForSelector('[role="alertdialog"]', { hidden: true });
-    await button("Apply to 2 sites").click();
-    await page.waitForSelector('[role="alertdialog"] input');
-    await page.click('[role="alertdialog"] input');
-    await shows("2 sites will be listed in Discover");
-    await button("Allow access and list").click();
-    await shows("saved 1");
-    expect(bodies().filter(body => body!.confirmation)).toMatchObject([{ changes: { audience: "anyone", listInDiscover: true } }]);
-  });
-
-  it("shows a mixed Discover checkbox when only some sites are listed, and leaves those listings alone", async () => {
-    api.setup({ sites: [{ policy: { audience: "public", comments: true } }] });
-    await open("bulk");
-    await ready("fieldset.sharing-audiences");
-    await page.click('input[value="anyone"]');
-    await button("Apply to 2 sites").click();
-    await shows("1 of 2 sites already listed in Discover");
-    const mixed = () => page.$eval('[role="alertdialog"] input', node => (node as HTMLInputElement).indeterminate);
-    expect(await mixed()).toBe(true);
-    await button("Allow access").click();
-    await shows("saved 1");
-    expect(bodies().at(-1)!.changes).toEqual({ audience: "anyone" });
-  });
-
-  it("keeps the choice and asks for a refresh when the sites changed or the result is unknown", async () => {
-    await open("bulk");
-    await ready("fieldset.sharing-audiences");
-    await page.click('input[value="login"]');
-    api.changeElsewhere();
-    await button("Apply to 2 sites").click();
-    await shows("Sharing settings changed. Refresh before applying your changes.");
-    expect(await submitDisabled()).toBe(true);
-    await button("Refresh current settings").click();
-    await ready("button[type=submit]");
-    api.refuse(503, ({ body }) => Boolean(body?.confirmation));
-    await button("Apply to 2 sites").click();
-    await shows("Could not confirm whether sharing was updated.");
-    await button("Refresh current settings").click();
-    await ready("button[type=submit]");
-    expect(await page.$eval('input[value="login"]', node => (node as HTMLInputElement).checked)).toBe(true);
-    api.refuse(403, () => true);
-    await button("Apply to 2 sites").click();
-    await button("Close and update selection").click();
-    await shows("closed, saved 0");
-  });
-
-  it("saves personal defaults and stops saying so once they are edited again", async () => {
+  it("saves who can open new artifacts at once and can follow the workspace again", async () => {
+    api.setup({ scope: { enabled: false } });
     await open("personal");
-    await shows("Source: tenant defaults");
-    await page.click('input[value="custom"]');
-    await audience("private");
-    await button("Save settings").click();
-    await shows("Sharing preferences saved");
-    expect(bodies()).toEqual([{ tenantId: "t1", policy: { audience: "private", comments: true } }]);
-    await page.select("select", "anyone");
-    await page.waitForFunction(() => document.querySelector("select")!.value === "anyone");
-    expect(await text()).not.toContain("Sharing preferences saved");
-    await button("Restore inheritance").click();
-    await button("Save settings").click();
-    await shows("Sharing preferences saved");
-    expect(bodies().at(-1)).toEqual({ tenantId: "t1", policy: null });
+    await ready();
+    expect(await page.$eval("select", node => node.value)).toBe("inherit");
+    await page.select("select", "private");
+    await shows("Only you and administrators.");
+    await ready();
+    await page.select("select", "inherit");
+    await page.waitForFunction(() => document.querySelector("select")!.value === "inherit" && !document.querySelector("select")!.disabled);
+    expect(bodies()).toEqual([{ tenantId: "t1", policy: { audience: "private", comments: true } }, { tenantId: "t1", policy: null }]);
   });
 
   it("saves organization defaults and explains a missing default organization", async () => {
@@ -251,6 +187,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing
     expect(api.writes()).toMatchObject([{ path: "/api/v1/tenants/t1/sharing-defaults", body: { audience: "tenant", comments: true } }]);
     api.setup({ tenant: null });
     await open("personal");
-    await shows("Your default publishing tenant is unavailable.");
+    await shows("Your workspace is not available.");
   });
 });
