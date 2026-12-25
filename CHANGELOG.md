@@ -16,7 +16,9 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The reader shows the artifact and one button.** Press the button for Back, Like, Comments, Share and "…". The artifact never moves, and the button can still be dragged away. It carries a word only for a draft, a retired artifact or an older version.
 - **The "…" menu is one short list.** It says who can open the artifact and offers Versions, Pin, Download, Rename and Delete, as far as you may use them. The time of the last data change is in this menu too.
 - **Versions are one list.** A press opens a version. An older one offers to restore it, for example "Restore version 2", which adds a new version and keeps the others, and the way back to the current one.
-- **Plainer words.** "View history" is now "Who opened it", also in Share. Before you delete an artifact, one sentence says what happens.
+- **Share is one short dialog.** Add people, give each one role, and choose who can open the link and whether they can view or edit. Nothing changes before the dialog has said who gains or loses access, and "Stop all sharing" names everyone who loses it. While access can't be loaded, no level is shown.
+- **The same names for access everywhere.** "Members of this workspace", "Signed-in users" and "Anyone with the link" replace the older words, also in what the API returns as a label.
+- **Plainer words.** Before you delete an artifact, one sentence says what happens.
 - **`reslope info --shares --json` no longer contains the secret address of a link.** That address helps to open the link, so it does not belong in logs. **If you have scripts that read `url` there:** use `reslope access links list <slug> --show-urls --json`. ([details](cli/README.md#independent-links))
 - **Scripts and agents can rely on the exit codes and `--json` of the command line.** Each exit code has one meaning in every command, and a token the server does not accept always gives 3. With `--json`, standard output holds one JSON value or nothing, and an error is one line of JSON on standard error. **If you have scripts:** `grep` and `set` now exit with 1 for an artifact that does not exist, `whoami` exits with 3 for a refused token, commands that need your own library, such as `find` and `folders list`, exit with 1 for an operator token, `data import` exits with 5 when it stops halfway, `update --title --description` exits with 5 when only the title was saved, and `skill --json` and `--help --json` print JSON. ([details](cli/README.md#exit-codes), [#179](https://github.com/puroman/reslope/issues/179))
 - **The desktop app shows its own interface.** It no longer loads web pages from a server. The screens ship with the app, and a server is asked only for data and previews. ([details](apps/desktop/README.md#where-the-interface-comes-from), [#162](https://github.com/puroman/reslope/pull/162))
@@ -30,6 +32,11 @@ This file lists the changes people notice in each release: what is new, what is 
   - Opening the browser editor: `reslope edit`, or `reslope pull` and `reslope push`.
   - Comparing two versions. A comment still shows what it looked like before and after its fix.
   - The phone and tablet sizes, full screen, the presentation view, "Hide controls", the library list and the administrator activity. Your browser does the first ones. An old address with `presentation=1` or `panel=data` opens the reader.
+- **Share does less, and the command line does the rest.** These left Share:
+  - The forms for separate links: `reslope access links list`, `create`, `update` and `revoke`. Share still says how many there are.
+  - Who may comment: `reslope comments policy`. Share still says "Comments are off".
+  - "Who opened it", also in the reader's menu: `reslope views`.
+  - Listing an artifact publicly: `reslope access <slug> public`. Share still says when it is listed.
 
 ### Fixed
 
