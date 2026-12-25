@@ -15,7 +15,7 @@ function subscribeDrawer(notify: () => void) {
   return () => query.removeEventListener("change", notify);
 }
 
-export function useFeedRail(enabled = true) {
+export function useFeedRail() {
   const narrow = useSyncExternalStore(subscribeDrawer, readDrawer, no);
   const stored = useSyncExternalStore(subscribeStore, readCollapsed, no);
   const [fallback, setFallback] = useState<boolean | null>(null);
@@ -48,7 +48,6 @@ export function useFeedRail(enabled = true) {
   }, [expanded, focusSearch]);
 
   useEffect(() => {
-    if (!enabled) return;
     function shortcuts(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       const editing = target?.matches("input, textarea, select") || target?.isContentEditable;
@@ -67,7 +66,7 @@ export function useFeedRail(enabled = true) {
     }
     window.addEventListener("keydown", shortcuts);
     return () => window.removeEventListener("keydown", shortcuts);
-  }, [enabled, mobileRailOpen, toggleRail, openSearch]);
+  }, [mobileRailOpen, toggleRail, openSearch]);
 
   return { railCollapsed, mobileRailOpen, setMobileRailOpen, searchInputRef, toggleRail, narrow, expanded,
     openSearch: useCallback(() => openSearch(false), [openSearch]) };

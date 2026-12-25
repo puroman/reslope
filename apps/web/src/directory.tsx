@@ -26,7 +26,7 @@ import { FolderControls } from "./folder-controls";
 import { DIRECTORY_PAGE_SIZE } from "@reslope/contracts/directory";
 import { useRevalidator, useSearchParams } from "react-router";
 import type { translator } from "./i18n";
-import type { Presentation } from "./presentation";
+import { isVisitor, type Presentation } from "./presentation";
 
 const optionClass = "inline-flex cursor-pointer items-center gap-2 text-base whitespace-nowrap sm:text-sm";
 const pickClass = "lib-pick relative inline-grid cursor-pointer place-items-center";
@@ -49,6 +49,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const [message, setMessage] = useState("");
   useEffect(() => { if (message) showToast({ title: message, type: "success" }); }, [message, showToast]);
   const folderId = "folder" in query && folders?.some(folder => folder.id === query.folder) ? query.folder : null;
+  const visitor = !recent && isVisitor(listing);
   const canSelect = Boolean(listing.viewer) && "folder" in query && query.scope !== "public" &&
     (query.scope === "owned" || query.scope === "collab" || query.folder !== "all");
   const selected = items.filter(item => selecting && checked.includes(item.id));
@@ -93,13 +94,13 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   }
 
   const hasTextOrKindFilter = Boolean(query.q.trim()) || query.kind !== "all";
-  const hasActiveFilter = hasTextOrKindFilter || query.includeDrafts || query.includeRetired || ("folder" in query && query.folder !== "all");
-  const unfiltered = !recent && !hasActiveFilter && !query.tags.length;
+  const hasActiveFilter = hasTextOrKindFilter || query.tags.length > 0 || query.includeDrafts || query.includeRetired || ("folder" in query && query.folder !== "all");
+  const unfiltered = !recent && !hasActiveFilter;
   const showPins = unfiltered && query.scope === "feed";
   const isEmptyLibrary = unfiltered && !total && (query.scope === "feed" || query.scope === "owned");
   function clearFilters() {
     const next = new URLSearchParams(params);
-    for (const key of ["q", "kind", "folder", "page", "include_drafts", "include_retired"]) next.delete(key);
+    for (const key of ["q", "kind", "tag", "folder", "page", "include_drafts", "include_retired"]) next.delete(key);
     setParams(next);
   }
 
@@ -157,13 +158,13 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
               onRenamed={afterChange} onDeleted={() => change("folder", "")} />}
           {canSelect && <SelectionToggle active={selecting} onClick={toggleSelection} />}
           {recent && recent.items.length > 0 && <Button variant="ghost" size="sm" onClick={() => void clearHistory()}>{t("Clear history")}</Button>}
-          <UploadButton bar />
+          {!visitor && <UploadButton bar />}
           <DisplayMenu selection={canSelect ? { active: selecting, toggle: toggleSelection } : undefined} view={view} setView={setView} sort={query.sort} setSort={sort => change("sort", sort)}
             pageSize={pageSize} setPageSize={size => change("pageSize", size)} />
         </>} />
       {"sharing" in query && query.scope === "owned" && listing.sharingCounts && <div className={toolbarClass}><SharingFilters counts={listing.sharingCounts}
         value={query.sharing} select={value => change("sharing", value === "all" ? "" : value)} /></div>}
-      {!recent && !listing.anonymous && (query.scope === "feed" || query.scope === "collab" || query.scope === "public") && <div className={toolbarClass}>
+      {!recent && !visitor && !listing.anonymous && (query.scope === "feed" || query.scope === "collab" || query.scope === "public") && <div className={toolbarClass}>
         <label className={optionClass}><Checkbox checked={Boolean(query.includeDrafts)} onChange={event => change("include_drafts", event.target.checked ? "1" : "")} />{t("Include drafts")}</label>
         {!query.q && !query.tags.length && <label className={optionClass}><Checkbox checked={Boolean(query.includeRetired)} onChange={event => change("include_retired", event.target.checked ? "1" : "")} />{t("Include retired")}</label>}
       </div>}
@@ -172,7 +173,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
           onUnpin={site => void itemActions.togglePin({ id: site.slug, pinned: true })} />}
         {recent && !recent.ready ? <ResultsSkeleton /> : items.length > 0 ? <FeedResults view={view} items={items} selected={slugs} actions={itemActions}
           tagGroups={listing.tagGroups?.map(({ name }) => name) ?? []} toggleTag={tag => change("tag", query.tags.includes(tag) ? query.tags.filter(t => t !== tag) : [...query.tags, tag])}
-          selectionBox={selectionBox} removeRecent={recent?.remove} canPin={Boolean(listing.viewer || listing.anonymous)} /> : query.scope === "owned" && "sharing" in query && query.sharing !== "all" ? <EmptyState icon={<Inbox />} heading="h3"
+          selectionBox={selectionBox} removeRecent={recent?.remove} ownLibrary={Boolean(listing.viewer || listing.anonymous)} /> : query.scope === "owned" && "sharing" in query && query.sharing !== "all" ? <EmptyState icon={<Inbox />} heading="h3"
           title={t("No sites match this sharing filter")} actions={<Button onClick={() => change("sharing", "")}>{t("Show all sharing states")}</Button>} />
         : hasTextOrKindFilter ? <EmptySearchResults query={query.q} onClear={clearFilters} />
         : recent && !recent.items.length ? <EmptyState icon={<Inbox />} heading="h3" title={t("No view history yet")}>{t("Artifacts you open in this browser appear here.")}</EmptyState>

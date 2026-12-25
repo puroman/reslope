@@ -20,10 +20,11 @@ function parseAnonymousQuery(params: URLSearchParams): Presentation["query"] & {
   return { page: Number.isSafeInteger(n) ? Math.max(0, Math.min(n, 100000)) : 0, pageSize: parseDirectoryPageSize(params.get("pageSize")), q: (params.get("q") ?? "").trim().slice(0, 200), sort: params.get("sort") === "title" ? "title" : "updated", kind, tags: [], scope, folder: (params.get("folder") ?? "all").slice(0, 100), sharing: "all" };
 }
 
+/** The library's Public view for a visitor without an account. */
 function publicListing({ sites, total, query }: ExplorePage): Presentation {
   const items = sites.map(({ slug, title, kind, description, updatedAt, tags, thumbnailVersion, status }) =>
     ({ id: slug, title, kind, description, updatedAt, tags, thumbnailVersion, status, visibility: "public" as const }));
-  return { items, total, query };
+  return { items, total, query: { ...query, folder: "all", sharing: "all" } };
 }
 
 function accountListing({ sites, pinnedSites, total, query, viewer, folders, tagCounts, tagGroups, kindCounts, scopeCounts, sharingCounts, counts, permissions, cards }: FeedPage): Presentation {
@@ -102,7 +103,7 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         const target = notification && account?.user ? { ...notification, notificationId: id, userId: account.user.id, oidcEnabled: account.oidcEnabled } : null;
         return data<ShellPage>({ page, locale, target }, { headers });
       }
-      if (isAccountRoute(page) || page === "publish-from-page") {
+      if (isAccountRoute(page)) {
         const base = (publicBase ?? new URL(protocol + "://" + url.host)).origin + basePath;
         const [account, instance] = await Promise.all([apiClient.browserAccount(browser), apiClient.instance(signal)]);
         if (page === "authorization" && !account.oidcEnabled && !account.user && !account.isAdmin) {
@@ -162,14 +163,6 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
           errorStatus: result.share.kind === "read" ? undefined : result.share.kind === "gone" ? 410 : 403 },
           { headers, status: result.status });
       }
-      if (page === "editor") {
-        const slug = identifier ?? "";
-        const editor = await apiClient.editor(slug, url.searchParams, { ...browser, previewOrigin: (publicBase ?? url).origin });
-        if (editor.mode === "reader") return redirect("/s/" + encodeURIComponent(slug), { headers });
-        const account = editor.mode === "denied" ? await apiClient.browserAccount(browser) : undefined;
-        return data<ShellPage>({ page, locale, slug, editor, account, robots: "noindex, nofollow" },
-          { status: editor.mode === "denied" ? 403 : 200, headers });
-      }
       if (page === "artifact") {
         const slug = identifier;
         if (!slug) return data<ShellPage>({ page: "not-found", locale }, { status: 404, headers });
@@ -205,31 +198,32 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         const canonicalUrl = new URL(mountedPath(basename, `/s/${encodeURIComponent(slug)}`), url).href;
         return data<ShellPage>({ page, locale, instance, artifact, previewFile, canonicalUrl, readerBinding: browserRandomId() }, { headers });
       }
-      const directory = page === "explore"
-        ? apiClient.explore(url.searchParams, signal).then(publicListing)
-        : apiClient.feed(url.searchParams, { ...browser, controls: "cards" })
+      const publicView = (url.searchParams.get("scope") ?? url.searchParams.get("tab")) === "public";
+      const [instance, feed] = await Promise.all([apiClient.instance(signal),
+        apiClient.feed(url.searchParams, { ...browser, controls: "cards" })
           .then(accountListing)
           .catch(error => {
             if (error instanceof ArtifactApiError && (error.status === 401 || error.status === 403)) return error.status;
             throw error;
-          });
-      const [instance, result] = await Promise.all([apiClient.instance(signal), directory]);
+          })]);
+      const visitor = typeof feed === "number" && (feed === 403 || instance.signInEnabled);
+      const result = publicView && visitor ? await apiClient.explore(url.searchParams, signal).then(publicListing) : feed;
       if (result === 403) return data<ShellPage>({ page: "forbidden", locale, instance }, { status: 403, headers });
       const origin = publicBase ?? new URL(protocol + "://" + url.host);
       const base = origin.origin + basePath;
-      const canonicalUrl = new URL(page === "home" ? basename : `${basePath}/explore`, origin).href;
+      const canonicalUrl = new URL(publicView ? mountedPath(basename, "/?scope=public") : basename, origin).href;
       let presentation = result === 401 ? undefined : result;
-      if (page === "home" && !instance.signInEnabled && result === 401) {
+      if (!instance.signInEnabled && result === 401) {
         const anonymous = await apiClient.anonymousFeed(browser);
         presentation = { items: [], total: 0, query: parseAnonymousQuery(url.searchParams), anonymous };
       }
-      if (page === "home" && presentation?.viewer) {
+      if (presentation?.viewer) {
         const publicCount = await apiClient.explore({}, signal).then(page => page.total).catch(() => undefined);
         presentation = { ...presentation, publicCount };
       }
-      return data<ShellPage>({ page, locale, instance, base, canonicalUrl, presentation }, { headers });
+      return data<ShellPage>({ page: "home", locale, instance, base, canonicalUrl, presentation }, { headers });
     } catch (error) {
-      if ((page === "artifact" || page === "editor") && error instanceof ArtifactApiError) {
+      if (page === "artifact" && error instanceof ArtifactApiError) {
         if (error.status === 404) return data<ShellPage>({ page: "not-found", locale }, { status: 404, headers });
         if (error.status === 403) return data<ShellPage>({ page: "forbidden", locale }, { status: 403, headers });
         if (error.status === 410) return data<ShellPage>({ page: "gone", locale }, { status: 410, headers });

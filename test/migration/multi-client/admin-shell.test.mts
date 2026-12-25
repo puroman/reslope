@@ -13,7 +13,7 @@ async function openWorkspaceNavigation(page: Page, mount: string) {
   const toggle = 'button[aria-controls="feed-filters"]';
   await page.waitForFunction(() => !document.getElementById("web-state"));
   await page.locator(toggle + '[aria-expanded="false"]').click();
-  await page.waitForSelector(`.app-side-foot a[href="${mount}/explore"]`, { visible: true });
+  await page.waitForSelector(`.app-side-foot a[href="${mount}/for-agents"]`, { visible: true });
 }
 
 for (const mount of ["", "/migration"]) {

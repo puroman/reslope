@@ -100,9 +100,9 @@ for (const mount of ["", "/migration"]) {
     const page = await browser.newPage();
     const { denied, quietSignIns } = await configurePage(page, publicUrl, origins);
     const syntheticMarker = "synthetic-credential-marker";
-    const entry = publicUrl + "/explore?utm_source=LOCAL&utm_campaign=fixture&search=" + syntheticMarker;
+    const entry = publicUrl + "/for-agents?utm_source=LOCAL&utm_campaign=fixture&search=" + syntheticMarker;
     await openPage(page, entry);
-    await findEvent(capture, "$pageview", (args: any) => args.$current_url === publicUrl + "/explore");
+    await findEvent(capture, "$pageview", (args: any) => args.$current_url === publicUrl + "/for-agents");
     assert.deepEqual(quietSignIns, [], "the explicitly signed-out browser stays on its entry document");
 
     const auth = await page.waitForSelector(`a[href^="${mount}/api/auth/login"]`, { visible: true });
@@ -167,7 +167,7 @@ test("Default browser analytics is off", { timeout: 25_000 }, async t => {
   const page = await browser.newPage();
   const { denied } = await configurePage(page, publicUrl, [publicUrl, new URL(oidc.issuer).origin]);
   assert.equal((await (await fetch(publicUrl + "/api/v1/instance")).json()).analytics, undefined);
-  await openPage(page, publicUrl + "/explore");
+  await openPage(page, publicUrl + "/for-agents");
   await page.waitForFunction(() => Boolean(document.documentElement.dataset.theme));
   assert.deepEqual(denied, []);
 });
@@ -183,7 +183,7 @@ test("Server analytics can run with browser capture disabled", { timeout: 25_000
   const { denied } = await configurePage(page, publicUrl, [new URL(publicUrl).origin, new URL(oidc.issuer).origin, capture.host]);
   const instance = await (await fetch(publicUrl + "/api/v1/instance")).json();
   assert.equal(instance.analytics, undefined);
-  await openPage(page, publicUrl + "/explore");
+  await openPage(page, publicUrl + "/for-agents");
   await page.waitForFunction(() => Boolean(document.documentElement.dataset.theme));
   await delay(700);
   assert.deepEqual(capture.browserEvents(), []);
