@@ -333,6 +333,40 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect((await done("owner", "uploads", "operation", "neap tide")).publications).toMatchObject([{ artifact }]);
   }, 60_000);
 
+  it("publish saves tags, a card and a folder, and a repeat leaves what changed since", async () => {
+    const make = async (name: string) => (await done("owner", "folders", "create", name)).folder.id as string, folder = await make("Filed tables"), other = await make("Filed drafts");
+    const args = ["publish", page, "--title", "Filed tide", "--tag", "Project: Tide", "--tag", "type:report", "--card", '{"headline":"High tide"}', "--operation-key", "filed tide"];
+    const { slug, ...saved } = await done("owner", ...args, "--folder", folder);
+    expect(saved).toMatchObject({ tags: ["project:tide", "type:report"], preview: { source: "card" }, folderId: folder, notSaved: [] });
+    expect(saved).not.toHaveProperty("previewNextStep");
+    expect((await done("owner", "find", "--folder", folder, "--tag", "project:tide")).artifacts.map((row: { slug: string }) => row.slug)).toEqual([slug]);
+    expect(await done("owner", "preview", slug)).toMatchObject({ source: "card", card: { headline: "High tide" } });
+
+    // Another machine has the key, but no record of what was sent.
+    const forget = () => rmSync(join(dir, "profile", "uploads"), { recursive: true });
+    forget();
+    expect(await done("owner", ...args, "--folder", folder)).toMatchObject({ slug, folderId: folder, notSaved: [] });
+    await done("owner", "tags", slug, "email");
+    await done("owner", "set", slug, "--folder", other);
+    forget();
+    expect(await reslope("owner", ...args, "--folder", folder)).toMatchObject({ code: 5, value: { slug, notSaved: ["tags: now it is email", expect.stringContaining("Filed drafts")] } });
+    expect((await done("owner", "tags", slug)).tags).toEqual(["email"]);
+
+    // With --visibility the server gives the content, access and an automatic card in one request.
+    const png = join(dir, "card.png");
+    writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+    const open = ["publish", page, "--title", "Open tide", "--visibility", "team", "--card-png", png, "--tag", "email", "--operation-key", "open tide"];
+    const first = await done("owner", ...open);
+    expect(first).toMatchObject({ access: "team", tags: ["email"], preview: { source: "png" }, notSaved: [] });
+    await done("owner", "tags", first.slug, "type:report");
+    forget();
+    expect(await reslope("owner", ...open)).toMatchObject({ code: 5, value: { slug: first.slug, preview: { source: "png" }, notSaved: ["tags: now it is type:report"] } });
+
+    await done("owner", "folders", "share", folder, "--audience", "login", "--yes");
+    expect(await reslope("owner", "publish", page, "--title", "Shared tide", "--folder", folder)).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("sharing_would_change") });
+    expect((await done("owner", "find", "Shared", "--sort", "title")).artifacts).toEqual([]);
+  }, 60_000);
+
   it("uploads finds a publication by the key that publish takes", async () => {
     const { slug } = await done("owner", "publish", page, "--title", "Keyed tide", "--operation-key", "tide week 1");
     expect(await done("owner", "uploads", "operation", "tide week 1")).toMatchObject({ publications: [{ status: "completed", artifact: { slug }, upload: null }] });
