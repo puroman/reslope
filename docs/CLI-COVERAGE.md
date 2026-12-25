@@ -15,8 +15,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Comments, likes, notifications | 3 | 0 | 22 |
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 0 | 0 | 13 |
-| Running the server | 12 | 0 | 15 |
-| **All** | 76 | 10 | 139 |
+| Running the server | 25 | 0 | 2 |
+| **All** | 89 | 10 | 126 |
 
 ## Signing in and accounts
 
@@ -278,19 +278,19 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Recover a deleted artifact | server admin | `reslope admin artifacts undelete` |  |
 | Give an ownerless artifact an owner | server admin | `reslope admin artifacts set-owner` |  |
 | Download any artifact with a recorded reason | server admin | Not yet |  |
-| Read the live settings and where each value comes from | server admin | Not yet |  |
-| Change live settings, or return one to the environment value | server admin | Not yet |  |
-| See the age of the preview key | server admin | Not yet |  |
-| Replace the preview key | server admin | Not yet |  |
-| List tag groups with their labels | server admin | Not yet |  |
-| Add a tag group | server admin | Not yet |  |
-| Remove a tag group | server admin | Not yet |  |
-| Run maintenance: purge deleted | server admin | Not yet |  |
-| Run maintenance: expire unclaimed | server admin | Not yet |  |
-| Run maintenance: prune the audit log | server admin | Not yet |  |
-| Run maintenance: sweep uploads | server admin | Not yet |  |
-| Run maintenance: index text | server admin | Not yet |  |
-| Find unused stored files, then remove them | server admin | Not yet |  |
+| Read the live settings and where each value comes from | server admin | `reslope admin config get` |  |
+| Change live settings, or return one to the environment value | server admin | `reslope admin config set`, `reslope admin config unset` |  |
+| See the age of the preview key | server admin | `reslope admin preview-key status` |  |
+| Replace the preview key | server admin | `reslope admin preview-key rotate` |  |
+| List tag groups with their labels | server admin | `reslope admin tag-groups list` |  |
+| Add a tag group | server admin | `reslope admin tag-groups add` |  |
+| Remove a tag group | server admin | `reslope admin tag-groups remove` |  |
+| Run maintenance: purge deleted | server admin | `reslope admin maintenance run` |  |
+| Run maintenance: expire unclaimed | server admin | `reslope admin maintenance run` |  |
+| Run maintenance: prune the audit log | server admin | `reslope admin maintenance run` |  |
+| Run maintenance: sweep uploads | server admin | `reslope admin maintenance run` |  |
+| Run maintenance: index text | server admin | `reslope admin maintenance run` |  |
+| Find unused stored files, then remove them | server admin | `reslope admin maintenance run --dry-run` |  |
 | Check that the server is up and ready | server admin | Not yet |  |
 
 ## Only in a browser

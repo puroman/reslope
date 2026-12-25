@@ -185,10 +185,18 @@ export interface AdminOverview {
   runtime: Record<"lines" | "warnings" | "errors", string[]>; recent: AdminLogRow[];
 }
 export interface Workspace { id: string; name: string; disabledAt: number | null }
+export interface AdminSetting {
+  key: string; kind: "enum" | "int" | "list"; options?: string[]; value: string | number; source: "console" | "environment";
+  env: string; envValue: string | number; updatedAt: number | null;
+}
+export interface TagGroup { name: string; label: string }
+/** The secret itself is never in an answer. */
+export interface PreviewKey { revision: string; updatedAt: number }
 
 export class ApiError extends Error {
   override name = "ApiError";
-  constructor(readonly status: number, message: string, readonly body: unknown = null) { super(message); }
+  /** `explained` says that the message is the server's own. */
+  constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false) { super(message); }
   private get fields() { return this.body as Record<string, unknown> | null; }
   get code() { return typeof this.fields?.code === "string" ? this.fields.code : undefined; }
   get currentVersionId() { return typeof this.fields?.currentVersionId === "string" ? this.fields.currentVersionId : undefined; }
@@ -281,9 +289,8 @@ export class ReslopeClient {
     let message = "HTTP " + status;
     if (status === 413 && !body) message = t("The request body was refused (413); check the gateway limit or use file uploads. The response did not confirm whether the application ran");
     if ([408, 502, 503, 504, 524].includes(status)) message = t("Upload service unavailable or timed out (HTTP {status}); rerun the same command to resume", { status });
-    if (typeof body?.error === "string") message = body.error;
-    if (typeof body?.message === "string" && "hint" in body) message = body.message;
-    return new ApiError(status, message, body);
+    const own = typeof body?.message === "string" && "hint" in body ? body.message : body?.error, explained = typeof own === "string";
+    return new ApiError(status, explained ? own : message, body, explained && own !== "");
   }
 
   // Keep body consumption inside the attempt. An interrupted response is uncertain
@@ -664,6 +671,21 @@ export class ReslopeClient {
   /** Not repeated without an answer, like the other changes here: an owner cannot be taken back. */
   setArtifactOwner(slug: string, email: string) {
     return this.request<{ ownerId: string }>("POST", "/api/v1/admin/artifacts/" + enc(slug) + "/owner", { body: { email } });
+  }
+
+  adminSettings() { return this.get<{ settings: AdminSetting[] }>("/api/v1/admin/settings"); }
+  /** Saves all of them or none; null returns one to the environment. Sent once: a second answer would say that nothing changed. */
+  saveAdminSettings(values: Record<string, string | number | null>) {
+    return this.request<{ settings: AdminSetting[]; changed: string[] }>("PUT", "/api/v1/admin/settings", { body: { values }, retry: false });
+  }
+  tagGroups() { return this.get<{ groups: TagGroup[] }>("/api/v1/admin/tag-groups"); }
+  /** Overwrites the label of a group that exists. */
+  addTagGroup(name: string, label: string) { return this.request<{ group: TagGroup }>("POST", "/api/v1/admin/tag-groups", { body: { name, label } }); }
+  removeTagGroup(name: string) { return this.request<{ groups: TagGroup[] }>("DELETE", "/api/v1/admin/tag-groups", { query: { name } }); }
+  previewKey() { return this.get<PreviewKey>("/api/v1/admin/preview-key"); }
+  rotatePreviewKey(revision: string) { return this.request<PreviewKey>("POST", "/api/v1/admin/preview-key", { body: { revision } }); }
+  runMaintenance(task: string, dryRun?: boolean) {
+    return this.request<{ result: Record<string, unknown> }>("POST", "/api/v1/admin/maintenance", { body: { task, dryRun } });
   }
 
   // The SDK owns successful response streams and all protocol-level retries.
