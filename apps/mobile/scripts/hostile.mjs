@@ -308,8 +308,8 @@ const others = {
     await state("first-typing", "--relaunch");
     await load("");
     let answered = 0, quiet = 0;
-    // The app shows five of the 20, and a tap can miss one.
-    for (const end = Date.now() + 40_000; answered < 9 && !(answered && quiet > 3) && Date.now() < end; await pause(300)) {
+    // The app shows five of the 20. One that is just closing counts again, and a tap can miss.
+    for (const end = Date.now() + 40_000; answered < 16 && !(answered && quiet > 3) && Date.now() < end; await pause(300)) {
       if (await answer()) { answered++; quiet = 0; } else quiet++;
     }
     const back = (await look()).find(({ text }) => text === "Back");
