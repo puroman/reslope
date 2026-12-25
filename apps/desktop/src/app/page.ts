@@ -46,6 +46,13 @@ let screen: Screen | null = null, menu = false, removing: string | null = null;
 let form: { address: string; problem?: Problem; shown?: string; release?: string; checking?: boolean } = { address: "" };
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
+/** How often the main process has sent the state by itself. */
+let told = 0;
+/** Asks for the state. Electron can deliver a message before an answer that is older, so a message that came meanwhile counts. */
+async function refresh() {
+  const before = told, next = await app.state();
+  if (before === told) state = next;
+}
 
 const current = () => state.servers.find(server => server.current);
 const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
@@ -68,10 +75,9 @@ async function signIn(start: () => Promise<void>) {
   form = { ...form, checking: true };
   draw();
   await start();
-  const next = await app.state();
+  await refresh();
   // What came in between has already stopped this one, and may have started another.
   if (mine !== turn) return;
-  state = next;
   go(state.signingIn ? "sign-in" : null);
 }
 
@@ -217,6 +223,17 @@ function askToRemove(id: string) {
   document.querySelector<HTMLElement>(".dialog button")?.focus();
 }
 
+/** After the person signed out, or after the server ended the sign-in. */
+function signedOut(expired: boolean) {
+  const { id = "", name = "", account = "" } = current() ?? {};
+  return card(...expired
+    ? [glyph("key-round", "warn"), h("h1", {}, t("Sign in to {name} again", { name })),
+      h("p", {}, t("Your session as {account} has expired. The account stays in the menu, and your settings are kept.", { account }))]
+    : [glyph("log-out"), h("h1", {}, t("Signed out of {name}", { name })),
+      h("p", {}, t("{account} stays in the menu. The artifacts stay on the server.", { account }))],
+  h("div", { class: "acts" }, signInButton(), button(t("Remove"), "btn ghost", () => askToRemove(id))));
+}
+
 const screens = {
   welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, t("Add a server to see your team’s work.")),
     h("div", { class: "rows clip" }, h("button", { type: "button", class: "pick", "data-first": true, click: () => go("add") }, icon("server", 18),
@@ -229,13 +246,8 @@ const screens = {
     h("div", { class: "acts" }, button(t("Reload page"), "btn primary", () => void app.retry(), { "data-first": true }))),
   down: () => card(glyph("cloud-off", "warn"), h("h1", {}, t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back.")),
     h("div", { class: "acts" }, button(t("Try again"), "btn primary", () => void app.retry(), { "data-first": true }))),
-  "signed-out": () => {
-    const { id = "", name = "", account = "" } = current() ?? {};
-    return card(glyph("key-round", "warn"), h("h1", {}, t("Sign in to {name} again", { name })),
-      h("p", {}, t("Your session as {account} has expired. The account stays in the menu, and your settings are kept.", { account })),
-      h("div", { class: "acts" }, signInButton(),
-        button(t("Remove"), "btn ghost", () => askToRemove(id))));
-  },
+  "signed-out": () => signedOut(false),
+  expired: () => signedOut(true),
   busy: () => stopped("busy"),
   "too-old": () => stopped("too-old"),
   storage: () => stopped("storage"),
@@ -333,6 +345,7 @@ document.addEventListener("keydown", event => {
 });
 app.onShow(next => go(next));
 app.onState(next => {
+  told++;
   state = next;
   // A form keeps what was typed in it. Its screen does not depend on the list.
   if (screen === "add") return;
@@ -340,7 +353,4 @@ app.onState(next => {
   draw();
   if (focused && document.activeElement === document.body) document.querySelector<HTMLElement>("[data-first]")?.focus();
 });
-void app.state().then(next => {
-  state = next;
-  draw();
-});
+void refresh().then(draw);

@@ -16,7 +16,7 @@ import { POST as commitUpload } from "@/lib/application/upload-commit";
 import { PUT as writeFile } from "@/lib/application/upload-file";
 import * as uploadHandoff from "@/lib/application/upload-handoff";
 import { DELETE as cancelUpload, GET as uploadStatus } from "@/lib/application/upload-status";
-import { POST as openUpload } from "@/lib/application/uploads";
+import { GET as listUploads, POST as openUpload } from "@/lib/application/uploads";
 import { routePath } from "./api-paths";
 import { agentDocumentRoutes } from "./agent-document-routes";
 import { previewRoutes } from "./preview-routes";
@@ -107,6 +107,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   for (const path of OIDC_CALLBACK_PATHS) mounted.get(path, c => finishBrowserLogin(c.req.raw));
   mounted.post("/mcp", c => mcp.POST(c.req.raw));
   mounted.on(["GET", "DELETE"], "/mcp", () => mcp.GET());
+  mounted.get("/api/v1/uploads", c => listUploads(c.req.raw));
   mounted.post("/api/v1/uploads", c => openUpload(c.req.raw));
   mounted.get(version, c => uploadStatus(c.req.raw, params(c.req.param("versionId"))));
   mounted.delete(version, c => cancelUpload(c.req.raw, params(c.req.param("versionId"))));
@@ -126,7 +127,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     ["/api/auth/login", "GET, HEAD, OPTIONS"],
     ...OIDC_CALLBACK_PATHS.map(path => [path, "GET, HEAD, OPTIONS"] as const),
     ["/mcp", "DELETE, GET, HEAD, OPTIONS, POST"],
-    ["/api/v1/uploads", "OPTIONS, POST"],
+    ["/api/v1/uploads", "GET, HEAD, OPTIONS, POST"],
     [version, "DELETE, GET, HEAD, OPTIONS"],
     [`${version}/chunks`, "OPTIONS, PUT"],
     [files, "OPTIONS, PUT"],
