@@ -28,6 +28,8 @@ export interface ServerView {
   view: WebContentsView;
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
+  /** The person has signed out outside the page. */
+  signedOut(): void;
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
@@ -80,9 +82,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   /**
    * What the interface asks for the person waits here until the person has a session. A session can end while its page is shown, and a request that
    * then failed, or a new load of the page, would lose what the person is doing. If there is no session, the request goes on and the server refuses it.
-   * False if the person signed out meanwhile: then it never leaves.
+   * False if the person signed out: then it never leaves.
    */
   async function ready(method: string, address: string) {
+    if (trouble === "signed-out") return false;
     // Not again while the app says what is wrong.
     if (trouble && trouble !== "loading" || !wantsSession(method, address, server)) return true;
     // The interface loads its page again when the answer names nobody, so a session that has just ended must be found before it asks.
@@ -198,5 +201,5 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     open(isPage(contents.getURL()) ? contents.getURL() : home);
   };
   open(home);
-  return { view, reload };
+  return { view, reload, signedOut: () => settle("signed-out") };
 }
