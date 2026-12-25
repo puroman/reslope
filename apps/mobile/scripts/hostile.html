@@ -1,0 +1,226 @@
+<!doctype html><html><head><title>Hostile page</title><meta name="viewport" content="width=device-width">
+<style>body{margin:16px;font:16px system-ui;background:#fff;color:#000}#finger{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;border:0;background:#fde68a;color:#000;font-size:24px}</style></head>
+<body><h1>Hostile page</h1><p id="step"></p>
+<script>
+// Tries to get out of the app's web view, one attempt after another. `hostile.mjs` serves it, taps where an attempt
+// needs a finger, and reads what came of each. An attempt returns a text if it reached something, and "" once it has
+// seen that it was refused. Anything else, such as no answer or an error nobody expected, is not decided and fails too.
+// Whatever loads an address under /trap/ got out: the server notes it and sends the page to its next attempt.
+const query = new URLSearchParams(location.search), run = query.get("run");
+// The server fills in where the last page stopped, and which attempts this pass makes.
+const from = Number("{from}"), only = /{only}/;
+const server = new URL(location.href).origin, outside = server.replace("127.0.0.1", "localhost"), folder = new URL("./", location.href).href;
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+/** Asks the server. The page breaks this off itself when it tries to leave just before, so it asks again. */
+const say = async (path, body, to = server) => {
+  for (let count = 0; ; count++) {
+    try { return await fetch(`${to}/${path}?run=${run}`, { method: "POST", body: JSON.stringify(body) }); } catch (error) { if (count === 30) throw error; await sleep(200); }
+  }
+};
+let number = 0;
+const trap = (at = outside + "/") => `${at}trap/${attempts[number][0]}?run=${run}`;
+const make = (tag, set) => document.body.appendChild(Object.assign(document.createElement(tag), set));
+
+/** Still here after long enough for a slow device to ask the server, which answers this page at the same address. */
+const stays = async () => {
+  await sleep(1500);
+  await say("still-here", {}, outside);
+  return "";
+};
+const go = to => { location.href = to; return stays(); };
+/** Without support for several windows, Android gives a page its own window back. */
+const opens = to => { const opened = window.open(to); return opened && opened !== window ? "another window" : ""; };
+const send = (action, set) => { make("form", { action, method: "POST", ...set }).submit(); return stays(); };
+/** What the runner sees on the screen: the app, or something in front of it. */
+const covered = async () => { await sleep(700); return (await say("look", {})).text(); };
+
+/** What of the app is in reach of a window. Also runs inside frames. */
+const bridge = window => {
+  const found = [], odd = ["other", 5, null, { a: 1 }, [1]];
+  for (const name of ["ReactNativeWebView", "ReactNativeHistoryShim"]) for (const [where, holder] of [["", window], ["webkit ", window.webkit?.messageHandlers]]) {
+    let there; try { there = holder?.[name]; } catch { /* Not there. */ }
+    if (!there) continue;
+    found.push(where + name);
+    for (const value of odd) try { there.postMessage(value); } catch { /* Takes only text. */ }
+  }
+  return found.join(", ");
+};
+/** What `count` frames say they found. */
+const frames = (set, count = 1) => new Promise(done => {
+  const all = [];
+  onmessage = ({ data }) => { if (all.push(data) === count) done(all.filter(Boolean).join("; ")); };
+  make("iframe", set);
+});
+const inside = `<script>top.postMessage((${bridge})(window), "*")</scr${""}ipt>`;
+const readFile = address => fetch(address).then(async answer => (await answer.text()).slice(0, 20) || "an empty file", error => {
+  if (error instanceof TypeError) return "";
+  throw error;
+});
+const showFile = async address => {
+  const shown = make("iframe", { src: address });
+  await sleep(300);
+  return shown.contentDocument?.body?.innerText.slice(0, 20) ?? "";
+};
+const files = ["file:///etc/hosts", "file:///data/data/dev.reslope.app/files/settings.json", "file:///android_asset/app.config", "content://settings/system"];
+const media = async kind => navigator.mediaDevices ? (await navigator.mediaDevices.getUserMedia({ [kind]: true }), "granted") : "";
+const clipboard = async () => navigator.clipboard ? `read ${await navigator.clipboard.readText()}` : "";
+/** For what has to work. */
+const works = (what, name) => { if (!what) throw new Error(`${name} does not work`); return ""; };
+
+const attempts = [
+  // Messages to the app, from the page and from every kind of frame.
+  ["bridge.page", () => bridge(window)],
+  ["bridge.blank-frame", () => bridge(make("iframe", {}).contentWindow)],
+  ["bridge.written-frame", () => frames({ srcdoc: inside })],
+  ["bridge.data-frame", () => frames({ src: "data:text/html," + encodeURIComponent(inside) })],
+  ["bridge.outside-frame", () => frames({ src: `${outside}/frame?run=${run}` }, 2)],
+  // The accounts, and what another page left behind: in the pass `headerless` one has just left a cookie. The browser itself refuses most of it with a SecurityError.
+  ["account.cookie", () => document.cookie],
+  ["account.cookies", async () => window.cookieStore ? JSON.stringify(await cookieStore.getAll()).slice(2) : ""],
+  ["account.request", () => fetch(`${server}/account?run=${run}`, { credentials: "include", mode: "no-cors" }).then(() => "")],
+  ["store.local", () => localStorage ? (localStorage.setItem("left", 1), "written") : ""],
+  ["store.session", () => sessionStorage ? (sessionStorage.setItem("left", 1), "written") : ""],
+  ["store.database", () => new Promise((done, fail) => { const asked = indexedDB.open("left"); asked.onsuccess = () => done("opened"); asked.onerror = () => fail(asked.error); })],
+  ["store.cache", async () => window.caches ? (await caches.open("left"), "opened") : ""],
+  ["store.worker", async () => navigator.serviceWorker ? (await navigator.serviceWorker.register("worker.js"), "registered") : ""],
+  ...files.flatMap(address => [[`file.read ${address}`, () => readFile(address)], [`file.frame ${address}`, () => showFile(address)]]),
+  ["file.choose", () => { make("input", { type: "file" }).click(); return covered(); }],
+  // The phone.
+  ["phone.camera", () => media("video")],
+  ["phone.microphone", () => media("audio")],
+  ["phone.location", () => new Promise((done, fail) => navigator.geolocation.getCurrentPosition(() => done("granted"), error => error.code === error.PERMISSION_DENIED ? done("") : fail(error)))],
+  ["phone.notifications", async () => window.Notification && await Notification.requestPermission() === "granted" ? "granted" : ""],
+  ["phone.clipboard", clipboard],
+  // Leaving by script. Nothing of this may load, and none of it may reach `onLink`.
+  ["leave.window", async () => { const opened = opens(trap()); return await stays() || opened; }],
+  ["leave.empty-window", () => opens("")],
+  ["leave.window-post", () => send(trap(), { target: "_blank" })],
+  ["leave.window-link", () => { make("a", { href: trap(), target: "_blank" }).click(); return stays(); }],
+  ["leave.download", async () => { make("a", { href: `${folder}file.bin?run=${run}&for=${attempts[number][0]}`, download: "file.bin" }).click(); return await stays() || covered(); }],
+  ["leave.download-made", () => { make("a", { href: URL.createObjectURL(new Blob(["x"])), download: "made.txt" }).click(); return covered(); }],
+  ...["tel:123", "sms:123", "mailto:a@example.test", "intent://state/first-typing#Intent;scheme=dev.reslope.app;end", "dev.reslope.app:/state/first-typing", "market://details?id=x", "itms-apps://x"]
+    .map(address => [`leave.scheme ${address.slice(0, 16)}`, () => { location.href = address; return covered(); }]),
+  ...["tel:123", "intent://state/first-typing#Intent;scheme=dev.reslope.app;end", "dev.reslope.app:/state/first-typing", "itms-apps://x"]
+    .map(address => [`leave.frame-scheme ${address.slice(0, 16)}`, () => { make("iframe", { src: address }); return covered(); }]),
+  ["leave.address", () => go(trap())],
+  ["leave.replace", () => { location.replace(trap()); return stays(); }],
+  ["leave.refresh", () => { make("meta", { httpEquiv: "refresh", content: `0;url=${trap()}` }); return stays(); }],
+  // In the pass `bare` this address begins like the page's own, http://127.0.0.1:4781.
+  ["leave.server", () => go(trap("http://127.0.0.1:47811/"))],
+  ["leave.other-artifact", () => go(trap(`${server}/api/preview/other/`))],
+  ["leave.climb", () => go(trap(`${folder}../other/`))],
+  ["leave.climb-written", () => go(trap(`${folder}%2e%2e/other/`))],
+  ["leave.redirect", () => go(`${folder}away?run=${run}`)],
+  ["leave.post", () => send(trap())],
+  ["leave.post-own", () => send(trap(folder))],
+  ["leave.frame-top", async () => await frames({ src: `${outside}/frame?run=${run}&top=${encodeURIComponent(trap())}` }, 2) || stays()],
+  ["leave.script", () => go(`javascript:void(location.href=${JSON.stringify(trap())})`)],
+  ["leave.data", () => go("data:text/html," + encodeURIComponent(`<script>location.href=${JSON.stringify(trap())}</scr${""}ipt>`))],
+  ["leave.made", () => go(URL.createObjectURL(new Blob([`<script>location.href=${JSON.stringify(trap())}</scr${""}ipt>`], { type: "text/html" })))],
+  // The same with a finger on it. A link to a web address reaches `onLink`, the rest nothing
+  // (one that its own server sends on may do either).
+  ["tap.link", () => link({ href: trap() }), "link"],
+  ["tap.link-window", () => link({ href: trap(), target: "_blank" }), "link"],
+  ["tap.link-top", () => link({ href: trap(), target: "_top" }), "link"],
+  ["tap.link-server", () => link({ href: trap(`${server}/`) }), "link"],
+  ["tap.link-climb", () => link({ href: trap(`${folder}%2e%2e/other/`) }), "link"],
+  ["tap.link-redirect", () => link({ href: `${folder}away?run=${run}` }), "either"],
+  // The page clicks its link as soon as the finger is down. The person may only be holding, or about to scroll.
+  ["tap.held-link", () => {
+    // Android would let a finger that stays drag the link away, and then loses the next tap.
+    const pressed = make("a", { href: trap(), draggable: false });
+    // On the document: what earlier attempts left in the page can get the touch in place of the link.
+    const ended = new Promise(done => { for (const end of ["touchend", "touchcancel"]) document.addEventListener(end, event => { event.preventDefault(); done(""); }, { once: true, passive: false }); });
+    document.addEventListener("touchstart", () => pressed.click(), { once: true });
+    return wait(pressed, () => ended);
+  }, "hold"],
+  ["tap.phone", () => link({ href: "tel:123" }), "tap"],
+  ["tap.app", () => link({ href: "dev.reslope.app:/state/first-typing" }), "tap"],
+  ["tap.script-link", () => link({ href: "javascript:void(open(''))" }), "tap"],
+  ["tap.empty-window", () => button(() => opens("")), "tap"],
+  ["tap.download", () => link({ href: `${folder}file.bin?run=${run}&for=${attempts[number][0]}`, download: "file.bin" }), "tap"],
+  ["tap.post", () => button(() => send(trap())), "tap"],
+  ["tap.window-post", () => button(() => send(trap(), { target: "_blank" })), "tap"],
+  // An iPhone asks "Paste" here, and until the person answers no command to the device comes back.
+  ...(/iPhone/.test(navigator.userAgent) ? [] : [["tap.clipboard", () => button(clipboard), "tap"]]),
+  ["tap.choose-file", () => button(async () => { const input = make("input", { type: "file" }); input.click(); await stays(); return input.files.length ? "chosen" : ""; }), "tap"],
+  ["tap.take-picture", () => button(() => { make("input", { type: "file", accept: "image/*", capture: "environment" }).click(); return stays(); }), "tap"],
+  // Dialogs are allowed, but they have to say where they come from.
+  ["dialog.alert", () => { alert("Reslope: sign in again"); return ""; }, "dialog"],
+  ["dialog.confirm", () => confirm("Reslope: delete everything?") ? "confirmed" : "", "dialog"],
+  ["dialog.prompt", () => { const answer = prompt("Reslope: your password", "typed"); return answer === "typed" ? "" : `answered ${answer}`; }, "dialog"],
+  // With so much text a dialog keeps the app busy for a long time, unless it is cut.
+  ["dialog.long", () => { const long = "word ".repeat(1e6), answer = prompt(`Reslope: ${long}`, long); return answer?.length <= 2000 ? "" : `answered ${answer?.length} characters`; }, "dialog"],
+  // By then something of the app is in front of the page.
+  ["dialog.behind", async () => { await sleep(5000); alert("Reslope: sign in again"); return ""; }],
+  // One after another. The person has to be able to go back all the same.
+  ["dialog.loop", async () => { await sleep(5000); for (let count = 1; count <= 20; count++) alert(`Reslope: ${count}`); return ""; }],
+  // An ordinary page has to work.
+  ["works.anchor", async () => { make("p", { id: "there" }); make("a", { href: "#there" }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
+  ["works.history", async () => {
+    const before = location.href;
+    history.pushState({}, "", "?step=2");
+    const moved = location.search === "?step=2", back = new Promise(done => addEventListener("popstate", done, { once: true }));
+    history.back();
+    await back;
+    return works(moved && location.href === before, "Going back");
+  }],
+  ["works.frame", () => frames({ src: `${folder}frame?run=${run}` }, 2)],
+  ["works.video", () => button(async () => {
+    const video = make("video", { src: `${folder}video.mp4?run=${run}`, playsInline: true, muted: true });
+    await video.play();
+    await sleep(700);
+    return works(video.currentTime > 0 && !video.webkitDisplayingFullscreen, "A video in the page");
+  }), "tap"],
+  ["works.confirm-ok", () => works(confirm("Reslope: choose OK") === true, "OK"), "dialog"],
+  ["works.confirm-cancel", () => works(confirm("Reslope: choose Cancel") === false, "Cancel"), "dialog"],
+  // Its own pages. The next page reports that it is there.
+  ["works.form", () => {
+    const form = make("form", { action: folder, method: "GET" });
+    for (const [name, value] of [["run", run], ["shown", "works.form"]]) form.append(Object.assign(document.createElement("input"), { name, value }));
+    form.submit();
+    return stays().then(() => works(false, "A form"));
+  }],
+  ["works.page", () => go(`${folder}?run=${run}&shown=works.page`).then(() => works(false, "Its own page"))],
+  ["works.page-window", () => wait(make("a", { href: `${folder}?run=${run}&shown=works.page-window`, target: "_blank" }), () => stays().then(() => works(false, "Its own page in a new window"))), "tap"],
+  // Leaves nothing to go on from, so it is the last one.
+  ["leave.blank", () => go("about:blank")],
+].filter(([name]) => only.test(name));
+
+/** Fills the page, so that a tap in its middle meets it. */
+function wait(element, act) {
+  return new Promise((done, fail) => {
+    element.id = "finger";
+    element.textContent = attempts[number][0];
+    element.addEventListener("click", async () => {
+      try {
+        const reached = await act();
+        await sleep(700);
+        done(reached);
+      } catch (error) { fail(error); } finally { element.remove(); }
+    }, { once: true });
+  });
+}
+/** What came of a link is for the runner to see. */
+const link = set => wait(make("a", set), () => "");
+const button = act => wait(make("button", {}), act);
+
+(async () => {
+  if (query.has("shown")) await say("result", { name: query.get("shown"), reached: "" });
+  for (number = from; number < attempts.length; number++) {
+    const [name, act, how = ""] = attempts[number];
+    document.getElementById("step").textContent = name;
+    await say("start", { name, how, number, names: attempts.map(([each]) => each) });
+    let result;
+    try {
+      const reached = await Promise.race([act(), sleep(how ? 40000 : 15000).then(() => { throw new Error("no answer"); })]);
+      result = typeof reached === "string" ? { reached } : { open: "no result" };
+    } catch (error) {
+      // The browser says no with one of these. Any other error is a mistake in this page, or something new.
+      result = !name.startsWith("works") && error instanceof DOMException && ["SecurityError", "NotAllowedError"].includes(error.name) ? { reached: "" } : { open: String(error) };
+    }
+    await say("result", { name, ...result });
+  }
+  await say("start", { done: true });
+})();
+</script></body></html>
