@@ -114,7 +114,6 @@ describe.each(kinds.flatMap(kind => [[kind, false], [kind, true]] as const))("%s
       ["uploads/jobs", answer => answer.jobs.length, 1],
       ["oauth/authorize" + approval, answer => answer.kind, "consent"],
       ["auth/me?controls=feed", answer => answer.user?.id, ada.id],
-      [`artifacts/${slug}/editor`, answer => answer.mode, "source"],
       ["artifacts/" + slug, answer => answer.title, "Zebrafish"],
     ] as [string, (answer: any) => unknown, unknown][]) {
       expect(pick(await send(path)), path).toEqual(expected);

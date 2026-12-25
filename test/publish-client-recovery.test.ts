@@ -19,7 +19,7 @@ import { POST as open } from "@/lib/application/uploads";
 import { rbacQuery } from "@/lib/db";
 import { discardUploadSession } from "@/lib/upload-session";
 import { getVersion } from "@/lib/db-sites";
-import { runNextPackageJob } from "@/lib/package-jobs";
+import { dropExpiredPackageJobs, runNextPackageJob } from "@/lib/package-jobs";
 import { failJob, takeJob } from "@/lib/packages/jobs";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { exportSiteZip } from "@/lib/sites";
@@ -238,6 +238,26 @@ describe("Continuing a transfer with a new CLI client", () => {
     const { site } = await desk.publish(options);
     expect(site.versionId).not.toBe(versionId);
     expect((await desk.publish(options)).site.slug).toBe(site.slug);
+    expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
+  });
+
+  it("publishes once from two machines with one key after the failed job of the first try has expired", async () => {
+    const desk = await endpoint(), options = { title: randomUUID(), operationKey: "coast-expired" };
+    await desk.gallery();
+    desk.faults.loseReply = true;
+    await expect(desk.publish(options)).rejects.toThrow("commit reply lost");
+    desk.faults.loseReply = false;
+    const first = desk.versionId, job = await takeJob(rbacQuery, first, randomUUID(), Date.now());
+    await failJob(rbacQuery, job!, Object.assign(new Error("Folder refused"), { statusCode: 400 }), Date.now());
+    await rbacQuery("UPDATE package_jobs SET expires_at=1 WHERE version_id=$1", [first]);
+    await rbacQuery("UPDATE upload_sessions SET created_at=1 WHERE version_id=$1", [first]);
+    await dropExpiredPackageJobs();
+    const { site } = await desk.publish(options);
+    expect(site.versionId).not.toBe(first);
+    await rm(desk.journal, { recursive: true });
+    // The second machine learns from its first try that the upload is gone.
+    await expect(desk.publish(options)).rejects.toThrow();
+    expect((await desk.publish(options)).site).toMatchObject({ slug: site.slug, versionId: site.versionId });
     expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
   });
 

@@ -182,7 +182,7 @@ export function captureEvent(event: string, input: CaptureInput = {}): void {
 
 const ROUTE_WORDS = new Set(("access admin admin-activity adopt agent-context agent-list aggregate api approve artifacts assignments " +
   "attachments auth authorization availability backchannel-logout batch bindings callback chunks claim collections " +
-  "comment-settings comments commit connections description device download edit edit-frame effective events export " +
+  "comment-settings comments commit connections description device download edit effective events export " +
   "files folders fork grants import jobs likes log login logout main-sharing maintenance me members mentions messages " +
   "move notifications oauth official operations options overview owner ownership permissions pins poll preferences " +
   "preview preview-address preview-key reactions reconcile resources result retry roles rollback scopes search settings " +
