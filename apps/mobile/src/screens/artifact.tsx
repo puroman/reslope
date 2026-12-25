@@ -12,6 +12,7 @@ import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
 import { isDark } from "@/parts/contrast";
 import { Header, useTopSpace } from "@/parts/header";
+import { useKeyboardHeight } from "@/parts/keyboard";
 import { Loading } from "@/parts/loading";
 import { useReading, type Reading } from "@/screens/reading";
 
@@ -78,14 +79,14 @@ function Bars({ edges }: { edges?: Edges }) {
 
 /** An iPhone's web view fills the screen: the system keeps the start of the page below the clock and puts its color around it.
     Android's does not know how, so there the page has the screen below the clock and above the three buttons, if there are any,
-    and the app continues its colors. */
+    and the app continues its colors. It ends above the keyboard too, which would hide the field that the person types in. */
 function Screen({ edges, children }: { edges?: Edges; children: ReactNode }) {
-  const top = useTopSpace(), { bottom } = useSafeAreaInsets();
+  const top = useTopSpace(), { bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
   if (Platform.OS === "ios") return <View className="flex-1 bg-background">{children}</View>;
   // The line that stands for gestures needs less, and a page may run under that.
   const height = bottom > 40 ? bottom : 0;
   return (
-    <View className="flex-1 bg-background" style={{ paddingTop: top, paddingBottom: height, ...(edges && { backgroundColor: edges.top }) }}>
+    <View className="flex-1 bg-background" style={{ paddingTop: top, paddingBottom: keyboard ? keyboard + bottom : height, ...(edges && { backgroundColor: edges.top }) }}>
       {children}
       <View className="absolute inset-x-0 bottom-0" style={{ height, backgroundColor: edges?.bottom }} />
     </View>

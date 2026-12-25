@@ -449,16 +449,35 @@ describe("the page of a library", () => {
       }
     });
 
+    it("ends above Android's keyboard, which would hide the field that the person types in", async () => {
+      const was = Platform.OS;
+      Platform.OS = "android";
+      try {
+        await add("alex");
+        await visit("slug=a&title=A");
+        await comes();
+        const space = () => Math.max(...[...document.querySelectorAll("div")].filter(each => each.querySelector("iframe")).map(each => Number.parseInt(getComputedStyle(each).paddingBottom) || 0));
+        assert.equal(space(), 0);
+        await act(async () => keyboard.keyboardDidShow!({ endCoordinates: { height: 300, screenY: 0 } }));
+        assert.equal(space(), 300);
+        await act(async () => keyboard.keyboardDidHide!({ endCoordinates: { height: 300, screenY: 0 } }));
+        assert.equal(space(), 0);
+      } finally {
+        Platform.OS = was;
+      }
+    });
+
     it("leaves to the browser what uses more of the server than the app can do, also a name that it does not know", async () => {
       await add("alex");
       const uses = async (...names: string[]) => {
         phone.went.length = went.length = 0;
         world = { previewAddress: async (...asked) => { const answer = await previewAddress(...asked); return answer.ok ? { ...answer, address: { ...answer.address, uses: names } } : answer; } };
         await visit(`slug=a&title=A&version=v3&${names}`);
+        const here = frame() ? ["the app"] : [];
         await act(async () => root.render(null));
-        return [...went, ...phone.went];
+        return [...here, ...went, ...phone.went];
       };
-      assert.deepEqual(await uses(), []);
+      assert.deepEqual(await uses(), ["the app"]);
       for (const name of ["db", "something-new"]) assert.deepEqual(await uses(name), [`${team}/s/a?version=v3`, "back"]);
     });
 
