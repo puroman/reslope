@@ -39,7 +39,7 @@ it("names the artifact and the right before the link opens to more people", () =
 it("says who loses access when the link becomes narrower, and what stays open", () => {
   const shut = says({ kind: "audience", to: "private" }, link("public", { links: 2 }));
   expect(shut.heading).toBe("Make “Plan” private?");
-  expect(shut.text).toContain("Everyone who uses the link loses access, except people and groups on the list. It leaves the public list. 2 separate links keep working.");
+  expect(shut.text).toBe("Now: Anyone with the link. After: Private. Everyone who uses the link loses access, except people and groups on the list. It leaves the public list. 2 separate links keep working.");
   expect(says({ kind: "audience", to: "tenant" }, link("login")).text).toContain("Everyone else who uses the link loses access, except people and groups on the list.");
   const editing = link("tenant", { viewerAccess: viewers("edit") });
   expect(says({ kind: "audience", to: "private" }, editing).text).toContain("The link then lets nobody edit “Plan”.");
