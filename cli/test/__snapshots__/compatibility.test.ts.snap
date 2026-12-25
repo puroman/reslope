@@ -1079,9 +1079,11 @@ Options:
   --drafts             include drafts of other people; yours are always there
   --retired            include what other people retired or replaced; yours is
                        always there
-  --current            with words or a tag: leave out drafts and what is retired
-                       or replaced
-  --sort <order>       updated: newest change first; title: by title (choices:
+  --current            with words: leave out drafts and what is retired or
+                       replaced
+  --sort <order>       updated: newest change first; title: by title. With words
+                       or tags, official work comes first and retired or
+                       replaced work last, each in this order (choices:
                        "updated", "title")
   --collection <link>  open a shared folder or library by its link, also without
                        signing in
