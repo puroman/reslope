@@ -306,6 +306,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await open();
     expect(await text()).toContain("Anyone can still open it, because the list of people includes everyone.");
     expect(await text()).not.toContain("Only the owner and people");
+    // Everyone is on a part of the list that isn't loaded yet.
+    const people = PEOPLE.slice(1, 4).map(person => binding(person, "viewer"));
+    api.setup({ panel: { audience: "passcode", bindings: [...people, everyone] }, main: { policy: { audience: "passcode", comments: true } } });
+    await open();
+    expect(await text()).toContain("If the list of people includes everyone, anyone can still open it.");
   });
 
   it("keeps saying what was copied when a passcode arrives later", async () => {

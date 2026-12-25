@@ -19,6 +19,7 @@ export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (as
   const { t } = useUi(), words = useAudienceText(), toast = useToast(), id = useId();
   const audience = accessAudience(link?.policy ?? panel), Icon = icons[audience], name = words.label(audience);
   const options = accessAudiences(link?.organization?.canSelect || audience === "tenant", true);
+  const everyone = audience === "anyone" ? false : listsEveryone(panel);
   const listed = (link?.policy ?? panel).audience === "public";
   async function copyPasscode(passcode: string) {
     toast.add(await copyText(passcode) ? { title: t("Passcode copied"), type: "success" } : { title: t("Copy failed. Select the passcode to copy it manually.") });
@@ -37,7 +38,8 @@ export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (as
         </MenuRadioGroup>
       </Menu> : <b className="flex items-center gap-1.5 font-medium"><Icon size={16} aria-hidden="true" />{name}</b>}
     </div>
-    <p className={hint}>{audience !== "anyone" && listsEveryone(panel) ? t("Anyone can still open it, because the list of people includes everyone.") : words.hint(audience)}{listed && <> {t("The public list shows it too.")}</>}</p>
+    <p className={hint}>{everyone ? t("Anyone can still open it, because the list of people includes everyone.") : words.hint(audience)}
+      {everyone === undefined && <> {t("If the list of people includes everyone, anyone can still open it.")}</>}{listed && <> {t("The public list shows it too.")}</>}</p>
     {link && <>
       {followsScope(link) && <p className={hint}>{t(link.source === "folder" ? "This access comes from the folder “{name}”. A change here applies to this artifact only."
         : "This access comes from the shared library. A change here applies to this artifact only.", { name: link.sourceName ?? "" })}</p>}
