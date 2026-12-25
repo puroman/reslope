@@ -247,8 +247,13 @@ type UploadStatus = {
   files: { relpath: string; bytes: number; sha256?: string }[]; expiresAt: number;
   partialFiles?: { path: string; sealed?: boolean; finalized?: boolean; chunks: { bytes: number; sha256?: string }[] }[];
 };
+/** What a server with `upload-list` says of an open upload. For single files `source` is null. */
+export interface UploadSummary {
+  versionId: string; source: "folder" | "archive" | null; name: string | null; title: string | null; targetSlug: string | null;
+  receivedFiles: number; receivedBytes: number; createdAt: number; expiresAt: number;
+}
 /** An upload that nobody has submitted yet. */
-export type OpenUpload = UploadStatus & { status: "uploading" };
+export type OpenUpload = UploadStatus & Partial<UploadSummary> & { status: "uploading" };
 /** The ticket is a credential for this one upload. */
 export interface UploadTicket { headers: Record<string, string>; archiveName: string; maxBytes: number; expiresAt: string }
 type PackageFailure = (job: PackageJob) => Error;
@@ -462,7 +467,7 @@ export class ReslopeClient {
     return this.post<VersionResult>("/api/v1/publications", { slug, capabilities, expected_version });
   }
   operationStatus(key: string) {
-    return this.get<{ status: "completed" | "running" | "retryable"; result?: VersionResult; expiresAt: number }>("/api/v1/operations/" + enc(key));
+    return this.get<{ status: "completed" | "running" | "retryable"; result?: VersionResult; expiresAt: number; upload?: { versionId: string; status: string; retryable: boolean } }>("/api/v1/operations/" + enc(key));
   }
   openUpload(input: { title?: string; slug?: string; package?: PackageInput } = {}) {
     return this.post<{ versionId: string }>("/api/v1/uploads", input);
@@ -504,6 +509,7 @@ export class ReslopeClient {
     return this.post<VersionResult & { editToken?: string }>(session(id) + "/commit", { title: title || undefined, official, capabilities, draft }, version(expected));
   }
   packageStatus(id: string) { return this.get<PackageJob | OpenUpload>(session(id)); }
+  openUploads() { return this.get<{ uploads: UploadSummary[] }>("/api/v1/uploads"); }
   uploadJobs() { return this.get<{ jobs: PackageJob[] }>("/api/v1/uploads/jobs"); }
   cancelUpload(id: string) { return this.request<{ cancelled?: boolean }>("DELETE", session(id)); }
   uploadTicket(id: string) { return this.post<Partial<UploadTicket>>(session(id) + "/handoff"); }

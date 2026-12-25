@@ -7,7 +7,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 7 | 4 | 7 |
-| Publishing and editing | 20 | 0 | 12 |
+| Publishing and editing | 21 | 0 | 11 |
 | Finding and reading | 11 | 3 | 17 |
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 16 | 0 | 18 |
@@ -16,7 +16,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 106 | 10 | 110 |
+| **All** | 107 | 10 | 109 |
 
 ## Signing in and accounts
 
@@ -58,7 +58,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Keep a folder linked: push, pull, status | author | `reslope push`, `reslope pull`, `reslope status` |  |
 | Recover a publication by its operation key | author | `reslope publish --operation-key` | `reslope_operation_status` |
 | Look up the result of an operation key | author | `reslope uploads operation KEY` | `reslope_operation_status` |
-| List my open uploads | author | Not yet |  |
+| List my open uploads | author | `reslope uploads list` |  |
 | List my uploads and their failures | author | `reslope uploads list` |  |
 | See one upload | author | `reslope uploads status ID` | `reslope_upload_status` |
 | Retry a failed upload without sending it again | author | `reslope uploads retry ID` | `reslope_upload_retry` |

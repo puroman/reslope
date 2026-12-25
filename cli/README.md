@@ -427,26 +427,31 @@ and `client.uploadStatus(versionId)`.
 ## Look after an upload
 
 ```bash
-reslope uploads list                         # what you submitted, and what failed
+reslope uploads list                         # still open, submitted, and what failed
 reslope uploads status UPLOAD_ID --wait
 reslope uploads retry UPLOAD_ID              # without sending the files again
 reslope uploads cancel UPLOAD_ID --dry-run
 reslope uploads operation YOUR_KEY           # the --operation-key of publish or update
 ```
 
-- **`list`** has the last 50 folders and archives that were submitted, until they expire. An upload that is still open is not
-  in it. `status` works for both.
+- **`list`** has your last 50 open uploads and the last 50 folders and archives that were submitted, newest first, until they
+  expire. An older server lists only what was submitted, and `note` says so; `status` works for open ones there too.
+- **An open upload** has the status `uploading`. `source` says what is being sent: `archive`, `folder` or `files` (single files), and
+  `name` is the file name of an archive. `source` is `null` once it was submitted, and on an older server. `receivedFiles` and
+  `receivedBytes` say what has arrived. `unfinishedFiles` is only in `status`.
 - **`status`** gives `uploading`, `queued`, `processing`, `failed` or `completed`. It exits with 0 for each of them. With
   `--wait` it exits with 1 if the upload failed, and with 5 if the content was published but its access or description was not
   saved. Look at the artifact before you set them: somebody may have published a newer version since. `notSaved` is `null` until
   this is known.
 - **`retry`** works for a failed upload with `"retryable": true`. For any other it exits with 1 and says why. `--no-wait` returns at once.
 - **`cancel`** gives up an open or failed upload. Its files are deleted for good, and no artifact changes. It asks first; without a
-  terminal it needs `--yes`. An upload that the server is working on, or that is published, cannot be cancelled. On an older server
-  the command exits with 1 and sends nothing.
+  terminal it needs `--yes`. An upload that the server is working on, or that is published, cannot be cancelled. Afterwards `publish` or
+  `update` can send the same files again with the same `--operation-key`; an older server keeps the key of a failed upload, and the
+  command says so. A server that cannot cancel gets no request, and the command exits with 1.
 - **`operation`** gives `publications`: one entry, or two if the key was used for files and also as it is, as
   `update --capabilities` without files and the API do. Give the same `--base`, account, `--tenant` and `--share-token` as `publish`.
-  If an upload belongs to the key, its state decides. `status` is one of:
+  If an upload belongs to the key, its state decides. `next` is the command that comes next if the server names the upload that has the
+  key, and otherwise `null`. `status` is one of:
   - `completed`: published, with the `artifact`. `notSaved` is `null` when the server no longer says whether access and description were saved.
   - `running`, or `failed` with the upload and its reason.
   - `retryable`: nothing is published yet, so repeat the same command.

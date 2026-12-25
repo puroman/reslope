@@ -58,7 +58,67 @@ const losing = (method: string, end: string, after = true): typeof fetch => asyn
 const answering = (method: string, end: string, body: unknown, status = 200): typeof fetch => async (url, init) =>
   init?.method === method && String(url).endsWith(end) ? Response.json(body, { status, headers: { "Reslope-Api-Version": "1" } }) : fetch(url, init);
 
-it("lists submitted archives with fixed fields, and says what is not in the list", async ({ server }) => {
+/** A server without `upload-list`. */
+const older = (server: FakeServer) => { server.state.features = ["upload-cancel"]; };
+type Row = { id: string; status: string; source: string | null };
+
+it("lists open uploads and submitted ones together, newest first, with the same fields", async ({ server }) => {
+  const ann = person(server), bob = person(server, "bob@example.com");
+  expect(await ann.done("uploads", "list")).toEqual({ uploads: [], note: expect.stringMatching(/50 open uploads.*can be missing/) });
+  const failed = await ann.failed(true), archived = await ann.sent(), { versionId: single } = await ann.api.openUpload({ title: "Low tide" });
+  const { versionId: folder } = await ann.api.openUpload({ package: { source: "folder" } });
+  await ann.api.uploadBytes(single, "index.html", page);
+  await bob.sent();
+  const opened = Date.now(), at = (id: string, minutes: number) => { server.state.uploads.get(id)!.createdAt = opened - minutes * 60_000; };
+  at(archived, 1); at(single, 3); at(folder, 4);
+  server.state.jobs.get(failed)!.expiresAt = opened - 2 * 60_000 + 21_600_000;
+
+  const { uploads } = await ann.done("uploads", "list");
+  expect(uploads.map((row: Row) => [row.id, row.status, row.source])).toEqual([[archived, "uploading", "archive"], [failed, "failed", null], [single, "uploading", "files"], [folder, "uploading", "folder"]]);
+  expect(uploads[0]).toMatchObject({ name: "tide.zip", title: null, replaces: null, receivedFiles: 1, receivedBytes: archive.length, unfinishedFiles: null, retryable: false, artifact: null, expiresAt: opened - 60_000 + 21_600_000 });
+  expect(uploads[2]).toMatchObject({ name: null, title: "Low tide", receivedFiles: 1, receivedBytes: page.length });
+  for (const row of uploads) expect(Object.keys(row)).toEqual(Object.keys(await ann.done("uploads", "status", row.id)));
+  expect(JSON.stringify(uploads)).not.toMatch(/site|tenant|scope/i);
+  const lines = (await ann.plain(["uploads", "list"])).out;
+  expect(lines.map(line => line.split("\t").length)).toEqual([5, 5, 5, 5]);
+  expect(lines[0]).toMatch(new RegExp(`^${archived}\tuploading\ttide\\.zip\treceived: ${archive.length} bytes; 1 files are complete\texpires `));
+});
+
+it("shows an upload once that was submitted while the list was read", async ({ server }) => {
+  const ann = person(server), id = await ann.sent(), open = await (await fetch(server.url + "/api/v1/uploads", { headers: { authorization: "Bearer " + ann.token } })).json();
+  expect(open.uploads).toMatchObject([{ versionId: id }]);
+  await ann.done("uploads", "publish", id);
+  expect((await ann.json(["uploads", "list"], { fetch: answering("GET", "/api/v1/uploads", open) })).value.uploads).toMatchObject([{ id, status: "completed" }]);
+});
+
+it("takes what an upload is from the server, not from a file name", async ({ server }) => {
+  const ann = person(server), { artifact } = await ann.done("uploads", "publish", await ann.sent()), id = await ann.sent({ slug: artifact.slug });
+  // Chunks that the own sum would miss.
+  const told = { ...await ann.api.packageStatus(id), receivedFiles: 3, receivedBytes: 99 };
+  expect((await ann.json(["uploads", "status", id], { fetch: answering("GET", id, told) })).value).toMatchObject({ source: "archive", name: "tide.zip", replaces: artifact.slug, receivedFiles: 3, receivedBytes: 99, unfinishedFiles: 0 });
+  expect((await ann.plain(["uploads", "status", id])).out.join("\n")).toMatch(new RegExp(`sent as: archive tide\\.zip\n  replaces the content of: ${artifact.slug}`));
+  expect(await ann.json(["uploads", "publish", id])).toMatchObject({ code: 2, error: { code: "wrong_target", message: expect.stringContaining("--update " + artifact.slug) } });
+
+  // Not archives, although their only file has the name that an archive gets.
+  for (const input of [{}, { package: { source: "folder" as const } }]) {
+    const { versionId } = await ann.api.openUpload(input);
+    server.state.uploads.get(versionId)!.files.original = archive;
+    expect(await ann.json(["uploads", "publish", versionId])).toMatchObject({ code: 1, value: undefined, error: { code: "not_complete" } });
+  }
+});
+
+it("judges by the file name on an older server, and adds no source", async ({ server }) => {
+  older(server);
+  const ann = person(server), id = await ann.sent();
+  expect(await ann.done("uploads", "status", id)).toMatchObject({ source: null, name: null, title: null, replaces: null, receivedFiles: 1, receivedBytes: archive.length, unfinishedFiles: 0 });
+  expect((await ann.plain(["uploads", "status", id])).out.map(line => line.replace(/: .*/, ""))).toEqual(["Upload " + id, "  received", "  expires"]);
+  expect((await ann.done("uploads", "publish", id)).id).toBe(id);
+  const { artifact } = await ann.done("uploads", "status", id), next = await ann.sent({ slug: artifact.slug });
+  expect(await ann.json(["uploads", "publish", next])).toMatchObject({ code: 2, error: { message: expect.stringContaining("Name it with --update SLUG --expected-version ID.") } });
+});
+
+it("lists only submitted archives on an older server, and says what is not in the list", async ({ server }) => {
+  older(server);
   const ann = person(server), bob = person(server, "bob@example.com");
   expect(await ann.done("uploads", "list")).toEqual({ uploads: [], note: expect.stringContaining("last 50") });
   expect((await ann.plain(["uploads", "list"])).out.join("\n")).toMatch(/still open is not in it/);
@@ -139,16 +199,27 @@ it("cancels an open or failed upload, and nothing else", async ({ server }) => {
   let question = "";
   expect((await ann.plain(["uploads", "cancel", open], { ask: async text => { question = text; return "yes"; } })).code).toBe(0);
   expect(question).toMatch(new RegExp(`${open}.*${archive.length} bytes.*exists already stays`, "s"));
-  expect(await ann.done("uploads", "cancel", failed, "--yes")).toMatchObject({ id: failed, cancelled: true });
-  // The first call is over, so a second one has nothing to cancel.
-  expect(await ann.json(["uploads", "cancel", failed, "--yes"])).toMatchObject({ code: 1, value: undefined, error: { code: "not_open" } });
-  expect(await ann.json(["uploads", "cancel", open, "--yes"])).toMatchObject({ code: 1, error: { code: "upload_not_found" } });
+  const cancelled = await ann.done("uploads", "cancel", failed, "--yes");
+  expect(cancelled).toMatchObject({ id: failed, cancelled: true });
+  expect(cancelled.effects.join("\n")).toMatch(/same command with the same --operation-key/);
+  expect(cancelled.effects.join("\n")).not.toMatch(/new --operation-key/);
+  // The server forgets both, so a second call finds nothing.
+  for (const id of [failed, open]) for (const command of [["status"], ["cancel", "--yes"]])
+    expect(await ann.json(["uploads", ...command, id])).toMatchObject({ code: 1, value: undefined, error: { code: "upload_not_found" } });
 
   const sent = calls(server, "DELETE").length;
   expect(await ann.json(["uploads", "cancel", published, "--yes"])).toMatchObject({ code: 1, value: undefined, error: { code: "already_published", message: expect.stringContaining(artifact.slug) } });
   server.state.jobs.get(published)!.status = "processing";
   expect(await ann.json(["uploads", "cancel", published, "--yes"])).toMatchObject({ code: 1, error: { code: "in_progress" } });
   expect(calls(server, "DELETE")).toHaveLength(sent);
+});
+
+it("asks for a new key after a cancelled failure on an older server, which keeps it", async ({ server }) => {
+  older(server);
+  const ann = person(server), id = await ann.failed(true);
+  expect((await ann.done("uploads", "cancel", id, "--yes")).effects).toContain("If reslope publish or update sent them, give it a new --operation-key to send the same files again.");
+  expect(await ann.done("uploads", "status", id)).toMatchObject({ status: "failed", retryable: false });
+  expect(await ann.json(["uploads", "cancel", id, "--yes"])).toMatchObject({ code: 1, value: undefined, error: { code: "not_open" } });
 });
 
 it("never reports a cancellation that the server did not confirm", async ({ server }) => {
@@ -267,7 +338,7 @@ it("replaces an artifact with a handed-over archive, from the version that was c
   expect(handed).toMatchObject({ replaces: artifact.slug, expectedVersion: artifact.versionId });
   expect(handed.publish).toContain(`uploads publish --update=${artifact.slug} --expected-version=${artifact.versionId} ${handed.id}`);
   server.state.uploads.get(handed.id)!.files.original = archive;
-  expect(await ann.json(["uploads", "publish", handed.id])).toMatchObject({ code: 2, error: { code: "wrong_target", message: expect.stringContaining("--update SLUG") } });
+  expect(await ann.json(["uploads", "publish", handed.id])).toMatchObject({ code: 2, error: { code: "wrong_target", message: expect.stringContaining("--update " + artifact.slug) } });
   expect(await ann.done("uploads", "publish", handed.id, "--update", artifact.slug, "--expected-version", artifact.versionId)).toMatchObject({ artifact: { slug: artifact.slug, versionId: handed.id } });
 });
 
@@ -371,6 +442,26 @@ it("tells a publication that runs, waits to be repeated, failed or expired", asy
   }
 });
 
+it("names the upload that has the key, and the command that comes next", async ({ server }) => {
+  const ann = person(server), id = await ann.failed(true), job = server.state.jobs.get(id)!;
+  const held = () => ({ ...running, upload: { versionId: id, status: job.status, retryable: job.retryable } }), status = new RegExp(`^reslope .*uploads status ${id}$`);
+  // With RESLOPE_TOKEN the text names the retry, and `next` stays a command that works without it.
+  for (const rows of [() => ({ tide: held() }), () => ({ "KEY:inline": held() }), () => ({ "KEY:start:0": opened(id), "KEY:commit:0": held() })]) {
+    Object.assign(job, { status: "failed", retryable: true });
+    expect(await tracing(ann, rows())).toMatchObject({ rows: [{ status: "failed", upload: { id, status: "failed", retryable: true }, next: expect.stringMatching(status) }], text: expect.stringContaining("uploads retry " + id) });
+    job.retryable = false;
+    const refused = await tracing(ann, rows());
+    expect(refused).toMatchObject({ rows: [{ status: "failed", next: expect.stringMatching(status) }], text: expect.stringMatching(new RegExp(`See where it stands: .*uploads status ${id}\n`)) });
+    expect(refused.text).not.toContain("uploads retry");
+    job.status = "processing";
+    expect(await tracing(ann, rows())).toMatchObject({ rows: [{ status: "running", upload: { id }, next: expect.stringMatching(status) }], text: expect.stringContaining("See where it stands: ") });
+  }
+  // An older server names none.
+  const unnamed = await tracing(ann, { tide: running });
+  expect(unnamed).toMatchObject({ rows: [{ status: "running", upload: null, next: null }], text: expect.stringContaining("reslope uploads list shows which") });
+  expect(unnamed.text).not.toContain("See where it stands");
+});
+
 it("never advises to repeat what may be published already", async ({ server }) => {
   const ann = person(server), id = await ann.sent(), { artifact } = await ann.done("uploads", "publish", id);
   for (const commit of [undefined, released]) {
@@ -409,11 +500,11 @@ it("takes access and description from the end of the upload, not from its receip
 it("prints nothing from the server that a terminal would obey", async ({ server }) => {
   const ann = person(server), id = await ann.failed(true, "Bad\u001b[2J\nname\u009b"), job = server.state.jobs.get(id)!;
   Object.assign(job, { title: "Tide\u001b]0;x\u0007", targetSlug: "bay\r", stage: "failed" });
-  const error = job.error!;
-  for (const args of [["list"], ["status", id], ["status", id, "--wait"], ["cancel", id, "--dry-run"], ["retry", id]]) for (const json of [[], ["--json"]]) {
+  const error = job.error!, { versionId } = await ann.api.openUpload({ title: "Ebb\u001b[2J\u009b", package: { source: "archive", name: "ebb\u0007.zip" } });
+  for (const args of [["list"], ["status", versionId], ["status", id], ["status", id, "--wait"], ["cancel", id, "--dry-run"], ["retry", id]]) for (const json of [[], ["--json"]]) {
     Object.assign(job, { status: "failed", retryable: !args.includes("retry"), error });
     const { out, err } = await ann.plain(["uploads", ...args, ...json]), text = [...out, ...err].join("\n");
-    if (args[0] !== "cancel") expect(text, args.join(" ")).toContain("Bad");
+    if (args[0] !== "cancel" && args[1] !== versionId) expect(text, args.join(" ")).toContain("Bad");
     expect(text, args.join(" ")).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/); // The list has tabs between its columns.
   }
   expect((await ann.json(["uploads", "status", id])).value.reason).toBe(error);

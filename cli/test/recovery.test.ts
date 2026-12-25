@@ -192,6 +192,21 @@ for (const command of ["publish", "update"] as const) {
     expect(done.value.versionId).toBe(versions().at(-1));
   });
 
+  it(command + " leaves no second copy after a cancellation, also from another machine with the same key", async ({ dir, server }) => {
+    const { repeat, versions, count } = await interrupted(dir, server, command, { arrives: false });
+    const [id] = server.state.uploads.keys(), api = new ReslopeClient({ baseUrl: server.url, token: process.env.RESLOPE_TOKEN });
+    expect(await api.cancelUpload(id)).toEqual({ cancelled: true });
+    const { value } = await repeat();
+    expect(value.versionId).toBe(versions().at(-1));
+    // Both start from the first round.
+    const out: string[] = [];
+    expect(await run(["uploads", "operation", "tide-1", "--json"], { out: line => out.push(line), err: () => {}, stdin: async () => "" })).toBe(0);
+    expect(JSON.parse(out.join("\n")).publications).toMatchObject([{ status: "completed", artifact: { slug: value.slug } }]);
+    forget(dir);
+    expect(await repeat()).toMatchObject({ code: 0, value: { slug: value.slug, versionId: value.versionId } });
+    expect(versions()).toHaveLength(count);
+  });
+
   it(command + " --visibility publishes no second copy when the outcome cannot be known", async ({ dir, server }) => {
     const { repeat, versions, count, writes } = await interrupted(dir, server, command, { arrives: true });
     const from = server.state.requests.length;

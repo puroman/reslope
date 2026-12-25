@@ -285,13 +285,51 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect((await done("team", "uploads", "list")).uploads).toEqual([]);
     expect(await reslope("owner", "uploads", "retry", id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("upload_failed") });
     // The key of publish leads to the upload, and to why nothing was published.
-    expect(await done("owner", "uploads", "operation", "broken tide")).toMatchObject({ publications: [{ status: "failed", artifact: null, upload: { id, status: "failed" } }] });
+    expect(await done("owner", "uploads", "operation", "broken tide")).toMatchObject({ publications: [{ status: "failed", artifact: null, upload: { id, status: "failed" }, next: expect.stringMatching(new RegExp(`uploads status ${id}$`)) }] });
     await database!.pool.query("UPDATE package_jobs SET retryable=1 WHERE version_id=$1", [id]);
     expect(await done("owner", "uploads", "retry", id, "--no-wait")).toMatchObject({ id, reason: null });
     expect(await reslope("owner", "uploads", "status", id, "--wait")).toMatchObject({ code: 1, value: { status: "failed", attempts: 1 } });
     expect(await done("owner", "uploads", "cancel", id, "--yes")).toMatchObject({ cancelled: true });
     for (const command of [["status"], ["cancel", "--yes"]]) expect(await reslope("owner", "uploads", ...command, id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("upload_not_found") });
     expect((await done("owner", "uploads", "list")).uploads).not.toContainEqual(expect.objectContaining({ id }));
+    // The key is free again: the files go out once more, in another upload.
+    expect((await reslope("owner", "publish", broken, "--operation-key", "broken tide")).code).toBe(1);
+    const [{ upload }] = (await done("owner", "uploads", "operation", "broken tide")).publications;
+    expect(upload).toMatchObject({ status: "failed" });
+    expect(upload.id).not.toBe(id);
+  }, 60_000);
+
+  it("uploads lists one that was never submitted, and its key works again after a cancellation", async () => {
+    const folder = join(dir, "neap"), command = ["publish", folder, "--title", "Neap tide", "--operation-key", "neap tide"];
+    mkdirSync(folder);
+    for (const file of ["index.html", "about.html"]) writeFileSync(join(folder, file), "<!doctype html><title>Neap</title><p>Neap</p>");
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (init?.method === "POST" && /\/commit(\?|$)/.test(String(input))) throw new TypeError("connection lost");
+      return send(input, init);
+    });
+    try { expect((await reslope("owner", ...command)).code).toBe(1); }
+    finally { vi.unstubAllGlobals(); }
+
+    const { uploads } = await done("owner", "uploads", "list"), [open] = uploads, { id, receivedBytes } = open;
+    expect(open).toMatchObject({ status: "uploading", source: "folder", name: null, title: "Neap tide", replaces: null, receivedFiles: 2, expiresAt: expect.any(Number) });
+    expect(receivedBytes).toBe(2 * readFileSync(join(folder, "index.html")).length);
+    expect(await done("owner", "uploads", "status", id)).toEqual({ ...open, unfinishedFiles: 0 });
+    expect((await done("team", "uploads", "list")).uploads).toEqual([]);
+
+    expect(await done("owner", "uploads", "cancel", id, "--yes")).toMatchObject({ cancelled: true });
+    const { slug } = await done("owner", ...command);
+    const [{ status, artifact }] = (await done("owner", "uploads", "operation", "neap tide")).publications;
+    expect({ status, slug: artifact.slug }).toEqual({ status: "completed", slug });
+    expect(artifact.versionId).toMatch(/^ver_/);
+    expect(artifact.versionId).not.toBe(id);
+    const after = (await done("owner", "uploads", "list")).uploads;
+    expect(after.map((row: { id: string }) => row.id)).not.toContain(id);
+    expect(after.filter((row: { title: string }) => row.title === "Neap tide").map((row: { status: string }) => row.status)).not.toContain("uploading");
+    // Another machine with the same key finds the artifact instead of publishing a second one.
+    rmSync(join(dir, "profile", "uploads"), { recursive: true });
+    expect(await done("owner", ...command)).toMatchObject({ slug });
+    expect((await done("owner", "uploads", "operation", "neap tide")).publications).toMatchObject([{ artifact }]);
   }, 60_000);
 
   it("uploads finds a publication by the key that publish takes", async () => {
