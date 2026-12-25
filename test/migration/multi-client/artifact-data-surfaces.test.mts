@@ -114,7 +114,7 @@ for (const mount of ["", "/migration"]) {
     await shared!.waitForFunction(() => document.querySelector("output")?.dataset.error === "unavailable", { timeout: 8_000 });
     assert.equal(await shared!.evaluate(() => window.reslope.use("db")), null);
     await openPage(anonymous, sharedUrl);
-    assert.equal(await anonymous.$eval("h1", heading => heading.textContent), "This link is no longer valid");
+    assert.equal(await anonymous.$eval("h1", heading => heading.textContent), "This link no longer works");
     assert.equal(await anonymous.$(readerSelector), null);
 
     const watchRequests = (tab: Page) => tab.evaluateOnNewDocument(() => {

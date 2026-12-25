@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Platform } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { DataProvider, type Checked, type Data, type Problem } from "../src/data.ts";
 import { sampleData } from "../src/samples/data.ts";
 import { OpenLibrary } from "../src/screens/open-library.tsx";
+import { SignInWaiting } from "../src/screens/sign-in-waiting.tsx";
 
 let root: Root;
 /** What was asked, each with the function that answers it. */
@@ -204,4 +206,14 @@ it("goes on with an address without encryption only once the person allows it", 
   await asked[2]!.answer(team);
   assert.deepEqual(found, ["Team"]);
   assert.equal(setting(), null);
+});
+
+it("scrolls below the clock on a page without a header, not behind it", async () => {
+  for (const page of [<OpenLibrary />, <SignInWaiting address="team.example.test" problem={{ ok: false, reason: "offline" }} onOpen={() => {}} onCancel={() => {}} />]) {
+    await act(async () => root.render(<DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {} }}>
+      <SafeAreaInsetsContext.Provider value={{ top: 60, right: 0, bottom: 30, left: 0 }}>{page}</SafeAreaInsetsContext.Provider>
+    </DataProvider>));
+    assert.equal(document.querySelector("main")!.querySelectorAll('[style*="margin-top: 60px"]').length, 1);
+    assert.equal(document.querySelectorAll('[style*="padding-top: 84px"], [style*="padding-top: 124px"]').length, 0);
+  }
 });

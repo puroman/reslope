@@ -464,7 +464,7 @@ test("anonymous authorization uses the gateway address for API rate limits", asy
   };
   const consent = await fetch(web + "/oauth/authorize?client_id=fixture", { headers });
   assert.equal(consent.status, 200);
-  assert.match(await consent.text(), /Sign in to connect an application/);
+  assert.match(await consent.text(), /Sign in to connect an app\b/);
   const authorization = api.requests.find(request => request.path === basePath + "/api/v1/oauth/authorize");
   assert.equal(authorization!.realIp, headers["x-real-ip"]);
   assert.equal(authorization!.forwardedFor, headers["x-forwarded-for"]);
@@ -499,11 +499,11 @@ test("authorization failure titles and descriptions fall back to English in SSR"
     ["Invalid authorization request", "client_id must appear only once"],
     ["Invalid authorization request", "state is too long"],
     ["Unknown application", "This server does not know the application that sent you here (its client_id is not registered)."],
-    ["Unknown application", "Clients from client.example.test are not allowed on this server"],
-    ["Unknown application", "The client metadata document could not be fetched (HTTP 503)"],
+    ["Unknown application", "This server does not accept apps from client.example.test"],
+    ["Unknown application", "Could not load the description of the app (HTTP 503)"],
     ["Unknown application", "The client metadata document is not usable: its client_id does not match the document address"],
-    ["Invalid redirect address", "Fixture <client> asked to be sent back to an address it did not register. Nothing was sent to it."],
-    ["Invalid redirect address", "Fixture terminal asked to be sent back to an address this server does not allow. Nothing was sent to it."],
+    ["Invalid redirect address", "Fixture <client> wants the answer at an address that it did not register. It received nothing."],
+    ["Invalid redirect address", "Fixture terminal wants the answer at an address that this server does not allow. It received nothing."],
     ["Sign in in the browser", "Authorizing an application needs a browser sign-in; a session carried by a token cannot approve it."],
   ];
   await Promise.all(cases.map(async ([fixture_title, fixture_message]) => {
@@ -566,6 +566,27 @@ test("direct artifact SSR forwards reader context only for document visits and n
   assert.equal(api.artifactReads.at(-1).purpose, "prefetch");
   assert.equal(api.artifactReads.at(-1).agent, "FixturePreviewbot/1.0");
 });
+
+for (const basePath of ["", "/team/artifacts"]) {
+  test(`the old administration addresses say the same to everybody at ${basePath || "/"}`, async t => {
+    const api = await startFixtureApi(t, { apiPath: basePath });
+    const base = (await startWeb(t, api.apiUrl, { basePath })) + basePath;
+    for (const [path, powers = "admin"] of [["/admin"], ["/admin/"], ["/admin/users"], ["/admin/tenants/init"], ["/tenants", "workspaces"], ["/authorization", "workspaces,artifacts"]]) {
+      const pages = new Set<string>();
+      for (const actor of [undefined, "member", "admin"]) {
+        const answer = await fetch(base + path, { headers: actor ? { cookie: "reslope_session=" + actor } : {} });
+        assert.equal(answer.status, 200, path);
+        assert.match(answer.headers.get("x-robots-tag")!, /noindex/, path);
+        assert.equal(answer.headers.get("cache-control"), "private, no-store");
+        pages.add((await answer.text()).match(/<main[^]*<\/main>/)![0]);
+      }
+      assert.equal(pages.size, 1, path);
+      assert.match([...pages][0], /<h1[^>]*>Administration is in the command line<\/h1>/);
+      assert.ok([...pages][0].includes(`reslope login --allow ${powers}<`), path);
+    }
+    assert.equal((await fetch(base + "/administrator")).status, 404);
+  });
+}
 
 for (const basePath of ["", "/team/artifacts"]) {
   test(`share SSR protects grants and bot metadata at ${basePath || "/"}`, async t => {
@@ -636,7 +657,7 @@ for (const basePath of ["", "/team/artifacts"]) {
       assert.equal(gone.status, status);
       const html = await gone.text();
       assert.match(html, /For a \/v\/token share/);
-      assert.match(html, /<h1[^>]*>This link is no longer valid<\/h1>/);
+      assert.match(html, /<h1[^>]*>This link no longer works<\/h1>/);
       assert.match(html, /<meta property="og:title" content="Sample Workspace"/);
       assert.doesNotMatch(html, /Public field guide|<iframe/);
     }

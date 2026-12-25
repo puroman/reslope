@@ -1,0 +1,80 @@
+/** Looks into the app that package.mjs has made, and runs one that differs only in its first file: `bun run --cwd apps/desktop package` does both. */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { after, before, it } from "node:test";
+import { check } from "../parts/files.mjs";
+import { openProgram } from "../parts/open-app.mts";
+import { identifier, inside, pack } from "./package.mjs";
+
+const mac = process.platform === "darwin", root = resolve(import.meta.dirname, "../../.."), { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const folder = join(import.meta.dirname, "dist/app", `Reslope-${process.platform}-${process.arch}`), { program, resources } = inside(folder);
+/** A short path, for the sockets. */
+const profile = realpathSync(mkdtempSync("/tmp/reslope-"));
+let tried = "";
+before(async () => { tried = await pack({ test: true }); });
+after(() => { for (const path of [profile, tried]) rmSync(path, { recursive: true, force: true }); });
+
+/** The archive begins with the list of its files. */
+function archive(path: string) {
+  type Entry = { files?: Record<string, Entry>; offset?: string; size?: number };
+  const bytes = readFileSync(path), start = 8 + bytes.readUInt32LE(4), files = new Map<string, () => string>();
+  (function walk({ files: entries = {} }: Entry, at: string) {
+    for (const [name, entry] of Object.entries(entries)) {
+      if (entry.files) walk(entry, at + name + "/");
+      else files.set(at + name, () => bytes.toString("utf8", start + Number(entry.offset), start + Number(entry.offset) + entry.size!));
+    }
+  })(JSON.parse(bytes.toString("utf8", 16, 16 + bytes.readUInt32LE(12))), "");
+  return files;
+}
+
+it("holds the app, the parts of a library and all terms, and nothing else", () => {
+  const files = archive(join(resources, "app.asar")), names = [...files.keys()];
+  assert.deepEqual(names.filter(name => !name.startsWith("dist/")), ["package.json"]);
+  for (const name of ["dist/main.js", "dist/app/preload.cjs", "dist/interface/index.html", "dist/interface/THIRD-PARTY.txt"]) assert.ok(files.has(name), name);
+  // The data folder of a person has this name. It stays when the identifier changes.
+  const { productName, main } = JSON.parse(files.get("package.json")!());
+  assert.deepEqual([productName, main], ["Reslope", "dist/main.js"]);
+  assert.deepEqual(readdirSync(resources).filter(name => !name.endsWith(".lproj")).sort(), ["LICENSE.electron.txt", "LICENSES.chromium.html", "app.asar", ...mac ? ["electron.icns"] : [], "local"]);
+  assert.deepEqual(check(join(resources, "local"), root), []);
+  assert.ok(existsSync(program));
+  if (!mac) return;
+  const about = JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(resources, "../Info.plist")], { encoding: "utf8" }));
+  assert.deepEqual([about.CFBundleIdentifier, about.CFBundleName, about.CFBundleShortVersionString, about.LSMinimumSystemVersion], [identifier, "Reslope", version, "13.0"]);
+  // macOS itself says on an Intel Mac that the app is not supported there, because no part of it is for that processor.
+  assert.equal(execFileSync("lipo", ["-archs", program], { encoding: "utf8" }).trim(), "arm64");
+  const icon = join(profile, "icon.png");
+  execFileSync("sips", ["-s", "format", "png", join(resources, about.CFBundleIconFile), "--out", icon], { stdio: "ignore" });
+  assert.equal(readFileSync(icon).readUInt32BE(16), 1024);
+});
+
+it("runs a library with the parts inside, without a switch", async () => {
+  const path = join(profile, "this-computer.log"), log = () => existsSync(path) ? readFileSync(path, "utf8") : "";
+  let address = "";
+  for (const first of [true, false]) {
+    // A packed app does not listen to the switch for other parts.
+    const begin = log().length, app = openProgram(inside(tried).program, profile, "--local-parts=/nowhere"), said = () => log().slice(begin);
+    const until = async (ready: () => unknown, what: string) => {
+      for (const end = Date.now() + 30_000; !await ready(); await Bun.sleep(50)) assert.ok(Date.now() < end && app.exitCode === null, what + "\n" + said());
+    };
+    try {
+      const pick = `document.querySelectorAll(".pick")[1]`;
+      if (first) {
+        await until(() => app.ask("run", 0, `!!${pick}`).catch(() => false), "There is no library to choose");
+        await app.ask("run", 0, pick + ".click()");
+      }
+      await until(async () => (await app.ask<number[]>("order").catch(() => [])).at(-1) === 1, "The page is not there");
+      const { origin } = new URL(await app.ask("address", 1));
+      assert.equal(origin, address ||= origin);
+      const commands = execFileSync("ps", ["-axww", "-o", "ppid=,command="], { encoding: "utf8" }).split("\n").map(line => line.trim()).filter(line => line.startsWith(app.pid + " "));
+      for (const part of ["bin/keeper", "bin/bun"]) assert.ok(commands.some(line => line.includes(join(inside(tried).resources, "local", part))), part + " is not from the app\n" + commands.join("\n"));
+      app.kill();
+      assert.deepEqual(await app.gone, [0, null]);
+      assert.match(said(), /Stopped after \d+ ms\n$/);
+      assert.deepEqual(app.faults, []);
+    } finally { app.kill("SIGKILL"); }
+  }
+  // Nothing was written into the app.
+  assert.deepEqual(check(join(inside(tried).resources, "local"), root), []);
+});

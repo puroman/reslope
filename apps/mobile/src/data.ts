@@ -88,8 +88,9 @@ export interface Artifact {
   cover?: string;
 }
 
-/** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. */
-export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean } | { ok: false; reason: "offline" | "refused" };
+/** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. `gone`: the folder
+    was deleted. */
+export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean; gone?: boolean } | { ok: false; reason: "offline" | "refused" };
 
 /** A folder in which this person has put artifacts. Everybody has their own. */
 export interface Folder {
