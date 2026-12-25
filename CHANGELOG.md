@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Fixed
+
+- **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))
+
 ## 0.3.4 (2026-12-25)
 
 The artifact fills the window, with one small row of controls and a short menu. The command line now handles more of the work, with consistent output, errors and exit codes for scripts and agents.
