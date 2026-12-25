@@ -63,7 +63,7 @@ reslope workspace create design "Design team" --admin anna@team.example.test --d
 reslope workspace create design "Design team" --admin anna@team.example.test --json            # WORKSPACE_ID is .workspace.id
 reslope workspace members add design ben@team.example.test --json                              # "member.role": "member"
 reslope workspace members set design ben@team.example.test --role admin --json                 # "changed": true, "member.role": "admin"
-reslope admin users set-workspace ben@team.example.test WORKSPACE_ID --json                    # "account.defaultWorkspaceId": WORKSPACE_ID, for new artifacts that name no other
+reslope admin users set-workspace ben@team.example.test design --json                          # "account.defaultWorkspaceId": WORKSPACE_ID, for new artifacts that name no other
 reslope workspace members list design --json                                                   # "defaultWorkspace": true for ben@team.example.test
 reslope workspace defaults show design --json                                                  # exit 1, "code": "personal_sign_in_required": see step 8
 ```
@@ -149,7 +149,7 @@ reslope login --no-open --json                                                  
 reslope admin status --json                                                       # exit 3, "code": "insufficient_scope"
 reslope login --no-open --allow admin,workspaces,sign-ins --json                  # "scopes": ["admin", "workspaces", "sign-ins", "artifacts"]
 reslope workspace defaults set design --audience team --comments on --yes --json  # "changed": true, "openToMore": true
-reslope publish report.html --title "Design report" --tenant WORKSPACE_ID --json  # DESIGN_SLUG is .slug
+reslope publish report.html --title "Design report" --tenant design --json        # DESIGN_SLUG is .slug
 reslope open DESIGN_SLUG --print --json                                           # "opened": false; the address is "url"
 reslope connectors show DESIGN_SLUG --json                                        # "connectors": [], "approval": null
 reslope tokens create "Nightly report" --out nightly.token --no-open --json       # for another program; TOKEN_ID is .id

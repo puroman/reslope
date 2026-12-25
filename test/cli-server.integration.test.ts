@@ -670,7 +670,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect((await set(before.defaultWorkspaceId)).effects.join()).not.toContain("joins");
 
     expect(await reslope(operator, "admin", "users", "set-workspace", guest.id, id)).toMatchObject({ code: 1, err: expect.stringContaining("Guests can only publish in the shared workspace") });
-    expect(await reslope(operator, "admin", "users", "set-workspace", guest.id, "nowhere")).toMatchObject({ code: 1, err: expect.stringContaining("Design") });
+    expect(await reslope(operator, "admin", "users", "set-workspace", guest.id, "nowhere")).toMatchObject({ code: 1, err: expect.stringContaining("workspace list") });
     expect(await reslope(operator, "admin", "users", "disable", collaborator.id, "--reason", "Left", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("Assign another active") });
     expect(await done("collaborator", "whoami")).toMatchObject({ tokenStatus: "ok" });
   });
@@ -1022,7 +1022,9 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
   it("workspace disable closes everything in it for everybody, and enable opens it again", async () => {
     const { team, owner } = actors, { workspace: { id } } = await workspace("create", "archive", "Archive", "--admin", owner.id);
     await workspace("members", "add", id, team.id);
-    const { slug } = await done("owner", "--tenant", id, "publish", page, "--title", "Archive plan");
+    const { slug } = await done("owner", "--tenant", "archive", "publish", page, "--title", "Archive plan");
+    // Somebody who is not in it sees no such workspace.
+    expect(await reslope("collaborator", "--tenant", "archive", "publish", page)).toMatchObject({ code: 1, err: expect.stringContaining("workspace list") });
     await done("owner", "access", slug, "unlisted");
     const { token } = await done("owner", "access", "links", "create", slug, "--policy", "public");
     const status = async (account: FeedAccount) => (await get(account, `/api/v1/artifacts/${slug}?view=reader`)).status;

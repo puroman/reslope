@@ -370,6 +370,8 @@ type Options = {
   first?: true;
   /** The body holds a passcode: it leaves once, for one address, whatever the answer is. Without Origin, which a server behind another address would refuse. */
   secret?: true;
+  /** Is about no single workspace, so it is sent without one. */
+  anywhere?: true;
 };
 export type PackageInput = { source: "folder" | "archive"; name?: string; directories?: string[] };
 type UploadStatus = {
@@ -436,7 +438,7 @@ export class ReslopeClient {
   private passcode?: string;
   /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. */
   private before03 = false;
-  private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof; anonymous?: AnonymousProof };
+  private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof; anonymous?: AnonymousProof; findTenant?: (c: ReslopeClient) => Promise<string | undefined> };
   constructor(private readonly options: ClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.context = options;
@@ -518,6 +520,12 @@ export class ReslopeClient {
       : "This server lets nobody publish without an account. Nothing was published, and your sign-in was not used", { base: this.baseUrl }), { code: "account_required" }, true);
   }
 
+  /** The ID of the workspace that the call names. `findTenant` gets it when the call has another word, before anything else is sent. */
+  private async tenant() {
+    const { tenantId, findTenant } = this.context;
+    return findTenant ? findTenant(this) : tenantId;
+  }
+
   // Keep body consumption inside the attempt. An interrupted response is uncertain
   // for every POST except a data write protected by a server receipt.
   private async request<T>(method: string, path: string, opts: Options = {}, decode?: (res: Response) => Promise<T>): Promise<T> {
@@ -533,7 +541,7 @@ export class ReslopeClient {
     };
     let url = address();
     const { token, fetch: send = fetch, sleep = delay, retries = 3 } = this.options;
-    const { tenantId, shareToken } = this.context;
+    const { shareToken } = this.context, tenantId = opts.anywhere ? undefined : await this.tenant();
     const { mcp, receipt, body } = opts;
     const headers = new Headers(opts.headers ?? mcp?.headers);
     if (!opts.secret) headers.set("origin", url.origin);
@@ -675,7 +683,7 @@ export class ReslopeClient {
     return pending;
   }
   async recoveryIdentity() {
-    const { tenantId, shareToken } = this.context;
+    const { shareToken } = this.context, tenantId = await this.tenant();
     const hash = (s: string) => createHash("sha256").update(s).digest("hex");
     await this.prove();
     const owner = this.proven ? "anonymous:" + hash(this.cookie!) : (await this.preflight()).user?.id ?? "credential:" + hash(this.options.token ?? "");
@@ -1156,7 +1164,7 @@ export class ReslopeClient {
   setDefaultWorkspace(user: string, tenantId: string) {
     return this.request<{ tenantId: string; membershipAdded: boolean }>("PATCH", "/api/v1/admin/users/" + enc(user) + "/tenant", { body: { tenantId } });
   }
-  workspaces() { return this.get<{ tenants: Workspace[] }>("/api/v1/tenants"); }
+  workspaces() { return this.request<{ tenants: Workspace[] }>("GET", "/api/v1/tenants", { anywhere: true }); }
   workspace(id: string) { return this.get<WorkspaceDetails>("/api/v1/tenants/" + enc(id)); }
   /** Whether a slug is free. Answers with the slug as the server would save it. */
   workspaceSlug(slug: string) { return this.get<{ slug: string; available: boolean }>("/api/v1/admin/tenants/availability", { slug }); }
