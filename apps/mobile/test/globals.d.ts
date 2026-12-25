@@ -20,7 +20,7 @@ declare const phone: {
 /** The theme the app asked for last, if it did, and the one that what lies behind the pages was made for. */
 declare const theme: { asked?: string; behind?: string };
 /** The web view of the library: what it was told last, and how many there were. */
-declare const webView: { told: import("react-native-webview").WebViewProps; made: number };
+declare const webView: { told: import("react-native-webview").WebViewProps; made: number; scripts: string[] };
 /** What the two lists of a library were given last. */
 declare const lists: Record<"list" | "shelf", import("react-native").FlatListProps<{ slug: string }>>;
 /** The menu of each card on the screen, by what a screen reader says of the card. */
