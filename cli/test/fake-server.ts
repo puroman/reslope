@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
-import type { AdminAccount, AdminArtifact, AdminLogRow, LinkPerson, LiveNextSteps, ShareLink, SiteKind, Workspace } from "../src/client.js";
+import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, LinkPerson, LiveNextSteps, ShareLink, SiteKind, TagGroup, Workspace } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 type Identity = { id: string; email: string | null };
@@ -109,6 +109,9 @@ function read(page: Page, query: URLSearchParams) {
   return json({ ...metadata(page), file, versionId: id, chars: text.length, truncated: text.length > limit, text: text.slice(0, limit) });
 }
 
+const environment = (key: string, env: string, kind: AdminSetting["kind"], value: string | number): AdminSetting => ({ key, env, kind, value, envValue: value, source: "environment", updatedAt: null });
+const choice = (key: string, env: string, options: string[], value: string) => ({ ...environment(key, env, "enum", value), options });
+
 export class Library {
   tokens = new Map<string, Identity>();
   grants = new Map<string, Grant>();
@@ -127,6 +130,27 @@ export class Library {
   workspaces: Workspace[] = [{ id: "anonymous", name: "Anonymous", disabledAt: null }, { id: "init", name: "Shared", disabledAt: null }];
   adminLog: AdminLogRow[] = [];
   runtime = { lines: ["files: local disk"], warnings: [] as string[], errors: [] as string[] };
+  /** A setting with a saved value has a time. Without one the environment counts. */
+  settings: AdminSetting[] = [
+    choice("createPolicy", "RESLOPE_CREATE_POLICY", ["open", "login", "token"], "open"),
+    choice("defaultViewerAccess", "RESLOPE_DEFAULT_VIEWER_ACCESS", ["edit", "view"], "edit"),
+    choice("defaultComments", "RESLOPE_DEFAULT_COMMENTS", ["on", "off"], "on"),
+    choice("defaultVisibility", "RESLOPE_DEFAULT_VISIBILITY", ["public", "unlisted", "private"], "private"),
+    environment("anonSiteTtlDays", "RESLOPE_ANON_SITE_TTL_DAYS", "int", 0),
+    environment("notificationRetentionDays", "RESLOPE_NOTIFICATION_RETENTION_DAYS", "int", 90),
+    environment("auditRetentionDays", "RESLOPE_AUDIT_RETENTION_DAYS", "int", 0),
+    environment("oauthClientHosts", "RESLOPE_OAUTH_CLIENT_HOSTS", "list", ""),
+    choice("oauthDcr", "RESLOPE_OAUTH_DCR", ["on", "off"], "on"),
+    environment("oauthAppSchemes", "RESLOPE_OAUTH_APP_SCHEMES", "list", ""),
+    choice("signInPolicy", "RESLOPE_SIGN_IN_POLICY", ["open", "restricted"], "open"),
+    environment("signInDomains", "RESLOPE_SIGN_IN_DOMAINS", "list", "env.example"),
+    environment("signInEmails", "RESLOPE_SIGN_IN_EMAILS", "list", ""),
+  ];
+  groups: TagGroup[] = [{ name: "project", label: "Project" }, { name: "type", label: "Type" }];
+  previewKey = { revision: "pkey_1", updatedAt: 86_400_000 };
+  /** What each maintenance task answers, one after the other, and what was asked. */
+  maintenance: Record<string, Record<string, unknown>[]> = {};
+  asked: unknown[] = [];
   liveNextSteps?: (slug: string) => LiveNextSteps;
   private receipts = new Map<string, unknown>();
   private serial = 0;
@@ -398,6 +422,9 @@ export class Library {
       case "overview": return json({ runtime: this.runtime, recent: this.adminLog.slice(0, 20), overview: { users: this.accounts.length, disabledUsers: this.accounts.filter(row => row.disabledAt).length,
         sites: live.length, anonymousSites: live.filter(page => !page.owner).length, takenDownSites: 0, deletedSites: this.sites.size - live.length, byteTotal: 2048 } });
       case "log": return json({ entries: this.adminLog.filter(row => !query.get("target") || row.targetId === query.get("target")).slice(0, limit) });
+      case "settings": return json({ settings: this.settings });
+      case "tag-groups": return json({ groups: this.groups });
+      case "preview-key": return json(this.previewKey);
       case "users": {
         const q = query.get("q")?.toLowerCase() ?? "", key = ({ storage: "byteTotal", sites: "siteCount" } as const)[query.get("sort") ?? ""] ?? "lastLoginAt";
         const found = this.accounts.map(row).filter(row => [row.email, row.displayName].some(text => (text ?? "").toLowerCase().includes(q)) && (!query.has("disabled") || row.disabledAt))
@@ -417,6 +444,13 @@ export class Library {
       }
     }
     if (area === "artifacts") return this.administerArtifact(request, id!, item);
+    if (request.method === "DELETE" && area === "tag-groups") {
+      const name = query.get("name");
+      if (!this.groups.some(row => row.name === name)) fail(404, "tag group not found");
+      this.groups = this.groups.filter(row => row.name !== name);
+      return json({ groups: this.groups });
+    }
+    if (["settings", "tag-groups", "preview-key", "maintenance"].includes(area)) return this.administerServer(area, await request.json());
     if (area !== "users" || request.method !== "PATCH") fail(404, "not found");
     const account = this.accounts.find(row => row.id === id), input = await request.json();
     if (item === "tenant") {
@@ -435,6 +469,40 @@ export class Library {
     Object.assign(account, input.disabled ? { disabledAt: Date.now(), disabledReason: input.reason } : { disabledAt: null, disabledReason: null });
     this.record(input.disabled ? "user.disable" : "user.enable", account.id, input.reason ?? null);
     return json({ user: account });
+  }
+
+  private administerServer(area: string, input: { values: Record<string, string | number | null>; name: string; label?: string; revision: string; task: string; dryRun?: boolean }) {
+    if (area === "tag-groups") {
+      // The server overwrites the label of a group that exists.
+      const group = { name: input.name, label: input.label ?? input.name[0].toUpperCase() + input.name.slice(1) }, at = this.groups.findIndex(row => row.name === input.name);
+      this.groups = at < 0 ? [...this.groups, group] : this.groups.with(at, group);
+      return json({ group, groups: this.groups });
+    }
+    if (area === "preview-key") {
+      if (input.revision !== this.previewKey.revision) fail(409, "Preview key changed; refresh before rotating again");
+      return json(this.previewKey = { revision: this.key("pkey_"), updatedAt: Date.now() });
+    }
+    if (area === "maintenance") {
+      this.asked.push(input);
+      return json({ task: input.task, result: this.maintenance[input.task]?.shift() ?? {} });
+    }
+    const changed: string[] = [];
+    const next = this.settings.map(row => {
+      if (!Object.hasOwn(input.values, row.key)) return row;
+      const value = input.values[row.key];
+      if (value === null || value === "") {
+        if (row.updatedAt === null) return row;
+        changed.push(row.key);
+        return { ...row, value: row.envValue, source: "environment" as const, updatedAt: null };
+      }
+      if (row.kind === "int" && !(Number(value) <= 3650)) fail(400, `${row.key}: expected a whole number between 0 and 3650`);
+      const saved = row.kind === "int" ? Number(value) : value === "," ? "" : value;
+      if (row.source === "console" && row.value === saved) return row;
+      changed.push(row.key);
+      return { ...row, value: saved, source: "console" as const, updatedAt: Date.now() };
+    });
+    this.settings = next;
+    return json({ settings: next, changed });
   }
 
   private async administerArtifact(request: Request, slug: string, item?: string) {

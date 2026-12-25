@@ -448,6 +448,14 @@ reslope admin artifacts restore SLUG
 reslope admin artifacts delete SLUG --reason "Contains client data" --yes
 reslope admin artifacts undelete SLUG
 reslope admin artifacts set-owner SLUG anna@example.com --dry-run
+reslope admin config get                   # all live settings and where each value comes from
+reslope admin config set defaultVisibility=private quotaSitesPerUser=200 --dry-run
+reslope admin config unset defaultVisibility --yes
+reslope admin tag-groups add client --label Clients
+reslope admin tag-groups remove client --yes
+reslope admin preview-key status
+reslope admin preview-key rotate --yes
+reslope admin maintenance run reconcile --dry-run
 ```
 
 - **`status`** exits with 0 when the server answered, also when its setup has warnings or errors. With `--json`,
@@ -464,11 +472,12 @@ reslope admin artifacts set-owner SLUG anna@example.com --dry-run
 - **`enable`** lets them sign in again. The ended sign-ins, tokens and connected apps do not come back.
 - **`set-workspace`** decides where new artifacts go when they name no workspace. The person joins it as a member if
   they are not in it. Other memberships, roles and existing artifacts stay. Guests can only have the shared workspace, `init`.
-- **`disable`, `take-down`, `delete` and `set-owner` ask first.** In a terminal you type `yes`. Elsewhere, and with `--json`,
+- **`disable`, `take-down`, `delete`, `set-owner`, `config set`, `config unset`, `tag-groups remove`, `preview-key rotate` and
+  every `maintenance run` that removes something ask first.** In a terminal you type `yes`. Elsewhere, and with `--json`,
   they exit with 2 unless you add `--yes`.
-- **`--dry-run`** shows the account or artifact and what would happen. It cannot check everything: `notChecked` with `--json` names what
+- **`--dry-run`** shows what is there now and what would happen. It cannot check everything: `notChecked` with `--json` names what
   only the server can refuse.
-- **Repeating is safe.** What is already so exits with 0 and `"changed": false`. For `disable` and `enable` that also holds
+- **Repeating is safe,** except for `preview-key rotate`. What is already so exits with 0 and `"changed": false`. For `disable` and `enable` that also holds
   when somebody else was faster; if they reversed your change, the exit code is 4. `set-workspace` compares with what it read
   first, because the server does not say more: two people who set the same workspace at once both read `"changed": true`.
 
@@ -489,8 +498,9 @@ reslope admin artifacts set-owner SLUG anna@example.com --dry-run
   back taken down.
 - **`set-owner`** works only for an artifact without an owner, and cannot be undone from here. The new owner must have signed
   in with this verified address and be a member of the artifact's workspace; an anonymous artifact moves to the shared
-  workspace, `init`. The anonymous author loses access, and the edit token ends. The settings of its links stay, but signed-in
-  people who can open it through its main link can then also edit it, unless the artifact, its workspace or the server limits
+  workspace, `init`. The anonymous author loses control: the edit token ends, and so do the special rights of the
+  browser it was published from. The settings of its links stay, but signed-in people, except guests, who can open it through
+  its main link can then also edit it, unless the artifact, its workspace or the server limits
   viewers to reading. While it is taken down, the new owner can open it, but nobody with an account can edit, share or delete
   it until it is restored.
 - **`set-owner` takes only an address,** because the server does. So if several accounts have verified it, the command exits with
@@ -500,6 +510,53 @@ reslope admin artifacts set-owner SLUG anna@example.com --dry-run
   or workspace changed, nothing is sent and the exit code is 4. It is also 4 if somebody reversed your change before the server
   answered. If somebody else did the same first, that is a success with `"changed": false`; only two deletions at the same
   instant both read `true`, because the server does not say more.
+
+### Settings of the server
+
+- **`config get [KEY...]`** shows each value, whether it is saved on the server or comes from the environment, the environment
+  variable and its value, the allowed values, and when it was changed. The names come from the server.
+- **`config set KEY=VALUE...`** saves settings. They count before the environment, for everybody; other processes of
+  the same server follow a little later. A list has commas between its entries and replaces the old list. `KEY=,` saves
+  an empty list. `KEY=` exits with 2, because the server would read it as "use the environment again".
+- **`config unset KEY...`** removes saved values, so that the environment variable or its default decides again.
+- **All settings of one call are saved together or none.** A setting that is named twice, or that the server does not have,
+  exits with 2.
+- **Both always ask first,** with the old and new values and what they do: what is deleted, who gets or loses access, and
+  whether a sign-in rule could lock out everybody. Read `effects` with `--json`. The command cannot see who matches
+  a sign-in rule, so while `signInPolicy` is `restricted` it always asks you to check that an administrator does.
+- **A number of days** does not delete at once. The server cleans up when people use it, at most about once an hour and in
+  portions, so on a quiet server it can take longer. A saved number that is not valid stops the cleaning of logs and
+  notifications; it starts again when you replace or unset it.
+- `changed` says whether the server changed anything, and `changedKeys` which settings. Saving the value that the environment
+  has already is a change too: from then on the variable no longer decides.
+
+### Tag groups, the preview key and maintenance
+
+- **`tag-groups add`** keeps the label of a group that exists, unless you give another one with `--label`. **`tag-groups remove`**
+  only removes the filter: the tags stay on the artifacts. A `label` of `null` means that there is no such group.
+- **`preview-key rotate`** ends every preview address in use. People who have an artifact open reload the page; links, passcodes
+  and sign-ins stay. **Do not repeat it blindly:** every successful call replaces the key again. If the answer got lost, the
+  command reads the revision again and says what it was; the first request may still finish, so look at `status` before you
+  decide. The secret itself is never shown.
+- **`maintenance run TASK`** runs one task now. The server also runs all of them itself, except `reconcile`: when
+  people use it, at most about once an hour and in portions, so on a quiet server it can take longer.
+
+| Task | What it does | What decides |
+| --- | --- | --- |
+| `purge-deleted` | Removes files, comments and shared data of deleted artifacts for good, at most 100 | `RESLOPE_DELETED_RETENTION_DAYS` |
+| `expire-anonymous` | Deletes unclaimed artifacts that nobody changed for a time, at most 500; `artifacts undelete` brings them back for a while | `anonSiteTtlDays` |
+| `prune-audit` | Removes old entries of the logs for good | `auditRetentionDays` |
+| `sweep-uploads` | Removes uploads for good that were not finished within 6 hours | nothing |
+| `reconcile` | Removes stored files for good that nothing uses, pictures of comments that nobody can see, and those of comments not sent within 7 days | nothing |
+| `backfill-text` | Reads artifacts that the search does not know yet; removes nothing and does not ask | nothing |
+
+- **Only `reconcile` has `--dry-run`,** because the server has no preview for the others: there it exits with 2 before anything
+  is sent. The preview does not count the pictures of comments.
+- `result` with `--json` is the server's own answer. `moreMayRemain` says that another run may find more. If something failed,
+  the exit code is 5. What failed in a task that removes something may already be partly removed and impossible to recover. A
+  removal of a deleted artifact that has begun is finished, whatever the setting says now.
+- **Changed meanwhile:** after your `yes` the settings, the group or the number of days are read again. If they are not as you saw
+  them, nothing is sent and the exit code is 4. For the key, the server checks the revision itself.
 
 ## Connect an MCP client
 

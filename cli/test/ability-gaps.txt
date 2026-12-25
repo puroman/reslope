@@ -128,17 +128,4 @@ Check whether an identifier is free | workspace create --dry-run
 Create a workspace with its first administrator | workspace create SLUG NAME --admin EMAIL
 Disable or enable a workspace | workspace disable ID, workspace enable ID
 Download any artifact with a recorded reason | export SLUG --reason
-Read the live settings and where each value comes from | admin config get
-Change live settings, or return one to the environment value | admin config set, admin config unset, admin apply FILE
-See the age of the preview key | admin preview-key status
-Replace the preview key | admin preview-key rotate
-List tag groups with their labels | admin tag-groups list
-Add a tag group | admin tag-groups add
-Remove a tag group | admin tag-groups remove
-Run maintenance: purge deleted | admin maintenance run purge-deleted
-Run maintenance: expire unclaimed | admin maintenance run expire-anonymous
-Run maintenance: prune the audit log | admin maintenance run prune-audit
-Run maintenance: sweep uploads | admin maintenance run sweep-uploads
-Run maintenance: index text | admin maintenance run backfill-text
-Find unused stored files, then remove them | admin maintenance run reconcile --dry-run
 Check that the server is up and ready | server info --check
