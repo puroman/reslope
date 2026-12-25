@@ -56,7 +56,7 @@ it("builds a release with free computers, pinned actions and no secrets, and sta
       if (writes) assert.ok(!job.steps!.some(({ uses, run }) => uses?.includes("checkout") || run?.includes("bun ")), title);
       for (const { uses } of [job, ...job.steps ?? []]) if (uses) assert.match(uses, /^\.\/|@[0-9a-f]{40}$/, title);
       // A shell would run what somebody has typed there.
-      for (const { run } of job.steps ?? []) assert.doesNotMatch(run ?? "", /\$\{\{\s*inputs/, title);
+      for (const { run } of job.steps ?? []) assert.doesNotMatch(run ?? "", /\$\{\{[^}]*\binputs\b/, title);
     }
   }
 });
