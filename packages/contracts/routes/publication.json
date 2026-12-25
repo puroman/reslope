@@ -390,7 +390,7 @@
             "description": "The artifact or version is unavailable to the caller, or artifact data is disabled for an opt-in data export."
           },
           "410": {
-            "description": "The artifact has been taken down."
+            "description": "The artifact has been taken down, and the caller could open it before. Everybody else gets 404."
           },
           "503": {
             "description": "Live data is unavailable or data access changed during preparation."

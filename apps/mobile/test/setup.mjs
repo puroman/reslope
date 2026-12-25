@@ -12,7 +12,14 @@ for (const name of ["navigator", "Node", "HTMLElement", "ShadowRoot", "Event", "
 const web = await import("react-native-web");
 /** What was read aloud. */
 globalThis.announced = [];
-Object.assign(web.AccessibilityInfo, { announceForAccessibilityWithOptions: text => { announced.push(text); } });
+/** Whether a screen reader is on, who waits to hear that, and what it was sent to last. */
+globalThis.screenReader = { on: false, told: undefined, at: undefined };
+Object.assign(web.AccessibilityInfo, {
+  announceForAccessibilityWithOptions: text => { announced.push(text); },
+  isScreenReaderEnabled: async () => screenReader.on,
+  addEventListener: (_, told) => { screenReader.told = told; return { remove: () => { screenReader.told = undefined; } }; },
+  sendAccessibilityEvent: view => { screenReader.at = view.getAttribute("aria-label"); },
+});
 // The web version drops the hint and the classes.
 const TextInput = ({ accessibilityHint, className, ...props }) => createElement(web.TextInput, { ...props, dataSet: { hint: accessibilityHint, class: className } });
 /** What the lists on the screen were given, by "list" and "shelf": a test scrolls and pulls with it. */
@@ -41,10 +48,20 @@ globalThis.wayBack = [];
 const BackHandler = { addEventListener: (_, back) => { wayBack.push(back); return { remove: () => { wayBack.splice(wayBack.indexOf(back), 1); } }; } };
 /** What waits for the keyboard, by the name of the event. */
 globalThis.keyboard = {};
-const Keyboard = { ...web.Keyboard, addListener: (name, told) => { keyboard[name] = told; return { remove: () => { delete keyboard[name]; } }; } };
+const waiting = {};
+const Keyboard = { ...web.Keyboard, addListener: (name, told) => {
+  const all = waiting[name] ??= new Set();
+  all.add(told);
+  keyboard[name] = event => { for (const each of all) each(event); };
+  return { remove: () => { all.delete(told); if (!all.size) delete keyboard[name]; } };
+} };
+/** How large each view is that asks. */
+globalThis.viewSize = { width: 400, height: 800 };
 /** VoiceOver's own gesture for back, as the page on the screen takes it. An iPhone lays a view that may collapse beside its
     children, and then the gesture does not come from inside them. */
-const View = ({ onAccessibilityEscape, ...props }) => {
+const View = ({ onAccessibilityEscape, onLayout, ...props }) => {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- As a phone does it: for a new size, not for a new function.
+  useLayoutEffect(() => { onLayout?.({ nativeEvent: { layout: viewSize } }); }, [viewSize]);
   useEffect(() => {
     if (!onAccessibilityEscape || props.collapsable !== false) return;
     globalThis.voiceOverBack = onAccessibilityEscape;
@@ -164,7 +181,8 @@ const bar = name => ({ style }) => { useEffect(() => { bars[name] = style; }, [s
 mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
 mock.module("expo-navigation-bar", () => ({ NavigationBar: bar("buttons") }));
 mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
-mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null }));
+const fade = { duration: () => fade, reduceMotion: () => fade };
+mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null, FadeIn: fade, FadeOut: fade, Keyframe: class { duration() { return this; } }, ReduceMotion: {}, useReducedMotion: () => false }));
 /** The theme the app asked for last, and the one that what lies behind the pages was made for. */
 globalThis.theme = { asked: undefined, behind: undefined };
 mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { theme.behind = theme.asked; } }));

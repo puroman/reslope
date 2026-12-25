@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { allowsHttp, setAllowsHttp, setAppearance, setTwoColumns } from "../src/settings.ts";
+import { allowsHttp, setAllowsHttp, setAppearance, setControlsPlace, setTwoColumns } from "../src/settings.ts";
 
 let started = 0;
 /** The setting as the app reads it when it starts. */
@@ -54,9 +54,24 @@ it("holds a yes that the phone has no space for until the app is closed", async 
 it("keeps the layout beside it, and neither one loses the other", async () => {
   setAllowsHttp(true);
   setTwoColumns(true);
-  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: true, twoColumns: true, appearance: "system" });
+  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: true, twoColumns: true, appearance: "system", controlsPlace: { side: "right", height: 0 } });
   (await start()).setAllowsHttp(false);
-  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: false, twoColumns: true, appearance: "system" });
+  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: false, twoColumns: true, appearance: "system", controlsPlace: { side: "right", height: 0 } });
+});
+
+it("keeps where the button of an artifact stands, and takes only a place that is on the page", async () => {
+  const kept = () => JSON.parse(phone.files.get("documents/settings.json")!).controlsPlace;
+  setControlsPlace({ side: "left", height: 0.25 });
+  assert.deepEqual(kept(), { side: "left", height: 0.25 });
+  for (const [place, as] of [
+    [{ side: "left", height: 0.25 }, { side: "left", height: 0.25 }], [{ side: "middle", height: 0.5 }, { side: "right", height: 0.5 }],
+    [{ side: "left", height: 1.5 }, { side: "left", height: 0 }], [{ side: "left", height: "0.5" }, { side: "left", height: 0 }], [null, { side: "right", height: 0 }],
+  ]) {
+    phone.files.set("documents/settings.json", JSON.stringify({ controlsPlace: place }));
+    // Another change writes the place too, as it was read.
+    (await start()).setTwoColumns(false);
+    assert.deepEqual(kept(), as);
+  }
 });
 
 it("has the person's appearance at once and from the first picture after a restart", async () => {

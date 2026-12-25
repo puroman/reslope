@@ -35,6 +35,12 @@ export async function assertSessionCurrent(q: RbacQuery, session: Credential | n
   if (!account || !active) throw new AuthError("The credential has expired or been revoked");
 }
 
+/** The same question for a read, where an ended sign-in only means less access. */
+export const sessionIsCurrent = (q: RbacQuery, session: Credential) => assertSessionCurrent(q, session).then(() => true, error => {
+  if (error instanceof AuthError) return false;
+  throw error;
+});
+
 /** Saves something of the person's own in one transaction, if their sign-in still holds then. */
 export const commitSignedIn = <T>(session: Credential, work: (q: RbacQuery) => Promise<T>) => rbacTransaction(async q => {
   await assertSessionCurrent(q, session);

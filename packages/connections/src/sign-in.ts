@@ -196,7 +196,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
     if ((await revoke(baseUrl, tokens))?.status !== 200) await revoke(baseUrl, tokens);
   }
 
-  /** The answer to a renewal can get lost, and that ends the sign-in. So this runs only when it must. */
+  /** The answer to a renewal can get lost. On a server up to 0.3.9 that ends the sign-in, so this runs only when it must. */
   async function renew({ id, baseUrl }: Connection): Promise<Outcome<Tokens>> {
     let renewed: Tokens | undefined;
     try {
@@ -368,7 +368,10 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       // The access token ends an hour after a renewal.
       if (expiresAt !== undefined && Date.now() < expiresAt + week) return done(undefined);
       const renewed = await renew(found.connection);
-      return renewed.ok ? done(undefined) : renewed;
+      if (!renewed.ok) return renewed;
+      // Until the new tokens are used once, the server would accept the old one again.
+      await ask(platform.send, found.connection.baseUrl, "/api/v1/auth/me", { credentials: "omit", headers: { authorization: "Bearer " + renewed.value.accessToken } });
+      return done(undefined);
     }),
 
     /**

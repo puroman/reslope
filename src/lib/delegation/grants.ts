@@ -20,8 +20,9 @@ interface Ledger extends Secrets, Revocations {
   getOauthToken(id: string): Promise<OauthToken | null>;
   redeemOauthCode(hash: string, when: number): Promise<{ authorization: OauthAuthorization; reused: boolean } | null>;
   consumeOauthRefreshToken(hash: string, when: number): Promise<{ token: OauthToken; reused: boolean } | null>;
+  repeatOauthRefreshToken(hash: string, when: number): Promise<boolean>;
   insertOauthTokens(rows: OauthToken[]): Promise<void>;
-  touchOauthToken(id: string, when: number): Promise<void>;
+  touchOauthToken(id: string, when: number): Promise<boolean>;
   revokeOauthToken(id: string, when: number): Promise<boolean>;
   assertionType(): string | null;
   verify(client: Client, data: Assertion, issuer: string, when: number): Promise<Claim>;
@@ -102,9 +103,12 @@ export function grants(db: Ledger) {
       const { grantId, userId, grantCreatedAt, absoluteExpiresAt } = token;
       const sameClient = token.clientId === client.id;
       checkTarget(token.resource, issuer, sameClient ? resource : null);
-      if (reused || !sameClient) {
-        // A second poll in the grace period fails but leaves the winner signed in.
-        if (sameClient && token.revokedAt !== null && now - token.revokedAt < 30_000) throw denied("Use the latest token pair");
+      const recent = token.revokedAt !== null && now - token.revokedAt < 30_000;
+      // The answer can get lost, so a repeat replaces the pair nobody used. Two holders never share one.
+      // Clients other than the app can renew twice at once. Soon after the first, only that one counts.
+      const repeated = reused && (client.kind === "app" || !recent) && await db.repeatOauthRefreshToken(hash, now);
+      if (!sameClient || (reused && !repeated)) {
+        if (sameClient && recent) throw denied("Use the latest token pair");
         await writes.revokeOauthGrant(grantId, now);
         throw denied("Refresh replay or client mismatch ended the grant");
       }
@@ -115,7 +119,8 @@ export function grants(db: Ledger) {
       if (requested && (!requested.length || requested.some(name => !held.includes(name)))) {
         throw new OauthError("invalid_scope", "Choose a subset of the existing permissions");
       }
-      await writes.revokeOauthGrant(grantId, now);
+      // A pair that a repeat replaces must not look like the one before the new pair, or it could be repeated too.
+      await writes.revokeOauthGrant(grantId, repeated ? now - 1 : now);
       return issue({ grantId, userId, grantCreatedAt, absoluteExpiresAt, clientName: nameOf(token), resource: token.resource, scope: requested ? requested.join(" ") : token.scope });
     }
 
@@ -141,14 +146,15 @@ export function grants(db: Ledger) {
     const row = await inspect(secret, issuer, audience);
     if (typeof row === "string") return null;
     const now = db.now();
-    if (!row.lastUsedAt || now - row.lastUsedAt > 300_000) await db.touchOauthToken(row.id, now);
-    return row;
+    const noted = row.lastUsedAt && now - row.lastUsedAt <= 300_000 || await db.touchOauthToken(row.id, now);
+    return noted ? row : null;
   }
 
   async function revoke(client: Client, value: string | null) {
     if (!value) return;
     const now = db.now(), row = await db.getOauthToken(db.hash(value));
-    if (row?.clientId !== client.id || row.revokedAt !== null) return;
+    // The app may sign out with a used refresh token, when the answer with the next one was lost.
+    if (row?.clientId !== client.id || (row.revokedAt !== null && !(client.kind === "app" && row.kind === "refresh"))) return;
     if (row.kind === "access") await db.revokeOauthToken(row.id, now);
     else await db.revokeOauthGrant(row.grantId, now);
   }

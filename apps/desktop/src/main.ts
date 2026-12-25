@@ -198,8 +198,8 @@ async function start() {
     restart: async () => { void local?.start(); },
     startWith: async choice => { void local?.start(choice); },
     getVersionBefore: async () => {
-      const now = local?.state(), before = now?.is === "stopped" && now.before;
-      if (before) await shell.openExternal(releases + (/^\d+\.\d+\.\d+$/.test(before) ? "/tag/v" + before : ""));
+      const now = local?.state(), before = now?.is === "stopped" ? now.before : undefined;
+      if (before !== undefined) await shell.openExternal(releases + (/^\d+\.\d+\.\d+$/.test(before) ? "/tag/v" + before : ""));
     },
     lookByItself: async on => {
       updates?.turn(on);

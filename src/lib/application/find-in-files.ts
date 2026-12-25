@@ -6,7 +6,7 @@ import { grepOptions, versionUrl } from "@/lib/catalog/queries";
 import { previewSecret } from "@/lib/preview-secret";
 import { requestBase } from "@/lib/public-base";
 import { checkRateLimit } from "@/lib/ratelimit";
-import { getReadableView } from "@/lib/read-view";
+import { getReadableView, refuseView } from "@/lib/read-view";
 import { extractedFiles } from "@/lib/retrieval/content-index";
 import { grepArtifact } from "@/lib/retrieval/grep";
 import { getStorage } from "@/lib/storage";
@@ -35,9 +35,7 @@ function retry(args: GrepRequest, code: "pattern_too_short" | "source_access_req
 
 async function search(request: Request, slug: string) {
   const view = await getReadableView(request, slug);
-  if (!view?.readable) return view?.site.takenDownAt
-    ? privateJson({ error: "This site has been taken down by an administrator", code: "taken_down" }, 410)
-    : privateJson({ error: "site not found" }, 404);
+  if (!view?.readable) return refuseView(view);
   const { site, version, session } = view;
   const versionId = version.id;
   const { searchParams } = new URL(request.url);
