@@ -98,7 +98,8 @@ it("keeps the encoded device code across login without offering approval before 
 it("says who the program acts as, what it may do and how to stop it, with one button", async () => {
   await show(h(DeviceActivationPage, { basename, t, initialCode: code, identity: { oidcEnabled: true, user } }));
   expect(host.querySelector("header")!.textContent).toBe("Allow this program to publish as you?It can read, publish, change and delete artifacts as member@example.org " +
-    "until you revoke it in Settings. Only allow a code from a program you started yourself, never one somebody sent you.");
+    "until you revoke it in Settings.");
+  expect(host.querySelector(".ds-banner")!.textContent).toBe("Only allow a code from a program you started yourself, never one somebody sent you.");
   expect([...host.querySelectorAll("a, button")].map(control => control.textContent.trim())).toEqual(["Allow"]);
 });
 
