@@ -191,6 +191,7 @@ for (const encoding of ["base64", "utf8"] as const) {
     if (encoding === "utf8") vi.stubEnv("RESLOPE_ONE_SHOT_LIMIT", String(statSync(input).size));
     const attempts: { key: string | null; body: { files: { content: string }[] } }[] = [];
     const { command } = terminal({ fetch: async (address, init) => {
+      if (String(address).endsWith("/artifacts/route/sharing")) return Response.json({ url: "/s/route", visibility: "private", access: "team" });
       if (!String(address).endsWith("/api/v1/publications")) return fetch(address, init);
       const key = new Headers(init?.headers).get("idempotency-key");
       attempts.push({ key, body: JSON.parse(String(init?.body)) });

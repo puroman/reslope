@@ -164,7 +164,7 @@ export class Library {
   maintenance: Record<string, Record<string, unknown>[]> = {};
   asked: unknown[] = [];
   liveNextSteps?: (slug: string) => LiveNextSteps;
-  private receipts = new Map<string, unknown>();
+  receipts = new Map<string, unknown>();
   private serial = 0;
   private key(prefix: string) { return prefix + (++this.serial).toString(36).padStart(8, "0"); }
 
@@ -335,7 +335,7 @@ export class Library {
     const command = method + " " + action;
     const query = url.searchParams;
     switch (command) {
-      case "GET ": return json({ ...metadata(page), version: version(head), site: listing(page), sourceAccess: canEdit,
+      case "GET ": return json({ ...metadata(page), description: page.description ?? null, version: version(head), site: listing(page), sourceAccess: canEdit,
         ...(canEdit && { files: Object.keys(head.files), content: "", file: "index.html" }) });
       case "GET text": return read(page, query);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(version) });
@@ -746,8 +746,15 @@ export class Library {
       return json({ error: "rate limited" }, 429);
     }
     const identity = auth?.startsWith("Bearer ") ? this.tokens.get(auth.slice(7)) : undefined;
-    const reply = await this.route(request, url, identity);
     const key = request.headers.get("idempotency-key");
+    // A repeat gets the answer that was saved, with the access of that time. A job answers for itself.
+    const saved = key && request.method === "POST" ? this.receipts.get(key) as { slug?: string; status?: string } | undefined : undefined;
+    if (saved && !saved.status) {
+      const page = saved.slug === undefined ? undefined : this.sites.get(saved.slug);
+      if (saved.slug !== undefined && (!page || page.deleted)) fail(404, "Published artifact is no longer available", { code: "site_not_found" });
+      return json(saved);
+    }
+    const reply = await this.route(request, url, identity);
     if (key && request.method === "POST" && reply.ok) this.receipts.set(key, await reply.clone().json());
     return reply;
   }
