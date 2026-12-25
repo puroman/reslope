@@ -26,9 +26,9 @@ async function start() {
   const [ada, ben, eve] = [await member(), await member(), await member()], mine = await library(ben.headers), other = await library(ben.headers);
   serverAdmins(ada);
   const { id, headers } = await token(ada, "artifacts"), sent: Headers = { ...headers, ...why }, address = `/api/v1/admin/artifacts/${mine.slug}`;
-  const [{ id: siteId }] = await rbacQuery("SELECT id FROM sites WHERE slug=$1", [mine.slug]);
+  const siteId = String((await rbacQuery("SELECT id FROM sites WHERE slug=$1", [mine.slug]))[0].id);
   const entries = () => rbacQuery("SELECT actor_user_id, token_id, action, reason FROM admin_log WHERE target_id=$1 ORDER BY created_at", [siteId]);
-  return { ada, ben, eve, mine, other, id, headers, sent, address, siteId: String(siteId), entries };
+  return { ada, ben, eve, mine, other, id, headers, sent, address, siteId, entries };
 }
 const audience = async (slug: string) => (await rbacQuery("SELECT visibility FROM sites WHERE slug=$1", [slug]))[0].visibility;
 /** Whatever these addresses could have changed. */

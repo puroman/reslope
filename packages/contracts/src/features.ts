@@ -7,7 +7,7 @@ import type { PublicInstance } from "./instance";
  */
 export const serverFeatures = {
   "admin-download": "`GET /api/v1/admin/artifacts/<slug>/download` gives an administrator any artifact for a recorded reason, also with a personal token that has the scope `artifacts`",
-  "admin-sharing": "`/api/v1/admin/artifacts/<slug>/` also has `sharing`, `main-sharing`, `shares` and `bindings`: an administrator sees and changes who can open any artifact, for a recorded reason. A personal token needs the scope `artifacts`",
+  "admin-sharing": "At `sharing`, `main-sharing`, `shares` and `bindings` under `/api/v1/admin/artifacts/<slug>/` an administrator sees and changes who can open any artifact, for a recorded reason. A personal token needs the scope `artifacts`",
   "app-session": "`POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]`",
   "app-sign-in-phone": "Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in`",
   "comments-overview": "`GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required",
