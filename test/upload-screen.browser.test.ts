@@ -441,12 +441,12 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       await someoneElse(site.slug);
       await confirm();
       await says("Someone published a newer version");
-      expect((await question())[2]).toBe("Version 2 is new since you chose this file. It stays in the list. It becomes version 3 of “Quarterly report”. Members of this workspace will be able to open it.");
+      expect((await question())[2]).toBe("It becomes version 3 of “Quarterly report”. Version 2, published since you chose this file, stays in the list. Members of this workspace will be able to open it.");
       expect(await versions(site.id)).toBe(2);
       // Once more: the second question holds no longer either.
       await someoneElse(site.slug);
       await confirm();
-      await says("Version 3 is new since");
+      await says("Version 3, published since");
       expect(await versions(site.id)).toBe(3);
       await confirm();
       await ready(4);
@@ -462,7 +462,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       await says("Someone else published a new version.");
       expect(await versions(site.id)).toBe(2);
       await press("Try again");
-      await says("Version 2 is new since");
+      await says("Version 2, published since");
       expect(await versions(site.id)).toBe(2);
     });
 
