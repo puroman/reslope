@@ -2,6 +2,7 @@ import { administrator } from "./administrator.js";
 import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
+import { changes } from "../src/arguments.js";
 import { buildProgram, run } from "../src/cli.js";
 import { ReslopeClient } from "../src/client.js";
 import { signedIn, useAccount } from "../src/accounts.js";
@@ -51,6 +52,7 @@ const none = "names no artifact", local = "does not use the token", operator = "
 const commands: Record<string, { args?: string[]; refused: number | string; missing: number | string }> = {
   "login": { refused: local, missing: none },
   "logout": { refused: local, missing: none },
+  "claim": { refused: 3, missing: "needs a proof on this computer first, see anonymous.test.ts" },
   "whoami": { refused: 3, missing: none },
   "accounts list": { refused: local, missing: none },
   "accounts use": { args: ["name"], refused: local, missing: none },
@@ -132,6 +134,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "comments read": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments context": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments add": { args: ["SLUG", "Blue"], refused: 3, missing: 1 },
+  "comments image": { args: ["SLUG", "thread", "--out", "NEW"], refused: 3, missing: 1 },
+  "comments result": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments reply": { args: ["SLUG", "thread", "Blue"], refused: 3, missing: 1 },
   "comments edit": { args: ["SLUG", "thread", "message", "Blue"], refused: 3, missing: 1 },
   "comments delete": { args: ["SLUG", "thread", "message", "--yes"], refused: 3, missing: 1 },
@@ -203,6 +207,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "workspace defaults show": { args: ["init"], refused: 3, missing: none },
   "workspace defaults set": { args: ["init", "--comments", "off"], refused: 3, missing: none },
   "server info": { refused: local, missing: none },
+  "setup agent": { refused: local, missing: none },
+  "setup mcp": { refused: local, missing: none },
   "mcp": { refused: "keeps running and answers each call with the reason", missing: none },
   "skill": { refused: 0, missing: none },
 };
@@ -229,6 +235,19 @@ function fill(dir: string, server: FakeServer, slug: string, args: string[] = []
     FILING: put(dir, "folders.json", '{"v":1,"folders":[],"assign":{}}') };
   return args.map(arg => words[arg] ?? arg);
 }
+
+const marked = (name: string) => !changes(name.split(" ").reduce((group, word) => group.commands.find(row => row.name() === word)!, buildProgram()));
+for (const [name, { args }] of Object.entries(commands)) if (marked(name)) it(`${name}: changes nothing, as help --json says`, async ({ dir, server }) => {
+  const { slug } = await owner(server).createPaste(html);
+  vi.stubEnv("RESLOPE_URL", server.url);
+  vi.stubEnv("RESLOPE_TOKEN", /^(admin|workspace) /.test(name) ? server.state.operatorToken : server.state.empowered(["sign-ins"]));
+  server.state.requests = [];
+  const words = fill(dir, server, slug, args), start = process.cwd();
+  // Some save a file where they run.
+  process.chdir(dir);
+  try { await strict(terminal(), ...name.split(" "), ...words); } finally { process.chdir(start); }
+  expect(server.state.requests.filter(({ method, path }) => method !== "GET" && !path.endsWith("/data/read"))).toEqual([]);
+});
 
 for (const [name, { args, refused, missing }] of Object.entries(commands)) {
   if (typeof refused === "number") it(`${name}: a token the server does not know exits ${refused}`, async ({ dir, server }) => {
@@ -301,6 +320,18 @@ it("reads a public artifact with a refused token and warns", async ({ server }) 
   // Reading works for a visitor. Managing needs the account.
   expect((await strict(terminal(), "lifecycle", "set", slug, "retired")).code).toBe(3);
   expect((await strict(terminal(), "edit", slug, "-", "--file", "index.html", "--expected-version", "ver_1")).code).toBe(3);
+});
+
+it("a link that does not open says what is missing as one error, and a passcode that was not needed leaves one value", async ({ dir, server }) => {
+  const client = owner(server), { slug } = await client.createPaste(html), code = put(dir, "code.txt", "TIDE99"), cli = terminal();
+  const link = async (policy: "public" | "login" | "passcode") => (await client.createShare(slug, { policy, ...policy === "passcode" && { passcode: "TIDE42" } })).url;
+  writeStoredConfig({ baseUrl: server.url });
+  const [open, login, locked] = [await link("public"), await link("login"), await link("passcode")];
+  expect(await strict(cli, "info", login)).toMatchObject({ code: 3, value: undefined, error: { code: "sign_in_required", next: "reslope login --base " + server.url } });
+  expect(await strict(cli, "info", locked)).toMatchObject({ code: 1, value: undefined, error: { code: "passcode_required" } });
+  expect(await strict(cli, "info", locked, "--passcode-file", code)).toMatchObject({ code: 1, value: undefined, error: { code: "wrong_passcode" } });
+  expect(await strict(cli, "info", "https://other.example.test/s/bay")).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
+  expect(await strict(cli, "info", open, "--passcode-file", code)).toMatchObject({ code: 0, value: { slug }, err: [expect.stringContaining("was not used")] });
 });
 
 it("whoami reports a refused token on standard output and exits 3", async ({ server }) => {
@@ -528,10 +559,11 @@ it("whoami names the real reason for a refused token", async ({ dir }) => {
 
 it("prints help as one JSON value and leaves --version alone", async ({ dir }) => {
   const cli = terminal();
-  for (const args of [["info", "--help"], ["help", "info"], ["--help"]])
+  for (const args of [["info", "--help"], ["comments", "add", "--help"], ["--help"]])
     expect(await strict(cli, ...args), args.join(" ")).toMatchObject({ code: 0, value: { help: expect.stringContaining("Usage: reslope") }, err: [] });
   const plain = await cli("info", "--help");
   expect((await strict(cli, "info", "--help")).value.help.trimEnd()).toBe(plain.out.join("\n").trimEnd());
+  expect(await cli("help", "info")).toEqual(plain);
   const version = await cli("--version");
   expect(await cli("--json", "--version")).toEqual(version);
   expect(version.out).toEqual([expect.stringMatching(/^\d+\.\d+\.\d+/)]);

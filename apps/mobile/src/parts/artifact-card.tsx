@@ -6,6 +6,7 @@ import { t } from "@/i18n";
 import { Cover, type CoverProps } from "./cover";
 import { HeldMenu, type HeldMenuProps } from "./held-menu";
 import { Icon } from "./icon";
+import { rowClass, type Ends } from "./rows";
 
 interface Props extends Omit<CoverProps, "small"> {
   onPress: (artifact: Artifact) => void;
@@ -65,11 +66,11 @@ export const ArtifactCard = memo(function ArtifactCard({ half, ...props }: Props
 });
 
 /** One artifact in a list that is close together. */
-export const ArtifactRow = memo(function ArtifactRow(props: Props) {
+export const ArtifactRow = memo(function ArtifactRow({ first, last, ...props }: Props & Ends) {
   const { artifact } = props, { who, when, words } = about(artifact);
   return (
-    <Card {...props} words={words} className="flex-row items-center gap-3 bg-background px-4 py-3 active:bg-bg-active">
-      <View className="w-18"><Cover {...props} small /></View>
+    <Card {...props} words={words} className={`${rowClass({ first, last })} py-3 ios:bg-background android:py-2`}>
+      <View className="w-18"><Cover {...props} small="row" /></View>
       <View className="flex-1">
         <Text numberOfLines={2} className="text-base/[21px] font-medium text-foreground">{artifact.title}</Text>
         <By who={who} when={when} />
@@ -83,7 +84,7 @@ export const PinnedCard = memo(function PinnedCard(props: Props) {
   const { title, official } = props.artifact;
   return (
     <Card {...props} words={official ? `${title}, ${t("Has an official version")}` : title} className={`${ground} w-35 ios:w-39 active:opacity-70`}>
-      <Cover {...props} small />
+      <Cover {...props} small="shelf" />
       <Text numberOfLines={1} className="mt-1.5 text-[14px]/[18px] font-medium text-foreground">{title}</Text>
     </Card>
   );

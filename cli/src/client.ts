@@ -101,7 +101,7 @@ export interface VersionResult extends PublicationEffects {
 export interface SiteInfo extends Artifact {
   description?: string | null;
   status?: ArtifactStatus;
-  site: Record<string, unknown> & { visibility?: string; updatedAt?: number; createdAt?: number };
+  site: Record<string, unknown> & { visibility?: string; access?: string; expiresAt?: number | null; updatedAt?: number; createdAt?: number };
   version: VersionCapabilities & { id: string; createdAt?: number; source?: string; fileCount?: number;
     packageMeta?: { source: "folder" | "archive"; directories: string[]; ignored?: string[] } };
   files?: string[];
@@ -141,16 +141,24 @@ export interface SiteViews {
 export interface CommentMessage {
   id: string; isRoot: boolean; revision: number; createdAt: number; authorUserId: string; authorDisplayName?: string | null;
   content: { state: "visible"; body: string; format?: "plain" | "lightweight"; mentions?: CommentMention[] } | { state: "deleted" };
-  attachments?: { id: string }[]; reactions?: { emoji: string; count: number; reacted: boolean }[];
+  attachments?: { id: string; name?: string; byteSize?: number }[]; reactions?: { emoji: string; count: number; reacted: boolean }[];
 }
 export interface CommentThread {
   thread: { id: string; revision: number; resolution: { status: "open" | "resolved" }; createdBy: string; createdAt: number; updatedAt: number; resultVersionId?: string | null;
+    /** Empty if the reader cannot open that version. */
+    resultVersionNumber?: number | null; resultAssociation?: { userId: string; at: number; actorKind: "user" | "agent" } | null;
     anchor: { filePath: string; page?: number }; context: { excerpt: string | null } };
   space: { id: string; siteId: string; versionId: string; entry: { kind: "main" } | { kind: "share"; shareId: string }; createdAt: number };
   originalVersion?: { number: number };
   messages: { items: CommentMessage[]; nextCursor: string | null };
-  permissions: { canResolve: boolean; canReopen: boolean; messages: Record<string, { canEdit: boolean; canDelete: boolean }> };
+  permissions: { canResolve: boolean; canReopen: boolean; canAssociateResult?: boolean; messages: Record<string, { canEdit: boolean; canDelete: boolean }> };
 }
+/** The main discussion, or the one of a separate link. */
+export type CommentEntry = { kind: "main" } | { kind: "share"; shareId: string };
+export interface CommentScope { siteId: string; versionId: string; entry: CommentEntry }
+/** What a comment has besides its text. */
+export interface CommentExtras { mentions?: CommentMention[]; attachmentIds?: string[] }
+export interface Picture { file: string; name: string; type: string; bytes: Uint8Array }
 export interface ThreadPage { items: CommentThread[]; nextCursor: string | null; total?: number; counts?: { open: number; resolved: number } }
 /** At most 1000 messages, the oldest first. `initialized` is false as long as this account has no reading mark there: then nothing counts as unread. */
 export interface UnreadComments { initialized: boolean; snapshotAt: number; hasMore: boolean; messages: { id: string; threadId: string; createdAt: number }[] }
@@ -262,7 +270,7 @@ export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; h
 export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false } | {
   available: true; threadId: string; messageId: string; author: string | null; agent: boolean; mentioned: boolean; excerpt: string;
   siteTitle: string; versionNumber: number; shared: boolean; shareLabel: string | null });
-export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
+export interface Me { token?: { id?: string; scopes?: string[]; expiresAt?: number | null }; operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string; guest?: boolean } | null; oidcEnabled: boolean }
 
 /**
  * Why the server does not accept a token, or null when it does. Undefined when it does not say: servers before 0.2.0
@@ -313,7 +321,7 @@ export interface PreviewKey { revision: string; updatedAt: number }
 export class ApiError extends Error {
   override name = "ApiError";
   /** `explained` says that the message is the server's own. */
-  constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false) { super(message); }
+  constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false, /** In milliseconds. */ readonly retryAfter?: number) { super(message); }
   private get fields() { return this.body as Record<string, unknown> | null; }
   get code() { return typeof this.fields?.code === "string" ? this.fields.code : undefined; }
   get currentVersionId() { return typeof this.fields?.currentVersionId === "string" ? this.fields.currentVersionId : undefined; }
@@ -322,6 +330,16 @@ export class ApiError extends Error {
 
 /** The server gave up on an accepted package and published nothing. */
 export class PackageError extends Error { override name = "PackageError"; }
+
+/** What the server gives for a passcode. It goes only with requests about what is named in `for`: a slug, or the token of a link. */
+export interface PasscodeProof { cookie: string; for: string[] }
+/** The cookie that proves what was published without an account, if there is one yet. `keep` stores a first one and returns the one that counts. */
+export interface AnonymousProof { cookie: string | null; keep?(cookie: string): Promise<string> }
+/** What a separate link opens, or what is missing. */
+export interface SharedArtifact { kind: "read" | "login" | "forbidden" | "passcode" | "gone"; slug?: string; mode?: LinkMode }
+/** Whether a path of the server is about one of these. */
+const concerns = (names: string[], pathname: string) => pathname.split("/").some((part, i, parts) =>
+  ["artifacts", "sites", "shares", "s", "v"].includes(parts[i - 1]) && names.some(name => encodeURIComponent(name) === part));
 
 export interface ClientOptions {
   tenantId?: string;
@@ -341,6 +359,10 @@ type Query = Record<string, string | number | boolean | undefined>;
 type Options = {
   query?: Query; body?: object; receipt?: string; retry?: false; chunk?: boolean;
   mcp?: RequestInit;
+  /** Asks for the first proof or has it, so it does not wait for one. */
+  first?: true;
+  /** The body holds a passcode: it leaves once, for one address, whatever the answer is. Without Origin, which a server behind another address would refuse. */
+  secret?: true;
 };
 export type PackageInput = { source: "folder" | "archive"; name?: string; directories?: string[] };
 type UploadStatus = {
@@ -364,6 +386,12 @@ const site = (slug: string) => "/api/v1/artifacts/" + enc(slug);
 const session = (id: string) => "/api/v1/uploads/" + enc(id);
 const filePath = (id: string, name: string) => session(id) + "/files/" + safeRelativePath(name, true).split("/").map(enc).join("/");
 const version = (expected_version?: string) => ({ expected_version });
+const shared = (token: string) => "/api/v1/shares/" + enc(token);
+/** How long the server asks to wait, in milliseconds. */
+function retryAfter({ headers }: Response) {
+  const after = headers.get("retry-after");
+  return after ? Math.max(0, Number(after) * 1000 || Date.parse(after) - Date.now() || 0) : undefined;
+}
 const bytesOf = (res: Response) => res.bytes();
 function decoded(value?: string) { try { return value && decodeURIComponent(value); } catch { return undefined; } }
 
@@ -382,19 +410,26 @@ export class ReslopeClient {
   private readonly operation = new AsyncLocalStorage<string>();
   private identity?: Promise<Me>;
   private cookie?: string;
+  /** Another proof than the one that was sent. It is not used and not stored. */
+  private otherCookie?: string;
   /** The passcode this client sent last. */
   private passcode?: string;
   /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. */
   private before03 = false;
-  private context: Pick<ClientOptions, "tenantId" | "shareToken">;
+  private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof; anonymous?: AnonymousProof };
   constructor(private readonly options: ClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.context = options;
   }
   get authenticated() { return !!this.options.token; }
+  /** Works without an account on purpose, and keeps the proof. */
+  get anonymous() { return !!this.context.anonymous?.keep; }
+  get proven() { return this.anonymous && !!this.cookie; }
+  get otherProof() { return this.anonymous && !!this.otherCookie; }
   setContext(context: typeof this.context) {
     if (context.tenantId !== this.context.tenantId || context.shareToken !== this.context.shareToken) this.identity = undefined;
     this.context = context;
+    if (context.anonymous) this.cookie ??= context.anonymous.cookie ?? undefined;
     return this;
   }
   absolute(link: string) {
@@ -405,7 +440,8 @@ export class ReslopeClient {
   }
   withOperation<T>(key: string, work: () => Promise<T>) { return this.operation.run(key, work); }
   redact(text: string) {
-    for (const secret of [this.options.token, this.context.shareToken, this.cookie?.split("=")[1], this.passcode])
+    const { shareToken, proof, passcode } = this.context;
+    for (const secret of [this.options.token, shareToken, this.cookie?.split("=")[1], this.otherCookie?.split("=")[1], this.passcode, proof?.cookie.split("=")[1], passcode, passcode?.toUpperCase()])
       // Also as it looks inside JSON, where a quote or backslash is escaped.
       if (secret) text = text.replaceAll(secret, "[redacted]").replaceAll(JSON.stringify(secret).slice(1, -1), "[redacted]");
     return text;
@@ -422,12 +458,53 @@ export class ReslopeClient {
     // The server says "not found" here too, and only this header tells the two apart.
     if (res.headers.get("x-artifact-runtime-db-disabled") === "1") body = { ...body, error: t("This artifact has no shared data. Both the version you asked for and the current one have to declare it") };
     const own = typeof body?.message === "string" && "hint" in body ? body.message : body?.error, explained = typeof own === "string";
-    return new ApiError(status, explained ? own : message, body, explained && own !== "");
+    return new ApiError(status, explained ? own : message, body, explained && own !== "", retryAfter(res));
+  }
+  /** Set anew for each address, because a redirect can lead to another artifact. */
+  private setCookies(headers: Headers, url: URL) {
+    const { proof } = this.context, pathname = url.pathname.slice(new URL(this.baseUrl).pathname.replace(/\/$/, "").length), cookies = [this.cookie, proof && concerns(proof.for, pathname) ? proof.cookie : undefined].filter(Boolean);
+    if (cookies.length) headers.set("cookie", cookies.join("; "));
+    else headers.delete("cookie");
+  }
+
+  /**
+   * Gets the first proof and has it stored before anything is published with it. So nothing is lost with an answer, and two calls
+   * at once end up with the same one. The server gives it with a new upload, which is given up again.
+   */
+  async prove() {
+    const { anonymous } = this.context;
+    if (!anonymous?.keep || this.cookie) return;
+    const { versionId } = await this.request<{ versionId?: string }>("POST", "/api/v1/uploads", { body: {}, first: true }).catch(error => this.unwelcome(error));
+    const given = this.otherCookie;
+    if (!given) throw new Error(t("The server gave no proof for work without an account, so nothing was published"));
+    this.cookie = given;
+    this.otherCookie = undefined;
+    try {
+      // First, so that a failure below leaves no upload there. It also shows whether the server takes this proof at this address.
+      if (versionId) await this.request("DELETE", session(versionId), { retry: false }).catch(error => { if (error instanceof ApiError && error.status === 401) this.unwelcome(error); });
+      this.cookie = await anonymous.keep(given).catch(error => {
+        throw new Error(t("Nothing was published, because the proof that it is yours could not be stored: {reason}", { reason: this.redact((error as Error).message) }), { cause: error });
+      });
+    } catch (error) {
+      this.cookie = undefined;
+      throw error;
+    }
+  }
+
+  /** With a proof, the server gives the same status at an address that is not its public one. */
+  private unwelcome(error: unknown): never {
+    if (!(error instanceof ApiError) || error.status !== 401 && (error.status !== 403 || this.proven)) throw error;
+    throw new ApiError(error.status, t(this.proven ? "This server lets nobody publish without an account, or {base} is not its public address. Nothing was published, and your sign-in was not used"
+      : "This server lets nobody publish without an account. Nothing was published, and your sign-in was not used", { base: this.baseUrl }), { code: "account_required" }, true);
   }
 
   // Keep body consumption inside the attempt. An interrupted response is uncertain
   // for every POST except a data write protected by a server receipt.
   private async request<T>(method: string, path: string, opts: Options = {}, decode?: (res: Response) => Promise<T>): Promise<T> {
+    if (this.anonymous && method === "POST" && !opts.first && /^\/api\/v1\/(artifacts|uploads|artifacts\/[^/]+\/fork)$/.test(path)) {
+      await this.prove();
+      return this.request<T>(method, path, { ...opts, first: true }, decode).catch(error => this.unwelcome(error));
+    }
     const address = (previous = this.before03) => {
       const url = new URL(this.baseUrl + (previous ? previousApiPath(path) : path));
       for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
@@ -438,14 +515,14 @@ export class ReslopeClient {
     const { tenantId, shareToken } = this.context;
     const { mcp, receipt, body } = opts;
     const headers = new Headers(mcp?.headers);
-    headers.set("origin", url.origin);
+    if (!opts.secret) headers.set("origin", url.origin);
     if ([token, shareToken].some(value => value && /[\r\n\0]/.test(value))) throw new Error(t("Invalid credential"));
     if (token) headers.set("authorization", "Bearer " + token);
     if (tenantId) headers.set("x-artifact-tenant", tenantId);
     if (shareToken) headers.set("x-artifact-share", shareToken);
     const key = receipt ?? this.operation.getStore();
     if (key && method === "POST") headers.set("idempotency-key", key);
-    const init: RequestInit = { ...mcp, method, headers, redirect: "manual" };
+    const init: RequestInit & { headers: Headers } = { ...mcp, method, headers, redirect: "manual" };
     if (body instanceof FormData || body instanceof Blob) init.body = body;
     else if (body) {
       init.body = JSON.stringify(body);
@@ -457,17 +534,17 @@ export class ReslopeClient {
     }
 
     const safe = method === "GET" || method === "PUT" || !!receipt;
-    const limit = opts.retry === false ? 0 : retries;
+    const limit = opts.retry === false || opts.secret ? 0 : retries;
     for (let attempt = 0; ; attempt++) {
       let wait = Math.min(8000, 1000 * 2 ** attempt);
-      if (this.cookie) headers.set("cookie", this.cookie);
       try {
         await assertUnchanged(body);
         let destination = url, request = init;
+        this.setCookies(headers, url);
         let res = await send(destination.href, request);
         for (let redirects = 0; [301, 302, 303, 307, 308].includes(res.status); redirects++) {
           const location = res.headers.get("location");
-          if (!location || redirects === 20) break;
+          if (!location || redirects === 20 || opts.secret) break;
           destination = new URL(location, destination);
           // Another path on the same host can be another server.
           if (!matches(this.baseUrl, destination.href)) break;
@@ -479,10 +556,11 @@ export class ReslopeClient {
             clean.delete("idempotency-key");
             request = { ...init, method: "GET", headers: clean, body: undefined };
           }
+          this.setCookies(request.headers, destination);
           res = await send(destination.href, request);
         }
         // No route answered, so nothing ran and the call can be sent again.
-        if (res.status === 404 && request === init && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
+        if (res.status === 404 && request === init && !opts.secret && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
           this.before03 = true;
           url = address();
           attempt--;
@@ -491,13 +569,22 @@ export class ReslopeClient {
         }
         await assertUnchanged(body);
         const owner = url.protocol === "https:" ? "__Host-reslope_anon=" : "reslope_anon=";
-        for (const line of res.headers.getSetCookie()) if (line.startsWith(owner)) this.cookie = line.split(";")[0];
+        for (const line of res.headers.getSetCookie()) if (line.startsWith(owner)) {
+          const given = line.split(";")[0];
+          if (!this.context.anonymous) this.cookie = given;
+          else if (given !== this.cookie) this.otherCookie = given;
+        }
         if (mcp && decode) return decode(res);
-        if (res.ok) return decode ? await decode(res) : JSON.parse(await res.text() || "{}");
+        if (res.ok) {
+          if (decode) return await decode(res);
+          const value = JSON.parse(await res.text() || "{}");
+          // Another secret for work without an account. The answer of an operation holds the one of the publication.
+          if (this.anonymous) for (const holder of [value, value?.result]) if (holder && typeof holder === "object") delete holder.editToken;
+          return value;
+        }
         const retry = res.status === 429 || (safe && res.status >= 500) || (receipt && res.status === 408) || (opts.chunk && res.status === 409);
         if (!retry || attempt >= limit) throw await this.failure(res);
-        const after = res.headers.get("retry-after");
-        if (after) wait = Math.min(60000, Math.max(wait, Number(after) * 1000 || Date.parse(after) - Date.now() || 0));
+        wait = Math.min(60000, Math.max(wait, retryAfter(res) ?? 0));
         await res.body?.cancel().catch(() => {});
       } catch (error) {
         if (error instanceof ApiError) throw error;
@@ -555,6 +642,10 @@ export class ReslopeClient {
   /** One, or all up to a time. The server also confirms an ID that it does not know. */
   markRead(which: { id: string } | { through: number }) { return this.confirmed("POST", "/api/v1/notifications", which); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
+  /** Instructions for agents as a file. Everybody may read them, so ask with a client that has no token. */
+  agentFile(name: string) {
+    return this.request("GET", "/for-agents/" + name, {}, async res => ({ bytes: await bytesOf(res), type: res.headers.get("content-type")?.split(";")[0].trim() ?? "" }));
+  }
   private preflight() {
     if (this.identity) return this.identity;
     const pending = this.identity = this.me();
@@ -564,7 +655,8 @@ export class ReslopeClient {
   async recoveryIdentity() {
     const { tenantId, shareToken } = this.context;
     const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-    const owner = (await this.preflight()).user?.id ?? "credential:" + hash(this.options.token ?? "");
+    await this.prove();
+    const owner = this.proven ? "anonymous:" + hash(this.cookie!) : (await this.preflight()).user?.id ?? "credential:" + hash(this.options.token ?? "");
     return hash(JSON.stringify([this.baseUrl, owner, tenantId, shareToken]));
   }
   async uploadLimits() {
@@ -739,6 +831,20 @@ export class ReslopeClient {
       else await res.body?.cancel();
     });
   }
+  /** With `once` it is not repeated. */
+  shared(token: string, version?: string, once?: boolean) { return this.look<SharedArtifact>(shared(token), once ? AbortSignal.timeout(15_000) : undefined, { version }); }
+  /** What the page of the reader gets. If it cannot open the artifact, the code of the error says what is missing. */
+  reader(slug: string, version_id?: string) { return this.look<{ permissions?: { canEditContent?: boolean } }>(site(slug), AbortSignal.timeout(15_000), { view: "metadata", controls: "reader", version_id }); }
+  /** Sends the passcode of this call, once. Undefined if the server asks for none here. */
+  unlock(place: { slug: string } | { token: string }) {
+    const main = "slug" in place, name = main ? place.slug : place.token;
+    return this.request("POST", main ? site(name) + "/main-sharing/unlock" : shared(name) + "/unlock", { body: { passcode: this.context.passcode }, secret: true, mcp: {} }, async (res): Promise<PasscodeProof | undefined> => {
+      const cookie = res.ok ? res.headers.getSetCookie().map(line => line.split(";")[0]).find(row => /^(__Host-)?ah_(main|pass)_[^=]+=./.test(row)) : undefined;
+      if (!cookie && res.status !== (main ? 404 : 400)) throw res.ok ? new Error(t("The server did not confirm the passcode.")) : await this.failure(res);
+      await res.body?.cancel();
+      return cookie === undefined ? undefined : { cookie, for: [name] };
+    });
+  }
   getOfficial(slug: string) { return this.get<{ officialVersionId: string | null; officialRevision?: number }>(site(slug) + "/official"); }
   setOfficial(slug: string, id: string | null, expectedRevision?: number) {
     return this.request<{ officialVersionId: string | null; previousOfficialVersionId: string | null }>(id ? "PUT" : "DELETE",
@@ -747,6 +853,12 @@ export class ReslopeClient {
   setLifecycle(slug: string, change: LifecycleChange) { return this.put<{ slug: string; status: ArtifactStatus }>(site(slug) + "/lifecycle", change); }
   publicSites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/artifacts", { limit, cursor }); }
   mySites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/me/artifacts", { limit, cursor }); }
+  /** What belongs to the proof of this client. A server with sign-in answers 404. */
+  anonymousFeed() { return this.get<{ owned: SiteRow[] }>("/api/v1/anonymous-feed"); }
+  /** What this account could add with the proof. */
+  adoptable() { return this.get<{ sites: { id: string; slug: string; title: string }[] }>("/api/v1/me/adopt"); }
+  /** Sent once. The answer names those that were moved. */
+  adopt(choice: { tenantId: string; accountId: string; siteIds: string[] }) { return this.request<{ slugs?: string[] }>("POST", "/api/v1/me/adopt", { body: choice, retry: false }); }
   feed(params: URLSearchParams) { return this.get<FeedAnswer>("/api/v1/feed?" + params); }
   collection(token: string) { return this.get<SharedCollection>("/api/v1/collections/" + enc(token)); }
   listFolders() { return this.get<FolderState>("/api/v1/me/folders"); }
@@ -957,8 +1069,8 @@ export class ReslopeClient {
   }
   /** Whole threads, the last changed first. `everywhere` looks in all versions and links, unless the query names some; it is for those who edit or run the artifact. */
   commentThreads(slug: string, everywhere: boolean, query: Query) { return this.get<ThreadPage>(site(slug) + "/comments" + (everywhere ? "/aggregate" : ""), query); }
-  /** Who started a thread. For those who edit or run the artifact. */
-  commentAuthors(slug: string) { return this.get<{ authors: { id: string; label: string | null }[] }>(site(slug) + "/comments/options"); }
+  /** Who started a thread, and the links. For those who edit or run the artifact. `versionIds`: the version of the link, or the ones it can show. */
+  commentAuthors(slug: string) { return this.get<{ authors: { id: string; label: string | null }[]; shares?: { id: string; mode: LinkMode; versionIds: string[]; active: boolean }[] }>(site(slug) + "/comments/options"); }
   unreadComments(slug: string, place: Query) { return this.get<UnreadComments>(site(slug) + "/comments/unread", place); }
   /** `through` marks all up to a time, `messageIds` only these, at most 100. Marks only move forward, so it can be sent again. */
   markCommentsRead(slug: string, body: object) { return this.post<UnreadComments>(site(slug) + "/comments/unread", body); }
@@ -975,14 +1087,14 @@ export class ReslopeClient {
     return this.get<Record<string, unknown>>(site(slug) + "/comments/" + enc(thread) + "/agent-context");
   }
   /** Where a new comment goes: the entry file and version that this reader gets. */
-  discussion(slug: string) {
-    return this.get<{ discussion?: { siteId: string; filePath: string; packagePaths: boolean }; version?: { id: string } }>(site(slug), { view: "metadata", controls: "reader" });
+  discussion(slug: string, version_id?: string) {
+    return this.get<{ kind?: SiteKind; discussion?: { siteId: string; filePath: string; packagePaths: boolean }; version?: { id: string } }>(site(slug), { view: "metadata", controls: "reader", version_id });
   }
   /** The server writes one comment for each `clientRequestId`, so a call without an answer can be sent again. That is what `receipt` turns on. */
-  addComment(slug: string, body: { clientRequestId: string; scope: object; anchor: object; body: string }) {
+  addComment(slug: string, body: { clientRequestId: string; scope: object; anchor: object; body: string } & CommentExtras) {
     return this.request<CommentThread>("POST", site(slug) + "/comments", { body, receipt: body.clientRequestId });
   }
-  replyComment(slug: string, thread: string, body: { clientRequestId: string; body: string }) {
+  replyComment(slug: string, thread: string, body: { clientRequestId: string; body: string } & CommentExtras) {
     return this.request<CommentMessage>("POST", site(slug) + "/comments/" + enc(thread) + "/messages", { body, receipt: body.clientRequestId });
   }
   editComment(slug: string, thread: string, id: string, body: { expectedRevision: number; body: string; mentions: CommentMention[]; bodyFormat?: string }) {
@@ -996,6 +1108,21 @@ export class ReslopeClient {
   }
   reactToComment(slug: string, thread: string, id: string, body: { emoji: string; reacted: boolean }) {
     return this.put<CommentMessage["reactions"]>(site(slug) + "/comments/" + enc(thread) + "/messages/" + enc(id) + "/reactions", body);
+  }
+  /** Who can be mentioned in this discussion, by a part of the name: at most 20, without the caller. */
+  mentionable(slug: string, versionId: string, shareId: string | undefined, q: string) { return this.get<{ items: { userId: string; label: string }[]; truncated: boolean }>(site(slug) + "/comments/mentions", { versionId, shareId, q }); }
+  /** Not repeated without an answer. A picture that no comment takes goes after 7 days. */
+  addCommentImage(slug: string, scope: CommentScope, { name, type, bytes }: Picture) {
+    const body = new FormData();
+    body.set("scope", JSON.stringify(scope));
+    body.set("file", new Blob([bytes as BlobPart], { type }), name);
+    return this.request<{ id?: string }>("POST", site(slug) + "/comments/attachments", { body });
+  }
+  /** Only before a comment has it. */
+  discardCommentImage(slug: string, id: string) { return this.request("DELETE", site(slug) + "/comments/attachments/" + enc(id)); }
+  commentImage(slug: string, id: string) { return this.request("GET", site(slug) + "/comments/attachments/" + enc(id), {}, bytesOf); }
+  linkCommentResult(slug: string, thread: string, body: { versionId: string | null; expectedRevision: number }) {
+    return this.request<CommentThread["thread"]>("PATCH", site(slug) + "/comments/" + enc(thread) + "/result", { body });
   }
   commentSettings(slug: string) { return this.get<CommentSettings>(site(slug) + "/comment-settings"); }
   setCommentPolicy(slug: string, mainPolicy: CommentPolicy) { return this.request<CommentSettings>("PATCH", site(slug) + "/comment-settings", { body: { mainPolicy } }); }

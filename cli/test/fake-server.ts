@@ -12,7 +12,7 @@ type Tree = Record<string, Uint8Array>;
 /** The server names a token by its hash. */
 export const tokenId = (key: string) => createHash("sha256").update(key).digest("hex");
 /** `ended` is why the server does not accept the token any more. */
-type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired" };
+type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired"; guest?: true };
 type Grant = { name?: string; scopes?: string[];  status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
 type Ticket = { versionId: string; createdAt: number; source: "folder" | "archive" | null; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
 type Job = PackageJob & { owner: string | null };
@@ -33,6 +33,8 @@ type Page = {
 type Link = Omit<ShareLink, "url" | "status" | "hasPasscode"> & { slug: string; token: string; passcode?: string; revoked?: boolean };
 type Account = Omit<AdminAccount, "isAdmin" | "siteCount" | "byteTotal"> & Partial<AdminAccount> & Record<string, unknown>;
 type Submission = { files: Tree; official?: boolean; title?: string };
+const hashed = (passcode: string) => createHash("sha256").update(passcode.trim().toUpperCase()).digest("hex");
+const admitted = (request: Request, cookie: string, passcode = "") => (request.headers.get("cookie") ?? "").split("; ").includes(`${cookie}=1.${hashed(passcode)}`);
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 function fail(status: number, error: string, fields = {}): never {
   throw json({ error, ...fields }, status);
@@ -109,10 +111,18 @@ const zipped = (files: Tree, id: string, headers = {}) => new Response(new Uint8
 /** A document has the server's viewer page beside it. */
 const stored = (page: Page, files: Tree): Tree => page.kind === "document" ? { "index.html": utf8("viewer"), ...Object.fromEntries(Object.entries(files).map(([path, bytes]) => ["original/" + path, bytes])) } : files;
 
-function read(page: Page, query: URLSearchParams) {
-  const file = query.get("file");
-  const limit = Number(query.get("max_chars") ?? 20_000);
-  const { files, id } = current(page);
+/** The text of a page as the server keeps it for the search: a line for each block, and a space where any other tag was. */
+const extracted = (bytes: Uint8Array) => decode(bytes).replace(/<\/?(p|h1|title|div)\b[^>]*>/g, "\n").replace(/<[^>]+>/g, " ").replace(/ +/g, " ").replace(/ *\n+ */g, "\n").trim();
+
+function read(page: Page, query: URLSearchParams, most: number) {
+  const file = query.get("file"), at = /^text:file\/(.*)@(\d+)#[0-9a-f]{6}$/.exec(query.get("at") ?? "");
+  const limit = Math.min(most, Number(query.get("max_chars") ?? 20_000));
+  const { files, id } = page.versions.find(row => row.id === query.get("version_id")) ?? current(page);
+  if (at) {
+    if (!Object.hasOwn(files, at[1])) fail(404, "extracted text not found");
+    const whole = extracted(files[at[1]]), from = Number(at[2]), end = from + limit;
+    return json({ ...metadata(page), file: null, versionId: id, text: whole.slice(from, end), ...end < whole.length && { next: `text:file/${at[1]}@${end}#abcdef` } });
+  }
   let text: string;
   if (file === null) {
     text = Object.keys(files).filter(path => /\.html?$/i.test(path)).map(path => prose(files[path])).join("\n");
@@ -121,7 +131,7 @@ function read(page: Page, query: URLSearchParams) {
     if (!/\.(html?|css|js|json|md|txt|svg|xml)$/i.test(file)) fail(415, "not a text file; download it from the site instead", { code: "not_text" });
     text = decode(files[file]);
   }
-  return json({ ...metadata(page), file, versionId: id, chars: text.length, truncated: text.length > limit, text: text.slice(0, limit) });
+  return json({ ...metadata(page), file, versionId: id, chars: text.length, truncated: text.length > limit, text: text.slice(0, limit), outline: Object.keys(files).map(path => ({ file: path, source: "file", chars: 1 })) });
 }
 
 const environment = (key: string, env: string, kind: AdminSetting["kind"], value: string | number): AdminSetting => ({ key, env, kind, value, envValue: value, source: "environment", updatedAt: null });
@@ -198,8 +208,16 @@ export class Library {
   workspaceViewers = new Map<string, "edit" | "view">();
   viewersDefault: "edit" | "view" = "edit";
   requests: { method: string; path: string; auth: string | null }[] = [];
+  /** "METHOD path" and the cookie that came with it, for each request that had one. */
+  cookies: [call: string, cookie: string][] = [];
+  /** With sign-in the server lists nothing by a cookie. */
+  listsAnonymous = true;
+  /** What was put into accounts, as it was asked. */
+  adopted: { tenantId: string; accountId: string; siteIds: string[] }[] = [];
   /** The pictures by their address. */
   pictures = new Map<string, { type: string; bytes: string }>();
+  /** The instructions for agents as files, by their name. An older server has none. */
+  agentFiles = new Map<string, { type: string; body: string | Uint8Array }>();
   /** When the shared data of an artifact last changed. Without an entry it has none. */
   dataTimes = new Map<string, number>();
   approveAfterPolls = 1;
@@ -207,6 +225,9 @@ export class Library {
   loginEmail: string | null = "dev@example.com";
   loginId = "account_without_email";
   rateLimitNext = 0;
+  /** Passcodes that were sent, and how many more it checks. */
+  guesses = 0;
+  guessesLeft = 10;
   /** What an administrator works with. Only the operator token may. */
   operatorToken = "operator-of-this-server";
   accounts: Account[] = [];
@@ -335,6 +356,28 @@ export class Library {
     if (expected && currentVersionId !== expected) fail(409, "version_conflict", { code: "version_conflict", currentVersionId });
   }
 
+  private setting = (key: string) => this.settings.find(row => row.key === key)!.value;
+  /** What only somebody without an account hears. */
+  private temporary({ owner, visibility }: Page) {
+    const days = Number(this.setting("anonSiteTtlDays"));
+    return owner?.startsWith("anon_") ? { visibility, expiresAt: days ? Date.now() + days * DAY_MS : null } : {};
+  }
+  /** As in src/lib/application/identity/adopt.ts. */
+  private async adopt(request: Request, identity?: Identity, anon?: string) {
+    if (!identity) fail(401, "Please sign in first");
+    const waiting = [...this.sites.values()].filter(page => anon && page.owner === anon && !page.deleted && !this.takenDown.has(page.slug));
+    if (request.method === "GET") return json({ sites: waiting.map(({ slug, title }) => ({ id: "site_" + slug, slug, title })) });
+    if (identity.guest) fail(403, "Guests cannot take ownership");
+    const input = await request.json();
+    if (!input.tenantId) fail(400, "Select a tenant for these artifacts");
+    if (!anon) fail(403, "Return to the browser where you published");
+    if (!this.memberOf.some(row => row.id === input.tenantId)) fail(403, "You are not an active member of this tenant");
+    this.adopted.push(input);
+    const moved = waiting.filter(page => input.siteIds.includes("site_" + page.slug));
+    for (const page of moved) page.owner = identity.id;
+    return json({ adopted: moved.length, slugs: moved.map(page => page.slug) });
+  }
+
   /** An archive that was submitted. It is done, or failed, when somebody asks for the first time. */
   private process(ticket: Ticket, publish: () => Record<string, unknown>) {
     const { versionId, archive, slug, owner, createdAt } = ticket, failure = this.nextFailure;
@@ -411,7 +454,7 @@ export class Library {
     if (existing) this.match(existing, url.searchParams.get("expected_version"));
     const page = existing || this.create(input, owner);
     this.uploads.delete(id);
-    return json({ ...this.save(page, input, "upload", id), editToken: "edit-" + page.slug }, 201);
+    return json({ ...this.save(page, input, "upload", id), ...this.temporary(page), editToken: "edit-" + page.slug }, 201);
   }
 
   private link(page: Page, origin: string, fields: { policy?: ShareLink["policy"]; mode?: ShareLink["mode"]; versionId?: string; passcode?: string; expiresInDays?: number; label?: string }) {
@@ -449,23 +492,54 @@ export class Library {
     return { userId: account?.id ?? null, email, displayName: null, pending: !account };
   }
 
+  /** As in share-reader.ts, share-unlock.ts and main-passcode-unlock.ts of src/lib/application. */
+  private async unlock(request: Request, cookie: string, passcode: string) {
+    this.guesses++;
+    if (this.guessesLeft-- <= 0) fail(429, "Too many requests; please try again later");
+    const { passcode: guess } = await request.json();
+    if (hashed(guess) !== hashed(passcode)) fail(403, "Incorrect passcode");
+    return new Response(JSON.stringify({ ok: true }), { headers: { "set-cookie": `${cookie}=1.${hashed(passcode)}; Path=/; HttpOnly` } });
+  }
+  private async shared(request: Request, url: URL, identity: Identity | undefined, token: string, action?: string) {
+    const link = this.shares.find(row => row.token === token), page = link && this.sites.get(link.slug), live = !!page && !page.deleted && !link!.revoked && (link!.expiresAt === null || link!.expiresAt > Date.now());
+    if (action === "unlock") {
+      if (!live) fail(404, "This link is no longer valid");
+      if (link!.policy !== "passcode") fail(400, "This link does not need a passcode", { code: link!.policy });
+      return this.unlock(request, "ah_pass_" + link!.id, link!.passcode!);
+    }
+    if (!live) return json({ kind: "gone" });
+    const { policy, grants, id, passcode, mode, versionId } = link!, shown = url.searchParams.get("version") ?? versionId ?? current(page!).id;
+    if (["login", "people"].includes(policy) && !identity) return json({ kind: "login" });
+    if (policy === "people" && !grants.some(row => row.email === identity!.email)) return json({ kind: "forbidden" });
+    if (policy === "passcode" && !admitted(request, "ah_pass_" + id, passcode)) return json({ kind: "passcode" });
+    if (versionId && shown !== versionId || !page!.versions.some(row => row.id === shown)) return json({ kind: "gone" });
+    return json({ kind: "read", slug: page!.slug, title: page!.title, artifactKind: page!.kind, mode, version: { id: shown } });
+  }
+
   private async site(request: Request, url: URL, owner: string | null, slug: string, action = "", item?: string) {
     const page = this.sites.get(slug);
-    const visitor = owner === null && (request.headers.has("authorization") || !!page?.owner);
+    const anon = owner?.startsWith("anon_"), visitor = anon ? page?.owner !== owner : owner === null && (request.headers.has("authorization") || !!page?.owner);
     const operator = this.isOperator(request), link = this.shares.find(row => row.token === request.headers.get("x-artifact-share") && row.slug === slug && !row.revoked);
     const everyone = this.mainLinks.get(slug)?.roles?.some(row => row.subject_type === "everyone");
-    if (!page || page.deleted || (visitor && !operator && !link && !everyone && page.visibility === "private")) fail(404, "site not found");
+    const asks = this.followed.get(slug)?.audience === "passcode" ? this.mainLinks.get(slug)?.passcode : undefined, through = link && (link.policy !== "passcode" || admitted(request, "ah_pass_" + link.id, link.passcode));
+    const opens = through || asks !== undefined && admitted(request, "ah_main_site_" + slug, asks);
+    if (!page || page.deleted || !operator && !opens && (visitor && !everyone && page.visibility === "private" || asks !== undefined && !this.can(page, owner).manages)) {
+      // As refuseReader in src/lib/application/site.ts, which only the page of the reader hears.
+      if (page && !page.deleted && !action && url.searchParams.get("controls") === "reader") fail(403, asks ? "Passcode required" : "Access denied", { code: asks ? "main_passcode_required" : "reader_forbidden" });
+      fail(404, "site not found");
+    }
     // A link can be pinned to an earlier version.
     const head = page.versions.find(row => row.id === link?.versionId) ?? current(page);
-    const canEdit = owner !== null && (page.owner === owner || page.owner === null);
+    const canEdit = owner !== null && (page.owner === owner || page.owner === null && !anon);
     const method = request.method;
     const command = method + " " + action;
+    if (link?.versionId && url.searchParams.get("version_id") && url.searchParams.get("version_id") !== link.versionId) fail(404, "site not found");
     const query = url.searchParams, asked = query.get("version_id") ?? query.get("version"), edition = asked ? page.versions.find(row => row.id === asked) : head;
     const paths = Object.keys(edition?.files ?? {});
     switch (command) {
-      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit }, discussion: { siteId: "site_" + slug, filePath: paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(edition ?? fail(404, "site not found")), site: listing(page), sourceAccess: canEdit,
+      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit, canEditContent: canEdit }, discussion: { siteId: "site_" + slug, filePath: page.kind === "document" || paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(edition ?? fail(404, "site not found")), site: { ...listing(page), ...this.temporary(page) }, sourceAccess: canEdit,
         ...(canEdit && { files: paths, content: "", file: "index.html" }) });
-      case "GET text": return read(page, query);
+      case "GET text": return read(page, query, this.textPage);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(row => ({ ...version(row), ...query.has("activity") && owner !== null && row.by !== undefined && { actor: { name: row.by, own: false } } })).reverse() });
       case "GET export": {
         if (!edition) fail(404, "version not accessible");
@@ -618,7 +692,7 @@ export class Library {
     const mine = this.threads.filter(row => row.slug === page.slug), writes = owner !== null && !this.silenced.has(owner), canReply = writes && page.mainPolicy !== "off";
     const show = ({ id, author, body, revision, createdAt, format, mentions, images, reactions }: FakeMessage, thread: FakeThread) => ({
       id, isRoot: thread.messages[0].id === id, revision, createdAt, authorUserId: author, authorDisplayName: author.replace(/^account_|@.*$/g, ""),
-      content: body === null ? { state: "deleted" } : { state: "visible", body, ...format === "lightweight" && { format }, ...mentions.length && { mentions } }, attachments: body === null ? [] : images.map(id => ({ id })),
+      content: body === null ? { state: "deleted" } : { state: "visible", body, ...format === "lightweight" && { format }, ...mentions.length && { mentions } }, attachments: body === null ? [] : images.map(id => ({ id, name: this.images.get(id)?.name })),
       reactions: [...new Set(reactions.map(([, emoji]) => emoji))].map(emoji => ({ emoji, count: reactions.filter(row => row[1] === emoji).length, reacted: reactions.some(row => row[0] === owner && row[1] === emoji) })) });
     const paged = (thread: FakeThread, from = 0, limit = 30) => {
       const items = thread.messages.slice(from, from + limit);
@@ -629,7 +703,7 @@ export class Library {
       const { permissions: messages, ...rest } = paged(thread), may = writes && editor || canReply && thread.messages[0].author === owner;
       const createdAt = thread.messages[0].createdAt, index = page.versions.findIndex(row => row.id === thread.scope.versionId);
       return { thread: { id: thread.id, revision: thread.revision, anchor: thread.anchor, resolution: { status: thread.status }, createdBy: thread.messages[0].author, createdAt, updatedAt: thread.updatedAt ?? thread.messages.at(-1)!.createdAt,
-        context: { excerpt: thread.excerpt ?? null }, resultVersionId: thread.resultVersionId ?? null }, space: thread.scope, ...index >= 0 && { originalVersion: { number: index + 1 } }, messages: rest, permissions: { canReply, canResolve: may, canReopen: may, messages } };
+        context: { excerpt: thread.excerpt ?? null }, resultVersionId: thread.resultVersionId ?? null, resultVersionNumber: page.versions.findIndex(row => row.id === thread.resultVersionId) + 1 || null, resultAssociation: thread.resultVersionId ? { userId: page.owner, at: 5000, actorKind: "agent" } : null }, space: thread.scope, ...index >= 0 && { originalVersion: { number: index + 1 } }, messages: rest, permissions: { canReply, canResolve: may, canReopen: may, canAssociateResult: writes && editor, messages } };
     };
     if (command === "GET " && threadId === "agent-list") {
       const token = request.headers.get("x-artifact-share"), link = this.shares.find(row => row.token === token), shareId = url.searchParams.get("shareId");
@@ -642,7 +716,8 @@ export class Library {
     if (request.method !== "GET" && !owner) fail(401, "Sign in to comment");
     const query = url.searchParams, throughLink = this.shares.some(row => row.token === request.headers.get("x-artifact-share"));
     if (page.mainPolicy === "members" && !editor && !throughLink) fail(404, "Discussion not found");
-    if (threadId === "options") return editor ? json({ authors: [...new Set(mine.map(row => row.messages[0].author))].map(id => ({ id, label: id.replace(/^account_|@.*$/g, "") })) }) : fail(404, "Discussion not found");
+    if (threadId === "options") return editor ? json({ authors: [...new Set(mine.map(row => row.messages[0].author))].map(id => ({ id, label: id.replace(/^account_|@.*$/g, "") })),
+      shares: this.shares.filter(row => row.slug === page.slug).map(({ id, mode, versionId, revoked }) => ({ id, mode, versionIds: [versionId ?? current(page).id], active: !revoked })) }) : fail(404, "Discussion not found");
     if (command === "GET " && (!threadId || threadId === "aggregate")) {
       if (threadId && !editor) fail(404, "Discussion not found");
       const versionId = query.get("versionId"), shareId = query.get("shareId");
@@ -663,19 +738,47 @@ export class Library {
       const messages = inside.flatMap(row => row.messages.filter(message => this.isUnread(message, key, owner)).map(({ id, createdAt }) => ({ id, threadId: row.id, createdAt }))).sort((a, b) => a.createdAt - b.createdAt);
       return json({ initialized: owner === null || this.readThrough.has(key), snapshotAt: now, hasMore: messages.length > this.unreadLimit, messages: messages.slice(0, this.unreadLimit) });
     }
+    if (threadId === "mentions") {
+      const q = (query.get("q") ?? "").toLowerCase(), found = this.people.filter(row => row.id !== owner && row.name?.toLowerCase().includes(q));
+      return json({ items: found.slice(0, 20).map(({ id, name }) => ({ userId: id, label: name })), truncated: found.length >= 20 });
+    }
+    if (threadId === "attachments") {
+      const picture = part ? this.images.get(part) ?? fail(404, "Image not found") : undefined;
+      if (request.method === "GET") return new Response(new Uint8Array(picture!.bytes), { headers: { "content-type": picture!.type } });
+      if (picture) {
+        if (picture.message || picture.owner !== owner) fail(404, "Image not found");
+        this.images.delete(part);
+        return json({ deleted: true });
+      }
+      if (!canReply) fail(403, "Image attachments are not allowed");
+      const form = await request.formData(), file = form.get("file") as File, id = this.key("cat_");
+      if (file.name.startsWith("broken")) fail(400, "Invalid or oversized image", { code: "image_invalid" });
+      this.images.set(id, { owner: owner!, name: file.name, type: file.type, bytes: new Uint8Array(await file.arrayBuffer()), scope: String(form.get("scope")) });
+      return json({ id }, 201);
+    }
     const input = request.method === "GET" ? {} : await request.json(), sent = JSON.stringify(input);
+    /** What the server checks in the same transaction as the comment. */
+    const extras = (added: FakeMessage, scope: object) => {
+      for (const { start, end, label, userId } of added.mentions) if (added.body!.slice(start, end) !== "@" + label || !this.people.some(row => row.id === userId && row.name === label)) fail(400, "Invalid mention range");
+      const pictures = added.images.map(id => this.images.get(id));
+      if (pictures.some(row => !row || row.message || row.owner !== owner || row.scope !== JSON.stringify(scope))) fail(409, "An image is unavailable in this discussion; upload it again", { code: "image_unavailable" });
+      for (const row of pictures) row!.message = added.id;
+      return added;
+    };
     const repeat = () => {
       const found = this.threads.flatMap(thread => thread.messages.map(message => ({ thread, message }))).find(({ message }) => message.author === owner && message.requestId === input.clientRequestId);
       return found && found.message.sent !== sent ? fail(409, "Request ID was already used for different content") : found;
     };
-    const message = (): FakeMessage => ({ id: this.key("cmsg_"), author: owner!, requestId: input.clientRequestId, sent, body: input.body.trim(), revision: 1, createdAt: Date.now(), format: input.bodyFormat, mentions: input.mentions ?? [], images: [], reactions: [] });
+    const message = (): FakeMessage => ({ id: this.key("cmsg_"), author: owner!, requestId: input.clientRequestId, sent, body: input.body.trim(), revision: 1, createdAt: Date.now(), format: input.bodyFormat, mentions: input.mentions ?? [], images: input.attachmentIds ?? [], reactions: [] });
     if (command === "POST " && !threadId) {
       if (!canReply) fail(403, "Comment creation is not allowed");
       const { siteId, versionId } = input.scope, edition = page.versions.find(row => row.id === versionId);
       if (siteId !== "site_" + page.slug || !edition || !Object.hasOwn(edition.files, input.anchor.filePath)) fail(400, "Comment file does not exist");
       const earlier = repeat();
       if (earlier) return json(detail(earlier.thread));
-      const thread: FakeThread = { id: this.key("cth_"), slug: page.slug, scope: input.scope, anchor: input.anchor, status: "open", revision: 1, messages: [message()] };
+      const thread: FakeThread = { id: this.key("cth_"), slug: page.slug, scope: input.scope, anchor: input.anchor, status: "open", revision: 1, messages: [extras(message(), input.scope)] };
+      const { quote } = input.anchor, plain = extracted(edition.files[input.anchor.filePath]).replace(/^Tab title\n/, "").replace(/\s/g, "");
+      if (quote && plain.includes(quote.exact.replace(/\s/g, ""))) thread.excerpt = quote.exact;
       this.threads.push(thread);
       return json(detail(thread), 201);
     }
@@ -689,7 +792,7 @@ export class Library {
     if (command === "GET messages") return json(paged(thread, Number(url.searchParams.get("cursor")), Number(url.searchParams.get("limit") ?? 30)));
     if (command === "POST messages") {
       if (!canReply) fail(403, "Replies are not allowed");
-      const earlier = repeat(), added = earlier?.message ?? message();
+      const earlier = repeat(), added = earlier?.message ?? extras(message(), { siteId: thread.scope.siteId, versionId: thread.scope.versionId, entry: thread.scope.entry });
       if (!earlier) thread.messages.push(added);
       return json(show(added, thread));
     }
@@ -697,6 +800,13 @@ export class Library {
       if (!detail(thread).permissions.canResolve) fail(403, "Action is not allowed");
       if (input.expectedRevision !== thread.revision) fail(409, "Thread changed; refresh before trying again");
       Object.assign(thread, { status: input.status, revision: thread.revision + 1 });
+      return json(detail(thread).thread);
+    }
+    if (command === "PATCH result") {
+      if (!detail(thread).permissions.canAssociateResult) fail(403, "Action is not allowed");
+      if (input.versionId && !page.versions.some(row => row.id === input.versionId)) fail(404, "Version not found");
+      if (input.expectedRevision !== thread.revision) fail(409, "Thread changed; refresh before trying again");
+      Object.assign(thread, { resultVersionId: input.versionId ?? undefined, revision: thread.revision + 1 });
       return json(detail(thread).thread);
     }
     const found = thread.messages.find(row => row.id === messageId) ?? fail(404, "Message not found"), rights = paged(thread, 0, Infinity).permissions[found.id];
@@ -714,6 +824,10 @@ export class Library {
     return json(show(found, thread));
   }
 
+  /** How many characters of a text the server sends at once. */
+  textPage = Infinity;
+  /** The pictures of comments: drafts without a message, which only their owner may discard. */
+  images = new Map<string, { owner: string; name: string; type: string; bytes: Uint8Array; scope: string; message?: string }>();
   /** How many unread messages the server names at once. */
   unreadLimit = 1000;
   /** Reading marks are kept for each place on its own, as in commentReadScopeKey. */
@@ -1159,10 +1273,11 @@ export class Library {
     if (action === "comments") {
       const query = new URL(request.url).searchParams, shareId = query.get("shareId"), member = manages && owner !== null;
       // As in src/lib/comments/access.ts: a link counts only with its token and ID, and the operator token opens no discussion that is not public.
-      const open = shareId ? link?.id === shareId && (!link.versionId || link.versionId === query.get("versionId"))
+      const own = page.owner !== null && page.owner === owner ? this.shares.find(row => row.id === shareId && row.slug === slug && !row.revoked) : undefined, through = own ?? link;
+      const open = shareId ? through?.id === shareId && (!through.versionId || through.versionId === query.get("versionId"))
         : member || query.get("versionId") === current(page).id && (["public", "anyone"].includes(terms.audience) || owner !== null && terms.audience !== "private");
       if (!open) fail(404, "Artifact not found");
-      const comments = member || (shareId ? link!.mode !== "view" : terms.comments);
+      const comments = shareId ? through!.mode !== "view" : member || terms.comments;
       return json({ canRead: comments, canCreate: owner !== null && comments, canResolveAny: canEdit, canModerate: member, canAggregate: canEdit });
     }
     if (action === "sharing") return this.panel(new URL(request.url).searchParams, page, owner, operator, terms.audience);
@@ -1282,9 +1397,9 @@ export class Library {
     return json({ items: rows.slice(0, 3), nextCursor: rows.length > 3 ? { time: last.createdAt, id: last.id } : null });
   }
 
-  private async route(request: Request, url: URL, identity?: Identity) {
+  private async route(request: Request, url: URL, identity?: Identity, anon?: string) {
     const { origin, pathname } = url;
-    const owner = identity?.id ?? null;
+    const owner = identity?.id ?? null, author = owner ?? anon ?? null;
     // Most reads answer an unknown token as if none had been sent. These say so.
     const unknown = !identity && /^Bearer ah[po]_/.test(request.headers.get("authorization") ?? "");
     if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|publications|uploads(\/.*)?|operations\/.*|notifications)$/.test(pathname))
@@ -1292,7 +1407,7 @@ export class Library {
     switch (request.method + " " + pathname) {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       case "GET /api/v1/auth/me":
-        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ? { id: identity.id, email: identity.email } : null,
+        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ? { id: identity.id, email: identity.email, guest: identity.guest } : null,
           token: identity && { id: tokenId(request.headers.get("authorization")!.slice(7)), scopes: identity.scopes ?? [], expiresAt: identity.expiresAt ?? null }, uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
       case "GET /api/v1/instance": return json({ displayName: "Shelf", analytics: { posthog: { apiKey: "phc_public", host: "https://eu.example" } }, signInEnabled: true, signInProvider: "google", signInDomains: ["example.com"], guestSignInEnabled: true, apiVersions: ["1"], release: "0.3.6", features: this.features });
       case "GET /healthz": return json({ status: "ok" });
@@ -1313,18 +1428,20 @@ export class Library {
         return json({ owned: [...this.sites.values()].filter(page => !page.deleted && page.owner === owner).map(listing), collaborating: [] });
       case "POST /api/v1/publications": return this.publication(await request.json(), owner);
       case "GET /api/v1/feed": return this.feed(url.searchParams, owner ?? fail(401, "Please sign in to read the feed", { code: "authentication_required" }));
-      case "GET /api/v1/search": return this.search(url.searchParams, owner);
+      case "GET /api/v1/search": return this.search(url.searchParams, author);
+      case "GET /api/v1/anonymous-feed": return this.listsAnonymous ? json({ owned: [...this.sites.values()].filter(page => anon && page.owner === anon && !page.deleted).map(listing), public: [] }) : fail(404, "Unavailable");
+      case "GET /api/v1/me/adopt": case "POST /api/v1/me/adopt": return this.adopt(request, identity, anon);
       case "POST /api/v1/artifacts": {
         const input = await submission(request);
-        const page = this.create(input, owner);
-        return json({ ...this.save(page, input), editToken: "edit-" + page.slug, liveNextSteps: this.liveNextSteps?.(page.slug),
+        const page = this.create(input, author);
+        return json({ ...this.save(page, input), ...this.temporary(page), editToken: "edit-" + page.slug, liveNextSteps: this.liveNextSteps?.(page.slug),
           notice: identity ? undefined : "Anonymous publish: bind an identity next time" });
       }
       case "POST /api/v1/uploads": {
         const { slug, title, package: bundle } = await request.json().catch(() => ({}));
         if (slug && !this.sites.has(slug)) fail(404, "site not found");
         const versionId = this.key("ver_");
-        this.uploads.set(versionId, { slug, title, versionId, owner, createdAt: Date.now(), source: bundle?.source ?? null, files: {}, archive: bundle?.source === "archive" ? bundle.name : undefined });
+        this.uploads.set(versionId, { slug, title, versionId, owner: author, createdAt: Date.now(), source: bundle?.source ?? null, files: {}, archive: bundle?.source === "archive" ? bundle.name : undefined });
         return json({ versionId }, 201);
       }
     }
@@ -1347,11 +1464,16 @@ export class Library {
     }
     if (area === "artifacts" && action === "connectors" && tail[1] === "secret") return this.connectorKey(request, identity, id, tail[0]);
     if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
+    if (area === "shares") return this.shared(request, url, identity, id, action);
+    if (area === "artifacts" && action === "main-sharing" && tail[0] === "unlock") {
+      const code = this.followed.get(id)?.audience === "passcode" ? this.mainLinks.get(id)?.passcode : undefined;
+      return code === undefined ? fail(404, "This link does not need a passcode") : this.unlock(request, "ah_main_site_" + id, code);
+    }
     if (area === "collections") return json(this.collections.get(id)?.(identity) ?? { state: "unavailable", items: [] });
-    if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
+    if (area === "uploads") return this.transfer(request, url, author, id, action, tail);
     if (area === "admin") return this.administer(request, url, identity, id, action, tail[0]);
     if (area === "tenants") return this.tenants(request, identity, id, action);
-    if (area === "artifacts") return this.site(request, url, owner, id, action, tail[0]);
+    if (area === "artifacts") return this.site(request, url, author, id, action, tail[0]);
     return fail(404, "not found");
   }
 
@@ -1359,10 +1481,14 @@ export class Library {
     const auth = request.headers.get("authorization");
     const url = new URL(request.url);
     this.requests.push({ auth, path: url.pathname, method: request.method });
+    const cookie = request.headers.get("cookie"), sent = /(?:^|; )reslope_anon=([^;]+)/.exec(cookie ?? "")?.[1];
+    if (cookie) this.cookies.push([request.method + " " + url.pathname, cookie]);
     if (this.rateLimitNext > 0) {
       --this.rateLimitNext;
       return json({ error: "rate limited" }, 429);
     }
+    const file = this.agentFiles.get(url.pathname.replace(/^\/for-agents\//, ""));
+    if (file) return new Response(file.body as BodyInit, { headers: { "content-type": file.type } });
     const picture = this.pictures.get(url.pathname);
     if (picture) return new Response(picture.bytes, { headers: { "content-type": picture.type } });
     const known = auth?.startsWith("Bearer ") ? this.tokens.get(auth.slice(7)) : undefined, identity = known?.ended ? undefined : known;
@@ -1374,7 +1500,11 @@ export class Library {
       if (saved.slug !== undefined && (!page || page.deleted)) fail(404, "Published artifact is no longer available", { code: "site_not_found" });
       return json(saved);
     }
-    const reply = await this.route(request, url, identity);
+    const creates = request.method === "POST" && /^\/api\/v1\/(artifacts|uploads|artifacts\/[^/]+\/fork)$/.test(url.pathname);
+    if (creates && !auth && this.setting("createPolicy") !== "open") fail(401, "Sign in to create a site");
+    const given = creates && !auth && !sent ? this.key("anon_") : undefined;
+    const reply = await this.route(request, url, identity, sent ?? given);
+    if (given) reply.headers.append("set-cookie", `reslope_anon=${given}; Path=/; HttpOnly`);
     if (key && request.method === "POST" && !url.pathname.includes("/comments") && reply.ok) this.receipts.set(key, await reply.clone().json());
     return reply;
   }

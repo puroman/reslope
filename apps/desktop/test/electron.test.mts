@@ -1337,6 +1337,18 @@ it("tells several accounts on one server apart, also with long names in the smal
   assert.deepEqual(await place(), [top, "4"]);
 });
 
+it("opens a server once when it is chosen twice at the same moment", async () => {
+  await startWithServers();
+  await stop();
+  await startAgain();
+  await eventually(() => ask("order").catch(() => null), [0, 1]);
+  // The app reads its list for both in turn, step by step, so neither has opened the page when the other one looks for it.
+  await ask("together", ["menu", "Servers", "Team"], ["menu", "Servers", "Team"]);
+  await eventually(() => shows(".switch b"), "Team");
+  await drawn(2);
+  assert.deepEqual(await ask("order"), [0, 2], "A second page is open");
+});
+
 it("removes the server on the screen when another one looks the same", async () => {
   await stop();
   profile = mkdtempSync(join(profiles, "next-"));
