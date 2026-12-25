@@ -6,7 +6,7 @@ import { assertPresentedBearerAlive, AuthError, isAdmin } from "@/lib/auth";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { BadRequestError } from "@/lib/errors";
 import { packageJobStatus, retryPackageJob, updateRecoveredPackageResult } from "@/lib/package-jobs";
-import { operationErrorResponse, publicationId, operationOwner, OperationError, recoverPublicationOperation } from "@/lib/publish-operation";
+import { operationErrorResponse, operationId, operationOwner, OperationError, recoverPublicationOperation } from "@/lib/publish-operation";
 import { assertOperationKey } from "@/lib/publishing/operations";
 import { assertMutationOrigin } from "@/lib/request-auth";
 import { resolveSession } from "@/lib/session";
@@ -169,7 +169,7 @@ export async function publishArtifact(
     headers.set("x-artifact-operation-input", publicationFingerprint(source, input, advancedShare));
     request = copyRequestContext(source, new Request(source.url, { method: "POST", headers, signal: source.signal }));
     const owner = await operationOwner(request);
-    journal = { operation: await publicationId(owner, key) };
+    journal = { operation: operationId(owner, key) };
     const recovered = await recoverPublicationOperation(request, legacyFingerprint);
     if (recovered?.result) {
       return { result: await replay(request, recovered.result, recovered.legacy, effects, dispatch, journal, owner), replayed: true };

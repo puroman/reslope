@@ -1,12 +1,12 @@
 import { json } from "@/lib/api-http";
 import { rbacQuery } from "@/lib/db";
-import { operationErrorResponse, operationOwner, operationUpload, publicationId, readableOperationResult } from "@/lib/publish-operation";
+import { operationErrorResponse, operationId, operationOwner, operationUpload, readableOperationResult } from "@/lib/publish-operation";
 import { findOperation } from "@/lib/publishing/operations";
 
 export async function GET(request: Request, context: { params: Promise<{ key: string }> }): Promise<Response> {
   try {
     const owner = await operationOwner(request);
-    const operation = await findOperation(rbacQuery, { id: await publicationId(owner, (await context.params).key), owner }, Date.now);
+    const operation = await findOperation(rbacQuery, { id: operationId(owner, (await context.params).key), owner }, Date.now);
     if (!operation) return json({ error: "Operation not found", code: "operation_not_found" }, 404);
     const { state: status, expiresAt } = operation;
     if (status === "expired") {
