@@ -37,477 +37,484 @@
    ]
   },
   {
+   "name": "escape-string-regexp",
+   "license": "MIT",
+   "texts": [
+    6
+   ]
+  },
+  {
    "name": "expo",
    "license": "MIT",
    "texts": [
-    6,
     7,
     8,
-    9
+    9,
+    10
    ]
   },
   {
    "name": "expo-asset",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-constants",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-crypto",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-file-system",
    "license": "MIT",
    "texts": [
-    6,
-    10
+    7,
+    11
    ]
   },
   {
    "name": "expo-font",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-glass-effect",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-keep-awake",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-linking",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-modules-core",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-modules-jsi",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-navigation-bar",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-router",
    "license": "MIT",
    "texts": [
-    6,
-    11
+    7,
+    12
    ]
   },
   {
    "name": "expo-secure-store",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-splash-screen",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-status-bar",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-system-ui",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "expo-web-browser",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "@expo/cli",
    "license": "MIT",
    "texts": [
-    6,
-    12
+    7,
+    13
    ]
   },
   {
    "name": "@expo/dom-webview",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "@expo/log-box",
    "license": "MIT",
    "texts": [
-    6
+    7
    ]
   },
   {
    "name": "@expo/metro-runtime",
    "license": "MIT",
    "texts": [
-    6,
-    13
+    7,
+    14
    ]
   },
   {
    "name": "@expo/ui",
    "license": "MIT",
    "texts": [
-    6,
-    14
+    7,
+    15
    ]
   },
   {
    "name": "fast_float",
    "license": "MIT",
    "texts": [
-    15
+    16
    ]
   },
   {
    "name": "flow-enums-runtime",
    "license": "MIT",
    "texts": [
-    16
+    17
    ]
   },
   {
    "name": "fmt",
    "license": "MIT",
    "texts": [
-    17
+    18
    ]
   },
   {
    "name": "Folly",
    "license": "Apache-2.0, MIT",
    "texts": [
-    18
+    19
    ]
   },
   {
    "name": "glog",
    "license": "BSD-3-Clause",
    "texts": [
-    19
+    20
    ]
   },
   {
    "name": "Hermes",
    "license": "MIT",
    "texts": [
-    20
+    21
    ]
   },
   {
    "name": "invariant",
    "license": "MIT",
    "texts": [
-    21
+    22
    ]
   },
   {
    "name": "memoize-one",
    "license": "MIT",
    "texts": [
-    22
+    23
    ]
   },
   {
    "name": "nanoid",
    "license": "MIT",
    "texts": [
-    23
+    24
    ]
   },
   {
    "name": "nullthrows",
    "license": "MIT",
    "texts": [
-    24
+    25
    ]
   },
   {
    "name": "promise",
    "license": "MIT",
    "texts": [
-    25
+    26
    ]
   },
   {
    "name": "@radix-ui/react-compose-refs",
    "license": "MIT",
    "texts": [
-    26
+    27
    ]
   },
   {
    "name": "@radix-ui/react-slot",
    "license": "MIT",
    "texts": [
-    26
+    27
    ]
   },
   {
    "name": "@radix-ui/utils",
    "license": "MIT",
    "texts": [
-    26
+    27
    ]
   },
   {
    "name": "react",
    "license": "MIT",
    "texts": [
-    20
+    21
    ]
   },
   {
    "name": "react-fast-compare",
    "license": "MIT",
    "texts": [
-    27
+    28
    ]
   },
   {
    "name": "react-freeze",
    "license": "MIT",
    "texts": [
-    28
+    29
    ]
   },
   {
    "name": "react-native",
    "license": "MIT",
    "texts": [
-    20,
-    29,
-    30
+    21,
+    30,
+    31
    ]
   },
   {
    "name": "react-native-gesture-handler",
    "license": "MIT",
    "texts": [
-    31
+    32
    ]
   },
   {
    "name": "react-native-is-edge-to-edge",
    "license": "MIT",
    "texts": [
-    32
+    33
    ]
   },
   {
    "name": "react-native-reanimated",
    "license": "MIT",
    "texts": [
-    31,
-    33
+    32,
+    34
    ]
   },
   {
    "name": "react-native-safe-area-context",
    "license": "MIT",
    "texts": [
-    34
+    35
    ]
   },
   {
    "name": "react-native-screens",
    "license": "MIT",
    "texts": [
-    35
+    36
    ]
   },
   {
    "name": "react-native-webview",
    "license": "MIT",
    "texts": [
-    14
+    15
    ]
   },
   {
    "name": "react-native-worklets",
    "license": "MIT",
    "texts": [
-    36
+    37
    ]
   },
   {
    "name": "@react-native/asset-utils",
    "license": "MIT",
    "texts": [
-    20
+    21
    ]
   },
   {
    "name": "@react-native/js-polyfills",
    "license": "MIT",
    "texts": [
-    20,
-    37
+    21,
+    38
    ]
   },
   {
    "name": "@react-native/normalize-colors",
    "license": "MIT",
    "texts": [
-    20
+    21
    ]
   },
   {
    "name": "@react-native/virtualized-lists",
    "license": "MIT",
    "texts": [
-    20
+    21
    ]
   },
   {
    "name": "regenerator-runtime",
    "license": "MIT",
    "texts": [
-    38
+    39
    ]
   },
   {
    "name": "Reslope",
    "license": "MIT",
    "texts": [
-    39
+    40
    ]
   },
   {
    "name": "scheduler",
    "license": "MIT",
    "texts": [
-    20
+    21
    ]
   },
   {
    "name": "semver",
    "license": "ISC",
    "texts": [
-    40
+    41
    ]
   },
   {
    "name": "SocketRocket",
    "license": "BSD-3-Clause",
    "texts": [
-    41
+    42
    ]
   },
   {
    "name": "stacktrace-parser",
    "license": "MIT",
    "texts": [
-    42
+    43
    ]
   },
   {
    "name": "standard-navigation",
    "license": "MIT",
    "texts": [
-    43
+    44
    ]
   },
   {
    "name": "T3 Code",
    "license": "MIT",
    "texts": [
-    44
+    45
    ]
   },
   {
    "name": "@ungap/structured-clone",
    "license": "ISC",
    "texts": [
-    45
+    46
    ]
   },
   {
    "name": "uniwind",
    "license": "MIT",
    "texts": [
-    46
+    47
    ]
   },
   {
    "name": "warn-once",
    "license": "MIT",
    "texts": [
-    47
+    48
    ]
   },
   {
    "name": "whatwg-fetch",
    "license": "MIT",
    "texts": [
-    48
+    49
    ]
   },
   {
    "name": "whatwg-url-minimum",
    "license": "MIT",
    "texts": [
-    49
+    50
    ]
   },
   {
    "name": "zod",
    "license": "MIT",
    "texts": [
-    50
+    51
    ]
   }
  ],
@@ -518,6 +525,7 @@
   "MIT License\n\nCopyright (c) 2018 Dan Burzo\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
   "Copyright (c) 2021 Björn Ottosson\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
   "Copyright 2006-2011, the V8 project authors. All rights reserved.\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n* Neither the name of Google Inc. nor the names of its\ncontributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
+  "MIT License\n\nCopyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
   "The MIT License (MIT)\n\nCopyright (c) 2015-present 650 Industries, Inc. (aka Expo)\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
   "Copyright © 2026 650 Industries.\nCopyright © Meta Platforms, Inc. and affiliates.\n\nThis source code is licensed under the MIT license found in the LICENSE file in the root directory of this source tree.\n\nForked from React Native's DOMException implementation\nhttps://github.com/facebook/react-native/blob/f5bd86c31105bb6a994acb03c8149bd7ee03dac6/packages/react-native/src/private/webapis/errors/DOMException.js",
   "Copyright (c) 650 Industries.\nCopyright (c) Facebook, Inc. and its affiliates.\n\nThis source code is licensed under the MIT license found in the LICENSE file in the root directory of this source tree.",
