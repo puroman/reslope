@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { assignable } from "@/lib/access/membership";
-import { resolveAdmin, tokenAdmin } from "@/lib/admin";
+import { administrator, resolveAdmin, tokenAdmin } from "@/lib/admin";
 import { assertPresentedBearerAlive, AuthError, EditForbiddenError } from "@/lib/auth";
 import { assertSessionCurrent, currentSite } from "@/lib/authorized-commit";
-import { describePermissions, requirePermission } from "@/lib/authz";
+import { describePermissions, requirePermission, requireVisiblePermission } from "@/lib/authz";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { BadRequestError } from "@/lib/errors";
 import { assertNoGuestGrant, isGuestUser } from "@/lib/guest";
@@ -37,7 +37,8 @@ export function resourceFromRequest(request: Request) {
   return resource.parse({ type: params.get("resourceType"), id: params.get("resourceId") });
 }
 
-function reject(statusCode: 404 | 409, message = "Resource not found"): never {
+const MISSING = "Resource not found";
+function reject(statusCode: 404 | 409, message = MISSING): never {
   throw Object.assign(new Error(message), { statusCode });
 }
 
@@ -52,7 +53,7 @@ async function authorize(request: Request, target: Resource, write?: { session: 
   }
   const site = await liveSite(target.id);
   const permission = write?.admin ? "site.admins.manage" : "site.members.manage";
-  await requirePermission(request, site, permission, session, !write);
+  await requireVisiblePermission(request, site, permission, MISSING, session, !write);
   return { session, tenantId: site.tenantId, site };
 }
 
@@ -138,10 +139,10 @@ async function insertGrant(q: RbacQuery, { resource, subject, roleId }: Grant, a
   return row;
 }
 
-/** A token learns nothing about the roles of a workspace that its person does not belong to. */
-async function hiddenFromToken(session: Session | null, { resource_tenant_id: tenant }: Row) {
-  return tenant != null && !!session && !!personalTokenId(session)
-    && !await memberRole(String(tenant), session.userId) && !await tokenAdmin(session);
+/** Only its administrators learn that a role on a workspace exists. A token of theirs without the power is told so. */
+async function hiddenRole(request: Request, session: Session | null, { resource_tenant_id: tenant }: Row) {
+  if (tenant == null || await resolveAdmin(request, session)) return false;
+  return !session || await memberRole(String(tenant), session.userId) !== "admin" && !await administrator(session.userId);
 }
 
 type Change = Grant | z.infer<typeof edit> | z.infer<typeof revoke>;
@@ -160,7 +161,7 @@ export async function mutateBinding(request: Request, input: unknown, bindingId?
   return rbacTransaction(async q => {
     await assertSessionCurrent(q, session);
     const [old] = bindingId ? await q("SELECT * FROM role_bindings WHERE id=$1", [bindingId]) : [];
-    if (bindingId && (!old || await hiddenFromToken(session, old))) reject(404);
+    if (bindingId && (!old || await hiddenRole(request, session, old))) reject(404);
     const target = "resource" in change ? change.resource : targetOf(old);
     const who = "subject" in change ? change.subject : {
       type: old.subject_type, id: old.subject_user_id ?? old.subject_tenant_id,
