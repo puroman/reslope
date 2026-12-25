@@ -1,3 +1,5 @@
+import type { ServerFeature } from "@reslope/contracts/features";
+import type { PublicInstance } from "@reslope/contracts/instance";
 import { managementReasonHeaders } from "@reslope/contracts/management-reason";
 
 type Call = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; signal?: AbortSignal };
@@ -15,6 +17,12 @@ export async function sharingRequest<T>(request: typeof fetch, path: string, { m
   });
   if (!response.ok) throw Object.assign(new Error(answer?.error || "Request failed"), { status: response.status, code: answer?.code });
   return answer;
+}
+
+/** Whether the server compares a change with what the person saw. The desktop app also talks to older ones, which refuse the extra fields. */
+export async function comparesSharing(request: typeof fetch) {
+  const { features } = await sharingRequest<PublicInstance>(request, "/api/v1/instance");
+  return features?.includes("sharing-confirmation" satisfies ServerFeature) ?? false;
 }
 
 export const failureText = (error: unknown) => error instanceof Error ? error.message : "Request failed";
