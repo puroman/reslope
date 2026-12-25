@@ -663,7 +663,7 @@ workspaces:
 - **Numbers count as YAML reads them:** `010` and `1e1` are 10. `diff` shows the value that counts.
 - **A wrong file is refused as a whole.** All problems are named at once, each with its place: unknown keys, wrong types, entries
   that are there twice, unknown settings and people, or another server. A key that is there twice in the same map is not noticed:
-  the last one counts.
+  the last one counts. Only `apply --prune` refuses it for the keys that decide who is removed.
 - A saved setting that the server cannot use is `null` in the file. `export` warns on standard error, and `diff` lists it under
   `invalidSettings`.
 - The settings and the list of workspaces are read again at the end. If they moved, everything is read once more; if they move
@@ -694,9 +694,10 @@ workspaces:
   exit code is 4. A file that already matches the server exits with 0, also with an old `revision`. After exit 4, look at
   `admin diff`, then export again, or take the line out. **Without a `revision` there is no such check.** It is also exit 4 when
   something changes while you answer the question.
-- **Afterwards the server is read once more.** Write the new `revision` of the answer into the file, and the ID of a new workspace,
-  which is in the step `workspace.create`. `differences` has what still differs; after a complete run that is exit 4, because somebody
-  else changed it. These fields are `null` if the server could not be read. If the file does not fit the server any more, for example
+- **Afterwards the server is read once more.** After exit 0, write the new `revision` of the answer into the file, and the ID of a new
+  workspace, which is in the step `workspace.create`. For a file that you use with `--prune`, take the `revision` only from a run with
+  `--prune` that ended with exit 0; otherwise export again.
+- `differences` has what still differs; after a complete run that is exit 4, because somebody else changed it. These fields are `null` if the server could not be read. If the file does not fit the server any more, for example
   because an address moved to another account, `problems` says why, and `differences` and `onlyOnServer` are `null`.
 
 #### Remove what you deleted from the file
@@ -712,14 +713,19 @@ reslope admin apply server.yaml --prune --yes
   `tagGroups`.** Only where the file has that list: a workspace without `members`, a workspace that is not in the file, and a file
   without `tagGroups` keep what they have. `members: []` means nobody. It never deletes a workspace, an account or an artifact.
 - **The file needs its `revision`** (otherwise exit 2), and the server has to be in that state (otherwise exit 4). So somebody who was
-  added after the export is never removed by an old file. A run that stopped partway changes the revision too: look at `admin diff`,
-  export again, and make what is left of your change there.
+  added after the export is never removed by an old file. The one thing it cannot see is a member who was removed and added back with the
+  same role and address. A run that stopped partway usually changes the revision too.
+- **After exit 4 or 5, export again and make your change in the new file.** Do not only copy the new `revision` into the old file:
+  `--prune` would then also remove whoever was added meanwhile. The answer lists them, with `--json` under `onlyOnServer`. For
+  `admin diff` they are not a difference, so it can exit with 0.
+- **Each entry has a key only once.** If `tagGroups`, `workspaces`, `members`, `id`, `email`, `slug` or `name` is there twice in one
+  entry, or an anchor or merge of YAML repeats it, nothing is sent (exit 2). The message names the lines.
 - **A removal has the consequences of `workspace members remove` and `tag-groups remove`:** roles given to the person on single
   artifacts of the workspace are gone for good. The question and `--dry-run` begin with the number of people who are removed.
 - **What blocks a removal is found before anything is sent** (exit 2): the workspace is the person's default, they own artifacts in it,
   no active administrator would be left once the whole file is applied, or the workspace stays disabled.
-- Each member and group is read again just before its removal. If they are gone already, the step has `"changed": false`. If the role,
-  the label or a blocker is new, the run stops there.
+- Each member and group is read again just before its removal. If they are gone already, the step has `"changed": false`, and the
+  text says so. If the role, the label or a blocker is new, the run stops there.
 - `peopleRemoved` with `--json` is the number of different people: in a preview those who would be removed, afterwards those who
   were. It is `null` when the server did not confirm a removal.
 

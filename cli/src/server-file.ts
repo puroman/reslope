@@ -93,6 +93,37 @@ function notes() {
 }
 
 const isMap = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const deciding = ["tagGroups", "workspaces", "members", "id", "email", "slug", "name"], anywhere = new RegExp(`(?<![&*!\\w])(?:${deciding.join("|")})(?!\\w)`, "g");
+/**
+ * The keys that decide who is removed, where an entry has one twice or an anchor repeats it: the parser takes the last one and does not say so.
+ * So every such word gets a number and the text is parsed once more. Then the parser itself shows each place that it takes for a key.
+ */
+export function repeatedKeys(source: string): string[] {
+  const offsets: number[] = [], numbered = source.replace(anywhere, (word, at: number) => `${word}__${offsets.push(at) - 1}__`), found = new Map<string, { written: Set<number>; twice: Set<number>; read: number }>();
+  const row = (name: string) => found.get(name) ?? found.set(name, { written: new Set(), twice: new Set(), read: 0 }).get(name)!;
+  /** Visits every map. A valid file is not deeper than this, and an anchor can hold itself. */
+  function visit(value: unknown, each: (keys: string[]) => void, depth = 0) {
+    if (value === null || typeof value !== "object" || depth > 5) return;
+    if (!Array.isArray(value)) each(Object.keys(value));
+    for (const item of Object.values(value)) visit(item, each, depth + 1);
+  }
+  visit(Bun.YAML.parse(numbered), keys => {
+    const here = new Map<string, number>();
+    for (const key of keys) {
+      // One without a number is written with an escape.
+      const [, name = key, digits = "-1"] = /^(\w+?)__(\d+)__$/.exec(key) ?? [], at = Number(digits), { written, twice } = row(name), other = here.get(name);
+      if (!deciding.includes(name)) continue;
+      if (other !== undefined) twice.add(other);
+      if (other !== undefined || written.has(at) || at < 0) twice.add(at);
+      written.add(at); here.set(name, at);
+    }
+  });
+  visit(Bun.YAML.parse(source), keys => { for (const key of keys) row(key).read++; });
+  const lineOf = (at: number) => at < 0 ? "?" : source.slice(0, offsets[at]).split("\n").length;
+  return [...found].filter(([, { twice }]) => twice.size).map(([name, { written, twice, read }]) => t("{name}: this key is there twice in one entry, or an anchor repeats it (line {lines}; written: {written}, read: {read}). With --prune each entry must have it once, without YAML anchors or merges: otherwise somebody whom the file names could be removed",
+    { name, lines: [...new Set([...twice].map(lineOf))].join(", "), written: written.size, read }));
+}
+
 /** Reads a file without asking the server. Without `file` it cannot be read at all. */
 export function parseFile(source: string): { file?: Given; problems: string[] } {
   let document: unknown;

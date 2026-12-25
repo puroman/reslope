@@ -33,6 +33,9 @@ interface Step {
 const view = ({ step, places, workspace, member, title, effects }: Step) => ({ step, places, workspace: workspace && { ...workspace }, member, title: title(), effects });
 const person = (account: AdminAccount) => memberName(outsider(account, ""));
 
+/** Somebody else changed what a step is about. */
+const halted = (message: string) => new CliError(oneLine(message), EXIT.changed);
+
 /** The members whose role is not as in the file, with the role they have now. */
 const roleChanges = ({ found, members = [] }: MatchedWorkspace) => members.map(row => ({ ...row, was: found?.members.find(({ id }) => id === row.id)?.role ?? null })).filter(row => row.role !== row.was);
 
@@ -131,7 +134,7 @@ function stepsOf(c: ReslopeClient, compared: Compared, tenants: Workspace[], sav
     steps.push({ step: "tagGroup.remove", places: [place], title: () => t("Remove the tag group {name} ({label})", { name, label }), effects: ungrouped({ name, label }), async run() {
       const now = await reading(() => readGroup(c, name));
       if (now.label === null) return false;
-      if (now.label !== label) throw new CliError(t("Nothing was sent for this step: the label of the tag group {name} is {label} now.", { name, label: now.label }), EXIT.changed);
+      if (now.label !== label) throw halted(t("Nothing was sent for this step: the label of the tag group {name} is {label} now.", { name, label: now.label }));
       return dropGroup(c, save, name, () => readGroup(c, name).then(({ label }) => label === null, () => false));
     } });
   }
@@ -160,7 +163,7 @@ function stepsOf(c: ReslopeClient, compared: Compared, tenants: Workspace[], sav
         async run() {
           const target = { id: workspace.id!, name: workspace.name }, known = await reading(() => membersOf(c, target)), before = known.find(({ userId }) => userId === id) ?? outsider(account, target.id);
           if (before.role === role) return false;
-          if (before.role !== was) throw new CliError(t("Nothing was sent for this step: in {workspace}, {person} is {role} now.", { ...words(), role: roleName(before.role) }), EXIT.changed);
+          if (before.role !== was) throw halted(t("Nothing was sent for this step: in {workspace}, {person} is {role} now.", { ...words(), role: roleName(before.role) }));
           const adding = was === null ? { email: await addressOf(c, account, target.id), known } : undefined;
           try { return (await sendMember(c, target, { before, role, adding })).changed; }
           catch (error) {
@@ -178,7 +181,7 @@ function stepsOf(c: ReslopeClient, compared: Compared, tenants: Workspace[], sav
           const target = { id: workspace.id!, name: workspace.name }, now = (await reading(() => membersOf(c, target))).find(({ userId }) => userId === id);
           if (!now) return false;
           const reason = now.role !== row.role ? t("in {workspace}, {person} is {role} now.", { ...words(), role: roleName(now.role) }) : now.removalBlockers.length ? [t("{person} cannot be removed from {workspace} any more:", words()), ...now.removalBlockers.map(({ text }) => text)].join(" ") : undefined;
-          if (reason) throw new CliError(t("Nothing was sent for this step: {reason}", { reason }), EXIT.changed);
+          if (reason) throw halted(t("Nothing was sent for this step: {reason}", { reason }));
           return (await sendMember(c, target, { before: now, role: null })).changed;
         } });
     }
@@ -198,8 +201,9 @@ export function administerApply(admin: Command, session: Session, { say, asAdmin
     .option("--prune", t("also remove members and tag groups that are missing from a list in the file; the file needs its revision"))
     .addHelpText("after", t("Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. What the file does not mention stays as it is. The whole file is checked first; then the steps are sent one by one, and it stops at the first that fails. Exit codes: 0 done or nothing to do, 2 the file is wrong, 4 the server changed since the export or meanwhile, 5 something was saved, but not everything. A file with an old revision is refused only if it would change something. The answer lists what is done, what failed and what is not done. Nothing is undone.") + " " + t("--prune takes the members out of a workspace whom its list of members in the file does not name, and removes the tag groups that tagGroups does not name. Without such a list everything stays, and it never deletes a workspace, an account or an artifact."))
     .action(async (name: string, { dryRun, yes, prune }: { dryRun?: true; yes?: true; prune?: true }) => {
-      const confirm = confirmation(yes ?? dryRun), read = await openFile(session, c => search(c, ""), name);
+      const confirm = confirmation(yes ?? dryRun), read = await openFile(session, c => search(c, ""), name, prune);
       const look = oneLine(t("See what differs before you decide: {command}", { command: next("admin diff", name === "-" ? "FILE" : name) }));
+      const fresh = prune ? "\n" + t("To go on, export again and make your change in the new file. Do not only copy the new revision into this file: --prune would then also remove whoever was added meanwhile.") : "";
       let stage: Stage;
       const careful: Save = async (send, options) => {
         try {
@@ -237,18 +241,22 @@ export function administerApply(admin: Command, session: Session, { say, asAdmin
         };
         /** Null if a removal had no clear answer. */
         const counted = (peopleRemoved: number | null) => prune && { peopleRemoved };
-        const stays = (compared: Compared) => {
+        const stays = (compared: Compared, ran?: true) => {
           const { problems, state: { invalidSettings } } = compared, covered = problems.length ? [] : missing(compared);
-          // What --prune removes is among the steps.
+          // Before the run, what --prune removes is among the steps.
           const onlyOnServer = prune ? compared.onlyOnServer.filter(row => !covered.includes(row)) : compared.onlyOnServer;
           if (problems.length) return say([t("The file does not fit the server any more, so the two could not be compared:"), ...problems.map(line => "  " + line)]);
           if (onlyOnServer.length) say([count(onlyOnServer.length, "Not in the file, so it stays: {n}", "Not in the file, so they stay: {n}")]);
           for (const row of onlyOnServer) io.out(line(row, shown(row.kind, row.server)));
+          if (prune && ran && covered.length) {
+            say([t("Not in the file, but still on the server or there again: {n}", { n: covered.length })]);
+            for (const row of covered) io.out(line(row, shown(row.kind, row.server)));
+          }
           if (!prune && covered.length) say([t("--prune removes the members and tag groups that are missing from a list in the file.")]);
           say(invalidSettings.map(unusable));
         };
         if (!steps.length) return emit({ changed: false, done: [], failed: null, notDone: [], ...counted(0), ...state(found) }, () => { say([t("No differences. Nothing was sent.")]); stays(found); });
-        if (serverChanged) throw new CliError(t("Nothing was sent. The server is not as it was when this file was exported.") + " " + look + "\n" + t(prune ? "Then export again and make your change there. A run of this file that stopped partway changes the revision too, and --prune does not work with an old one." : "Then export again and make your change there, or take the line \"revision\" out of the file to apply it to the server as it is now."), EXIT.changed);
+        if (serverChanged) throw new CliError(t("Nothing was sent. The server is not as it was when this file was exported.") + " " + look + (prune ? fresh + " " + t("A run of this file that stopped partway usually changes the revision too.") : "\n" + t("Then export again and make your change there, or take the line \"revision\" out of the file to apply it to the server as it is now.")), EXIT.changed);
 
         const views = steps.map(view), leaving = removals(steps);
         const headline = prune ? [leaving ? count(leaving, "{n} person is removed from a workspace and loses access.", "{n} people are removed from a workspace and lose access.") : t("Nobody is removed from a workspace.")] : [];
@@ -277,17 +285,17 @@ export function administerApply(admin: Command, session: Session, { say, asAdmin
         const notDone = steps.slice(done.length + 1).map(view), part = (head: string, rows: ReturnType<typeof view>[]) => rows.length ? [t(head), ...lines(rows)] : [];
         const left = failed?.step === "member.remove" && failed.maybeSaved && !saved ? null : removals([...done.filter(row => row.changed), ...failed && saved ? [failed] : []]);
         emit({ changed: changed || (failed?.maybeSaved ? null : false), done, failed, notDone, ...counted(left), ...state(now) }, () => {
-          if (prune && left !== null) say([left ? count(left, "{n} person was removed from a workspace and lost access.", "{n} people were removed from a workspace and lost access.") : t("Nobody was removed from a workspace.")]);
-          say([...part("Done:", done), ...part(saved ? "Saved, but it is not as asked now, or could not be checked:" : failed?.maybeSaved ? "Failed, but it may have been saved:" : "Failed:", failed ? [failed] : []), ...part("Not done:", notDone),
+          if (prune && left !== null) say([left ? count(left, "This run removed {n} person from a workspace, who lost access.", "This run removed {n} people from a workspace, who lost access.") : t("This run removed nobody from a workspace.")]);
+          const idle = done.filter(row => !row.changed).map(row => ({ ...row, effects: [], title: row.title + ": " + t(row.step.endsWith(".remove") ? "already gone, this run changed nothing" : "it was so already, this run changed nothing") }));
+          say([...part("Done:", done.filter(row => row.changed)), ...part("Not needed any more:", idle), ...part(saved ? "Saved, but it is not as asked now, or could not be checked:" : failed?.maybeSaved ? "Failed, but it may have been saved:" : "Failed:", failed ? [failed] : []), ...part("Not done:", notDone),
             ...now ? [t("Revision of the server now: {revision}", { revision: now.revision })] : []]);
-          if (now) stays(now);
+          if (now) stays(now, true);
         });
-        if (failure && !changed) throw failure.error;
-        if (problem) throw new CliError([t("The file was applied only in part."), problem.message, ...problem.message.includes(look) ? [] : [look],
-          ...prune ? [t("With --prune a file is applied only to the state it was exported from. What this run saved changes the revision of the server, so for the rest export again and make your change there.")] : []].join("\n"), EXIT.partly, { cause: failure!.error });
+        if (failure && !changed) throw prune && problem!.exit !== EXIT.signIn ? new CliError(problem!.message + fresh, problem!.exit, { cause: failure.error, code: problem!.code }) : failure.error;
+        if (problem) throw new CliError([t("The file was applied only in part."), problem.message, ...problem.message.includes(look) ? [] : [look]].join("\n") + fresh, EXIT.partly, { cause: failure!.error });
         if (!now) io.err(t("The server confirmed every step, but reading it again failed.") + " " + look);
-        else if (now.problems.length) throw new CliError(t("The server confirmed every step, but the file does not fit it any more, so the two could not be compared: somebody else may have changed it.") + " " + look, EXIT.changed);
-        else if (now.differences.length || prune && missing(now).length) throw new CliError(t("The server confirmed every step, but it differs from the file again: somebody else may have changed it.") + " " + look, EXIT.changed);
+        else if (now.problems.length) throw new CliError(t("The server confirmed every step, but the file does not fit it any more, so the two could not be compared: somebody else may have changed it.") + " " + look + fresh, EXIT.changed);
+        else if (now.differences.length || prune && missing(now).length) throw new CliError(t("The server confirmed every step, but it differs from the file again: somebody else may have changed it.") + " " + look + fresh, EXIT.changed);
       });
     });
 }
