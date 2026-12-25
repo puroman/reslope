@@ -5,13 +5,16 @@
  *
  * Standard input is a pipe of the app. When it ends, however the app ended, the database stops. "ready" on standard output says
  * that the database answers. The keeper ends when the database has ended: with 0 after the app asked for it, with 75 if somebody
- * else has the library open, and otherwise with what the database ended with.
+ * else has the library open, and otherwise with what the database ended with, also when it had to be ended by force.
  *
  * Two locks say who is there. They end with the last process that holds them, so they never need cleaning up.
  *   The data directory: the keeper takes it and every process of the database inherits it. If it is free, none of them lives, and
  *   a postmaster.pid is left over, even if its number belongs to another program by now.
  *   PG_VERSION, which PostgreSQL never writes again: only for the keeper. If it is taken, another app has the library open.
  *   If only the first one is taken, the keeper of that database was killed, and this one stops the database before it starts its own.
+ *
+ * PostgreSQL also writes its number beside its socket, and refuses to start if that belongs to another program by now. So the app
+ * gives it a new folder for the socket at each start (-k). After "ready" nobody uses the older ones, and the app can remove them.
  *
  * It opens every file from the data directory, so it never puts a path together and no path can be too long for it.
  */
@@ -28,6 +31,9 @@
 #include <unistd.h>
 #ifdef __APPLE__
 #include <libproc.h>
+#define AWAKE CLOCK_UPTIME_RAW
+#else
+#define AWAKE CLOCK_MONOTONIC
 #endif
 
 enum { IN_USE = 75, WRONG_USE = 64, RIVAL_MS = 6000, FAST_MS = 10000, GIVE_UP_MS = 20000 };
@@ -38,9 +44,10 @@ static void wake(int number) { (void)number; }
 
 static int failed(const char *what) { perror(what); return 1; }
 
+/* Without the time that the computer sleeps, or a quit that spans it would use force at once. */
 static long now(void) {
   struct timespec time;
-  clock_gettime(CLOCK_MONOTONIC, &time);
+  clock_gettime(AWAKE, &time);
   return (long)time.tv_sec * 1000 + time.tv_nsec / 1000000;
 }
 
@@ -101,6 +108,11 @@ static int is_database(pid_t pid, int data) {
 #endif
 }
 
+/* First "fast": it ends the sessions and writes everything. Then "immediate": the next start repairs from the log. Then by force. */
+static void stop(pid_t database, long waited) {
+  kill(database, waited > GIVE_UP_MS ? SIGKILL : waited > FAST_MS ? SIGQUIT : SIGINT);
+}
+
 static void prepare_signals(void) {
   struct sigaction action = { .sa_handler = leave };
   sigset_t held;
@@ -146,6 +158,8 @@ int main(int count, char **values) {
     fputs("keeper <data directory> <postgres> [arguments of postgres...]\n", stderr);
     return WRONG_USE;
   }
+  /* Takes 0 to 2 if the app has closed one, or a lock would get its number and be lost in the new process. */
+  for (int file = 0; file >= 0 && file < 3;) file = open("/dev/null", O_RDWR);
   /* What else the app had open is not for the keeper or the database. */
   long most = sysconf(_SC_OPEN_MAX);
   for (int file = 3; file < (most < 0 || most > 65536 ? 65536 : most); file++) close(file);
@@ -169,13 +183,13 @@ int main(int count, char **values) {
     if (locked < 0) return failed("keeper: lock");
     if (gone) return 0;
     long waited = now() - start;
-    if (waited > GIVE_UP_MS) {
+    if (waited > GIVE_UP_MS + FAST_MS) {
       fputs("keeper: the earlier database does not stop\n", stderr);
       return 1;
     }
     /* If its first process is gone already, the others end by themselves, and the number can be anybody's. */
     pid_t old = read_pid(data, &ready);
-    if (is_database(old, data)) kill(old, waited > FAST_MS ? SIGQUIT : SIGINT);
+    if (is_database(old, data)) stop(old, waited);
   }
   if (is_database(read_pid(data, &ready), data)) {
     fputs("keeper: this library is open in a database that no app has started\n", stderr);
@@ -190,17 +204,19 @@ int main(int count, char **values) {
 
   long asked = 0;
   for (int answers = 0, status;;) {
-    if (waitpid(database, &status, WNOHANG) == database) return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    if (waitpid(database, &status, WNOHANG) == database) {
+      if (WIFEXITED(status)) return WEXITSTATUS(status);
+      /* Asked in its first moments, before it listens to signals, it just ends. It has not written anything yet. */
+      return asked && WTERMSIG(status) == SIGINT ? 0 : 128 + WTERMSIG(status);
+    }
     if (!answers && read_pid(data, &ready) == database && ready) {
       answers = 1;
       puts("ready");
       fflush(stdout);
     }
     if (gone) {
-      /* First "fast": it ends the sessions and writes everything. Then "immediate": the next start repairs from the log. */
       if (!asked) asked = now();
-      long waited = now() - asked;
-      kill(database, waited > GIVE_UP_MS ? SIGKILL : waited > FAST_MS ? SIGQUIT : SIGINT);
+      stop(database, now() - asked);
     }
     rest(gone ? 100 : answers ? -1 : 10);
   }
