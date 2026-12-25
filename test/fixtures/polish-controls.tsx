@@ -2,7 +2,7 @@ import "@reslope/ui/design/tokens.css";
 import "../../apps/web/src/base.css";
 import { X } from "lucide-react";
 import { createRoot } from "react-dom/client";
-import { Banner, Button, Checkbox, ChoiceGroup, ChoiceItem, Input, NavItem, Pressable, SearchField, Segmented, Select, Switch, Tab, TabList, Tabs, Textarea, touchLink } from "@reslope/ui/design";
+import { Banner, Button, Checkbox, Input, NavItem, Pressable, SearchField, Segmented, Select, Switch, Tab, TabList, Tabs, Textarea, touchLink } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
 
 createRoot(document.getElementById("root")!).render(<UiProvider t={text => text} path={path => path}>
@@ -22,7 +22,6 @@ createRoot(document.getElementById("root")!).render(<UiProvider t={text => text}
     <Segmented aria-label="Layout" value="a" onValueChange={() => {}} options={[{ value: "a", label: "A", icon: <X />, iconOnly: true }, { value: "b", label: "B", icon: <X />, iconOnly: true }]} />
     <label><Checkbox /> Include</label>
     <label><Switch /> Comments</label>
-    <ChoiceGroup aria-label="Access" defaultValue="team"><ChoiceItem value="team" title="Team" /><ChoiceItem value="private" title="Private" /></ChoiceGroup>
     <Button size="sm" variant="glass" iconOnly aria-label="More"><X /></Button>
     <svg className="spin" width="16" height="16" />
   </main>

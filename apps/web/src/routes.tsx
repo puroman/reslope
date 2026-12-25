@@ -3,9 +3,7 @@ import { redirect, type LoaderFunction, type LoaderFunctionArgs, type RouteObjec
 import { Shell } from "./shell";
 import type { PageName } from "./presentation";
 
-import { adminRoutes, type AdminRoute } from "./admin-routes";
-
-type Load = (request: Request, page: PageName, identifier?: string, adminView?: AdminRoute["view"], file?: string) => ReturnType<LoaderFunction>;
+type Load = (request: Request, page: PageName, identifier?: string, file?: string) => ReturnType<LoaderFunction>;
 
 const parameters = (request: Request) => new URL(request.url).searchParams;
 
@@ -40,15 +38,15 @@ export function routes(load: Load): RouteObject[] {
   const loader = (page: PageName) => ({ request, params }: LoaderFunctionArgs) => load(request, page, params.slug ?? params.token);
   return [
     ...retiredRoutes,
-    ...adminRoutes.map(({ id, path, view }) => ({ id, path, caseSensitive: true, Component: Shell,
-      loader: ({ request, params }: LoaderFunctionArgs) => load(request, "admin-console", params.tenantId, view) })),
+    // Administration moved to the command line. People still have links to its pages.
+    { id: "admin", path: "/admin/*", caseSensitive: true, loader: loader("administration"), Component: Shell },
+    { id: "tenants", path: "/tenants", caseSensitive: true, loader: loader("administration"), Component: Shell },
+    { id: "authorization", path: "/authorization", caseSensitive: true, loader: loader("administration"), Component: Shell },
     { id: "me", path: "/me", caseSensitive: true, loader: ({ request }) => redirect(meRedirectTarget(new URL(request.url).searchParams), 307) },
     { id: "home", index: true, loader: loader("home"), Component: Shell },
     { id: "authorize", path: "/oauth/authorize", caseSensitive: true, loader: loader("authorize"), Component: Shell },
     { id: "activate", path: "/activate", caseSensitive: true, loader: loader("activate"), Component: Shell },
     { id: "account", path: "/account", caseSensitive: true, loader: loader("account"), Component: Shell },
-    { id: "tenants", path: "/tenants", caseSensitive: true, loader: loader("tenants"), Component: Shell },
-    { id: "authorization", path: "/authorization", caseSensitive: true, loader: loader("authorization"), Component: Shell },
     { id: "notification-target", path: "/notifications/:id", caseSensitive: true, Component: Shell,
       loader: ({ request, params }) => load(request, "notification-target", params.id) },
     { id: "agent-setup", path: "/for-agents", caseSensitive: true, loader: loader("agent-setup"), Component: Shell },
@@ -62,7 +60,7 @@ export function routes(load: Load): RouteObject[] {
       return redirect(`/s/${encodeURIComponent(params.slug ?? "")}?${query}`, 307);
     } },
     { id: "artifact", path: "/s/:slug/*", caseSensitive: true, loader: ({ request, params }) => {
-      return load(request, "artifact", params.slug, undefined, params["*"]);
+      return load(request, "artifact", params.slug, params["*"]);
     }, Component: Shell },
     { id: "not-found", path: "*", loader: loader("not-found"), Component: Shell },
   ];

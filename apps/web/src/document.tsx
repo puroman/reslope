@@ -41,9 +41,7 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
   const descriptions = {
     account: null,
     "notification-target": null,
-    "admin-console": null,
-    tenants: null,
-    authorization: null,
+    administration: null,
     "agent-setup": t("Send one address to your AI and it can publish front-end output as a link you can share and edit in place."),
     "agent-reference": null,
     home: t("A shared home for published pages, reports, and documents."),

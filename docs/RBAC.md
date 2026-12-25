@@ -69,8 +69,8 @@ By default, a signed-in person whom the main link admits can also edit the conte
 that exists counts:
 
 1. the artifact's own, under **Share → People who open this link**
-2. the workspace's, under **Tenant management → Settings → Editing by viewers**
-3. the server's, under **Administration → Settings** or `RESLOPE_DEFAULT_VIEWER_ACCESS` (`edit` or `view`)
+2. the workspace's, set with `reslope workspace defaults set WORKSPACE --viewers edit` or `view`
+3. the server's, set with `reslope admin config set defaultViewerAccess=view` or `RESLOPE_DEFAULT_VIEWER_ACCESS` (`edit` or `view`)
 
 Unlike the other defaults, a change here also applies to existing artifacts without a choice of their own.
 
@@ -100,7 +100,7 @@ always private.
 
 A workspace administrator opens or changes someone else's artifact by sending `X-Management-Reason`, up
 to 500 characters. Set `X-Management-Reason-Encoding: percent` if the reason is percent-encoded. This
-works only in a browser session, not with a token. The access and its reason go into the audit log.
+works only in a browser session, not with a token, and the website does not ask for a reason. The access and its reason go into the audit log.
 A server administrator can also [download and share any artifact](API.md#administer-a-server) with a
 token that was approved for it, at addresses of their own.
 
@@ -144,7 +144,7 @@ are served under an encrypted key that is valid for 30 minutes, for one version 
 Each request with the key checks again that the person, link or token behind it still has access.
 
 The secret behind these keys is created on first start and stored in the database.
-`RESLOPE_PREVIEW_SIGNING_SECRET` only sets its first value. Rotate it under **Administration → Settings**
+`RESLOPE_PREVIEW_SIGNING_SECRET` only sets its first value. Rotate it with `reslope admin preview-key rotate`
 to end all open previews.
 
 ## Artifact data
@@ -166,10 +166,10 @@ role is. The artifact can set stricter rules, and writing always needs at least 
 Changes to artifacts, administrator actions and changes to access are recorded in `audit_log`,
 `admin_log` and `rbac_audit`. Deleting an artifact does not delete its records.
 
-They are kept forever unless you set a number of days, with `RESLOPE_AUDIT_RETENTION_DAYS` or under
-**Administration → Settings → Audit log retention (days)**. The setting in the administration wins. Old
-records are removed by the hourly [maintenance](../SELFHOST.md#maintenance), or at once with **Prune
-expired audit logs**. Removed records do not come back when you raise the number.
+They are kept forever unless you set a number of days, with `RESLOPE_AUDIT_RETENTION_DAYS` or
+`reslope admin config set auditRetentionDays=90`. The second one wins. Old records are removed by the
+hourly [maintenance](../SELFHOST.md#maintenance), or at once with `reslope admin maintenance run
+prune-audit`. Removed records do not come back when you raise the number.
 
 ## HTTP API
 

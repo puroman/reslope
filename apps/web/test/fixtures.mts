@@ -651,7 +651,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       }));
     }
     if (request.method === "GET") {
-      const body = settingsBody(url.pathname.slice(apiPath.length), url, actor);
+      const body = settingsBody(url.pathname.slice(apiPath.length), actor);
       if (body !== undefined) return response.end(JSON.stringify(body));
     }
     if (!webOrigin) return response.writeHead(404).end("{}");

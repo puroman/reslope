@@ -35,8 +35,8 @@ settings. Each run starts a local identity provider with fresh database and arti
 storage. Ctrl-C removes the disposable data.
 
 - Choose the gateway port with `PORT` and a mount prefix with `RESLOPE_BASE_PATH`.
-- To use `/admin`, start with `RESLOPE_ADMIN_EMAILS=owner@team.example.test bun run dev`
-  and select Fixture Owner.
+- To be an administrator, start with `RESLOPE_ADMIN_EMAILS=owner@team.example.test bun run dev`,
+  select Fixture Owner and use `reslope login --allow admin`.
 - To try the CLI, set `RESLOPE_CONFIG_DIR` for a separate profile before login.
   In another terminal run the following and approve the printed link in the browser.
   Keep the same base URL for subsequent commands.

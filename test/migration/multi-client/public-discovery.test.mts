@@ -74,7 +74,7 @@ for (const mount of ["", "/migration"]) {
     await page.waitForSelector('[data-feed-scope="owned"]', { visible: true });
     await openPage(page, listing + "&sort=title");
     await page.locator('::-p-aria([name="Fixture Owner"][role="button"])').click();
-    await page.waitForSelector('[role="menu"] a[href$="/admin"]', { visible: true });
+    await page.waitForSelector('[role="menu"] a[href$="/account"]', { visible: true });
     await page.keyboard.press("Escape");
     assert.equal(await page.$(teamSignIn), null);
     assert.equal(await page.$eval(results, el => (el as HTMLElement).dataset.resultCount), "13");

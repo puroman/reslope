@@ -1,20 +1,7 @@
 import { cn } from "../cn";
 import { smallText } from "../design/control-classes";
 
-/* Class lists that the account, administration, workspace and guide screens repeat. */
+/* Class lists that the account and guide screens repeat. */
 
 export const code = "font-mono text-[13px]/5 wrap-anywhere sm:text-xs/4.5";
-export const small = cn(smallText, "font-normal text-muted-foreground");
-/** A second, quieter line in a table cell. */
-export const subLine = cn(small, "block");
-export const note = cn(small, "m-0");
 export const errorText = cn(smallText, "m-0 text-destructive");
-
-/** One column that never grows past its parent. */
-export const column = "grid min-w-0 grid-cols-[minmax(0,1fr)] content-start";
-/** A form inside a dialog. */
-export const dialogForm = cn(column, "gap-3");
-export const pager = cn(smallText, "admin-pager flex items-center justify-end gap-3 text-(--color-text-secondary)");
-export const rowActions = "flex items-center justify-end gap-2";
-/** A label beside its checkbox or select in a toolbar. */
-export const inlineLabel = "inline-flex items-center gap-2 text-base/6 font-normal sm:text-sm/5";
