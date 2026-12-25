@@ -1,7 +1,6 @@
 import type { ArtifactStatus } from "@reslope/contracts/artifact-status";
 
 type Source = { slug: string; status?: ArtifactStatus; thumbnailVersion?: string };
-export const officialLink = (slug: string, id: string) => "/s/" + slug + "?version=" + encodeURIComponent(id);
 
 export function coverSource<T extends Source>(site: T, reference: string, entrance?: string, preview?: string) {
   const { slug, status, thumbnailVersion } = site;

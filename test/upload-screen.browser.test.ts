@@ -279,10 +279,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     const line = () => page.waitForSelector('[role="dialog"][data-open] .upload-content').then(found => found!.evaluate(node => node.textContent));
     const cancel = async () => { await press("Cancel"); await page.waitForSelector('[role="dialog"]', { hidden: true }); };
     await pick(() => page.click(".home-upload-trigger"), await save("trail-guide.html", "x".repeat(18 * 1024)));
-    expect(await line()).toBe("trail-guide.html · 18 KB");
+    expect(await line()).toBe("trail-guide.html18 KB");
     await cancel();
     await (await dragOver(640, 600, await folder("orchard"))).drop();
-    expect(await line()).toBe("orchard · 52 B");
+    expect(await line()).toBe("orchard52 B");
     await cancel();
     await page.$eval("input[type=file]", input => {
       const chosen = new DataTransfer();
@@ -290,9 +290,34 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       Object.assign(input, { multiple: true, files: chosen.files });
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(await line()).toBe("2 files · 10 B");
+    expect(await line()).toBe("2 files10 B");
     await cancel();
     expect(api.count(exchange => exchange.method !== "GET")).toBe(0);
+  });
+
+  it("says who will be able to open the upload", async () => {
+    const file = await save("audience.html", "<h1>Who</h1>");
+    let library: object = {}, own = "";
+    await page.setRequestInterception(true);
+    page.on("request", request => {
+      const url = new URL(request.url());
+      const answer = (body: unknown) => void request.respond({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+      if (!own || !url.pathname.startsWith("/api/v1/me/sharing/")) void request.continue();
+      else if (url.pathname.endsWith("/scopes")) answer(library);
+      else answer(url.searchParams.get("tenantId") === "team a" ? { policy: { audience: own } } : { defaultTenant: { id: "team a" }, policy: { audience: "public" } });
+    });
+    const sentence = async (wanted: string) => {
+      await page.goto(origin);
+      await pick(() => page.click(".home-upload-trigger"), file);
+      await page.waitForFunction(text => document.querySelector('[role="dialog"][data-open] [role=status]')?.textContent === text, {}, wanted);
+    };
+    await sentence("You can change who can open it in Share.");
+    own = "private";
+    await sentence("Only you will be able to open it.");
+    own = "tenant";
+    await sentence("Members of your organization will be able to open it.");
+    library = { enabled: true, policy: { audience: "anyone" } };
+    await sentence("Anyone with the link will be able to open it.");
   });
 
   it("leaves nothing behind when the person cancels before sending", async () => {

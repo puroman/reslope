@@ -25,8 +25,8 @@ for (const mount of ["", "/migration"]) {
     await page.waitForSelector('[data-feed-scope="recent"]');
 
     const listing = publicUrl + "/?scope=public";
-    const search = 'input[aria-label="Search site titles"]';
-    const sort = 'select[name="sort"]';
+    const search = 'input[aria-label="Search artifacts"]';
+    const sort = '::-p-aria([name="Title A–Z"][role="menuitemradio"])';
     const results = 'main [data-result-count]';
     const clearSearch = 'main ::-p-aria([name="Clear filters"][role="button"])';
     const publicRelease = 'main a[aria-label="Open Public release"]';
@@ -37,15 +37,13 @@ for (const mount of ["", "/migration"]) {
     await page.type(search, "missing title");
     await page.waitForSelector(clearSearch, { visible: true });
     assert.equal(new URL(page.url()).searchParams.get("q"), "missing title");
-    assert.equal(await page.$eval("main h3", el => el.innerText), "No site matches “missing title”");
+    assert.match(await page.$eval(".ds-empty", el => el.textContent), /Nothing found.*No artifact matches “missing title”/);
     await page.locator(clearSearch).click();
     await page.waitForSelector(publicRelease, { visible: true });
     await page.locator(".lib-display").click();
-    await page.waitForSelector(sort, { visible: true });
-    await page.select(sort, "title");
+    await page.locator(sort).click();
     await page.waitForFunction(() => new URLSearchParams(location.search).get("sort") === "title");
-    await page.keyboard.press("Escape");
-    await page.waitForSelector(sort, { hidden: true });
+    await page.waitForSelector(".ds-scrim", { hidden: true });
     await page.locator(publicRelease).click();
     await page.waitForSelector("[data-artifact-version]");
     await page.goBack();

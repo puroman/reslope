@@ -166,7 +166,7 @@ test("SSR uses the account feed privately and shows a visitor the Public view wi
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   const signedIn = await response.text();
   assert.doesNotMatch(signedIn, /Signed in as Sample Member/);
-  assert.match(signedIn, /id="feed-scope-public"[^>]*>.*?Public.*?1<\/span>/);
+  assert.match(signedIn, /id="feed-scope-public"/);
   assert.match(signedIn, /data-result-count="13"/);
   assert.deepEqual([...signedIn.matchAll(/data-artifact-id="([^"]+)"/g)].map(([, id]) => id), ["team-13"]);
   assert.doesNotMatch(signedIn, /Public field guide|synthetic-private-user-id|synthetic-inbound-credential|data-sign-in/);
@@ -189,12 +189,13 @@ test("SSR uses the account feed privately and shows a visitor the Public view wi
   const payload = await routeData.json();
   assert.deepEqual(payload.presentation.viewer, { identityDigest: createHash("sha256").update("synthetic-private-user-id").digest("hex"), name: "Sample Member", guest: false });
   assert.deepEqual(payload.presentation.items.map(({ id }: { id: any }) => id), ["team-13"]);
-  assert.equal(payload.presentation.publicCount, 1);
 
   const visitor = await fetch(web + "/?scope=public&folder=work");
   assert.equal(visitor.status, 200);
   const publicHtml = await visitor.text();
   assert.match(publicHtml, /Public field guide/);
+  assert.deepEqual([...publicHtml.matchAll(/id="feed-scope-([a-z]+)"/g)].map(([, scope]) => scope), ["public"], "every other place needs an account");
+  assert.doesNotMatch(publicHtml, /aria-label="New folder"/);
   assert.doesNotMatch(publicHtml, /data-ui-action="upload"/, "a visitor without an account cannot upload");
   assert.doesNotMatch(publicHtml, /Sample Member|Team planning notes|synthetic-private-user-id/);
   assert.ok(api.requests.filter(request => !request.path.endsWith("/feed")).every(request =>
@@ -222,15 +223,17 @@ test("anonymous, guest and forbidden feed states stay distinct", async t => {
   const guestState = JSON.parse(guest.match(/<script id="web-state" type="application\/json">([^<]+)<\/script>/)![1]);
   assert.equal(guestState.hydration.loaderData.home.presentation.viewer.guest, true);
   assert.match(guest, /data-result-count="0"/);
-  assert.match(guest, /<h3[^>]*>Nothing here yet<\/h3>.*<p class="[^"]*max-sm:hidden">Upload a file, or drop a file or a whole folder anywhere on this page\..*<p class="[^"]*sm:hidden">Upload a web page, .* To upload a folder, zip it first\./s);
+  assert.match(guest, /<h2[^>]*>Nothing here yet<\/h2>.*Ask your agent to publish something, or upload a file\./s);
   const uploads = (html: string) => html.match(/data-ui-action="upload"/g)?.length;
-  assert.equal(uploads(guest), 2, "the top bar and the empty library both have the button");
+  assert.equal(uploads(guest), 1, "the top bar has the only button");
   const listed = async (query: string) => (await fetch(web + "/?" + query, { headers: { cookie: "reslope_session=guest" } })).text();
   assert.match(await listed("scope=owned"), /Nothing here yet/);
   assert.match(await listed("scope=owned&intent=update"), /Nothing here yet/);
-  for (const query of ["scope=pinned", "scope=owned&kind=single", "scope=feed&tag=project%3Aalpha"]) {
+  assert.match(await listed("scope=pinned"), /Nothing here yet.*Pin an artifact to find it here\./s);
+  for (const query of ["scope=owned&kind=single", "scope=feed&tag=project%3Aalpha"]) {
     const other = await listed(query);
     assert.doesNotMatch(other, /Nothing here yet/, query);
+    assert.match(other, /aria-label="Clear filters"/, "an old address with a filter that has no control can still be cleared");
     assert.equal(uploads(other), 1, query);
   }
   const setup = await (await fetch(web + "/for-agents")).text();

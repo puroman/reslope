@@ -18,7 +18,7 @@ function Screen() {
   if (location.pathname === "/version") return version;
   // The button is replaced with the view around it, as in the library. The upload is not.
   return <FeedUpload write={request} published={published} renderJob={id => <p className="package-upload-hint" data-job={id}>Waiting to process</p>}>
-    <main id="main"><header key={view} data-view={view}><h1>Artifacts</h1><UploadButton bar /></header>
+    <main id="main"><header key={view} data-view={view}><h1>Artifacts</h1><UploadButton /></header>
       <a id="away" href="/elsewhere">Elsewhere</a><button id="yours" onClick={() => setView("yours")}>Yours</button>{version}</main>
   </FeedUpload>;
 }

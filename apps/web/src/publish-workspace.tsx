@@ -57,8 +57,6 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
     const owned = anonymous.owned;
     const all = new Map([...anonymous.public, ...owned].map(site => [site.slug, site]));
     let source = query.scope === "public" ? anonymous.public : query.scope === "collab" ? [] : query.scope === "pinned" ? pins.slugs.flatMap(slug => all.has(slug) ? [all.get(slug)!] : []) : owned;
-    const counts = { single: 0, folder: 0, document: 0 };
-    for (const site of source) counts[site.kind]++;
     if (query.folder === "unfiled") source = source.filter(site => !localFolders.assign[site.slug]);
     else if (localFolders.folders.some(folder => folder.id === query.folder)) source = source.filter(site => localFolders.assign[site.slug] === query.folder);
     if (query.kind !== "all") source = source.filter(site => site.kind === query.kind);
@@ -68,11 +66,9 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
     const pageSize = query.pageSize ?? DIRECTORY_PAGE_SIZE;
     const page = Math.min(query.page, Math.max(0, Math.ceil(total / pageSize) - 1));
     const items = source.slice(page * pageSize, (page + 1) * pageSize).map(site => ({ ...site, id: site.slug, pinned: pins.pinnedSet.has(site.slug), folderId: localFolders.assign[site.slug], permissions: anonymous.permissions[site.slug] }));
-    return { ...listing, query: { ...query, page }, items, total, pinnedSites: pins.slugs.flatMap(slug => all.has(slug) ? [all.get(slug)!] : []).slice(0, 8), kindCounts: counts, publicCount: anonymous.public.length, folders: localFolders.folders,
-      scopeCounts: { all: owned.length, owned: owned.length, shared: 0, pinned: pins.slugs.filter(slug => all.has(slug)).length },
-      folderCounts: { all: owned.length, unfiled: owned.filter(site => !localFolders.assign[site.slug]).length, byId: Object.fromEntries(localFolders.folders.map(folder => [folder.id, owned.filter(site => localFolders.assign[site.slug] === folder.id).length])) } };
+    return { ...listing, query: { ...query, page }, items, total, folders: localFolders.folders };
   }, [anonymous, listing, locale, pins.slugs, pins.pinnedSet, localFolders]);
-  const navigationListing = recent || !listing ? recentListing(shelf, params, locale, listing) : anonymousListing ?? listing;
+  const navigationListing = recent || !listing ? recentListing(shelf, params, locale, anonymousListing ?? listing) : anonymousListing ?? listing;
   const search = params.get("q") ?? "";
   const [draft, setDraft] = useState(search);
   const lastSubmission = useRef<string | null>(null);
@@ -103,14 +99,11 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   useEffect(() => () => clearTimeout(timer.current), []);
   const closeRail = () => rail.setMobileRailOpen(false);
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
-  const searchable = Boolean(listing) || recent;
   const content = recent ? <Directory listing={navigationListing} recent={shelf} t={t} /> : anonymousListing ? <Directory listing={anonymousListing} t={t} /> : children;
-  const workspace = <FeedUpload {...actions} closed={!recent && isVisitor(listing)} renderJob={versionId =>
-    <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}
-    searchable={searchable}
-    side={<FeedFilters listing={navigationListing} createLocalFolder={anonymous ? name => { const id = newFolderId(); const result = createFolder(localFolders, name, id, Date.now()); return result !== localFolders && writeLocal(FOLDERS_KEY, serializeFolders(result)) ? id : null; } : undefined} recent={recent} recentCount={shelf.items.length} close={closeRail}
-      search={searchable && <div className="mb-2"><RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} /></div>}
-      change={patch => { clearTimeout(timer.current); change({ q: draft.trim() || null, ...patch }); }} />}>
+  const workspace = <FeedUpload {...actions} closed={isVisitor(listing)} renderJob={versionId =>
+    <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}     side={<FeedFilters listing={navigationListing} createLocalFolder={anonymous ? name => { const id = newFolderId(); const result = createFolder(localFolders, name, id, Date.now()); return result !== localFolders && writeLocal(FOLDERS_KEY, serializeFolders(result)) ? id : null; } : undefined} recent={recent} close={closeRail}
+      search={(listing || recent) && <div className="mb-2"><RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} /></div>}
+      change={patch => { clearTimeout(timer.current); setDraft(""); change(patch); }} />}>
     {content}
   </AppShell></FeedUpload>;
   return listing?.viewer ? <SessionGuard feedIdentityDigest={listing.viewer.identityDigest}>{workspace}</SessionGuard> : workspace;

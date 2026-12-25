@@ -121,7 +121,7 @@ for (const mount of ["", "/migration"]) {
     const chooser = page.waitForFileChooser();
     await page.locator(".home-upload-trigger").click();
     await (await chooser).accept([file]);
-    await page.locator('::-p-aria([name="Confirm upload"][role="dialog"]) ::-p-aria([name="Upload"][role="button"])').click();
+    await page.locator('::-p-aria([name="Upload this file?"][role="dialog"]) ::-p-aria([name="Upload"][role="button"])').click();
     await page.waitForFunction(mount => location.pathname.startsWith(mount + "/s/") && /\/s\/[^/]+$/.test(location.pathname), {}, mount);
     await findEvent(capture, "$pageview", (args: any) => args.$current_url.includes(publicUrl + "/s/"));
 
