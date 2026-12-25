@@ -39,7 +39,7 @@ import { useViewerReturnHref } from "@reslope/ui/reader/viewer-navigation";
 
 import { bindPreviewLocation, previewLocationTarget } from "./reader-preview-location";
 import { loadGalleryImage } from "./raster-gallery";
-import { bindArtifactHost } from "./artifact-host";
+import { bindArtifactHost } from "@reslope/artifact-host";
 import { useReaderCanvas } from "./reader-canvas";
 import { useRuntimeDownload } from "./runtime-download";
 import { useLostPreview } from "./use-lost-preview";
