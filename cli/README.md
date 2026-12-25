@@ -1067,7 +1067,7 @@ reslope notifications mark-read --all
 
 These commands need the power `admin` ([see above](#administer-under-your-own-name)), or the operator token of the server, its
 `RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. The server decides; the commands pass on its refusal.
-[`server info`](#is-the-server-up) needs neither.
+[`server info`](#is-the-server-up) needs neither. For a whole job in order, from an empty server on, see [Administer a server without a browser](../docs/CLI-ADMIN.md).
 
 ```bash
 reslope admin status                       # accounts, artifacts, storage, setup, last actions
