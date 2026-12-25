@@ -245,7 +245,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   }
   /** What to run after a conflict, or when nobody knows what happened: it shows the state that won. */
   function lookAfter(error: unknown) {
-    if (error instanceof UnknownOutcomeError) return next("find");
+    if (error instanceof UnknownOutcomeError || answer(error)?.code === "operation_expired") return next("find");
     const conflict = answer(error), argument = (name: string): string | undefined =>
       running?.processedArgs[running.registeredArguments.findIndex(row => row.name() === name)];
     const slug = argument("slug"), path = argument("path");
@@ -449,11 +449,15 @@ async function details(c: ReslopeClient, site: CreatedSite | VersionResult, opts
 }
 type Unsaved = { description?: string; share?: string; updated?: boolean };
 /** The error for a publication that was saved with something missing. */
-function partial({ repair }: Session, site: CreatedSite | VersionResult, flags: Pick<PublicationFlags, "visibility" | "description" | "share">, { description, share, updated }: Unsaved) {
+function partial({ next: follow, repair }: Session, site: CreatedSite | VersionResult, flags: Pick<PublicationFlags, "visibility" | "description" | "share">, { description, share, updated }: Unsaved) {
   if (flags.visibility) {
     const failures = [];
     if (description) failures.push("description: " + description);
     if (site.visibilityError) failures.push("main-link access: " + site.visibilityError);
+    if (site.unconfirmed?.length) {
+      const look = follow("access", site.slug), what = [...failures, ...site.unconfirmed].join("; ");
+      return new CliError(t("The content was saved, but {what}. Look before you change anything: {look}", { what, look }), EXIT.partly, { next: look });
+    }
     if (failures.length) return new CliError(`The content was saved but some changes failed (${failures.join(", ")}). Rerun the same command with the same files and operation key to retry.`, EXIT.partly);
   }
   if (share) {
