@@ -846,4 +846,49 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const refused = await reslope(operator, "admin", "apply", file, "--yes");
     expect(refused).toMatchObject({ code: 1, value: { changed: false, failed: { code: "guest_account", maybeSaved: false } }, err: expect.stringContaining("is a guest account") });
   });
+
+  it("folders, pins and several artifacts at once", async () => {
+    const mine = (...args: string[]) => done("owner", ...args), [first, second] = [await publish(), await publish()], file = join(dir, "folders.json");
+    const { folder } = await mine("folders", "create", "Tide tables"), before = await mine("folders", "list");
+    expect(before.folders).toContainEqual({ ...folder, artifactCount: 0 });
+    expect(await reslope("owner", "folders", "create", "TIDE tables")).toMatchObject({ code: 1, err: expect.stringContaining(folder.id) });
+    expect(await mine("set", first, second, "--folder", folder.id)).toMatchObject({ folder: "Tide tables", moved: [first, second], ownedByOthers: 0, changed: true });
+    expect(await mine("set", first, second, "--folder", folder.id)).toMatchObject({ moved: [], changed: false });
+    const after = await mine("folders", "list");
+    expect(after.folders).toContainEqual({ ...folder, artifactCount: 2 });
+    expect(after.unfiled).toBe(before.unfiled - 2);
+    expect(await reslope("owner", "set", first, "nowhere", "--folder", "none")).toMatchObject({ code: 1, err: expect.stringContaining("Not among your artifacts: nowhere") });
+
+    expect(await mine("folders", "rename", folder.id, "Tides")).toMatchObject({ changed: true });
+    await mine("folders", "export", "--out", file);
+    expect(await mine("folders", "delete", folder.id, "--yes")).toMatchObject({ deleted: true, unfiled: [first, second].sort() });
+    expect((await mine("folders", "export")).assign).not.toHaveProperty(first);
+    expect(await mine("folders", "import", file, "--dry-run")).toMatchObject({ created: ["Tides"], notFiled: [] });
+    expect(await mine("folders", "import", file)).toMatchObject({ changed: true, created: ["Tides"], notFiled: [], notCreated: [] });
+    const { folders, assign } = await mine("folders", "export"), id = folders.find((row: { name: string }) => row.name === "Tides").id;
+    expect([id === folder.id, assign[first], assign[second]]).toEqual([false, id, id]);
+
+    // Sharing the folder opens what is in it, so neither a move nor the deletion of the folder goes through unseen.
+    const share = (body: object) => fetch(server!.base + "/api/v1/me/sharing/scopes", { method: "POST", body: JSON.stringify({ folderId: id, ...body }),
+      headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json", origin: server!.base } }).then(response => response.json());
+    const change = { enabled: true, policy: { audience: "login", comments: true } };
+    expect(await share({ ...change, confirmation: (await share(change)).confirmation })).toMatchObject({ applied: true });
+    const moved = await reslope("owner", "set", first, second, "--folder", "none");
+    expect(moved).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("sharing_would_change") });
+    expect(moved.err).toContain("signed-in people");
+    expect(await reslope("owner", "folders", "delete", id, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("folder_shared") });
+    expect((await mine("folders", "export")).assign).toMatchObject({ [first]: id, [second]: id });
+
+    expect(await mine("pins", "add", first, second)).toMatchObject({ pinned: [first, second], pinnedBefore: [], changed: true });
+    // The fixture has pinned others before.
+    expect((await mine("pins", "list")).pins.slice(0, 2)).toEqual([{ slug: second, title: expect.stringContaining("Tide") }, { slug: first, title: expect.stringContaining("Tide") }]);
+    expect(await mine("pins", "remove", first, "nowhere")).toMatchObject({ removed: [first], wasNotPinned: ["nowhere"], changed: true });
+
+    expect(await reslope("team", "delete", first, second, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_deletable") });
+    expect(await reslope("owner", "delete", first, "nowhere", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("Nothing was deleted") });
+    expect(await mine("delete", first, second, "--yes")).toMatchObject({ deleted: [first, second], unclear: [], notDeleted: [], changed: true });
+    for (const slug of [first, second]) expect((await get("owner", "/api/v1/artifacts/" + slug)).status).toBe(404);
+    expect(await done(operator, "admin", "artifacts", "undelete", first)).toMatchObject({ changed: true });
+    expect(await reslope(operator, "folders", "list")).toMatchObject({ code: 1, value: undefined });
+  });
 });

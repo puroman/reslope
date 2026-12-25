@@ -257,7 +257,8 @@ curl -sS -X PUT "$BASE/api/v1/me/folders/assignments" \
 Choose one destination. Use `--json` for structured output or `folderId:null` over HTTP to unfile. This changes
 only your filing in flat personal folders. Content, ownership and access stay the same. If either folder is
 shared, a 409 asks you to review the sharing changes in the app first. Unknown or inaccessible targets fail
-without a fallback. Report a failed move separately and retry only the move.
+without a fallback. Report a failed move separately and retry only the move. The CLI also manages folders and
+pins, and files several artifacts at once: see `reslope folders --help`, `reslope pins --help` and `reslope set --help`.
 
 ## Prepare a release
 

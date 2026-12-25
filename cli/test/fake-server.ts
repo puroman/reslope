@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
 import type { UploadLimits } from "../src/upload-contract.js";
-import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, DataLimits, LinkPerson, LiveNextSteps, PackageJob, ShareLink, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
+import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, DataLimits, Folder, LinkPerson, LiveNextSteps, PackageJob, ShareLink, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 type Identity = { id: string; email: string | null };
@@ -126,6 +126,10 @@ export class Library {
   uploadLimits?: UploadLimits;
   dataLimits?: DataLimits;
   shares: Link[] = [];
+  /** The folders and pins of each account. Pins are newest first. Who files into a folder in `sharedFolders`, or takes something out, changes who can open it. */
+  filing = new Map<string, { folders: Folder[]; assign: Record<string, string> }>();
+  pins = new Map<string, string[]>();
+  sharedFolders = new Set<string>();
   requests: { method: string; path: string; auth: string | null }[] = [];
   approveAfterPolls = 1;
   /** Who the next device sign-in approves. A server reports no email for an account without a verified one. */
@@ -335,7 +339,7 @@ export class Library {
     const command = method + " " + action;
     const query = url.searchParams;
     switch (command) {
-      case "GET ": return json({ ...metadata(page), version: version(head), site: listing(page), sourceAccess: canEdit,
+      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit } }), version: version(head), site: listing(page), sourceAccess: canEdit,
         ...(canEdit && { files: Object.keys(head.files), content: "", file: "index.html" }) });
       case "GET text": return read(page, query);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(version) });
@@ -686,6 +690,73 @@ export class Library {
     return saved("take_down", { takenDownAt: Date.now(), takenDownReason: reason });
   }
 
+  /** Folders and pins, with the limits and the silence of src/lib/catalog/filing.ts. */
+  private async personal(request: Request, owner: string, area: string, id = "") {
+    const state = this.filing.get(owner) ?? { folders: [], assign: {} }, { folders, assign } = state, command = request.method + " " + area;
+    this.filing.set(owner, state);
+    const live = (slug: string) => { const page = this.sites.get(slug); return page && !page.deleted ? page : undefined; };
+    const input = async () => request.json();
+    const name = (value: string) => value.trim().replace(/\s+/g, " ").slice(0, 40) || fail(400, "A folder name cannot be empty");
+    const known = (folderId: string) => folders.find(row => row.id === folderId) ?? fail(404, "Folder not found");
+    const add = (title: string) => {
+      const folder = { id: this.key("fld_"), name: title, createdAt: 1 };
+      if (folders.length < 50) folders.push(folder);
+      return folders.includes(folder) ? folder : undefined;
+    };
+    if (area === "pins") {
+      const pins = this.pins.get(owner) ?? [], others = pins.filter(slug => slug !== id);
+      if (request.method === "GET") return json({ slugs: pins.filter(live) });
+      if (request.method === "PUT" && !live(id)) fail(404, "Site not found");
+      this.pins.set(owner, request.method === "PUT" ? [id, ...others] : others);
+      return json({ pinned: request.method === "PUT", slug: id });
+    }
+    if (area === "sharing" && id === "move") {
+      const { slugs, folderId, confirmation } = await input();
+      if (folderId !== null) known(folderId);
+      const pages = slugs.map((slug: string) => live(slug) ?? fail(404, "Document not found")) as Page[];
+      const items = pages.filter(page => page.owner === owner && (assign[page.slug] ?? null) !== folderId && [folderId, assign[page.slug]].some(id => this.sharedFolders.has(id)))
+        .map(page => ({ slug: page.slug, title: page.title, before: { audience: "private", comments: true }, after: { audience: "login", comments: false }, source: "folder", sourceName: "Board" }));
+      const preview = { items, excluded: pages.filter(page => page.owner !== owner).length, confirmation: JSON.stringify([slugs, folderId, assign, pages.map(page => page.title)]) };
+      if (!confirmation) return json(preview);
+      if (confirmation !== preview.confirmation) fail(409, "Sharing changed; review the updated impact before confirming");
+      for (const slug of slugs) if (folderId === null) delete assign[slug]; else assign[slug] = folderId;
+      return json({ ...preview, applied: true });
+    }
+    switch (command) {
+      case "GET folders": return json({ folders, assign: Object.fromEntries(Object.entries(assign).filter(([slug]) => live(slug))) });
+      case "POST folders": {
+        if (id !== "import") return json({ folder: add(name((await input()).name)) ?? fail(400, "At most 50 folders") }, 201);
+        const file = await input(), places = new Map<string, string>(), report = { foldersCreated: 0, sitesFiled: 0 };
+        for (const row of file.folders) {
+          const old = folders.find(folder => folder.name.toLowerCase() === row.name.toLowerCase()), folder = old ?? add(name(row.name));
+          if (folder) places.set(row.id, folder.id);
+          if (folder && !old) report.foldersCreated++;
+        }
+        for (const [slug, from] of Object.entries<string>(file.assign).slice(0, 500)) {
+          const folder = places.get(from);
+          if (!folder || this.sharedFolders.has(folder) || assign[slug] || live(slug)?.owner !== owner) continue;
+          assign[slug] = folder;
+          report.sitesFiled++;
+        }
+        return json({ folders, assign, report });
+      }
+      case "PUT folders": {
+        const { slug, folderId } = await input();
+        if (!live(slug)) fail(404, "site not found");
+        if (folderId === null) delete assign[slug]; else assign[slug] = known(folderId).id;
+        return json({ ok: true, slug, folderId });
+      }
+      case "PATCH folders": known(id).name = name((await input()).name); return json({ ok: true });
+      case "DELETE folders":
+        known(id);
+        if (this.sharedFolders.has(id)) fail(409, "Review sharing changes before moving or deleting this folder");
+        folders.splice(folders.findIndex(row => row.id === id), 1);
+        for (const slug of Object.keys(assign)) if (assign[slug] === id) delete assign[slug];
+        return json({ deleted: true, id });
+    }
+    return fail(404, "not found");
+  }
+
   private async route(request: Request, url: URL, identity?: Identity) {
     const { origin, pathname } = url;
     const owner = identity?.id ?? null;
@@ -730,6 +801,7 @@ export class Library {
       if (!this.receipts.has(id)) fail(404, "Operation not found", { code: "operation_not_found" });
       return json({ status: "completed", result: this.receipts.get(id) });
     }
+    if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
     if (area === "admin") return this.administer(request, url, id, action, tail[0]);
     if (area === "tenants") return this.tenants(request, identity, id, action);

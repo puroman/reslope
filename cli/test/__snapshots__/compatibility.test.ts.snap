@@ -65,13 +65,15 @@ Commands:
                                    read
   tags [options] [slug] [tags...]  List tag groups and tags in use; with a slug,
                                    show or replace that artifact's tags
-  set [options] <slug>             Change an artifact's title, description, tags
+  set [options] <slug...>          Change an artifact's title, description, tags
                                    or folder; creates no version
   preview [options] <slug>         Show or set an artifact's feed card without a
                                    new version; works for single pages too
   folders                          Organize the connected personal account's
                                    library; operator credentials have no
                                    personal folders
+  pins                             Pin artifacts to the top of my library; only
+                                   I see my pins
   grep [options] <pattern> <slug>  Find literal text inside one remote artifact
   outline [options] <slug>         Show the extracted text outline of an
                                    artifact
@@ -99,7 +101,8 @@ Commands:
                                    enable them, and manage their members. All
                                    but the list needs the operator token of the
                                    server
-  delete <slug>                    Delete a site you own
+  delete [options] <slug...>       Delete artifacts you own. Several are shown
+                                   first, and need a yes
   mcp                              Run a local MCP server over stdio that
                                    forwards to this server's /mcp with this
                                    CLI's credential
@@ -114,7 +117,8 @@ Common tasks:
   reslope find quarterly report             # mixed results, labeled by relationship
   reslope find --public                     # explicitly browse the public catalog
   reslope folders list                      # my folder IDs and names
-  reslope move YOUR_SLUG --folder FOLDER_ID   # file an existing artifact
+  reslope set SLUG SLUG --folder FOLDER_ID    # file one or several artifacts
+  reslope pins add YOUR_SLUG                 # keep it at the top of my library
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
   reslope pull YOUR_SLUG                     # download into a linked folder
@@ -880,12 +884,18 @@ Options:
   --as <level>       narrow your data access (choices: "view", "interact",
                      "admin")
   -h, --help         display help for command",
-  "reslope delete": "Usage: reslope delete [options] <slug>
+  "reslope delete": "Usage: reslope delete [options] <slug...>
 
-Delete a site you own
+Delete artifacts you own. Several are shown first, and need a yes
+
+Arguments:
+  slug        artifact identifiers
 
 Options:
-  -h, --help  display help for command",
+  --dry-run   show what would be deleted, and delete nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+One artifact is deleted without a question. For several, it asks in a terminal without --yes, and stops with exit code 2 elsewhere and with --json. All are read first: if one is missing or not yours to delete, nothing is deleted. Then they are deleted one by one, up to the first that fails (exit code 5). An administrator of the server can bring a deleted artifact back for a while: reslope admin artifacts undelete SLUG",
   "reslope description": "Usage: reslope description [options] <slug> [text...]
 
 Compatibility alias: use set --description
@@ -955,15 +965,80 @@ Organize the connected personal account's library; operator credentials have no
 personal folders
 
 Options:
-  -h, --help      display help for command
+  -h, --help               display help for command
 
 Commands:
-  list            List my flat folder labels with stable IDs; save an ID for
-                  subsequent moves
-  help [command]  display help for command",
+  list                     List my flat folder labels with stable IDs and how
+                           many artifacts each has; save an ID for subsequent
+                           moves
+  create <name>            Create a folder and print its ID. Refuses a name you
+                           already have, in upper or lower case
+  rename <id> <name>       Rename a folder. What is in it stays
+  delete [options] <id>    Delete a folder. The artifacts in it stay and are in
+                           no folder then
+  export [options]         Write my folders and what is in them as JSON, for
+                           folders import. Changes nothing
+  import [options] <file>  Add the folders of a file, and file artifacts that
+                           are in no folder yet. Moves and removes nothing
+  help [command]           display help for command",
+  "reslope folders create": "Usage: reslope folders create [options] <name>
+
+Create a folder and print its ID. Refuses a name you already have, in upper or
+lower case
+
+Arguments:
+  name        up to 40 characters
+
+Options:
+  -h, --help  display help for command",
+  "reslope folders delete": "Usage: reslope folders delete [options] <id>
+
+Delete a folder. The artifacts in it stay and are in no folder then
+
+Arguments:
+  id          folder ID from folders list
+
+Options:
+  --dry-run   show what would happen, and delete nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The server refuses to delete a shared folder: stop its sharing on the website first.",
+  "reslope folders export": "Usage: reslope folders export [options]
+
+Write my folders and what is in them as JSON, for folders import. Changes
+nothing
+
+Options:
+  --out <file>  write to this new file, which only you can read (default:
+                standard output)
+  --force       replace the file if it exists
+  -h, --help    display help for command",
+  "reslope folders import": "Usage: reslope folders import [options] <file>
+
+Add the folders of a file, and file artifacts that are in no folder yet. Moves
+and removes nothing
+
+Arguments:
+  file        file of folders export, or - to read standard input
+
+Options:
+  --dry-run   show what would be added, and send nothing
+  -h, --help  display help for command
+Folders are matched by name, in upper or lower case; several with the same name become one. An artifact that is in another folder stays there. A file with a mistake, more than 50 folders or more than 500 artifacts is refused with exit code 2. Exit code 5: an artifact or a folder is not as the file says; each is named with the reason.",
   "reslope folders list": "Usage: reslope folders list [options]
 
-List my flat folder labels with stable IDs; save an ID for subsequent moves
+List my flat folder labels with stable IDs and how many artifacts each has; save
+an ID for subsequent moves
+
+Options:
+  -h, --help  display help for command",
+  "reslope folders rename": "Usage: reslope folders rename [options] <id> <name>
+
+Rename a folder. What is in it stays
+
+Arguments:
+  id          folder ID from folders list
+  name        up to 40 characters
 
 Options:
   -h, --help  display help for command",
@@ -1092,6 +1167,44 @@ Show the extracted text outline of an artifact
 Options:
   --version-id <id>  Read this exact authorized version
   -h, --help         display help for command",
+  "reslope pins": "Usage: reslope pins [options] [command]
+
+Pin artifacts to the top of my library; only I see my pins
+
+Options:
+  -h, --help        display help for command
+
+Commands:
+  list              List my pinned artifacts, the last pinned first
+  add <slug...>     Pin artifacts, one after the other, so that the last one is
+                    on top. One that is pinned already only moves to the top
+  remove <slug...>  Unpin artifacts. The artifacts stay
+  help [command]    display help for command",
+  "reslope pins add": "Usage: reslope pins add [options] <slug...>
+
+Pin artifacts, one after the other, so that the last one is on top. One that is
+pinned already only moves to the top
+
+Arguments:
+  slug        artifact identifiers
+
+Options:
+  -h, --help  display help for command",
+  "reslope pins list": "Usage: reslope pins list [options]
+
+List my pinned artifacts, the last pinned first
+
+Options:
+  -h, --help  display help for command",
+  "reslope pins remove": "Usage: reslope pins remove [options] <slug...>
+
+Unpin artifacts. The artifacts stay
+
+Arguments:
+  slug        artifact identifiers
+
+Options:
+  -h, --help  display help for command",
   "reslope preview": "Usage: reslope preview [options] <slug>
 
 Show or set an artifact's feed card without a new version; works for single
@@ -1211,12 +1324,13 @@ Compatibility alias: use find <keywords>
 Options:
   -n, --limit <n>  maximum results (1-50)
   -h, --help       display help for command",
-  "reslope set": "Usage: reslope set [options] <slug>
+  "reslope set": "Usage: reslope set [options] <slug...>
 
 Change an artifact's title, description, tags or folder; creates no version
 
 Arguments:
-  slug                  artifact identifier
+  slug                  artifact identifier; several, up to 100, only with
+                        --folder alone
 
 Options:
   -t, --title <title>   new display title
@@ -1226,7 +1340,7 @@ Options:
                         project:cloud,type:report; "" removes all
   --folder <id>         folder ID from folders list, or none to unfile
   -h, --help            display help for command
-Use preview for the feed card and lifecycle for retiring or superseding.",
+Several artifacts move together or not at all, and not if that would change who can open one of them. Use preview for the feed card and lifecycle for retiring or superseding.",
   "reslope share": "Usage: reslope share [options] <slug>
 
 Compatibility alias: use access links create

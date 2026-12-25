@@ -18,6 +18,7 @@ import { dataObject, importData, parseImport, parseJson } from "./data-import.js
 import { jsonText, oneLine, t } from "./i18n.js";
 import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
   type Changes, type Link } from "./link.js";
+import { deleting, filing } from "./library.js";
 import { loginStart, loginWait } from "./login.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { uploading } from "./uploads.js";
@@ -132,7 +133,8 @@ Common tasks:
   reslope find quarterly report             # mixed results, labeled by relationship
   reslope find --public                     # explicitly browse the public catalog
   reslope folders list                      # my folder IDs and names
-  reslope move YOUR_SLUG --folder FOLDER_ID   # file an existing artifact
+  reslope set SLUG SLUG --folder FOLDER_ID    # file one or several artifacts
+  reslope pins add YOUR_SLUG                 # keep it at the top of my library
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
   reslope pull YOUR_SLUG                     # download into a linked folder
@@ -245,8 +247,10 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   }
   /** What to run after a conflict: it shows the state that won. */
   function afterConflict(error: unknown) {
-    const conflict = answer(error), argument = (name: string): string | undefined =>
-      running?.processedArgs[running.registeredArguments.findIndex(row => row.name() === name)];
+    const conflict = answer(error), argument = (name: string): string | undefined => {
+      const words = [running?.processedArgs[running.registeredArguments.findIndex(row => row.name() === name)]].flat();
+      return words.length === 1 ? words[0] : undefined;
+    };
     const slug = argument("slug"), path = argument("path");
     if (conflict?.status !== 409 || slug === undefined) return;
     if (conflict.currentVersionId) return next("info", slug);
@@ -847,7 +851,8 @@ function advised(error: unknown) {
 }
 
 type Find = { limit?: number; public?: boolean; cursor?: string; tag?: string[]; passages?: number; maxChars?: number; includeDrafts?: boolean };
-function library({ program, emit, out, err, client, context, page: follow }: Session) {
+function library(s: Session) {
+  const { program, emit, out, err, client, context, page: follow } = s;
   const label = (row: SiteRow) => {
     const status = statusLabel(row.status);
     return row.title + (status ? " · " + status : "");
@@ -960,17 +965,21 @@ function library({ program, emit, out, err, client, context, page: follow }: Ses
     });
   type Settings = { title?: string; description?: string; tags?: string; folder?: string };
   program.command("set").description(t("Change an artifact's title, description, tags or folder; creates no version"))
-    .argument("<slug>", t("artifact identifier"))
+    .argument("<slug...>", t("artifact identifier; several, up to 100, only with --folder alone"))
     .option("-t, --title <title>", t("new display title"))
     .option("--description <text>", t("one-line description, up to 200 characters; \"\" removes it"))
     .option("--tags <list>", t("the complete new set, comma-separated, e.g. project:cloud,type:report; \"\" removes all"))
     .option("--folder <id>", t("folder ID from folders list, or none to unfile"))
-    .addHelpText("after", t("Use preview for the feed card and lifecycle for retiring or superseding."))
-    .action(async (slug: string, flags: Settings) => {
-      const { title, description, tags, folder } = flags;
+    .addHelpText("after", t("Several artifacts move together or not at all, and not if that would change who can open one of them. Use preview for the feed card and lifecycle for retiring or superseding."))
+    .action(async (names: string[], flags: Settings) => {
+      const { title, description, tags, folder } = flags, [slug, ...more] = new Set(names);
       if ([title, description, tags, folder].every(value => value === undefined)) usage("Give at least one of --title, --description, --tags or --folder");
       if (title !== undefined && !title.trim()) usage("--title cannot be empty");
       if (folder !== undefined && !folder.trim()) usage("--folder needs a folder ID or none");
+      if (more.length) {
+        if ([title, description, tags].some(value => value !== undefined)) usage("Several artifacts take only --folder. Set the title, description and tags of one at a time");
+        return move([slug, ...more], folder === "none" ? null : folder!);
+      }
       const c = client(), result: Record<string, unknown> = { slug }, failures: string[] = [];
       let saved = false, cause: unknown;
       const apply = async (field: string, change: () => Promise<unknown>) => {
@@ -1036,15 +1045,7 @@ function library({ program, emit, out, err, client, context, page: follow }: Ses
   program.command("search", { hidden: true }).description(t("Compatibility alias: use find <keywords>"))
     .argument("<query...>").option("-n, --limit <n>", t("maximum results (1-50)"), resultLimit)
     .action(search);
-  const folders = program.command("folders").description(t("Organize the connected personal account's library; operator credentials have no personal folders"));
-  folders.command("list").description(t("List my flat folder labels with stable IDs; save an ID for subsequent moves"))
-    .action(async () => {
-      const { folders } = await client().listFolders();
-      emit({ scope: "mine", folders }, () => {
-        out(`My folders (${folders.length}):`);
-        folders.forEach(f => out(f.id + "  " + f.name));
-      });
-    });
+  const move = filing(s);
   program.command("move", { hidden: true }).description(t("Compatibility alias: use set --folder"))
     .argument("<slug>", t("existing artifact slug, including a just-published artifact"))
     .option("--folder <id>", t("folder ID from folders list"))
@@ -1496,10 +1497,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
     .action(async (slug: string, title: string) => {
       emit(await client().rename(slug, title), r => out(`Renamed ${slug} to ${r.title}`));
     });
-  program.command("delete").description(t("Delete a site you own")).argument("<slug>")
-    .action(async (slug: string) => {
-      emit(await client().delete(slug), () => out("Deleted " + slug));
-    });
+  deleting(s);
   program.command("mcp")
     .description(t("Run a local MCP server over stdio that forwards to this server's /mcp with this CLI's credential"))
     .action(async () => {

@@ -117,14 +117,30 @@ the public catalog explicitly if useful. There is no automatic fallback.
 
 ```bash
 reslope folders list --json
-reslope set --folder fld_EXAMPLE -- YOUR_SLUG
+reslope folders create "Quarterly reports"            # prints the ID
+reslope set FIRST_SLUG SECOND_SLUG --folder fld_EXAMPLE   # both or none
 reslope set --folder none -- YOUR_SLUG
+reslope pins add YOUR_SLUG
 ```
 
-`folders list` gives stable IDs for flat personal folders. Reuse an ID only on that server and
-account. `set <slug> --folder <id>` or `set <slug> --folder none` changes only your filing. Ownership,
-content and access stay intact. Missing or inaccessible targets fail. If either folder is shared,
-review the change in the app (409). After a successful publish retry only the failed move.
+`folders list` gives stable IDs for flat personal folders, `artifactCount` for each, and `unfiled`, the number in no folder.
+Reuse an ID only on that server and account. Folders and pins belong to a personal account; the operator token has none.
+
+- **`set <slug> --folder <id>`** or `--folder none` changes only your filing. Ownership, content and access stay intact.
+  Missing or inaccessible targets fail. If either folder is shared, review the change in the app (409). After a successful
+  publish retry only the failed move.
+- **`set` with several slugs**, up to 100, takes only `--folder` and moves all or none. If the move would change how one of
+  them is shared, nothing is moved, the command lists what would change and exits with 1; move those on the website. Exit code 4:
+  something changed meanwhile, and nothing was moved. Artifacts of other people (`ownedByOthers`) are filed for you only.
+- **`folders create` and `rename`** refuse a name of more than 40 characters, and one you already have, in upper or lower case.
+- **`folders delete`** asks first; without a terminal it needs `--yes`, and `--dry-run` only shows. The artifacts stay and are
+  in no folder then. A shared folder is refused: stop its sharing on the website first.
+- **`folders export`** writes your folders and what is in them as JSON, with `--out FILE` to a new file. `--force` replaces one.
+- **`folders import FILE`** only adds. It matches folders by name and files artifacts that are in no folder yet. A file with a
+  mistake, more than 50 folders or more than 500 artifacts is refused before anything is sent. Exit code 5: something is not
+  as the file says; `notFiled` gives each artifact with the reason. `--dry-run` shows this without sending anything.
+- **`pins`** `list`, `add` and `remove` manage what you pinned; the last pinned comes first. Adding one again only moves it to
+  the top. `remove` says so if an artifact was not pinned.
 
 ## Work from a folder
 
@@ -183,8 +199,11 @@ the folder. A linked folder only works with the server it was linked on.
   defaults to the latest version. Source reads, exports and `fork <slug>` require editor-level
   rights. Forking makes a separate copy at a new address.
 - `versions <slug>` lists the version history. `versions restore <slug> <versionId>` restores an
-  earlier version as a new current version. `delete <slug>` sends the artifact to
-  the trash.
+  earlier version as a new current version.
+- `delete <slug>` deletes one artifact without a question. Several are listed first and need a yes, or `--yes`; `--dry-run`
+  only shows them. If one is missing or not yours to delete, nothing is deleted. Then they are deleted one by one, up to the
+  first that fails (exit code 5): `deleted`, `notDeleted` and `unclear` say what happened to each. An administrator of the
+  server can bring one back for a while with `reslope admin artifacts undelete SLUG`.
 
 ```bash
 reslope publish dist/ --title "Q3 dashboard"
