@@ -27,8 +27,8 @@ export function Handle({ place, onPlace, top, bottom, ...round }: HandleProps) {
   const [drawn] = useState(() => new Animated.ValueXY());
   const right = area ? area.width - side - size : 0, lowest = area ? area.height - bottom - size : 0, room = Math.max(1, lowest - top);
   const spot = ({ side: at, height }: Place) => ({ x: at === "left" ? side : right, y: top + height * room }), { x, y } = spot(place);
-  /** Where a drag has brought it. */
-  const reached = (dx: number, dy: number) => ({ x: within(x + dx, side, right), y: within(y + dy, top, lowest) });
+  /** Where the finger took it, which can be on its way to a side, and where a drag has brought it. */
+  const taken = useRef({ x: 0, y: 0 }), reached = (dx: number, dy: number) => ({ x: within(taken.current.x + dx, side, right), y: within(taken.current.y + dy, top, lowest) });
   const latest = useRef({ move: (_dx: number, _dy: number) => {}, drop: (_dx: number, _dy: number) => {} });
   useEffect(() => {
     latest.current = {
@@ -47,6 +47,7 @@ export function Handle({ place, onPlace, top, bottom, ...round }: HandleProps) {
   // eslint-disable-next-line react-hooks/refs -- The ref is read during a drag, not in a render.
   const [drag] = useState(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_, { dx, dy }) => Math.hypot(dx, dy) > still,
+    onPanResponderGrant: () => drawn.stopAnimation(at => { taken.current = at; }),
     onPanResponderMove: (_, { dx, dy }) => latest.current.move(dx, dy),
     onPanResponderRelease: (_, { dx, dy }) => latest.current.drop(dx, dy),
     onPanResponderTerminate: (_, { dx, dy }) => latest.current.drop(dx, dy),

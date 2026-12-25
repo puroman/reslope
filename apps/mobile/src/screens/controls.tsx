@@ -47,17 +47,17 @@ const behind = (color?: string) => color === undefined ? undefined : isDark(colo
 /** One quiet button over an artifact. It brings the way back and what the person can do with the artifact. */
 export function Controls({ library, slug, title, page, edges, open, setOpen, onLeave }: Props) {
   const { controlsPlace, setControlsPlace, openInBrowser, share } = useData(), { top, bottom } = useSafeAreaInsets(), keyboard = useKeyboardHeight();
-  const pin = usePin(library, slug), said = useFailedPin(library), [used, setUsed] = useState(false), [menu, setMenu] = useState(false);
+  const pin = usePin(library, slug), [used, setUsed] = useState(false), [menu, setMenu] = useState(false);
   const hide = () => setOpen(false), ios = Platform.OS === "ios";
   // An iPhone does not say what is at the bottom. Its glass can be read over the other kind of page too.
   const upper = behind(edges?.top), lower = behind(edges?.bottom || edges?.top);
-  const above = top + (ios ? 0 : 8), below = ios ? Math.max(bottom, 16) : bottom + 16;
+  const above = top + (ios ? 0 : 8), below = keyboard ? keyboard + (ios ? 8 : bottom + 8) : ios ? Math.max(bottom, 16) : bottom + 16;
   if (!open) {
     return (
       <>
         <Handle icon="more" label={t("Show controls")} onPress={() => { setUsed(true); setMenu(false); setOpen(true); }} focus={used} page={controlsPlace.height < 0.5 ? upper : lower}
           place={controlsPlace} onPlace={setControlsPlace} top={above} bottom={below} />
-        {said}
+        <FailedPin library={library} />
       </>
     );
   }
@@ -67,7 +67,7 @@ export function Controls({ library, slug, title, page, edges, open, setOpen, onL
       {!menu && <Appear style={{ position: "absolute", top: above, left: ios ? 16 : 8 }}><Round icon="back" label={t("Back")} onPress={onLeave} focus page={upper} /></Appear>}
       {/* An open menu hangs on its button, which only cannot be seen then. */}
       {/* The system says how large the capsule is only while it comes, and it would stay where one without a height begins. So the height is fixed. */}
-      <Appear style={{ position: "absolute", left: 0, right: 0, bottom: keyboard ? keyboard + (ios ? 8 : bottom + 8) : below, height: 66, alignItems: "center", justifyContent: "flex-end" }}>
+      <Appear style={{ position: "absolute", left: 0, right: 0, bottom: below, height: 66, alignItems: "center", justifyContent: "flex-end" }}>
         <View style={{ opacity: menu ? 0 : 1 }}>
           <Floating page={lower} onMenu={now => { setMenu(now); if (!now) hide(); }} actions={[
             { icon: "share", label: t("Share"), onPress: () => { hide(); share(title, library.baseUrl + page); } },
@@ -78,6 +78,9 @@ export function Controls({ library, slug, title, page, edges, open, setOpen, onL
     </>
   );
 }
+
+/** Only while the controls are away, which would lie over it: then it waits for the button or the library. */
+const FailedPin = ({ library }: Pick<Props, "library">) => useFailedPin(library);
 
 /** The same as in the menu of its card, which is the last one that the person has opened. */
 function usePin(library: Library, slug: string): MenuItem | undefined {
