@@ -17,7 +17,7 @@ import { distinct } from "./sign-ins.js";
 const LIMIT = 10_000;
 
 /** The main discussion, or the one of a separate link. */
-type Entry = { kind: "main" } | { kind: "share"; shareId: string };
+export type Entry = { kind: "main" } | { kind: "share"; shareId: string };
 
 /** One sign that a person sees. The server knows the exact list. */
 function parseEmoji(value: string) {
@@ -38,20 +38,31 @@ function summary({ id, authorUserId, authorDisplayName, createdAt, content, atta
   return { id, author: authorDisplayName || authorUserId, createdAt, firstLine: line.length > 200 ? line.slice(0, 200) + "…" : line, images: attachments.length };
 }
 
-export function commentWriting(session: Session) {
-  const { program, client, emit, io, next, context, shareNotice, confirmation } = session, { say, save, look, settle } = tools(session);
-  const group = program.commands.find(command => command.name() === "comments")!;
-  const reading = (slug: string, thread: string) => next("comments read", slug, thread);
+export const refuse = (message: string, cause?: unknown) => new CliError(t(message) + " " + t("Comments may also be off or limited here, an administrator may have taken the artifact down, or this sign-in may only read."),
+  EXIT.failed, { cause, denied: true, ...!cause && { code: "forbidden" } });
 
-  const refuse = (message: string, cause?: unknown) => new CliError(t(message) + " " + t("Comments may also be off or limited here, an administrator may have taken the artifact down, or this sign-in may only read."),
-    EXIT.failed, { cause, denied: true, ...!cause && { code: "forbidden" } });
+/** What reading and writing share. */
+export function commentTools({ client, shareNotice }: Session) {
   /** A comment carries the name of a person, and the operator token has none. */
-  async function open(...ids: string[]) {
+  async function person(...ids: string[]) {
     distinct(ids, t("An identifier"));
     const c = client(), { user, operator } = await c.me();
     if (!user && operator) usage("The operator token has no name, so it cannot take part in a discussion. Sign in as a person with reslope login");
-    return c;
+    return { c, user };
   }
+  /** Whoever came through a link needs its token again for the command in `next`. */
+  function linked(error: unknown): never {
+    const notice = shareNotice();
+    throw notice && error instanceof CliError && error.detail.next ? new CliError(error.message + "\n" + notice, error.exitCode, error.detail) : error;
+  }
+  return { person, linked };
+}
+
+export function commentWriting(session: Session) {
+  const { program, emit, io, next, context, confirmation } = session, { say, save, look, settle } = tools(session), { person, linked } = commentTools(session);
+  const group = program.commands.find(command => command.name() === "comments")!;
+  const reading = (slug: string, thread: string) => next("comments read", slug, thread);
+  const open = async (...ids: string[]) => (await person(...ids)).c;
   async function words(text: string) {
     const body = text === "-" ? await io.stdin() : text, { length } = body.trim();
     if (!length) usage("The text is empty");
@@ -68,11 +79,6 @@ export function commentWriting(session: Session) {
       const more = await c.readComment<CommentThread["messages"] & { permissions: typeof rights }>(slug, thread, page.nextCursor, 100);
       [page, rights] = [more, more.permissions];
     }
-  }
-  /** Whoever came through a link needs its token again for the command in `next`. */
-  function linked(error: unknown): never {
-    const notice = shareNotice();
-    throw notice && error instanceof CliError && error.detail.next ? new CliError(error.message + "\n" + notice, error.exitCode, error.detail) : error;
   }
   /** Changes a message that the first look allowed to change. The server also answers 403 when somebody has deleted it since. */
   async function change(c: ReslopeClient, [slug, thread, id]: [string, string, string], send: () => Promise<CommentMessage>, nothing: string, refused: string) {

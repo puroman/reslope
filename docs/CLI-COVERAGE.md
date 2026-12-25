@@ -12,11 +12,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 33 | 0 | 1 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
-| Comments, likes, notifications | 12 | 0 | 13 |
+| Comments, likes, notifications | 20 | 0 | 5 |
 | Shared data and live connectors | 16 | 3 | 0 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 192 | 9 | 26 |
+| **All** | 200 | 9 | 18 |
 
 ## Signing in and accounts
 
@@ -196,11 +196,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
 | List comments | reader | `reslope comments list` | `reslope_comments_list`, `reslope_feedback` |
-| Search comments, or only those I took part in | reader | Not yet | `reslope_comments_list` |
-| Filter comments: unread, mentions me, answered, by author, over all links | reader | Not yet |  |
-| Count comments, by place, author and version | reader | Not yet |  |
+| Search comments, or only those I took part in | reader | `reslope comments list --query --participated` | `reslope_comments_list` |
+| Filter comments: unread, mentions me, answered, by author, over all links | reader | `reslope comments list --unread --mentioned --answered --author` |  |
+| Count comments, by place, author and version | reader | `reslope comments summary` |  |
 | What may I do in this discussion | reader | `reslope access explain` |  |
-| Collect open comments as one request for an agent | author | Not yet | `reslope_feedback` |
+| Collect open comments as one request for an agent | author | `reslope comments handoff --limit` | `reslope_feedback` |
 | Read a thread | reader | `reslope comments read` | `reslope_comment_read` |
 | Read the exact context of a comment | reader | `reslope comments context` | `reslope_comment_context` |
 | Download an image from a comment | reader | Not yet | `reslope_comment_image` |
@@ -213,11 +213,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Link the version that answers a comment | editor | Not yet | `reslope_comment_result` |
 | Attach or discard an image | reader | Not yet |  |
 | React to a message | reader | `reslope comments react --remove` |  |
-| Follow or unfollow a thread | reader | Not yet |  |
-| See unread comments, mark them read | reader | Not yet |  |
+| Follow or unfollow a thread | reader | `reslope comments follow`, `reslope comments unfollow` |  |
+| See unread comments, mark them read | reader | `reslope comments unread`, `reslope comments mark-read` |  |
 | Find people to mention | reader | Not yet |  |
-| Like or unlike, see likes | reader | Not yet |  |
-| See versions, likes and comments as one history | reader | Not yet |  |
+| Like or unlike, see likes | reader | `reslope like`, `reslope unlike`, `reslope likes` |  |
+| See versions, likes and comments as one history | reader | `reslope activity --limit` |  |
 | Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` |  |
 | Mark notifications read | signed-in person | `reslope notifications mark-read --all` |  |
 
