@@ -18,8 +18,7 @@ export interface UploadBrowser {
 }
 
 export interface Upload {
-  /** The HTML a bookmarklet brought, or the files a person chose. */
-  content: string | Picked;
+  content: Picked;
   title?: string;
   official?: boolean;
   draft?: boolean;
@@ -33,12 +32,11 @@ export interface UploadEvents {
   /** An archive of the same name and size was sent before and cannot be compared. True shows that upload, false sends this one, null stops. */
   confirmPrevious?(): Promise<boolean | null>;
 }
-export interface Published { slug: string; versionId: string; editToken?: string }
+export interface Published { slug: string; versionId: string }
 /** A new page made from a package is published in the background, so only its job is known. */
 export type UploadResult = Published | { job: string } | null;
 
 interface Attempt { key?: string; session?: string; sent: Set<string>; committed?: boolean }
-type Parts = Upload & { content: Picked };
 
 const CHUNK = 4 * 1024 * 1024;
 const POLL = 2000;
@@ -127,8 +125,8 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
 
   async function sendWhole({ content, title, official, draft, version }: Upload, attempt: Attempt) {
     const form = new FormData();
-    if (typeof content === "string") { form.set("mode", "paste"); form.set("html", content); }
-    else { form.set("mode", "file"); form.set("file", content.files[0].file, content.files[0].file.name); }
+    form.set("mode", "file");
+    form.set("file", content.files[0].file, content.files[0].file.name);
     form.set("official", String(Boolean(official)));
     if (draft) form.set("draft", "true");
     if (title) form.set("title", title);
@@ -190,7 +188,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
     return { exact: whole !== null, key: `${user?.id || "anonymous"}:${whole ?? `server-verified:${file.size}`}:${JSON.stringify([title ?? "", Boolean(official), file.name, ...(draft ? ["draft"] : [])])}` };
   }
 
-  async function sendParts(upload: Parts, attempt: Attempt, events: UploadEvents): Promise<UploadResult> {
+  async function sendParts(upload: Upload, attempt: Attempt, events: UploadEvents): Promise<UploadResult> {
     const { content, title, official, draft, version } = upload, options = packageFor(content), total = sizeOf(content);
     const archive = options?.source === "archive" ? content.files[0].file : null;
     const remembered = archive && await archiveMemory(upload, archive);
@@ -244,16 +242,15 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
   return {
     async publish(upload: Upload, events: UploadEvents = {}): Promise<UploadResult> {
       const { content } = upload;
-      const whole = typeof content === "string" || !packageFor(content) && fitsOneRequest(content.files[0]);
-      if (typeof content !== "string" && !content.files.every(({ path }) => isSafePath(path))) {
+      const whole = !packageFor(content) && fitsOneRequest(content.files[0]);
+      if (!content.files.every(({ path }) => isSafePath(path))) {
         throw new UploadProblem("refused", t("Upload paths must be relative and cannot contain parent-directory segments."));
       }
-      const signature = JSON.stringify({ ...upload, content: typeof content === "string" ? content
-        : [content.folder, content.files.map(({ path, file }) => [path, file.size, file.lastModified])] });
+      const signature = JSON.stringify({ ...upload, content: [content.folder, content.files.map(({ path, file }) => [path, file.size, file.lastModified])] });
       if (unfinished?.signature !== signature) unfinished = { signature, attempt: { sent: new Set() } };
       const { attempt } = unfinished;
       try {
-        const result = whole ? published(await sendWhole(upload, attempt), upload) : await sendParts(upload as Parts, attempt, events);
+        const result = whole ? published(await sendWhole(upload, attempt), upload) : await sendParts(upload, attempt, events);
         unfinished = null;
         return result;
       } catch (problem) {

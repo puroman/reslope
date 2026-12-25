@@ -31,7 +31,7 @@ The listener answers `GET /healthz` at its root, independent of the application 
 
 The runtime entry is `apps/web/server.mjs`. Package it with `apps/web/dist/server/entry.server.js` and the full `apps/web/dist/client/` directory, including its `.vite/manifest.json`. The SSR bundle uses React, React DOM, React Router and marked at runtime. Vite builds the bundles. The build works at any supported mount.
 
-Route `/`, `/explore`, `/me`, `/c/*`, `/for-agents`, `/for-agents/reference`, `/oauth/authorize`, `/activate`, `/s/*`, `/v/*`, and `/_web/assets/*` to web with the configured prefix. Route mounted `/api/*` and `/oauth/decision` to the API on the same public origin. Forward the request's `Accept` header on page routes. Document requests receive HTML, and hydrated React Router requests use `application/vnd.reslope.shell+json` on the same routes. The asset namespace serves hashed browser scripts and styles. Web returns 404 for an unknown shell route and 502 when a required API operation fails.
+Route `/`, `/me`, `/c/*`, `/for-agents`, `/for-agents/reference`, `/oauth/authorize`, `/activate`, `/s/*`, `/v/*`, and `/_web/assets/*` to web with the configured prefix. Route mounted `/api/*` and `/oauth/decision` to the API on the same public origin. Forward the request's `Accept` header on page routes. Document requests receive HTML, and hydrated React Router requests use `application/vnd.reslope.shell+json` on the same routes. The asset namespace serves hashed browser scripts and styles. Web returns 404 for an unknown shell route and 502 when a required API operation fails.
 
 ## Interface of the desktop app
 
@@ -40,16 +40,15 @@ bun run --cwd apps/web build:desktop
 E2E_CHROME=/usr/bin/chromium bun run --cwd apps/web test:desktop
 ```
 
-The first command writes the same screens to `apps/web/dist/desktop/`, for an app that shows them without the web server. The page loads its data from the API at its own origin with the session cookie. `vite.desktop.config.ts` lists the modules it replaces: the document, analytics, pictures of people from other hosts, the passcode forms, which a script sends, the frame for untrusted HTML, and the agent guide and approvals, which open in the browser.
+The first command writes the same screens to `apps/web/dist/desktop/`, for an app that shows them without the web server. The page loads its data from the API at its own origin with the session cookie. `vite.desktop.config.ts` lists the modules it replaces: the document, analytics, pictures of people from other hosts, the passcode forms, which a script sends, and the agent guide and approvals, which open in the browser.
 
-The app that shows `index.html` has four things to do.
+The app that shows `index.html` has three things to do.
 
-- Answer page loads at the server's address with this file. That includes a reload, and the share and editor pages, which open in a document of their own.
+- Answer page loads at the server's address with this file. That includes a reload, and share links, which open in a document of their own.
 - Point the `./assets/` addresses in it at the shipped files. Their origin must allow cross-origin reads, because module scripts and fonts need that. A content policy has to allow scripts, styles, fonts and images from it. The image is the icon.
 - Write the server's mount prefix, such as `/tools`, into `<meta name="reslope-base-path">`. Leave it empty at the root.
-- Answer `/desktop-frame.html` below the mount prefix with the shipped file of that name, for frames only and without the page's content policy. The editor and "Publish this page" load it in a sandboxed frame and send it the HTML to show. It has its own policy, and it does nothing in a frame that has an origin.
 
-`test/migration/desktop/interface.test.mts` in the root folder does the four things above in Chromium against a real API, opens every route and fails on a request that is not for the API or a shipped file. `frames.test.mts` beside it uses the editor, "Publish this page" and the passcode forms, and tries hostile HTML. Both need Docker and a built API. `test/desktop-files.test.mts` is an early warning about analytics and unknown addresses in the files.
+`test/migration/desktop/interface.test.mts` in the root folder does the three things above in Chromium against a real API, opens every route and fails on a request that is not for the API or a shipped file. `passcode.test.mts` beside it uses the passcode forms. Both need Docker and a built API. `test/desktop-files.test.mts` is an early warning about analytics and unknown addresses in the files.
 
 ## Browser verification
 
@@ -59,11 +58,11 @@ E2E_CHROME=/usr/bin/chromium bun run --cwd apps/web test:browser
 
 Use `E2E_CHROME_NO_SANDBOX=1` for a test runner where Chrome cannot start its sandbox. The tests start listening web and fixture API instances on disposable loopback ports. Web receives only its own connection and listener settings.
 
-## Feed and Explore
+## Feed and the Public view
 
-Home calls the account feed through `@reslope/client`. A feed 401 shows the sign-in affordances enabled by the instance API, and a 403 shows an access-denied page with HTTP 403. Explore and instance reads use public requests. Both initial HTML and route data responses use `Cache-Control: private, no-store`.
+Home calls the account feed through `@reslope/client`. A feed 401 shows the sign-in affordances enabled by the instance API, and a 403 shows an access-denied page with HTTP 403. At `/?scope=public` a visitor without an account gets the public list from `GET /api/v1/explore` instead. That read and the instance read use public requests. Both initial HTML and route data responses use `Cache-Control: private, no-store`.
 
-The web listener forwards the browser session and normalized request scheme to account feed, authorization, identity, and artifact metadata reads. The gateway must overwrite `X-Forwarded-Proto` from the public connection scheme so the API can resolve the correct session cookie behind TLS termination. The portable client sends scope, folder, and sharing filters to the feed, strips those account filters from Explore, and preserves repeated tags and zero-based pages.
+The web listener forwards the browser session and normalized request scheme to account feed, authorization, identity, and artifact metadata reads. The gateway must overwrite `X-Forwarded-Proto` from the public connection scheme so the API can resolve the correct session cookie behind TLS termination. The portable client sends scope, folder, and sharing filters to the feed, strips those account filters from the public list, and preserves repeated tags and zero-based pages.
 
 ## Authorization and artifact preview
 
