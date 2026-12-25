@@ -25,6 +25,7 @@ import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTa
 import { deleting, filing } from "./library.js";
 import { asking, loginStart, loginWait } from "./login.js";
 import { notifying } from "./notifications.js";
+import { peopleAndRoles } from "./people-roles.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { signIns } from "./sign-ins.js";
@@ -154,6 +155,7 @@ Common tasks:
   reslope comments list YOUR_SLUG --json     # read feedback before revising
   reslope comments policy YOUR_SLUG off      # who may comment: off, login or members
   reslope views YOUR_SLUG                    # who opened it, and how often
+  reslope access people YOUR_SLUG            # who has a role on it; access grant and revoke change that
   reslope info YOUR_SLUG                     # version and file names
   reslope open YOUR_SLUG                     # in the browser; --print only shows the address
   reslope versions diff YOUR_SLUG            # what the newest version changed
@@ -1563,6 +1565,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   reading(s);
   sharing(s);
   managing(s);
+  peopleAndRoles(s);
   commentWriting(s);
   sharedData(s);
   uploading(s);
