@@ -1,7 +1,8 @@
 import { shortAddress } from "@reslope/connections/check";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { FlatList, Platform, Text, useWindowDimensions, View } from "react-native";
 import { useData, type Artifact, type Folder, type Library, type Where } from "@/data";
+import { withoutGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { ArtifactCard, ArtifactRow, PinnedCard } from "@/parts/artifact-card";
 import { Centered } from "@/parts/centered";
@@ -68,7 +69,7 @@ export function Artifacts({ library, quiet, onFolder }: { library: Library; quie
             item={artifact => half ? <View style={{ width: half }}><ArtifactCard artifact={artifact} half {...card} /></View> : <ArtifactCard artifact={artifact} {...card} />}
             {...(half && { numColumns: 2, columnWrapperStyle: { gap } })}
             ItemSeparatorComponent={Gap} onViewableItemsChanged={lookAtList}
-            empty={pull => <Centered icon="empty" title={t("Nothing here yet")} text={t("Publish from your agent, or share a file to Reslope from another app.")} refreshControl={pull} />}
+            empty={pull => <Centered icon="empty" title={t("Nothing here yet")} text={t("Publish from your agent, or in the browser at {host}.", { host: hostOf(library) })} refreshControl={pull} />}
             shelf={pinned.length > 0 && (
               <View className="mb-5.5">
                 <Text accessibilityRole="header" className="mb-2 text-[17px]/[22px] font-semibold text-foreground">{t("Pinned")}</Text>
@@ -85,7 +86,7 @@ export function Artifacts({ library, quiet, onFolder }: { library: Library; quie
 
 function Folders({ library, tabs, quiet, onFolder }: { library: Library; tabs: ReactNode; quiet?: boolean; onFolder: (folder: Folder) => void }) {
   const { readFolders } = useData();
-  const feed = useFeed((_, signal) => readFolders(library, signal), idOf);
+  const feed = useFeed((_, signal) => readFolders(library, signal), idOf, withoutGone);
   return <List library={library} feed={feed} tabs={tabs} quiet={quiet} wide keyExtractor={idOf} ItemSeparatorComponent={RowGap} empty={{ title: t("No folders yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
     item={(folder, ends) => <FolderRow folder={folder} {...ends} onPress={onFolder} />} />;
 }
@@ -93,20 +94,22 @@ function Folders({ library, tabs, quiet, onFolder }: { library: Library; tabs: R
 interface RowsProps extends Pick<ListProps<Artifact>, "empty" | "quiet"> {
   library: Library;
   where: Where;
+  /** Shown if the folder was deleted. */
+  gone?: ReactElement;
   /** There is something to show: artifacts, or why there are none. */
   onAnswer?: () => void;
 }
 
 /** The artifacts in a part of the library, as rows. */
-export function Rows({ library, where, quiet, empty, onAnswer }: RowsProps) {
+export function Rows({ library, where, quiet, empty, gone, onAnswer }: RowsProps) {
   const { feed, lookAtList, card } = useCards(library, where), answered = Boolean(feed.pinned ?? feed.problem);
   // Only the first answer counts.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (answered) onAnswer?.(); }, [answered]);
-  return <List library={library} feed={feed} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={RowGap} onViewableItemsChanged={lookAtList} empty={empty}
+  return <List library={library} feed={feed} quiet={quiet} wide keyExtractor={slugOf} ItemSeparatorComponent={RowGap} onViewableItemsChanged={lookAtList} empty={feed.gone && gone ? () => gone : empty}
     item={(artifact, ends) => <ArtifactRow artifact={artifact} {...ends} {...card} />} />;
 }
 
 /** The artifacts in one folder. */
-export const FolderArtifacts = ({ library, folder, quiet }: { library: Library; folder: string; quiet?: boolean }) =>
-  <Rows library={library} where={{ folder }} quiet={quiet} empty={{ title: t("This folder is empty"), text: t("You can add artifacts to it at {host}", { host: hostOf(library) }) }} />;
+export const FolderArtifacts = ({ library, folder, quiet, gone }: { library: Library; folder: string; quiet?: boolean; gone: ReactElement }) =>
+  <Rows library={library} where={{ folder }} quiet={quiet} gone={gone} empty={{ title: t("This folder is empty"), text: t("You can add artifacts to it at {host}", { host: hostOf(library) }) }} />;
