@@ -830,14 +830,17 @@ it("opens a page of the server in the browser only for the link that a person pr
     assert.deepEqual(await press(address), expected, address);
   }
   // The upload waits for a press in the interface and asks for a window of its own.
-  const steal = `void window.open("/Studio/activate?code=EVIL")`;
-  await ask("runInUpload", 2, steal);
-  await pause(300);
-  await ask("run", 2, `document.querySelector("#test").removeAttribute("href")`);
-  await ask("click", 2, 40, 15);
-  await ask("runInUpload", 2, steal);
-  await pause(400);
-  assert.deepEqual(opened.slice(before), expected);
+  for (const address of ["/Studio/activate?code=EVIL", "/Studio/api/auth/login?switch_account=1"]) {
+    const steal = `void window.open(${JSON.stringify(address)})`;
+    await ask("runInUpload", 2, steal);
+    await pause(300);
+    await ask("run", 2, `document.querySelector("#test").removeAttribute("href")`);
+    await ask("click", 2, 40, 15);
+    await ask("runInUpload", 2, steal);
+    await pause(400);
+    assert.deepEqual(opened.slice(before), expected);
+    assert.deepEqual(await ask("order"), [0, 2]);
+  }
   // Also while the page waits for the next one.
   await ask("hold", true);
   await ask("menu", "View", "Reload page");

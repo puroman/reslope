@@ -13,7 +13,7 @@ The first start downloads Electron. Then choose **Add a server** and enter the a
 
 - **Adding.** The app reads `/api/v1/instance` before it adds anything. It waits 10 seconds at most, reads 64 KB at most, sends no cookies and follows no redirects. The server must run Reslope 0.3.1 or newer, because older ones cannot sign in an app. If the server or the app is too old for the other, the app says which one and what to do. For plain `http:` to another computer the app asks you first, and until you agree it sends nothing.
 - **Signing in.** The app opens your browser. Sign in there and approve the app, and it shows the server as you. You stay signed in between starts. If the server ends your sign-in, the app asks you to sign in again. A server without any sign-in opens at once, and the app says that sign-in isn't set up there if you want to add an account.
-- **Several accounts on one server.** Open **Settings** in the menu at the top and press **Add account** next to the server. Your browser lets you choose the other account. If you choose one that the app already has, it says so and adds nothing. Settings lists each server once with its accounts, and says which are signed in.
+- **Several accounts on one server.** Open **Settings** in the menu at the top and press **Add account** next to the server. Your browser lets you choose the other account. If you choose one that the app already has, it says so and adds nothing. **Switch account** in the menu under your picture does the same, or opens the menu at the top if the app has more accounts on this server. It signs nobody out. Settings lists each server once with its accounts, and says which are signed in.
 - **Switching.** The strip at the top says which server you are in, and as whom. Use its menu, or Cmd+1 to Cmd+9 (Ctrl on Linux and Windows). The page you leave stays open and is not loaded again.
 - **When there is no page.** The app says that the page is loading, that the server can't be reached, that the page stopped working, or that the server or the app has become too old for the other, and offers to load it again. A server can't be reached when it gives no good answer at `/api/v1/instance`, which the app asks each time it opens a page.
 - **Signing out and removing.** Both are in **Settings**, for each account. After you sign out, the account stays in the menu, so you can sign in again. Removing it also ends your sign-in on the server and deletes what the app stored for it on this computer, and the server leaves the app with its last account. If the server can't be reached, the app forgets its tokens, and the server's own list of connected applications keeps the entry until it runs out.
@@ -98,7 +98,7 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 
 ## What is not there yet
 
-- **“Switch account” in the interface.** It does nothing yet. Use the menu at the top, or **Add account** in Settings.
+- **"Switch account" on a page that you may not open.** It signs you out first, as in the browser. The one in the menu under your picture does not.
 - **A button for the server's sidebar in the strip.** Use the one in the web interface.
 - **Links that open a new tab on the same server.** Nothing happens when you click them.
 - **Links to other sites from a touch screen.** Only a mouse and the keyboard count as a click.
