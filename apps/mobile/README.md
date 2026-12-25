@@ -58,7 +58,7 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 - `--ios` and `--android` are each an [`agent-device`](https://github.com/callstack/agent-device) command that is bound to one device. One of them is enough.
 - The build has to be installed and Expo's server running. The devices are left in light mode.
 - A state can name in `tap` a button to press before the picture, and what has to appear then. A menu needs that.
-- `reader-artifact`, `reader-controls`, `reader-controls-over-dark`, `reader-deadlink` and `reader-dialog` show a page that `shots` itself serves. An Android emulator reaches it after `adb reverse tcp:47811 tcp:47811`.
+- `reader-artifact`, `reader-controls`, `reader-controls-over-dark`, `reader-official`, `reader-older`, `reader-versions`, `reader-deadlink` and `reader-dialog` show a page that `shots` itself serves. An Android emulator reaches it after `adb reverse tcp:47811 tcp:47811`.
 - An iPhone simulator hides its keyboard while it has a hardware keyboard. The picture then has none either.
 
 ## Show a page that nobody vouches for
@@ -161,6 +161,9 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **Around the page** is its own color, not the app's. The clock and Android's buttons are dark or light as that color needs it, whatever the phone has. Android 8 and 9 lay a veil of their own behind the three buttons. The app takes the color from the screen, so it follows while the person scrolls. On Android the page's own color beside a card counts, and a header over the whole width does too.
 - **The controls** are in [`controls.tsx`](src/screens/controls.tsx). The button brings Back, Share and More. A touch of the page puts them away and still reaches the page: the app hears of it on the view around the web view, and puts nothing into the page.
 - **The button can be dragged** along both sides, which is the work of [`Handle`](src/parts/handle.tsx). Its place counts for every artifact. The app keeps it as a part of the height, so it is right on another screen too.
+- **Which version it is** stands beside the button only if it is not the newest: "Official · v3" or "Older · v2". The app asks for the versions and for who can open the artifact once the page is there, and again when the address is renewed. [`versions.tsx`](src/screens/versions.tsx) has the words and the list.
+- **Another version** takes the place of the page as soon as the server has said where it is, so if it does not, the page stays. It is no new screen: the way back leads out of the artifact. Links to the newest version are plain, and those to an older or the official one name it.
+- **Who can open it** is a line in More. The server does not tell a reader who is invited, so no text says that nobody else can open it. If the server says nothing, there is no line.
 - **With a screen reader** each touch only explores, so there the controls stay until the person goes back once. The next time leaves the artifact.
 - **Readable over every page:** on an iPhone the glass is dark over a dark page and light over a light one, whatever the phone has. An iPhone only says which color is at the top. On Android the controls have a surface in the app's own color, with a line or a shadow where it ends.
 - **A link to another site** opens in the system's browser sheet over the app, which shows the host.
