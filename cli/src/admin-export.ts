@@ -32,14 +32,14 @@ export function downloading(artifacts: Command, { make, base, emit, next }: Sess
         if (asked !== undefined && sent.versionId !== asked) throw new Error(t("The server sent another version: {id}", { id: sent.versionId }));
         return sent;
       }, { next: next("admin log"),
-        doubt: () => t("No file was saved, but the server may have recorded the download with your reason already. Look before you repeat it, because each download is recorded: {command}", { command: next("admin log") }),
+        doubt: () => t("No file was saved, but the server may have recorded the download with your reason already. Look before you repeat it, because each download is recorded. With the power admin: {command}", { command: next("admin log") }),
       }).catch(error => {
         const { status, code } = answer(error) ?? {};
         if (code === "role_required") throw new CliError(t("Only an administrator of the server can download somebody else's artifact."), EXIT.failed, { cause: error, code, denied: false, next: null });
         if (status !== 404) throw error;
         const list = next(["admin artifacts list", ...flag("query", searchText(slug))].join(" "));
         throw new CliError([describe(error).message, t(asked === undefined ? "There is no such artifact, it is deleted, or its workspace is disabled." : "There is no such artifact or version, the artifact is deleted, or its workspace is disabled."), ...asked === undefined ? [] : [t("The server may have recorded this with your reason already.")],
-          t("Find it, or with --state deleted a deleted one: {command}", { command: list })].join("\n"), EXIT.failed, { cause: error, code: "not_found", denied: false, next: list });
+          t("With the power admin you can find it, or with --state deleted a deleted one: {command}", { command: list })].join("\n"), EXIT.failed, { cause: error, code: "not_found", denied: false, next: list });
       }), "download");
       const file = out ?? own + (ending(originalName ?? "") || ".zip");
       try { await writePrivate(join(dirname(place), basename(file)), bytes); }

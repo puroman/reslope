@@ -121,8 +121,15 @@ it("asks for both scopes with --allow admin where the server knows them, and kee
   // An older server refuses a request with a word that it does not know.
   await cli("login", "--allow", "admin");
   server.state.features = server.state.features.filter(name => name !== "admin-download");
-  expect(await cli("login", "--allow", "admin")).toMatchObject({ value: { powers: { scopes: ["admin", "workspaces"] } }, err: expect.not.stringContaining("downloading") });
-  const grants = server.state.grants.size;
+  let grants = server.state.grants.size;
+  // The server would not give one of the powers again. It is named, and nothing is lost.
+  const kept = await cli("login", "--allow", "admin");
+  expect(kept).toMatchObject({ code: 1, error: { code: "not_supported", next: expect.stringMatching(/logout --powers$/), message: expect.stringMatching(/does not give the power artifacts with this request[^]*You have it already[^]*end your powers first/) } });
+  expect(await cli("whoami")).toMatchObject({ value: { powers: { scopes: ["admin", "workspaces", "artifacts"] } } });
+  expect(server.state.grants.size).toBe(grants);
+  await cli("logout", "--powers");
+  expect(await cli("login", "--allow", "admin,workspaces")).toMatchObject({ value: { powers: { scopes: ["admin", "workspaces"] } }, err: expect.not.stringContaining("downloading") });
+  grants = server.state.grants.size;
   expect(await cli("login", "--allow", "artifacts")).toMatchObject({ code: 1, error: { code: "not_supported", message: expect.stringContaining("Nothing was asked for") } });
   expect(server.state.grants.size).toBe(grants);
 });
@@ -139,7 +146,11 @@ it("asks for the power artifacts alone only by its own word, and says what it op
   const both = await cli("login", "--allow", "artifacts");
   expect(asked()).toEqual(["workspaces", "artifacts"]);
   expect(both.err).toMatch(/artifacts of others in the workspaces you administer[^]*If you administer the server, it reaches every artifact on it[^]*reason/);
-  expect(both.err).not.toMatch(/download/i);
+  expect(both.err).toMatch(/lets you download each one, with reslope admin artifacts export/);
+  await cli("logout", "--powers");
+  state.features = state.features.filter(name => name !== "admin-download");
+  expect((await cli("login", "--allow", "artifacts")).err).not.toMatch(/download/i);
+  state.features = [...state.features, "admin-download"];
   await cli("logout", "--powers");
   expect((await cli("login", "--allow", "admin")).err).toContain("This includes downloading anybody's artifact");
   expect(asked()).toEqual(["admin", "artifacts"]);

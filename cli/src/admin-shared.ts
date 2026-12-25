@@ -67,25 +67,27 @@ export async function everyRow<T extends { id: string }>(read: (page: { limit: n
 export interface Listing<T> extends Part<T> { cursor: number; limit: number; command: string; flags: string[]; found: string; none: string }
 export interface Report<T> { title: string; before: T; after: T; effects: string[]; dryRun?: true; unchecked?: string; more?: object }
 
-export function adminTools({ io, client, chosen, emit, json, next, login }: Session) {
+export function adminTools({ io, client, chosen, emit, json, next, login, make, base }: Session) {
   const say = (lines: string[]) => lines.forEach(line => io.out(oneLine(line)));
+  /** Whether administrators of a workspace may use the power `artifacts` there. Asked without a token, and only to give advice. */
+  const servesWorkspaces = async () => { try { return (await make(base(), null).features()).includes("workspace-admin-sharing"); } catch { return false; } };
   /** What is missing, whom to ask for it, and the command. Only the powers somebody has can tell which of the two administrators of artifacts they are. */
-  function lacking(power: Need, personal?: true, scopes = chosen().selection?.powers?.scopes ?? []) {
-    const command = (word: Power) => next("login --allow " + word), unknown = power === "artifacts" && !["admin", "workspaces", "artifacts"].some(scope => scopes.includes(scope));
-    const word = unknown || power === "artifacts" && scopes.includes("admin") ? "admin" : wordFor(power);
+  async function lacking(power: Need, personal?: true, scopes = chosen().selection?.powers?.scopes ?? []) {
+    const command = (word: Power) => next("login --allow " + word), either = power === "artifacts" && !scopes.includes("admin") && await servesWorkspaces(), unknown = either && !["workspaces", "artifacts"].some(scope => scopes.includes(scope));
+    const word = unknown || power === "artifacts" && !either ? "admin" : wordFor(power);
     return { allow: command(word), way: (unknown ? t(who.artifacts, { command: command("artifacts") }) + " " : "") + ways(word, command(word), personal), why: word === "artifacts" ? withoutSharing : ["artifacts", "download"].includes(power) ? withoutArtifacts : undefined };
   }
 
   /** Why a command that needs this power was refused. With RESLOPE_TOKEN set, a new sign-in would not be used, so there is no `next`. */
   async function refusal(c: ReslopeClient, error: unknown, power: Need, personal?: true) {
     const { status, code, body } = answer(error)!, { connection, token } = chosen().selection!, scope = (body as { scope?: string } | null)?.scope ?? "";
-    if (code === "role_required") return new CliError([describe(error).message, t(giver[Object.hasOwn(giver, scope) ? scope as Power : "admin"])].join("\n"), EXIT.failed, { cause: error, code, denied: false, next: null });
+    if (code === "role_required") return new CliError([describe(error).message, t(giver[Object.hasOwn(giver, scope) && (scope !== "artifacts" || await servesWorkspaces()) ? scope as Power : "admin"])].join("\n"), EXIT.failed, { cause: error, code, denied: false, next: null });
     const scoped = code === "insufficient_scope", { refused, able, scopes } = code?.startsWith("token_") ? { refused: code } : scoped && power !== "artifacts" ? {} : await c.standing();
     // Not the token but the change was refused, like removing the last administrator. Or nobody can tell.
     if (status === 403 && !scoped && (able || refused === undefined)) return error;
     // There may be new ones by now, and a folder that cannot be written must not hide the refusal.
     if (refused && connection) await dropPowers(connection.id, token!).catch(() => {});
-    const { allow, way, why } = lacking(power, personal, scopes), lines = [scoped ? t(why ?? "This token was not given the power {power}.", { power }) : describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], way];
+    const { allow, way, why } = await lacking(power, personal, scopes), lines = [scoped ? t(why ?? "This token was not given the power {power}.", { power }) : describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], way];
     if (process.env.RESLOPE_TOKEN && (scoped || refused)) lines.push(t("RESLOPE_TOKEN goes first: replace it, or unset it to use a sign-in."));
     return new CliError(lines.join("\n"), refused || scoped ? EXIT.signIn : EXIT.failed,
       { cause: error, code: refused ?? (scoped ? code : power === "sign-ins" ? "personal_sign_in_required" : "administrator_required"), denied: false, next: (refused || scoped) && !process.env.RESLOPE_TOKEN ? allow : null });
@@ -94,7 +96,7 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
   async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>, power: Need = "admin", personal?: true) {
     const c = client(false, false), { selection } = chosen();
     if (!process.env.RESLOPE_TOKEN && !(selection!.empowered && covers(selection!.powers!.scopes, power))) {
-      const { allow, way, why } = lacking(power, personal), signedIn = c.authenticated;
+      const { allow, way, why } = await lacking(power, personal), signedIn = c.authenticated;
       throw new CliError([t(signedIn && why ? why : signedIn ? "This sign-in has no extra powers for this command, or they have ended." : "This command needs a sign-in with extra powers. Sign in first: {login}", { login: login() }), way].join("\n"),
         EXIT.signIn, { code: signedIn ? "insufficient_scope" : "sign_in_required", next: signedIn ? allow : login() });
     }

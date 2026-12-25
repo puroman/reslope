@@ -9,7 +9,7 @@ import type { Session } from "./cli.js";
 import type { MainLink, OtherAccess, ReslopeClient, RoleId, RolePerson, RoleRow, SharePanel } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { tools } from "./library.js";
-import { cannotChange, refused, titled } from "./main-link.js";
+import { cannotChange, refused } from "./main-link.js";
 import { answer, CliError, EXIT, usage } from "./outcome.js";
 
 const roles = ["viewer", "commenter", "editor", "admin"] as const;
@@ -56,12 +56,12 @@ async function everyPage<T extends { nextCursor: string | null }>(read: (cursor?
   for (let cursor = pages[0].nextCursor; cursor; cursor = pages.at(-1)!.nextCursor) pages.push(await read(cursor));
   return pages;
 }
-type Roster = SharePanel & { title: string | null };
+type Roster = SharePanel & { title: string };
 /** Everybody with a role. A role that comes or goes meanwhile moves the others between the pages, so every page has to give the same number. */
 async function look(c: ReslopeClient, slug: string, admin?: Administered): Promise<Roster> {
   const everybody = () => everyPage(cursor => c.sharePanel(slug, cursor));
   // For an administrator the artifact comes first, because the look at its people is recorded.
-  const row = admin && { title: await admin.title() };
+  const row = admin && await admin.artifact();
   const [pages, { title }] = row ? [await everybody(), row] : await Promise.all([everybody(), c.siteTitle(slug)]).catch(refused(slug));
   const bindings = [...new Map(pages.flatMap(page => page.bindings).map(row => [row.id, row])).values()], last = pages.at(-1)!;
   if (pages.some(page => page.bindingCount !== bindings.length)) throw new CliError("The roles changed while they were read. Try again.", EXIT.changed);
@@ -123,14 +123,14 @@ export function givingRoles(session: Session, access: Command, admin?: Administe
   }
 
   interface Change { who: Who; other: OtherAccess | null; before?: RoleRow; role: Role | null }
-  const nothing = (slug: string, title: string | null, who: Who, role: Role | null, dryRun?: true) => emit({ slug, title, who: whoView(who), changed: false, dryRun, before: role, after: role }, () =>
+  const nothing = (slug: string, title: string, who: Who, role: Role | null, dryRun?: true) => emit({ slug, title, who: whoView(who), changed: false, dryRun, before: role, after: role }, () =>
     say([role ? t("Nothing changed. {who} has the role {role} already.", { who: whoText(who), role }) : t("Nothing changed. {who} has no role on {slug}.", { who: whoText(who), slug })]));
   /** Shows a change, asks, and sends it once. */
   async function change(c: ReslopeClient, slug: string, found: Roster, { who, other, before, role }: Change, { dryRun }: Flags, confirm: (question: string[]) => Promise<void>) {
     const { siteId, title, viewerId, owner } = found, had = before ? ourRole(before.roleId) : null, id = role === "admin" ? "site-admin" : role;
     if (!found.canManageAdmins && [had, role].includes("admin")) refuse(slug, adminOnly());
     // Only the everyday addresses say what a role allows.
-    const [offered, link] = admin ? [undefined, await c.mainLink(slug)] : await Promise.all([c.roles(siteId, who.kind).then(({ roles }) => roles), c.mainLink(slug)]).catch(refused(slug));
+    const [offered, link] = admin ? [undefined, await admin.mainLink()] : await Promise.all([c.roles(siteId, who.kind).then(({ roles }) => roles), c.mainLink(slug)]).catch(refused(slug));
     if (id && offered && !offered.some(row => row.id === id)) refuse(slug, t("the server does not let you give the role {role} to {who}.", { role: role!, who: whoText(who) }));
     const [old, now] = [before?.roleId, id].map(role => powers(offered?.find(row => row.id === role)));
     const gained = now.filter(power => !old.includes(power)), lost = old.filter(power => !now.includes(power)), effects = [
@@ -141,7 +141,7 @@ export function givingRoles(session: Session, access: Command, admin?: Administe
       ...!lost.length || !viewerId ? [] : who.id === viewerId ? [t("This is your own role. You may not be able to open the artifact after this, or to take it back.")]
         : who.kind !== "user" && owner?.id !== viewerId ? [t("You do not own the artifact, so this can take away your own access too.")] : [],
       ...besides(who, other, found, link, slug, !role)];
-    const line = `${titled(slug, title)}: ${whoText(who)}: ${had ?? t("no role")} -> ${role ?? t("no role")}`, head = t(!role ? "Remove a role" : had ? "Change a role" : "Give a role");
+    const line = `${slug} "${title}": ${whoText(who)}: ${had ?? t("no role")} -> ${role ?? t("no role")}`, head = t(!role ? "Remove a role" : had ? "Change a role" : "Give a role");
     if (!dryRun) {
       await confirm([head + "?", line, ...effects]);
       const subject = { type: who.kind, ...who.kind !== "everyone" && { id: who.id! } }, again = "Nothing was changed. The role changed meanwhile, so look again.";
@@ -149,7 +149,7 @@ export function givingRoles(session: Session, access: Command, admin?: Administe
         : settle(() => before ? c.changeRole(before.id, id, before.revision) : c.giveRole(siteId, subject, id), ["id", "roleId"], people(slug), again);
       await send().catch(error => {
         const { status, code } = answer(error) ?? {};
-        if (error instanceof CliError || code === "insufficient_scope" || ![400, 403, 404].includes(status ?? 0)) throw error;
+        if (error instanceof CliError || code === "insufficient_scope" || code === "role_required" || ![400, 403, 404].includes(status ?? 0)) throw error;
         // The role, or the artifact itself, went away after it was shown.
         if (status === 404) throw new CliError(again, EXIT.changed, { cause: error, next: people(slug) });
         throw new CliError(t("Nothing was changed. {slug}: {why}", { slug, why: admin ? t("the server refused it. The person or the owner is no active member of the workspace, or a guest, or the artifact was taken down meanwhile.") : t("the server refused it. Your own role changed meanwhile, or the person or the owner is no active member of the workspace any more, or a guest.") }), EXIT.failed, { cause: error, code: "forbidden", next: people(slug) });
@@ -172,10 +172,12 @@ export function givingRoles(session: Session, access: Command, admin?: Administe
       const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), found = await look(c, slug, admin), { owner, bindings, siteId } = found;
       await mayChange(slug, found, admin);
       if (!kind && means(to)(owner!)) refuse(slug, isOwner(admin), "is_owner");
-      const { who, other } = kind === "everyone" ? { who: { kind, id: null, name: null, email: null }, other: null } : kind ? { who: { kind, email: null, ...admin ? { id: await admin.workspaceId(), name: null } : (await c.workspaceOf(siteId)).subjects[0] }, other: null }
+      const { who, other } = kind === "everyone" ? { who: { kind, id: null, name: null, email: null }, other: null } : kind ? { who: { kind, email: null, ...admin ? { id: (await admin.artifact()).tenantId, name: null } : (await c.workspaceOf(siteId)).subjects[0] }, other: null }
         : admin ? { who: await admin.member(to), other: null } : await member(c, slug, found, to).then(({ who, access }) => ({ who, other: access }));
       if (who.id === owner!.id) refuse(slug, isOwner(admin), "is_owner");
       const before = bindings.find(({ subject, person }) => who.kind === "user" ? person?.id === who.id : subject.type === who.kind);
+      // The role says itself whose it is.
+      if (before?.subject.id) who.id = before.subject.id;
       if (before && ourRole(before.roleId) === role) return nothing(slug, found.title, who, role, flags.dryRun);
       await change(c, slug, found, { who, other: other ?? before?.access ?? null, before, role }, flags, confirm);
     });
@@ -209,7 +211,7 @@ export function peopleAndRoles(session: Session) {
         const { createdAt, updatedAt } = dates.find(({ id }) => id === row.id) ?? {};
         return { who: holder(row), role: ourRole(row.roleId), since: createdAt ?? null, changedAt: updatedAt ?? null };
       });
-      emit({ slug, title, owner: whoView(person(owner)), roles: rows.map(({ who, ...row }) => ({ ...whoView(who), ...row })), addressesShown: canManageMembers }, () => lines([cells(titled(slug, title)), cells("owner", whoText(person(owner))),
+      emit({ slug, title, owner: whoView(person(owner)), roles: rows.map(({ who, ...row }) => ({ ...whoView(who), ...row })), addressesShown: canManageMembers }, () => lines([cells(`${slug} "${title}"`), cells("owner", whoText(person(owner))),
         ...rows.map(({ who, role, since, changedAt }) => cells(role, whoText(who), ...since === null ? [] : [t("since {date}", { date: when(since) })], ...since === changedAt || changedAt === null ? [] : [t("changed {date}", { date: when(changedAt) })])),
         ...rows.length ? [] : [t("Nobody else has a role.")], ...canManageMembers ? [] : [t("Addresses are not shown, because you cannot change roles here now.")]]));
     });

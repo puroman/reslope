@@ -1909,7 +1909,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await cli(...args("show", slug))).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("login --allow artifacts") });
       expect((await ok("login", "--allow", "artifacts")).powers.scopes).toEqual(["workspaces", "artifacts"]);
 
-      expect(await mine("show", slug)).toMatchObject({ slug, title: null, owner: { id: team.id }, mainLink: { audience: "private" }, roles: [], links: [] });
+      expect(await mine("show", slug)).toMatchObject({ slug, title: "Wharf", owner: { id: team.id }, mainLink: { audience: "private" }, roles: [], links: [] });
       const opens = async () => (await get("collaborator", `/api/v1/artifacts/${slug}?view=metadata`)).status === 200;
       expect(await opens()).toBe(false);
       const [{ email }] = (await database!.pool.query("SELECT email FROM users WHERE id=$1 AND email_verified", [collaborator.id])).rows;
@@ -1934,9 +1934,18 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(log).toEqual([{ actor_user_id: lead.id, reason, slug }]);
 
       await artifacts("take-down", slug, "--reason", "Test", "--yes");
-      expect(await theirs(...args("show", slug))).toMatchObject({ code: 0, value: { owner: null, roles: null } });
-      expect(await theirs(...args("set", slug, "--audience", "private", "--yes"))).toMatchObject({ code: 1, err: expect.stringContaining("may have taken it down") });
+      expect(await theirs(...args("show", slug))).toMatchObject({ code: 0, value: { title: "Wharf", takenDown: true, owner: { id: team.id }, roles: null } });
+      expect(await theirs(...args("set", slug, "--audience", "private", "--yes"))).toMatchObject({ code: 1, err: expect.stringContaining("taken_down") });
       await artifacts("restore", slug);
+      // Without an owner only roles are impossible.
+      const owned = (by: string | null) => database!.pool.query("UPDATE sites SET owner_id=$1 WHERE slug=$2", [by, slug]);
+      await owned(null);
+      expect(await mine("show", slug)).toMatchObject({ title: "Wharf", owner: null, roles: [], roleCount: 0 });
+      expect(await mine("set", slug, "--comments", "off", "--yes")).toMatchObject({ changed: true });
+      const lone = await mine("links create", slug, "--policy", "login");
+      expect(await mine("links revoke", slug, lone.share.id)).toMatchObject({ ok: true });
+      expect(await theirs(...args("grant", slug, "--to", "workspace", "--role", "viewer", "--yes"))).toMatchObject({ code: 1, err: expect.stringContaining("no_owner") });
+      await owned(team.id);
       // The role ends, and with it what the power is worth.
       await done(operator, "workspace", "members", "set", id, collaborator.id, "--role", "admin");
       await done(operator, "workspace", "members", "set", id, lead.id, "--role", "member", "--yes");
