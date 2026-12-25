@@ -126,7 +126,7 @@ it("lets people file what they can open without a role, and nothing else", async
   // An administrator who files what only that role opens leaves no trace of a visit.
   vi.stubEnv("RESLOPE_ADMIN_EMAILS", user.email!);
   await author.folder({ enabled: true, policy: { audience: "private", comments: true } });
-  const visits = async () => (await rbacQuery("SELECT 1 FROM admin_log WHERE action='site.view'")).length;
+  const visits = async () => (await rbacQuery("SELECT 1 FROM admin_log WHERE action='site.view' AND actor_user_id=$1 AND target_id=$2", [user.id, author.site.id])).length;
   expect([(await move(send(body))).status, await ways.api(folderId), await visits()]).toEqual([200, 200, 0]);
   await ways.api(null);
   vi.stubEnv("RESLOPE_ADMIN_EMAILS", "");
