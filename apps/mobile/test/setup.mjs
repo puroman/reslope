@@ -15,7 +15,16 @@ globalThis.announced = [];
 Object.assign(web.AccessibilityInfo, { announceForAccessibilityWithOptions: text => { announced.push(text); } });
 // The web version drops the hint and the classes.
 const TextInput = ({ accessibilityHint, className, ...props }) => createElement(web.TextInput, { ...props, dataSet: { hint: accessibilityHint, class: className } });
-mock.module("react-native", () => ({ ...web, TextInput, PlatformColor: name => name }));
+/** What the lists on the screen were given, by "list" and "shelf": a test scrolls and pulls with it. */
+globalThis.lists = {};
+// The web version draws nothing without a layout, and jsdom has none.
+const FlatList = props => {
+  const { data, renderItem, keyExtractor, ListHeaderComponent, ListFooterComponent } = props;
+  lists[props.horizontal ? "shelf" : "list"] = props;
+  return createElement("div", null, ListHeaderComponent, data.map(item => createElement("article", { key: keyExtractor(item) }, renderItem({ item }))), ListFooterComponent);
+};
+const Image = ({ source, onError }) => createElement("img", { src: source.uri, onError });
+mock.module("react-native", () => ({ ...web, TextInput, FlatList, Image, PlatformColor: name => name }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
@@ -38,27 +47,39 @@ mock.module("expo-crypto", () => ({
   getRandomValues: bytes => crypto.getRandomValues(bytes),
 }));
 mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked) }));
+const at = (folder, ...names) => [folder.name ?? folder, ...names].join("/");
 mock.module("expo-file-system", () => ({
-  Paths: { document: "documents" },
+  Paths: { document: "documents", cache: "cache" },
+  Directory: class {
+    constructor(...path) { this.name = at(...path); }
+    get exists() { return this.list().length > 0; }
+    create() {}
+    list() { return [...phone.files.keys()].filter(name => name.startsWith(`${this.name}/`)); }
+    delete() {
+      if (phone.stuck) throw new Error("Not now");
+      for (const name of this.list()) phone.files.delete(name);
+    }
+  },
   File: class {
-    constructor(folder, name) { this.name = `${folder}/${name}`; }
-    get exists() { return phone.files.has(this.name); }
-    textSync() { return phone.files.get(this.name); }
+    constructor(folder, name) { Object.assign(this, { path: at(folder, name), name }); }
+    get uri() { return `file:///${this.path}`; }
+    get exists() { return phone.files.has(this.path); }
+    textSync() { return phone.files.get(this.path); }
     writeSync(text) {
       if (phone.full) {
-        phone.files.set(this.name, text.slice(0, 1));
+        phone.files.set(this.path, text.slice(0, 1));
         throw new Error("No space left");
       }
-      phone.files.set(this.name, text);
+      phone.files.set(this.path, text);
     }
-    delete() { phone.files.delete(this.name); }
+    delete() { phone.files.delete(this.path); }
     // As on both systems, what is in the way goes first and the move comes second.
     moveSync(to, { overwrite } = {}) {
       if (to.exists && !overwrite) throw new Error("Already there");
-      phone.files.delete(to.name);
+      phone.files.delete(to.path);
       if (phone.ends) throw new Error("The app was ended");
-      phone.files.set(to.name, phone.files.get(this.name));
-      phone.files.delete(this.name);
+      phone.files.set(to.path, phone.files.get(this.path));
+      phone.files.delete(this.path);
     }
   },
 }));
@@ -149,7 +170,7 @@ mock.module("@expo/ui/jetpack-compose", () => ({
     } }));
     return null;
   },
-  Host: box, Box: box, LazyColumn: box, Row: box, Switch: () => null, Text: text, TextButton: button,
+  Host: box, Box: box, LazyColumn: box, Row: box, Switch: () => null, Shape: { RoundedCorner: () => null }, Text: text, TextButton: button,
   AlertDialog: Object.assign(dialog, { Title: heading, Text: box, DismissButton: box, ConfirmButton: box }),
 }));
 mock.module("@expo/ui/jetpack-compose/modifiers", () => ({
