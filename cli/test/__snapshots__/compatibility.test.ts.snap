@@ -13,6 +13,9 @@ Options:
                                    config)
   --account <name>                 act as this connection for one call (names:
                                    reslope accounts)
+  --anonymous                      work without an account, also if you are
+                                   signed in; the proof of what you publish
+                                   stays on this computer
   --tenant <id>                    destination tenant (or RESLOPE_TENANT)
   --share-token <token>            share context (or RESLOPE_SHARE_TOKEN)
   --json                           machine-readable output
@@ -131,12 +134,20 @@ Commands:
                                    first, and need a yes
   transfer [options] <slug>        Hand an artifact over to a new owner. You
                                    cannot take it back
+  claim [options] [slug...]        Put artifacts that were published without an
+                                   account from this computer into your account.
+                                   Without a slug, only lists them
   mcp                              Run a local MCP server over stdio that
                                    forwards to this server's /mcp with this
                                    CLI's credential
   skill                            Print the platform's publishing guide for
                                    agents (/for-agents.md)
-  help [command]                   display help for command
+  setup                            Give an agent the instructions of this server
+                                   as files, or connect a client to its agent
+                                   tools
+  help [command...]                Show how to use a command. With --json, every
+                                   command with its arguments and options as
+                                   data
 
 Common tasks:
   reslope login --base https://your-server
@@ -151,6 +162,8 @@ Common tasks:
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
   reslope publish report.html --tag type:report --folder FOLDER_ID    # publish and file it at once
+  reslope publish page.html --anonymous      # without an account; find --anonymous lists it
+  reslope claim --all                        # after signing in: put it into the account
   reslope pull YOUR_SLUG                     # download into a linked folder
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
@@ -167,8 +180,9 @@ Common tasks:
   reslope data ls YOUR_SLUG                  # visible shared data collections
   reslope admin status                       # run the server: state, accounts, artifacts, settings
   reslope workspace list                     # workspaces, their members and roles
+  reslope setup agent                        # the instructions for an agent as files, and what is there
 
-Use --json for agents/scripts and <command> --help for options.
+Use --json for agents/scripts and <command> --help for options. reslope help --json lists every command as data.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.",
   "reslope access": "Usage: reslope access [options] [command] <slug> [state]
 
@@ -937,6 +951,21 @@ Arguments:
 Options:
   -h, --help  display help for command
 Such as looking at it, taking it down or deleting it, with the reason. The server does not say here who it was. You need to manage the artifact.",
+  "reslope claim": "Usage: reslope claim [options] [slug...]
+
+Put artifacts that were published without an account from this computer into
+your account. Without a slug, only lists them
+
+Arguments:
+  slug              artifact identifiers
+
+Options:
+  --all             all that the list shows
+  --workspace <id>  the workspace they go to (default: your default workspace)
+  --dry-run         show what would happen, and change nothing
+  --yes             do it without asking
+  -h, --help        display help for command
+The everyday sign-in is enough. It shows what is added, and to which workspace. Without --yes it then asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 5: some were not added. You can repeat the command: what is yours already stays as it is.",
   "reslope comments": "Usage: reslope comments [options] [command]
 
 Read and write comments: read feedback and its exact context before updating the
@@ -1858,6 +1887,17 @@ Options:
                             - for standard input
   -h, --help                display help for command
 In place of the slug, it takes the address of the artifact (/s/) or of a separate link (/v/) on this server.",
+  "reslope help": "Usage: reslope help [options] [command...]
+
+Show how to use a command. With --json, every command with its arguments and
+options as data
+
+Arguments:
+  command     a command or a group, such as comments add (default: all)
+
+Options:
+  -h, --help  display help for command
+In the JSON, choices and default are there where a command has them as a fixed list or value; otherwise its description names them. changes is false if a command changes nothing on the server and nothing that is kept here; it may save the file that you ask for. asks is true if it can stop for a confirmation, which --yes gives. power is the word for reslope login --allow. exitCodes says how a command can end.",
   "reslope info": "Usage: reslope info [options] <slug>
 
 Inspect a remote artifact: kind, current version, files and history; optionally
@@ -1878,13 +1918,17 @@ Options:
   -h, --help                    display help for command
 
 Commands:
-  set [options] <slug> <state>
+  set [options] <slug> <state>  Mark an artifact as active, retired or
+                                superseded by another
   help [command]                display help for command",
   "reslope lifecycle set": "Usage: reslope lifecycle set [options] <slug> <state>
 
+Mark an artifact as active, retired or superseded by another
+
 Arguments:
   slug
-  state                           active, retired or superseded
+  state                           the new state (choices: "active", "retired",
+                                  "superseded")
 
 Options:
   --replacement <slug>            Same-workspace replacement
@@ -2277,6 +2321,53 @@ Options:
                         and change nothing
   -h, --help            display help for command
 Several artifacts move together or not at all. Moving into a shared folder replaces the access of an artifact, also one that you set by hand. Moved out, what followed the folder follows your shared library or your sharing defaults, and what you set by hand stays as it is. If sharing changes, the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding.",
+  "reslope setup": "Usage: reslope setup [options] [command]
+
+Give an agent the instructions of this server as files, or connect a client to
+its agent tools
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  agent [options] [agent]  Show what this server has for an agent, where it goes
+                           and what is there already; with --write, write it
+  mcp [client]             Print what connects a client to the agent tools of
+                           this server. It changes no configuration and prints
+                           no token
+  help [command]           display help for command",
+  "reslope setup agent": "Usage: reslope setup agent [options] [agent]
+
+Show what this server has for an agent, where it goes and what is there already;
+with --write, write it
+
+Arguments:
+  agent        claude or codex for the skill, agents for the block in AGENTS.md,
+               cursor for its rule (default: show all) (choices: "claude",
+               "codex", "agents", "cursor")
+
+Options:
+  --user       in your home folder, for every project (the default for claude
+               and codex)
+  --project    in the current folder (the default for agents and cursor)
+  --write      write the files; without this or --out, nothing is written
+  --out <dir>  write them into this folder instead
+  --dry-run    show what --write or --out would do, and write nothing
+  --force      also replace a skill or rule that was changed by hand
+  -h, --help   display help for command
+In AGENTS.md only the block of Reslope is replaced, and the rest stays. It never asks: a file that was changed by hand stops it with exit code 2. No token is sent. The files are instructions that agents follow, so write only those of a server you trust.",
+  "reslope setup mcp": "Usage: reslope setup mcp [options] [client]
+
+Print what connects a client to the agent tools of this server. It changes no
+configuration and prints no token
+
+Arguments:
+  client      claude (Claude Code), codex, cursor (or another client with a JSON
+              file), chatgpt, or stdio for a local command (default: all)
+              (choices: "claude", "codex", "cursor", "chatgpt", "stdio")
+
+Options:
+  -h, --help  display help for command",
   "reslope share": "Usage: reslope share [options] <slug>
 
 Compatibility alias: use access links create
