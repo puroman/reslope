@@ -4,7 +4,7 @@ import { errorResponse, privateJson } from "@/lib/api-http";
 import { commitSharing, followedPolicySchema, sharingPolicySchema, sharingSession } from "@/lib/application/sharing-input";
 import { rbacQuery } from "@/lib/db";
 import { effectiveSharingDefault } from "@/lib/main-link";
-import { memberRole, recordRbacAudit, requireTenantManager } from "@/lib/rbac-access";
+import { memberRole, recordRbacAudit, requireTenantManager, serverManager } from "@/lib/rbac-access";
 import { SharingRuleError } from "@/lib/sharing/links";
 import { saveDefaultPolicy } from "@/lib/sharing/main";
 import { auditor } from "@/lib/token-powers";
@@ -27,6 +27,7 @@ export async function setSharingPreference(request: Request, tenantId: string, i
     const owner = await defaultOwner(request, session, tenantId, organization);
     await saveDefaultPolicy(q, owner, tenantId, policy, Date.now());
     await recordRbacAudit(q, tenantId, auditor(session), "sharing.defaults", owner || tenantId, JSON.stringify(policy));
+    if (organization && policy) await (await serverManager(request, tenantId, session))("sharing.defaults", `${policy.audience}, comments ${policy.comments ? "on" : "off"}`);
     return effectiveSharingDefault(q, owner, tenantId);
   });
 }
