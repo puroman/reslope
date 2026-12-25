@@ -128,8 +128,9 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         return data<ShellPage>({ page, locale, instance, authorization }, { headers });
       }
       if (page === "activate") {
-        const [identity, instance] = await Promise.all([apiClient.browserIdentity(browser), apiClient.instance(signal).catch(() => undefined)]);
-        return data<ShellPage>({ page, locale, instance, identity, code: url.searchParams.get("code") ?? "" }, { headers });
+        const [{ oidcEnabled, user }, instance] = await Promise.all([apiClient.browserAccount(browser), apiClient.instance(signal).catch(() => undefined)]);
+        const identity = { oidcEnabled, user: user && { displayName: user.displayName, email: user.email } };
+        return data<ShellPage>({ page, locale, instance, identity, identityDigest: user && sha256Hex(user.id), code: url.searchParams.get("code") ?? "" }, { headers });
       }
       if (page === "collection") {
         const instance = await apiClient.instance(signal).catch(() => undefined);

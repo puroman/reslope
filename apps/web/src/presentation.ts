@@ -44,7 +44,7 @@ export type ShellPage = {
   | { page: "agent-setup"; account: BrowserAccount; base: string }
   | { page: "agent-reference"; account: BrowserAccount; base: string; html: string }
   | { page: "authorize"; authorization: Exclude<BrowserAuthorization, { kind: "redirect" }> }
-  | { page: "activate"; identity: BrowserIdentity; code: string }
+  | { page: "activate"; identity: BrowserIdentity; identityDigest: string | null; code: string }
   | { page: "collection"; token: string }
   | { page: "share"; share: BrowserShare; token: string; version?: string; readerBinding?: string; unlockError?: "wrong" | "empty" | "slow" }
   | { page: "artifact"; artifact: ArtifactMetadata; previewFile?: string; readerBinding: string }

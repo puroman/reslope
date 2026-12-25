@@ -10,6 +10,8 @@ import { UiProvider } from "@reslope/ui/runtime";
 import { AccountLanding } from "../apps/web/src/account-page";
 import { AuthorizationPage } from "../apps/web/src/approval";
 import { DeviceActivationPage } from "../apps/web/src/device-approval";
+import { sha256Hex } from "../apps/web/src/sha256";
+import { AccountWatch } from "../apps/web/src/shell";
 
 const t = translatorFor("en");
 const basename = "/team";
@@ -147,6 +149,20 @@ it("says who the program acts as, what it may do and how to stop it, with one bu
     "until you revoke it in Settings.");
   expect(host.querySelector(".ds-banner")!.textContent).toBe("Only allow a code from a program you started yourself, never one somebody sent you.");
   expect([...host.querySelectorAll("a, button")].map(control => control.textContent.trim())).toEqual(["Allow"]);
+});
+
+it.each([
+  ["another account", "ben", 1], ["nobody", null, 1], ["the same account", "ada", 0],
+])("notices %s even when the first check failed", async (_, id, reloads) => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { origin: "https://reslope.example.org", reload });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ user: id && { id }, isAdmin: false, oidcEnabled: true })).mockRejectedValueOnce(new TypeError("Failed to fetch")));
+  await show(h(AccountWatch, { signInEnabled: true, madeFor: sha256Hex("ada") }));
+  expect(reload).not.toHaveBeenCalled();
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  await act(async () => { await new Promise(resolve => setTimeout(resolve)); });
+  expect(reload).toHaveBeenCalledTimes(reloads);
 });
 
 it("offers no approval when sign-in is unavailable", async () => {
