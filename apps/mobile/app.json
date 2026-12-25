@@ -36,7 +36,6 @@
       "./plugins/cleartext.cjs",
       "expo-router",
       ["expo-secure-store", { "faceIDPermission": false }],
-      ["expo-navigation-bar", { "enforceContrast": false }],
       ["expo-splash-screen", {
         "backgroundColor": "#fcfcfc",
         "dark": { "backgroundColor": "#000000" },

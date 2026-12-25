@@ -2,6 +2,49 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.3.8 (2026-12-25)
+
+Administrators can now manage Reslope from the command line, including viewing, downloading and sharing other people's artifacts. Reslope records the reason for each of these actions, and the pages for uploading and opening artifacts are simpler.
+
+### Breaking changes
+
+- **"Upload new version" no longer offers "Set as official version" and "Choose folder".** An official version stays the official one; `reslope versions official` changes it. For an artifact made from a folder, choose an archive, or use `reslope update` with the folder.
+
+### Added
+
+- **See and change who can open anybody's artifact from the command line, as an administrator.** `reslope admin artifacts access` shows and changes the main link, the roles and the independent links. Each command needs a reason, which the server records and the artifact's owner sees, also for a preview. The everyday `reslope access` stays as it was. ([details](cli/README.md#change-who-can-open-anybodys-artifact))
+- **Download anybody's artifact from the command line, as an administrator.** `reslope admin artifacts export` needs a reason, which the server records and the artifact's owner sees. Approve `reslope login --allow admin` again to use it; the approval now includes it. `reslope export` stays as it was. ([details](cli/README.md#download-anybodys-artifact))
+- **A guide for administering a server without a browser.** It goes from an empty server to daily work, with what an agent checks after each command and the few things that still need a person. ([details](docs/CLI-ADMIN.md))
+- **Change who can open the artifacts in a workspace you administer, from the command line.** Approve `reslope login --allow artifacts`, and `reslope admin artifacts access` works for them, with a reason each time. `--allow workspaces` does not include it. ([details](cli/README.md#change-who-can-open-anybodys-artifact))
+- **An administrator of a workspace can change who can open the artifacts in it with a token, as in the browser.** It takes the power `artifacts` and a reason, and each use is recorded. ([details](docs/API.md#administer-a-server))
+- **Name a workspace by its slug wherever the command line took only its ID.** `--tenant`, `RESLOPE_TENANT`, `--workspace` of `reslope claim` and `reslope defaults`, and `reslope admin users set-workspace` take the slug or the ID. For a word that names none of your workspaces, no change is sent, and the answer names `reslope workspace list`. ([details](cli/README.md#name-the-workspace-of-a-call))
+- **Back, Forward and "Open in browser" in the menu bar of the desktop app.** The menu bar can also close the window, opens the documentation and marks the server on the screen. F6 goes from the page to the strip at the top and back. ([details](apps/desktop/README.md))
+- **The desktop app opens where you left it.** The window comes back in its place and size, and the strip and the app's own screens follow the theme that you choose in the interface. ([#211](https://github.com/puroman/reslope/issues/211))
+- **Settings in the unreleased phone app has light or dark, help, and a way to report a problem.** The app follows your phone, or stays light or dark. ([details](docs/PHONE.md), [#35](https://github.com/puroman/reslope/issues/35))
+
+### Changed
+
+- **"Upload new version" works like "Upload".** It opens the file dialog at once, then asks one short question that names the next version and who will be able to open it. You can go on reading while the file is on its way, and then see the new version. An older version that you opened stays open and offers the new one. If someone else published meanwhile, you are asked again.
+- **The pages before an artifact are much plainer.** Approving a program, "Access denied", "Page not found" and a link that no longer works each show a title, one or two sentences and one main button. The approval still says who the program acts as, what it may do and how to stop it.
+- **Without signing in, a private artifact asks you to sign in.** With an account that has no access, the page names it and offers "Switch account".
+- **Signing in from the Reslope app takes one short page.** It names the account, says that the app gets full access and warns you to allow only a sign-in you started yourself. "Switch account" is there too, and on a phone every button is on the first screen.
+- **You can put any artifact you can open into your folders.** Before, "Move to folder" failed for one that you can open only because it is open to your workspace. Filing it gives nobody access. ([details](docs/API.md#show-a-persons-library), [#275](https://github.com/puroman/reslope/issues/275))
+- **A shared folder looks like the library.** Its cards have pictures, and the name of the person who shared it stands once at the top. "Can comment" and the workspace on each card are gone.
+- **Waiting, empty and failed look the same everywhere.** Lists, panels and dialogs show quiet placeholders of about the size of what comes, and only when the answer takes a moment. What could not be loaded says so in one sentence, with "Try again" beside it, and what was already on the screen stays.
+- **An administrator can no longer give an artifact without an owner to a guest.** Claiming and transferring already refused guests.
+- **Questions about roles answer "not found" for an artifact you cannot open and a workspace you do not administer.** Before, the answer differed from that for an ID that does not exist.
+
+### Fixed
+
+- **A refused or interrupted upload keeps your file.** The message offers "Try again", so you do not have to choose the file again. ([#300](https://github.com/puroman/reslope/issues/300))
+- **"Upload new version" refuses a file of the wrong kind at once.** If you choose an archive for a PDF, for example, it says which files fit, before anything is sent. ([#86](https://github.com/puroman/reslope/issues/86))
+- **A folder or pin is no longer saved when the sign-in or token ends during the request.** The answer is now 401, as for other changes. ([#242](https://github.com/puroman/reslope/issues/242))
+- **"Switch account" on "Access denied" no longer signs you out in the desktop app.** It leads to your other accounts, like the account menu. ([#339](https://github.com/puroman/reslope/issues/339))
+- **"Try again" in the desktop app keeps your page.** If the server was down or busy for a moment, an open dialog or a half-written form is still there afterwards. The app also says when the server still can't be reached. ([#301](https://github.com/puroman/reslope/issues/301), [#116](https://github.com/puroman/reslope/issues/116))
+- **The desktop app says what it waits for and what went wrong.** A new sign-in shows at once that an earlier one is still ending. There are messages for a server that answers with an error, a list of servers that cannot be saved, and one that was damaged. ([#124](https://github.com/puroman/reslope/issues/124))
+- **On Linux the strip of the desktop app moves the window.** The menu item "Zoom", which did nothing there, is gone, and zooming with Settings open no longer changes the page behind it. ([#117](https://github.com/puroman/reslope/issues/117), [#118](https://github.com/puroman/reslope/issues/118))
+- **A button that works keeps its width and its label's place.** "Delete folder", "Allow" and others no longer change size while the server answers.
+
 ## 0.3.7 (2026-12-25)
 
 Visitors who open an artifact without signing in see the name the author signs in with, or no name.
