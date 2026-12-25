@@ -94,7 +94,7 @@ async function enterAddress(address = server.address) {
 }
 /** Waits until the app has opened the browser once more than `count` times. */
 async function browserOpens(count = 0, title = "Finish signing in in your browser") {
-  await eventually(() => opened.length, count + 1);
+  await eventually(() => opened.length, count + 1).catch(async () => { throw Error(`The browser did not open. The app shows: ${await shows()}`); });
   await eventually(() => shows("h1"), title);
   return opened.at(-1)!;
 }
