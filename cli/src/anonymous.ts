@@ -63,7 +63,7 @@ export async function published({ client, base, next }: Session) {
 }
 
 export function claiming(session: Session) {
-  const { program, opened, make, client, context, chosen, emit, next, confirmation } = session, { say } = adminTools(session);
+  const { program, opened, make, client, chosen, emit, next, confirmation } = session, { say } = adminTools(session);
   const list = (slugs: string[]) => slugs.join(", ");
 
   /** Who adds them. No extra power is needed, but it has to be a person of this server. */
@@ -111,7 +111,7 @@ export function claiming(session: Session) {
       if (unknown.length) throw new CliError(t("Nothing was sent. The proof on this computer is not for: {slugs}. They were published from another computer, are in another account by now, or are gone.", { slugs: list(unknown) }), EXIT.failed, { code: "not_found", next: next("claim") });
       if (!rows.length) return emit({ artifacts: [], alreadyMine, changed: false, dryRun }, () => say([alreadyMine.length ? t("Nothing changed. Yours already: {slugs}", { slugs: list(alreadyMine) }) : t("Nothing is waiting: no artifact without an account belongs to this computer.")]));
 
-      const { defaultTenant, tenants } = await c.sharingWorkspaces(), named = workspace ?? context().tenantId, wanted = named ?? defaultTenant?.id;
+      const { defaultTenant, tenants } = await c.sharingWorkspaces(), named = workspace ?? await c.tenant(), wanted = named ?? defaultTenant?.id;
       const place = named === undefined ? tenants.find(row => row.id === wanted) : await among(c, tenants, named, next("workspace list"));
       if (!place) usage([t(wanted === undefined ? "You have no default workspace. Choose one with --workspace." : "You are not in the workspace {id}, or it is disabled. Choose another one with --workspace.", { id: wanted ?? "" }), ...tenants.map(row => oneLine(`  ${row.id}  ${row.name}`))].join("\n"));
       const effects = [

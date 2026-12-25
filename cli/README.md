@@ -49,8 +49,8 @@ reached, does not confirm it or is too old, they are only forgotten here: the co
 
 ### Name the workspace of a call
 
-`--tenant` and `RESLOPE_TENANT` take the ID or the slug of a workspace you are in; `reslope workspace list` shows both. A slug costs one more
-request, and every command that is printed or repeated uses the ID. If you see no such workspace, nothing is sent. Together with a share link, only the ID works.
+`--tenant` and `RESLOPE_TENANT` take the ID or the slug of a workspace you are in; `reslope workspace list` shows both. If you see no such workspace,
+no change is sent. An exact ID wins over a slug, so in a script that repeats a call, and together with a share link, name the ID.
 
 Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
 `powers` has the extra powers and when they end, as the server says, or is `null`.
