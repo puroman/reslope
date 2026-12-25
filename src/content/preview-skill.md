@@ -1,6 +1,6 @@
 # Feed preview skill
 
-The feed shows every artifact as a card: a 1280×800 preview, then the title and description. Your preview is a small poster for this one artifact. A colleague scrolling the feed should get what it is about, and whether it is the one they need, from the picture alone. If your preview could sit on top of a different artifact, it is not done.
+The feed shows every artifact as a card: a 1280×800 preview, then the title. Your preview is a small poster for this one artifact. A colleague scrolling the feed should get what it is about, and whether it is the one they need, from the picture alone. If your preview could sit on top of a different artifact, it is not done.
 
 Work through the six steps. They take a few minutes; the result stays in the feed for months.
 
@@ -49,7 +49,7 @@ Take the background, accent color, typefaces, corner radius and texture from the
 - The feed shows the preview at about 320×200. Design at 1280×800 and check it at a quarter size.
 - The object fills at least half the frame. Scale contrast helps; letting decorative shapes bleed off the edge is fine.
 - At most one hero number (120 px or more) and at most 8 other words, each at 32 px or more. Keep text 64 px from the edges, and away from lines and shapes.
-- Don't repeat the title or description: the card prints them. No tag chips, no logos, no emoji, no stock gradients or glassy panels.
+- Don't repeat the title: the card prints it. No tag chips, no logos, no emoji, no stock gradients or glassy panels.
 - Avoid the common traps:
   - a big number with a caption and a small chart;
   - a white rounded card in the middle of a tinted background;

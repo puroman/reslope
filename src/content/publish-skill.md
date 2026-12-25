@@ -567,7 +567,7 @@ tags-only update changes only tags. Inspect `newTags` for accidental near-duplic
 
 Finish a new report, prototype or gallery with a visual. Quick uploads can use automatic capture and documents
 use their covers. Prefer one recognizable interaction, the chart that supports the conclusion or a
-before-and-after pair. Keep the artifact's visual identity. The title and description already appear below. Use
+before-and-after pair. Keep the artifact's visual identity. The title already appears below. Use
 only information visible to that audience. See `reslope://preview-skill` and the blank
 `reslope://preview-template`. Check the result at thumbnail size.
 

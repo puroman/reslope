@@ -2,7 +2,7 @@
 
 Everything Reslope does is available over HTTP. The web app, the command line and MCP use the same addresses.
 
-- **Sign in** with `Authorization: Bearer <token>`. Get a token with the device sign-in below or on the Setup page. Agents should read [`/for-agents.md`](../src/content/publish-skill.md) on their server, which has complete examples.
+- **Sign in** with `Authorization: Bearer <token>`. Get a token with the device sign-in below or in **Settings → Apps and tokens**. Agents should read [`/for-agents.md`](../src/content/publish-skill.md) on their server, which has complete examples.
 - **Subpath:** if the server runs under a path such as `/hub`, put it before every address.
 - **Request and answer formats** are in the OpenAPI file. Generate it with `bun run generate:openapi`.
 

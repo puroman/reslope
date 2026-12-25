@@ -6,11 +6,11 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Breaking changes
 
-- **Changing several artifacts at once in the library is gone.** In a terminal, repeat `reslope access`, `reslope set` or `reslope delete` for each artifact.
-- **The card menu no longer has "Artifact status", "Upload new version", "Save a copy" and "Download".** Use `reslope lifecycle set`, `reslope update`, `reslope fork` and `reslope export`. The reader's menu still uploads and downloads. "Copy link" is in Share, and an installation without accounts keeps "Save a copy".
-- **Choosing the official version in the library or while uploading is gone.** Use `reslope versions official`, or `--official` when you publish.
+- **Changing several artifacts at once in the library is gone.** In a terminal, repeat `reslope access`, `reslope set` or `reslope delete` for each artifact. To move one into or out of a shared folder, use "Move to folder" in its menu.
+- **The card menu no longer has "Artifact status", "Upload new version", "Save a copy" and "Download".** Use `reslope lifecycle set`, `reslope update`, `reslope fork` and `reslope export`. The reader's menu still uploads and downloads, and "Copy link" is in Share. Without an account the menu keeps "Copy link" and "Download", and an installation without accounts also keeps "Save a copy".
+- **Choosing the official version and marking a draft are gone from the library and from new uploads.** Use `--official` or `--draft` when you publish, and `reslope versions official` or `reslope lifecycle set` later. "Upload new version" in the reader still offers the official version.
 - **The filters for format, sharing, drafts and retired artifacts are gone from the library.** Their old addresses still work, and the title then says that the list is filtered. Your own drafts and retired artifacts always show in All and Yours.
-- **The theme button beside the title is gone.** The theme is in Settings.
+- **The theme button beside the title is gone.** The theme is in Settings. Without signing in, you see the theme of your system, or the one you chose before.
 - **The list of running and finished uploads is gone.** The progress shows where you upload, and a finished upload is in your library. Settings lists only those that failed. In a terminal, use `reslope uploads list`.
 - **The agent guide no longer has tabs for each client and a form for tokens.** Create a token in Settings. The configuration for each client is in the [MCP guide](docs/MCP.md) and the [command line guide](cli/README.md).
 
@@ -18,8 +18,8 @@ This file lists the changes people notice in each release: what is new, what is 
 
 - **The library is much simpler.** The sidebar has search, six places, your folders and one closed group of tags. A card shows its picture, title, who can open it, whose it is and when it changed. Its "…" menu has Share, Pin, Move to folder and Delete. Everything else about an artifact is in the reader or a command away. Old addresses with filters still open.
 - **The list is a real choice now, also on a phone.** It replaces the table and the feed. Display has Grid, List, Recently updated and Title A–Z.
-- **Before an upload you see who will be able to open it.** One sentence follows your own sharing default, or that of your shared library.
-- **Without an account you see only the places that work without one.** The sidebar has Public and no longer leads to a sign-in page.
+- **With an account, you see who will be able to open an upload before you send it.** One sentence follows your own sharing default, or that of your shared library.
+- **On a server with accounts, the sidebar shows only Public until you sign in.** It no longer leads to a sign-in page.
 - **Settings is one page.** It has the theme, who can open what you publish, and the apps and tokens that act as you. Uploads that failed and artifacts made in this browser show there only when there are some. A change to who can open new artifacts is saved at once. While you share your whole library, that decides, and Settings says so. For a token with extra powers it shows what the token may do and when it ends. Old addresses open the right part of the page.
 - **The menu under your picture is short.** It has Settings, Switch account and Sign out, and Administration for administrators. On a server without accounts, Settings is in the sidebar.
 - **Connecting an agent takes one page.** Copy the prompt or the server address. The full guide has the rest, with the commands that install the skill at its end.
@@ -29,7 +29,6 @@ This file lists the changes people notice in each release: what is new, what is 
 
 - **The shortcuts in the library have the names of your own keyboard.** Outside macOS it says Ctrl K instead of ⌘K.
 - **A long title or server name no longer breaks the top of the library.** On a phone, "Public" was cut to "P…", and a server name could turn the text around it to the other direction.
-- **"Clear filters" also clears a tag.** Before, a search inside a tag stayed in it.
 - **Back in the browser returns to the place before in the library.** Before, a place, folder or tag from the sidebar replaced the one you came from.
 - **An error page no longer shows instructions meant for agents.** Agents still find them in the page source and in the answer of the server. ([#212](https://github.com/puroman/reslope/issues/212))
 - **Settings shows no value that it could not load.** It says so and offers to try again. Before, it could show the text of the server's error.

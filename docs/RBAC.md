@@ -110,9 +110,9 @@ disabled, none of its artifacts open, public ones included.
 The browser that made the artifact can manage it, and so can anyone with its edit token. With
 `RESLOPE_ANONYMOUS_SITES=read-only` they can only read it until somebody signs in and claims it.
 
-Signing in does not claim anything by itself. Claim artifacts on the **Account** page in the same
-browser. This removes the edit token for good. If the browser is gone, a platform administrator can
-assign an owner.
+Signing in does not claim anything by itself. Claim artifacts in **Settings**, under **Made in this
+browser**, in the same browser. This removes the edit token for good. If the browser is gone, a
+platform administrator can assign an owner.
 
 ## Ownership and membership
 
