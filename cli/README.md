@@ -208,6 +208,26 @@ line of up to 200 characters, `""` removes it), `--tags a,b` (the complete set, 
 the command exits with code 5. If none was saved, it exits with the code of the cause. `publish --description <text>` and
 `update <slug> [path] --description <text>` can set the description along with other changes.
 
+### Status, tags and copies
+
+```bash
+reslope lifecycle set SLUG retired --reason "Numbers from 2025"
+reslope lifecycle set SLUG superseded --replacement NEW_SLUG
+reslope lifecycle set SLUG active            # current again; also clears the reason and the replacement
+reslope lifecycle set SLUG active --draft    # --no-draft ends the draft
+reslope tags                                 # the groups and tags in use
+reslope tags SLUG                            # the tags of one artifact
+reslope tags SLUG project:cloud type:report  # the complete new set; --clear removes all
+reslope fork SLUG                            # a separate copy at a new address
+```
+
+A status changes neither the content nor who can open the artifact. Readers see it, with the reason.
+`superseded` needs a replacement in the same workspace that is active and that you can find and open. An
+artifact with an official version cannot become a draft: run `versions official SLUG --clear` first. If
+somebody changed the status meanwhile, the command exits with 4. You need to manage the artifact.
+
+A tag is one word (`email`) or `group:value`. Only administrators of the server add groups.
+
 ### Work from comments
 
 ```bash
