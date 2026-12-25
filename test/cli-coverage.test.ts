@@ -8,7 +8,7 @@ import { buildProgram } from "../cli/src/cli";
 
 const TABLE = "cli/test/abilities.txt", GAPS = "cli/test/ability-gaps.txt", PAGE = "docs/CLI-COVERAGE.md";
 
-// What gives an agent more power needs a person. The owner approved these ten; each stands for one ability.
+// What gives an agent more power needs a person. The owner approved these nine; each stands for one ability.
 const exceptions: Record<string, string> = {
   E1: "A token could otherwise create more tokens.",
   E2: "A token could otherwise let more programs in.",
@@ -18,7 +18,6 @@ const exceptions: Record<string, string> = {
   E6: "It lets an artifact call an outside service with the owner's key.",
   E7: "The consent page belongs to the provider.",
   E8: "It needs eyes.",
-  E9: "It needs a mouse.",
   E10: "They are stored only in that browser.",
 };
 

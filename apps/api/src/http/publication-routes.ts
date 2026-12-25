@@ -5,8 +5,6 @@ import * as collection from "@/lib/application/site-collection";
 import * as site from "@/lib/application/site";
 import { streamSiteVersions } from "@/lib/application/site-version-events";
 import * as versions from "@/lib/application/versions";
-import * as editorPage from "@/lib/application/editor-page";
-import * as editFrame from "@/lib/application/site-edit-frame";
 import * as permissions from "@/lib/application/site-permissions";
 import * as edit from "@/lib/application/edit";
 import * as tags from "@/lib/application/labels";
@@ -146,8 +144,6 @@ export function publicationRoutes(shutdown: AbortSignal) {
     [`${comment}/result`]: { GET: byThread(result.GET), PATCH: byThread(result.PATCH) },
     [`${item}/events`]: { GET: bySlug((request, context) => streamSiteVersions(request, context, shutdown)) },
     [`${item}/versions`]: { GET: bySlug(versions.GET), POST: bySlug(versions.POST) },
-    [`${item}/editor`]: { GET: bySlug(editorPage.GET) },
-    [`${item}/edit-frame`]: { GET: bySlug(editFrame.GET) },
     [`${item}/permissions`]: { GET: bySlug(permissions.GET), POST: bySlug(permissions.POST) },
     [`${item}/edit`]: { POST: bySlug(edit.POST) },
     [`${item}/tags`]: { GET: bySlug(tags.GET), PUT: bySlug(tags.PUT) },

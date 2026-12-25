@@ -11,6 +11,7 @@ import { createAppView } from "./app/view";
 import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
 import { listen } from "./listener";
+import { nameOf } from "./names";
 import { askSignIn, fetchIn, platform } from "./network";
 import { read } from "./read";
 import { partition } from "./rules";
@@ -18,7 +19,7 @@ import { secretFiles } from "./secrets";
 import { createServerView, type ServerView, type SessionState } from "./server-view";
 import { checkServer, shortAddress, type Found } from "./servers/check";
 import { createServers } from "./servers/list";
-import { createSignInFlow, nameOf, type Target } from "./sign-in/flow";
+import { createSignInFlow, type Target } from "./sign-in/flow";
 import { fileStore } from "./store";
 
 const t = translatorFor("en");
@@ -39,7 +40,7 @@ async function start() {
   const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
   const cleanUp = await createCleanUp(join(data, "clean-up.json"));
   const removed = cleanUp.left().filter(([, ending]) => ending === "remove").map(([id]) => id);
-  const servers = await createServers(fileStore(join(data, "servers.json")), secrets, removed);
+  const servers = await createServers(nameOf, fileStore(join(data, "servers.json")), secrets, removed);
   const signIn = createSignIn({ connections: servers.kept, platform });
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
 
@@ -47,6 +48,8 @@ async function start() {
   const troubles = new Map<string, Trouble>();
   /** Until when a server wants no more requests for a session, by its address. */
   const waits = new Map<string, number>();
+  /** The accounts that a server did not sign in any more when the app last asked. */
+  const expired = new Set<string>();
   let shown: WebContentsView | undefined, covered = false;
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
@@ -101,12 +104,18 @@ async function start() {
       views.get(id)?.reload();
       await update();
     },
-    signIn: async () => {
-      // Counted first, so that a cancel stops it from the first moment.
-      const turn = ++signIns, current = await servers.current();
-      if (current) await beginSignIn({ ...current, name: current.label }, turn);
+    signIn: id => signInTo(id),
+    addAccount: id => signInTo(id, true),
+    signOut: async id => {
+      stopSignIn();
+      if (await endNow(id, "sign-out").noted) views.get(id)?.signedOut();
+      ownView.sendState(await state());
     },
-    signInAgain: () => flow.retry(),
+    signInAgain: () => {
+      // One that still waits for the server must not end the new one.
+      signIns++;
+      return flow.retry();
+    },
     openBrowser: async () => {
       const address = flow.browser();
       if (address) await shell.openExternal(address);
@@ -121,10 +130,16 @@ async function start() {
     signIns++;
     flow.stop();
   }
+  async function signInTo(id: string, another = false) {
+    // Counted first, so that a cancel stops it from the first moment.
+    const turn = ++signIns, connection = (await servers.connections()).find(item => item.id === id);
+    if (connection) await beginSignIn({ ...connection, name: connection.label, another }, turn);
+  }
 
   const returned = readFileSync(join(import.meta.dirname, "app/returned.html"), "utf8");
   // Only the calls of the app's own view start it. A server's view can do no more than ask for the screen with the button.
   const flow = createSignInFlow({
+    nameOf,
     signIn: { start: async options => {
       const attempt = await signIn.start(options);
       return { ...attempt, finish: async returned => heed(options.baseUrl, await attempt.finish(returned)) };
@@ -149,24 +164,30 @@ async function start() {
       views.get(connection.id)?.reload();
       await settled(await servers.settle(connection));
     },
+    hasEnded: async ({ id }) => ["signed-out", "expired"].includes(await sessionOf(id) ?? ""),
     undo: (id, added) => added ? remove(id) : endNow(id, "undo").ended,
   });
 
   /**
-   * One account on each server for now, so a server that is in the list keeps its person. The browser opens only for a server without a sign-in that works,
-   * so that a cancel can never end one.
+   * The browser opens only for a connection without a sign-in that works, so that a cancel can never end one. Without `id`, any account on the server that
+   * is signed in will do. For `another` account a server that is there without any gets it, and else a new connection.
    */
-  async function beginSignIn({ baseUrl, allowInsecureHttp, name }: Found, turn = ++signIns) {
+  async function beginSignIn({ baseUrl, allowInsecureHttp, name, id, another }: Found & { id?: string; another?: boolean }, turn = ++signIns) {
     // What still ends there could take the new sign-in with it.
     const there = (await servers.kept.list()).filter(item => item.baseUrl === baseUrl);
     await Promise.all([baseUrl, ...there.map(item => item.id)].map(key => leaving.get(key)));
-    const known = await servers.keptAt(baseUrl), session = known && await sessionOf(known.id);
-    if (turn !== signIns) return;
-    if (known && session && session !== "signed-out" && session !== "expired") {
-      if (troubles.has(known.id)) views.get(known.id)?.reload();
-      return settled(await servers.settle(known));
+    const accounts = (await servers.keptAt(baseUrl)).filter(item => another ? !item.account.subject : !id || item.id === id), [known] = accounts;
+    for (const account of accounts) {
+      const session = await sessionOf(account.id);
+      if (turn !== signIns) return;
+      if (!session || session === "signed-out" || session === "expired") continue;
+      if (troubles.has(account.id)) views.get(account.id)?.reload();
+      // An earlier sign-in that did not work out would stay on the screen.
+      flow.stop();
+      return settled(await servers.settle(account));
     }
-    const target: Target = { baseUrl, allowInsecureHttp, name, address: shortAddress({ baseUrl, allowInsecureHttp }), connectionId: known?.id, expected: nameOf(known?.account) };
+    if (turn !== signIns) return;
+    const target: Target = { baseUrl, allowInsecureHttp, name, address: shortAddress({ baseUrl, allowInsecureHttp }), connectionId: known?.id, expected: nameOf(known?.account), another };
     void flow.begin(target);
   }
 
@@ -178,6 +199,12 @@ async function start() {
     return result;
   }
 
+  /** Whether the server answers, and if so, which side is too old for the other. */
+  async function reached(baseUrl: string): Promise<SessionState> {
+    const result = await checkServer(baseUrl, true, read);
+    return "found" in result ? "ready" : result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : "down";
+  }
+
   async function openSession({ id, baseUrl }: Connection) {
     const retryAfter = secondsToWait(baseUrl);
     if (retryAfter) return { ok: false, reason: "busy", retryAfter } as const;
@@ -185,7 +212,13 @@ async function start() {
   }
 
   /** What a page of this server can count on. Null without a person. */
-  async function sessionOf(id: string): Promise<SessionState | null> {
+  async function sessionOf(id: string) {
+    const result = await askSession(id);
+    if (result === "expired") expired.add(id);
+    else if (result === "ready") expired.delete(id);
+    return result;
+  }
+  async function askSession(id: string): Promise<SessionState | null> {
     const connection = await servers.kept.get(id);
     if (!connection?.account.subject) return null;
     const ending = () => {
@@ -200,7 +233,12 @@ async function start() {
     if (after) return after;
     if (result.ok) return "ready";
     switch (result.reason) {
-      case "busy": case "too-old": case "storage": return result.reason;
+      // It lacks what the app asks for, which can also be because it is newer.
+      case "too-old": {
+        const now = await reached(connection.baseUrl);
+        return now === "ready" ? "too-old" : now;
+      }
+      case "busy": case "storage": return result.reason;
       // Not by the person, who is asked above.
       case "signed-out": case "wrong-account": return "expired";
       default: return "down";
@@ -220,7 +258,11 @@ async function start() {
 
   async function state() {
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
-    return { servers: entries, busyUntil: waits.get(at), trouble: troubles.get(entries.find(entry => entry.current)?.id ?? "") ?? null, signingIn: flow.state(), mac,
+    const accounts = await Promise.all(entries.map(async entry => {
+      const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
+      return { ...entry, signedIn: person ? !cleanUp.get(id) && !expired.has(id) && await secrets.has(id) : undefined };
+    }));
+    return { servers: accounts, busyUntil: waits.get(at), trouble: troubles.get(entries.find(entry => entry.current)?.id ?? "") ?? null, signingIn: flow.state(), mac,
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 
@@ -246,13 +288,13 @@ async function start() {
 
   /** Brings the views, the menu bar and the strip in line with the list. A view that stays is not touched. */
   async function update() {
-    const connections = await servers.connections(), current = await servers.current();
+    const current = await servers.current();
     if (window.isDestroyed()) return;
     if (current && !views.has(current.id)) {
       const { id } = current, kept = !!await servers.kept.get(id);
       const server: ServerView = createServerView(isolated, current, partition(current, kept), {
         inFront: () => server.view === front(),
-        reached: async () => "found" in await checkServer(current.baseUrl, true, read),
+        reached: () => reached(current.baseUrl),
         session: () => sessionOf(id),
         account: async () => (await servers.kept.get(id))?.account.subject,
         signOut: () => endNow(id, "sign-out").noted,
@@ -290,7 +332,7 @@ async function start() {
     }
     shown = current ? views.get(current.id)?.view : undefined;
     // On Linux the menu bar takes space from the window, so it comes first.
-    setMenu(connections.map(connection => connection.label));
+    setMenu((await servers.entries()).map(entry => entry.title));
     arrange();
     ownView.sendState(await state());
   }

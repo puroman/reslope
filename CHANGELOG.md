@@ -13,9 +13,11 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The theme button beside the title is gone.** The theme is in Settings. Without signing in, you see the theme of your system, or the one you chose before.
 - **The list of running and finished uploads is gone.** The progress shows where you upload, and a finished upload is in your library. Settings lists only those that failed. In a terminal, use `reslope uploads list`.
 - **The agent guide no longer has tabs for each client and a form for tokens.** Create a token in Settings. The configuration for each client is in the [MCP guide](docs/MCP.md) and the [command line guide](cli/README.md).
+- **Two addresses that served only the removed browser editor are gone.** `GET /api/v1/artifacts/<slug>/editor` and `GET /api/v1/artifacts/<slug>/edit-frame` answer 404. `POST /api/v1/artifacts/<slug>/edit` stays. ([#203](https://github.com/puroman/reslope/issues/203))
 
 ### Added
 
+- **Use several accounts on one server in the desktop app.** Settings lists each server with its accounts. There you add an account, sign out of one, or remove one, and the others stay signed in. ([details](apps/desktop/README.md))
 - **Organize your library from the command line.** `reslope folders` creates, renames and deletes folders, and saves them to a file and brings them back. `reslope pins` lists, adds and removes pins. `reslope set` files several artifacts at once, and `reslope delete` deletes several after a question. ([details](cli/README.md#find-and-file-work))
 - **Share a folder or your whole library from the command line.** `reslope folders share` shows first which artifacts change and which open to more people, then gives you the link; `folders unshare` stops it. `reslope set --folder` can now also move artifacts into and out of a shared folder. ([details](cli/README.md#share-a-folder-or-the-whole-library))
 - **Administer from the command line under your own name.** After `reslope login --allow admin` and your approval in the browser, `reslope admin` and `reslope workspace` work for 30 days. `--allow workspaces` is for the workspaces you administer. The operator token still works too. `reslope logout` now also ends the sign-in on the server, and says so if it could not. ([details](cli/README.md#administer-under-your-own-name))
@@ -27,8 +29,11 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Changed
 
+- **The desktop app says which account you are using.** The account stands next to the server's name at the top, and "Sign in" is always for that one. ([details](apps/desktop/README.md))
+- **Clearer sign-in screens in the desktop app.** They say when the app finishes your sign-in, how long a busy server wants you to wait, and that nothing was added after you declined. ([details](apps/desktop/README.md#how-signing-in-works), [#282](https://github.com/puroman/reslope/issues/282))
 - **The library is much simpler.** The sidebar has search, six places, your folders and one closed group of tags. A card shows its picture, title, who can open it, whose it is and when it changed. Its "…" menu has Share, Pin, Move to folder and Delete. Everything else about an artifact is in the reader or a command away. Old addresses with filters still open.
 - **The list is a real choice now, also on a phone.** It replaces the table and the feed. Display has Grid, List, Recently updated and Title A–Z.
+- **The desktop app says which side is too old.** If a server is older than 0.3.1 or needs a newer app, you see that and what to do, also for a server that is already in your list. ([details](apps/desktop/README.md))
 - **With an account, you see who will be able to open an upload before you send it.** One sentence follows your own sharing default, or that of your shared library.
 - **On a server with accounts, the sidebar shows only Public until you sign in.** It no longer leads to a sign-in page.
 - **Settings is one page.** It has the theme, who can open what you publish, and the apps and tokens that act as you. Uploads that failed and artifacts made in this browser show there only when there are some. A change to who can open new artifacts is saved at once. While you share your whole library, that decides, and Settings says so. For a token with extra powers it shows what the token may do and when it ends. Old addresses open the right part of the page.
@@ -38,11 +43,17 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Fixed
 
+- **What you end in the desktop app stays ended.** After you sign out, remove a server or cancel a sign-in, the app finishes the job at its next start if it was closed or crashed before the end. ([#245](https://github.com/puroman/reslope/issues/245), [#246](https://github.com/puroman/reslope/issues/246))
+- **The desktop app keeps your work when a session ends.** It opens a new session without loading the page again, so an open dialog, a chosen file or an unfinished comment stays. ([#279](https://github.com/puroman/reslope/issues/279))
+- **"Remove" in the desktop app always removes the server on the screen.** If two signed-out servers had the same name and you used the same email on both, it could remove the other one.
+- **The desktop app no longer gets stuck on "Loading…"** when it is started on a busy computer.
 - **The shortcuts in the library have the names of your own keyboard.** Outside macOS it says Ctrl K instead of ⌘K.
 - **A long title or server name no longer breaks the top of the library.** On a phone, "Public" was cut to "P…", and a server name could turn the text around it to the other direction.
 - **Back in the browser returns to the place before in the library.** Before, a place, folder or tag from the sidebar replaced the one you came from.
 - **An error page no longer shows instructions meant for agents.** Agents still find them in the page source and in the answer of the server. ([#212](https://github.com/puroman/reslope/issues/212))
 - **Settings shows no value that it could not load.** It says so and offers to try again. Before, it could show the text of the server's error.
+- **Publishing several files again with the same key works after the first try stopped and its upload expired.** Before, the server kept answering 404 for up to seven days. ([#273](https://github.com/puroman/reslope/issues/273))
+- **A key is free again once a failed folder or archive has expired.** Before, publishing the same files with the same key was refused for up to seven days. ([#294](https://github.com/puroman/reslope/issues/294))
 
 ## 0.3.5 (2026-12-25)
 

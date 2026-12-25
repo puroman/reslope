@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { memoryStores } from "@reslope/connections";
+import { nameOf } from "../src/names";
 import { createServers } from "../src/servers/list";
 import { fileStore } from "../src/store";
 
@@ -12,7 +13,7 @@ const names = async (servers: Awaited<ReturnType<typeof createServers>>) =>
   (await servers.entries()).map(({ name, current }) => name + (current ? "*" : ""));
 
 it("opens what was added, and switches by place", async () => {
-  const servers = await createServers(memoryStores().store);
+  const servers = await createServers(nameOf, memoryStores().store);
   assert.equal(await servers.current(), null);
   await servers.add(found("Team"));
   await servers.add(found("Studio"));
@@ -25,7 +26,7 @@ it("opens what was added, and switches by place", async () => {
 });
 
 it("lists an address once", async () => {
-  const servers = await createServers(memoryStores().store);
+  const servers = await createServers(nameOf, memoryStores().store);
   await servers.addForThisRun("https://team.example.test/");
   assert.deepEqual((await servers.entries()).map(({ name, saved }) => [name, saved]), [["team.example.test", false]]);
   const temporary = (await servers.current())!.id;
@@ -37,8 +38,49 @@ it("lists an address once", async () => {
   assert.ok((await servers.entries()).every(entry => entry.saved));
 });
 
+it("keeps several accounts on one server, together and told apart by their account", async () => {
+  const servers = await createServers(nameOf, memoryStores().store), baseUrl = "https://team.example.test";
+  const add = (account: object, label = "Team", at = baseUrl) => servers.kept.add({ baseUrl: at, label, account });
+  await servers.addForThisRun(baseUrl);
+  const temporary = (await servers.current())!.id, ann = await add({ subject: "1", email: "ann@example.test" });
+  await add({ subject: "1", email: "ann@example.test" }, "Studio", "https://studio.example.test");
+  const ben = await add({ subject: "2", email: "ben@example.test" });
+  // Only the one of this run goes.
+  assert.deepEqual(await servers.settle(ben), { opened: true, replaced: temporary });
+  assert.deepEqual(await servers.settle(ann), { opened: true, replaced: undefined });
+  const titles = async () => (await servers.entries()).map(({ title, current }) => title + (current ? "*" : ""));
+  assert.deepEqual(await titles(), ["Team · ann@example.test*", "Team · ben@example.test", "Studio"]);
+  assert.equal((await servers.openAt(2))?.id, ben.id);
+  // The one that is shown comes first, also when the server is added again.
+  assert.deepEqual((await servers.keptAt(baseUrl)).map(({ id }) => id), [ben.id, ann.id]);
+  await servers.add(found("Team"));
+  await servers.addForThisRun(baseUrl);
+  assert.deepEqual(await titles(), ["Team · ann@example.test", "Team · ben@example.test*", "Studio"]);
+
+  await add({}, "Team", "https://other.example.test");
+  for (const subject of ["3", "4"]) await add({ subject, displayName: "Guest" });
+  assert.deepEqual(await titles(), [
+    "Team · team.example.test · ann@example.test", "Team · team.example.test · ben@example.test*", "Team · team.example.test · Guest", "Team · team.example.test · Guest (2)",
+    "Studio", "Team · other.example.test",
+  ]);
+  assert.deepEqual((await servers.entries()).map(({ shared }) => shared), [true, true, true, true, false, false]);
+});
+
+it("reads a list from before there were several accounts, and leaves the file as it is", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "reslope-servers-"));
+  try {
+    const path = join(folder, "servers.json"), row = (id: string, name: string, account: object) =>
+      ({ id, baseUrl: `https://${name}.example.test`, origin: `https://${name}.example.test`, allowInsecureHttp: false, account, label: name, createdAt: 1, updatedAt: 2 });
+    const before = JSON.stringify({ version: 1, currentId: "b", connections: [row("a", "team", { subject: "1", email: "ann@example.test", displayName: "Ann" }), row("b", "studio", {})] });
+    await writeFile(path, before);
+    const servers = await createServers(nameOf, fileStore(path));
+    assert.deepEqual((await servers.entries()).map(({ id, title, account, current }) => [id, title, account, current]), [["a", "team", "ann@example.test", false], ["b", "studio", undefined, true]]);
+    assert.equal(await readFile(path, "utf8"), before);
+  } finally { await rm(folder, { recursive: true }); }
+});
+
 it("opens the first server left after the current one is removed", async () => {
-  const { store } = memoryStores(), servers = await createServers(store);
+  const { store } = memoryStores(), servers = await createServers(nameOf, store);
   const remove = async (id: string) => {
     assert.equal(await servers.remove(id), true);
     assert.equal(await servers.remove(id), false, "It is already leaving");
@@ -54,7 +96,7 @@ it("opens the first server left after the current one is removed", async () => {
   assert.deepEqual(await names(servers), ["Team*", "Studio"]);
   const [team, studio] = await servers.entries();
   await servers.remove(studio.id);
-  assert.deepEqual(await names(await createServers(store)), ["Team*", "Studio"]);
+  assert.deepEqual(await names(await createServers(nameOf, store)), ["Team*", "Studio"]);
   // Added again meanwhile, it is a new one.
   await servers.add(found("Studio"));
   assert.deepEqual(await names(servers), ["Team", "Studio*"]);
@@ -65,29 +107,29 @@ it("opens the first server left after the current one is removed", async () => {
 });
 
 it("does not list a server whose removal the last start did not finish", async () => {
-  const { store } = memoryStores(), before = await createServers(store);
+  const { store } = memoryStores(), before = await createServers(nameOf, store);
   await before.add(found("Team"));
   await before.add(found("Studio"));
   const { id } = (await before.current())!;
-  const servers = await createServers(store, undefined, [id, "gone"]);
+  const servers = await createServers(nameOf, store, undefined, [id, "gone"]);
   assert.deepEqual(await names(servers), ["Team*"]);
   // Not the one that is going.
   await servers.addForThisRun("https://studio.example.test");
   assert.deepEqual(await names(servers), ["Team", "studio.example.test*"]);
   for (const removed of [id, "gone"]) await servers.forget(removed);
-  assert.deepEqual(await names(await createServers(store)), ["Team*"]);
+  assert.deepEqual(await names(await createServers(nameOf, store)), ["Team*"]);
 });
 
 it("keeps the list and the choice between starts, without servers of one run", async () => {
   const folder = await mkdtemp(join(tmpdir(), "reslope-servers-"));
   try {
     const path = join(folder, "new", "servers.json");
-    const first = await createServers(fileStore(path));
+    const first = await createServers(nameOf, fileStore(path));
     await first.add(found("Team"));
     await first.add(found("Studio"));
     await first.openAt(1);
     await first.addForThisRun("http://127.0.0.1:4310");
-    assert.deepEqual(await names(await createServers(fileStore(path))), ["Team*", "Studio"]);
+    assert.deepEqual(await names(await createServers(nameOf, fileStore(path))), ["Team*", "Studio"]);
     assert.deepEqual(await readdir(join(folder, "new")), ["servers.json"]);
     assert.equal((await stat(path)).mode & 0o777, 0o600);
     assert.doesNotMatch(await readFile(path, "utf8"), /token|secret|127\.0\.0\.1/i);
@@ -100,7 +142,7 @@ it("puts a damaged list aside and starts with an empty one", async () => {
     const path = join(folder, "servers.json");
     for (const [index, damaged] of ['{"version":1,"connections":[{"id"', "", "null", '{"version":1}'].entries()) {
       await writeFile(path, damaged);
-      const servers = await createServers(fileStore(path));
+      const servers = await createServers(nameOf, fileStore(path));
       assert.deepEqual(await servers.entries(), []);
       await servers.add(found("Team"));
       const aside = (await readdir(folder)).filter(name => name !== "servers.json");
@@ -115,8 +157,8 @@ it("does not replace a list that it cannot read", async () => {
   try {
     const newer = join(folder, "newer.json");
     await writeFile(newer, '{"version":2}');
-    await assert.rejects(createServers(fileStore(newer)));
-    await assert.rejects(createServers(fileStore(folder)));
+    await assert.rejects(createServers(nameOf, fileStore(newer)));
+    await assert.rejects(createServers(nameOf, fileStore(folder)));
     // Nor does a write that fails leave anything behind.
     await assert.rejects(fileStore(folder).write("{}"));
     await assert.rejects(stat(folder + ".next"), { code: "ENOENT" });
