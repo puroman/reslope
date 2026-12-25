@@ -10,7 +10,7 @@ import ShareLink from "./share-link";
 import { accessAudience, canStopSharing, shareClipboardText } from "./share-model";
 import SharePeople from "./share-people";
 import { question, type Ask } from "./share-question";
-import { sharingRequest, unanswered } from "./sharing-request";
+import { comparesSharing, sharingRequest, unanswered } from "./sharing-request";
 import { useSharing } from "./use-sharing";
 
 type Props = {
@@ -70,11 +70,15 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
     if (!ask || !link || !asked || status !== "ready") return;
     setRefused(false);
     try {
-      await write((request, site) => {
+      await write(async (request, site) => {
         const put = (to: string, change: object) => sharingRequest(request, `${site}/${to}`, { method: "PUT", body: change });
-        if (ask.kind === "viewers") return put("sharing", { viewerAccess: ask.to });
-        if (ask.kind === "audience") return put("main-sharing", { action: "custom", expectedRevision: link.revision, policy: { ...link.policy, audience: ask.to } });
-        return put("main-sharing", { action: ask.kind, expectedRevision: link.revision });
+        const expectedRevision = link.revision;
+        if (ask.kind === "audience") return put("main-sharing", { action: "custom", expectedRevision, policy: { ...link.policy, audience: ask.to } });
+        // The server then refuses if the change no longer means what the question said.
+        if (ask.kind === "viewers") return put("sharing", { viewerAccess: ask.to, ...await comparesSharing(request) && { expectedRevision } });
+        const follow = ask.kind === "follow" && link.follow;
+        return put("main-sharing", { action: ask.kind, expectedRevision, ...follow && await comparesSharing(request) && {
+          expectedFollow: { policy: follow.policy, source: follow.source, sourceId: follow.sourceId } } });
       });
       setAsked({ ...asked, done: true });
       toast.add({ type: "success", title: t(ask.kind === "stop" ? "Sharing stopped" : ask.kind === "reset-passcode" ? "New passcode is ready" : "Sharing settings updated") });
