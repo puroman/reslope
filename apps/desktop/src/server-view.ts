@@ -14,6 +14,10 @@ interface Host {
   onAddress(): void;
   /** The page is the one that people see, without a menu or a screen of the app above it. */
   inFront(): boolean;
+  /** The page starts a download, and the system asks in front of the window where to save it. */
+  onDownload(): void;
+  /** Whether the server has its address now. Only one on this computer can lose it to another program. */
+  there(): boolean;
   /** Whether the server answers, and is neither too old nor too new. */
   reached(): Promise<SessionState>;
   /** Makes sure that the person of this connection is signed in. Null if it has no person. */
@@ -35,6 +39,8 @@ export interface ServerView {
   sidebar: PageSidebar;
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
+  /** Goes back with -1 and forward with 1. */
+  step(by: number): void;
   /** Asks the server again. If it is ready, the page shows as the person left it, and loads only if there is none. False if the server is not ready. */
   retry(): Promise<boolean>;
   /** The person has signed out outside the page. */
@@ -44,12 +50,12 @@ export interface ServerView {
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, inFront, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, onDownload, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
   let prepared: { address: string } | null = null;
-  guardSession(own, server, address => address === prepared?.address, account, ready);
+  guardSession(own, server, address => address === prepared?.address, account, ready, there);
   serveFiles(own, server);
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
@@ -57,6 +63,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   guardContents(contents, server, () => void signInAgain(), switchAccount);
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
+    else onDownload();
   };
   own.on("will-download", download);
   contents.once("destroyed", () => own.off("will-download", download));
@@ -71,6 +78,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   let broken = false;
   /** The page in the view has been shown, so it can hold what the person is doing. */
   let whole = false;
+  /** The steps Back and Forward that wait for a page, added up. */
+  let steps = 0;
   const set = (next: Trouble | null) => {
     if (next === trouble) return;
     trouble = next;
@@ -166,6 +175,33 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     });
   }
 
+  /**
+   * Not while a page is on its way. If the step then leads to the page that is still there, Chromium only stops the load. The stop can come when the new
+   * page has arrived: it stays although the person has left it, and what it asks for is cut off, without any event about it.
+   */
+  function step(by: number) {
+    const history = contents.navigationHistory;
+    if (!arrived && contents.isLoadingMainFrame()) steps += by;
+    // One after the other, because Chromium passes over pages that no person has clicked in.
+    else for (let left = Math.abs(by); left--;) {
+      if (by < 0 && history.canGoBack()) history.goBack();
+      else if (by > 0 && history.canGoForward()) history.goForward();
+    }
+  }
+  /** Later, because a load must not start inside the event of another one. */
+  const takeSteps = () => void setImmediate(() => {
+    const by = steps;
+    steps = 0;
+    if (by && !contents.isDestroyed()) step(by);
+  });
+  // The buttons at the side of a mouse. Chromium would take these steps by itself.
+  contents.on("before-mouse-event", (event, { type, button }) => {
+    const by = new Map<string | undefined, number>([["back", -1], ["forward", 1]]).get(button);
+    if (!by || type !== "mouseDown" && type !== "mouseUp") return;
+    event.preventDefault();
+    if (type === "mouseUp") step(by);
+  });
+
   const isPage = (address: string) => ["page", "browser"].includes(destination(address, server) ?? "");
   // Every page load comes here first: of the app, of the page itself, and Back and Forward.
   contents.on("did-start-navigation", ({ url, isMainFrame, isSameDocument }) => {
@@ -182,6 +218,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     broken = false;
     sidebar.page(false);
     onAddress();
+    takeSteps();
   });
   contents.on("did-navigate-in-page", onAddress);
   contents.on("dom-ready", () => {
@@ -210,6 +247,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     // Can also come for a load that another one took the place of.
     if (contents.isLoadingMainFrame()) return;
     disarm();
+    takeSteps();
     if (trouble === "loading" && !arrived) set("down");
     // A load that was stopped before its page arrived leaves the page before it, whose requests got no answer meanwhile.
     // Not before this event, because a load that starts in the middle of a failure ends the same way.
@@ -248,5 +286,5 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     return result === "ready";
   }
   open(home);
-  return { view, sidebar, reload, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
+  return { view, sidebar, reload, step, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
 }

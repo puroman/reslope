@@ -183,20 +183,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     expect(await stored()).toEqual([]);
   });
 
-  it("opens another comment for editing as text, not as the preview of the last one", async () => {
-    const id = api.add("u-ada", "First comment", { replies: [["u-ada", "Second comment"]] });
-    await open();
-    await openThread(id);
-    await editMessage(0);
-    await page.click('[aria-label="Preview comment style"]');
-    await page.waitForSelector(".comment-body-preview");
-    // The first message is being edited, so the only menu left belongs to the second.
-    await editMessage(0);
-    await typed("Second comment", edit);
-    expect(await page.$(".comment-body-preview")).toBeNull();
-    expect(await page.$eval(edit, node => (node as HTMLTextAreaElement).hidden)).toBe(false);
-  });
-
   it("stops asking to sign in once a comment was accepted, even while the access check fails", async () => {
     await open();
     await write("Signed out for a moment");
@@ -333,7 +319,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       expect.arrayContaining(["Draft · Comment from last week", "Draft · Without a position in its key"]));
   });
 
-  it("repeats a failed request unchanged, and starts a new one after an edit", async () => {
+  it("repeats a failed request unchanged, and gives its comment the text written since", async () => {
     await open();
     await write("Total is wrong");
     api.refuse(503, isPost);
@@ -341,15 +327,36 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.waitForSelector(".comment-composer .comment-error");
     await page.reload();
     await typed("Total is wrong");
-    api.refuse(503, isPost);
+    // The server saves this one, but its answer is lost.
+    api.lose(isPost);
     await send();
     await page.waitForSelector(".comment-composer .comment-error");
     await page.type(editor, "!");
+    await page.reload();
+    await typed("Total is wrong!");
     await send();
     await closed();
-    const [first, second, third] = api.posted().map(({ clientRequestId }) => clientRequestId);
-    expect(second).toBe(first);
-    expect(third).not.toBe(first);
+    expect(api.posted().map(({ body }) => body)).toEqual(Array(3).fill("Total is wrong"));
+    expect(new Set(api.posted().map(({ clientRequestId }) => clientRequestId)).size).toBe(1);
+    await page.waitForFunction(() => document.querySelector(".comment-conversation")?.textContent.includes("Total is wrong!"));
+    expect(await stored()).toEqual([]);
+  });
+
+  it("shows the comment with the text as an edit when only the change failed", async () => {
+    await open();
+    await write("Total is wrong");
+    api.lose(isPost);
+    await send();
+    await page.waitForSelector(".comment-composer .comment-error");
+    await page.type(editor, "!");
+    api.refuse(503, ({ method }) => method === "PATCH");
+    await send();
+    await typed("Total is wrong!", edit);
+    await page.waitForSelector(".comment-composer[data-kind=edit] .comment-error");
+    await page.click('.comment-composer[data-kind="edit"] button[type="submit"]');
+    await closed();
+    await page.waitForFunction(() => document.querySelector(".comment-conversation")?.textContent.includes("Total is wrong!"));
+    expect(api.posted()).toHaveLength(2);
     expect(await stored()).toEqual([]);
   });
 
@@ -443,7 +450,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await page.waitForSelector(".comment-conflict");
     expect(await text(".comment-conflict blockquote")).toBe("Wording from another tab");
     expect(await value(edit)).toBe("First wording of mine");
-    await press("Keep my draft and use this revision");
+    await press("Go on with my text");
     await send();
     await closed();
     await page.waitForFunction(() => document.querySelector(".comment-conversation")!.textContent!.includes("First wording of mine"));
@@ -461,7 +468,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await attached(1);
     await attach("two.png", "three.png", "four.png", "five.png");
     await attached(4);
-    expect(await text(".comment-field > .comment-error")).toBe("Attach up to 4 images.");
+    expect(await text(".comment-field > .comment-error")).toBe("A comment can have 4 images.");
     await page.locator('.comment-upload-item [aria-label="Remove image"]').click();
     await attached(3);
     await page.reload();
@@ -561,7 +568,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     await open();
     await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException("Full", "QuotaExceededError"); }; });
     await write("Do not lose this");
-    await page.waitForFunction(() => document.body.textContent!.includes("Draft could not be saved on this device. Keep this page open."));
+    await page.waitForFunction(() => document.body.textContent!.includes("Your draft is not saved on this device. Leave this page open."));
     await comeBack();
     expect(await value()).toBe("Do not lose this");
     await page.keyboard.press("Escape");
@@ -572,7 +579,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
   it("discards a draft for good", async () => {
     await open();
     await write("Never mind");
-    await page.waitForFunction(() => document.querySelector(".comment-compose-footer")!.textContent!.includes("Draft saved"));
+    await expect.poll(stored).toMatchObject([{ body: "Never mind" }]);
     await press("Discard draft");
     await closed();
     expect(await stored()).toEqual([]);
@@ -589,7 +596,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       const phone = width === 390, all = () => page.locator('[aria-label="All comments"]').click();
       const enter = async (query: string) => {
         await open(query);
-        if (phone) await page.locator('[aria-label="Expand comments"]').click();
+        if (phone) await page.locator('.activity-grabber').click();
       };
       await page.goto("about:blank");
       const mine = api.add("u-ada", "The summary should lead with the result.", { minutesAgo: 4 });
@@ -598,7 +605,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       await enter("&fresh");
       await openThread(mine);
       await page.type(reply, "I agree with this");
-      await page.waitForFunction(() => document.querySelector(".comment-composer[data-active]")!.textContent!.includes("Draft saved"));
+      await expect.poll(stored).toMatchObject([{ body: "I agree with this" }]);
       await blur();
       await shot("reply");
       await all();
@@ -619,10 +626,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       await shot("mention");
       await page.keyboard.press("Enter");
       await page.waitForSelector(".comment-mention-menu", { hidden: true });
-      await page.click('[aria-label="Preview comment style"]');
-      await blur();
-      await shot("preview");
-      await page.click('[aria-label="Back to editing"]');
       await page.locator(".comment-destination [data-trigger]").click();
       await shot("destination");
       await page.keyboard.press("Escape");

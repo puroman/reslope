@@ -446,7 +446,7 @@ Options:
   --dry-run   show what would change, and change nothing
   --yes       do it without asking
   -h, --help  display help for command
-The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and the operator token can do this here. Administrators of the workspace or of the server can do it on the website. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
+The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and the operator token can do this here. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
   "reslope accounts": "Usage: reslope accounts [options] [command]
 
 List, switch and remove connections: one account on one server each
@@ -551,6 +551,9 @@ Commands:
   list [options]                       List artifacts of the whole server with
                                        their owner, size and state, the last
                                        changed first
+  versions [options] <slug>            List the versions of anybody's artifact,
+                                       the newest first, for a reason that the
+                                       server records
   export [options] <slug>              Download anybody's artifact into a new
                                        file, for a reason that the server
                                        records
@@ -579,20 +582,41 @@ records. An administrator of a workspace can do it for the artifacts in it,
 after reslope login --allow artifacts
 
 Options:
-  -h, --help               display help for command
+  -h, --help                 display help for command
 
 Commands:
-  show [options] <slug>    Show who can open an artifact: its main link, the
-                           people with a role, and its independent links without
-                           their secret addresses
-  set [options] <slug>     Change who can open an artifact through its main link
-  grant [options] <slug>   Give a role on an artifact to a person, its workspace
-                           or everyone, or change the one they have
-  revoke [options] <slug>  Remove the role of a person, the workspace or
-                           everyone from an artifact
-  links                    Advanced: independent links with their own access and
-                           isolated discussion
-  help [command]           display help for command",
+  show [options] <slug>      Show who can open an artifact: its main link, the
+                             people with a role, and its independent links
+                             without their secret addresses
+  set [options] <slug>       Change who can open an artifact through its main
+                             link
+  passcode [options] <slug>  Read the passcode of an artifact's main link, or
+                             replace it
+  follow [options] <slug>    Let an artifact follow its shared folder, the
+                             shared library or the sharing defaults of its owner
+                             again
+  stop [options] <slug>      Stop all sharing of an artifact: close its main
+                             link, end every independent link and remove every
+                             role
+  grant [options] <slug>     Give a role on an artifact to a person, its
+                             workspace or everyone, or change the one they have
+  revoke [options] <slug>    Remove the role of a person, the workspace or
+                             everyone from an artifact
+  links                      Advanced: independent links with their own access
+                             and isolated discussion
+  help [command]             display help for command",
+  "reslope admin artifacts access follow": "Usage: reslope admin artifacts access follow [options] <slug>
+
+Let an artifact follow its shared folder, the shared library or the sharing
+defaults of its owner again
+
+Options:
+  --dry-run        show what would change, and change nothing
+  --yes            do it without asking
+  --reason <text>  why; the artifact's owner and the administrators see it
+  -h, --help       display help for command
+A shared folder counts first, then the shared library, then the defaults. It gets the defaults of this moment; a later change of them does not reach it. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts access grant": "Usage: reslope admin artifacts access grant [options] <slug>
 
 Give a role on an artifact to a person, its workspace or everyone, or change the
@@ -692,6 +716,20 @@ Options:
   -h, --help             display help for command
 Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.
 The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+  "reslope admin artifacts access passcode": "Usage: reslope admin artifacts access passcode [options] <slug>
+
+Read the passcode of an artifact's main link, or replace it
+
+Options:
+  --reset          replace it with a new one
+  --dry-run        show what would change, and change nothing
+  --yes            do it without asking
+  --out <file>     write the passcode to this new private file
+  --show-passcode  print the passcode
+  --reason <text>  why; the artifact's owner and the administrators see it
+  -h, --help       display help for command
+It needs --out or --show-passcode. A new passcode ends the old one at once, also for people who have entered it already. Whoever enters a passcode can open the artifact in that browser for 12 hours. --yes and --dry-run are for --reset. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts access revoke": "Usage: reslope admin artifacts access revoke [options] <slug>
 
 Remove the role of a person, the workspace or everyone from an artifact
@@ -749,6 +787,18 @@ Options:
   --reason <text>    why; the artifact's owner and the administrators see it
   -h, --help         display help for command
 The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+  "reslope admin artifacts access stop": "Usage: reslope admin artifacts access stop [options] <slug>
+
+Stop all sharing of an artifact: close its main link, end every independent link
+and remove every role
+
+Options:
+  --dry-run        show what would change, and change nothing
+  --yes            do it without asking
+  --reason <text>  why; the artifact's owner and the administrators see it
+  -h, --help       display help for command
+The links and roles do not come back. admin artifacts access follow or admin artifacts access set later opens only the main link. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts delete": "Usage: reslope admin artifacts delete [options] <slug>
 
 Delete an artifact of anybody. It can be recovered until the server starts to
@@ -773,7 +823,8 @@ Arguments:
 
 Options:
   --reason <text>    why; the artifact's owner and the administrators see it
-  --version-id <id>  download this version (default: the current one)
+  --version-id <id>  download this version, by its ID from reslope admin
+                     artifacts versions (default: the current one)
   -o, --out <file>   a new file that only you can read (default: the slug, with
                      the ending of the uploaded archive or .zip)
   -h, --help         display help for command
@@ -846,6 +897,18 @@ Options:
   --dry-run        show the artifact and what would happen, and send no change
   -h, --help       display help for command
 It does not matter who deleted it. An artifact that was taken down before comes back taken down. A deleted artifact may still be listed when it cannot be recovered any more.",
+  "reslope admin artifacts versions": "Usage: reslope admin artifacts versions [options] <slug>
+
+List the versions of anybody's artifact, the newest first, for a reason that the
+server records
+
+Arguments:
+  slug             slug of the artifact, in full
+
+Options:
+  --reason <text>  why; the artifact's owner and the administrators see it
+  -h, --help       display help for command
+It gives the IDs that reslope admin artifacts export takes with --version-id. It also works for a private artifact and for one that is taken down, but not for a deleted one. Each look is recorded before the server answers. The owner sees that an administrator looked, and the reason, but not who it was; administrators see that too.",
   "reslope admin config": "Usage: reslope admin config [options] [command]
 
 Read and change the live settings of the server
@@ -925,8 +988,8 @@ The file has names of workspaces and email addresses of members. In signInDomain
 Show what administrators did on this server, newest first
 
 Options:
-  --target <id>  only this account (user ID or email address), or this artifact
-                 or maintenance task (ID as the log shows it)
+  --target <id>  only this account (user ID or email address), or this artifact,
+                 workspace or maintenance task (ID as the log shows it)
   --limit <n>    how many entries (1-500, default 100)
   -h, --help     display help for command
 The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is always recorded with that workspace; older servers do not show it here.",
@@ -2177,7 +2240,7 @@ Options:
   --allow <powers>  add powers for 30 days to the sign-in you have, with commas
                     or repeated: admin, workspaces, sign-ins, artifacts
   -h, --help        display help for command
---allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded); workspaces (the workspaces you administer: reslope workspace show, rename, defaults, and members list, set and remove); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect); artifacts (who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you download each one with reslope admin artifacts export, and admin includes it). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.",
+--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded); workspaces (the workspaces you administer: reslope workspace show, artifacts, rename, defaults and members); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect); artifacts (who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you list the versions of each one and download it, with reslope admin artifacts versions and export, and admin includes it). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.",
   "reslope logout": "Usage: reslope logout [options]
 
 Forget the stored tokens for this server, and end them there
@@ -2954,6 +3017,9 @@ Commands:
                                        artifacts changed last, and the latest
                                        records of who changed its members, roles
                                        and settings
+  artifacts [options] <workspace>      Find any artifact in a workspace by its
+                                       title or slug, the newest first, also a
+                                       private one or one that is taken down
   create [options] <slug> <name>       Create a workspace with its first
                                        administrator. Its slug and ID can never
                                        be changed
@@ -2969,7 +3035,21 @@ Commands:
   members                              List the members of a workspace, add and
                                        remove them, and change their role
   help [command]                       display help for command
-show, rename, defaults, and members list, set and remove work with --allow workspaces in the workspaces you administer. create, disable, enable and members add need --allow admin.",
+show, artifacts, rename, defaults and members work with --allow workspaces in the workspaces you administer. create, disable and enable need --allow admin.",
+  "reslope workspace artifacts": "Usage: reslope workspace artifacts [options] <workspace>
+
+Find any artifact in a workspace by its title or slug, the newest first, also a
+private one or one that is taken down
+
+Arguments:
+  workspace          ID or slug of the workspace, in full
+
+Options:
+  --query <text>     only artifacts with this text in their title or slug, at
+                     most 100 characters
+  --cursor <cursor>  nextCursor from the previous page; keep the other options
+  -h, --help         display help for command
+It gives 50 at once and leaves out what is deleted. It says that an artifact is there and whose it is, and opens none.",
   "reslope workspace create": "Usage: reslope workspace create [options] <slug> <name>
 
 Create a workspace with its first administrator. Its slug and ID can never be
@@ -3016,8 +3096,9 @@ Options:
                       "private", "team", "login", "unlisted", "public")
   --comments <state>  whether readers may comment; left out, it stays as it is
                       (choices: "on", "off")
-  --viewers <right>   whether viewers may edit, and read the source; also
-                      changes existing artifacts (choices: "view", "edit")
+  --viewers <right>   whether viewers may edit, and read the source, or inherit
+                      to follow the server; also changes existing artifacts
+                      (choices: "view", "edit", "inherit")
   --dry-run           show what would change, and change nothing
   --yes               do it without asking
   -h, --help          display help for command
@@ -3031,7 +3112,7 @@ Audiences:
 
 With --viewers edit, viewers may change the content and read its source. This counts for accounts that the main link lets in by itself (team, login, unlisted, public), not for guests, people who came in with a passcode, or artifacts without an owner. Whoever can open an artifact can download it, with either setting.
 
-It asks if new artifacts would be open to more people, if the workspace followed the default of the server until now, and always for --viewers edit; without a terminal and with --json that needs --yes (otherwise exit code 2). --audience and --comments leave existing artifacts as they are. --viewers changes them at once, except those with a setting of their own. Exit code 4: the defaults changed meanwhile, and nothing was saved. Exit code 5: the first of two changes was saved, and the second was not, or its answer was lost.",
+It asks if new artifacts would be open to more people, if the workspace followed the default of the server until now, and whenever --viewers lets viewers edit; without a terminal and with --json that needs --yes (otherwise exit code 2). --audience and --comments leave existing artifacts as they are. --viewers changes them at once, except those with a setting of their own. Exit code 4: the defaults changed meanwhile, and nothing was saved. Exit code 5: the first of two changes was saved, and the second was not, or its answer was lost.",
   "reslope workspace defaults show": "Usage: reslope workspace defaults show [options] <workspace>
 
 Show the access that new artifacts in a workspace start with, and whether
@@ -3100,7 +3181,7 @@ Options:
                  "member", "admin")
   --dry-run      show what would happen, and send no change
   -h, --help     display help for command
-Without --role they become a member. The person must have signed in once with a verified address. If several accounts have it, name one by its user ID; a server without the feature exact-account (reslope server info) then adds none of them. Guests cannot be added. Their default workspace stays as it is.",
+Without --role they become a member. The person must have signed in once with a verified address. If several accounts have it, name one by its user ID; a server without the feature exact-account (reslope server info) then adds none of them. If you administer only the workspace, give the address: the server takes the account that has confirmed it, the oldest if there are several. Guests cannot be added. Their default workspace stays as it is.",
   "reslope workspace members list": "Usage: reslope workspace members list [options] <workspace>
 
 List members with their role, number of artifacts, default workspace, and what
@@ -3161,7 +3242,7 @@ Arguments:
 
 Options:
   -h, --help  display help for command
-The titles of private and deleted artifacts appear here too. A terminal shows the first 10 artifacts and records, --json up to 200 of each. A reason can be JSON of the server; it is passed on as text.",
+The titles of private and deleted artifacts appear here too. A terminal shows the first 10 artifacts and records, --json up to 200 of each. A reason can be JSON of the server; it is passed on as text. To find any other artifact that is not deleted: reslope workspace artifacts.",
 }
 `;
 

@@ -45,7 +45,7 @@ const anywhere = () => true;
 beforeEach(() => {
   stored = []; uploads = []; full = false; ids = 0; timer = null;
   vi.resetAllMocks();
-  outbox.send.mockResolvedValue(null);
+  outbox.send.mockResolvedValue({ thread: thread(), message: message("Posted") });
   source.access.mockResolvedValue({ canCreate: true, userId: "ada" });
   source.thread.mockResolvedValue(thread());
 });
@@ -123,7 +123,7 @@ describe("writing", () => {
     expect(composer.mention({ userId: "ben", label: "Ben" }, 4, 7)).toBe(9);
     expect(composer.getState().text.body).toBe("Ask @Ben  now");
     composer.type("Hi. Ask @Ben  now");
-    composer.code(0, 2);
+    composer.type("`Hi`. Ask @Ben  now");
     expect(composer.getState().text).toMatchObject({ body: "`Hi`. Ask @Ben  now", mentions: [{ userId: "ben", start: 10, end: 14 }] });
     composer.type("`Hi`. Ask @Bn  now");
     composer.save();
@@ -134,7 +134,6 @@ describe("writing", () => {
     const composer = start();
     composer.open(reply);
     composer.type("x".repeat(COMMENT_LIMITS.body - 1));
-    expect(composer.code(0, 1)).toBe(false);
     expect(composer.mention({ userId: "ben", label: "Ben" }, 0, 0)).toBeNull();
   });
 
@@ -162,7 +161,7 @@ describe("adding images", () => {
     expect(uploads.map(({ name }) => name)).toEqual(["one.png", "two.png", "three.webp", "four.png"]);
   });
 
-  it("stores an accepted image with the draft and starts a new request", async () => {
+  it("stores an accepted image with the draft, and what the unanswered request said", async () => {
     const composer = start();
     outbox.send.mockRejectedValueOnce(refusal(503));
     composer.open(comment());
@@ -174,7 +173,7 @@ describe("adding images", () => {
     uploads[0].accept(image("new"), true);
     await settled();
     expect(composer.getState()).toMatchObject({ uploading: false, uploads: [], resized: ["new"] });
-    expect(stored).toMatchObject([{ body: "See this", attachments: [{ id: "new" }], requestId: null }]);
+    expect(stored).toMatchObject([{ body: "See this", attachments: [{ id: "new" }], requestId: "request-1", sent: { body: "See this", attachments: [] } }]);
   });
 
   it("tries a refused image again and never adds one that was removed", async () => {
@@ -239,7 +238,7 @@ describe("choosing where a comment goes", () => {
 describe("sending", () => {
   it("stores the request first, sends once and drops the draft when it is accepted", async () => {
     const composer = start(), opened = thread();
-    let accept = (_: CommentThreadDetail) => {};
+    let accept = (_: object) => {};
     outbox.send.mockImplementation(() => new Promise(resolve => { accept = resolve; }));
     composer.open(comment());
     composer.type("Send me");
@@ -247,14 +246,14 @@ describe("sending", () => {
     expect(stored).toMatchObject([{ body: "Send me", requestId: "request-1" }]);
     expect(await composer.send()).toBeUndefined();
     expect(composer.open(reply)).toBe(false);
-    accept(opened);
-    expect(await first).toBe(opened);
+    accept({ thread: opened, message: opened.messages.items[0] });
+    expect(await first).toEqual(opened);
     expect(outbox.send).toHaveBeenCalledOnce();
     expect(composer.getState()).toMatchObject({ target: null, sending: false, drafts: null });
     expect(stored).toEqual([]);
   });
 
-  it("repeats the same request until the text changes, also after a reload", async () => {
+  it("repeats the same request, also after a reload and with another text", async () => {
     let composer = start();
     outbox.send.mockRejectedValue(refusal(503));
     composer.open(reply);
@@ -267,13 +266,14 @@ describe("sending", () => {
     await expect(composer.send()).rejects.toThrow("Refused");
     composer.type("Again!");
     await expect(composer.send()).rejects.toThrow("Refused");
-    expect(sentIds()).toEqual(["request-1", "request-1", "request-1", "request-2"]);
+    expect(sentIds()).toEqual(["request-1", "request-1", "request-1", "request-1"]);
+    expect(outbox.send.mock.lastCall![1]).toMatchObject({ body: "Again" });
   });
 
   it("drops the stored draft when the reader left before the answer", async () => {
     const composer = start();
     let accept = () => {};
-    outbox.send.mockImplementation(() => new Promise<null>(resolve => { accept = () => resolve(null); }));
+    outbox.send.mockImplementation(() => new Promise(resolve => { accept = () => resolve({ thread: thread(), message: message("On its way") }); }));
     composer.open(reply);
     composer.type("On its way");
     const sending = composer.send();
@@ -332,6 +332,209 @@ describe("sending", () => {
     composer.type("Mine");
     await expect(composer.send()).rejects.toThrow("Refused");
     expect(outbox.latest).not.toHaveBeenCalled();
+  });
+});
+
+describe("after a lost answer", () => {
+  type Sent = { body: string; format: string; mentions: object[]; images: CommentAttachment[] };
+  let posts: Map<string, CommentMessage>, gone: Set<string>;
+  /** What happens to the next requests: the answer is lost after or before the server worked, or the server refuses. */
+  let fate: ("after" | "before" | number)[];
+  const saved = () => [...posts.values()].map(({ content, attachments }) => ({ ...content, images: attachments!.map(({ id }) => id) }));
+  const visible = () => saved().map(content => content.state === "visible" ? content.body : null);
+
+  beforeEach(() => {
+    posts = new Map(); gone = new Set(); fate = [];
+    outbox.send.mockImplementation(async (target: Target, { body, format, mentions, images }: Sent, id: string) => {
+      const next = fate.shift();
+      if (next === "before") throw new TypeError("Failed to fetch");
+      if (typeof next === "number") throw refusal(next);
+      const text = { content: { state: "visible", body: body.trim(), format, mentions }, attachments: images };
+      const known = target.kind === "edit" ? [...posts].find(([, { id }]) => id === target.message.id)![0] : id;
+      const old = posts.get(known);
+      if (target.kind === "edit" && old!.revision !== target.message.revision) throw refusal(409);
+      if ((!old || target.kind === "edit") && images.some(({ id }) => gone.has(id))) throw refusal(409, "image_unavailable");
+      if (!old) posts.set(known, { id: `m-${posts.size + 1}`, revision: 1, ...text } as unknown as CommentMessage);
+      else if (target.kind === "edit") posts.set(known, { ...old, ...text, revision: old.revision + 1 } as unknown as CommentMessage);
+      if (next === "after") throw refusal(502);
+      const message = posts.get(known)!;
+      return { thread: { ...thread(), messages: { items: [message] } }, message };
+    });
+  });
+  const failing = (composer: ReturnType<typeof start>) => expect(composer.send()).rejects.toThrow();
+
+  it.each([["a comment", comment()], ["a reply", reply]])("gives %s the new text instead of posting it twice", async (_, target) => {
+    const composer = start();
+    fate = ["after"];
+    composer.open(target);
+    composer.type("Totl");
+    await failing(composer);
+    composer.type(" Total @be");
+    composer.mention({ userId: "ben", label: "Ben" }, 7, 10);
+    const opened = await composer.send();
+    expect(saved()).toEqual([{ state: "visible", body: "Total @Ben", format: "lightweight", mentions: [{ userId: "ben", label: "Ben", start: 6, end: 10 }], images: [] }]);
+    // The new discussion opens with the text the reader sent last.
+    if (target.kind === "create") expect(opened!.messages.items[0].content).toMatchObject({ body: "Total @Ben" });
+    else expect(opened).toBeNull();
+    expect([stored, composer.getState().target]).toEqual([[], null]);
+  });
+
+  it.each(["after", "before"] as const)("stays with one comment however many answers are lost (%s)", async when => {
+    let composer = start();
+    fate = [when, when, "after", "after", when];
+    composer.open(comment());
+    for (const body of ["One", "Two", "Three"]) { composer.type(body); await failing(composer); }
+    composer.stop();
+    composer = start();
+    composer.open(comment());
+    expect(composer.getState().text.body).toBe("Three");
+    composer.type("Four");
+    await failing(composer);
+    // Back to the first text, although a later one may be saved.
+    composer.type("One");
+    await composer.send().catch(() => composer.send());
+    expect(visible()).toEqual(["One"]);
+    expect(stored).toEqual([]);
+  });
+
+  it("changes the images too", async () => {
+    const composer = start();
+    fate = ["after"];
+    composer.open(comment());
+    composer.type("See");
+    composer.addImages([file("one.png"), file("two.png")]);
+    uploads[0].accept(image("one")); uploads[1].accept(image("two"));
+    await settled();
+    await failing(composer);
+    composer.removeImage(image("one"));
+    composer.addImages([file("three.png")]);
+    uploads[2].accept(image("three"));
+    await settled();
+    await composer.send();
+    expect(saved()).toMatchObject([{ body: "See", images: ["two", "three"] }]);
+  });
+
+  it("starts anew when the earlier text can no longer be saved, because its image is gone", async () => {
+    const composer = start();
+    fate = ["before"];
+    composer.open(comment());
+    composer.type("See");
+    composer.addImages([file()]);
+    uploads[0].accept(image("one"));
+    await settled();
+    await failing(composer);
+    outbox.forget.mockImplementation(({ id }) => gone.add(id));
+    composer.removeImage(image("one"));
+    await composer.send();
+    expect(saved()).toMatchObject([{ body: "See", images: [] }]);
+    const [first, second, third] = sentIds();
+    expect([second === first, third === first]).toEqual([true, false]);
+  });
+
+  it("forgets a request that was refused, but not one that may have been saved before", async () => {
+    const composer = start();
+    fate = [400];
+    composer.open(comment());
+    composer.type("Refused");
+    await failing(composer);
+    expect(stored).toMatchObject([{ body: "Refused", requestId: null }]);
+    fate = ["after", 429];
+    composer.type("Saved");
+    await failing(composer);
+    composer.type("Saved!");
+    await failing(composer);
+    expect(composer.getState().text.body).toBe("Saved!");
+    await composer.send();
+    expect(visible()).toEqual(["Saved!"]);
+    expect(new Set(sentIds())).toEqual(new Set(["request-1", "request-2", "request-3"]));
+    // The last one changed the comment that was there.
+    expect(outbox.send.mock.lastCall![0]).toMatchObject({ kind: "edit" });
+  });
+
+  it("keeps the new text when only the change fails", async () => {
+    const composer = start();
+    fate = ["after"];
+    composer.open(reply);
+    composer.type("Old");
+    await failing(composer);
+    composer.type("New");
+    outbox.send.mockImplementationOnce(outbox.send.getMockImplementation()!).mockRejectedValueOnce(refusal(409));
+    await failing(composer);
+    expect(stored).toMatchObject([{ kind: "edit", messageId: "m-1", revision: 1, body: "New" }]);
+    expect(composer.getState().target).toMatchObject({ kind: "edit", message: { id: "m-1" } });
+    await composer.send();
+    expect(visible()).toEqual(["New"]);
+    expect(stored).toEqual([]);
+  });
+
+  it("asks before it replaces what another tab made of the comment", async () => {
+    const composer = start();
+    fate = ["after"];
+    composer.open(comment());
+    composer.type("Old");
+    await failing(composer);
+    const [[id, first]] = posts, newer = { ...first, ...message("From another tab"), id: first.id, revision: 2 };
+    posts.set(id, newer);
+    outbox.latest.mockResolvedValue(newer);
+    composer.type("New");
+    await failing(composer);
+    expect(visible()).toEqual(["From another tab"]);
+    expect(composer.getState()).toMatchObject({ conflict: { revision: 2 }, text: { body: "New" } });
+    composer.acceptConflict();
+    await composer.send();
+    expect(visible()).toEqual(["New"]);
+  });
+
+  it("does not bring back a comment that was deleted meanwhile, but sends new words", async () => {
+    const composer = start(), remove = () => { for (const [id, old] of posts) posts.set(id, { ...old, content: { state: "deleted" } } as CommentMessage); };
+    fate = ["after"];
+    composer.open(comment());
+    composer.type("Gone");
+    await failing(composer);
+    remove();
+    await composer.send();
+    expect(visible()).toEqual([null]);
+    fate = ["after"];
+    composer.open(comment());
+    composer.type("Gone too");
+    await failing(composer);
+    remove();
+    composer.type("Something else");
+    await composer.send();
+    expect(visible()).toEqual([null, null, "Something else"]);
+  });
+
+  it("leaves another draft for that comment alone", async () => {
+    const composer = start();
+    fate = ["after"];
+    composer.open(comment());
+    composer.type("Old");
+    await failing(composer);
+    const [first] = posts.values(), edit: Target = { kind: "edit", thread: { ...thread(), messages: { items: [first] } } as CommentThreadDetail, message: first };
+    composer.open(edit);
+    composer.type("Written for the edit");
+    composer.open(comment());
+    composer.type("New");
+    fate = [undefined as never, "before"];
+    await failing(composer);
+    expect(stored.map(({ kind, body }) => [kind, body]).sort()).toEqual([["create", "New"], ["edit", "Written for the edit"]]);
+    await composer.send();
+    expect(visible()).toEqual(["New"]);
+    expect(stored).toMatchObject([{ kind: "edit", body: "Written for the edit" }]);
+  });
+
+  it("takes an edit whose answer got lost as done", async () => {
+    const composer = start();
+    fate = ["after", undefined as never, "after"];
+    composer.open(comment());
+    composer.type("Old");
+    await failing(composer);
+    composer.type("New");
+    await failing(composer);
+    outbox.latest.mockResolvedValue([...posts.values()][0]);
+    await composer.send();
+    expect(visible()).toEqual(["New"]);
+    expect(composer.getState()).toMatchObject({ target: null, conflict: null });
   });
 });
 

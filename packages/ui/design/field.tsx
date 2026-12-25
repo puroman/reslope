@@ -4,30 +4,18 @@ import { smallText } from "./control-classes";
 
 const FieldContext = createContext<{ id: string; hintId?: string } | null>(null);
 
-export function Field({ id, label, hint, layout, children, className, ...props }: ComponentPropsWithRef<"div"> & {
+export function Field({ id, label, hint, children, className, ...props }: ComponentPropsWithRef<"div"> & {
   label?: ReactNode;
   hint?: ReactNode;
-  layout?: "row";
 }) {
   const generatedId = useId();
   const controlId = id ?? generatedId;
   const hintId = hint == null ? undefined : `${controlId}-hint`;
-  const row = layout === "row";
   return <FieldContext.Provider value={{ id: controlId, hintId }}>
-    <div {...props} data-layout={layout} className={cn("ds-field grid gap-1.5",
-      row && "items-start gap-x-6 max-sm:gap-y-3 sm:grid-cols-[minmax(0,1fr)_var(--ds-field-side,18rem)]", className)}>
-      {row ? <>
-        {/* The copy starts on the control's center line: half the label's 20px line and 6px make half of a 32px control. */}
-        <div className="ds-field-copy grid max-w-lg min-w-0 gap-0.5 sm:pt-1.5">
-          {label != null && <Label className="text-base/6 text-foreground sm:text-sm/5">{label}</Label>}
-          {hint != null && <Hint id={hintId}>{hint}</Hint>}
-        </div>
-        <div className="ds-field-side grid min-w-0 gap-1.5">{children}</div>
-      </> : <>
-        {label != null && <Label>{label}</Label>}
-        {children}
-        {hint != null && <Hint id={hintId}>{hint}</Hint>}
-      </>}
+    <div {...props} className={cn("ds-field grid gap-1.5", className)}>
+      {label != null && <Label>{label}</Label>}
+      {children}
+      {hint != null && <Hint id={hintId}>{hint}</Hint>}
     </div>
   </FieldContext.Provider>;
 }

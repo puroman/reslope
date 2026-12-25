@@ -1,6 +1,7 @@
 // Starts the built app. Links are reported to the test instead of opening the system browser, and the test can look into each view.
 import { once } from "node:events";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, promises, readFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
@@ -9,6 +10,7 @@ import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, scr
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
 
 shell.openExternal = async address => { process.send({ opened: address }); };
+shell.showItemInFolder = path => { process.send({ shown: path }); };
 // No test writes the clipboard of the person at this computer: not the app, and not a page, which reports through its console.
 clipboard.writeText = text => { process.send({ copied: text }); };
 const copies = "Copied in a test: ";
@@ -27,6 +29,19 @@ app.on("web-contents-created", (_event, contents) => {
 });
 app.focus = () => note("to the front");
 app.relaunch = () => note("starts again");
+const { show } = BaseWindow.prototype;
+BaseWindow.prototype.show = function () {
+  note("takes the keyboard");
+  show.call(this);
+};
+/** What opens at login is a setting of the person at this computer, so this stands in for it. macOS wants an approval first with `--wants-approval`, and does nothing with `--refuses-login`. */
+let login = "not-registered";
+app.getLoginItemSettings = () => ({ status: login, openAtLogin: login === "enabled", wasOpenedAtLogin: process.argv.includes("--at-login") });
+app.setLoginItemSettings = ({ openAtLogin }) => { login = !openAtLogin ? "not-registered" : process.argv.includes("--wants-approval") ? "requires-approval" : process.argv.includes("--refuses-login") ? login : "enabled"; };
+/** The free space of the disk is another one at each look, as it can be on a busy computer. */
+let looks = 0;
+promises.statfs = async () => ({ bavail: 90 - looks++ % 80, bsize: 1e9 });
+syncBuiltinESMExports();
 /** When some things happened, for tests about their order. */
 const steps = [], note = (step, more) => steps.push({ step, at: Date.now(), ...more });
 /** The keychain of the person at this computer is never used. Linux has a password store for tests, and elsewhere this key takes its place. */
@@ -79,9 +94,12 @@ WebContentsView.prototype.setBackgroundColor = function (colour) {
 let held = null;
 /** How often the app has prepared an answer, and what runs after the next one that it gives. */
 let prepared = 0, afterAnswer = null, emptied = 0;
+/** How often the app itself has asked what is unread, also when its guard stops the request. */
+let unreadAsked = 0;
 app.on("session-created", ({ webRequest, protocol }) => {
   const set = webRequest.onBeforeRequest.bind(webRequest);
   webRequest.onBeforeRequest = listener => set((details, done) => {
+    if (!details.webContentsId && details.url.endsWith("/notifications?unread=1")) unreadAsked++;
     if (held && details.resourceType === "mainFrame") held.push(() => listener(details, done));
     else listener(details, done);
   });
@@ -161,10 +179,29 @@ const actions = {
   /** What each menu offers: its items with a tick, those that are off, and their keys. */
   menus: () => Object.fromEntries(Menu.getApplicationMenu().items.map(({ label, role, submenu }) => [role ?? label, submenu.items.filter(({ type }) => type !== "separator")
     .map(({ label, role, enabled, checked, accelerator }) => [label || role, enabled ? "" : "off", checked ? "ticked" : "", accelerator ?? ""].filter(Boolean).join(" "))])),
+  /** Whether the app's own page and its menu bar are there. Before its load begins, a page is not loading either. */
+  ready: () => !!views[0]?.getURL() && !views[0].isLoading() && actions.labels("File").includes("Add server…"),
   labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
   /** File > Close window. On macOS the system does what the item says, so this is its method. */
   shut: () => { BaseWindow.getAllWindows()[0].close(); },
+  /** From now on the window says that it fills the screen, until the app ends that. A real change would show on the screen of the person at this computer. */
+  pretendFullScreen: () => {
+    const window = BaseWindow.getAllWindows()[0];
+    window.isFullScreen = () => true;
+    window.setFullScreen = on => setTimeout(() => {
+      note("full screen " + on);
+      delete window.isFullScreen;
+      window.emit("leave-full-screen");
+    }, 300);
+  },
+  /** The person approves in the settings of macOS, and comes back. */
+  approve: () => {
+    login = "enabled";
+    return views[0].mainFrame.executeJavaScript('dispatchEvent(new Event("focus"))');
+  },
+  /** The person takes the app out of the login items there. */
+  removeLogin: () => { login = "not-registered"; },
   /** A click on the app in the Dock. */
   activate: () => { app.emit("activate", {}, false); },
   theme: source => { nativeTheme.themeSource = source; },
@@ -182,7 +219,21 @@ const actions = {
   /** Chooses "Reload page" some time after the app has answered the next page load. */
   reloadAfterAnswer: ms => { afterAnswer = () => setTimeout(actions.menu, ms, "View", "Reload page"); },
   prepared: () => prepared,
-  /** Goes one page back and, some time later, forward again. By place, because Chromium passes over pages that no person has clicked in. */
+  unreadAsked: () => unreadAsked,
+  /** Chooses Back and, some time later, Forward: in the menu, or with the buttons at the side of a mouse. */
+  async pressBackAndForward(view, ms, mouse) {
+    const input = views[view].debugger;
+    if (mouse && !input.isAttached()) input.attach();
+    const press = (label, button) => {
+      if (!mouse) return actions.menu("View", label);
+      // Chromium does not always answer when the page changes meanwhile.
+      for (const type of ["mousePressed", "mouseReleased"]) input.sendCommand("Input.dispatchMouseEvent", { type, x: 5, y: 5, button, clickCount: 1 }).catch(() => {});
+    };
+    press("Back", "back");
+    await new Promise(done => setTimeout(done, ms));
+    press("Forward", "forward");
+  },
+  /** Goes one page back and, some time later, forward again. Past the app, as a script of a page could. By place, because Chromium passes over pages that no person has clicked in. */
   backAndForward: (view, ms) => {
     const history = views[view].navigationHistory, place = history.getActiveIndex();
     let arrived = false;
@@ -258,8 +309,8 @@ const actions = {
   },
   /** Puts a cookie where the app sends its sign-in requests from. */
   plantCookie: url => session.fromPartition("sign-in").cookies.set({ url, name: "planted", value: "1" }),
-  /** Asks the library on this computer with the browser session that belongs to it. */
-  askLibrary: async url => (await session.fromPartition("persist:this-computer").fetch(url, { credentials: "include" })).json(),
+  /** Asks the library on this computer with the browser session that belongs to it, as the app does, also while its page loads. */
+  askLibrary: async url => (await session.fromPartition("persist:this-computer").fetch(url, { credentials: "include", bypassCustomProtocolHandlers: true })).json(),
   windows: () => BaseWindow.getAllWindows().length,
   closed: view => views[view].isDestroyed(),
   /** The views from back to front, without hidden ones. */

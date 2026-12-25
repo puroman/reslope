@@ -14,7 +14,7 @@ for (const mount of ["", "/migration"]) {
     assert.equal(response.headers()["content-security-policy"], "frame-ancestors 'none'");
     assert.match(response.headers()["cache-control"], /private, no-store/);
     assert.equal(await page.$eval("main h1", el => el.textContent), "Sign in to continue");
-    assert.equal(await page.$(".site-header, footer"), null);
+    assert.equal(await page.$("footer"), null);
     const signIn = new URL(await page.$eval('main a[href*="/api/auth/login"]', el => el.href));
     assert.equal(signIn.pathname, mount + "/api/auth/login");
     assert.equal(signIn.searchParams.get("return_to"), mount + "/activate?code=TEST-0000");

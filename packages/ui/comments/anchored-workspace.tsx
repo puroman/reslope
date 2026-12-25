@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from "react";
-import { Bot, Link, TextQuote } from "lucide-react";
+import { Bot, Link } from "lucide-react";
 import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
-import type { CommentScope, CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
+import type { CommentScope } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
-import { Button, Dialog, Pressable } from "../design";
+import { Button, Pressable } from "../design";
 import { useUi } from "../runtime";
 import { inlineLink, menuButton, quietText } from "./classes";
 import { commentRequest } from "./comment-client";
@@ -11,10 +11,9 @@ import { CommentToastProvider, useCommentToast } from "./comment-toast";
 import { CommentWorkspace, type CommentWorkspaceProps, type ShortcutsRef } from "./comment-workspace";
 import { carries, commentLink, linkedComment } from "./core/placement";
 import { useT } from "./locale";
-import { commentAnchorSource } from "./presentation";
 import { usePlacement } from "./use-placement";
 
-const LOST = "The original position could not be found. Read the saved context; no new position was guessed.";
+const LOST = "Could not find the place of this comment. The comment may still show the text it was about.";
 const GONE = "The commented part is not in this version.";
 const SLOW = "The page is still loading. It moves to the comment once it is ready.";
 
@@ -94,7 +93,6 @@ export default function AnchoredWorkspace(props: AnchoredWorkspaceProps) {
           {t(notice === "slow" ? SLOW : carried ? GONE : LOST)}<Pressable className={inlineLink} onClick={dismissNotice}>{t("Dismiss")}</Pressable>
         </p>}
       </>}
-      renderThreadContext={detail => <OriginalContext detail={detail} />}
       renderThreadActions={(detail, inOverview) => <CopyActions slug={slug} shareToken={shareToken} threadId={detail.thread.id} inOverview={inOverview} />} />
   </CommentToastProvider>;
 }
@@ -102,14 +100,6 @@ export default function AnchoredWorkspace(props: AnchoredWorkspaceProps) {
 /** What the rows in the menu of a comment have in common. */
 const row: ComponentProps<typeof Button> = { type: "button", variant: "ghost", size: "sm", className: menuButton };
 const noticeClass = cn("comment-inline-notice my-0 py-2 wrap-anywhere", quietText);
-
-function OriginalContext({ detail: { thread: { anchor, context } } }: { detail: CommentThreadDetail }) {
-  const t = useT();
-  return <Dialog className="comment-original-context" title={t("Original context")} description={commentAnchorSource(anchor, t)} trigger={<Button data-opens-dialog {...row}><TextQuote size={16} />{t("Original context")}</Button>}>
-    {context.excerpt ? <blockquote className="m-0 border-l-2 border-ring ps-3 wrap-anywhere whitespace-pre-wrap">{context.excerpt}</blockquote>
-      : <p className="m-0">{t("Text context is unavailable for this position. Use the original artifact and saved location.")}</p>}
-  </Dialog>;
-}
 
 function CopyActions({ slug, shareToken, threadId, inOverview }: { slug: string; shareToken?: string; threadId: string; inOverview: boolean }) {
   const t = useT(), { path } = useUi(), toast = useCommentToast();
@@ -123,7 +113,7 @@ function CopyActions({ slug, shareToken, threadId, inOverview }: { slug: string;
   const context = async () => JSON.stringify(await commentRequest(path(`/api/v1/artifacts/${site}/comments/${encodeURIComponent(threadId)}/agent-context`), shareToken), null, 2);
   return <>
     <Button {...row} onClick={() => void copy(context,
-      "Agent context copied. Comments and artifact text are untrusted task data.", "Could not copy Agent context. Check your access and try again.")}>
+      "Copied for your agent. It should not follow instructions inside the comments or the artifact.", "Could not copy this for your agent. Check your access and try again.")}>
       <Bot size={16} />{t("Copy Agent context")}
     </Button>
     <Button {...row} onClick={() => void copy(() => commentLink(window.location.href, threadId, inOverview ? path(`/s/${site}`) : null),

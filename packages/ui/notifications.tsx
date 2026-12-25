@@ -55,7 +55,7 @@ export default function NotificationBell({ signedIn }: { signedIn: boolean }) {
   return <>
     <Tooltip label={t("Notifications")}>
       <Button ref={bell} className="notification-bell relative flex-none" variant="ghost" iconOnly aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
-        aria-label={t(unread ? "Notifications · unread updates" : "Notifications")}>
+        aria-label={t(unread ? "Notifications, some unread" : "Notifications")}>
         <Bell size={20} aria-hidden="true" />
         {unread && <span className="notification-badge absolute top-1 right-1 flex"><Dot /></span>}
       </Button>
@@ -127,12 +127,12 @@ function NotificationList() {
       {failed && <Banner again={failed.again}>{t(failed.text)}</Banner>}
       {!page && busy && <Waiting picture className="grid gap-18 px-4 pt-3" />}
       {page && !page.items.length && !more && <div className="notification-empty grid min-h-90 place-items-center">
-        <EmptyState heading="h3" icon={<Inbox size={20} />} title={t(filter === "unread" ? "No unread notifications" : "You're all caught up")}>
-          {t("Follow a discussion to receive new replies here.")}
+        <EmptyState heading="h3" icon={<Inbox size={20} />} title={t(filter === "unread" ? "No unread notifications" : "Nothing new")}>
+          {t("When you follow a discussion, its replies appear here.")}
         </EmptyState>
       </div>}
       {page?.items.map(item => <div key={item.id} className={cn("notification-row grid-cols-[minmax(0,1fr)_auto] gap-2 hover:bg-accent data-[unread=true]:bg-muted data-[unread=true]:hover:bg-accent", rowClass)} data-unread={item.available && !item.readAt}>
-        {item.available ? <Entry item={item} /> : <p className="my-1 text-base/6 text-(--color-text-secondary) sm:text-sm/5">{t("This discussion is no longer available. No content is shown.")}</p>}
+        {item.available ? <Entry item={item} /> : <p className="my-1 text-base/6 text-(--color-text-secondary) sm:text-sm/5">{t("You can no longer open this discussion.")}</p>}
         <div className="notification-read min-w-20 text-end">
           {!item.readAt && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void mark(item.id)}>{t("Mark read")}</Button>}
         </div>

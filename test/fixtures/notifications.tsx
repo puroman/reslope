@@ -11,6 +11,6 @@ const words = (text: string, values?: Record<string, string | number>) =>
 
 createRoot(document.getElementById("root")!).render(<StrictMode>
   <UiProvider t={words} path={path => path}><LucideProvider><TooltipProvider>
-    <header className="site-header"><NotificationBell signedIn /></header>
+    <header><NotificationBell signedIn /></header>
   </TooltipProvider></LucideProvider></UiProvider>
 </StrictMode>);

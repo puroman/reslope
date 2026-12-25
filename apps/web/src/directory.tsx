@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { Clock3, Folder, Search, Shapes, X } from "lucide-react";
-import { useRevalidator, useSearchParams } from "react-router";
+import { useNavigate, useRevalidator, useRouteLoaderData, useSearchParams } from "react-router";
 import { DIRECTORY_PAGE_SIZE } from "@reslope/contracts/directory";
-import { Button, ButtonLink, EmptyState, MenuItem, Tooltip, useConfirm } from "@reslope/ui/design";
+import { Banner, Button, ButtonLink, EmptyState, MenuItem, Tooltip, useConfirm } from "@reslope/ui/design";
 import { scrollClass } from "@reslope/ui/feed/classes";
 import { Pager } from "@reslope/ui/feed/pager";
 import { ResultsSkeleton } from "@reslope/ui/feed/results-skeleton";
@@ -17,7 +17,7 @@ import { useFeedItemActions } from "./feed-item-actions";
 import { FeedResults } from "./feed-results";
 import { FolderControls, PlaceMenu } from "./folder-controls";
 import type { translator } from "./i18n";
-import { isVisitor, type Presentation } from "./presentation";
+import { isVisitor, type HomePage, type Presentation } from "./presentation";
 
 export function Directory({ listing, t, recent }: { listing: Presentation; recent?: RecentShelf; t: ReturnType<typeof translator> }) {
   const { path } = useUi();
@@ -25,6 +25,8 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const { view, setView } = useFeedView(params.get("view"));
   const { confirm } = useConfirm();
   const { revalidate } = useRevalidator();
+  const navigate = useNavigate();
+  const missed = useRouteLoaderData<HomePage>("home")?.missed;
   const scroller = useRef<HTMLDivElement>(null);
   const itemActions = useFeedItemActions(listing);
   const { items, total, query, folders, viewer } = listing;
@@ -47,7 +49,7 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
     setParams(next);
   }
   async function clearHistory() {
-    if (recent && await confirm({ title: t("Clear your view history? The sites themselves are not affected."), confirmLabel: t("Clear history"), danger: true })) recent.clear();
+    if (recent && await confirm({ title: t("Clear your view history? The artifacts themselves stay."), confirmLabel: t("Clear history"), danger: true })) recent.clear();
   }
 
   const name = q ? <><span className="max-sm:hidden">{t("Results for “{q}”", { q })}</span><span className="sm:hidden">“{q}”</span></>
@@ -79,6 +81,8 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
         <DisplayMenu view={view} setView={setView} sort={query.sort} setSort={sort => change({ sort })} />
         {!isVisitor(listing) && <UploadButton />}
       </>} />
+    {missed && <div className="px-6 pb-3 max-sm:px-4"><Banner again={() => void navigate({ pathname: "/", search: missed.search }, { replace: missed.stepped })}>
+      {t("Could not load that part of the library.")}</Banner></div>}
     <div className={scrollClass} ref={scroller}>
       {recent && !recent.ready ? <ResultsSkeleton />
         : items.length > 0 ? <FeedResults view={view} items={items} actions={itemActions} removeRecent={recent?.remove} />

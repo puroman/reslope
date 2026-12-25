@@ -37,7 +37,7 @@ export function CommentDestination({ value, options, disabled, onChange }: Props
   const [open, setOpen] = useState(false);
   const TriggerIcon = value === "main" ? MessageCircle : Link;
   const label = options.find(option => option.id === value)?.label;
-  const info = t("Each link has its own discussion. From the main discussion, you can send comments to a share link's discussion.");
+  const info = t("Each link has its own discussion. From the main one, you can also write into the others.");
   useEffect(() => {
     const menu = popover.current;
     if (!open || !menu) return;

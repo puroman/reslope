@@ -3,7 +3,8 @@ import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { setTimeout as pause } from "node:timers/promises";
 import type { Log, Part } from "./log";
-import { Ended, type Reason } from "./watch";
+import type { Reason } from "./reasons";
+import { Ended } from "./watch";
 
 /**
  * What the last lines of a program say about its end. The programs get no language, so these are always in English.

@@ -2,6 +2,42 @@
 
 This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
+## 0.3.9 (2026-12-25)
+
+Server and workspace administrators now use new command-line tools to manage Reslope. The website keeps the tools readers and authors use.
+
+### Breaking changes
+
+- **Administration is in the command line, and its pages are gone from the website.** After `reslope login --allow admin`, `reslope admin` has accounts, artifacts, settings, the log and maintenance, and `reslope workspace` has workspaces, members and defaults; `reslope login --allow workspaces` is for the administrator of one workspace. Changing who can open somebody else's artifact with a reason moved from Share to `reslope admin artifacts access`; the administrator of a workspace uses it after `reslope login --allow artifacts`. A change of somebody's role in a workspace no longer asks for a reason; the log still names who changed whom, and the new role. The old addresses lead to [the guide](docs/CLI-ADMIN.md).
+
+### Added
+
+- **An administrator of a workspace can add members from the command line.** `reslope workspace members add` takes an address after `reslope login --allow workspaces`. Until now it needed an administrator of the server. ([details](cli/README.md#manage-workspaces-and-their-members))
+- **`reslope admin artifacts access` also has `passcode`, `follow` and `stop`.** An administrator can replace the passcode of somebody else's artifact, let the artifact follow its folder or the sharing defaults again, and stop all sharing of it in one step. Each needs a reason, which the server records. ([details](cli/README.md#change-who-can-open-anybodys-artifact))
+- **Find any artifact in a workspace you administer, and list the versions of any artifact on a server you administer, from the command line.** `reslope workspace artifacts` searches titles and slugs and works with `--allow workspaces`. `reslope admin artifacts versions` gives the IDs that `reslope admin artifacts export --version-id` takes, and needs a reason, which the server records. ([details](cli/README.md#download-anybodys-artifact))
+- **Whether viewers may edit the artifacts of a workspace can follow the server again.** `reslope workspace defaults set WORKSPACE --viewers inherit` ends the setting of the workspace. ([details](cli/README.md#defaults-of-a-workspace))
+- **The server's log shows what its administrators change in a workspace:** creating, renaming and disabling it, its members, roles and sharing defaults. Before, only the workspace's own record had them. What an administrator of the workspace changes stays in that record alone. ([API reference](docs/API.md#administer-a-server), [#225](https://github.com/puroman/reslope/issues/225))
+- **Find any artifact in a workspace, as its administrator, and list the earlier versions of any artifact, as an administrator of the server.** Both are new addresses of the API, for the command line. The list of versions needs a reason, which the server records. The [API reference](docs/API.md#find-an-artifact-in-a-workspace) has both. ([#426](https://github.com/puroman/reslope/issues/426))
+- **An app can tell which abilities of the reader an artifact declares before it opens it in a web view.** The answer of `GET /api/v1/artifacts/<slug>/preview-address` has a new field, `uses`, for example `["db", "downloads"]`. These do not work at that address, so the app can open such an artifact in the browser. ([API reference](docs/API.md#show-a-version-in-an-app))
+
+### Changed
+
+- **An app connected to an account needs `artifacts:write` to find people.** Before, `artifacts:read` was enough for `GET /api/v1/users/search` and `GET /api/v1/authorization/subjects`, although the approval page describes it only as finding and opening your own artifacts. Too many searches from one account are now refused for a while. Reslope's own apps and the command line need no new permission. ([#432](https://github.com/puroman/reslope/issues/432))
+- On a phone, the buttons in the bar of the library and at the top of the comments no longer take presses meant for their neighbours. A tap on the handle of the comments opens them fully; the arrow that did the same is gone. Many sentences of the web app are shorter and say "artifact" where they still said "site".
+- **On macOS, closing the window no longer quits the desktop app.** An upload or a sign-in goes on, and a click on Reslope in the Dock shows the window again. To quit, press Command-Q or choose Reslope > Quit Reslope. ([#378](https://github.com/puroman/reslope/issues/378))
+
+### Fixed
+
+- **Shared data of an artifact is saved even if someone else loses access at that moment.** Before, writes that arrived together could all fail with "Artifact data is unavailable". ([#192](https://github.com/puroman/reslope/issues/192))
+- **Asking what administrators did to an artifact you cannot open gives the same "not found" as for one that does not exist.** The answer was "forbidden" before, which showed that the artifact exists.
+- **Signing in from a share link comes back to the comment it points to.**
+- **The page that approves a program always notices a change of account,** even when its first check failed.
+- **A comment whose answer got lost is no longer posted twice** when you change its text before sending it again.
+- **The library stays on the screen when another part of it cannot be loaded,** with one sentence and "Try again".
+- **A server that sends more artifacts than a page holds** no longer slows the library down.
+- **The reader says when the page of an artifact did not arrive,** with "Try again" beside it.
+- **The page that approves an app shows your email address** below your name, so that two accounts with the same name can be told apart.
+
 ## 0.3.8 (2026-12-25)
 
 Administrators can now manage Reslope from the command line, including viewing, downloading and sharing other people's artifacts. Reslope records the reason for each of these actions, and the pages for uploading and opening artifacts are simpler.

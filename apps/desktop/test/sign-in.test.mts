@@ -51,7 +51,7 @@ async function start(...options: string[]) {
     if (fault) faults.push(fault);
     if (id) error ? waiting.get(id)!.reject(new Error(error)) : waiting.get(id)!.resolve(result);
   });
-  await eventually(() => ask("loading", 0).catch(() => true), false, 45_000);
+  await eventually(() => ask("ready").catch(() => false), true, 45_000);
 }
 async function stop() {
   if (!app || app.exitCode !== null || app.signalCode !== null) return;
@@ -1175,6 +1175,41 @@ it("starts once, and shows the first window at the second start", async () => {
   assert.equal(code, 0);
   await eventually(async () => (await ask("steps")).some(({ step }: { step: string }) => step === "to the front"), true);
   assert.equal(app.exitCode, null);
+});
+
+it("goes on with a sign-in while the window is closed on macOS, and shows it at the end", { skip: process.platform !== "darwin" }, async () => {
+  await startFresh();
+  const person = server.browser("owner"), front = async () => (await ask("steps")).filter(({ step }: { step: string }) => step === "to the front").length;
+  await enterAddress();
+  const address = await browserOpens();
+  await ask("shut");
+  assert.equal(await front(), 0);
+  // In the middle of it, the window comes back as it was.
+  await ask("activate");
+  assert.equal(await front(), 1);
+  assert.equal(await shows("[role=status]"), "Waiting for your browser…");
+  await ask("shut");
+  assert.equal((await fetch(await person.approve(address))).status, 200);
+  await eventually(() => shows("h1"), "Signed in to Reslope");
+  assert.equal(await front(), 2);
+
+  // An upload goes on too.
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  let arrived = 0, answer = () => {};
+  server.answerInstead((path, response, request) => {
+    if (path !== "/api/v1/uploads/large") return false;
+    request.on("data", part => { arrived += part.length; }).on("end", () => { answer = () => response.writeHead(201).end(); });
+    return true;
+  });
+  try {
+    await ask("run", 1, `void fetch("/api/v1/uploads/large", { method: "PUT", body: new Blob([new Uint8Array(30_000_000)]) }).then(({ status }) => { window.uploaded = status; })`);
+    await ask("shut");
+    await eventually(() => arrived, 30_000_000);
+    answer();
+    await eventually(() => ask("run", 1, "window.uploaded ?? null"), 201);
+  } finally { server.answerInstead(null); }
+  assert.equal(await front(), 2);
 });
 
 /** What Electron's network does with the two kinds of requests, without the rest of the app. */

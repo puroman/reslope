@@ -1,39 +1,31 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { cn } from "@reslope/ui/cn";
 import { AUTH_CHANGE_KEY } from "@reslope/ui/account/session-change";
 import { Banner, Button } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 
-export function SessionGuard({ userId, feedIdentityDigest, requireAdmin = false, children }: (
-  { userId: string | null; feedIdentityDigest?: never } | { userId?: never; feedIdentityDigest: string }
-) & { requireAdmin?: boolean; children: ReactNode }) {
+export function SessionGuard({ feedIdentityDigest, children }: { feedIdentityDigest: string; children: ReactNode }) {
   const { request, t } = useUi();
-  const feed = feedIdentityDigest !== undefined;
-  const expectedIdentity = feed ? feedIdentityDigest : userId;
   const [state, setState] = useState<"ready" | "checking" | "error">("ready");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let controller: AbortController | undefined;
     let identityUnconfirmed = false;
-    let confirmedByRender = attempt === 0;
     const check = async () => {
       controller?.abort();
       const current = new AbortController();
       controller = current;
-      if ((!feed && !confirmedByRender) || identityUnconfirmed) setState("checking");
-      confirmedByRender = false;
+      if (identityUnconfirmed) setState("checking");
       try {
-        const response = await request(feed ? "/api/v1/auth/me?controls=feed" : "/api/v1/auth/me", {
+        const response = await request("/api/v1/auth/me?controls=feed", {
           cache: "no-store", signal: AbortSignal.any([current.signal, AbortSignal.timeout(10000)]),
         });
         if (!response.ok) throw new Error("Identity unavailable");
-        const { user, identityDigest, isAdmin, operator } = await response.json();
+        const { user, identityDigest } = await response.json();
         if (current.signal.aborted) return;
-        if (user !== null && (typeof user?.id !== "string" || (feed && typeof identityDigest !== "string"))) {
+        if (user !== null && (typeof user?.id !== "string" || typeof identityDigest !== "string")) {
           throw new Error("Missing identity");
         }
-        const identity = user === null ? null : feed ? identityDigest : user.id;
-        if (identity !== expectedIdentity || (requireAdmin && isAdmin !== true && operator !== true)) {
+        if (user === null || identityDigest !== feedIdentityDigest) {
           setState("checking");
           window.location.reload();
         } else {
@@ -41,7 +33,7 @@ export function SessionGuard({ userId, feedIdentityDigest, requireAdmin = false,
           setState("ready");
         }
       } catch {
-        if (!current.signal.aborted && (!feed || identityUnconfirmed)) setState("error");
+        if (!current.signal.aborted && identityUnconfirmed) setState("error");
       }
     };
     const onStorage = (event: StorageEvent) => {
@@ -59,12 +51,11 @@ export function SessionGuard({ userId, feedIdentityDigest, requireAdmin = false,
       window.removeEventListener("focus", check);
       window.removeEventListener("pageshow", check);
     };
-  }, [expectedIdentity, requireAdmin, feed, attempt, request]);
+  }, [feedIdentityDigest, attempt, request]);
   return <>
     {state === "error" && <Banner tone="warning" announce="assertive" actions={<Button size="sm" onClick={() => setAttempt(n => n + 1)}>{t("Try again")}</Button>}>
-      {t("Could not check which account is signed in.")}</Banner>}
+      {t("Could not check who is signed in.")}</Banner>}
     {state === "checking" && <p role="status" className="sr-only">{t("Loading…")}</p>}
-    {/* Hidden without collapsing, so a re-check does not make the page jump. */}
-    {feed ? state === "ready" && children : <div className={cn("session-guard", state !== "ready" && "invisible")} data-state={state} inert={state !== "ready"}>{children}</div>}
+    {state === "ready" && children}
   </>;
 }

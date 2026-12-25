@@ -158,7 +158,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["admin-download", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
+  features = ["admin-download", "admin-versions", "workspace-artifacts", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
   apps: AppRow[] = [];
   /** Newest first. */
   notifications: Notification[] = [];
@@ -903,12 +903,13 @@ export class Library {
   }
 
   /** As in src/lib/application/account/admin-artifact.ts: the record comes before the files, also for a version that is not there. */
-  private downloadForAdmin(request: Request, url: URL, identity: Identity | undefined, slug: string) {
+  private filesForAdmin(request: Request, url: URL, identity: Identity | undefined, slug: string, item: "download" | "versions") {
     this.admit(request, identity, undefined, "artifacts");
     if (!this.reasons.at(-1)?.[1].trim() || !request.headers.has("x-management-reason")) fail(400, "Give a reason of at most 500 characters in X-Management-Reason", { code: "reason_required" });
     const page = this.sites.get(slug), asked = url.searchParams.get("version");
     if (!page || page.deleted) return fail(404, "site not found");
-    this.record("site.download", "site_" + slug, this.reasons.at(-1)![1], identity && { actorKind: "user", actorUserId: identity.id });
+    this.record(item === "download" ? "site.download" : "site.versions_view", "site_" + slug, this.reasons.at(-1)![1], identity && { actorKind: "user", actorUserId: identity.id });
+    if (item === "versions") return json({ versions: page.versions.toReversed().map(({ id, createdAt, files }) => ({ id, createdAt, source: "web", fileCount: Object.keys(files).length })), currentVersionId: current(page).id });
     const edition = asked ? page.versions.find(row => row.id === asked) : page.versions.at(-1);
     if (!edition) return fail(404, "version not accessible");
     return sentVersion(page, edition);
@@ -948,7 +949,7 @@ export class Library {
     return json({ url: "/s/" + slug, viewerAccess: { choice: input.viewerAccess, effective: input.viewerAccess === "inherit" ? "edit" : input.viewerAccess, source: "site" } });
   }
   private async administer(request: Request, url: URL, identity: Identity | undefined, area: string, id?: string, item?: string, part?: string) {
-    if (item === "download") return this.downloadForAdmin(request, url, identity, id!);
+    if (item === "download" || item === "versions") return this.filesForAdmin(request, url, identity, id!, item);
     if (item && ["sharing", "main-sharing", "shares", "bindings"].includes(item)) return this.shareForAdmin(request, url, identity, id!, item, part);
     this.admit(request, identity);
     const query = url.searchParams, limit = Number(query.get("limit") ?? 50), offset = Number(query.get("offset") ?? 0);
@@ -1031,7 +1032,7 @@ export class Library {
       site_count: [...this.sites.values()].map(page => this.adminRow(page)).filter(page => page.ownerId === row.id && page.tenantId === tenant && page.deletedAt === null).length }));
   }
   /** The workspaces. A token of a person sees its own, and manages those that its powers and the person's role allow. */
-  private async tenants(request: Request, identity?: Identity, id?: string, item?: string) {
+  private async tenants(request: Request, url: URL, identity?: Identity, id?: string, item?: string) {
     const operator = request.headers.get("authorization") === "Bearer " + this.operatorToken || this.administers(identity), write = request.method !== "GET";
     const sites = [...this.sites.values()].map(page => this.adminRow(page));
     if (!id && !write) {
@@ -1060,13 +1061,19 @@ export class Library {
       if (tenant.disabledAt !== null && !this.administers(identity)) fail(403, "This account does not have the role", { code: "role_required", scope: "workspaces" });
       const input = write ? await request.json() : undefined;
       if (item === "viewer-access") {
-        if (input) this.workspaceViewers.set(id, input.viewerAccess);
+        if (input?.viewerAccess === "inherit") this.workspaceViewers.delete(id);
+        else if (input) this.workspaceViewers.set(id, input.viewerAccess);
         const choice = this.workspaceViewers.get(id);
         return json({ choice: choice ?? "inherit", effective: choice ?? this.viewersDefault, inherited: this.viewersDefault, source: choice ? "organization" : "installation" });
       }
       if (input) this.workspacePolicies.set(id, { audience: input.audience, comments: input.comments });
       const own = this.workspacePolicies.get(id), policy = own ?? this.sharingDefault;
       return json({ policy, tenantPolicy: policy, inherited: !own, configured: true });
+    }
+    if (!write && item === "artifacts") {
+      const word = (url.searchParams.get("q") ?? "").toLowerCase(), offset = Number(url.searchParams.get("cursor") ?? 0);
+      const found = sites.filter(page => page.tenantId === id && page.deletedAt === null && (page.title + "\n" + page.slug).toLowerCase().includes(word));
+      return json({ artifacts: found.slice(offset, offset + 50).map(page => ({ id: page.id, slug: page.slug, title: page.title, owner_id: page.ownerId, taken_down_at: page.takenDownAt })), nextCursor: found.length > offset + 50 ? String(offset + 50) : null });
     }
     if (!write) return json(item ? { members: this.membersOf(id) } : { audit: this.records.filter(row => row.tenant === id).slice(0, 200).map(({ tenant: _, ...row }) => row),
       sites: sites.filter(page => page.tenantId === id).slice(0, 200).map(page => ({ id: page.id, slug: page.slug, title: page.title, owner_id: page.ownerId, deleted_at: page.deletedAt, taken_down_at: page.takenDownAt })) });
@@ -1093,7 +1100,7 @@ export class Library {
     this.leave(account!, id);
     if (role) this.join(account!, id, role === "admin");
     this.note(id, "tenant.member.change", account!.id, role ?? "removed");
-    return json({ ok: true });
+    return json({ ok: true, ...this.features.includes("exact-account") && { userId: account!.id } });
   }
 
   private administerServer(area: string, input: { values: Record<string, string | number | null>; name: string; label?: string; revision: string; task: string; dryRun?: boolean }) {
@@ -1524,7 +1531,7 @@ export class Library {
     if (area === "collections") return json(this.collections.get(id)?.(identity) ?? { state: "unavailable", items: [] });
     if (area === "uploads") return this.transfer(request, url, author, id, action, tail);
     if (area === "admin") return this.administer(request, url, identity, id, action, tail[0], tail[1]);
-    if (area === "tenants") return this.tenants(request, identity, id, action);
+    if (area === "tenants") return this.tenants(request, url, identity, id, action);
     if (area === "artifacts") return this.site(request, url, author, id, action, tail[0]);
     return fail(404, "not found");
   }
