@@ -443,6 +443,8 @@ export class Library {
         if (method === "PUT") page.description = (await request.json()).description || null;
         return json({ description: page.description ?? null });
       case "preview": {
+        const expected = query.get("expected_preview_revision");
+        if (method !== "GET" && expected !== null && Number(expected) !== (page.preview?.revision ?? 0)) fail(409, "The artifact or feed preview changed. Inspect the current preview before replacing it.", { code: "preview_conflict" });
         if (method === "DELETE") delete page.preview;
         if (method === "PUT") page.preview = { source: Object.keys(await request.json())[0], revision: (page.preview?.revision ?? 0) + 1 };
         const show = !page.preview && query.get("publication_version") === head.id && page.kind !== "document";
