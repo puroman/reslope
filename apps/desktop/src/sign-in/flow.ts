@@ -28,8 +28,10 @@ export interface Host {
   listen(arrive: (returned: string) => Promise<boolean>): Promise<{ address: string; close(): void }>;
   openBrowser(address: string): void;
   changed(): void;
-  /** Runs once the tokens are stored: opens the person's session and shows the server. */
+  /** Runs once the tokens are stored, and opens the person's session. */
   open(connection: Connection, target: Target, added: boolean): Promise<Outcome<AppSession>>;
+  /** Shows the server. Never runs for a sign-in that was cancelled. */
+  show(connection: Connection): Promise<unknown>;
   /** Ends a sign-in whose tokens are stored. A server that it added goes too. */
   undo(id: string, added: boolean): Promise<unknown>;
 }
@@ -82,11 +84,17 @@ export function createSignInFlow(host: Host) {
     /** The rest after the approval. Unless all of it works and the person still waits for it, nothing of it stays. */
     async function conclude({ connection, added }: { connection: Connection; added: boolean }) {
       const cancelled = new Promise<null>(done => { mine.close = () => done(null); });
-      const opened = now !== mine ? null
-        : await Promise.race([cancelled, host.open(connection, target, added).catch((): Failure => ({ ok: false, reason: "storage" }))]);
-      if (opened?.ok && now === mine) return set({ step: "done", account: nameOf(connection.account), release: server?.release });
+      let failure: Failure | null = null;
+      try {
+        const opened = now === mine ? await Promise.race([cancelled, host.open(connection, target, added)]) : null;
+        if (opened?.ok && now === mine) {
+          await host.show(connection);
+          if (now === mine) return set({ step: "done", account: nameOf(connection.account), release: server?.release });
+        }
+        if (opened && !opened.ok) failure = opened;
+      } catch { failure = { ok: false, reason: "storage" }; }
       await host.undo(connection.id, added).catch(() => {});
-      if (opened && !opened.ok) set(ended(opened));
+      if (failure) set(ended(failure));
     }
     const timer = setTimeout(() => {
       mine.close();

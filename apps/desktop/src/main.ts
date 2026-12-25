@@ -124,26 +124,29 @@ async function start() {
     openBrowser: address => void shell.openExternal(address),
     changed: () => void state().then(ownView.sendState),
     open: async (connection, { name }, added) => {
-      const { id } = connection;
-      if (added) await servers.kept.rename(id, name);
-      const result = await openSession(connection);
-      if (!result.ok) return result;
-      const place = await servers.settle(connection);
-      // Removed or cancelled meanwhile.
-      if (!place.opened) return { ok: false, reason: "signed-out" };
-      views.get(id)?.reload();
-      await settled(place);
-      return result;
+      if (added) await servers.kept.rename(connection.id, name);
+      return openSession(connection);
+    },
+    show: async connection => {
+      views.get(connection.id)?.reload();
+      await settled(await servers.settle(connection));
     },
     undo: (id, added) => added ? remove(id) : signOut(id),
   });
 
-  /** One account on each server for now, so a server that is in the list keeps its person. */
+  /**
+   * One account on each server for now, so a server that is in the list keeps its person. The browser opens only for a server without a sign-in that works,
+   * so that a cancel can never end one.
+   */
   async function beginSignIn({ baseUrl, allowInsecureHttp, name }: Found) {
     const turn = ++signIns;
     await leaving;
-    const known = await servers.keptAt(baseUrl);
+    const known = await servers.keptAt(baseUrl), session = known && await sessionOf(known.id);
     if (turn !== signIns) return;
+    if (known && session && session !== "signed-out") {
+      if (session !== "ready" || troubles.has(known.id)) views.get(known.id)?.reload();
+      return settled(await servers.settle(known));
+    }
     const target: Target = { baseUrl, allowInsecureHttp, name, address: shortAddress({ baseUrl, allowInsecureHttp }), connectionId: known?.id, expected: nameOf(known?.account) };
     void flow.begin(target);
   }
@@ -195,6 +198,7 @@ async function start() {
 
   /** Puts the current server above the app's own view, or below it while a menu or a screen is open. */
   function arrange() {
+    if (window.isDestroyed()) return;
     const { width, height } = window.getContentBounds();
     ownView.view.setBounds({ x: 0, y: 0, width, height });
     for (const { view } of views.values()) {
@@ -209,6 +213,7 @@ async function start() {
   /** Brings the views, the menu bar and the strip in line with the list. A view that stays is not touched. */
   async function update() {
     const connections = await servers.connections(), current = await servers.current();
+    if (window.isDestroyed()) return;
     if (current && !views.has(current.id)) {
       const { id } = current, kept = !!await servers.kept.get(id);
       const server: ServerView = createServerView(isolated, current, partition(current, kept), {
@@ -265,7 +270,9 @@ async function start() {
   /** Takes a server out of the list at once, then clears all that the app stored for it. */
   function remove(id: string) {
     return leave((async () => {
-      if (await servers.remove(id)) await Promise.all([forget(id), update()]);
+      if (!await servers.remove(id)) return;
+      const forgotten = leave(forget(id));
+      try { await update(); } finally { await forgotten; }
     })());
   }
 
@@ -295,7 +302,7 @@ async function start() {
     views.delete(id);
     troubles.delete(id);
     if (view) {
-      window.contentView.removeChildView(view);
+      if (!window.isDestroyed()) window.contentView.removeChildView(view);
       const { webContents } = view;
       const pid = webContents.getOSProcessId();
       if (pid) {
@@ -384,7 +391,19 @@ async function start() {
   window.on("resize", arrange);
   // On Linux no view has the keyboard after the window was minimised.
   window.on("restore", () => front().webContents.focus());
-  app.on("second-instance", toFront);
+  // Without a window this app is about to end, and a new one starts then.
+  app.on("second-instance", () => window.isDestroyed() ? app.relaunch() : toFront());
+  // The window is closed by now. A sign-out that did not end would leave the person signed in at the next start.
+  let finished = false;
+  app.on("will-quit", event => {
+    if (finished) return;
+    event.preventDefault();
+    void Promise.race([leaving, new Promise(done => setTimeout(done, 15_000))]).then(() => setImmediate(() => {
+      // One step later, because Electron ignores this while it still handles a quit that a signal of the system started.
+      finished = true;
+      app.quit();
+    }));
+  });
   setInterval(() => void keepSignedIn(), day);
   await Promise.all([ownView.load(), update(), keepSignedIn()]);
 }
