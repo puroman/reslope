@@ -46,6 +46,13 @@ let screen: Screen | null = null, menu = false, removing: string | null = null;
 let form: { address: string; problem?: Problem; shown?: string; release?: string; checking?: boolean } = { address: "" };
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
+/** How often the main process has sent the state by itself. */
+let told = 0;
+/** Asks for the state. Electron can deliver a message before an answer that is older, so a message that came meanwhile counts. */
+async function refresh() {
+  const before = told, next = await app.state();
+  if (before === told) state = next;
+}
 
 const current = () => state.servers.find(server => server.current);
 const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
@@ -68,10 +75,9 @@ async function signIn(start: () => Promise<void>) {
   form = { ...form, checking: true };
   draw();
   await start();
-  const next = await app.state();
+  await refresh();
   // What came in between has already stopped this one, and may have started another.
   if (mine !== turn) return;
-  state = next;
   go(state.signingIn ? "sign-in" : null);
 }
 
@@ -339,6 +345,7 @@ document.addEventListener("keydown", event => {
 });
 app.onShow(next => go(next));
 app.onState(next => {
+  told++;
   state = next;
   // A form keeps what was typed in it. Its screen does not depend on the list.
   if (screen === "add") return;
@@ -346,7 +353,4 @@ app.onState(next => {
   draw();
   if (focused && document.activeElement === document.body) document.querySelector<HTMLElement>("[data-first]")?.focus();
 });
-void app.state().then(next => {
-  state = next;
-  draw();
-});
+void refresh().then(draw);

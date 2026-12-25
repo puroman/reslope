@@ -554,6 +554,19 @@ it("says that the person signed out only if they did, also after a sign-in that 
   for (const cancel of [false, true]) assert.deepEqual(await tryInVain(cancel), [signedOut, signedOut, true]);
 });
 
+it("shows the newest state when an answer about an older one arrives late", async () => {
+  await startFresh();
+  await signIn();
+  await stop();
+  server.answerInstead((path, response) => path === "/api/v1/auth/me" && !!setTimeout(() => response.writeHead(500).end(), 2000));
+  try {
+    await start("--late-answer");
+    await eventually(async () => (await ask("steps")).some(({ step }: { step: string }) => step === "late answer"), true);
+    await pause(200);
+    assert.equal(await shows("h1"), "This server can’t be reached.");
+  } finally { server.answerInstead(null); }
+});
+
 it("removes a server although the list cannot be written", async () => {
   await startFresh();
   await signIn();
