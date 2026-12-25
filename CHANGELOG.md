@@ -69,6 +69,10 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Choosing a server twice in quick succession in the desktop app no longer shows an error.** The app opened its page twice. ([#343](https://github.com/puroman/reslope/issues/343))
 - **The shortcuts in the library have the names of your own keyboard.** Outside macOS it says Ctrl K instead of ⌘K.
 - **A long title or server name no longer breaks the top of the library.** On a phone, "Public" was cut to "P…", and a server name could turn the text around it to the other direction.
+- **Recent no longer offers "Pin" for an artifact that is pinned.** Where it does not know, the menu leaves the action out; Pinned and the reader have it. ([#268](https://github.com/puroman/reslope/issues/268))
+- **Versions keeps a running restore and its error when you turn the phone.** Before, the list started anew and a failure did not show. ([#205](https://github.com/puroman/reslope/issues/205))
+- **A very long server name no longer runs under the buttons of Administration.** It ends in "…". ([#212](https://github.com/puroman/reslope/issues/212))
+- **Share says when the link lets someone edit who is listed with less.** One sentence names them, and only in that case. ([#235](https://github.com/puroman/reslope/issues/235))
 - **A long folder name is no longer cut through an emoji.** The name then ended in a broken character. ([#340](https://github.com/puroman/reslope/issues/340))
 - **Back in the browser returns to the place before in the library.** Before, a place, folder or tag from the sidebar replaced the one you came from.
 - **An error page no longer shows instructions meant for agents.** Agents still find them in the page source and in the answer of the server. ([#212](https://github.com/puroman/reslope/issues/212))
