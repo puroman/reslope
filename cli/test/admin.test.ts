@@ -40,6 +40,9 @@ it("log shows entries newest first, of one target, and says when older ones may 
 
   // By ID as the server stores it, or by the address of an account.
   for (const target of [ann.id, "ann@example.com"]) expect((await admin("log", "--target", target, "--json")).value).toMatchObject({ target: ann.id, entries: [{ action: "user.disable" }] });
+  // The log knows an artifact by its ID, so an empty answer for a slug says where the ID is.
+  expect(await admin("log", "--target", "q3-report", "--json")).toMatchObject({ code: 0, value: { entries: [] }, err: expect.stringContaining(`reslope --base=${server.url} admin artifacts list --query=q3-report --json`) });
+  expect((await admin("log", "--target", "site_none", "--json")).err).toBe("");
   expect(await admin("log", "--target", "nobody@example.com", "--json")).toMatchObject({ code: 1, error: { code: "not_found" } });
 
   const full = await admin("log", "--target", "ann@example.com", "--limit", "1", "--json");
