@@ -204,7 +204,7 @@ const tasks: Record<string, Task> = {
     question: "Remove stored files that nothing uses for good?",
     effects: [
       t("Stored files that belong to no artifact, no version and no open upload are removed for good, once they are an hour old. Deleted artifacts that can still be recovered keep theirs."),
-      t("Pictures of comments that nobody can see any more go too. The server does not count them. No setting decides this."),
+      t("Pictures of comments that nobody can see any more go too, also those uploaded for a comment that was not sent within 7 days. The preview does not count them. No setting decides this."),
     ],
     summary: result => {
       const { dryRun, scannedVersions, orphanVersions, skippedByGrace, deletedVersions, orphanContentObjects } = result, old = n(orphanVersions) - n(skippedByGrace);
@@ -268,7 +268,7 @@ function maintenance(admin: Command, { emit, confirmation }: Session, { asAdmin,
         }
         show(result);
         const errors = failed?.(result) ?? 0;
-        if (errors) throw new CliError([count(errors, "{n} item failed.", "{n} items failed."), ...question ? [t("What failed may already be partly removed and impossible to recover.")] : [], t("The log of the server has the reason, and the next run tries again.")].join(" "), EXIT.partly);
+        if (errors) throw new CliError([count(errors, "{n} item failed.", "{n} items failed."), ...question ? [t("What failed may already be partly removed and impossible to recover.")] : [], t("The log of the server may have the reason. The next run tries again.")].join(" "), EXIT.partly);
       });
     });
 }

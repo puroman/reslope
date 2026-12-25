@@ -110,6 +110,18 @@ it("preview-key rotate reads the status when no answer came, and never says to r
   }
 });
 
+it("a lost answer has the reason of the server if there is one, and else no word about an upload", async ({ server }) => {
+  const silent = /^The server or a gateway answered with status 504 and gave no reason\.\n/;
+  for (const [body, text] of [["<html>Gateway Timeout</html>", silent], [{ error: { message: "Gateway timeout" } }, silent], [{ error: "" }, silent], [{ message: "Database is full", hint: "Free some space" }, /^error 504: Database is full\n/], [{ error: "Database is full" }, /^error 504: Database is full\n/]] as const) {
+    const lost = administrator(server, { intercept: method => method === "GET" ? undefined : new Response(typeof body === "string" ? body : JSON.stringify(body), { status: 504 }) });
+    for (const args of [["preview-key", "rotate", "--yes"], ["tag-groups", "add", "new"]]) {
+      const { code, error } = await lost(...args, "--json");
+      expect({ code, message: error.message }, JSON.stringify(body)).toEqual({ code: 1, message: expect.stringMatching(text) });
+      expect(error.message).not.toMatch(/rerun|[Uu]pload/);
+    }
+  }
+});
+
 const removing = ["purge-deleted", "expire-anonymous", "prune-audit", "sweep-uploads", "reconcile"];
 it("maintenance asks for every task that removes something, and names what goes and which setting decides", async ({ server }) => {
   const { state } = server, admin = administrator(server), asked: string[] = [];
@@ -117,7 +129,7 @@ it("maintenance asks for every task that removes something, and names what goes 
   for (const task of ["everything", ""]) expect((await admin("maintenance", "run", task, "--yes")).code).toBe(2);
   expect(state.requests).toEqual([]);
   for (const task of removing) expect(await asking(server, undefined, asked)("maintenance", "run", task), task).toMatchObject({ code: 0, err: "" });
-  expect(asked).toEqual([/for good\?\n[^]*RESLOPE_DELETED_RETENTION_DAYS[^]*A removal that has begun is finished, whatever the setting says now/, /anonSiteTtlDays decides: 0 days\. It is 0, so nothing is deleted[^]*undelete/, /auditRetentionDays decides: 0 days\. It is 0, so nothing is removed/, /6 hours[^]*No setting decides/, /an hour old[^]*Pictures of comments/].map(text => expect.stringMatching(text)));
+  expect(asked).toEqual([/for good\?\n[^]*RESLOPE_DELETED_RETENTION_DAYS[^]*A removal that has begun is finished, whatever the setting says now/, /anonSiteTtlDays decides: 0 days\. It is 0, so nothing is deleted[^]*undelete/, /auditRetentionDays decides: 0 days\. It is 0, so nothing is removed/, /6 hours[^]*No setting decides/, /an hour old[^]*Pictures of comments[^]*not sent within 7 days\. The preview does not count them/].map(text => expect.stringMatching(text)));
   expect(await admin("maintenance", "run", "backfill-text")).toMatchObject({ code: 0, out: "0 artifacts were read for the search." });
   const { out } = await admin("maintenance", "run", "--help");
   for (const task of [...removing, "backfill-text"]) expect(out).toContain(task + ":");
@@ -162,7 +174,7 @@ it("maintenance says when more is left, and exits 5 when something failed", asyn
     state.maintenance[task] = [result, result];
     const run = await admin("maintenance", "run", task, "--yes", "--json");
     expect(run, task).toMatchObject({ code, value: { task, result, moreMayRemain: more } });
-    if (code) expect(run.error).toMatchObject({ code: "partly_done", message: expect.stringMatching(task === "backfill-text" ? /^2 items failed\. The log/ : /failed\. What failed may already be partly removed and impossible to recover\. The log/) });
+    if (code) expect(run.error).toMatchObject({ code: "partly_done", message: expect.stringMatching(task === "backfill-text" ? /^2 items failed\. The log of the server may have the reason/ : /failed\. What failed may already be partly removed and impossible to recover\. The log of the server may have the reason/) });
     expect((await admin("maintenance", "run", task, "--yes")).out, task).toMatch(text);
   }
 });

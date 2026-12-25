@@ -469,7 +469,7 @@ expire-anonymous: The setting anonSiteTtlDays decides. Artifacts that were publi
 prune-audit: The setting auditRetentionDays decides. Older entries are removed for good, from the log of the administrators, of the artifacts and of the permissions. Nobody can bring them back.
 sweep-uploads: Uploads that began more than 6 hours ago and were never published lose their files for good. No setting decides this.
 backfill-text: The search reads the text of artifacts that it does not know yet. Nothing is removed.
-reconcile: Stored files that belong to no artifact, no version and no open upload are removed for good, once they are an hour old. Deleted artifacts that can still be recovered keep theirs. Pictures of comments that nobody can see any more go too. The server does not count them. No setting decides this.",
+reconcile: Stored files that belong to no artifact, no version and no open upload are removed for good, once they are an hour old. Deleted artifacts that can still be recovered keep theirs. Pictures of comments that nobody can see any more go too, also those uploaded for a comment that was not sent within 7 days. The preview does not count them. No setting decides this.",
   "reslope admin preview-key": "Usage: reslope admin preview-key [options] [command]
 
 See the age of the key behind the addresses of previews, and replace it
