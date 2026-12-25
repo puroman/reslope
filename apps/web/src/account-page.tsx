@@ -7,7 +7,6 @@ import AuthorizationConsole from "@reslope/ui/sharing/authorization-console";
 import AccountTools from "@reslope/ui/account/tools";
 import { usePackageJobs } from "@reslope/ui/account/use-package-jobs";
 import SignInLanding from "@reslope/ui/account/sign-in-landing";
-import { NotificationsPage } from "@reslope/ui/notifications";
 import { Banner, Button } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 import ClaimArtifacts from "@reslope/ui/account/claim-artifacts";
@@ -98,11 +97,10 @@ export function AccountPage({ data }: { data: Extract<ShellPage, { page: Account
   const returnTo = path(location.pathname + location.search);
   const loginUrl = path(loginPath(returnTo));
   const loginRequired = !account.user && account.oidcEnabled;
-  const settings = data.page !== "notifications" && (data.page === "claim" || !loginRequired);
+  const settings = data.page === "claim" || !loginRequired;
   const packageJobs = usePackageJobs(settings ? account.user?.id ?? null : undefined);
   return <SessionGuard userId={account.user?.id ?? null}>
     {loginRequired && data.page !== "claim" ? <AccountLanding base={data.base} instance={data.instance} />
-    : data.page === "notifications" ? <NotificationsPage />
     : <SettingsShell account={account} packageJobs={packageJobs} claimRevision={claimRevision}>
       {data.page === "claim" ? <ClaimArtifacts accountId={account.user?.id ?? null} onClaimed={() => {
         setClaimRevision(value => value + 1);

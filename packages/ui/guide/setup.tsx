@@ -8,7 +8,6 @@ import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { disclosure } from "../sharing/classes";
 import { touchLink } from "../design/control-classes";
-import BookmarkletLink from "../upload/bookmarklet-link";
 import { guidePage, guideTitle } from "./classes";
 
 const section = "border-t border-border py-3 [&>p]:mt-3 [&>p]:mb-0 [&>p]:text-(--color-text-secondary) [&>.command]:mt-3";
@@ -31,19 +30,6 @@ function Downloads({ base }: { base: string }) {
   </details>;
 }
 
-function BrowserPublishing() {
-  const { t } = useUi();
-  return <section className="publish-bookmark my-6 flex items-center justify-between gap-6 rounded-xl border border-border bg-card p-5 shadow-(--shadow-xs)" aria-labelledby="publish-bookmark">
-    <div>
-      <h2 id="publish-bookmark" className="m-0 text-base/6 font-semibold">{t("Publish a page from your browser")}</h2>
-      <p className="m-0 text-(--color-text-secondary) max-sm:hidden">{t("Drag this button to your bookmarks bar. Then click it on any page, such as an HTML report on your computer, to publish a copy.")}</p>
-      <p className="m-0 text-(--color-text-secondary) sm:hidden">{t("This needs a computer: open Setup there and drag the button to the bookmarks bar.")}</p>
-    </div>
-    {/* A phone has no bookmarks bar. */}
-    <div className="flex-none max-sm:hidden"><BookmarkletLink /></div>
-  </section>;
-}
-
 export default function SetupGuide({ children, base }: { children: ReactNode; base: string }) {
   const { path, t } = useUi();
   const destinations = [
@@ -53,7 +39,6 @@ export default function SetupGuide({ children, base }: { children: ReactNode; ba
   return <div className={guidePage}>
     <h1 className={cn(guideTitle, "text-center")}>{t("Let agents publish, find and update work")}</h1><p className="mt-3 mb-8 text-center text-(--color-text-secondary) sm:text-base/6">{t("Choose one way to connect the tools you already use.")}</p>
     {children}
-    <BrowserPublishing />
     <GuideLinks links={destinations} external={{ label: t("Machine-readable guide ↗"), href: guideAddress(base) }} />
     <details className={section} id="connection-help">
       <summary className={heading}>{t("Authentication and troubleshooting")}<ChevronDown size={14} aria-hidden="true" /></summary>

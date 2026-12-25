@@ -100,12 +100,12 @@ describe("design catalogue", () => {
   it("labels the drawer and renders its actions inside the modal", async () => {
     await act(() => root.render(createElement(Dialog, {
       open: true, title: "Notifications", size: "drawer",
-      footer: createElement(ButtonLink, { href: "/notifications" }, "View all notifications"),
+      footer: createElement(ButtonLink, { href: "/account" }, "Settings"),
       children: "Unread notification",
     })));
     const drawer = element<HTMLElement>('[role="dialog"][data-size="drawer"]');
     expect(document.getElementById(drawer.getAttribute("aria-labelledby")!)?.textContent).toBe("Notifications");
-    expect(drawer.querySelector("a")?.getAttribute("href")).toBe("/notifications");
+    expect(drawer.querySelector("a")?.getAttribute("href")).toBe("/account");
   });
 
   it("labels and describes controls and preserves native state", async () => {

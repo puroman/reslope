@@ -40,6 +40,11 @@ for (const mount of ['', '/migration']) test('Anonymous home isolation at ' + (m
    assert.match(ownerAccess.cache!,/private, no-store/); assert.equal(ownerAccess.owns,true); assert.equal(ownerAccess.canEdit,true);
    const authority = await second.evaluate(async ({base,slug}) => { const r=await fetch(base+'/api/v1/anonymous-feed'); return {cache:r.headers.get('cache-control'), body:await r.text(), preview:(await fetch(base+'/api/preview/'+slug+'/')).status}; }, {base:gate.publicUrl,slug:create.slug});
    assert.match(authority.cache!,/private, no-store/); assert.ok(!authority.body.includes('Private browser artifact')); assert.ok([403,404].includes(authority.preview));
+   await first.goto(gate.publicUrl+'/s/'+create.slug); await first.waitForSelector('[data-artifact-version]');
+   await first.waitForFunction(slug => (localStorage.getItem('sites:recent:v1') ?? '').includes(slug), {}, create.slug);
+   await first.goto(gate.publicUrl+'/?scope=recent'); await first.locator(card+' button[aria-label="Actions for Private browser artifact"]').click();
+   await first.locator('::-p-aria([name="Save a copy"][role="menuitem"])').click();
+   await first.waitForFunction(slug => /\/s\/[^/]+$/.test(location.pathname) && !location.pathname.endsWith(slug), {}, create.slug);
    console.log(JSON.stringify({mount:mount||'/', publicScope:true, ownedScope:true, search:true, privatePreviewDenied:authority.preview, noStore:true}));
   } finally {await a.close(); await b.close()}
  } finally {await cleanup.disposeAsync()}

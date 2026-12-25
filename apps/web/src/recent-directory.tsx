@@ -37,7 +37,7 @@ export function recentListing(shelf: RecentShelf, params: URLSearchParams, local
         authorName: summary.authorName, versionCount: summary.versionCount, takenDownAt: summary.takenDownAt,
         status: summary.status,
         permissions: current?.permissions, pinned: current?.pinned, folderId: current?.folderId,
-        history: { href, preview, unavailable } };
+        history: { href, preview, canCopy: Boolean(listing?.viewer || listing?.anonymous), unavailable } };
     }),
   };
 }

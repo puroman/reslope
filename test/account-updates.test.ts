@@ -30,7 +30,7 @@ function deferred() {
 
 const changed = () => { window.dispatchEvent(new StorageEvent("storage", { key: AUTH_CHANGE_KEY })); };
 
-it("does not save a completed job or its edit credential across a session change", async () => {
+it("does not show a completed job across a session change", async () => {
   const read = deferred();
   vi.stubGlobal("fetch", () => read.pending);
   function Tasks() {
@@ -40,9 +40,8 @@ it("does not save a completed job or its edit credential across a session change
   await act(async () => root.render(h(Tasks)));
   await act(async () => changed());
   await act(async () => read.finish(Response.json({ jobs: [
-    { versionId: "ver_example", status: "completed", title: "First account", result: { slug: "notes", editToken: "fixture" } },
+    { versionId: "ver_example", status: "completed", title: "First account", result: { slug: "notes" } },
   ] })));
-  expect(localStorage.getItem("sites:editToken:notes")).toBeNull();
   expect(host.textContent).not.toContain("First account");
 });
 
