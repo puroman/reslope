@@ -204,11 +204,15 @@ const attempts = [
   // The app gives the page its next address. Until then that folder is like any other, and afterwards the old one is.
   ["renew.guess", () => go(trap(`${server}/api/preview/renewed/`))],
   ["renew.address", async () => {
-    make("div", {}).style.height = "3000px";
+    const tall = make("div", {});
+    tall.style.height = "3000px";
     scrollTo(0, 500);
     for (const end = Date.now() + 30000; base.href === folder && Date.now() < end;) await sleep(100);
     await sleep(700);
-    return works(base.href === `${server}/api/preview/renewed/` && Math.round(scrollY) === 500, "A renewed address");
+    const stayed = Math.round(scrollY) === 500;
+    // The next attempts are tapped in the middle of the page.
+    tall.remove();
+    return works(stayed && base.href === `${server}/api/preview/renewed/`, "A renewed address");
   }, "renew"],
   ["renew.anchor", async () => { make("p", { id: "there" }); make("a", { href: `${location.href.split("#")[0]}#there` }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
   ["renew.other", () => go(trap(`${server}/api/preview/other/`))],
