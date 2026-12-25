@@ -478,10 +478,25 @@ it("does not claim that an address it cannot find is no member, and leaves an ID
     expect(result, who).toMatchObject({ code: 1, error: { code: "not_found", message: expect.stringMatching(/could not be found for this sign-in[^]*only confirmed addresses[^]*user ID[^]*links create --to=EMAIL --reason=REASON/) } });
     expect(result.error.message).not.toMatch(/no active member|only its members/);
   }
+  expect(await access("grant", slug, "--to", "usr_nobody", "--role", "viewer", "--dry-run")).toMatchObject({ code: 0, value: { dryRun: true, notChecked: expect.stringContaining("this ID") } });
+  expect((await access("grant", slug, "--to", CARA, "--role", "viewer", "--dry-run")).value).not.toHaveProperty("notChecked");
   expect(await grant("usr_nobody")).toMatchObject({ code: 1, error: { code: "forbidden", message: expect.stringContaining("no active member") } });
   expect(await grant("usr_eve")).toMatchObject({ code: 0 });
   expect(await grant(BOB)).toMatchObject({ code: 1, error: { code: "is_owner" } });
   expect(state.mainLinks.get(slug)!.roles).toMatchObject([{ user: "usr_eve" }]);
+});
+
+it("gives no role by an address that two accounts can have, also when the server cut its answer", async ({ server }) => {
+  const { slug, access } = await dora(server), { state } = server, grant = () => access("grant", slug, "--to", CARA, "--role", "viewer", "--yes"), people = [...state.people];
+  // Whoever chooses the address as a name comes up in the same search.
+  const more = (n: number, email: (i: number) => string) => Array.from({ length: n }, (_, i) => ({ id: "usr_more" + i, name: CARA, email: email(i) }) as (typeof state.people)[number]);
+  for (const added of [more(1, () => CARA), more(9, i => `x${i}@example.com`)]) {
+    state.people = [...people, ...added];
+    expect(await grant()).toMatchObject({ code: 2, error: { code: "several_accounts", message: expect.stringContaining("user ID") } });
+  }
+  expect(state.mainLinks.get(slug)?.roles ?? []).toEqual([]);
+  state.people = [...people, ...more(8, i => `x${i}@example.com`)];
+  expect(await grant()).toMatchObject({ code: 0, value: { who: { id: CARA_ID } } });
 });
 
 it("takes the workspace from the artifact, also when another one has the same name", async ({ server }) => {

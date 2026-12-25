@@ -38,7 +38,7 @@ const powers = (role?: { id: RoleId; permissions: string[] }) => !role ? [] : [.
 export const cells = (...fields: string[]) => fields.map(oneLine).join("\t").trimEnd();
 
 /** Whom a command means. */
-export interface Who { kind: Kind; id: string | null; name: string | null; email: string | null }
+export interface Who { kind: Kind; id: string | null; name: string | null; email: string | null; /** An ID as it was typed, which only the server can check. */ unchecked?: true }
 export const person = ({ id, name, email }: RolePerson): Who => ({ kind: "user", id, name, email });
 export const holder = (row: RoleRow): Who => row.person ? person(row.person) : { kind: row.subject.type, id: row.subject.id ?? null, name: row.subjectName, email: null };
 export const whoView = ({ kind, id, name, email }: Who) => ({ kind: kinds[kind], id, name, email });
@@ -142,6 +142,7 @@ export function givingRoles(session: Session, access: Command, admin?: Administe
         : who.kind !== "user" && owner?.id !== viewerId ? [t("You do not own the artifact, so this can take away your own access too.")] : [],
       ...besides(who, other, found, link, slug, !role)];
     const line = `${slug} "${title}": ${whoText(who)}: ${had ?? t("no role")} -> ${role ?? t("no role")}`, head = t(!role ? "Remove a role" : had ? "Change a role" : "Give a role");
+    const notChecked = dryRun && who.unchecked && !before ? t("Whether this ID belongs to a member of the workspace who is no guest.") : undefined;
     if (!dryRun) {
       await confirm([head + "?", line, ...effects]);
       const subject = { type: who.kind, ...who.kind !== "everyone" && { id: who.id! } }, again = "Nothing was changed. The role changed meanwhile, so look again.";
@@ -155,7 +156,7 @@ export function givingRoles(session: Session, access: Command, admin?: Administe
         throw new CliError(t("Nothing was changed. {slug}: {why}", { slug, why: admin ? t("the server refused it. The person or the owner is no active member of the workspace, or a guest, or the artifact was taken down meanwhile.") : t("the server refused it. Your own role changed meanwhile, or the person or the owner is no active member of the workspace any more, or a guest.") }), EXIT.failed, { cause: error, code: "forbidden", next: people(slug) });
       });
     }
-    emit({ slug, title, who: whoView(who), changed: true, dryRun, before: had, after: role, ...offered && { gained, lost }, effects }, () => say([...dryRun ? [t("Nothing was changed. This would happen:")] : [], head, line, ...effects]));
+    emit({ slug, title, who: whoView(who), changed: true, dryRun, before: had, after: role, ...offered && { gained, lost }, effects, ...notChecked && { notChecked } }, () => say([...dryRun ? [t("Nothing was changed. This would happen:")] : [], head, line, ...effects, ...notChecked ? [t("Not checked: {line}", { line: notChecked })] : []]));
   }
 
   const whom = (value: string) => { if (value.trim()) return value.trim(); throw new InvalidArgumentError(t("give an email address, an ID, workspace or everyone")); };

@@ -77,8 +77,10 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
     async member(word) {
       if (!await server()) {
         // The server checks an ID itself. An address it finds as in the share panel of the website.
-        if (!word.includes("@")) return { kind: "user", id: word, name: null, email: null };
-        const found = (await current.c.shareMembers(current.slug, word)).members.filter(row => row.person.email?.toLowerCase() === word.toLowerCase());
+        if (!word.includes("@")) return { ...person({ id: word, name: null, email: null }), unchecked: true };
+        const { members } = await current.c.shareMembers(current.slug, word), found = members.filter(row => row.person.email?.toLowerCase() === word.toLowerCase());
+        // The server gives ten at most and does not say that there are more. Two accounts can have one address.
+        if (found.length > 1 || found.length && members.length >= 10) throw new CliError(t("Nothing was changed. More than one account can have the address {person}. Name the member by the user ID.", { person: word }), EXIT.usage, { code: "several_accounts" });
         return found.length === 1 ? person(found[0].person) : refuse(current.slug, t("{person} could not be found for this sign-in. The server finds only confirmed addresses, and only in workspaces that you belong to. Name a member by the user ID. For anybody outside the workspace, make an independent link: {command}", { person: word, command: next("access links create --to=EMAIL", current.slug) }), "not_found");
       }
       const [{ id, email, emailVerified, displayName: name, memberships, disabledAt }, { tenantId }] = await Promise.all([account(current.c, word), artifact()]);
