@@ -1,5 +1,5 @@
 import { recordAdminAction, requireAdmin, requireAdminWrite } from "@/lib/admin";
-import { administeredSite } from "@/lib/administered-site";
+import { administering } from "@/lib/administered-site";
 import { errorResponse, json, privateJson } from "@/lib/api-http";
 import * as links from "@/lib/application/share-item";
 import * as invitations from "@/lib/application/share-grants";
@@ -9,6 +9,7 @@ import * as sharing from "@/lib/application/sharing";
 import { sentVersion, siteMissing, versionMissing } from "@/lib/application/source-export";
 import { listBindings, mutateBinding } from "@/lib/authorization";
 import { rbacQuery } from "@/lib/db";
+import { getSiteBySlug } from "@/lib/db-sites";
 import { managementReason } from "@/lib/management-reason";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { tenantActive } from "@/lib/rbac-access";
@@ -28,10 +29,10 @@ function administered<Names extends string>(action: AdminAction, work: Work<Name
       checkRateLimit(request);
       const actor = await (request.method === "GET" ? requireAdmin : requireAdminWrite)(request, "artifacts"), reason = managementReason(request);
       if (!reason) return json({ code: "reason_required", error: "Give a reason of at most 500 characters in X-Management-Reason" }, 400);
-      const { slug } = await context.params as Record<"slug", string>, site = (await getSiteView(slug))?.site;
-      if (!site || !await tenantActive(site.tenantId)) return siteMissing();
+      const { slug } = await context.params as Record<"slug", string>, site = await getSiteBySlug(slug);
+      if (!site || site.deletedAt || !await tenantActive(site.tenantId)) return siteMissing();
       await recordAdminAction(request, actor, action, { id: site.id, kind: "site" }, reason);
-      return await administeredSite.run(site.id, () => work(request, context, site));
+      return await administering(request, site.id, () => work(request, context, site));
     } catch (error) {
       return errorResponse(error);
     }
