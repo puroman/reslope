@@ -142,7 +142,8 @@ Common tasks:
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
   reslope data ls YOUR_SLUG                  # ${t("visible shared data collections")}
-  reslope admin status                       # run the server: state, log, accounts, artifacts
+  reslope admin status                       # run the server: state, accounts, artifacts, settings
+  reslope workspace list                     # workspaces, their members and roles
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.`);
