@@ -13,7 +13,7 @@ import * as iosSheet from "../src/parts/sheet.tsx";
 import * as androidSheet from "../src/parts/sheet.android.tsx";
 
 /** What `setup.mjs` notes of Android's snackbar and sheet. */
-const asked = (globalThis as unknown as { androidAsked: { message?: string; actionLabel?: string; duration?: string; end?: (result: string) => void; hidden?: boolean; sliding?: Promise<void> } }).androidAsked;
+const asked = (globalThis as unknown as { androidAsked: { message?: string; actionLabel?: string; duration?: string; end?: (result: string) => void; hidden?: boolean; sliding?: Promise<void>; undrawn?: boolean } }).androidAsked;
 let root: Root;
 const draw = (element: ReactElement) => act(async () => root.render(element));
 const press = (element: Element | undefined | null) => act(async () => (element as HTMLElement).click());
@@ -153,6 +153,21 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
     });
   });
 }
+
+describe("Android's message", () => {
+  const { Message } = androidMessage;
+
+  it("shows a message that is there before Compose has drawn its host", async () => {
+    asked.undrawn = true;
+    asked.message = undefined;
+    await draw(<Message text="Signed in" onDone={call("done")} />);
+    assert.equal(asked.message, undefined);
+    await act(() => new Promise(done => setTimeout(done, 100)));
+    assert.equal(asked.message, "Signed in");
+    await act(async () => asked.end!("dismissed"));
+    assert.deepEqual(calls, ["done"]);
+  });
+});
 
 describe("Android's sheet", () => {
   const { Sheet } = androidSheet;

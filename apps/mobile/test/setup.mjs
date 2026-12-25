@@ -59,7 +59,8 @@ const alert = ({ title, isPresented, onIsPresentedChange, children }) =>
   isPresented && createElement("div", { role: "alertdialog", onClick: () => onIsPresentedChange?.(false) }, title, children);
 const dialog = ({ modifiers = [], onDismissRequest, children }) => createElement("div", { ...Object.assign({}, ...modifiers), role: "alertdialog", onClick: event => { if (event.target === event.currentTarget) onDismissRequest(); } }, children);
 const menuItem = Object.assign(button, { Text: box, SupportingText: box, LeadingIcon: box, SelectedLeadingIcon: () => null });
-/** What Android was asked for last: a snackbar, which `end` finishes, and a sheet that slid away, which takes until `sliding` is done. */
+/** What Android was asked for last: a snackbar, which `end` finishes, and a sheet that slid away, which takes until `sliding` is done.
+    Until Compose has drawn it, a snackbar's host refuses: once for `undrawn`. */
 globalThis.androidAsked = {};
 mock.module("@expo/ui/jetpack-compose", () => ({
   Badge: box, BadgedBox: Object.assign(box, { Badge: box }), IconButton: button, FilledIconButton: button, HorizontalFloatingToolbar: box, Spacer: () => null, RNHostView: box, Snackbar: () => null,
@@ -73,6 +74,7 @@ mock.module("@expo/ui/jetpack-compose", () => ({
     // As in Compose, a message waits until the one before it is over.
     const last = useRef();
     useImperativeHandle(ref, () => ({ showSnackbar: async options => {
+      if (androidAsked.undrawn) { androidAsked.undrawn = false; throw new Error("No handler registered"); }
       await last.current;
       return last.current = new Promise(end => Object.assign(androidAsked, options, { end }));
     } }));

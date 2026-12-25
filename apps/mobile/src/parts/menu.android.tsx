@@ -1,6 +1,6 @@
 import { Icon } from "@expo/ui";
 import { Box, DropdownMenuGroup, DropdownMenuItem, DropdownMenuPopup, IconButton, Row, SelectableDropdownMenuItem, Spacer, Text, TextButton } from "@expo/ui/jetpack-compose";
-import { height, padding } from "@expo/ui/jetpack-compose/modifiers";
+import { height, padding, size } from "@expo/ui/jetpack-compose/modifiers";
 import { Fragment, useState } from "react";
 import { useColors, type Colors } from "@/theme";
 import { Host } from "./host";
@@ -61,6 +61,7 @@ function menuItem({ id, title, subtitle, icon, on, danger, onPress }: MenuItem, 
       <SelectableDropdownMenuItem key={id ?? title} selected={on} shapes={shape} onClick={onClick} colors={{ containerColor: colors.tone, selectedContainerColor: colors["bg-active"] }}>
         <SelectableDropdownMenuItem.Text>{name}</SelectableDropdownMenuItem.Text>
         {second && <SelectableDropdownMenuItem.SupportingText>{second}</SelectableDropdownMenuItem.SupportingText>}
+        <SelectableDropdownMenuItem.LeadingIcon><Spacer modifiers={[size(24, 24)]} /></SelectableDropdownMenuItem.LeadingIcon>
         <SelectableDropdownMenuItem.SelectedLeadingIcon><Icon name={icons.check} size={24} color={color} /></SelectableDropdownMenuItem.SelectedLeadingIcon>
       </SelectableDropdownMenuItem>
     );
