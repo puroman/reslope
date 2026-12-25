@@ -127,6 +127,20 @@ bun run --cwd apps/desktop test:electron
 
 `sign-in.test.mts` signs in to a real server from this checkout, with the API's test identity provider. It needs Docker for PostgreSQL 18, or the address of one in `RESLOPE_TRANSPORT_TEST_DATABASE_URL`. The tests never use your keychain: on Linux they use Chromium's password store for tests, and elsewhere a key of their own takes its place.
 
+## The PostgreSQL for a library on this computer
+
+The app will carry its own PostgreSQL to keep a library without a server. It does not use it yet. This builds and checks it for the computer you are on, macOS or Linux:
+
+```sh
+bun run --cwd apps/desktop postgres
+```
+
+It takes the source from postgresql.org, compares its SHA-256, keeps only the files the app needs and puts the archive in `postgres/out`, with its SHA-256 beside it and all licences inside. You need a C compiler, `make`, `bison`, `flex`, `perl`, `curl` and `xz`. The test unpacks the archive elsewhere, makes a database, asks it something over its socket and stops it.
+
+The result needs macOS 12, or a Linux with glibc 2.34, such as RHEL 9, Debian 12 or Ubuntu 22.04. Built on a newer system, it can need a newer glibc. For a new release of PostgreSQL, change the version and the SHA-256 at the top of `postgres/build.sh`.
+
+When a pull request changes these files, GitHub builds the two archives for Linux in Ubuntu 22.04 and tests them. The one for macOS is made on a Mac with the command above, because GitHub can take very long to find a Mac. For a release, `gh workflow run desktop-postgres.yml` on `main` makes all three.
+
 ## The keeper of the database
 
 The app will run its own PostgreSQL for a library on this computer, but PostgreSQL does not notice when the program that started it crashes or is killed. The keeper, a small program in C between the two, stops the database as soon as the app is gone, and stops one that is left over before it starts the next. It also keeps two copies of the app from opening the same library.
