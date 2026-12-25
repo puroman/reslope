@@ -850,6 +850,27 @@ test("a phone shows the whole name of the place, and a server name cannot turn t
   assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).type), "search");
 });
 
+test("a very long server name stays clear of the header's buttons and the footer's link", { timeout: 30_000 }, async t => {
+  const api = await startFixtureApi(t);
+  api.setDisplayName("W".repeat(90));
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const page = await (await openChromium(t)).newPage();
+  await page.browserContext().setCookie({ name: "reslope_session", value: "admin", domain: "127.0.0.1" });
+  for (const width of [1440, 700, 390]) {
+    await page.setViewport({ width, height: 900 });
+    await page.goto(api.apiUrl + "/admin");
+    await page.waitForFunction(() => !document.getElementById("web-state"));
+    const [name, buttons, footerName, footerLink, page_] = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      return [box(".site-header > :first-child > a > :last-child").right, box(".site-header > :last-child").left,
+        box(".page-footer > :first-child").right, box(".page-footer > a").left, document.documentElement.scrollWidth];
+    });
+    assert.ok(name <= buttons, `the name ends at ${name}, the buttons start at ${buttons} (${width}px)`);
+    assert.ok(footerName <= footerLink, `the footer's name ends at ${footerName}, its link starts at ${footerLink} (${width}px)`);
+    assert.equal(page_, width);
+  }
+});
+
 async function openLibrary(t: TestContext, search: string, signedIn = true) {
   const api = await startFixtureApi(t);
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
@@ -862,6 +883,27 @@ async function openLibrary(t: TestContext, search: string, signedIn = true) {
   await page.goto(api.apiUrl + "/" + search);
   return { page, at, origin: api.apiUrl };
 }
+
+test("Recent offers Pin or Unpin only where it knows which", { timeout: 30_000 }, async t => {
+  const { page, at, origin } = await openLibrary(t, "?scope=recent");
+  // The loaded page of the library has the first artifact, which is pinned, and not the second.
+  await page.evaluate(() => localStorage.setItem("sites:recent:v1", JSON.stringify({ v: 1, items: ["team-a", "public-a"].map(slug => ({ slug, title: slug, visitedAt: 1 })) })));
+  // Recent asks first whether each artifact still opens.
+  await page.setRequestInterception(true);
+  page.on("request", request => void (request.method() === "HEAD" ? request.respond({ status: 200 }) : request.continue()));
+  await page.goto(origin + "/?scope=recent");
+  await at("Recent", "?scope=recent");
+  const lines = async (slug: string) => {
+    await page.locator(`.lib-item[data-slug="${slug}"] [aria-label^="Actions for"]`).click();
+    await page.waitForSelector("[role=menu] [role=menuitem]");
+    const found = await page.$$eval("[role=menu] [role=menuitem]", items => items.map(item => item.textContent));
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("[role=menu]", { hidden: true });
+    return found;
+  };
+  assert.deepEqual(await lines("team-a"), ["Unpin", "Move to folder"]);
+  assert.deepEqual(await lines("public-a"), ["Move to folder"]);
+});
 
 test("filters from an old address are named and can be cleared", { timeout: 30_000 }, async t => {
   const { page, at, origin } = await openLibrary(t, "");
