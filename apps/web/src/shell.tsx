@@ -7,14 +7,13 @@ import { ArtifactPage } from "./reader";
 import { NotificationTargetPage } from "./notification-target";
 import { AuthorizationPage, DeviceActivationPage, MainPasscodePage, ReaderRecoveryPage, SharePage } from "./browser-pages";
 import { FeedWorkspace } from "./publish-workspace";
-import { WorkspaceLayout } from "./workspace-layout";
+import { PublicWorkspace, WorkspaceLayout } from "./workspace-layout";
 import { FolderSync } from "./folder-sync";
 import { BrowserAnalyticsMount } from "./browser-analytics";
 import { WelcomeNotice } from "./welcome-notice";
 import { adminNav } from "./admin-routes";
 import { AdminPage } from "./admin-page";
 import { AccountLanding, AccountPage } from "./account-page";
-import { PublicWorkspace } from "./workspace-layout";
 import { AgentPage } from "./agent-page";
 import { Collection } from "./collection";
 import { ForgetUnavailableVisit } from "./recent-directory";
@@ -54,7 +53,6 @@ export function Shell() {
   const adminTitle = adminPage && adminNav.find(item => item.href === (
     adminPage.view === "tenant" ? "/admin/tenants" : pathname.replace(/\/$/, "")
   ))?.label;
-  const workspace = guide ?? accountPage ?? adminPage;
   const listing = "presentation" in data ? data.presentation : undefined;
   const landing = data.page === "home" && data.instance?.signInEnabled && !listing && !recent;
   const errors = {
@@ -71,14 +69,13 @@ export function Shell() {
       <FolderSync signInEnabled={Boolean(data.instance?.signInEnabled)} />
       {data.instance?.analytics && <BrowserAnalyticsMount analytics={data.instance.analytics} basePath={basePath} signInEnabled={Boolean(data.instance.signInEnabled)} />}
       <WelcomeNotice />
-      {workspace ? <WorkspaceLayout account={workspace.account} section={adminPage ? "admin" : undefined}
+      {guide ? <AgentPage data={guide} /> : accountPage ? <AccountPage key={accountPage.account.user?.id ?? "guest"} data={accountPage} />
+        : adminPage ? <WorkspaceLayout account={adminPage.account} section="admin"
         headerCenter={adminTitle ? <span className="truncate text-base font-medium sm:text-sm">{t(adminTitle)}</span> : undefined}>
-        {adminPage ? <AdminPage key={adminPage.account.user?.id ?? "operator"} data={adminPage} /> : guide ? <AgentPage data={guide} /> : accountPage && <AccountPage key={accountPage.account.user?.id ?? "guest"} data={accountPage} />}
-      </WorkspaceLayout> : activation ? <PublicWorkspace signInEnabled={activation.identity.oidcEnabled} landing={false}>
+        <AdminPage key={adminPage.account.user?.id ?? "operator"} data={adminPage} />
+      </WorkspaceLayout> : activation ? <PublicWorkspace signInEnabled={activation.identity.oidcEnabled}>
         <DeviceActivationPage key={activation.code} identity={activation.identity} initialCode={activation.code} basename={base} t={t} />
-      </PublicWorkspace> : landing ? <PublicWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} landing>
-          <AccountLanding base={data.base} instance={data.instance} />
-        </PublicWorkspace> : data.page === "home" ? <FeedWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} listing={listing}>
+      </PublicWorkspace> : landing ? <AccountLanding instance={data.instance} /> : data.page === "home" ? <FeedWorkspace signInEnabled={Boolean(data.instance?.signInEnabled)} listing={listing}>
         {listing && <Directory key={pathname + search} listing={listing} t={t} />}
       </FeedWorkspace> : data.page === "collection" ? <Collection token={data.token} basename={base} t={t}
         signInEnabled={Boolean(data.instance?.signInEnabled)} /> : data.page === "main-passcode" ? <MainPasscodePage page={data} basename={base} t={t} />

@@ -1,27 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { cn } from "../cn";
-import { Banner, Button, ButtonLink, SettingsItem, SettingsPage, SettingsRows } from "../design";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { countText } from "@reslope/contracts/i18n";
+import { Banner, Button, ButtonLink, SettingsItem, SettingsRows } from "../design";
+import { PageSection } from "../page-section";
 import { useUi } from "../runtime";
 import { useAccountLookup } from "./account-lookup";
 import { AUTH_CHANGE_KEY } from "./session-change";
 
-type Props = { accountId: string | null; onClaimed: () => void };
 type Destination = { id: string; name: string; disabledAt: number | null };
 type Draft = { id: string; slug: string; title: string };
-type Outcome = "saving" | "changed" | { added: number } | { error: string };
+type Outcome = "saving" | "changed" | "failed" | { added: number };
 
-export default function ClaimArtifacts(props: Props) {
-  const { t } = useUi();
-  return <SettingsPage title={t("Add browser-created artifacts to my account")}>
-    <div className="claim-artifacts grid gap-3"><Transfer key={props.accountId} {...props} /></div>
-  </SettingsPage>;
-}
-
-function Transfer({ accountId, onClaimed }: Props) {
+/** Artifacts made in this browser before signing in. Shown only when there are some, or when that is not certain. */
+export default function ClaimArtifacts({ accountId, opened, onClaimed }: { accountId: string; opened?: boolean; onClaimed: () => void }) {
   const { json, Link, t } = useUi();
   const [outcome, setOutcome] = useState<Outcome>();
   const pending = useRef(false);
-  const lookup = useAccountLookup(accountId ?? "anonymous", useCallback(async () => {
+  const lookup = useAccountLookup(accountId, useCallback(async () => {
     const [drafts, preferences] = await Promise.all([
       json<{ sites: Draft[] }>("/api/v1/me/adopt"),
       json<{ defaultTenant: Destination | null }>("/api/v1/me/sharing/preferences"),
@@ -39,7 +33,7 @@ function Transfer({ accountId, onClaimed }: Props) {
   }, []);
 
   async function submit(tenantId: string, siteIds: string[]) {
-    if (!accountId || pending.current) return;
+    if (pending.current) return;
     pending.current = true;
     setOutcome("saving");
     try {
@@ -48,36 +42,31 @@ function Transfer({ accountId, onClaimed }: Props) {
       setOutcome({ added: adopted });
       onClaimed();
     } catch (cause) {
-      if (!pending.current) return;
-      if (cause instanceof Error && "status" in cause && cause.status === 409) setOutcome("changed");
-      else setOutcome({ error: cause instanceof Error ? cause.message : "Request failed" });
+      if (pending.current) setOutcome((cause as { status?: number }).status === 409 ? "changed" : "failed");
     } finally { pending.current = false; }
   }
 
-  if (outcome === "changed") return <Banner tone="danger" announce="assertive"
-    actions={<Button size="sm" onClick={() => window.location.reload()}>{t("Try again")}</Button>}>
-    {t("The signed-in account changed. Reload before adding artifacts.")}</Banner>;
-  if (typeof outcome === "object" && "added" in outcome) return <div className="claim-success">
-    <Banner announce="polite" tone="success" actions={<ButtonLink component={Link} href="/?scope=owned" size="sm">{t("My sites")}</ButtonLink>}>
-      {t("Added {n} artifacts to your account.", { n: outcome.added })}</Banner>
-  </div>;
-  const busy = outcome === "saving";
-  const error = typeof outcome === "object" ? outcome.error : lookup.error;
-  const warning = error && <Banner announce="assertive" tone="danger"
-    actions={<Button disabled={busy} size="sm" onClick={() => { setOutcome(undefined); lookup.retry(); }}>{t("Try again")}</Button>}>
-    {t(error)}</Banner>;
-  if (!lookup.value) return warning || <Banner announce="polite">{t("Loading…")}</Banner>;
-  const { sites, tenant } = lookup.value;
-  if (!sites.length) return <Banner>{t("No unclaimed artifacts in this browser.")}</Banner>;
-  return <>
-    {warning}
-    {tenant && !tenant.disabledAt ? <Banner
-      title={t("These {n} artifacts were created in this browser before signing in.", { n: sites.length })}
-      actions={<Button variant="primary" className="claim-submit" size="sm" disabled={busy} onClick={() => void submit(tenant.id, sites.map(site => site.id))}>
-        {t(busy ? "Saving…" : "Confirm and add to my account")}</Button>}>
-      {t("They will belong to your account and move to your default tenant: {name}.", { name: tenant.name })}</Banner>
-    : <Banner tone="danger">{t("Your default publishing tenant is unavailable. Contact an administrator.")}</Banner>}
-    <SettingsRows>{sites.map(({ slug, title }) => <SettingsItem key={slug} title={title} />)}</SettingsRows>
-    <div className="flex justify-end"><ButtonLink href="/account" component={Link}>{t("Cancel")}</ButtonLink></div>
-  </>;
+  const section = (children: ReactNode) => <PageSection id="browser" title={t("Made in this browser")} opened={opened}>{children}</PageSection>;
+  if (outcome === "changed") return section(<Banner tone="danger" announce="assertive"
+    actions={<Button size="sm" onClick={() => window.location.reload()}>{t("Reload")}</Button>}>
+    {t("The signed-in account changed. Reload before adding artifacts.")}</Banner>);
+  if (typeof outcome === "object") return section(<div role="status" className="claim-success"><SettingsRows>
+    <SettingsItem inline title={countText(t, outcome.added, "{n} artifact added to your library", "{n} artifacts added to your library")}>
+      <ButtonLink component={Link} href="/?scope=owned" size="sm">{t("Open")}</ButtonLink>
+    </SettingsItem>
+  </SettingsRows></div>);
+  if (lookup.status === "error") return section(<SettingsRows><SettingsItem inline title={t("Could not check for artifacts made in this browser.")}>
+    <Button size="sm" onClick={lookup.retry}>{t("Try again")}</Button>
+  </SettingsItem></SettingsRows>);
+  if (!lookup.value?.sites.length) return null;
+  const { sites, tenant } = lookup.value, usable = tenant && !tenant.disabledAt;
+  return section(<>
+    {outcome === "failed" && <Banner announce="assertive" tone="danger">{t("Could not add them. Try again.")}</Banner>}
+    <SettingsRows><SettingsItem inline title={countText(t, sites.length, "{n} artifact from before you signed in", "{n} artifacts from before you signed in")}
+      description={<>{sites.map(site => site.title).join(", ")}. {usable ? t("They will belong to you, in the workspace {name}.", { name: tenant.name })
+        : t("Your workspace is not available. Contact an administrator.")}</>}>
+      {usable && <Button className="claim-submit" size="sm" disabled={outcome === "saving"} onClick={() => void submit(tenant.id, sites.map(site => site.id))}>
+        {t("Add to library")}</Button>}
+    </SettingsItem></SettingsRows>
+  </>);
 }

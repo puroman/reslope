@@ -4,8 +4,9 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { LucideProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
-import DefaultSharingSettings, { PersonalSharingPreferences } from "@reslope/ui/sharing/default-settings";
+import DefaultSharingSettings from "@reslope/ui/sharing/default-settings";
 import MoveSharingDialog from "@reslope/ui/sharing/move-dialog";
+import NewArtifactAccess from "@reslope/ui/sharing/new-artifact-access";
 import ScopeSharingDialog from "@reslope/ui/sharing/scope-dialog";
 import type { SharingPreview } from "@reslope/contracts/sharing-policy";
 
@@ -24,8 +25,8 @@ function Screen() {
     delete: <ScopeSharingDialog folderId="f1" deleting {...actions} />,
     move: <MoveSharingDialog slugs={slugs} folders={folders} initialFolderId={null} {...actions} />,
     dropped: <MoveSharingDialog slugs={slugs.slice(1)} folders={folders} initialFolderId="f1" initialPreview={known} {...actions} />,
-    personal: <PersonalSharingPreferences />,
-    organization: <DefaultSharingSettings tenant tenantId="t1" />,
+    personal: <NewArtifactAccess accountId="sam" />,
+    organization: <DefaultSharingSettings tenantId="t1" />,
   }[location.search.slice(1)];
   return <><output>{open ? "open" : "closed"}, saved {saved}</output>{open && screen}</>;
 }

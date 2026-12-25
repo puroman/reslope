@@ -4,8 +4,6 @@ import { useWorkspaceAccount } from "./use-workspace-account";
 import { PackageUploadHint } from "@reslope/ui/account/package-jobs";
 import { usePackageJobs } from "@reslope/ui/account/use-package-jobs";
 import { usePins } from "@reslope/ui/feed/use-pins";
-import { useLocalJson, writeLocal } from "@reslope/ui/local-store";
-import { EMPTY_FOLDERS, FOLDERS_KEY, parseFolders, createFolder, newFolderId, serializeFolders } from "@reslope/contracts/folders";
 import { DIRECTORY_PAGE_SIZE } from "@reslope/contracts/directory";
 import { useUi } from "@reslope/ui/runtime";
 import { FeedUpload } from "@reslope/ui/upload/feed-upload";
@@ -17,7 +15,8 @@ import { Directory } from "./directory";
 import { isVisitor, type Presentation } from "./presentation";
 import { FeedFilters, type FilterChange } from "./feed-filters";
 import { AppShell } from "./app-shell";
-import { SessionGuard } from "./account-page";
+import { useLocalFolders } from "./page-workspace";
+import { SessionGuard } from "./session-guard";
 
 function usePublishActions(): PublishActions {
   const { request } = useUi();
@@ -42,7 +41,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const hasViewer = Boolean(listing?.viewer);
   const anonymous = listing?.anonymous;
   const pins = usePins(null);
-  const localFolders = useLocalJson(FOLDERS_KEY, parseFolders, EMPTY_FOLDERS);
+  const localFolders = useLocalFolders();
   const rail = useFeedRail();
   const [params, setParams] = useSearchParams();
   const recent = (params.get("scope") ?? params.get("tab")) === "recent";
@@ -101,7 +100,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
   const content = recent ? <Directory listing={navigationListing} recent={shelf} t={t} /> : anonymousListing ? <Directory listing={anonymousListing} t={t} /> : children;
   const workspace = <FeedUpload {...actions} closed={isVisitor(listing)} guest={listing?.viewer?.guest} renderJob={versionId =>
-    <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}     side={<FeedFilters listing={navigationListing} createLocalFolder={anonymous ? name => { const id = newFolderId(); const result = createFolder(localFolders, name, id, Date.now()); return result !== localFolders && writeLocal(FOLDERS_KEY, serializeFolders(result)) ? id : null; } : undefined} recent={recent} close={closeRail}
+    <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}     side={<FeedFilters listing={navigationListing} visitor={isVisitor(navigationListing)} createLocalFolder={anonymous ? localFolders.create : undefined} recent={recent} close={closeRail}
       search={(listing || recent) && <div className="mb-2"><RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} /></div>}
       change={patch => { clearTimeout(timer.current); setDraft(""); change(patch); }} />}>
     {content}

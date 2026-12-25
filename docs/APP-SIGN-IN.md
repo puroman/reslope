@@ -85,7 +85,7 @@ The steps are the same, with these differences:
 - **A stolen code** is useless without the verifier. It works once and for 60 seconds. If anyone uses it again, at any time, the connection and its session end.
 - **A stolen access token** gives full use of the account until it expires, at most one hour. A session opened with it can last until the connection ends, but it also signs the real window out.
 - **A stolen refresh token** is worth the account until the connection ends, at most 90 days after the approval. Keep it in the system's keychain. If both the thief and the app use it, more than 30 seconds apart, the server sees the replay and ends the connection.
-- **To stop a thief,** the person chooses **Account → Connected applications → Disconnect**. The session ends with the next request. A session never outlasts its entry in that list, which shows it as **Full access**. They should also revoke personal tokens they don't recognise: a session can create them, and they outlive it.
+- **To stop a thief,** the person chooses **Settings → Apps and tokens → Revoke**. The session ends with the next request. A session never outlasts its entry in that list, which shows it as **Full access**. They should also revoke personal tokens they don't recognise: a session can create them, and they outlive it.
 - **Web pages cannot use this address.** It ignores cookies and refuses every request with an `Origin` header.
 - **What it does not solve:** another program on the same device can pretend to be the Reslope app, because an installed app cannot prove what it is. The approval page therefore appears every time. Approve only a sign-in you started yourself.
 
