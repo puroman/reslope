@@ -57,7 +57,7 @@ export default function AuthorizationForm({ resource, binding, request, busy, er
       <Select disabled={Boolean(binding) || busy} value={type} onChange={event => changeType(event.target.value as Subject["type"])}>
         <option value="user">{t("Individual member")}</option>
         {resource.type === "site" && <>
-          <option value="tenant">{t("All members of this workspace")}</option>
+          <option value="tenant">{t("Everyone in this workspace")}</option>
           <option value="everyone">{t("Everyone (including other workspaces)")}</option>
         </>}
       </Select>

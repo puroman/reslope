@@ -55,7 +55,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Leaving a transfer in the browser", ()
       await page.waitForSelector(submit);
       await page.click(submit);
       await asked();
-      expect(await page.$eval(question, el => el.textContent)).toContain("This browser cannot verify");
+      expect(await page.$eval(question, el => el.textContent)).toContain("This browser cannot tell");
       expect(starts).toBe(0);
     }
 

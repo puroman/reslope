@@ -170,7 +170,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reading discussions in the browser", (
     await badge("1");
     await rest(2500);
     expect(marks()).toEqual([]);
-    await page.click('[aria-label="Expand comments"]');
+    await page.click('.activity-grabber');
     await badge("");
   }, 15_000);
 

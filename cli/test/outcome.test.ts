@@ -178,8 +178,12 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "admin users set-workspace": { args: ["ann@example.com", "init"], refused: 3, missing: none },
   "admin artifacts list": { refused: 3, missing: none },
   "admin artifacts export": { args: ["SLUG", "--reason", "Client data", "--out", "NEW"], refused: 3, missing: "needs the power artifacts, see admin-export.test.ts" },
+  "admin artifacts versions": { args: ["SLUG", "--reason", "Client data"], refused: 3, missing: "needs the power artifacts, see admin-export.test.ts" },
   "admin artifacts access show": { args: ["SLUG", "--reason", "Client data"], refused: 3, missing: shared },
   "admin artifacts access set": { args: ["SLUG", "--reason", "Client data", "--audience", "login", "--yes"], refused: 3, missing: shared },
+  "admin artifacts access passcode": { args: ["SLUG", "--reason", "Client data", "--show-passcode"], refused: 3, missing: shared },
+  "admin artifacts access follow": { args: ["SLUG", "--reason", "Client data", "--yes"], refused: 3, missing: shared },
+  "admin artifacts access stop": { args: ["SLUG", "--reason", "Client data", "--yes"], refused: 3, missing: shared },
   "admin artifacts access grant": { args: ["SLUG", "--reason", "Client data", "--to", "everyone", "--role", "viewer", "--yes"], refused: 3, missing: shared },
   "admin artifacts access revoke": { args: ["SLUG", "--reason", "Client data", "--from", "everyone", "--yes"], refused: 3, missing: shared },
   "admin artifacts access links list": { args: ["SLUG", "--reason", "Client data"], refused: 3, missing: shared },
@@ -205,6 +209,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "admin maintenance run": { args: ["backfill-text"], refused: 3, missing: none },
   "workspace list": { refused: 3, missing: none },
   "workspace show": { args: ["init"], refused: 3, missing: none },
+  "workspace artifacts": { args: ["init"], refused: 3, missing: none },
   "workspace create": { args: ["design", "Design", "--admin", "ann@example.com"], refused: 3, missing: none },
   "workspace rename": { args: ["init", "Design"], refused: 3, missing: none },
   "workspace disable": { args: ["init", "--yes"], refused: 3, missing: none },
@@ -271,7 +276,7 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!administers && { next: "reslope login --base " + server.url } });
     else expect(err.join("\n")).toContain("does not accept the stored token");
     // Only these commands may send the reason of an administrator. The others below access look for the artifact first, without it.
-    expect(server.state.reasons).toHaveLength(/^admin artifacts (export$|access links )/.test(name) ? 1 : 0);
+    expect(server.state.reasons).toHaveLength(/^admin artifacts (export$|versions$|access links )/.test(name) ? 1 : 0);
   });
   if (typeof missing === "number") it(`${name}: an artifact that does not exist exits ${missing}`, async ({ dir, server }) => {
     signIn(server);

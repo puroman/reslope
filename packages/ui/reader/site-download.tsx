@@ -72,7 +72,7 @@ export function DownloadDialog({ request, slug, versionId, management, onClose }
         </label>
         <p className={noteClass}>{t("Administrative downloads are recorded in the audit log.")}</p>
       </>}
-      {versionId ? <p className={noteClass}>{t("Downloads the saved version selected here.")}</p> : <>
+      {versionId ? <p className={noteClass}>{t("You get the version selected here.")}</p> : <>
         <label className={labelClass}><span>{t("Version")}</span>
           <Select value={selected} disabled={busy} onChange={event => { setSelected(event.target.value); setState({ error }); }}>
             <option value="">{t("Current version")}</option>

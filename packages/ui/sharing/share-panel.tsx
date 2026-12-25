@@ -89,14 +89,14 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
   // An address that is known to ask for a passcode is never copied without it, also not during a refresh or after a failed one.
   const copyDisabled = asksPasscode && (status !== "ready" || !passcode);
   const address = shareClipboardText(new URL(path(independent?.path ?? linkPath ?? `/s/${encodeURIComponent(slug)}`), window.location.origin).href, passcode, t("Passcode"));
-  const copyNote = passcode ? "Link and passcode copied." : independent || (known && known !== "passcode") ? "Link copied"
+  const copyNote = passcode ? "Copied the link and the passcode." : independent || (known && known !== "passcode") ? "Link copied"
       : known ? "Link copied. People also need the passcode." : "Link copied. If it asks for a passcode, send that too.";
   const footer = asking ? <>
     <Button ref={cancelRef} disabled={saving} onClick={dismiss}>{t("Cancel")}</Button>
     <Button variant={asking.danger ? "danger" : "primary"} disabled={status !== "ready"} busy={saving} onClick={() => void confirm()}>{refused ? t("Try again") : asking.confirm}</Button>
   </> : <>
     <div className="flex w-full flex-wrap items-center gap-2">
-      <p className="unified-footer-status m-0 w-full text-sm/5 empty:hidden" role="status">{copied === false ? t("Automatic copy failed. Select and copy the address below.") : copied && t(copied)}</p>
+      <p className="unified-footer-status m-0 w-full text-sm/5 empty:hidden" role="status">{copied === false ? t("Could not copy. Select the address below and copy it.") : copied && t(copied)}</p>
       {copied === false && !copyDisabled && <Input aria-label={t("Artifact link")} value={address} readOnly onFocus={event => event.currentTarget.select()} />}
       {link && canStopSharing(link) && <Button variant="ghost" className="-ms-2.5 text-(--color-text-secondary)" disabled={saving} onClick={() => start({ kind: "stop" })}>{t("Stop all sharing")}</Button>}
       <Button className="sharing-copy-button ms-auto" variant="primary" disabled={copyDisabled} onClick={() => void copyText(address).then(done => setCopied(done && copyNote))}>
@@ -113,16 +113,16 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
     finalFocus={() => anchor.isConnected ? anchor : document.querySelector<HTMLElement>("h1[tabindex]") ?? true}>
     {asking && <>
       <p className="m-0 text-(--color-text-secondary)">{asking.text}</p>
-      {refused && <Banner tone="danger" announce="assertive">{t("Could not update permissions. Current settings remain in effect.")}</Banner>}
+      {refused && <Banner tone="danger" announce="assertive">{t("Could not save the change. Access is as before.")}</Banner>}
     </>}
     <div ref={body} className={asking ? "hidden" : "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"} aria-busy={status === "loading"}>
-      {independent ? <div><b className="font-medium">{independent.label}</b><p className={hint}>{t("Copying shares this link's access only.")}</p></div>
+      {independent ? <div><b className="font-medium">{independent.label}</b><p className={hint}>{t("You share only what this link allows.")}</p></div>
         : status === "failed" ? <Banner again={() => { setAsked(null); setRefused(false); void load(); }}>{t("Access changed elsewhere or could not be loaded.")}</Banner>
           : !panel ? <><Skeleton height="var(--control-lg)" /><Waiting rows={4} picture /></> : <>
           {panel.requiresManagementReason && <Reason reason={reason} onReason={setReason} />}
           {!panel.viewerId ? <Banner icon={<LogIn />} actions={<ButtonLink size="sm" target="_blank" rel="noopener noreferrer"
             href={path(`/api/auth/login?return_to=${encodeURIComponent(path(window.location.pathname + window.location.search))}`)}>{t("Sign in")}</ButtonLink>}>
-            {t("Sign in to add people or change link access.")}
+            {t("Sign in to change who has access.")}
           </Banner> : !panel.canManageMembers && !panel.canManageSharing && !panel.requiresManagementReason && <Banner icon={<ShieldCheck />}>
             {panel.owner ? t("Only {owner} and people who can edit or manage it can add people or change link access.", { owner: audience.subject({ person: panel.owner, subject: { type: "user" }, subjectName: null }) })
               : t("Only the owner and people who can edit or manage it can add people or change link access.")}

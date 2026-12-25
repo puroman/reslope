@@ -75,7 +75,7 @@ async function mayChange(slug: string, { canManageMembers }: Pick<SharePanel, "c
   if (admin) throw await admin.noRoles();
   refuse(slug, t(cannotChange) + ". " + t("Guests cannot give roles, and an artifact without an owner has none."));
 }
-const adminOnly = () => t("only its owner can give, change or remove the role admin here, or the operator token of the server. Administrators of its workspace or of the server can do it on the website.");
+const adminOnly = () => t("only its owner can give, change or remove the role admin here, or the operator token of the server.");
 const isOwner = (admin?: Administered) => admin ? t("this person owns it, and an owner has no role.") : t("this person owns it, and an owner has no role. To give the artifact to somebody else, use reslope transfer.");
 function several(word: string, lines: string[]): never {
   throw new CliError([t("{n} people have the address {word}. Name one of them by the ID:", { n: lines.length, word }), ...lines].join("\n"), EXIT.usage, { code: "several_accounts" });
@@ -110,7 +110,7 @@ export function givingRoles(session: Session, access: Command, admin?: Administe
     const main = audienceText(audience), edits = viewerAccess?.effective === "edit" && !["private", "passcode"].includes(audience), own = bindings.filter(row => row.subject.type === "user").length;
     const inherited = other?.inheritedRole, texts: string[] = [];
     if (inherited === "owner") texts.push(t("They own the artifact, so they can do everything with it in any case."));
-    else if (inherited === "tenant-admin") texts.push(t("They administer its workspace, so on the website they can open and change it in any case."));
+    else if (inherited === "tenant-admin") texts.push(t("They administer its workspace, so they can change who can open it in any case, for a reason that is recorded."));
     else if (inherited && !leaving) texts.push(t("They also have the role {role}, because its workspace or everyone has it.", { role: ourRole(inherited) }));
     if (other?.opensMainLink) texts.push(t(edits ? "The main link also lets them open and edit it: {audience}." : "The main link also lets them open it: {audience}.", { audience: main }));
     if (who.kind === "user" && !other) texts.push(t("The server does not say here what else lets them in. The main link is for: {audience}.", { audience: main }));

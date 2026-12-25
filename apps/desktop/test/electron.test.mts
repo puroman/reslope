@@ -1097,7 +1097,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "addAccount", "check", "copyAddress", "cover", "moveWindow", "onShow", "onState", "open", "openBrowser", "remove", "retry", "signIn", "signInAgain", "signOut", "state", "stopSignIn", "toggleSidebar"]);
+  assert.deepEqual(own, ["add", "addAccount", "check", "copyAddress", "cover", "moveWindow", "onShow", "onState", "open", "openBrowser", "remove", "retry", "showLog", "signIn", "signInAgain", "signOut", "state", "stopSignIn", "toggleSidebar"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -1643,7 +1643,7 @@ it("has the items of the prototype in the menu bar, and goes back and forward on
   assert.equal(opened.length, count + 2);
 });
 
-it("closes the window from the menu bar", async () => {
+it("quits when the window is closed, except on macOS", { skip: process.platform === "darwin" }, async () => {
   await startWithServers();
   const ended = once(app, "exit");
   await ask("shut").catch(() => {});

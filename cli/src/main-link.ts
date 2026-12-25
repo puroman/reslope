@@ -1,4 +1,4 @@
-/** The main link of one artifact: `reslope access passcode`, `follow`, `stop` and `explain`, and `access set --audience passcode`. */
+/** The main link of one artifact: `reslope access passcode`, `follow`, `stop` and `explain`, and `access set --audience passcode`. All but `explain` also for `admin artifacts access`. */
 import { access as reachable, constants, lstat } from "node:fs/promises";
 import { dirname, sep } from "node:path";
 import type { Command } from "commander";
@@ -59,7 +59,7 @@ export function mainLinks({ client, emit, next, confirmation }: Session, { say, 
       [...out !== undefined && !failure ? [t("The passcode is in {file}", { file: out })] : [], ...showPasscode ? [t("Passcode: {passcode}", { passcode })] : []]);
     if (!failure) return;
     const command = next("access passcode --out=passcode.txt", slug);
-    throw new CliError(t("The change is saved, but the passcode could not be written: {reason}\nRead it with: {command}", { reason: failure.message, command }) + (admin ? "\n" + t("Without a terminal it needs --yes. If somebody has changed who can open the artifact meanwhile, it asks, and changes that back to a passcode.") : ""), EXIT.partly, { next: command });
+    throw new CliError(t("The change is saved, but the passcode could not be written: {reason}\nRead it with: {command}", { reason: failure.message, command }), EXIT.partly, { next: command });
   }
 
   async function change(c: ReslopeClient, slug: string, { link, title }: Awaited<ReturnType<typeof look>>, { action, after: planned, head, effects, expectedFollow, details }: Plan, flags: MainLinkFlags, confirm: (question: string[]) => Promise<void>) {
@@ -102,8 +102,9 @@ export function mainLinks({ client, emit, next, confirmation }: Session, { say, 
   return { look, hand, change, unchanged, set };
 }
 
-export function mainLinkCommands(session: Session, access: Command, tools: Tools) {
-  const { client, context, emit, next, confirmation } = session, { say } = tools, { look, hand, change, unchanged, set } = mainLinks(session, tools);
+/** `passcode`, `follow` and `stop`. With `admin`, for an artifact of somebody else. */
+export function mainLinkChanges({ client, emit, confirmation }: Session, access: Command, { say }: Tools, { look, hand, change, unchanged }: ReturnType<typeof mainLinks>, admin?: Administered) {
+  const group = admin ? "admin artifacts access" : "access";
   const changeOptions = (command: Command) => command.option("--dry-run", t("show what would change, and change nothing")).option("--yes", t("do it without asking"));
   const asks = t("It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.");
 
@@ -112,9 +113,9 @@ export function mainLinkCommands(session: Session, access: Command, tools: Tools
     .action(async (slug: string, { reset, ...flags }: MainLinkFlags & { reset?: true }) => {
       if (!reset && (flags.yes || flags.dryRun)) usage("--yes and --dry-run are for --reset");
       await checkPlace(flags);
-      const confirm = reset && confirmation(flags.yes ?? flags.dryRun), c = client(), found = reset ? await look(c, slug) : undefined, link = found?.link ?? await c.mainLink(slug).catch(refused(slug));
+      const confirm = reset && confirmation(flags.yes ?? flags.dryRun), c = client(), found = reset || admin ? await look(c, slug) : undefined, link = found?.link ?? await c.mainLink(slug).catch(refused(slug));
       // The server can still hold one from before, so the audience decides.
-      if (link.policy.audience !== "passcode") throw new CliError(t("{slug} has no passcode. Its main link is for: {audience}. access set --audience passcode gives it one.", { slug, audience: audienceText(link.policy.audience) }), EXIT.failed, { code: "no_passcode" });
+      if (link.policy.audience !== "passcode") throw new CliError(t("{slug} has no passcode. Its main link is for: {audience}. {group} set --audience passcode gives it one.", { slug, group, audience: audienceText(link.policy.audience) }), EXIT.failed, { code: "no_passcode" });
       if (!found || !confirm) return hand(slug, link.passcode!, flags, false, (shown, lines) => emit({ slug, ...shown }, () => say(lines)));
       await change(c, slug, found, { action: "reset-passcode", after: link, head: t("Replace the passcode of {slug}", { slug }),
         effects: [t("The old passcode stops working at once, also for people who have entered it already. They need the new one.")] }, flags, confirm);
@@ -127,25 +128,31 @@ export function mainLinkCommands(session: Session, access: Command, tools: Tools
       if (!follow) throw new CliError(t("{slug} belongs to no account, so there is nothing that it could follow.", { slug }), EXIT.failed);
       const { policy, source, sourceId } = follow;
       if (link.source === source && link.sourceId === sourceId && samePolicy(link.policy, policy)) return unchanged(slug, title, link, flags.dryRun)();
-      const compares = (await c.features()).includes("sharing-confirmation");
+      const compares = (await (admin ?? c).features()).includes("sharing-confirmation");
       if (!compares && opensFurther(link.policy.audience, policy.audience))
-        throw new CliError(t("Nothing was changed. This would open {slug} to more people ({terms}), and this server is too old to check that it does just that. Use access set instead.", { slug, terms: termsText(follow) }), EXIT.failed, { code: "server_too_old" });
+        throw new CliError(t("Nothing was changed. This would open {slug} to more people ({terms}), and this server is too old to check that it does just that. Use {group} set instead.", { slug, group, terms: termsText(follow) }), EXIT.failed, { code: "server_too_old" });
       await change(c, slug, found, { action: "follow", after: follow, head: t("Follow the shared folder, the shared library or the defaults again: {slug}", { slug }), expectedFollow: compares ? { policy, source, sourceId } : undefined,
         effects: [source === "default" ? t("It gets the defaults of this moment. A later change of them does not reach it.") : t("It also follows each later change of that sharing."),
           linksStay(), ...compares ? [] : [t("This server is too old to compare. If the sharing that it follows changes at the same moment, the artifact gets the changed one.")]] }, flags, confirm);
     });
 
   changeOptions(access.command("stop").description(t("Stop all sharing of an artifact: close its main link, end every independent link and remove every role")).argument("<slug>"))
-    .addHelpText("after", t("The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and the operator token can do this here. Administrators of the workspace or of the server can do it on the website.") + " " + asks)
+    .addHelpText("after", t("The links and roles do not come back. {group} follow or {group} set later opens only the main link.", { group }) + (admin ? "" : " " + t("Only the owner and the operator token can do this here.")) + " " + asks)
     .action(async (slug: string, flags: MainLinkFlags) => {
       const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), found = await look(c, slug), { link, title } = found, { links, members } = link;
+      if (!link.canStop) await admin?.changeable();
       if (!link.canStop) throw new CliError(t("Nothing was changed. {slug}: only its owner and administrators of its workspace or of the server can stop all sharing.", { slug }), EXIT.failed, { code: "forbidden" });
       if (link.policy.audience === "private" && !links && !members && !["folder", "all"].includes(link.source)) return unchanged(slug, title, link, flags.dryRun)();
       await change(c, slug, found, { action: "stop", after: byHand({ audience: "private", comments: false }), head: t("Stop all sharing of {slug}", { slug }), details: { linksEnded: links, rolesRemoved: members }, effects: [
         t("Independent links that stop working: {n}", { n: links }), t("People and groups that lose their role: {n}", { n: members }),
-        t("These links and roles do not come back. access follow or access set later opens only the main link."),
+        t("These links and roles do not come back. {group} follow or {group} set later opens only the main link.", { group }),
         t("Then only the owner, administrators of its workspace and administrators of the server can open it."), t("Comments are turned off. None are deleted.")] }, flags, confirm);
     });
+}
+
+export function mainLinkCommands(session: Session, access: Command, tools: Tools) {
+  const { client, context, emit, next } = session, { say } = tools, links = mainLinks(session, tools);
+  mainLinkChanges(session, access, tools, links);
 
   /** What I may do in the discussion that this call leads to. Null if the server hides it, as it does from the operator token. */
   async function talkOf(c: ReslopeClient, slug: string, current: string) {
@@ -183,5 +190,5 @@ export function mainLinkCommands(session: Session, access: Command, tools: Tools
         t(!comments ? "Comments: the server does not say." : comments.write ? "Comments: you can read and write them." : comments.read ? "Comments: you can read them, but not write any." : "Comments: you do not see them."),
         t("Main link: {terms}", { terms: link ? termsText(link) : audienceText(audience) }), ...link ? [t("Independent links: {links}. People and groups with a role: {members}. See them: {command}", { links: link.links, members: link.members, command: next("access people", slug) })] : []]));
     });
-  return set;
+  return links.set;
 }
