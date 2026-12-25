@@ -111,6 +111,14 @@ export interface ListingPage {
   total?: number; hasMore?: boolean; nextCursor?: string | null; next?: string | null;
 }
 
+export type CommentPolicy = "off" | "login" | "members";
+/** `readerAccess`: everyone who can open the artifact may read its comments, unless only members may. */
+export interface CommentSettings { mainPolicy: CommentPolicy; readerAccess: boolean }
+export interface SiteViews {
+  views: { viewedAt: number; shareId: string | null; userId: string | null; displayName: string | null; email: string | null }[];
+  summary: { windowMs: number; opens: number; uniqueViewers: number; lastViewedAt: number | null };
+}
+
 export interface ShareResult {
   share: { id: string; policy: SharePolicy; label?: string | null; expiresAt?: number | null };
   token: string;
@@ -581,6 +589,9 @@ export class ReslopeClient {
   commentContext(slug: string, thread: string) {
     return this.get<Record<string, unknown>>(site(slug) + "/comments/" + enc(thread) + "/agent-context");
   }
+  commentSettings(slug: string) { return this.get<CommentSettings>(site(slug) + "/comment-settings"); }
+  setCommentPolicy(slug: string, mainPolicy: CommentPolicy) { return this.request<CommentSettings>("PATCH", site(slug) + "/comment-settings", { body: { mainPolicy } }); }
+  views(slug: string, limit?: number) { return this.get<SiteViews>(site(slug) + "/views", { limit }); }
 
   // The SDK owns successful response streams and all protocol-level retries.
   mcpFetch: typeof fetch = async (input, init = {}) => {

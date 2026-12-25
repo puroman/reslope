@@ -108,8 +108,8 @@ editor | Open to every signed-in person, not only the workspace | PUT /api/v1/ar
 editor | Protect the main link with a passcode | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
 editor | Read the main passcode again | GET /api/v1/artifacts/{slug}/main-sharing | gap | -
 editor | Replace the main passcode | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
-editor | Turn comments on or off for one artifact | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
-editor | Choose who may comment: signed-in readers or members | GET /api/v1/artifacts/{slug}/comment-settings, PATCH /api/v1/artifacts/{slug}/comment-settings | gap | -
+editor | Turn comments on or off for one artifact | PATCH /api/v1/artifacts/{slug}/comment-settings, PUT /api/v1/artifacts/{slug}/main-sharing | comments policy | -
+editor | Choose who may comment: signed-in readers or members | GET /api/v1/artifacts/{slug}/comment-settings, PATCH /api/v1/artifacts/{slug}/comment-settings | comments policy | -
 editor | See where the current access comes from | GET /api/v1/artifacts/{slug}/main-sharing | gap | -
 editor | Follow the folder or default sharing again | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
 owner | Stop all sharing at once | PUT /api/v1/artifacts/{slug}/main-sharing | gap | -
@@ -134,7 +134,7 @@ editor | Fix a link to one version, or let it follow the newest | PATCH /api/v1/
 editor | Change the passcode of a link | PATCH /api/v1/artifacts/{slug}/shares/{shareId} | gap | -
 editor | Add or remove people on a link | POST /api/v1/artifacts/{slug}/shares/{shareId}/grants, DELETE /api/v1/artifacts/{slug}/shares/{shareId}/grants | gap | -
 editor | Revoke a link | DELETE /api/v1/artifacts/{slug}/shares/{shareId} | access links revoke | reslope_revoke_share
-editor | See who opened an artifact, and how often | GET /api/v1/artifacts/{slug}/views | gap | -
+editor | See who opened an artifact, and how often | GET /api/v1/artifacts/{slug}/views | views | -
 editor | See what administrators did to an artifact | GET /api/v1/artifacts/{slug}/admin-activity | gap | -
 
 ## Folders, pins, sharing defaults

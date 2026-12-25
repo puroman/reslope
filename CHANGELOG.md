@@ -7,6 +7,7 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Added
 
 - **`rslp` is a short second name for `reslope` on the command line.** It has the same commands, connections and output. ([details](cli/README.md#from-checkout-to-first-report))
+- **You can choose who may comment, and see who opened an artifact, from the command line.** `reslope comments policy` turns comments off or limits them to signed-in people or members. `reslope views` shows the opens of the last seven days, then who and when. ([details](cli/README.md#choose-who-may-comment))
 
 ### Changed
 
