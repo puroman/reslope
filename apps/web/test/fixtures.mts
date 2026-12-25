@@ -312,7 +312,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
       }
       return response.end(JSON.stringify({
         kind: "consent", requestId: "fixture-consent-request", clientName: "Fixture terminal",
-        clientHost: "client.example.test", accountLabel: "Sample Member",
+        clientHost: "client.example.test", accountLabel: "Sample Member", accountEmail: "member@example.test",
         scopes: ["artifacts:read", "artifacts:write"], returnHost: "127.0.0.1:4123", returnKind: "loopback",
       }));
     }

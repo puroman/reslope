@@ -71,8 +71,9 @@ function authorizationOutcome(data: BrowserAuthorization): BrowserAuthorization 
       (data.accountLabel === null || typeof data.accountLabel === "string") &&
       Array.isArray(data.scopes) && data.scopes.every(scope => typeof scope === "string") &&
       typeof data.returnHost === "string" && ["web", "loopback", "native"].includes(data.returnKind)) {
-    const { requestId, clientName, clientHost, accountLabel, scopes, returnHost, returnKind } = data;
-    return { kind: "consent", requestId, clientName, clientHost, accountLabel, scopes, returnHost, returnKind };
+    const { requestId, clientName, clientHost, accountLabel, accountEmail, scopes, returnHost, returnKind } = data;
+    return { kind: "consent", requestId, clientName, clientHost, accountLabel, scopes, returnHost, returnKind,
+      ...(typeof accountEmail === "string" && { accountEmail }) };
   }
   throw new Error("Invalid browser authorization response");
 }

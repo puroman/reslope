@@ -4,6 +4,7 @@ import { act, createElement as h, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
+import { createArtifactClient } from "@reslope/client";
 import type { BrowserAuthorization } from "@reslope/contracts/browser";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { UiProvider } from "@reslope/ui/runtime";
@@ -116,6 +117,20 @@ it.each([
   for (const [i, decision] of ["allow", "deny"].entries()) {
     expect([...new FormData(form, buttons[i])]).toEqual([["request", own.requestId], ["decision", decision]]);
   }
+});
+
+it("shows the email address of the account once, and only when the server sends one that is not its name", async () => {
+  for (const [scopes, accountEmail, times] of [[own.scopes, "hana@example.org", 1], [["email"], "hana@example.org", 1], [own.scopes, undefined, 0], [["email"], null, 0]] as const) {
+    const answer = { ...own, scopes: [...scopes], accountEmail };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(answer)));
+    const result = await createArtifactClient({ baseUrl: "https://reslope.example.org/" }).oauthAuthorization(new URLSearchParams());
+    await show(h(AuthorizationPage, { basename, t, result: result as typeof own }));
+    expect(host.textContent.split("hana@example.org")).toHaveLength(times + 1);
+    expect(host.textContent).toContain("as Hana. You can revoke this in Settings.");
+    await act(async () => root.unmount());
+  }
+  await show(h(AuthorizationPage, { basename, t, result: { ...own, accountLabel: user.email, accountEmail: user.email } }));
+  expect(host.textContent.split(user.email)).toHaveLength(2);
 });
 
 it("keeps the list of permissions for another app that uses the same name", async () => {
