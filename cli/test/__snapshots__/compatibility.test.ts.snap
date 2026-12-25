@@ -122,6 +122,7 @@ Common tasks:
   reslope find                              # my published artifacts
   reslope find quarterly report             # mixed results, labeled by relationship
   reslope find --public                     # explicitly browse the public catalog
+  reslope find --folder FOLDER_ID           # my library by folder, kind, pin or access: find --help
   reslope folders list                      # my folder IDs and names
   reslope set SLUG SLUG --folder FOLDER_ID    # file one or several artifacts
   reslope pins add YOUR_SLUG                 # keep it at the top of my library
@@ -1052,20 +1053,40 @@ Show my remote artifacts; with keywords, search pages, reports and documents you
 can read
 
 Arguments:
-  query              omit for owned/collaborative works; keywords search titles
-                     and contents, including team-shared and public works
+  query                omit for owned/collaborative works; keywords search
+                       titles and contents, including team-shared and public
+                       works
 
 Options:
-  -n, --limit <n>    listing page size without keywords (default 50, max 200);
-                     keyword search limit (default 10, max 50)
-  --cursor <cursor>  Continue a previous search or listing
-  --passages <n>     Passages per keyword hit (0–5, default 2)
-  --max-chars <n>    Keyword answer character budget (default 6000)
-  --public           explicit public catalog, not my sites; omit keywords
-  --include-drafts   Include shared drafts in search
-  -t, --tag <tag>    only artifacts with this tag (repeatable, e.g. -t
-                     project:cloud -t type:report)
-  -h, --help         display help for command
+  -n, --limit <n>      listing page size without keywords (default 50, max 200);
+                       keyword search limit (default 10, max 50)
+  --cursor <cursor>    Continue a previous search or listing
+  --passages <n>       Passages per keyword hit (0–5, default 2)
+  --max-chars <n>      Keyword answer character budget (default 6000)
+  --public             explicit public catalog, not my sites; omit keywords
+  -t, --tag <tag>      only artifacts with this tag (repeatable, e.g. -t
+                       project:cloud -t type:report)
+  --folder <id>        what is in this folder of mine (ID from folders list),
+                       also what others own
+  --unfiled            mine that are in no folder
+  --pinned             what I pinned
+  --kind <kind>        document: PDF, Word or PowerPoint; page: one HTML page
+                       (listed as single); files: a page with its files (listed
+                       as folder) (choices: "document", "page", "files")
+  --shared             mine that others can open
+  --private            mine that only I can open
+  --shared-with-me     what others share with me
+  --drafts             include drafts of other people; yours are always there
+  --retired            include what other people retired or replaced; yours is
+                       always there
+  --current            with words or a tag: leave out drafts and what is retired
+                       or replaced
+  --sort <order>       updated: newest change first; title: by title (choices:
+                       "updated", "title")
+  --collection <link>  open a shared folder or library by its link, also without
+                       signing in
+  -h, --help           display help for command
+The filters --folder to --sort list your library, with words looked for in the title only. Tags of the same group are alternatives there, and in a search all must fit. Combined filters must all fit; a combination that the server would ignore stops with exit code 2.
 Without keywords, lists one newest-first page (default 50, max 200) and prints the --cursor command for the next page on stderr. Personal lists require a personal account. Empty lists do not mean signed out. Failures never fall back silently: use whoami to diagnose, or find --public to explicitly view public works. Keyword results retain relationship labels independently of visibility.",
   "reslope folders": "Usage: reslope folders [options] [command]
 
