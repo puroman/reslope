@@ -190,7 +190,7 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
     const asyncPackage = !!opts.package && limits.asyncPackages === 1;
     if (j?.versionId && visibility && j.commitAttempted) {
       try { return { site: await commit(j.versionId, asyncPackage), replayed: true, route: "chunked" }; }
-      // The server has neither a result for the key nor the upload. What follows finds out why.
+      // The server has neither a result for the key nor the upload. What follows finds out why. A 409 stops here: the key was used for something else since.
       catch (error) { if (!(error instanceof ApiError && error.status === 404) || error.code === "site_not_found") throw error; }
     }
     if (j?.versionId && asyncPackage) {
@@ -233,7 +233,13 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
         // A result is saved before its upload goes, so this comes second.
         const found = await previous(c, j, route, say, strict);
         if (found) return found;
-        await state!.save({ versionId: undefined, generation: j.generation + 1, commitAttempted: false, done: [] });
+        // The receipt of an upload that expired stays, and leads everybody with this key to the next round. After a cancellation the round
+        // is free, or somebody has opened a replacement: the keyed start below joins it. Without a clear answer nothing is sent.
+        const start = await c.operationStatus(`${j.id}:start:${j.generation}`).catch(error => { if (missing(error).code !== "operation_not_found") throw unknown(); return { status: "retryable", result: undefined }; });
+        const opened = start?.result?.versionId;
+        if (start?.status === "completed" ? !opened : start?.status !== "running" && start?.status !== "retryable") throw unknown();
+        const generation = opened === j.versionId ? j.generation + 1 : j.generation;
+        await state!.save({ versionId: undefined, generation, commitAttempted: false, done: [] });
       }
     }
     let id = j?.versionId;

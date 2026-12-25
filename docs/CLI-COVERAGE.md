@@ -6,17 +6,17 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
-| Signing in and accounts | 7 | 4 | 7 |
-| Publishing and editing | 20 | 0 | 11 |
-| Finding and reading | 11 | 3 | 17 |
+| Signing in and accounts | 15 | 4 | 1 |
+| Publishing and editing | 21 | 0 | 11 |
+| Finding and reading | 17 | 3 | 11 |
 | Versions and status | 4 | 0 | 2 |
-| Access to one artifact | 16 | 0 | 18 |
-| Folders, pins, sharing defaults | 2 | 0 | 19 |
-| Comments, likes, notifications | 3 | 0 | 22 |
-| Shared data and live connectors | 8 | 3 | 8 |
+| Access to one artifact | 18 | 0 | 16 |
+| Folders, pins, sharing defaults | 21 | 0 | 0 |
+| Comments, likes, notifications | 5 | 0 | 20 |
+| Shared data and live connectors | 9 | 3 | 7 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 106 | 10 | 109 |
+| **All** | 145 | 10 | 73 |
 
 ## Signing in and accounts
 
@@ -24,18 +24,20 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | Sign in on this machine (a person approves in the browser) | anyone | `reslope login` |  |
 | Sign out, forget the stored token | anyone | `reslope logout` |  |
-| End this sign-in on the server too | signed-in person | Not yet |  |
+| End this sign-in on the server too | signed-in person | `reslope logout` |  |
+| Add powers to a sign-in for 30 days, to administer from the command line | signed-in person | `reslope login --allow` |  |
+| End only these powers | signed-in person | `reslope logout --powers` |  |
 | See who is signed in | anyone | `reslope whoami` | `reslope_connection` |
 | See my upload and data limits | signed-in person | `reslope whoami` | `reslope_connection` |
 | List connections on this machine | anyone | `reslope accounts list` |  |
 | Switch the current connection | anyone | `reslope accounts use` |  |
 | Remove a connection | anyone | `reslope accounts remove` |  |
 | See the server's name, version, sign-in options | anyone | Not yet |  |
-| List my personal tokens, with last use | signed-in person | Not yet |  |
-| Revoke a personal token | signed-in person | Not yet |  |
-| Create a named personal token for another program | signed-in person | Not yet |  |
-| List connected apps and what they may do | signed-in person | Not yet |  |
-| Disconnect an app | signed-in person | Not yet |  |
+| List my personal tokens, with last use | signed-in person | `reslope tokens list` |  |
+| Revoke a personal token | signed-in person | `reslope tokens revoke --yes --dry-run` |  |
+| Create a named personal token for another program | signed-in person | `reslope tokens create --out` |  |
+| List connected apps and what they may do | signed-in person | `reslope apps list` |  |
+| Disconnect an app | signed-in person | `reslope apps disconnect --yes --dry-run` |  |
 | Approve a new device or command line | signed-in person | Only in a browser |  |
 | Sign in at the identity provider | signed-in person | Only in a browser |  |
 | Allow or refuse an app that asks for access | signed-in person | Only in a browser |  |
@@ -58,6 +60,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Keep a folder linked: push, pull, status | author | `reslope push`, `reslope pull`, `reslope status` |  |
 | Recover a publication by its operation key | author | `reslope publish --operation-key` | `reslope_operation_status` |
 | Look up the result of an operation key | author | `reslope uploads operation KEY` | `reslope_operation_status` |
+| List my open uploads | author | `reslope uploads list` |  |
 | List my uploads and their failures | author | `reslope uploads list` |  |
 | See one upload | author | `reslope uploads status ID` | `reslope_upload_status` |
 | Retry a failed upload without sending it again | author | `reslope uploads retry ID` | `reslope_upload_retry` |
@@ -84,11 +87,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List my artifacts | reader | `reslope find` | `reslope_find` |
 | List public artifacts | reader | `reslope find --public` | `reslope_find` |
 | Search text, titles and tags | reader | `reslope find` | `reslope_find` |
-| Search only current work, or include drafts | reader | Not yet | `reslope_find` |
-| Filter by kind, folder, unfiled or pinned; sort by title | reader | Not yet |  |
-| List what others share with me | reader | Not yet |  |
-| List what I share, or keep private | reader | Not yet |  |
-| Find drafts and retired artifacts in my library | reader | Not yet |  |
+| Search without retired and replaced work, or include drafts of others | reader | `reslope find --current`, `reslope find --drafts` | `reslope_find` |
+| Filter by kind, folder, unfiled or pinned; sort by title | reader | `reslope find --kind --folder --unfiled --pinned --sort` |  |
+| List what others share with me | reader | `reslope find --shared-with-me` |  |
+| List what I share, or keep private | reader | `reslope find --shared`, `reslope find --private` |  |
+| Find drafts and retired artifacts in my library | reader | `reslope find --drafts --retired` |  |
 | Find work marked as a template | reader | `reslope find --tag` | `reslope_templates` |
 | List tags in use | reader | `reslope tags` | `reslope_tags` |
 | Inspect one artifact: kind, version, files, status | reader | `reslope info` | `reslope_get_artifact` |
@@ -106,7 +109,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Read through a share link | reader | `reslope --share-token` | `reslope_read` |
 | Open a share link from its address alone: what it is, what it allows | reader | Not yet |  |
 | Read through a passcode (main link or share link) | reader | Not yet |  |
-| List a shared folder or library by its link | reader | Not yet |  |
+| List a shared folder or library by its link | reader | `reslope find --collection` |  |
 | Wait for a new version, or for a change of the data | reader | Not yet |  |
 | What may I do with this artifact, and why | reader | Not yet |  |
 | Look at an artifact with the eyes: full screen, phone size, side by side | signed-in person | Only in a browser |  |
@@ -130,13 +133,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | See and set who can open the main link | editor | `reslope access` | `reslope_get_visibility`, `reslope_set_visibility` |
 | Let viewers edit, view only, or inherit | editor | `reslope access --viewers` | `reslope_set_visibility` |
-| Open to every signed-in person, not only the workspace | editor | Not yet |  |
+| Open to every signed-in person, not only the workspace | editor | `reslope access set --audience` |  |
 | Protect the main link with a passcode | editor | Not yet |  |
 | Read the main passcode again | editor | Not yet |  |
 | Replace the main passcode | editor | Not yet |  |
 | Turn comments on or off for one artifact | editor | `reslope comments policy` |  |
 | Choose who may comment: signed-in readers or members | editor | `reslope comments policy` |  |
-| See where the current access comes from | editor | Not yet |  |
+| See where the current access comes from | editor | `reslope access show` |  |
 | Follow the folder or default sharing again | editor | Not yet |  |
 | Stop all sharing at once | owner | Not yet |  |
 | See who has access | editor | Not yet |  |
@@ -169,25 +172,25 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | List folders | signed-in person | `reslope folders list` | `reslope_folders` |
 | Move an artifact to a folder | signed-in person | `reslope set --folder` | `reslope_move` |
-| Create a folder | signed-in person | Not yet |  |
-| Rename a folder | signed-in person | Not yet |  |
-| Delete a folder | signed-in person | Not yet |  |
-| Restore folders from a file | signed-in person | Not yet |  |
-| Save folders and what is in them to a file | signed-in person | Not yet |  |
-| List pinned artifacts | signed-in person | Not yet |  |
-| Pin or unpin | signed-in person | Not yet |  |
-| See my sharing defaults and where they come from | signed-in person | Not yet |  |
-| Set or clear my default audience and comments | signed-in person | Not yet |  |
-| See which folders are shared | signed-in person | Not yet |  |
-| See how a folder or the library is shared, and its link | signed-in person | Not yet |  |
-| Share a folder or the library, with a preview first | signed-in person | Not yet |  |
-| Stop sharing a folder or the library | signed-in person | Not yet |  |
-| Delete a shared folder | signed-in person | Not yet |  |
-| Move artifacts when sharing changes with the move | signed-in person | Not yet |  |
-| Change access or comments of several artifacts at once | signed-in person | Not yet |  |
-| See how several artifacts are shared, in one call | signed-in person | Not yet |  |
-| Show or hide several artifacts in Discover | signed-in person | Not yet |  |
-| Move or delete several artifacts at once | signed-in person | Not yet |  |
+| Create a folder | signed-in person | `reslope folders create` |  |
+| Rename a folder | signed-in person | `reslope folders rename` |  |
+| Delete a folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
+| Restore folders from a file | signed-in person | `reslope folders import --dry-run` |  |
+| Save folders and what is in them to a file | signed-in person | `reslope folders export --out` |  |
+| List pinned artifacts | signed-in person | `reslope pins list` |  |
+| Pin or unpin | signed-in person | `reslope pins add`, `reslope pins remove` |  |
+| See my sharing defaults and where they come from | signed-in person | `reslope defaults show` |  |
+| Set or clear my default audience and comments | signed-in person | `reslope defaults set --audience --comments --yes --dry-run`, `reslope defaults clear` |  |
+| See which folders are shared | signed-in person | `reslope folders list` |  |
+| See how a folder or the library is shared, and its link | signed-in person | `reslope folders sharing` |  |
+| Share a folder or the library, with a preview first | signed-in person | `reslope folders share --audience --comments --yes --dry-run` |  |
+| Stop sharing a folder or the library | signed-in person | `reslope folders unshare --yes --dry-run` |  |
+| Delete a shared folder | signed-in person | `reslope folders delete --yes --dry-run` |  |
+| Move artifacts when sharing changes with the move | signed-in person | `reslope set --folder --confirm --dry-run` |  |
+| Change access or comments of several artifacts at once | signed-in person | `reslope access set --audience --comments --yes --dry-run` |  |
+| See how several artifacts are shared, in one call | signed-in person | `reslope access show` |  |
+| Show or hide several artifacts in Discover | signed-in person | `reslope access set --discover --no-discover` |  |
+| Move or delete several artifacts at once | signed-in person | `reslope set SLUG... --folder`, `reslope delete SLUG... --yes --dry-run` |  |
 
 ## Comments, likes, notifications
 
@@ -216,8 +219,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Find people to mention | reader | Not yet |  |
 | Like or unlike, see likes | reader | Not yet |  |
 | See versions, likes and comments as one history | reader | Not yet |  |
-| Read my notifications | signed-in person | Not yet |  |
-| Mark notifications read | signed-in person | Not yet |  |
+| Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` |  |
+| Mark notifications read | signed-in person | `reslope notifications mark-read --all` |  |
 
 ## Shared data and live connectors
 
@@ -238,7 +241,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | See connector state | editor | `reslope connectors status` | `reslope_connector_status` |
 | See the full connector declaration before approval | editor | Not yet |  |
 | Run an approved connector | editor | `reslope connectors run` | `reslope_connector_run` |
-| Remove a connector's key or connection | owner | Not yet |  |
+| Remove a connector's key or connection | owner | `reslope connectors disconnect --yes --dry-run` |  |
 | Store or replace a connector's key (this also approves it) | owner | Only in a browser |  |
 | Approve a new or changed connector | owner | Only in a browser |  |
 | Connect Google Docs or Linear (consent at the provider) | owner | Only in a browser |  |
