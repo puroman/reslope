@@ -19,14 +19,14 @@ export function Button({ label, onPress, quiet, busy, disabled }: Props) {
       accessibilityLabel={label}
       android_ripple={{ borderless: false }}
       aria-busy={busy}
-      className={`min-h-12.5 flex-row items-center justify-center gap-2.5 self-stretch overflow-hidden rounded-full px-4.5 disabled:opacity-64 ${quiet ? "ios:active:opacity-60" : "bg-primary ios:active:opacity-80"}`}
+      className={`min-h-12.5 flex-row items-center justify-center gap-2.5 self-stretch overflow-hidden rounded-full px-6 py-2 disabled:opacity-64 ${quiet ? "ios:active:opacity-60" : "bg-primary ios:active:opacity-80"}`}
       disabled={disabled || busy}
       // Without this, Android dims the label a second time.
       needsOffscreenAlphaCompositing
       onPress={onPress}
     >
       {busy && <ActivityIndicator colorClassName="accent-primary-foreground" />}
-      <Text className={`text-base font-medium ${quiet ? "text-foreground" : "text-primary-foreground"}`}>{label}</Text>
+      <Text className={`shrink text-center text-base font-medium ${quiet ? "text-foreground" : "text-primary-foreground"}`}>{label}</Text>
     </Pressable>
   );
 }

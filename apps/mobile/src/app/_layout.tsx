@@ -1,10 +1,11 @@
 import { NavigationBar } from "expo-navigation-bar";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { openBrowserAsync } from "expo-web-browser";
 import { useEffect } from "react";
 import { AppState, Linking, Platform, Share, useColorScheme } from "react-native";
 import { closeLeft, comeBack, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "@/accounts";
-import { loadCover, readArtifacts, readFolders, setPinned } from "@/artifacts";
+import { loadCover, openArtifact, previewAddress, readArtifacts, readFolders, setPinned } from "@/artifacts";
 import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
 import { DataProvider, type Data } from "@/data";
@@ -21,10 +22,12 @@ void loadAccounts();
 AppState.addEventListener("change", state => { if (state === "active") comeBack(); });
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, readArtifacts, readFolders, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, readArtifacts, readFolders, openArtifact, previewAddress, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
+  // While one is open, an iPhone refuses another.
+  openLink: address => void openBrowserAsync(address).catch(() => {}),
   // Android has no field for a link. There the title is also the subject of a mail.
   share: (title, address) => void Share.share(Platform.OS === "ios" ? { message: title, url: address } : { title, message: `${title}\n${address}` }).catch(() => {}),
 };
@@ -60,6 +63,8 @@ export default function Layout() {
           }),
         }}>
           <Stack.Screen name="welcome" options={{ animation: "none" }} />
+          {/* An iPhone goes back with a swipe anywhere. An artifact can have its own use for that, so here only the edge counts. */}
+          <Stack.Screen name="artifact/[slug]" options={{ fullScreenGestureEnabled: false }} />
           {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>

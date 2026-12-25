@@ -14,14 +14,20 @@ interface Props {
   /** Which page it is, such as the id of the version. Another one gets a new view. */
   page: string;
   /** A person tapped a link that leads elsewhere, always http or https and never to a preview of this server. The page chose the
-      address, so ask before opening it. */
+      address, so open it where the person sees its host. */
   onLink: (address: string) => void;
   /** The page did not come: `missing` if the server has none at this address, `unreachable` without an answer, or `problem`. The
       view is empty from then on, until it gets another address or is drawn anew. */
   onFail: (why: "missing" | "unreachable" | "problem") => void;
+  /** The page can be seen. Said for every new web view, so also when a stopped page is opened again. */
+  onShow?: () => void;
+  /** What the page has at its upper and lower edge now, as #rrggbb, for what lies around it. */
+  onEdges?: (edges: Edges) => void;
   /** The system ended the page. The view says so itself and offers to open it again. */
   onStop?: () => void;
 }
+
+export interface Edges { top: string; bottom: string }
 
 /**
  * What the library is told, the same for every page and out of a caller's reach. What it has no property for is closed
@@ -69,7 +75,7 @@ const TAP = { within: 1000, points: 10 };
 const SLOW = 20_000;
 
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. */
-export function ArtifactView({ address, page, onLink, onFail, onStop }: Props) {
+export function ArtifactView({ address, page, onLink, onFail, onShow, onEdges, onStop }: Props) {
   const uri = preview(address), key = uri && `${new URL(uri).origin} ${page}`;
   const [stopped, setStopped] = useState<string>();
   const [failed, setFailed] = useState<string>();
@@ -82,6 +88,8 @@ export function ArtifactView({ address, page, onLink, onFail, onStop }: Props) {
       key={key}
       uri={uri}
       onLink={onLink}
+      onShow={onShow}
+      onEdges={onEdges}
       onFail={why => { setFailed(uri); onFail(why); }}
       onStop={() => {
         setStopped(key);
@@ -92,7 +100,7 @@ export function ArtifactView({ address, page, onLink, onFail, onStop }: Props) {
   );
 }
 
-function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onLink"]; onFail: Props["onFail"]; onStop: () => void }) {
+function Page({ uri, onLink, onFail, onShow, onEdges, onStop }: Pick<Props, "onLink" | "onFail" | "onShow" | "onEdges"> & { uri: string; onStop: () => void }) {
   const view = useRef<WebView<object>>(null);
   const [answered, setAnswered] = useState(false), [first] = useState(uri);
   // Until the server has answered, the first address is on its way. The library would refuse it under the folder of another.
@@ -114,6 +122,11 @@ function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onL
     told.current = true;
     onFail(why);
   };
+  const seen = useRef(false);
+  const show = () => {
+    if (!told.current && !seen.current) onShow?.();
+    seen.current = true;
+  };
   const late = useEffectEvent(() => fail("unreachable"));
   useEffect(() => {
     if (answered) return;
@@ -126,8 +139,15 @@ function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onL
   const moved = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
     if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > TAP.points) touch.current.inPlace = false;
   };
-  // The patch adds `dialogTitle`, so the library's types do not know it.
-  const title = { dialogTitle: t("Message from this artifact") };
+  // The patch adds these, so the library's types do not know them.
+  const added = {
+    dialogTitle: t("Message from this artifact"),
+    // Comes from a look at the screen as soon as something of the page is on it, first without colors on Android.
+    onPageEdges: ({ nativeEvent: { top, bottom } }: { nativeEvent: Edges }) => {
+      show();
+      if (top) onEdges?.({ top, bottom });
+    },
+  };
   return (
     <View
       className="flex-1 overflow-hidden"
@@ -138,13 +158,16 @@ function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onL
     >
       <WebView
         {...locked}
-        {...title}
+        {...added}
         ref={view}
         // With the patch, a new address here loads nothing. The page is then kept to the folder of that one.
         source={{ uri: address }}
         onOpenWindow={({ nativeEvent }) => {
           const link = web(nativeEvent.targetUrl);
-          if (link && !isPreview(link, uri) && Date.now() - touch.current.ended < TAP.within) onLink(link.href);
+          if (!link || isPreview(link, uri) || Date.now() - touch.current.ended >= TAP.within) return;
+          // One tap opens one.
+          touch.current.ended = -Infinity;
+          onLink(link.href);
         }}
         // Both systems start at a tenth and go on with the first bytes of the answer.
         onLoadProgress={({ nativeEvent: { progress } }) => {
@@ -152,8 +175,12 @@ function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onL
           // Android is through without having begun if nothing came of the address, such as a download.
           if (Platform.OS === "android" && progress === 1 && !begun.current) fail("problem");
         }}
-        // A page that was on its way during the renewal still has the old address.
-        onLoad={renew}
+        onLoad={() => {
+          // A page that was on its way during the renewal still has the old address.
+          renew();
+          // One with nothing in it to see.
+          show();
+        }}
         // Only Android says this, as soon as it has a page.
         onLoadStart={() => { begun.current = true; }}
         // An iPhone gives up a page that is a download and says only this. With the patch it does not tell of any other download.
