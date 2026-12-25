@@ -79,8 +79,8 @@ async function publishContent(request: Request, input: PublicationInput, dispatc
     try { return await callApi(request, "upload_status", { versionId }, dispatch); }
     catch (error) {
       const gone = error instanceof ApplicationResponseError && error.data.code === "upload_not_found";
-      // An earlier try stopped, and its upload has expired. Every repeat finds the next one under the same key. A key lasts for 28 of them.
-      if (!startKey || !gone || tries > 28) throw error;
+      // An earlier try stopped, and its upload has expired. Every repeat finds the next one under the same key.
+      if (!startKey || !gone || tries === 5) throw error;
       return open(sha256(`${startKey}:${versionId}`), tries + 1);
     }
   };
