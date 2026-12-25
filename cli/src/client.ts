@@ -195,7 +195,8 @@ export interface PreviewKey { revision: string; updatedAt: number }
 
 export class ApiError extends Error {
   override name = "ApiError";
-  constructor(readonly status: number, message: string, readonly body: unknown = null) { super(message); }
+  /** `explained` says that the message is the server's own. */
+  constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false) { super(message); }
   private get fields() { return this.body as Record<string, unknown> | null; }
   get code() { return typeof this.fields?.code === "string" ? this.fields.code : undefined; }
   get currentVersionId() { return typeof this.fields?.currentVersionId === "string" ? this.fields.currentVersionId : undefined; }
@@ -288,9 +289,8 @@ export class ReslopeClient {
     let message = "HTTP " + status;
     if (status === 413 && !body) message = t("The request body was refused (413); check the gateway limit or use file uploads. The response did not confirm whether the application ran");
     if ([408, 502, 503, 504, 524].includes(status)) message = t("Upload service unavailable or timed out (HTTP {status}); rerun the same command to resume", { status });
-    if (typeof body?.error === "string") message = body.error;
-    if (typeof body?.message === "string" && "hint" in body) message = body.message;
-    return new ApiError(status, message, body);
+    const own = typeof body?.message === "string" && "hint" in body ? body.message : body?.error, explained = typeof own === "string";
+    return new ApiError(status, explained ? own : message, body, explained && own !== "");
   }
 
   // Keep body consumption inside the attempt. An interrupted response is uncertain

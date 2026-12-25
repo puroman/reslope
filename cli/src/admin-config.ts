@@ -9,7 +9,7 @@ import { CliError, EXIT, usage } from "./outcome.js";
 /** What to save. Null returns a setting to the environment. */
 export type Values = ReadonlyMap<string, string | null>;
 
-/** The server separates the entries with commas only. An entry of the environment can have a space in it, and then matches nobody. */
+/** The server separates the entries with commas only. An entry of the environment can have a space in it. */
 const items = (value: string | number) => [...new Set(String(value).toLowerCase().split(",").map(item => item.trim()).filter(Boolean))];
 const added = (from: AdminSetting, to: AdminSetting) => items(to.value).filter(item => !items(from.value).includes(item));
 /** The order of a list has no meaning. */
@@ -65,8 +65,10 @@ export const cleaning = "The server cleans up when people use it, at most about 
  * What a new value does, from the code that reads it. Only what is always true and matters before a yes: who gets or loses access, and what
  * is gone for good. A setting without a text still works; test/cli-coverage.test.ts asks for one.
  */
-type Meaning = (now: AdminSetting, before: AdminSetting, after: (key: string) => string | number) => string[];
+type Meaning = (now: AdminSetting) => string[];
 const quota: Meaning = ({ value }) => [value === 0 ? t("0 means no limit.") : t("Nothing is deleted. Whoever is over the limit cannot publish more until they are below it.")];
+/** Each of the three settings for apps says only its own part: together they allow less than each alone. */
+const apps = "Apps that are connected already may stay so for a while. Other settings can still refuse an app, and the person has to agree.";
 export const meanings: Record<string, Meaning> = {
   createPolicy: ({ value }) => [
     value === "open" ? t("Everybody who can reach the server can create artifacts, also without an account.")
@@ -94,56 +96,42 @@ export const meanings: Record<string, Meaning> = {
     t("Removes entries older than {n} days for good, from the logs of the administrators, of the artifacts and of the permissions. A higher number does not bring them back.", { n: value }), t(cleaning),
   ],
   quotaSitesPerUser: quota, quotaBytesPerUser: quota, quotaSitesPerAnon: quota, quotaBytesPerAnon: quota,
-  oauthClientHosts: ({ value }) => value !== "" ? [
-    t("Only apps with an https address on these hosts, or below them, can be connected, and the Reslope app. Programs on a person's own computer cannot, and oauthAppSchemes does not count."),
-    t("Apps that are connected already may stay so for a while."),
-  ] : [t("Apps from every host can be connected, and programs on a person's own computer. The person still has to agree.")],
-  oauthDcr: ({ value }) => [value === "on" ? t("Apps that have to register themselves first can do so. The person still has to agree before one is connected.")
-    : t("Apps that have to register themselves first cannot be connected for the first time any more. Those that have registered are not removed.")],
-  oauthAppSchemes: (now, before, after) => after("oauthClientHosts") !== "" ? [t("This list does not count while oauthClientHosts has entries.")] : [
-    t("These schemes are additional: some editors and apps work without being listed."),
-    ...added(before, now).length ? [t("Programs that return to an added scheme can be connected, if the person agrees. Such an address opens whatever program handles it on the person's computer.")] : [],
-    ...added(now, before).length ? [t("Programs that need a removed scheme cannot be connected any more. Those that are connected already may stay so for a while.")] : [],
-  ],
+  oauthClientHosts: ({ value }) => [value === "" ? t("Apps are not limited to certain hosts.")
+    : t("Apps other than Reslope need an https address on one of these hosts, or below one."), t(apps)],
+  oauthDcr: ({ value }) => [value === "on" ? t("Apps may register themselves for the first time.") : t("Apps can no longer register themselves for the first time. Those that have registered are not removed."), t(apps)],
+  oauthAppSchemes: () => [t("Return addresses with these schemes are accepted in addition to those that the server always accepts."), t(apps)],
 };
 /** While one of these has an invalid value, the server removes nothing. */
 const paused = ["auditRetentionDays", "notificationRetentionDays"];
 /** Who may sign in depends on these three together. */
 export const signIn = ["signInPolicy", "signInDomains", "signInEmails"];
-/** What the question says about one of these depends on the others too. */
-const together = [signIn, ["oauthClientHosts", "oauthAppSchemes"]];
 
 interface Change { before: AdminSetting; after: AdminSetting }
-function signInMeaning(changes: Change[], after: (key: string) => string | number) {
-  const touched = changes.filter(({ after }) => signIn.includes(after.key)), moved = touched.filter(({ before, after }) => invalid(before) || !sameValue(before, after));
+/** The command cannot see who matches, so it always asks to check that. */
+function signInMeaning(all: AdminSetting[], changes: Change[]) {
+  const touched = changes.map(({ after }) => after).filter(row => signIn.includes(row.key)), policy = touched.find(row => row.key === "signInPolicy");
   if (!touched.length) return [];
-  if (after("signInPolicy") !== "restricted") return moved.some(({ after }) => after.key === "signInPolicy") ? [
-    t("Everybody whom the identity provider lets in can sign in. If the server has company domains (RESLOPE_ALLOWED_EMAIL_DOMAINS), others need a verified address and come in as guests. If it has none, everybody is a full member."),
-  ] : moved.length ? [t("signInDomains and signInEmails count only while signInPolicy is restricted, so nobody's access changes now.")] : [];
-  const listed = [...items(after("signInDomains")), ...items(after("signInEmails"))], usable = listed.filter(item => !/\s/.test(item));
+  if ((policy ?? all.find(row => row.key === "signInPolicy"))?.value !== "restricted") return [policy
+    ? t("Everybody whom the identity provider lets in can sign in. If the server has company domains (RESLOPE_ALLOWED_EMAIL_DOMAINS), others need a verified address and come in as guests. If it has none, everybody is a full member.")
+    : t("signInDomains and signInEmails count only while signInPolicy is restricted, so nobody's access changes now.")];
   return [
-    ...moved.length ? [
-      t("Only accounts with a verified address can sign in that is in a company domain (RESLOPE_ALLOWED_EMAIL_DOMAINS), in signInDomains or below one of them, or in signInEmails."),
-      t("Everybody else is shut out: also people who are signed in can no longer open or change artifacts as themselves. Their sign-ins and app grants are not removed."),
-      ...usable.length ? [t("People on the two lists come in as guests if the server has company domains, and as full members if it has none.")] : [],
-    ] : [],
-    ...usable.length < listed.length ? [t("An entry with a space in it matches nobody.")] : [],
-    ...usable.length ? [] : [t("Nobody is on the two lists, so only the company domains are left. If the server has none, this locks out everybody, also the administrators in the browser. Only the operator token still works.")],
+    t("Only accounts with a verified address can sign in that is in a company domain (RESLOPE_ALLOWED_EMAIL_DOMAINS), in signInDomains or below one of them, or in signInEmails. People who match only the lists may come in as guests."),
+    t("Everybody else is shut out: also people who are signed in can no longer open or change artifacts as themselves. Their sign-ins and app grants are not removed."),
+    t("Check that at least one administrator matches: if nobody does, this locks out everybody, also the administrators in the browser. Only the operator token still works."),
   ];
 }
 /** One line for each new value, then what it does. */
 function consequences(all: AdminSetting[], changes: Change[]) {
-  const value = (key: string) => (changes.find(({ after }) => after.key === key)?.after ?? all.find(row => row.key === key))?.value ?? "";
   const lines = changes.flatMap(({ before, after }) => {
     const { key, env } = after, saved = after.source === "console", now = text(after.value), source = " " + t("({origin})", { origin: origin(after) });
-    const does = (Object.hasOwn(meanings, key) ? meanings[key](after, before, value) : []).map(line => "  " + line);
+    const does = (Object.hasOwn(meanings, key) ? meanings[key](after) : []).map(line => "  " + line);
     if (invalid(before)) return [key + ": " + t("the saved value is not valid and goes. From now on: {value}", { value: now }) + source,
       ...paused.includes(key) && after.value !== 0 ? ["  " + t("Nothing was removed while the invalid value was there. Now it starts again.")] : [], ...does];
     if (sameValue(before, after)) return [key + ": " + t("stays {value}", { value: now }) + ". " + (saved ? t("It is saved on the server now, so {env} no longer decides.", { env }) : t("{env} or its default decides again.", { env }))];
     const list = after.kind === "list" && [["added", added(before, after)], ["removed", added(after, before)]].filter(([, rows]) => rows.length).map(([word, rows]) => t(word + " {items}", { items: (rows as string[]).join(", ") })).join("; ");
     return [key + ": " + (list ? list + (after.value === "" ? "; " + t("the list is empty now") : "") : text(before.value) + " → " + now) + (saved ? "" : source), ...does];
   });
-  return [...lines, ...signInMeaning(changes, value)];
+  return [...lines, ...signInMeaning(all, changes)];
 }
 
 export function administerConfig(admin: Command, session: Session, { asAdmin, save, reports }: AdminTools) {
@@ -176,7 +164,8 @@ export function administerConfig(admin: Command, session: Session, { asAdmin, sa
       if (!yes) {
         const now = await readSettings(c);
         if (asAsked(pick(now, keys))) return unchanged(pick(now, keys));
-        const watched = new Set([...keys, ...together.filter(group => group.some(key => keys.includes(key))).flat()]);
+        // What the question said about signing in depends on all three settings.
+        const watched = new Set([...keys, ...keys.some(key => signIn.includes(key)) ? signIn : []]);
         const moved = now.filter(row => watched.has(row.key) && !all.some(old => old.key === row.key && old.source === row.source && old.envValue === row.envValue && invalid(old) === invalid(row) && sameValue(old, row)));
         if (moved.length) throw new CliError(t("Nothing was changed. These settings are not as you saw them any more: {settings}", { settings: summary(moved) }), EXIT.changed);
       }

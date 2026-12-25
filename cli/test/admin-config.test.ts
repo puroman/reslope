@@ -145,7 +145,6 @@ it("sends nothing when a setting changed during the question", async ({ server }
   expect(writes(server)).toEqual([]);
   expect(await during(() => put(server, "createPolicy", { value: "token" }), "set", "createPolicy=token")).toMatchObject({ code: 0, out: expect.stringMatching(/^Nothing changed/) });
   expect(writes(server)).toEqual([]);
-  expect(await during(() => put(server, "oauthClientHosts", { value: "example.org" }), "set", "oauthAppSchemes=zed")).toMatchObject({ code: 4, out: "" });
   // Another setting does not matter.
   expect(await during(() => put(server, "oauthDcr", { value: "off" }), "set", "createPolicy=token")).toMatchObject({ code: 0 });
   expect(setting(server, "oauthDcr").value).toBe("off");
@@ -185,8 +184,6 @@ it("says what the settings do to people, apps and artifacts that are there alrea
     expect(await effects(server, change)).toMatch(text);
     expect(await effects(server, change)).toMatch(/when people use it, at most about once an hour and in portions, so on a quiet server it can take longer/);
   }
-  expect(await effects(server, "oauthClientHosts=chatgpt.com")).toMatch(/oauthAppSchemes does not count[^]*connected already may stay/);
-  expect(await effects(server, "oauthDcr=off")).toMatch(/for the first time any more/);
 });
 
 it("says that a publication without an account always takes the default access, and what does not count for it", async ({ server }) => {
@@ -201,20 +198,20 @@ it("says that a publication without an account always takes the default access, 
   }
 });
 
-it("describes additional app schemes together with the hosts, as both are after the call", async ({ server }) => {
-  const additional = /additional: some editors and apps work without being listed/, none = /does not count while oauthClientHosts has entries/;
-  put(server, "oauthAppSchemes", { value: "vscode,zed" });
-  const removed = await effects(server, "oauthAppSchemes=zed");
-  expect(removed).toMatch(additional);
-  expect(removed).toMatch(/need a removed scheme/);
-  expect(removed).not.toMatch(/added scheme|a day|90 days/);
-  expect(await effects(server, "oauthAppSchemes=vscode,zed,windsurf")).toMatch(/added scheme/);
-  const limited = await effects(server, "oauthClientHosts=example.org", "oauthAppSchemes=windsurf");
-  expect(limited).toMatch(none);
-  expect(limited).not.toMatch(/added scheme|additional/);
+it("says for each setting of apps only its own part, whatever the others say", async ({ server }) => {
+  const parts = { "oauthClientHosts=example.org": /other than Reslope need an https address/, "oauthDcr=on": /may register themselves for the first time/, "oauthAppSchemes=zed": /accepted in addition to those that the server always accepts/ };
+  put(server, "oauthDcr", { value: "off" });
+  const alone = await Promise.all(Object.keys(parts).map(change => effects(server, change)));
+  for (const [i, part] of Object.values(parts).entries()) {
+    expect(alone[i]).toMatch(part);
+    expect(alone[i]).toMatch(/connected already may stay so for a while\. Other settings can still refuse an app, and the person has to agree\.$/);
+    expect(alone[i]).not.toMatch(/can be connected/);
+  }
+  expect(await effects(server, ...Object.keys(parts))).toBe(alone.join("\n"));
   put(server, "oauthClientHosts", { value: "example.org" });
-  expect(await effects(server, "oauthAppSchemes=windsurf")).toMatch(none);
-  expect(await effects(server, "oauthAppSchemes=windsurf", "oauthClientHosts=,")).toMatch(additional);
+  expect(await effects(server, "oauthClientHosts=,")).toMatch(/not limited to certain hosts/);
+  put(server, "oauthDcr", { value: "on" });
+  expect(await effects(server, "oauthDcr=off")).toMatch(/no longer register themselves for the first time/);
 });
 
 it("says what starts when an invalid saved value goes, although the shown value stays", async ({ server }) => {
@@ -231,42 +228,29 @@ it("says what starts when an invalid saved value goes, although the shown value 
   expect(await effects(server, "createPolicy=open")).toMatch(/is not valid and goes\. From now on: open \(saved on the server\)\n {2}Everybody who can reach/);
 });
 
-it("says who can no longer sign in, and warns when that is everybody", async ({ server }) => {
-  const lockout = /locks out everybody, also the administrators/, signedIn = /people who are signed in can no longer open or change artifacts as themselves\. Their sign-ins and app grants are not removed/;
-  // The environment lets one domain in.
-  expect(await effects(server, "signInPolicy=restricted")).toMatch(signedIn);
-  expect(await effects(server, "signInPolicy=restricted")).not.toMatch(lockout);
-  expect(await effects(server, "signInPolicy=restricted", "signInDomains=,")).toMatch(lockout);
+it("always asks to check who can sign in while signing in is restricted", async ({ server }) => {
+  const restricted = /Only accounts with a verified address[^]*lists may come in as guests\.[^]*can no longer open or change artifacts as themselves\. Their sign-ins and app grants are not removed\.\nCheck that at least one administrator matches: if nobody does, this locks out everybody/;
+  const unset = async (key: string) => (await config(server)("unset", key, "--dry-run", "--json")).value.effects.join("\n");
   // While everybody may sign in, the lists change nothing.
   expect(await effects(server, "signInDomains=,")).toMatch(/nobody's access changes now/);
+  for (const change of [["signInPolicy=restricted"], ["signInPolicy=restricted", "signInDomains=,"]]) expect(await effects(server, ...change)).toMatch(restricted);
 
-  put(server, "signInPolicy", { value: "restricted" });
-  expect(await effects(server, "signInDomains=,")).toMatch(lockout);
-  expect(await effects(server, "signInDomains=,", "signInEmails=ann@example.com")).not.toMatch(lockout);
-  const more = await effects(server, "signInEmails=ann@example.com");
-  expect(more).toMatch(/come in as guests/);
-  expect(more).not.toMatch(/minute/);
-  expect(await effects(server, "signInDomains=other.example")).toMatch(signedIn);
+  put(server, "signInPolicy", { value: "restricted", envValue: "restricted" });
+  put(server, "signInEmails", { value: "ann@example.com", envValue: "admin" });
+  for (const change of ["signInDomains=,", "signInDomains=other.example", "signInEmails=bob@example.com"]) expect(await effects(server, change), change).toMatch(restricted);
+  // Also when the environment has an address that nobody can have, or only the source changes, or an invalid value goes.
+  expect(await unset("signInEmails")).toMatch(restricted);
+  expect(await unset("signInPolicy")).toMatch(restricted);
+  put(server, "signInDomains", { source: "environment" });
+  expect(await unset("signInDomains")).toMatch(restricted);
   expect(await effects(server, "signInPolicy=open")).toMatch(/full member/);
   expect(await effects(server, "createPolicy=token")).not.toMatch(/sign in that/);
 });
 
-it("counts only entries that can match somebody, and warns also when the shown value stays", async ({ server }) => {
-  const lockout = /locks out everybody/, spaced = "a.example b.example";
-  const unset = async (...keys: string[]) => (await config(server)("unset", ...keys, "--dry-run", "--json")).value;
-  put(server, "signInPolicy", { value: "restricted" });
+it("splits what the server returns at commas only, as the server does", async ({ server }) => {
+  const spaced = "a.example b.example";
   put(server, "signInDomains", { value: "a.example,b.example", envValue: spaced });
-  const value = await unset("signInDomains");
-  expect(value).toMatchObject({ settings: [{ value: [spaced] }], before: [{ value: ["a.example", "b.example"] }] });
-  expect(value.effects[0]).toContain(`added ${spaced}; removed a.example, b.example`);
-  expect(value.effects.join("\n")).toMatch(lockout);
-  expect(value.effects.join("\n")).toMatch(/entry with a space in it matches nobody/);
-  // The other way round, two domains come in.
-  put(server, "signInDomains", { value: spaced, envValue: spaced, source: "environment", updatedAt: null });
-  expect((await config(server)("set", "signInDomains=a.example b.example", "--yes", "--json")).value).toMatchObject({ changed: true, settings: [{ value: ["a.example", "b.example"] }], effects: [expect.stringContaining("added a.example, b.example; removed " + spaced), ...Array(3).fill(expect.any(String))] });
-  // Nothing moves, but nobody was and is let in.
-  put(server, "signInDomains", { value: "", envValue: "" });
-  expect((await unset("signInDomains")).effects).toEqual([expect.stringContaining("stays (empty)"), expect.stringMatching(lockout)]);
-  put(server, "signInPolicy", { value: "restricted", envValue: "restricted" });
-  expect((await unset("signInPolicy")).effects.join("\n")).toMatch(lockout);
+  const { value } = await config(server)("unset", "signInDomains", "--yes", "--json");
+  expect(value).toMatchObject({ settings: [{ value: [spaced] }], before: [{ value: ["a.example", "b.example"] }], effects: [expect.stringContaining(`added ${spaced}; removed a.example, b.example`), expect.any(String)] });
+  expect((await config(server)("set", "signInDomains=" + spaced, "--yes", "--json")).value).toMatchObject({ changed: true, settings: [{ value: ["a.example", "b.example"] }] });
 });

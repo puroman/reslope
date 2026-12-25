@@ -76,11 +76,10 @@ export function adminTools({ io, client, emit, json, next }: Session) {
       return saved;
     }
     catch (error) {
-      const { status, body } = answer(error) ?? {};
+      const { status, explained } = answer(error) ?? {};
       if (status !== undefined && status < 500 && status !== 408) throw error;
       // Without a message from the server, the client would speak of an upload to resume.
-      const silent = status !== undefined && !(body && typeof body === "object" && "error" in body && body.error);
-      throw new CliError((silent ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error });
+      throw new CliError((status !== undefined && !explained ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error });
     }
   }
 

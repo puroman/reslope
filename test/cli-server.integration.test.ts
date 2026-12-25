@@ -416,7 +416,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const guest = async () => (await reslope("guest", "whoami")).code;
     expect(await guest()).toBe(0);
     const { effects } = await admin("config", "set", "signInPolicy=restricted", "--yes");
-    expect(effects.join()).toMatch(/can no longer open or change artifacts as themselves.*only the company domains are left/);
+    expect(effects.join()).toMatch(/can no longer open or change artifacts as themselves.*Check that at least one administrator matches/);
     expect(await guest()).not.toBe(0);
     expect((await reslope("owner", "whoami")).code).toBe(0);
     await admin("config", "set", "signInEmails=Guest@outside.example.test", "--yes");

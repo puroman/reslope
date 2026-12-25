@@ -522,8 +522,8 @@ reslope admin maintenance run reconcile --dry-run
 - **All settings of one call are saved together or none.** A setting that is named twice, or that the server does not have,
   exits with 2.
 - **Both always ask first,** with the old and new values and what they do: what is deleted, who gets or loses access, and
-  whether a sign-in rule could lock out everybody. Read `effects` with `--json`. The command cannot see the company domains
-  (`RESLOPE_ALLOWED_EMAIL_DOMAINS`), so it warns whenever only they are left.
+  whether a sign-in rule could lock out everybody. Read `effects` with `--json`. The command cannot see who matches
+  a sign-in rule, so while `signInPolicy` is `restricted` it always asks you to check that an administrator does.
 - **A number of days** does not delete at once. The server cleans up when people use it, at most about once an hour and in
   portions, so on a quiet server it can take longer. A saved number that is not valid stops the cleaning of logs and
   notifications; it starts again when you replace or unset it.
@@ -547,7 +547,7 @@ reslope admin maintenance run reconcile --dry-run
 | `expire-anonymous` | Deletes unclaimed artifacts that nobody changed for a time, at most 500; `artifacts undelete` brings them back for a while | `anonSiteTtlDays` |
 | `prune-audit` | Removes old entries of the logs for good | `auditRetentionDays` |
 | `sweep-uploads` | Removes uploads for good that were not finished within 6 hours | nothing |
-| `reconcile` | Removes stored files for good that nothing uses, and pictures of comments that nobody can see | nothing |
+| `reconcile` | Removes stored files for good that nothing uses, pictures of comments that nobody can see, and those of comments not sent within 7 days | nothing |
 | `backfill-text` | Reads artifacts that the search does not know yet; removes nothing and does not ask | nothing |
 
 - **Only `reconcile` has `--dry-run`,** because the server has no preview for the others: there it exits with 2 before anything
