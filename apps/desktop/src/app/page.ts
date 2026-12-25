@@ -324,11 +324,13 @@ const pick = (drawing: string, label: string, about: string, click: () => void, 
 function hereScreen() {
   const now = state.here, name = current()?.name ?? "";
   if (now?.is === "stopped") {
-    const time = clock(now.at), { restarts } = now;
+    const time = clock(now.at), { reason, restarts } = now;
+    // With these it did not run, so there is no time to tell.
+    const when = ["in-use", "newer", "parts"].includes(reason) ? "" : restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time });
     return card(glyph("triangle-alert", "danger"), h("h1", {}, t("{name} stopped", { name })),
-      h("p", {}, reasons[now.reason] + " " + (restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time })) + " " + t("Your library is still in the data folder.")),
+      h("p", {}, [reasons[reason], when, t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
       h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), button(t("Show log"), "btn", () => void app.showLog())),
-      now.reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, t("Nothing can be saved in the library until it runs.")))));
+      reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, t("Nothing can be saved in the library until it runs.")))));
   }
   const { first = false, step = "folder", restart = 0 } = now?.is === "starting" ? now : {};
   const steps = [

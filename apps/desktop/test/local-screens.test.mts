@@ -165,7 +165,7 @@ it("says why the library stopped and when, and starts it again with its page as 
   set("fail-keeper", "A newer version of Reslope has used this library");
   process.kill(server(), "SIGKILL");
   await says(`${name} stopped`);
-  assert.match(await text(), /Update the app to open it\. The library stopped at [^,]+\. Your library is still in the data folder\./);
+  assert.match(await text(), /Update the app to open it\. Your library is still in the data folder\./);
 });
 
 it("starts the library again when its page has lost its session", async () => {
