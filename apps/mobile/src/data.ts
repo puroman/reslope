@@ -79,8 +79,16 @@ export interface Artifact {
   cover?: string;
 }
 
-/** `offline`: there was no answer. `refused`: the server answered with something else. */
-export type ArtifactPage = { ok: true; pinned: Artifact[]; artifacts: Artifact[]; more: boolean } | { ok: false; reason: "offline" | "refused" };
+/** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. */
+export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean } | { ok: false; reason: "offline" | "refused" };
+
+/** A folder in which this person has put artifacts. Everybody has their own. */
+export interface Folder {
+  id: string;
+  name: string;
+  /** How many artifacts it holds. */
+  count: number;
+}
 
 /** Everything a screen reads from or asks of the world outside it. The app fills it from the person's servers, and
     `src/samples` with sample data. A later screen adds what it needs here, and to both. */
@@ -100,8 +108,10 @@ export interface Data {
   openLibrary(id: string): void;
   /** The release that the library's server runs, or `undefined` if it does not say so now. */
   serverRelease(id: string): Promise<string | undefined>;
-  /** One page of the library, the first is 0. Never throws. */
-  readArtifacts(library: Library, page: number, signal: AbortSignal): Promise<ArtifactPage>;
+  /** One page of the library or of one folder in it, the first is 0. Never throws. */
+  readArtifacts(library: Library, page: number, signal: AbortSignal, folder?: string): Promise<Page<Artifact>>;
+  /** All folders of the person in the library, in one page. Never throws. */
+  readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>>;
   /** The address of an artifact's picture if this phone has it already. */
   keptCover(library: Library, artifact: Artifact): string | undefined;
   /** Asks the server for the picture. `undefined` if there is none. Throws if there was no answer. */

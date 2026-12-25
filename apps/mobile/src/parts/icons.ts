@@ -19,6 +19,7 @@ export const icons = {
   external: Icon.select({ ios: "arrow.up.right.square", android: import("@expo/material-symbols/open_in_new.xml") }),
   filter: Icon.select({ ios: "line.3.horizontal.decrease", android: import("@expo/material-symbols/filter_list.xml") }),
   folder: Icon.select({ ios: "folder", android: import("@expo/material-symbols/folder.xml") }),
+  forward: Icon.select({ ios: "chevron.forward", android: import("@expo/material-symbols/chevron_right.xml") }),
   history: Icon.select({ ios: "clock.arrow.circlepath", android: import("@expo/material-symbols/history.xml") }),
   key: Icon.select({ ios: "key", android: import("@expo/material-symbols/key.xml") }),
   more: Icon.select({ ios: "ellipsis", android: import("@expo/material-symbols/more_vert.xml") }),
