@@ -12,6 +12,7 @@ export type { AdminActorKind, AdminOverview, AdminSiteState } from "@reslope/con
 /** The web app has no label for the second one yet and shows its name. */
 export type AdminAction = LabelledAdminAction | "user.default_tenant.change";
 export interface AdminLogEntry extends Omit<LabelledLogEntry, "action"> { action: AdminAction }
+export type NewAdminLogEntry = Omit<AdminLogEntry, "token"> & { tokenId?: string | null };
 
 interface Created { id: string; createdAt: number }
 interface Tracked extends Created { updatedAt: number }

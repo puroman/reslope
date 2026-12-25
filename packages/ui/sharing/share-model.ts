@@ -1,91 +1,60 @@
-import type { Translator } from "@reslope/contracts/i18n";
-import type { Share, SharePolicy, SiteOpen, Visibility } from "@reslope/contracts/shares";
+import type { EffectiveShareRole, ShareAccess, ShareBinding, SharePanelData, ShareRole } from "@reslope/contracts/share-panel";
+import type { SharingPolicy, SharingState, ViewerAccessState } from "@reslope/contracts/sharing-policy";
+import { sharingRequest } from "./sharing-request";
 
-const DAY_MS = 86_400_000;
-type Mode = Share["mode"];
-
-export interface PickedPerson { userId: string | null; email: string | null; displayName?: string | null }
-export interface ShareListItem extends Omit<Share, "siteId" | "createdBy" | "createdAnonId"> {
-  status: "live" | "revoked" | "expired";
-  /** Missing for links from before addresses were stored. */
-  url: string | null;
-  grants: PickedPerson[];
-}
-export interface ShareSettings { label: string; mode: Mode; policy: SharePolicy; expiry: ExpiryChoice; people: PickedPerson[] }
-
-export const MODE_LABEL: Record<Mode, string> = { view: "View only", comment: "Can comment", edit: "Can edit" };
-export const STATUS_LABEL: Record<ShareListItem["status"], string> = { live: "Active", revoked: "Revoked", expired: "Expired" };
-export const POLICY_SHORT: Record<SharePolicy, string> = {
-  login: "Signed-in users", people: "Specific people", passcode: "Passcode", public: "Anyone",
+type Audience = SharingPolicy["audience"];
+export type AccessAudience = Exclude<Audience, "public">;
+export type LinkState = SharingState & {
+  viewerAccess?: ViewerAccessState;
+  passcode?: string | null;
+  organization?: { name: string; canSelect: boolean };
+  links: number;
+  members: number;
+  canStop: boolean;
+  follow: Pick<SharingState, "policy" | "source" | "sourceId" | "sourceName"> | null;
 };
-export const POLICY_HINT: Record<SharePolicy, string> = {
-  login: "Anyone with an account on this server can open it, except guests.",
-  people: "Only people on the list can open it; everyone else sees \"no access\".",
-  passcode: "Works without an account. Anyone who gets the link and the passcode can open it.",
-  public: "Anyone who has it can open it without signing in, even if it was forwarded. Revoke the link to stop that.",
+/** Everything the Share dialog shows. `link` is null for people who may not change it. */
+export interface Sharing { panel: SharePanelData; link: LinkState | null }
+
+/** "public" is open access that the public list also shows. The access menu shows both as "anyone". */
+export function accessAudience({ audience }: Pick<SharingPolicy, "audience">): AccessAudience {
+  return audience === "public" ? "anyone" : audience;
+}
+/** Whether the list of people itself lets everyone in, whatever the link says. Undefined while part of the list isn't loaded. */
+export function listsEveryone({ bindings, bindingCount }: Pick<SharePanelData, "bindings" | "bindingCount">) {
+  return bindings.some(({ subject }) => subject.type === "everyone") || (bindings.length < bindingCount ? undefined : false);
+}
+export function followsScope({ source }: Pick<SharingState, "source">) {
+  return source === "folder" || source === "all";
+}
+export function canStopSharing(link: LinkState) {
+  return link.canStop && (link.policy.audience !== "private" || link.links + link.members > 0 || link.pending || followsScope(link));
+}
+
+export const roleLabel: Record<EffectiveShareRole, string> = {
+  viewer: "Can view", commenter: "Can comment", editor: "Can edit", "site-admin": "Can manage",
+  "tenant-admin": "Workspace admin · full access", owner: "Owner",
 };
-export const EXPIRY_LABEL = {
-  never: "Never expires", "7d": "Expires in 7 days", "30d": "Expires in 30 days", "90d": "Expires in 90 days",
-};
-export type ExpiryChoice = keyof typeof EXPIRY_LABEL;
+export const roleVerb: Record<ShareRole, string> = { viewer: "view", commenter: "comment", editor: "edit", "site-admin": "manage" };
 
-export function expiryDaysFor(choice: ExpiryChoice) {
-  return choice === "never" ? null : Number.parseInt(choice, 10);
-}
-export function expiryChoiceOf(expiresAt: number | null, now: number): ExpiryChoice {
-  if (expiresAt === null) return "never";
-  const days = (expiresAt - now) / DAY_MS;
-  return days <= 7 ? "7d" : days <= 30 ? "30d" : "90d";
-}
-export function expiryText(expiresAt: number | null, now: number, t: Translator) {
-  if (expiresAt === null) return t("Never expires");
-  const days = Math.ceil((expiresAt - now) / DAY_MS);
-  return days <= 0 ? t("Expired") : days === 1 ? t("Expires in less than 1 day") : t("Expires in {days} days", { days });
+/** The role someone already has from elsewhere, when it gives more than the direct one. */
+export function strongerAccess(direct: ShareRole | null, access: ShareAccess | null): EffectiveShareRole | null {
+  const weakestFirst = Object.keys(roleLabel);
+  const inherited = access?.inheritedRole;
+  return inherited && weakestFirst.indexOf(inherited) > weakestFirst.indexOf(direct ?? "") ? inherited : null;
 }
 
-/** Restricted links protect nothing while the artifact's own address is open. */
-export function needsPrivateNudge(visibility: Visibility, shares: Pick<ShareListItem, "policy" | "status">[]) {
-  return visibility !== "private" && shares.some(share => share.status === "live" && share.policy !== "public");
+export function shareClipboardText(url: string, passcode: string | null | undefined, passcodeLabel: string) {
+  return url + (passcode ? `\n${passcodeLabel}: ${passcode}` : "");
 }
 
-export const MIN_SEARCH_CHARS = 2;
-export const SEARCH_DEBOUNCE_MS = 250;
-export const searchShouldRun = (query: string) => query.trim().length >= MIN_SEARCH_CHARS;
-export const isEmailLike = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
-
-export const personKey = ({ userId, email }: PickedPerson) => userId ? `u:${userId}` : `e:${email?.trim().toLowerCase()}`;
-export const personLabel = ({ userId, email, displayName }: PickedPerson, t: Translator) => displayName?.trim() || email?.trim() || userId || t("Unknown");
-export const invitation = ({ userId, email }: PickedPerson) => userId ? { userId } : { email };
-export function removePerson(people: PickedPerson[], person: PickedPerson) {
-  return people.filter(other => personKey(other) !== personKey(person));
-}
-export function addPerson(people: PickedPerson[], person: PickedPerson) {
-  return people.some(other => personKey(other) === personKey(person)) ? people : [...people, person];
-}
-
-/** Only what the draft really changes, so that saving never restarts an untouched expiry. */
-export function shareSettingsPatch(share: ShareListItem, draft: Partial<ShareSettings>, now: number) {
-  const patch: { label?: string | null; mode?: Mode; policy?: SharePolicy; expiresInDays?: number | null; grants?: ReturnType<typeof invitation>[] } = {};
-  const { label, mode, policy, expiry, people } = draft;
-  if (label !== undefined && (label.trim() || null) !== share.label) patch.label = label.trim() || null;
-  if (mode && mode !== share.mode) patch.mode = mode;
-  if (policy && policy !== share.policy) patch.policy = policy;
-  if (expiry && expiry !== expiryChoiceOf(share.expiresAt, now)) patch.expiresInDays = expiryDaysFor(expiry);
-  const keys = (list: PickedPerson[]) => list.map(personKey).sort().join("\n");
-  if (people && (policy ?? share.policy) === "people" && keys(people) !== keys(share.grants)) patch.grants = people.map(invitation);
-  return patch;
-}
-
-export type ShareViewRow = SiteOpen & { displayName: string | null; email: string | null };
-export const viewerLabel = ({ displayName, email, userId }: Pick<ShareViewRow, "displayName" | "email" | "userId">, t: Translator) =>
-  displayName?.trim() || email?.trim() || userId || t("Not signed in");
-export function viaLabel(shareId: string, shares: Pick<ShareListItem, "id" | "label" | "policy">[], t: Translator) {
-  const share = shares.find(({ id }) => id === shareId);
-  return share ? share.label?.trim() || t(POLICY_SHORT[share.policy]) : shareId.slice(0, 8);
-}
-
-export function shareDiscussionUrl(url: string) {
-  const target = new URL(url);
-  target.searchParams.set("comments", "1");
-  return target.href;
+/** Creates, changes or, without a role, removes one direct grant. */
+export async function writeShareBinding(request: typeof fetch, siteId: string, subject: ShareBinding["subject"],
+  current: ShareBinding | null, roleId: ShareRole | null) {
+  const grants = "/api/v1/authorization/bindings";
+  if (!current) return roleId && sharingRequest<ShareBinding>(request, grants, { method: "POST", body: { resource: { type: "site", id: siteId }, subject, roleId } });
+  const grant = `${grants}/${encodeURIComponent(current.id)}`, expectedRevision = current.revision;
+  if (roleId) return sharingRequest<ShareBinding>(request, grant, { method: "PATCH", body: { roleId, expectedRevision } });
+  await sharingRequest(request, grant, { method: "DELETE", body: { expectedRevision } });
+  return null;
 }

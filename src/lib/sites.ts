@@ -40,7 +40,7 @@ import { policy } from "@/lib/settings";
 import { getPublisher, getStorage, PackedRangeError, safeRelativePath, type Publisher } from "@/lib/storage";
 import { scheduleThumbnail } from "@/lib/thumbnails";
 import type {
-  AdminLogEntry, DocumentFormat, EditInput, NormalizedUpload, Site, SiteKind, SiteSummary, UploadInput, Version, VersionInfo, Visibility,
+  NewAdminLogEntry, DocumentFormat, EditInput, NormalizedUpload, Site, SiteKind, SiteSummary, UploadInput, Version, VersionInfo, Visibility,
 } from "@/lib/types";
 import { normalizeUpload } from "@/lib/upload";
 import { assertProjectSize } from "@/lib/uploads";
@@ -104,7 +104,7 @@ export async function listViewerFromRequest(request: Request): Promise<ListViewe
   return { session, userId: session?.userId ?? null, anonId: anonIdFromRequest(request) };
 }
 
-export async function claimSiteRecorded(siteId: string, ownerId: string, ctx: AuditContext, adminLog?: AdminLogEntry): Promise<boolean> {
+export async function claimSiteRecorded(siteId: string, ownerId: string, ctx: AuditContext, adminLog?: NewAdminLogEntry): Promise<boolean> {
   return claimSiteAudited(siteId, ownerId, auditRow(ctx, siteId, null, "claim"), adminLog);
 }
 

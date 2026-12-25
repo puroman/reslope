@@ -218,7 +218,7 @@ it("set-owner gives an artifact without an owner to the account with this verifi
   const { code, value } = await admin("set-owner", "plan", " ANN@example.com ", "--yes", "--json");
   expect({ code, value }).toMatchObject({ code: 0, value: { changed: true, before: { ownerId: null, workspaceId: "anonymous" }, artifact: { ownerId: ann.id, ownerEmail: "Ann@Example.com", ownerName: "Ann", workspaceId: "init", state: "taken-down" } } });
   expect(value.effects).toEqual(preview.value.effects);
-  expect(value.effects.join("\n")).toMatch(/becomes the owner[^]*moves to the workspace Shared \(init\)[^]*edit token ends[^]*Once it is restored, signed-in people[^]*can also edit it[^]*cannot be undone/);
+  expect(value.effects.join("\n")).toMatch(/becomes the owner[^]*moves to the workspace Shared \(init\)[^]*edit token ends, and so do the special rights of the browser[^]*Once it is restored, signed-in people, except guests,[^]*can also edit it[^]*cannot be undone/);
   expect(value.effects[0]).toMatch(/still taken down: they can open it now, but edit, share and delete it only after it is restored/);
   expect(row()).toMatchObject({ ownerId: ann.id, tenantId: "init" });
 
@@ -233,7 +233,7 @@ it("set-owner gives an artifact without an owner to the account with this verifi
   state.artifact("Bay", null, { slug: "bay", tenantId: "design", visibility: "private" });
   const effects = (await admin("set-owner", "bay", "cy@example.com", "--yes", "--json")).value.effects.join("\n");
   expect(effects).not.toMatch(/moves|edit token|taken down|stays as it is/);
-  expect(effects).toMatch(/full control: they can edit, share and delete it[^]*From now on, signed-in people who can open it through its main link can also edit it, unless the artifact, its workspace or the server/);
+  expect(effects).toMatch(/full control: they can edit, share and delete it[^]*From now on, signed-in people, except guests, who can open it through its main link can also edit it, unless the artifact, its workspace or the server/);
 });
 
 it("set-owner refuses an account that the server would refuse or that is not certain", async ({ server }) => {
@@ -280,7 +280,7 @@ it("passes on the refusal and says who may", async ({ server }) => {
   const row = server.state.artifact("Tide", null, { slug: "plan" }), before = row(), personal = server.token("ann@example.com");
   for (const command of [["list"], ...changes.map(({ command, args }) => [command, "plan", ...args]), ["set-owner", "plan", "ann@example.com", "--yes"]]) {
     const { error, ...rest } = await artifacts(server, { token: personal })(...command, "--json");
-    expect({ ...rest, error }, command.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringContaining("only the operator token") } });
+    expect({ ...rest, error }, command.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringContaining("the operator token administers a server") } });
     expect(error).not.toHaveProperty("next");
     expect(rest.err).not.toContain(personal);
   }

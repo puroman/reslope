@@ -16,6 +16,7 @@ export interface PackageJob {
   versionId: string; status: "queued" | "processing" | "failed" | "completed";
   stage: string; processedFiles: number; totalFiles: number | null; retryable: boolean;
   error?: string; result?: VersionResult;
+  title?: string; targetSlug?: string | null; attempts?: number; expiresAt?: number;
 }
 export type SiteKind = "single" | "folder" | "document";
 export type SharePolicy = "public" | "login" | "people" | "email" | "passcode";
@@ -156,7 +157,9 @@ export type DevicePoll =
   | { status: "approved"; token: string; user: { email?: string; id?: string } };
 
 export interface Folder { id: string; name: string; createdAt: number }
-export interface Me { operator?: boolean; uploadLimits?: UploadLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
+/** For the shared data of one artifact. */
+export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations: number }
+export interface Me { operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
 
 /**
  * Why the server does not accept a token, or null when it does. Undefined when it does not say: servers before 0.2.0
@@ -184,11 +187,30 @@ export interface AdminOverview {
   overview: Record<"users" | "disabledUsers" | "sites" | "anonymousSites" | "takenDownSites" | "deletedSites" | "byteTotal", number>;
   runtime: Record<"lines" | "warnings" | "errors", string[]>; recent: AdminLogRow[];
 }
-export interface Workspace { id: string; name: string; disabledAt: number | null }
+/** The operator token gets every workspace, with numbers. A person gets their own, with their role. */
+export interface Workspace {
+  id: string; name: string; slug: string; disabledAt: number | null; role: "admin" | "member" | "platform-admin";
+  defaultUserCount?: number; siteCount?: number;
+}
+export interface WorkspaceDetails {
+  sites: { id: string; slug: string; title: string; owner_id: string | null; deleted_at: number | null; taken_down_at: number | null }[];
+  audit: { actor_id: string | null; action: string; target_id: string; reason: string | null; created_at: number }[];
+}
+export interface WorkspaceMember {
+  user_id: string; role: "admin" | "member"; display_name: string | null; email: string | null; disabled_at: number | null; is_default: boolean; site_count: number;
+}
+export interface AdminSetting {
+  key: string; kind: "enum" | "int" | "list"; options?: string[]; value: string | number; source: "console" | "environment";
+  env: string; envValue: string | number; updatedAt: number | null;
+}
+export interface TagGroup { name: string; label: string }
+/** The secret itself is never in an answer. */
+export interface PreviewKey { revision: string; updatedAt: number }
 
 export class ApiError extends Error {
   override name = "ApiError";
-  constructor(readonly status: number, message: string, readonly body: unknown = null) { super(message); }
+  /** `explained` says that the message is the server's own. */
+  constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false) { super(message); }
   private get fields() { return this.body as Record<string, unknown> | null; }
   get code() { return typeof this.fields?.code === "string" ? this.fields.code : undefined; }
   get currentVersionId() { return typeof this.fields?.currentVersionId === "string" ? this.fields.currentVersionId : undefined; }
@@ -220,8 +242,13 @@ type Options = {
 export type PackageInput = { source: "folder" | "archive"; name?: string; directories?: string[] };
 type UploadStatus = {
   files: { relpath: string; bytes: number; sha256?: string }[]; expiresAt: number;
-  partialFiles?: { path: string; sealed?: boolean; chunks: { bytes: number; sha256?: string }[] }[];
+  partialFiles?: { path: string; sealed?: boolean; finalized?: boolean; chunks: { bytes: number; sha256?: string }[] }[];
 };
+/** An upload that nobody has submitted yet. */
+export type OpenUpload = UploadStatus & { status: "uploading" };
+/** The ticket is a credential for this one upload. */
+export interface UploadTicket { headers: Record<string, string>; archiveName: string; maxBytes: number; expiresAt: string }
+type PackageFailure = (job: PackageJob) => Error;
 const enc = encodeURIComponent;
 const site = (slug: string) => "/api/v1/artifacts/" + enc(slug);
 const session = (id: string) => "/api/v1/uploads/" + enc(id);
@@ -281,9 +308,8 @@ export class ReslopeClient {
     let message = "HTTP " + status;
     if (status === 413 && !body) message = t("The request body was refused (413); check the gateway limit or use file uploads. The response did not confirm whether the application ran");
     if ([408, 502, 503, 504, 524].includes(status)) message = t("Upload service unavailable or timed out (HTTP {status}); rerun the same command to resume", { status });
-    if (typeof body?.error === "string") message = body.error;
-    if (typeof body?.message === "string" && "hint" in body) message = body.message;
-    return new ApiError(status, message, body);
+    const own = typeof body?.message === "string" && "hint" in body ? body.message : body?.error, explained = typeof own === "string";
+    return new ApiError(status, explained ? own : message, body, explained && own !== "");
   }
 
   // Keep body consumption inside the attempt. An interrupted response is uncertain
@@ -474,23 +500,46 @@ export class ReslopeClient {
   commitUpload(id: string, title?: string, expected?: string, official?: boolean, capabilities?: CapabilityDeclaration, draft?: boolean) {
     return this.post<VersionResult & { editToken?: string }>(session(id) + "/commit", { title: title || undefined, official, capabilities, draft }, version(expected));
   }
-  packageStatus(id: string) { return this.get<PackageJob | { status: "uploading" }>(session(id)); }
+  packageStatus(id: string) { return this.get<PackageJob | OpenUpload>(session(id)); }
+  uploadJobs() { return this.get<{ jobs: PackageJob[] }>("/api/v1/uploads/jobs"); }
+  cancelUpload(id: string) { return this.request<{ cancelled?: boolean }>("DELETE", session(id)); }
+  uploadTicket(id: string) { return this.post<Partial<UploadTicket>>(session(id) + "/handoff"); }
+  /** Where the ticket is used: always on the server this client talks to. */
+  ticketAddress(id: string) {
+    const path = session(id) + "/handoff";
+    return this.baseUrl + (this.before03 ? previousApiPath(path) : path);
+  }
+  /** What the server can do beyond 0.3.0, by name. */
+  async features(): Promise<string[]> {
+    try {
+      const { features } = await this.get<{ features?: unknown }>("/api/v1/instance");
+      return Array.isArray(features) ? features : [];
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return [];
+      throw error;
+    }
+  }
   retryPackage(id: string) { return this.post<PackageJob>(session(id) + "/retry"); }
-  async waitForPackage(id: string, say?: (line: string) => void): Promise<VersionResult> {
+  /** Waits until the server is done with a package, whatever came of it. */
+  async settledPackage(id: string, say?: (line: string) => void): Promise<PackageJob | OpenUpload> {
     let last: string | undefined;
     for (;;) {
       const job = await this.packageStatus(id);
-      if (job.status === "uploading") throw new Error(t("Package has not been submitted for processing"));
+      if (job.status === "uploading") return job;
       const line = job.totalFiles == null ? job.stage : job.stage + " " + job.processedFiles + "/" + job.totalFiles;
       if (line !== last) say?.(line);
       last = line;
-      if (job.status === "completed" && job.result) return job.result;
-      if (job.status === "failed") {
-        const action = job.retryable ? t("Run the same publish/update command to retry without uploading again.") : t("Correct the package and upload again.");
-        throw new (job.retryable ? Error : PackageError)(this.redact(t("{reason}. Upload ID: {id}. {action}", { reason: job.error || t("Package processing failed"), id, action })));
-      }
-      await delay(2000);
+      if (job.status === "failed" || job.status === "completed" && job.result) return job;
+      await (this.options.sleep ?? delay)(2000);
     }
+  }
+  async waitForPackage(id: string, say?: (line: string) => void, failure?: PackageFailure): Promise<VersionResult> {
+    const job = await this.settledPackage(id, say);
+    if (job.status === "uploading") throw new Error(t("Package has not been submitted for processing"));
+    if (job.status === "completed") return job.result!;
+    if (failure) throw failure(job);
+    const action = job.retryable ? t("Run the same publish/update command to retry without uploading again.") : t("Correct the package and upload again.");
+    throw new (job.retryable ? Error : PackageError)(this.redact(t("{reason}. Upload ID: {id}. {action}", { reason: job.error || t("Package processing failed"), id, action })));
   }
   async commitPackage(id: string, title?: string, expected?: string, official?: boolean, say?: (line: string) => void, capabilities?: CapabilityDeclaration, draft?: boolean) {
     const job = await this.post<PackageJob>(session(id) + "/commit", { title, official, capabilities, draft }, { async: "1", ...version(expected) });
@@ -499,11 +548,17 @@ export class ReslopeClient {
   }
   async completePublication(input: PublicationSource & {
     slug?: string; expected_version?: string; title?: string; official?: boolean; draft?: boolean;
-    description?: string; capabilities?: CapabilityDeclaration; visibility: AccessLevel;
-  }, say?: (line: string) => void) {
-    const result = await this.post<VersionResult | PackageJob>("/api/v1/publications", input);
-    if (!("status" in result)) return result;
-    return result.status === "completed" && result.result ? result.result : this.waitForPackage(result.versionId, say);
+    description?: string; capabilities?: CapabilityDeclaration; visibility?: AccessLevel;
+  }, say?: (line: string) => void, failure?: PackageFailure) {
+    const answered = await this.post<Partial<VersionResult> & { status?: string; result?: VersionResult } | null>("/api/v1/publications", input);
+    let result: Partial<VersionResult> | null | undefined = answered;
+    if (answered?.status) {
+      const { status, versionId: id } = answered, asked = "upload_id" in input ? input.upload_id : id;
+      result = !id || id !== asked ? null : status === "completed" && answered.result ? answered.result : await this.waitForPackage(id, say, failure);
+    }
+    // Anything else, such as the empty answer of a proxy, says nothing about what was published.
+    if (!result?.slug || !result.versionId) throw new Error(t("The server did not confirm the publication"));
+    return result as VersionResult;
   }
 
   getSite(slug: string) { return this.get<SiteInfo>(site(slug)); }
@@ -651,6 +706,18 @@ export class ReslopeClient {
     return this.request<{ tenantId: string; membershipAdded: boolean }>("PATCH", "/api/v1/admin/users/" + enc(user) + "/tenant", { body: { tenantId } });
   }
   workspaces() { return this.get<{ tenants: Workspace[] }>("/api/v1/tenants"); }
+  workspace(id: string) { return this.get<WorkspaceDetails>("/api/v1/tenants/" + enc(id)); }
+  /** Whether a slug is free. Answers with the slug as the server would save it. */
+  workspaceSlug(slug: string) { return this.get<{ slug: string; available: boolean }>("/api/v1/admin/tenants/availability", { slug }); }
+  createWorkspace(slug: string, name: string, adminUserId: string) { return this.post<{ id: string; slug: string }>("/api/v1/tenants", { slug, name, adminUserId }); }
+  editWorkspace(id: string, change: { name: string } | { disabled: boolean }) {
+    return this.request<{ ok: boolean }>("PATCH", "/api/v1/tenants/" + enc(id), { body: change });
+  }
+  members(id: string) { return this.get<{ members: WorkspaceMember[] }>("/api/v1/tenants/" + enc(id) + "/members"); }
+  /** An address adds, a user ID changes or removes (null). Sent once: the server refuses to add or remove twice. */
+  changeMember(id: string, person: { email: string } | { userId: string }, role: "admin" | "member" | null) {
+    return this.request<{ ok: boolean }>("PUT", "/api/v1/tenants/" + enc(id) + "/members", { body: { ...person, role }, retry: false });
+  }
   adminArtifacts(query: { q?: string; owner?: string; anonymous?: 1; state?: "live" | "taken_down" | "deleted"; limit: number; offset: number }) {
     return this.get<{ sites: AdminArtifact[]; total: number }>("/api/v1/admin/artifacts", query);
   }
@@ -664,6 +731,21 @@ export class ReslopeClient {
   /** Not repeated without an answer, like the other changes here: an owner cannot be taken back. */
   setArtifactOwner(slug: string, email: string) {
     return this.request<{ ownerId: string }>("POST", "/api/v1/admin/artifacts/" + enc(slug) + "/owner", { body: { email } });
+  }
+
+  adminSettings() { return this.get<{ settings: AdminSetting[] }>("/api/v1/admin/settings"); }
+  /** Saves all of them or none; null returns one to the environment. Sent once: a second answer would say that nothing changed. */
+  saveAdminSettings(values: Record<string, string | number | null>) {
+    return this.request<{ settings: AdminSetting[]; changed: string[] }>("PUT", "/api/v1/admin/settings", { body: { values }, retry: false });
+  }
+  tagGroups() { return this.get<{ groups: TagGroup[] }>("/api/v1/admin/tag-groups"); }
+  /** Overwrites the label of a group that exists. */
+  addTagGroup(name: string, label: string) { return this.request<{ group: TagGroup }>("POST", "/api/v1/admin/tag-groups", { body: { name, label } }); }
+  removeTagGroup(name: string) { return this.request<{ groups: TagGroup[] }>("DELETE", "/api/v1/admin/tag-groups", { query: { name } }); }
+  previewKey() { return this.get<PreviewKey>("/api/v1/admin/preview-key"); }
+  rotatePreviewKey(revision: string) { return this.request<PreviewKey>("POST", "/api/v1/admin/preview-key", { body: { revision } }); }
+  runMaintenance(task: string, dryRun?: boolean) {
+    return this.request<{ result: Record<string, unknown> }>("POST", "/api/v1/admin/maintenance", { body: { task, dryRun } });
   }
 
   // The SDK owns successful response streams and all protocol-level retries.

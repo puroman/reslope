@@ -4,8 +4,8 @@ import { ApiError } from "./client.js";
 import { AddressError } from "./config.js";
 import { t } from "./i18n.js";
 
-/** 6 is reserved for a comparison that finds differences. */
-export const EXIT = { failed: 1, usage: 2, signIn: 3, changed: 4, partly: 5 } as const;
+/** Only `admin diff` ends with `differences`. It is a result, so it prints no error. */
+export const EXIT = { failed: 1, usage: 2, signIn: 3, changed: 4, partly: 5, differences: 6 } as const;
 
 interface Detail {
   code?: string;
@@ -27,7 +27,7 @@ export function usage(message: string): never { throw new CliError(message, EXIT
 export interface Failure { exit: number; code: string; message: string; next?: string | null; denied: boolean; told: boolean }
 
 const ownCodes: Record<number, string> = {
-  [EXIT.failed]: "failed", [EXIT.usage]: "usage", [EXIT.signIn]: "sign_in_required", [EXIT.changed]: "conflict", [EXIT.partly]: "partly_done",
+  [EXIT.failed]: "failed", [EXIT.usage]: "usage", [EXIT.signIn]: "sign_in_required", [EXIT.changed]: "conflict", [EXIT.partly]: "partly_done", [EXIT.differences]: "differences",
 };
 const statusCodes: Record<number, string> = { 401: "sign_in_required", 403: "forbidden", 404: "not_found", 409: "conflict", 429: "rate_limited" };
 /** The server answers 409, but nothing changed meanwhile: a connector did not start, or the same publication still runs. */
