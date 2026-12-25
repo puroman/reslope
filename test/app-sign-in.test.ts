@@ -397,6 +397,12 @@ it("cleans the name and the email of a person, and compares them as the server s
   says(ada.id, "\u3164", "a".repeat(300) + "@example.test");
   expect((await app.connect(ada, { connectionId: connection.id })).account).toEqual({ subject: ada.id, email: "a".repeat(254), displayName: undefined });
 
+  // Joiners belong to a name. One that starts with nothing to see, or never ends, is no name.
+  for (const [sent, kept] of [["علی\u200cرضا 👩\u200d🔬", "علی\u200cرضا 👩\u200d🔬"], ["\u3164".repeat(60) + "Ada", undefined], ["\u202e".repeat(5_000_000) + "A", undefined]]) {
+    says(ada.id, sent!, "ada@example.test");
+    expect((await app.connect(ada, { connectionId: connection.id })).account.displayName).toBe(kept);
+  }
+
   // Known by its email only, as from the command line. An email that just looks the same is somebody else.
   const imported = await app.connections.add({ baseUrl: server.baseUrl, account: { email: "ben@example.test" } });
   const again = await app.start(server.baseUrl, { connectionId: imported.id });

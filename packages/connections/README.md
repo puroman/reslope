@@ -114,7 +114,8 @@ in the program throw, such as an invalid server address in `start`.
 - **Names and emails of people** are cleaned before the app gets them: no line breaks,
   control characters or characters that turn the text around, and at most 60 characters
   for a name. Some characters that show as nothing can stay between others. Draw them as
-  plain text that can be cut off.
+  plain text that can be cut off. For other names from a server, such as an author's, use
+  `cleanName` from `@reslope/connections/names`.
 - **An approval nobody keeps**, for example of a wrong account, is ended too. If the
   server fails twice, it stays under **Apps and tokens** in Settings until it runs out.
 - **`openSession`** is safe at any time. It first asks whether the session is still
