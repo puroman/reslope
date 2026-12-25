@@ -66,6 +66,10 @@ export function namesAccount(method: string, address: string, server: Server) {
   return !!call && !forNobody.test(call);
 }
 
+/** Whether the person has to be signed in before the interface sends this. */
+export const wantsSession = (method: string, address: string, server: Server) =>
+  !isSignOut(method, address, server) && (namesAccount(method, address, server) || apiCall(method, address, server) === "GET /auth/me");
+
 export const isSignOut = (method: string, address: string, server: Server) => apiCall(method, address, server) === "POST /auth/logout";
 
 /**
