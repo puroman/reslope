@@ -63,7 +63,7 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 
 ## Show a page that nobody vouches for
 
-An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. A web link that the person taps goes to the caller, which asks before it opens anything. A link to a preview of the same server goes nowhere, because its address holds a key. The caller also hears why a page did not come.
+An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. A web link that the person taps goes to the caller, one for each tap. The page chose it, so the caller opens it where the person sees the host. A link to a preview of the same server goes nowhere, because its address holds a key. The caller also hears why a page did not come.
 
 The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Give the view the renewed one with the same `page`: nothing loads again, and the page is kept to the new folder instead of the old one. Only the app can name that folder.
 
@@ -76,6 +76,7 @@ The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Gi
 | A renewed address | The page loads again from the start | Only the folder changes |
 | Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen or a sheet |
 | Stored data | Android keeps what a page stored, for all pages of that server | Emptied before each new view loads, and service workers get no network |
+| The color around it | An iPhone's own way to color the space behind the clock is switched off, and an Android page without a color is see-through | The system colors that space on an iPhone. On both the app hears which color is at the edge of the page, from a look at the screen. The page is asked nothing |
 | Files, downloads, camera | A page can bring up a file picker, and Android downloads by itself | Refused |
 
 A test fails if the installed version is not the patched one. For a new version, go through the patch line by line, then open the hostile page on both systems. It tries all of this and more, and taps where that takes a finger. An attempt counts as refused only if that was seen. The command fails if one got through or was not decided, or if something that an ordinary page needs does not work:
@@ -156,7 +157,11 @@ A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact
 - **It is renewed** two minutes before it ends, and as soon as the person comes back to the app. The page stays as it is. If the server gives no new one because the person may not open the artifact any more, the page goes.
 - **A page that is missing** is no artifact that is missing. When a link in a page leads nowhere, the app asks for a new address, and the answer says which of the two it is.
 - **A newer version** that takes the place of the open one does not reload the page. It comes with the first link that fails.
-- **Below the clock** the page starts on both systems. On an iPhone it scrolls away under the clock. Android's web view cannot do that, so there the page ends at the clock.
+- **Below the clock** the page starts on both systems. On an iPhone it scrolls away under the clock, and a page with `viewport-fit=cover` has the whole screen. Android's web view cannot do either, so there every page ends at the clock, and above the three buttons on a phone that has them.
+- **Around the page** is its own color, not the app's. The clock and Android's buttons are dark or light as that color needs it, whatever the phone has. The app takes the color from the screen, so it follows while the person scrolls.
+- **A link to another site** opens in the system's browser sheet over the app, which shows the host.
+- **The browser** opens what the app cannot show yet: a document, and an artifact that uses something of the server that is not in the list `able` in [`artifact.tsx`](src/screens/artifact.tsx), such as shared data.
+- **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.
 
 ## How it fits the repository
 

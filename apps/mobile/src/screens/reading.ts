@@ -1,13 +1,13 @@
-import type { PreviewAddress } from "@reslope/contracts/browser";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
-import type { Unopened } from "@/data";
+import type { Data, Unopened } from "@/data";
 
 const minute = 60_000;
 /** Renews this long before the end. The phone's clock can be wrong, so never at once and never later than the server's half hour. */
 const early = 2 * minute, soonest = minute, latest = 25 * minute;
 
-type Answer = { ok: true; address: PreviewAddress } | { ok: false; reason: Unopened };
+type Answer = Awaited<ReturnType<Data["previewAddress"]>>;
+type PreviewAddress = Extract<Answer, { ok: true }>["address"];
 /** Asks for an address: without anything for the version that opens, and with an earlier answer to renew that one. */
 type Ask = (signal: AbortSignal, known?: PreviewAddress) => Promise<Answer>;
 

@@ -1,10 +1,16 @@
-import type { ReactNode } from "react";
+import { NavigationBar } from "expo-navigation-bar";
+import { Stack } from "expo-router";
+import { useTheme } from "expo-router/react-navigation";
+import { StatusBar } from "expo-status-bar";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { Platform, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Library } from "@/data";
 import { t } from "@/i18n";
-import { ArtifactView } from "@/parts/artifact-view";
+import { ArtifactView, type Edges } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
+import { isDark } from "@/parts/contrast";
 import { Header, useTopSpace } from "@/parts/header";
 import { Loading } from "@/parts/loading";
 import { useReading, type Reading } from "@/screens/reading";
@@ -16,11 +22,18 @@ interface Props {
   /** Without it the newest one opens. */
   version?: string;
   onBack: () => void;
+  /** The app cannot show this one, so the browser has it now. */
+  onAway: () => void;
 }
 
+/** What an artifact can use of the server while the app shows it, by the server's names. */
+const able: string[] = [];
+/** Without a list there is nothing special about it. A name that the app does not know is something it cannot do. */
+const opensHere = ({ uses = [] }: { uses?: string[] }) => uses.every(name => able.includes(name));
+
 /** One artifact on the whole screen, with nothing of the app around it. */
-export function ArtifactPage({ library, slug, title, version, onBack }: Props) {
-  const { previewAddress, openInBrowser } = useData();
+export function ArtifactPage({ library, slug, title, version, onBack, onAway }: Props) {
+  const { previewAddress, openInBrowser, openLink } = useData(), [edges, setEdges] = useState<Edges>();
   const { address, shown, stopped, problem, reading } = useReading(async (signal, known) => {
     const ask = (which: Parameters<typeof previewAddress>[3]) => previewAddress(library, slug, signal, which);
     if (known) return ask({ version: known.versionId, binding: known.binding });
@@ -28,31 +41,55 @@ export function ArtifactPage({ library, slug, title, version, onBack }: Props) {
     // The card can be old, and its version replaced since then.
     return version && !answer.ok && answer.reason === "missing" ? ask({}) : answer;
   });
+  const here = !address || opensHere(address);
+  const goAway = useEffectEvent(() => {
+    openInBrowser(library.baseUrl, `/s/${encodeURIComponent(slug)}${version ? `?version=${encodeURIComponent(version)}` : ""}`);
+    onAway();
+  });
+  useEffect(() => { if (!here) goAway(); }, [here]);
   if (problem) {
     return (
       <View className="flex-1 bg-background">
+        <Bars />
         <Header title={problem === "missing" ? "" : title} />
         <Unopened problem={problem} library={library} onBack={onBack} onOpen={() => void reading.open()} />
       </View>
     );
   }
   return (
-    <Screen>
+    <Screen edges={shown ? edges : undefined}>
+      <Bars edges={shown ? edges : undefined} />
       <Header title={title} hidden={!stopped} />
-      {address && (
-        <ArtifactView address={address.url} page={address.versionId} onShow={reading.shown} onStop={reading.stopped}
-          onFail={why => void reading.failed(why)} onLink={link => openInBrowser(link)} />
+      {address && here && (
+        <ArtifactView address={address.url} page={address.versionId} onShow={reading.shown} onEdges={setEdges} onStop={reading.stopped}
+          onFail={why => void reading.failed(why)} onLink={openLink} />
       )}
       {!shown && !stopped && <View className="absolute inset-0 bg-background"><Loading label={title} /></View>}
     </Screen>
   );
 }
 
-/** An iPhone's web view fills the screen, and the system keeps the start of the page below the clock. Android's does not know
-    how, so there the page has the screen below the clock. */
-function Screen({ children }: { children: ReactNode }) {
-  const top = useTopSpace();
-  return <View className="flex-1 bg-background" style={Platform.OS === "android" && { paddingTop: top }}>{children}</View>;
+/** Makes the clock and Android's buttons light or dark as the page behind them needs it, and as the app has them without one. */
+function Bars({ edges }: { edges?: Edges }) {
+  const { dark } = useTheme(), [clock, buttons] = [edges?.top, edges?.bottom].map(color => (color ? isDark(color) : dark) ? "light" as const : "dark" as const);
+  // Each screen of an iPhone has its own clock.
+  return Platform.OS === "ios" ? <Stack.Screen options={{ statusBarStyle: clock }} /> : <><StatusBar style={clock} /><NavigationBar style={buttons} /></>;
+}
+
+/** An iPhone's web view fills the screen: the system keeps the start of the page below the clock and puts its color around it.
+    Android's does not know how, so there the page has the screen below the clock and above the three buttons, if there are any,
+    and the app continues its colors. */
+function Screen({ edges, children }: { edges?: Edges; children: ReactNode }) {
+  const top = useTopSpace(), { bottom } = useSafeAreaInsets();
+  if (Platform.OS === "ios") return <View className="flex-1 bg-background">{children}</View>;
+  // The line that stands for gestures needs less, and a page may run under that.
+  const height = bottom > 40 ? bottom : 0;
+  return (
+    <View className="flex-1 bg-background" style={{ paddingTop: top, paddingBottom: height, ...(edges && { backgroundColor: edges.top }) }}>
+      {children}
+      <View className="absolute inset-x-0 bottom-0" style={{ height, backgroundColor: edges?.bottom }} />
+    </View>
+  );
 }
 
 function Unopened({ problem, library: { name, email, person }, onBack, onOpen }: { problem: NonNullable<Reading["problem"]>; library: Library; onBack: () => void; onOpen: () => void }) {

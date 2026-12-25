@@ -13,7 +13,7 @@ import Start from "../src/app/index.tsx";
 import { loadCover, openArtifact, previewAddress, readArtifacts, readFolders, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
-import { DataProvider } from "../src/data.ts";
+import { DataProvider, type Data } from "../src/data.ts";
 import { pinsOf } from "../src/pins.ts";
 import { recentsOf, rememberOpened, rememberWord } from "../src/recents.ts";
 import { sampleData } from "../src/samples/data.ts";
@@ -327,10 +327,10 @@ describe("the page of a library", () => {
   let root: Root;
   const went: string[] = [];
   const shared: string[][] = [];
-  let page = <Start />;
+  let page = <Start />, world: Partial<Data> = {};
   function App() {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
-    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); } }}>{page}</DataProvider>;
+    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, openArtifact, previewAddress, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, recents: recentsOf, rememberOpened, rememberWord, share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); }, ...world }}>{page}</DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
@@ -344,6 +344,7 @@ describe("the page of a library", () => {
 
   beforeEach(() => {
     page = <Start />;
+    world = {};
     went.length = shared.length = 0;
     root = createRoot(document.body.appendChild(document.createElement("main")));
   });
@@ -383,7 +384,12 @@ describe("the page of a library", () => {
       await draw();
     };
     const frame = () => document.querySelector("iframe") && (webView.told.source as { uri: string }).uri;
-    const comes = () => act(async () => webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never));
+    /** The page is there, with these colors at its edges. */
+    const comes = (top = "", bottom = top) => act(async () => {
+      webView.told.onLoadStart!({} as never);
+      webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never);
+      (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom } });
+    });
     const fails = (statusCode: number) => act(async () => { webView.told.onHttpError!({ nativeEvent: { statusCode } } as never); await settled(); });
     afterEach(() => window.history.replaceState(null, "", "/"));
 
@@ -424,6 +430,36 @@ describe("the page of a library", () => {
       [away, refuses] = [false, {}];
       await press("Try again");
       assert.ok(frame());
+    });
+
+    for (const system of ["ios", "android"] as const) it(`has a clock that can be read on the page, and the app's own without one, on ${system}`, async () => {
+      const was = Platform.OS;
+      Platform.OS = system;
+      try {
+        await add("alex");
+        await visit("slug=a&title=A");
+        assert.equal(bars.clock, "dark");
+        await comes("#0b1020", "#ffffff");
+        assert.equal(bars.clock, "light");
+        if (system === "android") assert.equal(bars.buttons, "dark");
+        await fails(500);
+        assert.deepEqual([bars.clock, text().includes("This artifact didn’t open")], ["dark", true]);
+      } finally {
+        Platform.OS = was;
+      }
+    });
+
+    it("leaves to the browser what uses more of the server than the app can do, also a name that it does not know", async () => {
+      await add("alex");
+      const uses = async (...names: string[]) => {
+        phone.went.length = went.length = 0;
+        world = { previewAddress: async (...asked) => { const answer = await previewAddress(...asked); return answer.ok ? { ...answer, address: { ...answer.address, uses: names } } : answer; } };
+        await visit(`slug=a&title=A&version=v3&${names}`);
+        await act(async () => root.render(null));
+        return [...went, ...phone.went];
+      };
+      assert.deepEqual(await uses(), []);
+      for (const name of ["db", "something-new"]) assert.deepEqual(await uses(name), [`${team}/s/a?version=v3`, "back"]);
     });
 
     it("leads from a dead link to the first page", async () => {

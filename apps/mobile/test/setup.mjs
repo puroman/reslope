@@ -130,9 +130,9 @@ const CardLink = ({ children, ...props }) => {
 const Link = Object.assign(props => createElement(props.asChild ? CardLink : TextLink, props), { Trigger: () => null, Menu: () => null, MenuAction: () => null });
 mock.module("expo-router", () => ({
   Link,
-  Stack: { Screen: ({ options: { title, headerLeft } }) => title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title), SearchBar, Toolbar },
+  Stack: { Screen: ({ options: { title, headerLeft, statusBarStyle } }) => { useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; }, [statusBarStyle]); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar },
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
-  router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
+  router: Object.fromEntries(["navigate", "dismissTo", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
   useFocusEffect: effect => useEffect(() => {
     let end = effect();
@@ -143,7 +143,12 @@ mock.module("expo-router", () => ({
   }, [effect]),
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
-mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
+mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0, useTheme: () => ({ dark: false }) }));
+/** How the clock and Android's buttons are drawn now. */
+globalThis.bars = {};
+const bar = name => ({ style }) => { useEffect(() => { bars[name] = style; }, [style]); return null; };
+mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
+mock.module("expo-navigation-bar", () => ({ NavigationBar: bar("buttons") }));
 mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
 mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null }));
 /** The theme the app asked for last, and the one that what lies behind the pages was made for. */

@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Platform } from "react-native";
 import type { WebViewProps } from "react-native-webview";
-import { ArtifactView } from "../src/parts/artifact-view.tsx";
+import { ArtifactView, type Edges } from "../src/parts/artifact-view.tsx";
 import { setAllowsHttp } from "../src/settings.ts";
 
 const address = "https://team.example.test/api/preview/report~key/";
@@ -13,10 +13,13 @@ let links: string[];
 let stops: number;
 let fails: string[];
 let shows: number;
-const draw = (to = address, name = "ver_1") => act(async () => root.render(<ArtifactView address={to} page={name} onFail={why => fails.push(why)} onLink={link => links.push(link)} onShow={() => { shows++; }} onStop={() => { stops++; }} />));
+let edges: Edges[];
+const draw = (to = address, name = "ver_1") => act(async () => root.render(<ArtifactView address={to} page={name} onFail={why => fails.push(why)} onLink={link => links.push(link)} onShow={() => { shows++; }} onEdges={each => edges.push(each)} onStop={() => { stops++; }} />));
 const page = () => document.querySelector("iframe");
 const finger = (type: string, pageX = 100, pageY = 100) => act(async () => { page()!.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pageX, pageY })); });
 const tap = async () => { await finger("touchstart"); await finger("touchend"); };
+/** The patched library has looked at what is on the screen. */
+const look = (top: string, bottom = top) => act(async () => (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom } }));
 /** The patched library reports a link that it refused to load. */
 const report = (targetUrl: string) => act(async () => webView.told.onOpenWindow!({ nativeEvent: { targetUrl } } as Parameters<NonNullable<WebViewProps["onOpenWindow"]>>[0]));
 
@@ -25,6 +28,7 @@ beforeEach(() => {
   stops = 0;
   fails = [];
   shows = 0;
+  edges = [];
   webView.told = {};
   webView.scripts.length = 0;
   webView.made = 0;
@@ -41,8 +45,8 @@ afterEach(async () => {
 // Each of these closes something. Look at `bun run --cwd apps/mobile hostile` on both systems before you change one.
 it("tells the library exactly this", async () => {
   await draw();
-  const { ref: _view, onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadStart, onLoadProgress, onError, onHttpError, renderError, ...told } = webView.told as WebViewProps & { ref: unknown };
-  for (const handler of [onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadStart, onLoadProgress, onError, onHttpError, renderError]) assert.equal(typeof handler, "function");
+  const { ref: _view, onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadStart, onLoadProgress, onPageEdges, onError, onHttpError, renderError, ...told } = webView.told as WebViewProps & { ref: unknown; onPageEdges: unknown };
+  for (const handler of [onFileDownload, onOpenWindow, onContentProcessDidTerminate, onRenderProcessGone, onLoad, onLoadStart, onLoadProgress, onPageEdges, onError, onHttpError, renderError]) assert.equal(typeof handler, "function");
   assert.deepEqual(told, {
     source: { uri: address },
     dialogTitle: "Message from this artifact",
@@ -67,7 +71,6 @@ it("tells the library exactly this", async () => {
     allowsBackForwardNavigationGestures: false,
     allowsLinkPreview: false,
     autoManageStatusBarEnabled: false,
-    contentInsetAdjustmentBehavior: "always",
     mixedContentMode: "never",
     webviewDebuggingEnabled: false,
     originWhitelist: ["*"],
@@ -134,19 +137,34 @@ it("knows the folder that the page has, however often it was renewed before the 
   assert.equal(base(address), third);
 });
 
-it("says once for each web view that a page comes, and never for one that did not", async () => {
+it("says once for each web view that a page can be seen, and never for one that did not come", async () => {
   await draw();
+  await answered();
   assert.equal(shows, 0);
-  await answered();
-  await answered();
+  await look("");
+  await look("#ffffff");
+  await act(async () => webView.told.onLoad!({} as never));
   await draw("https://team.example.test/api/preview/report~key2/");
   assert.equal(shows, 1);
   await draw(address, "ver_2");
   await act(async () => {
     webView.told.onHttpError!({ nativeEvent: { statusCode: 404 } } as never);
-    webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never);
+    webView.told.onLoad!({} as never);
   });
   assert.deepEqual([shows, fails], [1, ["missing"]]);
+});
+
+it("shows a page that has nothing to see too, once it is there", async () => {
+  await draw();
+  await act(async () => webView.told.onLoad!({} as never));
+  assert.equal(shows, 1);
+});
+
+it("passes on the colors at the edges of the page, but not that they are not known yet", async () => {
+  await draw();
+  await look("");
+  await look("#0b1020", "#ffffff");
+  assert.deepEqual(edges, [{ top: "#0b1020", bottom: "#ffffff" }]);
 });
 
 it("gives an open page its renewed address, and loads nothing again", async () => {
@@ -244,6 +262,9 @@ it("passes on a web link that a person tapped, and no other", async () => {
   assert.deepEqual(links, []);
   await report("https://example.test/tapped");
   assert.deepEqual(links, ["https://example.test/tapped"]);
+  // The same tap opens nothing more.
+  await report("https://example.test/script");
+  assert.equal(links.length, 1);
 });
 
 it("keeps the address of a preview to itself", async () => {
@@ -257,7 +278,10 @@ it("keeps the address of a preview to itself", async () => {
     await report(`${server}.${secret}`);
   }
   assert.deepEqual(links, []);
-  for (const link of [`${server}/base/a/report`, "https://example.test/api/preview/x/"]) await report(link);
+  for (const link of [`${server}/base/a/report`, "https://example.test/api/preview/x/"]) {
+    await tap();
+    await report(link);
+  }
   assert.deepEqual(links, [`${server}/base/a/report`, "https://example.test/api/preview/x/"]);
 });
 

@@ -32,3 +32,5 @@ declare const searchBar: import("react-native-screens").SearchBarProps & { told:
 /** What waits for Android's way back. */
 declare const wayBack: (() => boolean)[];
 declare const keyboard: Record<string, ((event: { endCoordinates: { height: number; screenY: number } }) => void) | undefined>;
+/** How the clock and Android's buttons are drawn now. */
+declare const bars: { clock?: string; buttons?: string };
