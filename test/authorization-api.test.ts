@@ -85,13 +85,31 @@ it.each(["outsider", "foreign tenant", "owner", "global admin", "wildcard"])("re
   };
   expect((await w.grant(...invalid[kind])).status).toBe(400);
 });
-it("denies a write with an empty cookie", async () => {
-  const w = await workspace();
-  expect((await w.grant(everyone, "viewer", "")).status).toBe(403);
-});
-it("refuses to list bindings to someone outside the tenant", async () => {
-  const w = await workspace();
-  expect((await bindings.GET(w.list(w.outsider))).status).toBe(403);
+it("answers about an artifact or a role that somebody cannot see as about one that does not exist", async () => {
+  const w = await workspace(), { id } = await (await w.grant(reader(w.member.id))).json(), stranger = await identity();
+  await putTenantAdmin(query, "init", w.owner.id, true, null);
+  const [{ id: admin }] = await query("SELECT id FROM role_bindings WHERE resource_tenant_id='init' AND subject_user_id=$1", [w.owner.id]);
+  const read = async (answer: Promise<Response>) => { const { status } = await answer; return [status, await (await answer).text()]; };
+  const missing = [404, JSON.stringify({ error: "Resource not found" })];
+  for (const { cookie } of [w.outsider, stranger, { cookie: "" }]) {
+    for (const filter of [w.filter, "?resourceType=site&resourceId=nothing"]) for (const get of [bindings.GET, roles, subjects])
+      expect(await read(get(request(cookie, filter + "&subjectType=user")))).toEqual(missing);
+    for (const resource of [w.resource, { type: "site", id: "nothing" }])
+      expect(await read(bindings.POST(request(cookie, "", "POST", { resource, subject: everyone, roleId: "viewer" })))).toEqual(missing);
+    for (const role of [id, String(admin), "nothing"]) {
+      expect(await read(bindings.DELETE(request(cookie, "", "DELETE", { expectedRevision: 1 }), target(role)))).toEqual(missing);
+      expect(await read(bindings.PATCH(request(cookie, "", "PATCH", { roleId: "editor", expectedRevision: 1 }), target(role)))).toEqual(missing);
+    }
+  }
+  await query("UPDATE sites SET taken_down_at=1 WHERE id=$1", [w.site.id]);
+  for (const get of [bindings.GET, roles, subjects]) expect(await read(get(request(w.outsider.cookie, w.filter + "&subjectType=user")))).toEqual(missing);
+  expect(await read(w.remove(id, 1, w.outsider))).toEqual(missing);
+  expect((await bindings.GET(w.list(w.owner))).status).toBe(200);
+  await query("UPDATE sites SET taken_down_at=NULL WHERE id=$1", [w.site.id]);
+  // Who can open the artifact knows that it exists.
+  expect((await bindings.GET(w.list(w.member))).status).toBe(403);
+  expect((await w.remove(id, 1, w.member)).status).toBe(403);
+  expect((await w.remove(id, 1)).status).toBe(200);
 });
 
 it("combines personal, tenant and global rights and invalidates a removed global grant", async () => {

@@ -1,11 +1,11 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { session, WebContentsView, type WebPreferences } from "electron";
-import { validArguments, type Calls, type Screen, type State } from "./calls";
+import { validArguments, type Calls, type Show, type State } from "./calls";
 
 const folder = join(import.meta.dirname, "app");
 const address = pathToFileURL(join(folder, "index.html")).href;
-const files = ["index.html", "page.js", "app.css", "tokens.css"].map(name => pathToFileURL(join(folder, name)).href);
+const files = ["index.html", "page.js", "app.css", "tokens.css", "InterVariable.woff2"].map(name => pathToFileURL(join(folder, name)).href);
 
 /** The app's own strip and screens. It shows only files that ship with the app, and it alone has a preload script. */
 export function createAppView(isolated: WebPreferences, handlers: Calls) {
@@ -36,6 +36,6 @@ export function createAppView(isolated: WebPreferences, handlers: Calls) {
     /** Also brings the view back after its process has ended. */
     load: () => contents.loadURL(address),
     sendState: (state: State) => { if (!contents.isDestroyed()) contents.send("state", state); },
-    show: (screen: Screen | "switch-account" | null) => contents.send("show", screen),
+    show: (screen: Show) => contents.send("show", screen),
   };
 }

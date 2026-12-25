@@ -140,7 +140,7 @@ it("sends nothing to an address that cannot be used", async () => {
 const old = { displayName: "Team", signInEnabled: true };
 it.each([
   ["no answer", never, { problem: "unreachable" }],
-  ["a proxy without its server", says("Bad gateway", 502), { problem: "unreachable" }],
+  ["a proxy without its server", says("Bad gateway", 502), { problem: "unreachable", status: 502 }],
   ["a redirect", says("", 302), { problem: "moved" }],
   ["a web page", says("<!doctype html>"), { problem: "other" }],
   ["an empty or cut answer", says(""), { problem: "other" }],
@@ -177,4 +177,13 @@ it("cleans the name that a server chose", async () => {
   expect(await nameOf(" Team\u202e\n\u200b  A ")).toBe("Team A");
   for (const blank of ["", "\u0000 ", "\u3164", "\u2800 \u2800", "\u115f\u1160\uffa0"]) expect(await nameOf(blank)).toBe("team.example.test");
   expect(await nameOf("x".repeat(500))).toBe("x".repeat(60));
+  // Accents that are stacked would cover the lines around the name. The marks that a language needs, and emoji, stay as they are.
+  expect(await nameOf("T" + "\u0301".repeat(40) + "eam")).toBe("T" + "\u0301".repeat(5) + "eam");
+  expect(await nameOf("T" + "\u0301\u200d".repeat(40) + "eam")).toBe("T" + "\u200d\u0301".repeat(5).slice(1) + "\u200deam");
+  // The two Burmese words have four and more marks on a letter, some beside it. The Hebrew and the Tibetan letter have five each.
+  for (const name of ["လျှို့ဝှက်", "မြှုံ့", "\u05e9\u05bc\u05c1\u05b8\u05bd\u0591", "\u0f56\u0fb7\u0fb2\u0f71\u0f74\u0f83", "Vie\u0302\u0323t", "\u05e9\u05bc\u05c1\u05b8\u0591", "\u0f66\u0f92\u0fb2\u0f74\u0f56", "\u2764\ufe0f\u200d\ud83d\udd25"]) expect(await nameOf(name)).toBe(name);
+  // A long run of joiners is no work.
+  const start = performance.now();
+  expect(await nameOf("a" + "\u200d".repeat(9999))).toBe("a" + "\u200d".repeat(59));
+  expect(performance.now() - start).toBeLessThan(50);
 });

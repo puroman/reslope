@@ -294,7 +294,7 @@ for (const mount of ["", "/migration"]) {
     await json(owner, endpoint + "/shares/" + share.share.id, "PATCH", { grants: [] });
     await assertInvalidated(shared!);
     await guest.goto(publicUrl + "/v/" + share.token);
-    assert.match(await guest.$eval("h1", heading => heading.textContent), /not on this link's access list/);
+    assert.match(await guest.$eval("main", main => main.textContent), /Access denied.*not on this link's access list/);
     assert.equal(await guest.$("iframe.fs-frame"), null);
 
     const active = await iframe(guest, publicUrl + "/v/" + administrativeShare.token);

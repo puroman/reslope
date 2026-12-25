@@ -243,7 +243,7 @@ function maintenance(admin: Command, { emit, confirmation }: Session, { asAdmin,
     .action((name: string, { dryRun, yes }: Flags) => {
       const task = tasks[name], { question, setting, off, summary, failed, more } = task;
       if (dryRun && name !== "reconcile") usage(t("The server has no preview for {task}, only for reconcile. Nothing was sent. What it does: reslope admin maintenance run --help", { task: name }));
-      const confirm = question ? confirmation(yes ?? dryRun) : undefined;
+      const confirm = question ? confirmation(yes ?? dryRun, name === "reconcile") : undefined;
       return asAdmin(async c => {
         const readDays = async () => {
           const row = setting === undefined ? undefined : (await readSettings(c)).find(row => row.key === setting);

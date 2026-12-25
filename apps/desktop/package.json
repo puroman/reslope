@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "bun dev.mjs",
     "typecheck": "bun ../../node_modules/typescript-compiler/bin/tsc --project tsconfig.json",
-    "test": "bun test ./test/rules.test.mts ./test/servers.test.mts ./test/clean-up.test.mts ./test/style.test.mts ./test/flow.test.mts ./test/sidebar.test.mts ./test/unread.test.mts ./test/local.test.mts",
+    "test": "bun test ./test/rules.test.mts ./test/servers.test.mts ./test/clean-up.test.mts ./test/style.test.mts ./test/flow.test.mts ./test/sidebar.test.mts ./test/unread.test.mts ./test/window-place.test.mts ./test/local.test.mts",
     "test:electron": "bun test --timeout 60000 ./test/electron.test.mts ./test/sign-in.test.mts",
     "postgres": "sh postgres/build.sh && bun run postgres:test",
     "postgres:test": "bun test --timeout 60000 ./postgres/postgres.test.mts",

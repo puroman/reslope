@@ -5,7 +5,7 @@ import { assertSessionCurrent, currentSite } from "@/lib/authorized-commit";
 import { requirePermission } from "@/lib/authz";
 import { rbacTransaction } from "@/lib/db";
 import { getUserByVerifiedEmail } from "@/lib/db-accounts";
-import { isGuestUser } from "@/lib/guest";
+import { assertMayOwn } from "@/lib/guest";
 import { detachMainLink } from "@/lib/main-link";
 import { recordRbacAudit } from "@/lib/rbac-access";
 import { csrfSafe, resolveSession } from "@/lib/session";
@@ -29,7 +29,7 @@ function transfer(request: Request, session: Session | null, id: string, ownerId
       JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
       WHERE m.tenant_id=$1 AND m.user_id=$2`, [site.tenantId, ownerId]);
     if (!member) throw new EditForbiddenError("The new owner must be an active member of this tenant");
-    if (await isGuestUser(ownerId, q)) throw new EditForbiddenError("Artifacts cannot be transferred to a guest account");
+    await assertMayOwn(q, ownerId);
 
     const record = (event: string, detail: string) => recordRbacAudit(q, site.tenantId, actor.userId, event, id, detail);
     if (site.ownerId !== ownerId) {

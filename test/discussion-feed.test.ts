@@ -311,6 +311,13 @@ describe("the open discussion", () => {
     expect(shown()).toEqual(["a-root", "a-later"]);
     expect(feed.getState().selected!.permissions.messages).toHaveProperty("a-later");
   });
+  it("tells replies that did not load from a change that was not saved", async () => {
+    const { feed, source } = await started("ada", [row("a", { more: "next" })]);
+    feed.select(feed.getState().rows[0]);
+    source.replies.mockRejectedValueOnce(refusal(503));
+    await feed.loadReplies();
+    expect(feed.getState().problem).toMatchObject({ from: "read" });
+  });
   it("loses only the discussion that disappears while its replies are read again", async () => {
     const { feed, source, ids, lost } = await started("ada", [row("a", { more: "next" }), row("b")]);
     feed.select(feed.getState().rows[0]);
