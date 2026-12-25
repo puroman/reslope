@@ -145,6 +145,8 @@ export function createReading(ask: Ask, version?: string) {
     /** Another version takes the place of the page as soon as the server has said where it is. Otherwise the page stays, and
         this gives what the server said. Nothing if the page went on by itself meanwhile. */
     async choose(id: string, opens: (address: PreviewAddress) => boolean) {
+      // The list still takes taps while it slides away. What brings the page back goes on.
+      if (!reading.address) return;
       const answer = await question({ version: id });
       if (!answer) return;
       if (answer.ok && opens(answer.address)) {

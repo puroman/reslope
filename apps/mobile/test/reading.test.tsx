@@ -214,6 +214,14 @@ describe("another version", () => {
     assert.deepEqual([asked.length, asked.at(-1)!.which], [length + 1, same]);
   });
 
+  it("cannot be chosen without a page, and what brings that back goes on", async () => {
+    void reading.failed("missing");
+    const { length } = asked;
+    assert.deepEqual([await reading.choose("v2", all), asked.length], [undefined, length]);
+    await answer("other", "v2");
+    assert.equal(what(), "other");
+  });
+
   it("says nothing if the page went away meanwhile", async () => {
     const chosen = reading.choose("v2", all);
     await reading.failed("problem");

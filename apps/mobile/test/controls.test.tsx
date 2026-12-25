@@ -13,13 +13,14 @@ const settled = () => new Promise(done => setTimeout(done, 5));
 const artifact: Artifact = { slug: "a", title: "Title of a", kind: "single", own: true, updatedAt: 0, official: true, pinned: false, page: "/s/a?version=v3" };
 const version = (number: number, more: Partial<Version> = {}): Version => ({ id: `v${number}`, number, current: false, official: false, createdAt: Date.now() - 2 * 3_600_000, own: false, author: "Mei Tanaka", ...more });
 /** What the page did: where it led, what it shared, what the server was asked. */
-let did: string[], root: Root, opened: Artifact[], place: Place, world: Partial<Data>, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, uses: Record<string, string[]>, moves: { mock: { calls: { arguments: Parameters<typeof PanResponder.create> }[] }; restore: () => void } & object;
+let did: string[], root: Root, opened: Artifact[], place: Place, world: Partial<Data>, card: string | undefined, versions: Version[] | "unreachable" | "problem", audience: Audience | undefined, refused: Record<string, "missing" | "unreachable" | "problem">, slow: Promise<unknown> | undefined, uses: Record<string, string[]>, moves: { mock: { calls: { arguments: Parameters<typeof PanResponder.create> }[] }; restore: () => void } & object;
 
 function Page() {
   return (
     <DataProvider value={{ ...sampleData, allowsHttp: false, setAllowsHttp() {}, openLibrary() {},
       previewAddress: async (_library, _slug, _signal, { version: id = "v4" }) => {
         did.push(`ask ${id}`);
+        await slow;
         return refused[id] ? { ok: false, reason: refused[id] } : { ok: true, address: { url: `https://team.example.test/api/preview/${id}~key/`, versionId: id, binding: "b", expiresAt: Date.now() + 1_800_000, uses: uses[id] } };
       },
       readVersions: async () => { did.push("versions"); return typeof versions === "string" ? { ok: false, reason: versions } : { ok: true, versions }; },
@@ -49,7 +50,7 @@ const visit = async () => { await draw(); await comes(); };
 beforeEach(() => {
   Platform.OS = "ios";
   [did, opened, place, world] = [[], [artifact], { side: "right", height: 0 }, {}];
-  [card, versions, audience, refused, uses] = ["v3", [version(3, { current: true, official: true })], undefined, {}, {}];
+  [card, versions, audience, refused, uses, slow] = ["v3", [version(3, { current: true, official: true })], undefined, {}, {}, undefined];
   Object.assign(screenReader, { on: false, at: undefined });
   viewSize = { width: 400, height: 800 };
   dropPins(team.id);
@@ -390,6 +391,61 @@ describe("the version on the screen", () => {
       assert.ok(!text().includes(words));
       await act(async () => root.render(null));
     }
+  });
+
+  it("is covered while the server is slow to say where the other one is, and there again if that does not open", async () => {
+    const covered = () => Boolean(document.querySelector("[aria-label='Title of a']"));
+    for (const why of ["unreachable", undefined] as const) {
+      refused = why ? { v2: why } : {};
+      await visit();
+      const { made } = webView;
+      await press("Official · v3. Versions");
+      const { promise, resolve } = Promise.withResolvers<void>();
+      slow = promise;
+      await choose("Version 2");
+      assert.deepEqual([covered(), shown(), page(), webView.made, text().includes("Couldn’t")], [true, [], "v3", made, false]);
+      await act(async () => { resolve(); await settled(); });
+      if (why) assert.deepEqual([covered(), shown(), page(), webView.made, text().includes("Couldn’t open version 2")], [false, bare, "v3", made, true]);
+      else {
+        assert.deepEqual([covered(), page()], [true, "v2"]);
+        await comes();
+        assert.deepEqual([covered(), tag()], [false, "Older · v2"]);
+      }
+      // Who leaves meanwhile hears nothing of the answer.
+      const late = Promise.withResolvers<void>();
+      slow = late.promise;
+      await press(`${tag()}. Versions`);
+      await choose("Version 1");
+      did = [];
+      await act(async () => root.render(null));
+      await act(async () => { late.resolve(); await settled(); });
+      assert.deepEqual([did, text()], [[], ""]);
+      slow = undefined;
+    }
+  });
+
+  it("cannot be chosen any more once a link in the page has led nowhere", async () => {
+    refused = { v2: "problem" };
+    await visit();
+    await press("Official · v3. Versions");
+    const { promise, resolve } = Promise.withResolvers<void>();
+    slow = promise;
+    await act(async () => { webView.told.onHttpError!({ nativeEvent: { statusCode: 404 } } as never); await settled(); });
+    assert.equal(row("Version 2"), undefined);
+    await act(async () => { resolve(); await settled(); });
+    assert.match(text(), /This page isn’t here/);
+  });
+
+  it("does not stay covered if the page fails while the server is asked for another one, whose answer never comes", async () => {
+    await visit();
+    await press("Official · v3. Versions");
+    slow = new Promise(() => {});
+    await choose("Version 2");
+    slow = undefined;
+    await act(async () => { webView.told.onHttpError!({ nativeEvent: { statusCode: 404 } } as never); await settled(); });
+    await press("Go to the first page");
+    await comes();
+    assert.deepEqual([document.querySelector("[aria-label='Title of a']"), shown(), page()], [null, bare, "v3"]);
   });
 
   it("stays too if the other one needs the browser", async () => {
