@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -49,7 +50,35 @@ it("says what a folder takes on the disk and what is free there", async () => {
     const { used, free } = await spaceOf(folder);
     assert.ok(used >= 1_000_000 && used < 1_200_000 && free > 0, `${used} ${free}`);
   } finally { rmSync(folder, { recursive: true, force: true }); }
-  assert.deepEqual(await spaceOf(join(folder, "gone")), { used: 0, free: 0 });
+  // Nobody can say what is free where nothing is.
+  assert.deepEqual(await spaceOf(join(folder, "gone")), { used: 0, free: undefined });
+});
+
+it("counts what stays while files and folders come and go, and says no sum if it cannot read a folder", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "reslope-space-")), locked = join(folder, "locked");
+  try {
+    writeFileSync(join(folder, "large"), Buffer.alloc(5_000_000, 1));
+    let going = true;
+    const busy = (async () => {
+      for (let turn = 0; going; turn = (turn + 1) % 20) {
+        await mkdir(join(folder, "new" + turn, "deep"), { recursive: true });
+        await writeFile(join(folder, "new" + turn, "deep/file"), "1");
+        await rm(join(folder, "new" + (turn + 10) % 20), { recursive: true, force: true });
+      }
+    })();
+    const counts: (number | undefined)[] = [];
+    for (let count = 0; count < 100; count++) counts.push((await spaceOf(folder)).used);
+    going = false;
+    await busy;
+    assert.deepEqual(counts.filter(used => !(used! >= 5_000_000 && used! < 6_000_000)), []);
+    mkdirSync(locked, { mode: 0 });
+    // The administrator of Linux can read everything.
+    if (process.getuid!()) assert.equal((await spaceOf(folder)).used, undefined);
+    assert.ok((await spaceOf(folder)).free! > 0);
+  } finally {
+    if (existsSync(locked)) chmodSync(locked, 0o700);
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 it("starts, runs and stops", async () => {
