@@ -14,7 +14,7 @@
 html, body { height: 100%; margin: 0; background: transparent; }
 body { display: flex; flex-direction: column; overflow: hidden; color: var(--foreground); font: var(--body); -webkit-font-smoothing: antialiased; user-select: none; }
 button, input { font: inherit; color: inherit; }
-h1, h2, p, ul { margin: 0; padding: 0; list-style: none; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; list-style: none; }
 :is(button, input):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 svg { flex: none; display: block; }
 
@@ -50,14 +50,19 @@ svg { flex: none; display: block; }
 .col { max-width: 720px; margin: 0 auto; display: grid; gap: 12px; }
 .sec { display: flex; align-items: end; gap: 12px; }
 .sec > div { flex: 1; min-width: 0; }
-.sec h2 { font: 600 14px/20px var(--font-ui); }
-.sec p { margin-top: 2px; color: var(--color-text-secondary); font: var(--ui); }
+.sec h2, .sec h3 { font: 600 14px/20px var(--font-ui); overflow-wrap: anywhere; }
+.sec .btn { flex: none; }
+section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+.sec p { margin-top: 2px; color: var(--color-text-secondary); font: var(--ui); overflow-wrap: anywhere; }
 .rows { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-xs); }
 .rows.clip { overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px 8px 14px; }
 .row + .row { border-top: 1px solid var(--border); }
 .row .main { flex: 1; min-width: 0; }
 .row .main > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Accounts can differ only at their end. */
+.row .main.wrap b { white-space: normal; overflow-wrap: anywhere; }
+.row .btn { flex: none; }
 .row b { font: var(--ui-strong); }
 .who { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: var(--primary-foreground); font: 600 11px/1 var(--font-ui); }
 .row small { color: var(--muted-foreground); font: var(--small); }

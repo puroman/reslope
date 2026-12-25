@@ -1,14 +1,23 @@
 /** Independent links: what the commands show of one, and what a change to it means. */
 import { randomInt } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import type { Command } from "commander";
 import type { LinkChange, LinkMode, LinkPerson, ShareLink, SharePolicy } from "./client.js";
 import { oneLine, t } from "./i18n.js";
-import { usage } from "./outcome.js";
+import { CliError, EXIT, usage } from "./outcome.js";
 
 const MODES: LinkMode[] = ["view", "comment", "edit"];
 const DAY_MS = 86_400_000;
 /** As on the server: without the characters that people mistype. */
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 export const newPasscode = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+
+export interface PasscodePlace { out?: string; showPasscode?: true }
+export const passcodeOptions = (command: Command) => command.option("--out <file>", t("write the passcode to this new private file")).option("--show-passcode", t("print the passcode"));
+export const fileExists = (file: string) => new CliError(t("{file} exists already. Name a new file for the passcode.", { file }), EXIT.usage);
+/** Never overwrites a file. */
+export const writePasscode = (file: string, passcode: string) => writeFile(file, passcode + "\n", { mode: 0o600, flag: "wx" })
+  .catch((error: NodeJS.ErrnoException) => { throw error.code === "EEXIST" ? fileExists(file) : error; });
 
 const emailOf = (person: LinkPerson) => person.email?.toLowerCase();
 const samePerson = (a: LinkPerson, b: LinkPerson) => !!a.userId && a.userId === b.userId || !!a.email && emailOf(a) === emailOf(b);

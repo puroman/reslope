@@ -4,7 +4,7 @@ import { ApiError } from "./client.js";
 import { AddressError } from "./config.js";
 import { t } from "./i18n.js";
 
-/** Only `admin diff` ends with `differences`. It is a result, so it prints no error. */
+/** Only `admin diff` and `versions diff` end with `differences`. It is a result, so it prints no error. */
 export const EXIT = { failed: 1, usage: 2, signIn: 3, changed: 4, partly: 5, differences: 6 } as const;
 
 interface Detail {
@@ -53,7 +53,8 @@ function statusExit(error: ApiError) {
 
 function text(error: unknown): string {
   if (!(error instanceof ApiError)) return error instanceof Error ? error.message : String(error);
-  const { status, message, currentDataVersion, currentVersionId } = error;
+  const { status, code, message, currentDataVersion, currentVersionId } = error;
+  if (code === "idempotency_conflict") return t("error {status}: the server knows this publication key already, with other files or options, or from an upload that was cancelled. This attempt published nothing. If you gave the key, look with reslope uploads operation KEY. To publish this, choose a new --operation-key", { status });
   let hint = "";
   if (currentDataVersion !== undefined) hint = t(" (current document version {n})", { n: currentDataVersion });
   else if (currentVersionId) hint = t(" (current version {id} — export again and retry)", { id: currentVersionId });

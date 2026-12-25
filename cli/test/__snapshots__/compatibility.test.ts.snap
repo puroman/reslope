@@ -51,13 +51,15 @@ Commands:
   status [dir]                     Compare a linked folder with its artifact:
                                    the same, changed here, newer on the server,
                                    or changed on both sides. Changes nothing.
-  versions                         List, restore and designate versions of an
-                                   artifact
+  versions                         List, compare, await, restore and designate
+                                   versions of an artifact
   lifecycle                        Manage artifact lifecycle
   edit [options] <slug> <path>     Edit one remote text file using exact
                                    replacements or a complete local file
-  fork <slug>                      Copy a remote artifact into a new independent
+  fork [options] <slug>            Copy a remote artifact into a new independent
                                    artifact, leaving its source unchanged
+  open [options] <slug>            Open an artifact in the browser, and print
+                                   its address
   info [options] <slug>            Inspect a remote artifact: kind, current
                                    version, files and history; optionally
                                    sharing records
@@ -66,8 +68,9 @@ Commands:
                                    read
   tags [options] [slug] [tags...]  List tag groups and tags in use; with a slug,
                                    show or replace that artifact's tags
-  set [options] <slug...>          Change an artifact's title, description, tags
-                                   or folder; creates no version
+  set [options] <slug...>          Change an artifact's title, description,
+                                   tags, folder or whether others may copy its
+                                   data; creates no version
   preview [options] <slug>         Show or set an artifact's feed card without a
                                    new version; works for single pages too
   folders                          Organize the connected personal account's
@@ -82,9 +85,10 @@ Commands:
                                    artifact
   read [options] <slug>            Read a remote report/document for summarizing
                                    or reuse; --file reads one original text file
-  comments                         Read feedback and exact context before
-                                   updating the same artifact; never marks
-                                   comments read
+  comments                         Read and write comments: read feedback and
+                                   its exact context before updating the same
+                                   artifact, answer it and resolve it. No
+                                   command here marks comments as read
   export [options] <slug>          Download the current version as a zip; prints
                                    the version id for --expected-version
   connectors                       Inspect and run Live connectors
@@ -115,6 +119,8 @@ Commands:
                                    server
   delete [options] <slug...>       Delete artifacts you own. Several are shown
                                    first, and need a yes
+  transfer [options] <slug>        Hand an artifact over to a new owner. You
+                                   cannot take it back
   mcp                              Run a local MCP server over stdio that
                                    forwards to this server's /mcp with this
                                    CLI's credential
@@ -134,6 +140,7 @@ Common tasks:
   reslope pins add YOUR_SLUG                 # keep it at the top of my library
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
+  reslope publish report.html --tag type:report --folder FOLDER_ID    # publish and file it at once
   reslope pull YOUR_SLUG                     # download into a linked folder
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
@@ -141,6 +148,9 @@ Common tasks:
   reslope comments policy YOUR_SLUG off      # who may comment: off, login or members
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
+  reslope open YOUR_SLUG                     # in the browser; --print only shows the address
+  reslope versions diff YOUR_SLUG            # what the newest version changed
+  reslope versions wait YOUR_SLUG            # until there is a new version
   reslope uploads list                       # my uploads: open, submitted, and what failed
   reslope data ls YOUR_SLUG                  # visible shared data collections
   reslope admin status                       # run the server: state, accounts, artifacts, settings
@@ -155,23 +165,50 @@ access set; manage independent links with access links
 
 Arguments:
   slug
-  state                    private | team (your organization / company sign-in)
-                           | unlisted (link access, not discoverable) | public
-                           (discoverable)
+  state                      private | team (your organization / company
+                             sign-in) | unlisted (link access, not discoverable)
+                             | public (discoverable)
 
 Options:
-  --viewers <choice>       whether signed-in people who can open it may edit:
-                           edit, view or inherit (the default)
-  -h, --help               display help for command
+  --viewers <choice>         whether signed-in people who can open it may edit:
+                             edit, view or inherit (the default)
+  -h, --help                 display help for command
 
 Commands:
-  set [options] <slug...>  Change who can open several artifacts, or their
-                           comments, together or not at all
-  show <slug...>           Show who can open my artifacts, whether readers may
-                           comment, and where that comes from
-  links                    Advanced: independent links with their own access and
-                           isolated discussion
+  set [options] <slug...>    Change who can open several artifacts, or their
+                             comments, together or not at all
+  show <slug...>             Show who can open my artifacts, whether readers may
+                             comment, and where that comes from
+  passcode [options] <slug>  Read the passcode of an artifact's main link, or
+                             replace it
+  follow [options] <slug>    Let an artifact follow its shared folder, the
+                             shared library or the sharing defaults of its owner
+                             again
+  stop [options] <slug>      Stop all sharing of an artifact: close its main
+                             link, end every independent link and remove every
+                             role
+  explain <slug>             Show what I may do with an artifact and why, and
+                             what I may do with its comments
+  links                      Advanced: independent links with their own access
+                             and isolated discussion
 For an artifact outside the workspace of an organization, team means every signed-in person except guests. access set and folders share call these people login, and refuse team without an organization.",
+  "reslope access explain": "Usage: reslope access explain [options] <slug>
+
+Show what I may do with an artifact and why, and what I may do with its comments
+
+Options:
+  -h, --help  display help for command
+It changes nothing. If you may change who can open it, it also shows the main link and the number of independent links and roles.",
+  "reslope access follow": "Usage: reslope access follow [options] <slug>
+
+Let an artifact follow its shared folder, the shared library or the sharing
+defaults of its owner again
+
+Options:
+  --dry-run   show what would change, and change nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+A shared folder counts first, then the shared library, then the defaults. It gets the defaults of this moment; a later change of them does not reach it. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
   "reslope access links": "Usage: reslope access links [options] [command]
 
 Advanced: independent links with their own access and isolated discussion
@@ -236,28 +273,44 @@ Options:
   --version-id <id>      fix the link to this version, or latest to follow the
                          newest
   --new-passcode         replace the passcode; needs --out or --show-passcode
-  --out <file>           write a new passcode to this new private file
-  --show-passcode        print a new passcode
+  --out <file>           write the passcode to this new private file
+  --show-passcode        print the passcode
   --add <email...>       invite these people to a link with policy people
   --remove <person...>   take these people off the link: email address, or the
                          user ID that access links list shows
   --dry-run              show the link before and after, and send nothing
   -h, --help             display help for command
 Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.",
+  "reslope access passcode": "Usage: reslope access passcode [options] <slug>
+
+Read the passcode of an artifact's main link, or replace it
+
+Options:
+  --reset          replace it with a new one
+  --dry-run        show what would change, and change nothing
+  --yes            do it without asking
+  --out <file>     write the passcode to this new private file
+  --show-passcode  print the passcode
+  -h, --help       display help for command
+It needs --out or --show-passcode. A new passcode ends the old one at once, also for people who have entered it already. Whoever enters a passcode can open the artifact in that browser for 12 hours. --yes and --dry-run are for --reset. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
   "reslope access set": "Usage: reslope access set [options] <slug...>
 
 Change who can open several artifacts, or their comments, together or not at all
 
 Arguments:
-  slug                artifact identifiers, up to 12
+  slug                artifact identifiers, up to 12; with --audience passcode
+                      only one
 
 Options:
   --audience <who>    who can open it; left out, it stays as it is (choices:
-                      "private", "team", "login", "unlisted", "public")
+                      "private", "team", "login", "unlisted", "public",
+                      "passcode")
   --comments <state>  whether readers may comment; left out, it stays as it is
                       (choices: "on", "off")
   --dry-run           show what would change, and change nothing
   --yes               do it without asking
+  --out <file>        write the passcode to this new private file
+  --show-passcode     print the passcode
   --discover          with --audience unlisted: list them in Discover too, which
                       is the same as public
   --no-discover       with --audience unlisted: not in Discover, as without this
@@ -270,6 +323,7 @@ Audiences:
   login     every signed-in person on this server, except guests
   unlisted  anyone who has the link, without signing in
   public    everybody, and it is listed in Discover
+  passcode  anyone who has the link and the passcode; for one artifact, with --out or --show-passcode
 
 It always shows first how each artifact changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. An artifact that changes counts as set by hand from then on, so it no longer follows its folder, your library or your defaults. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are.",
   "reslope access show": "Usage: reslope access show [options] <slug...>
@@ -283,6 +337,16 @@ Arguments:
 Options:
   -h, --help  display help for command
 It comes from your own choice (manual), a shared folder (folder), your shared library (all) or the sharing defaults (default). What came from the defaults stays when the defaults change. Exit code 5: some are not there or not your own; each is named. For an artifact of somebody else, use access SLUG.",
+  "reslope access stop": "Usage: reslope access stop [options] <slug>
+
+Stop all sharing of an artifact: close its main link, end every independent link
+and remove every role
+
+Options:
+  --dry-run   show what would change, and change nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and the operator token can do this here. Administrators of the workspace or of the server can do it on the website. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
   "reslope accounts": "Usage: reslope accounts [options] [command]
 
 List, switch and remove connections: one account on one server each
@@ -768,24 +832,40 @@ Options:
 Needs the power sign-ins: reslope login --allow sign-ins.",
   "reslope comments": "Usage: reslope comments [options] [command]
 
-Read feedback and exact context before updating the same artifact; never marks
-comments read
+Read and write comments: read feedback and its exact context before updating the
+same artifact, answer it and resolve it. No command here marks comments as read
 
 Options:
-  -h, --help                         display help for command
+  -h, --help                                               display help for command
 
 Commands:
-  list [options] <slug>              Defaults to current version/current
-                                     entrance; explicit aggregate requires
-                                     management access
-  read [options] <slug> <thread-id>  Read discussion; follow messages.nextCursor
-                                     using --cursor until null
-  context <slug> <thread-id>         Exact original version, anchor, quoted
-                                     context and independent source/edit
-                                     capabilities
-  policy [options] <slug> [policy]   Show or set who may comment on an artifact
-                                     through its main link
-  help [command]                     display help for command",
+  list [options] <slug>                                    Defaults to current version/current entrance; explicit aggregate requires management access
+  read [options] <slug> <thread-id>                        Read discussion; follow messages.nextCursor using --cursor until null
+  context <slug> <thread-id>                               Exact original version, anchor, quoted context and independent source/edit capabilities
+  policy [options] <slug> [policy]                         Show or set who may comment on an artifact through its main link
+  add [options] <slug> <text>                              Start a thread about the whole artifact, on its current version
+  reply [options] <slug> <thread-id> <text>                Answer in a thread
+  edit <slug> <thread-id> <message-id> <text>              Replace the text of your own message. Its images stay
+  delete [options] <slug> <thread-id> <message-id>         Delete a message: your own, or any if you edit or run the artifact
+  resolve <slug> <thread-id...>                            Mark threads as resolved
+  reopen <slug> <thread-id...>                             Open resolved threads again
+  react [options] <slug> <thread-id> <message-id> <emoji>  Add an emoji to a message, or take yours back
+  help [command]                                           display help for command",
+  "reslope comments add": "Usage: reslope comments add [options] <slug> <text>
+
+Start a thread about the whole artifact, on its current version
+
+Arguments:
+  slug
+  text                 the text, or - to read it from standard input
+
+Options:
+  --request-id <uuid>  a UUID of your own: the same command with the same ID
+                       never writes a second comment
+  --file <path>        the page of a folder it is about (default: the first
+                       page)
+  -h, --help           display help for command
+It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions nobody. It has at most 10,000 characters. Reslope tells nobody about a new thread. People see it when they look at the comments.",
   "reslope comments context": "Usage: reslope comments context [options] <slug> <thread-id>
 
 Exact original version, anchor, quoted context and independent source/edit
@@ -793,6 +873,33 @@ capabilities
 
 Options:
   -h, --help  display help for command",
+  "reslope comments delete": "Usage: reslope comments delete [options] <slug> <thread-id> <message-id>
+
+Delete a message: your own, or any if you edit or run the artifact
+
+Arguments:
+  slug
+  thread-id   thread ID from comments list
+  message-id  message ID from comments read
+
+Options:
+  --dry-run   show what would be deleted, and delete nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+It shows the message first. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The thread and its answers stay, also when its first message goes.",
+  "reslope comments edit": "Usage: reslope comments edit [options] <slug> <thread-id> <message-id> <text>
+
+Replace the text of your own message. Its images stay
+
+Arguments:
+  slug
+  thread-id   thread ID from comments list
+  message-id  message ID from comments read
+  text        the text, or - to read it from standard input
+
+Options:
+  -h, --help  display help for command
+The mentions in the unchanged beginning and end of the text stay; the command names those that went. Nobody gets a notification about the change. If the message changed meanwhile, nothing is saved (exit code 4). The text has at most 10,000 characters.",
   "reslope comments list": "Usage: reslope comments list [options] <slug>
 
 Defaults to current version/current entrance; explicit aggregate requires
@@ -822,6 +929,20 @@ Options:
   --dry-run   show what would change and send nothing
   -h, --help  display help for command
 Setting a policy separates the artifact from the sharing of its folder or your default, so later changes there no longer reach it. Who can open it stays as it is, with one exception: if its owner has become a guest account, its main link closes. Setting the present policy changes nothing. Independent links keep their own mode.",
+  "reslope comments react": "Usage: reslope comments react [options] <slug> <thread-id> <message-id> <emoji>
+
+Add an emoji to a message, or take yours back
+
+Arguments:
+  slug
+  thread-id   thread ID from comments list
+  message-id  message ID from comments read
+  emoji       one emoji
+
+Options:
+  --remove    take your emoji back
+  -h, --help  display help for command
+People see how many reacted, not who. Nobody gets a notification.",
   "reslope comments read": "Usage: reslope comments read [options] <slug> <thread-id>
 
 Read discussion; follow messages.nextCursor using --cursor until null
@@ -830,6 +951,42 @@ Options:
   --cursor <cursor>  read another messages page
   --limit <n>        continuation page size
   -h, --help         display help for command",
+  "reslope comments reopen": "Usage: reslope comments reopen [options] <slug> <thread-id...>
+
+Open resolved threads again
+
+Arguments:
+  slug
+  thread-id   thread IDs from comments list
+
+Options:
+  -h, --help  display help for command
+Whoever started a thread may do it, and whoever edits or runs the artifact. Nobody gets a notification. Each thread is changed on its own: if some fail, the others are still changed, and the exit code is 5.",
+  "reslope comments reply": "Usage: reslope comments reply [options] <slug> <thread-id> <text>
+
+Answer in a thread
+
+Arguments:
+  slug
+  thread-id            thread ID from comments list
+  text                 the text, or - to read it from standard input
+
+Options:
+  --request-id <uuid>  a UUID of your own: the same command with the same ID
+                       never writes a second comment
+  -h, --help           display help for command
+It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions nobody. It has at most 10,000 characters. Everybody who follows the thread gets a notification in Reslope, except you. Whoever writes in a thread follows it, unless they chose not to. A resolved thread stays resolved.",
+  "reslope comments resolve": "Usage: reslope comments resolve [options] <slug> <thread-id...>
+
+Mark threads as resolved
+
+Arguments:
+  slug
+  thread-id   thread IDs from comments list
+
+Options:
+  -h, --help  display help for command
+Whoever started a thread may do it, and whoever edits or runs the artifact. Nobody gets a notification. Each thread is changed on its own: if some fail, the others are still changed, and the exit code is 5.",
   "reslope connectors": "Usage: reslope connectors [options] [command]
 
 Inspect and run Live connectors
@@ -1086,6 +1243,9 @@ Options:
   --new <text>             Replacement text, or an empty string to delete the
                            match
   --expected-version <id>  Version read before editing. Conflicts exit 4.
+  --from-version <id>      With --file: build on this earlier version instead of
+                           the current one. What came after it is not in the new
+                           version.
   --capabilities <file>    version capability declaration as a JSON file; omit
                            to inherit, use {} to clear
   -h, --help               display help for command",
@@ -1097,8 +1257,13 @@ Download the current version as a zip; prints the version id for
 Options:
   --version-id <id>  export this exact authorized version
   -o, --out <file>   output file (default <slug>.zip)
+  --with-data        add the shared data as .artifact-data/snapshot.sqlite, to a
+                     new file that only you can read (default
+                     <slug>-with-data.zip); you must manage the data
   --manifest         return the file list, version and capability declaration as
                      JSON
+  --original         the uploaded file itself, byte for byte (default <slug>
+                     with its own ending)
   -h, --help         display help for command",
   "reslope find": "Usage: reslope find [options] [query...]
 
@@ -1290,8 +1455,16 @@ What followed it then follows its shared folder, your shared library or your sha
 Copy a remote artifact into a new independent artifact, leaving its source
 unchanged
 
+Arguments:
+  slug               artifact identifier
+
 Options:
-  -h, --help  display help for command",
+  --version-id <id>  copy this version (default: the current one)
+  --with-data        copy the shared data too, or copy nothing
+  --check            only show whether the shared data can be copied, and how
+                     much; copies nothing
+  -h, --help         display help for command
+Without --with-data the copy starts with empty data. With it, the copy gets the shared data that you can read. Values that belong to one person are never copied. If the data cannot be copied, nothing is copied. If the answer is lost, look with reslope find before you repeat the command: a repeat makes one more copy.",
   "reslope grep": "Usage: reslope grep [options] <pattern> <slug>
 
 Find literal text inside one remote artifact
@@ -1313,8 +1486,9 @@ Inspect a remote artifact: kind, current version, files and history; optionally
 sharing records
 
 Options:
-  --shares    include share summaries (requires owner permission)
-  -h, --help  display help for command",
+  --shares           include share summaries (requires owner permission)
+  --version-id <id>  show the files and details of this version
+  -h, --help         display help for command",
   "reslope lifecycle": "Usage: reslope lifecycle [options] [command]
 
 Manage artifact lifecycle
@@ -1439,6 +1613,15 @@ Options:
 
 Options:
   -h, --help  display help for command",
+  "reslope open": "Usage: reslope open [options] <slug>
+
+Open an artifact in the browser, and print its address
+
+Options:
+  --version-id <id>  open this version
+  --print            only print the address
+  -h, --help         display help for command
+The browser uses its own sign-in. The address never contains a token.",
   "reslope outline": "Usage: reslope outline [options] <slug>
 
 Show the extracted text outline of an artifact
@@ -1506,6 +1689,10 @@ Options:
   --expected-version <id>          require this current artifact version before
                                    writing
   --expected-preview-revision <n>  require this preview revision before writing
+  --save <file>                    save the picture that the library shows to
+                                   this file
+  --for <what>                     with --save: the picture that chats show for
+                                   a link to the artifact (choices: "link")
   -h, --help                       display help for command",
   "reslope publish": "Usage: reslope publish [options] <path>
 
@@ -1532,7 +1719,15 @@ Options:
   -s, --share <policy>   deprecated advanced share: public, login, email,
                          passcode, or none (default); creates an independent
                          discussion (default: false)
-  -h, --help             display help for command",
+  --tag <tag>            save this tag with it (repeatable, e.g. --tag
+                         project:cloud --tag type:report)
+  --card <json>          feed card as JSON, as for reslope preview --card
+  --card-png <file>      feed card as a PNG picture, 1280x800, up to 2 MiB
+  --card-html <file>     feed card as static HTML, 1280x800, up to 256 KiB
+  --folder <id>          file it in this folder of mine (ID from folders list);
+                         a shared folder is refused
+  -h, --help             display help for command
+Tags, card and folder are checked first, and saved right after the content. If one of them is not saved, the exit code is 5 and the message has a command for each that finishes it. A repeated publication does not replace them: it says what is not as you asked.",
   "reslope pull": "Usage: reslope pull [options] [slug] [dir]
 
 Download an artifact into a new folder and link the folder, so reslope push
@@ -1605,7 +1800,8 @@ Options:
   -h, --help       display help for command",
   "reslope set": "Usage: reslope set [options] <slug...>
 
-Change an artifact's title, description, tags or folder; creates no version
+Change an artifact's title, description, tags, folder or whether others may copy
+its data; creates no version
 
 Arguments:
   slug                  artifact identifier; several, up to 100, only with
@@ -1618,6 +1814,9 @@ Options:
   --tags <list>         the complete new set, comma-separated, e.g.
                         project:cloud,type:report; "" removes all
   --folder <id>         folder ID from folders list, or none to unfile
+  --data-copy <state>   alone, for one artifact: whether the shared data can be
+                        copied with fork --with-data; only the owner can set it
+                        (choices: "on", "off")
   --confirm             with --folder alone: move also if that changes how an
                         artifact is shared
   --dry-run             with --folder alone: show what the move would change,
@@ -1718,6 +1917,20 @@ Options:
   --yes       do it without asking
   -h, --help  display help for command
 Needs the power sign-ins: reslope login --allow sign-ins. It always shows first what ends. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The everyday sign-in of this connection is refused: reslope logout ends that one. Its extra powers can be ended here, as the last of several.",
+  "reslope transfer": "Usage: reslope transfer [options] <slug>
+
+Hand an artifact over to a new owner. You cannot take it back
+
+Arguments:
+  slug          artifact identifier
+
+Options:
+  --to <email>  verified address of the new owner, a member of the artifact's
+                workspace
+  --dry-run     show what would happen, and change nothing
+  --yes         do it without asking
+  -h, --help    display help for command
+It shows first what happens to the main link, your access and connections. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Only the owner can do this, signed in as a person. The new owner must have signed in once and cannot be a guest.",
   "reslope update": "Usage: reslope update [options] <slug> [path]
 
 Replace an artifact's contents, edit its capabilities, or rename it
@@ -1864,19 +2077,37 @@ Options:
 Without --wait the exit code is 0 for every state, also for a failed upload: read status, reason and retryable.",
   "reslope versions": "Usage: reslope versions [options] [command]
 
-List, restore and designate versions of an artifact
+List, compare, await, restore and designate versions of an artifact
 
 Options:
   -h, --help                             display help for command
 
 Commands:
-  list <slug>                            Show the version history, newest first
+  list <slug>                            Show the version history, newest first, and who made each version
   restore <slug> <versionId>             Restore an earlier version as a new current version
   official [options] <slug> [versionId]  Designate the single official version, or clear it; latest contents are unchanged
-  help [command]                         display help for command",
+  diff [options] <slug> [from] [to]      Compare two versions: files added, removed and changed, and the changed lines of text files
+  wait [options] <slug>                  Wait until there is a new version, and print its ID
+  help [command]                         display help for command
+
+For an artifact that is itself named like one of these commands, write the command first: reslope versions list diff",
+  "reslope versions diff": "Usage: reslope versions diff [options] <slug> [from] [to]
+
+Compare two versions: files added, removed and changed, and the changed lines of
+text files
+
+Arguments:
+  slug
+  from        version ID (default: the one before the current)
+  to          version ID (default: the current one)
+
+Options:
+  --stat      only list the files
+  -h, --help  display help for command
+Exit codes: 0 no difference, 6 differences. Nothing is written to disk. Of binary files and those over 1 MB only the sizes are shown. After 500 lines the rest is counted, and a line is cut after 500 characters.",
   "reslope versions list": "Usage: reslope versions list [options] <slug>
 
-Show the version history, newest first
+Show the version history, newest first, and who made each version
 
 Options:
   -h, --help  display help for command",
@@ -1894,6 +2125,17 @@ Restore an earlier version as a new current version
 
 Options:
   -h, --help  display help for command",
+  "reslope versions wait": "Usage: reslope versions wait [options] <slug>
+
+Wait until there is a new version, and print its ID
+
+Options:
+  --after <version>    the version you know (default: the current one); if there
+                       is a newer one already, it ends at once
+  --data               end also when the shared data that you can read changes
+  --timeout <seconds>  give up after this time (1-86400, default 600)
+  -h, --help           display help for command
+Exit codes: 0 there is something new, 1 with the code timeout when the time is up.",
   "reslope views": "Usage: reslope views [options] <slug>
 
 Show how often an artifact was opened in the last seven days, then who opened it
