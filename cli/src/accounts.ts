@@ -20,6 +20,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { clearToken, configDir, hostKey, readStoredConfig, resolveBaseUrl, save, storedToken, writeStoredConfig, writeToken } from "./config.js";
 import { createConnections, type Account, type Connection, type SecretStore } from "./connections/index.js";
 import { server } from "./connections/server.js";
+import { decode } from "./connections/storage.js";
 import { oneLine, t } from "./i18n.js";
 
 export class AccountError extends Error { override name = "AccountError"; }
@@ -53,9 +54,9 @@ const secrets: SecretStore = {
   async write(id, secret) { save(secretFile(id), JSON.stringify(secret)); },
   async remove(id) { rmSync(secretFile(id), { force: true }); },
 };
-/** The shared code would take a damaged list for an empty one, and the next sign-in would replace it. */
+/** The shared code leaves out what is damaged, up to the whole list, and the next sign-in would save it like that. */
 function intact(raw: string | null) {
-  if (raw !== null && !Array.isArray(JSON.parse(raw)?.connections)) throw new Error("Damaged list");
+  if (raw !== null && decode(raw).connections.length !== JSON.parse(raw)?.connections?.length) throw new Error("Damaged list");
   return raw;
 }
 const book = () => createConnections({
