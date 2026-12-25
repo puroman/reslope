@@ -170,6 +170,12 @@ export interface AdminAccount {
   tenantId: string | null; memberships: { id: string; name: string }[]; siteCount: number; byteTotal: number;
   lastLoginAt: number | null; disabledAt: number | null; disabledReason: string | null;
 }
+/** What an administrative change of an artifact answers. */
+export interface AdminArtifactState { deletedAt: number | null; takenDownAt: number | null; takenDownReason: string | null; updatedAt: number | null }
+export interface AdminArtifact extends AdminArtifactState {
+  id: string; slug: string; title: string; kind: string; visibility: string; tenantId: string;
+  ownerId: string | null; ownerEmail: string | null; ownerName: string | null; versionCount: number; byteTotal: number;
+}
 export interface AdminLogRow {
   id: string; createdAt: number; action: string; actorKind: "user" | "token" | "system"; actorUserId: string | null;
   targetKind: string; targetId: string; reason: string | null; ip: string | null;
@@ -645,6 +651,20 @@ export class ReslopeClient {
     return this.request<{ tenantId: string; membershipAdded: boolean }>("PATCH", "/api/v1/admin/users/" + enc(user) + "/tenant", { body: { tenantId } });
   }
   workspaces() { return this.get<{ tenants: Workspace[] }>("/api/v1/tenants"); }
+  adminArtifacts(query: { q?: string; owner?: string; anonymous?: 1; state?: "live" | "taken_down" | "deleted"; limit: number; offset: number }) {
+    return this.get<{ sites: AdminArtifact[]; total: number }>("/api/v1/admin/artifacts", query);
+  }
+  /** Takes an artifact down, or brings one back that is taken down or deleted. */
+  setArtifactState(slug: string, change: { takenDown: boolean } | { deleted: false }, reason?: string) {
+    return this.request<{ site: AdminArtifactState }>("PATCH", "/api/v1/admin/artifacts/" + enc(slug), { body: { ...change, reason } });
+  }
+  deleteAsAdmin(slug: string, reason: string) {
+    return this.request<{ site: AdminArtifactState }>("DELETE", "/api/v1/admin/artifacts/" + enc(slug), { body: { reason } });
+  }
+  /** Not repeated without an answer, like the other changes here: an owner cannot be taken back. */
+  setArtifactOwner(slug: string, email: string) {
+    return this.request<{ ownerId: string }>("POST", "/api/v1/admin/artifacts/" + enc(slug) + "/owner", { body: { email } });
+  }
 
   // The SDK owns successful response streams and all protocol-level retries.
   mcpFetch: typeof fetch = async (input, init = {}) => {
