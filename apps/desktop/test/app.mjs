@@ -29,10 +29,15 @@ app.on("web-contents-created", (_event, contents) => {
 });
 app.focus = () => note("to the front");
 app.relaunch = () => note("starts again");
-/** What opens at login is a setting of the person at this computer, so this stands in for it. macOS wants an approval first with `--wants-approval`. */
+const { show } = BaseWindow.prototype;
+BaseWindow.prototype.show = function () {
+  note("takes the keyboard");
+  show.call(this);
+};
+/** What opens at login is a setting of the person at this computer, so this stands in for it. macOS wants an approval first with `--wants-approval`, and does nothing with `--refuses-login`. */
 let login = "not-registered";
 app.getLoginItemSettings = () => ({ status: login, openAtLogin: login === "enabled", wasOpenedAtLogin: process.argv.includes("--at-login") });
-app.setLoginItemSettings = ({ openAtLogin }) => { login = !openAtLogin ? "not-registered" : process.argv.includes("--wants-approval") ? "requires-approval" : "enabled"; };
+app.setLoginItemSettings = ({ openAtLogin }) => { login = !openAtLogin ? "not-registered" : process.argv.includes("--wants-approval") ? "requires-approval" : process.argv.includes("--refuses-login") ? login : "enabled"; };
 /** The free space of the disk is another one at each look, as it can be on a busy computer. */
 let looks = 0;
 promises.statfs = async () => ({ bavail: 90 - looks++ % 80, bsize: 1e9 });
