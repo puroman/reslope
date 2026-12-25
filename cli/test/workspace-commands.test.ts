@@ -417,6 +417,10 @@ it("members add takes an address from somebody who administers only the workspac
   let sent = false;
   const unread = await add({ intercept: method => { if (method === "PUT") sent = true; else if (sent) return Response.json({}, { status: 500 }); } }, "fay@example.com");
   expect(unread).toMatchObject({ code: 0, err: expect.stringContaining("reading it again failed"), value: { changed: true, member: { userId: fay.id, role: "member" } } });
+  // The text names the account too, if the server did.
+  sent = false;
+  const ida = state.account("ida@example.com"), text = await workspace(server, { token, intercept: method => { if (method === "PUT") sent = true; else if (sent) return Response.json({}, { status: 500 }); } })("members", "add", "design", "ida@example.com");
+  expect(text.out).toContain(`Added as member: ida@example.com (${ida.id})`);
   const lost = await add({ intercept: refusing("PUT", () => new Response("", { status: 504 })) }, "gil@example.com");
   expect(lost).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringMatching(/gil@example\.com may be member in Design \(tenant_1\) now\. Look[^]*members list tenant_1/) } });
   expect(role(gil.id)).toBeNull();
