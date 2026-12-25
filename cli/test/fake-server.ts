@@ -7,8 +7,9 @@ import type { UploadLimits } from "../src/upload-contract.js";
 import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, DataLimits, Folder, LinkPerson, LiveNextSteps, PackageJob, ShareLink, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
-type Identity = { id: string; email: string | null };
-type Grant = { status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
+/** `ended` is why the server does not accept the token any more. */
+type Identity = { id: string; email: string | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired" };
+type Grant = { name?: string; scopes?: string[];  status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
 type Ticket = { versionId: string; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
 type Job = PackageJob & { owner: string | null };
 type Edition = { createdAt: number; id: string; source: string; files: Tree };
@@ -123,7 +124,11 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["upload-cancel"];
+  features = ["upload-cancel", "token-scopes", "token-sign-out"];
+  /** The addresses that administer the server. A token needs the power too. */
+  administrators = new Set<string>();
+  /** What the server gives instead of the powers that were asked for. */
+  givenScopes?: string[];
   uploadLimits?: UploadLimits;
   dataLimits?: DataLimits;
   shares: Link[] = [];
@@ -183,6 +188,22 @@ export class Library {
     this.tokens.set(key, { id: "account_" + email, email });
     return key;
   };
+  /** A token with extra powers. */
+  empowered(scopes: string[], email = "user@example.com") {
+    const key = this.token(email);
+    Object.assign(this.tokens.get(key)!, { scopes, expiresAt: Date.now() + 30 * DAY_MS });
+    return key;
+  }
+  /** Refuses whoever may not administer the server, or this workspace. */
+  private admit(request: Request, identity?: Identity, workspace?: string) {
+    if (request.headers.get("authorization") === "Bearer " + this.operatorToken) return;
+    const scope = workspace === undefined ? "admin" : "workspaces", { scopes = [], email = null } = identity ?? {};
+    if (!identity || !this.features.includes("token-scopes")) workspace === undefined ? fail(401, "Administrator access required") : fail(403, "Tenant administrator access required");
+    if (this.administers(identity)) return;
+    if (!scopes.includes(scope)) fail(403, "This token was not given the power", { code: "insufficient_scope", scope });
+    if (workspace === undefined || !this.membersOf(workspace).some(row => row.email === email && row.role === "admin")) fail(403, "This account does not have the role", { code: "role_required", scope });
+  }
+  private administers = (identity?: Identity) => !!identity?.scopes?.includes("admin") && this.administrators.has(identity.email ?? "");
 
   private authorize(code: string) {
     const grant = this.grants.get(code);
@@ -194,7 +215,9 @@ export class Library {
     const email = this.loginEmail;
     grant.token = this.token(email ?? "");
     if (email === null) this.tokens.set(grant.token, { id: this.loginId, email });
-    return json({ user: { email }, status: "approved", token: grant.token });
+    const scopes = grant.scopes && (this.givenScopes ?? grant.scopes), expiresAt = scopes?.length ? Date.now() + 30 * DAY_MS : null;
+    if (scopes?.length) Object.assign(this.tokens.get(grant.token)!, { scopes, expiresAt });
+    return json({ user: { email }, status: "approved", token: grant.token, scopes: scopes ?? [], expiresAt });
   }
 
   private search(params: URLSearchParams, owner: string | null) {
@@ -492,8 +515,8 @@ export class Library {
     this.adminLog.unshift({ id: this.key("adm_"), createdAt: Date.now(), action, actorKind: "token", actorUserId: null, targetKind: action.split(".")[0], targetId, reason, ip: "192.0.2.7", ...fields });
   }
 
-  private async administer(request: Request, url: URL, area: string, id?: string, item?: string) {
-    if (request.headers.get("authorization") !== "Bearer " + this.operatorToken) fail(401, "Administrator access required");
+  private async administer(request: Request, url: URL, identity: Identity | undefined, area: string, id?: string, item?: string) {
+    this.admit(request, identity);
     const query = url.searchParams, limit = Number(query.get("limit") ?? 50), offset = Number(query.get("offset") ?? 0);
     const live = [...this.sites.values()].filter(page => !page.deleted);
     const row = (account: Account) => ({ isAdmin: false, siteCount: 0, byteTotal: 0, ...account });
@@ -573,9 +596,9 @@ export class Library {
       display_name: row.displayName, email: row.email, disabled_at: row.disabledAt, is_default: row.tenantId === tenant,
       site_count: [...this.sites.values()].map(page => this.adminRow(page)).filter(page => page.ownerId === row.id && page.tenantId === tenant && page.deletedAt === null).length }));
   }
-  /** The workspaces. A token of a person sees its own, and manages none, whatever its role. */
+  /** The workspaces. A token of a person sees its own, and manages those that its powers and the person's role allow. */
   private async tenants(request: Request, identity?: Identity, id?: string, item?: string) {
-    const operator = request.headers.get("authorization") === "Bearer " + this.operatorToken, write = request.method !== "GET";
+    const operator = request.headers.get("authorization") === "Bearer " + this.operatorToken || this.administers(identity), write = request.method !== "GET";
     const sites = [...this.sites.values()].map(page => this.adminRow(page));
     if (!id && !write) {
       const rows = this.workspaces.map(row => ({ slug: row.id, ...row }));
@@ -585,7 +608,7 @@ export class Library {
       return json({ tenants: rows.flatMap(row => this.membersOf(row.id).filter(({ email }) => email === identity.email).map(({ role }) => ({ ...row, role }))) });
     }
     if (!id) {
-      if (!operator) fail(401, "Administrator access required");
+      this.admit(request, identity);
       const { slug, name, adminUserId } = await request.json(), manager = this.accounts.find(row => row.id === adminUserId);
       if (!manager || manager.disabledAt !== null) fail(400, "Select an active account to administer this workspace");
       if (this.workspaces.some(row => (row.slug ?? row.id) === slug)) fail(409, "A workspace already uses that slug");
@@ -594,7 +617,7 @@ export class Library {
       this.join(manager, created.id, true);
       return json({ id: created.id, slug }, 201);
     }
-    if (!operator) fail(403, "Tenant administrator access required");
+    this.admit(request, identity, id);
     const tenant = this.workspaces.find(row => row.id === id);
     if (!tenant) fail(404, "Tenant not found");
     if (id === "anonymous") fail(403, "The anonymous tenant has no editable membership");
@@ -602,6 +625,7 @@ export class Library {
       sites: sites.filter(page => page.tenantId === id).slice(0, 200).map(page => ({ id: page.id, slug: page.slug, title: page.title, owner_id: page.ownerId, deleted_at: page.deletedAt, taken_down_at: page.takenDownAt })) });
     const input = await request.json();
     if (!item) {
+      if (input.disabled !== undefined) this.admit(request, identity);
       if (input.disabled && id === "init") fail(400, "Built-in workspaces must remain enabled");
       if (input.name !== undefined) tenant.name = input.name;
       if (input.disabled !== undefined) tenant.disabledAt = input.disabled ? Date.now() : null;
@@ -812,16 +836,20 @@ export class Library {
     // Most reads answer an unknown token as if none had been sent. These say so.
     const unknown = !identity && /^Bearer ah[po]_/.test(request.headers.get("authorization") ?? "");
     if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|publications|uploads(\/.*)?|operations\/.*)$/.test(pathname))
-      fail(401, "This server does not know this publish token", { code: "token_unknown" });
+      fail(401, "This server does not know this publish token", { code: this.tokens.get(request.headers.get("authorization")!.slice(7))?.ended ?? "token_unknown" });
     switch (request.method + " " + pathname) {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       case "GET /api/v1/auth/me":
-        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ?? null,
-          uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
+        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ? { id: identity.id, email: identity.email } : null,
+          token: identity && { scopes: identity.scopes ?? [], expiresAt: identity.expiresAt ?? null }, uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
       case "GET /api/v1/instance": return json({ name: "Shelf", features: this.features });
+      case "DELETE /api/v1/me/tokens/current":
+        if (!identity) fail(401, "Send the personal token that should end");
+        identity.ended = "token_revoked";
+        return json({ ok: true });
       case "POST /api/v1/device/start": {
-        const device_code = this.key("dev_");
-        this.grants.set(device_code, { status: "pending", attempts: 0 });
+        const device_code = this.key("dev_"), { name, scopes } = await request.json().catch(() => ({}));
+        this.grants.set(device_code, { status: "pending", attempts: 0, name, scopes });
         return json({ device_code, user_code: "ABCD-EFGH", verification_url_manual: origin + "/activate",
           verification_url: origin + "/activate?code=ABCD-EFGH", user_message: "Open " + origin + "/activate and enter ABCD-EFGH", expires_in: 600, interval: 1 });
       }
@@ -852,7 +880,7 @@ export class Library {
     }
     if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
-    if (area === "admin") return this.administer(request, url, id, action, tail[0]);
+    if (area === "admin") return this.administer(request, url, identity, id, action, tail[0]);
     if (area === "tenants") return this.tenants(request, identity, id, action);
     if (area === "artifacts") return this.site(request, url, owner, id, action, tail[0]);
     return fail(404, "not found");
@@ -866,7 +894,7 @@ export class Library {
       --this.rateLimitNext;
       return json({ error: "rate limited" }, 429);
     }
-    const identity = auth?.startsWith("Bearer ") ? this.tokens.get(auth.slice(7)) : undefined;
+    const known = auth?.startsWith("Bearer ") ? this.tokens.get(auth.slice(7)) : undefined, identity = known?.ended ? undefined : known;
     const key = request.headers.get("idempotency-key");
     // A repeat gets the answer that was saved, with the access of that time. A job answers for itself.
     const saved = key && request.method === "POST" ? this.receipts.get(key) as { slug?: string; status?: string } | undefined : undefined;

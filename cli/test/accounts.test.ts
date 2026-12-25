@@ -63,7 +63,7 @@ it("takes the stored server and token over as the first connection, and leaves t
   expect(await json("whoami")).toMatchObject({ connection: "dev@127.0.0.1", current: true, email: "dev@example.com", tokenStatus: "ok" });
   expect((await command(0, "whoami")).text).toContain("connection: dev@127.0.0.1 (current)");
   expect((await json("accounts")).accounts).toEqual([
-    { name: "dev@127.0.0.1", baseUrl: server.url, email: "dev@example.com", current: true, signedIn: true }]);
+    { name: "dev@127.0.0.1", baseUrl: server.url, email: "dev@example.com", current: true, signedIn: true, powers: null }]);
   await command(0, "accounts");
   await command(0, "find");
   expect(saved(dir, "config.json")).toBe(config);
@@ -128,7 +128,7 @@ it("acts as another connection for one call and lists the candidates when a name
 it("forgets one account's token on remove, and keeps the connection on logout", async ({ dir, server }) => {
   const { ann, bob, command, json } = await pair(server);
   const credentials = () => readdirSync(profile(dir, "credentials")).length;
-  expect(await json("accounts", "remove", bob)).toEqual({ removed: bob, current: ann });
+  expect(await json("accounts", "remove", bob)).toEqual({ removed: bob, current: ann, endedOnServer: true });
   expect(credentials()).toBe(1);
   expect(await json("whoami")).toMatchObject({ connection: ann, email: "ann@example.com" });
 
@@ -140,7 +140,7 @@ it("forgets one account's token on remove, and keeps the connection on logout", 
 
   server.state.loginEmail = "ann@example.com";
   expect((await json("login", "--no-open")).connection).toBe(ann);
-  expect(await json("accounts", "remove", ann)).toEqual({ removed: ann, current: null });
+  expect(await json("accounts", "remove", ann)).toEqual({ removed: ann, current: null, endedOnServer: true });
   expect(JSON.parse(saved(dir, "config.json"))).toEqual({});
   expect(existsSync(profile(dir, "tokens", hostFile(server)))).toBe(false);
   expect((await command(2, "find")).error).toMatch(/--base/);
@@ -170,6 +170,8 @@ it("leaves the list alone when an earlier version signs in after the take-over",
 
 it("never reads the single token file of the first versions for another server", async ({ dir, server }) => {
   const [b, c] = [await second(), await second()];
+  // Every fixture numbers its tokens from one, and this one must not look like one of the others.
+  for (let i = 0; i < 20; i++) server.token("spare@example.com");
   const first = server.token("ann@example.com");
   put(dir, "profile/token", first);
   earlier(dir, b, "bob@example.com");
@@ -222,6 +224,8 @@ it("says so when logout has no token to remove for an address", async ({ server 
   await signedIn(server.url + "/a", server.token("ann@example.com"), { email: "ann@example.com" });
   expect((await command(0, "--base", server.url + "/b", "logout")).text).toBe("No token is stored for this address.");
   expect(await json("--base", server.url + "/b", "logout")).toEqual({ signedIn: false, removed: false });
+  // The fixture answers at the root only, like a server that cannot be asked.
+  expect(await json("--base", server.url + "/a", "logout")).toEqual({ signedIn: false, endedOnServer: false });
   expect(await json("--base", server.url + "/a", "logout")).toEqual({ signedIn: false });
 });
 

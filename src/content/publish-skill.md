@@ -92,7 +92,9 @@ change.
 Browser, CLI and MCP logins can differ. Reuse a valid connection. An operator can administer the server but has
 no personal library or folders. Never test identity by publishing. Never ask for credentials in chat.
 
-CLI for operators: server administration is under `reslope admin`; see `reslope admin --help`.
+CLI for administrators: server administration is under `reslope admin`; see `reslope admin --help`. It needs
+`reslope login --allow admin`, which an administrator approves in the browser, or the operator token. Ask for this
+only if the person wants you to administer the server.
 
 ### Direct HTTP sign-in
 
