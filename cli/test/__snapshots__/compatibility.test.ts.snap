@@ -632,8 +632,8 @@ Commands:
 Create an independent link and isolated discussion; ordinary sharing uses access
 
 Options:
-  -p, --policy <policy>  public | login | people | passcode (default: public, or
-                         people with --to)
+  -p, --policy <policy>  public | login | people | passcode; required without
+                         --to
   --to <email...>        invite these people; the link then has policy people
   --mode <mode>          view | comment | edit (default: "view")
   --version-id <id>      pin a view/comment link to this version

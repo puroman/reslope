@@ -53,14 +53,16 @@ export function linkCommands(s: Session, access: Command, admin?: Administered) 
   for (const command of [...admin ? [] : [program.command("share", { hidden: true }).description(t("Compatibility alias: use access links create"))],
     links.command("create").description(t("Create an independent link and isolated discussion; ordinary sharing uses access"))]) command
     .argument("<slug>")
-    .option("-p, --policy <policy>", t("public | login | people | passcode (default: public, or people with --to)"), parseLinkPolicy)
+    .option("-p, --policy <policy>", t(admin ? "public | login | people | passcode; required without --to" : "public | login | people | passcode (default: public, or people with --to)"), parseLinkPolicy)
     .option("--to <email...>", t("invite these people; the link then has policy people"), parseEmail)
     .option("--mode <mode>", t("view | comment | edit"), parseMode, "view")
     .option("--version-id <id>", t("pin a view/comment link to this version"))
     .option("-l, --label <label>", t("a label to tell links apart"))
     .option("--expires <days>", t("7, 30 or 90"), (v) => { const n = Number(v); if (![7, 30, 90].includes(n)) throw new InvalidArgumentError(t("expires must be 7, 30 or 90")); return n; })
     .option("--passcode <code>", t("choose the passcode (policy passcode); omitted = generated"))
-    .action(async (slug: string, { expires, to, policy = to ? "people" : "public", ...options }: Share) => {
+    .action(async (slug: string, { expires, to, policy = to && "people", ...options }: Share) => {
+      if (!policy && admin) usage("Say who can open the link: --policy public, login, people or passcode, or --to EMAIL");
+      policy ??= "public";
       if (to && policy !== "people") usage("--to invites people, so it needs --policy people");
       const emails = [...new Set(to)];
       assertPeopleFit(emails);

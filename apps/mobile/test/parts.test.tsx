@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Pressable } from "react-native";
+import { Dimensions, Pressable } from "react-native";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as iosAlert from "../src/parts/alert.tsx";
 import * as androidAlert from "../src/parts/alert.android.tsx";
 import * as iosGroups from "../src/parts/groups.tsx";
 import * as androidGroups from "../src/parts/groups.android.tsx";
 import { HeldMenu } from "../src/parts/held-menu.android.tsx";
+import * as iosSearch from "../src/parts/search-field.tsx";
+import { SearchField } from "../src/parts/search-field.android.tsx";
 import * as iosSwitch from "../src/parts/switch.tsx";
 import * as androidSwitch from "../src/parts/switch.android.tsx";
 
@@ -138,3 +141,38 @@ for (const [system, { Alert }] of Object.entries({ iPhone: iosAlert, Android: an
     });
   });
 }
+
+it("has Android's search field only while the person searches, with the system's way back", async () => {
+  const calls: string[] = [], note = (what: string) => (text?: unknown) => { calls.push(typeof text === "string" ? what + text : what); };
+  const field = (open: boolean, text: string) => draw(<SearchField name="Team" open={open} text={text} onOpen={note("open")} onText={note("text ")} onSend={note("send")} onClose={note("close")}><p>Page</p></SearchField>);
+  await field(false, "");
+  const page = document.querySelector("p");
+  assert.deepEqual([document.querySelector("input"), wayBack.length], [null, 0]);
+  await field(true, "word");
+  assert.deepEqual([document.querySelector("input")!.value, document.querySelector("p") === page, wayBack.at(-1)!()], ["word", true, true]);
+  for (const name of ["Clear", "Back"]) await press(document.querySelector(`[aria-label=${name}]`)!);
+  assert.deepEqual(calls, ["close", "text ", "close"]);
+  assert.equal(document.activeElement, document.querySelector("input"));
+  await field(false, "");
+  assert.equal(wayBack.length, 0);
+});
+
+it("leaves the page the space that the search field does not take", async () => {
+  const Space = () => { const { top, bottom } = useSafeAreaInsets(); return <p>{`${top} ${bottom}`}</p>; };
+  const nothing = () => {}, seen: string[] = [];
+  for (const [Field, open] of [[iosSearch.SearchField, false], [SearchField, false], [SearchField, true]] as const) {
+    await draw(<SafeAreaInsetsContext.Provider value={{ top: 60, right: 0, bottom: 30, left: 0 }}>
+      <Field name="Team" open={open} text="word" onOpen={nothing} onText={nothing} onSend={nothing} onClose={nothing}><Space /></Field>
+    </SafeAreaInsetsContext.Provider>);
+    const look = () => seen.push(document.querySelector("p")!.textContent);
+    look();
+    const height = 300, screen = Dimensions.get("window").height;
+    await act(async () => (keyboard.keyboardWillChangeFrame ?? keyboard.keyboardDidShow)!({ endCoordinates: { height, screenY: screen - height } }));
+    look();
+    // An iPhone's keyboard keeps its height when it goes.
+    await act(async () => (keyboard.keyboardWillChangeFrame ?? keyboard.keyboardDidHide)!({ endCoordinates: { height, screenY: screen } }));
+    look();
+  }
+  // An iPhone's message comes to lie over the field, and Android's list begins below it.
+  assert.deepEqual(seen, ["60 86", "60 356", "60 86", "60 30", "60 30", "60 30", "0 30", "0 330", "0 30"]);
+});

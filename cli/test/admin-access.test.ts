@@ -119,7 +119,7 @@ it("asks before a change, and sends nothing for a command that is not complete",
   const admin = administrator(server);
   for (const args of [["--audience", "login"], ["--yes"], ["--viewers", "view", "--audience", "login", "--yes"], ["--audience", "login", "--show-passcode", "--yes"], ["--audience", "passcode", "--yes"], ["--audience", "nobody"]])
     expect((await access("set", slug, ...args, "--json")).code, args.join(" ")).toBe(2);
-  for (const words of ["show", "set --audience login --yes", "grant --to workspace --role viewer --yes", "revoke --from everyone --yes", "links list", "links create", "links revoke", "links update --label x"])
+  for (const words of ["show", "set --audience login --yes", "grant --to workspace --role viewer --yes", "revoke --from everyone --yes", "links list", "links create --policy public", "links revoke", "links update --label x"])
     for (const reason of [[], ["--reason", " "], ["--reason", "x".repeat(501)]]) expect((await admin("artifacts", "access", ...words.split(" "), ...reason, slug, ...words.includes("revoke") || words.includes("update") ? ["share_1"] : [])).code, words).toBe(2);
   for (const name of [" ", ".", ".."]) expect((await access("links list", name)).code).toBe(2);
   expect(server.state.reasons).toEqual([]);
@@ -186,6 +186,9 @@ it("says who cannot have a role, and what to do instead", async ({ server }) => 
 
 it("lists, makes, changes and ends links", async ({ server }) => {
   const { slug } = await bobs(server), access = operator(server), { state } = server;
+  // The everyday command makes a public link then.
+  expect(await access("links create", slug)).toMatchObject({ code: 2, err: expect.stringContaining("Say who can open the link") });
+  expect(server.state.requests).toEqual([]);
   const made = await access("links create", slug, "--to", CARA, "--expires", "7", "--json"), { id } = made.value.share;
   expect(made.value).toMatchObject({ url: expect.stringContaining("/v/"), people: [{ email: CARA }] });
   expect(asked(server, slug)).toEqual(["POST shares", "PATCH shares/" + id]);
@@ -209,7 +212,7 @@ it("lists, makes, changes and ends links", async ({ server }) => {
 
 it("ends with 4 when something changed meanwhile, and shows where to look", async ({ server }) => {
   const { slug } = await bobs(server), { state } = server, look = { code: 4, error: { next: `reslope --base=${server.url} admin artifacts access show --reason=REASON ${slug}` } };
-  await operator(server)("links create", slug);
+  await operator(server)("links create", slug, "--policy", "public");
   await operator(server)("grant", slug, "--to", CARA, "--role", "viewer", "--yes");
   const moved = operator(server, { intercept: method => { if (method === "GET") return; state.mainLinks.get(slug)!.revision++; state.shares[0].revision!++; state.mainLinks.get(slug)!.roles![0].revision = state.shares[0].revision! + 5; } });
   expect(await moved("set", slug, "--audience", "login", "--yes", "--json")).toMatchObject(look);
@@ -221,7 +224,7 @@ it("ends with 4 when something changed meanwhile, and shows where to look", asyn
 
 it("asks once, and says after a lost answer that it may be recorded", async ({ server }) => {
   const { slug } = await bobs(server);
-  await operator(server)("links create", slug);
+  await operator(server)("links create", slug, "--policy", "public");
   const { id } = server.state.shares[0];
   for (const [method, words, ...args] of [["GET", "links list"], ["PUT", "set", "--audience", "login", "--yes"], ["POST", "grant", "--to", CARA, "--role", "viewer", "--yes"], ["PATCH", "links update", id, "--label", "x"], ["DELETE", "links revoke", id], ["GET", "show"]]) {
     asked(server, slug);
@@ -234,7 +237,7 @@ it("asks once, and says after a lost answer that it may be recorded", async ({ s
 
 it("does not send the reason again to the address of an older server", async ({ server }) => {
   const { slug } = await bobs(server);
-  for (const args of [["links list"], ["set", "--audience", "login", "--yes"], ["links create"]]) {
+  for (const args of [["links list"], ["set", "--audience", "login", "--yes"], ["links create", "--policy", "public"]]) {
     const sent: string[] = [];
     const access = operator(server, { intercept: (method, url) => { if (url.pathname.includes(slug)) { sent.push(`${method} ${url.pathname}`); return new Response("", { status: 404 }); } } });
     expect(await access(args[0], slug, ...args.slice(1), "--json"), args[0]).toMatchObject({ code: 1, error: { code: "not_found" } });
@@ -246,7 +249,7 @@ it("does not send the reason again to the address of an older server", async ({ 
 it("sends no reason to a server without the feature", async ({ server }) => {
   const { slug } = await bobs(server), { access } = await ann(server, ["admin", "artifacts"]);
   server.state.features = server.state.features.filter(name => name !== "admin-sharing");
-  for (const args of [["show"], ["set", "--audience", "login", "--yes"], ["grant", "--to", CARA, "--role", "viewer", "--yes"], ["links list"], ["links create"]])
+  for (const args of [["show"], ["set", "--audience", "login", "--yes"], ["grant", "--to", CARA, "--role", "viewer", "--yes"], ["links list"], ["links create", "--policy", "public"]])
     expect(await access(args[0], slug, ...args.slice(1)), args[0]).toMatchObject({ code: 1, value: undefined, error: { code: "not_supported" } });
   expect(server.state.reasons).toEqual([]);
 });
@@ -312,7 +315,7 @@ it("reaches nothing else of the artifact", async ({ server }) => {
   const { slug } = await bobs(server), c = new ReslopeClient({ baseUrl: server.url, token: server.state.operatorToken }).administering(slug, REASON, async () => {});
   const others: (() => Promise<unknown>)[] = [() => c.getSite(slug), () => c.permissions(slug), () => c.siteTitle(slug), () => c.listVersions(slug), () => c.roles(slug, "user"), () => c.candidates(slug, "x"), () => c.workspaceOf(slug), () => c.effective(slug), () => c.changeAccess([slug], {}),
     () => c.sharingSummary([slug]), () => c.adminActivity(slug), () => c.listShares("another"), () => c.revokeShare(slug, ".."), () => c.setArtifactState(slug, { takenDown: false })];
-  for (const [index, work] of others.entries()) await expect(work(), String(index)).rejects.toThrow("nothing was sent");
+  for (const [index, work] of others.entries()) await expect((async () => work())(), String(index)).rejects.toThrow("nothing was sent");
   expect(server.state.requests).toEqual([]);
 });
 
@@ -328,4 +331,11 @@ it("everyday commands send no reason and use no address for administrators, also
   expect(server.state.requests.filter(({ path }) => path.includes("/admin/"))).toEqual([]);
   const everyday = new Set(server.state.requests.map(({ auth }) => auth));
   expect(everyday.size).toBe(1);
+});
+
+it("an everyday command does not take dots for an identifier, because that leads to the artifact itself", async ({ server }) => {
+  const { cli } = await ann(server), { slug } = await new ReslopeClient({ baseUrl: server.url, token: server.token(ANN) }).createPaste("<p>Mine</p>", "Mine");
+  server.state.requests = [];
+  for (const odd of ["..", "."]) expect(await cli("access", "links", "revoke", slug, odd)).toMatchObject({ code: 1, error: { message: expect.stringContaining("is no identifier") } });
+  expect(server.state.requests).toEqual([]);
 });
