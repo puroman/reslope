@@ -12,7 +12,7 @@ it("starts with the background of the web interface", () => {
     const value = Math.round(255 * (linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055));
     return "#" + value.toString(16).padStart(2, "0").repeat(3);
   });
-  assert.ok(main.includes(`shouldUseDarkColors ? "${dark}" : "${light}"`), `${dark} ${light}`);
+  assert.ok(main.includes(`theme === "dark") ? "${dark}" : "${light}"`), `${dark} ${light}`);
 });
 
 it("uses only values that the web interface or the app defines", () => {

@@ -17,7 +17,7 @@ export const serverWord = (word: Audience) => words[word].server;
 /** Of the server's words only `passcode` has none here: it belongs to a single artifact. */
 export const ourWord = (server: string) => audiences.find(word => words[word].server === server) ?? server;
 export const audienceText = (server: string) => t(words[ourWord(server) as Audience]?.label ?? (server === "passcode" ? "people with the passcode" : server));
-export const audienceHelp = () => audiences.map(word => `  ${word.padEnd(9)} ${t(words[word].means)}`).join("\n");
+export const audienceHelp = (other: { [word in Audience]?: string } = {}) => audiences.map(word => `  ${word.padEnd(9)} ${t(other[word] ?? words[word].means)}`).join("\n");
 
 const order = audiences.map(serverWord);
 /** Whether somebody may open it afterwards who may not now. When in doubt, yes. */
