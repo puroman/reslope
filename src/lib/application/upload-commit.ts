@@ -23,7 +23,7 @@ import { publicationDataGuidance } from "./publication-data-hints";
 import { publicationPlan } from "./publication-plan";
 import { accessLevels, applySiteVisibility } from "./sharing";
 import { archiveParts, assembleArchive } from "./staged-upload";
-import { assertUploadOrigin, uploadGone } from "./upload-access";
+import { assertSameWorkspace, assertUploadOrigin, uploadGone } from "./upload-access";
 
 const commitBody = z.object({
   title: z.string().optional(), official: z.boolean().optional(), draft: z.boolean().optional(),
@@ -47,6 +47,7 @@ export async function commitUpload(request: Request, versionId: string, progress
     const upload = await getUploadSession(versionId, owner);
     if (!upload) throw uploadGone();
     await assertUploadOrigin(request, upload);
+    assertSameWorkspace(request, upload);
     if (!upload.files.length && !upload.packageOptions?.directories?.length && !await archiveParts(upload)) return json({ error: "No files have been uploaded yet" }, 400);
 
     const expected = parseExpectedVersion(request);
