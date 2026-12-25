@@ -122,6 +122,647 @@
           "404": { "description": "Artifact not found." }
         }
       }
+    },
+    "/api/v1/artifacts/{slug}/sharing": {
+      "get": {
+        "operationId": "readSharing",
+        "summary": "Read who can open the main link",
+        "security": [
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] },
+          { "AnonymousCookie": [] },
+          { "DevelopmentAnonymousCookie": [] },
+          { "EditToken": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": {"type": "string"} },
+          { "name": "summary", "in": "query", "schema": {"type": "string", "enum": ["1"]}, "description": "Adds the first people with a role." },
+          {
+            "name": "panel",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["1"] },
+            "description": "Answers with the people and roles instead. Whoever can open the artifact may ask."
+          },
+          { "name": "q", "in": "query", "schema": {"type": "string"}, "description": "With panel=1: search for people to add, from two characters." },
+          { "name": "cursor", "in": "query", "schema": {"type": "string"}, "description": "With panel=1: nextCursor of the page before." },
+          { "name": "X-Artifact-Share", "in": "header", "schema": {"type": "string"}, "description": "With panel=1: token of a share link." },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The main link, or with panel=1 the people and roles, or with q the people found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    { "$ref": "#/components/schemas/MainSharingSummary" },
+                    { "$ref": "#/components/schemas/SharePanel" },
+                    { "$ref": "#/components/schemas/SharePeopleSearch" }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "With panel=1, the cursor is not a number.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "401": {
+            "description": "The token has expired, or the account that the request names is signed out.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "403": {
+            "description": "The caller may open the artifact but not manage its sharing (an unknown or revoked token counts as no sign-in), or a connected app lacks the artifacts:read scope.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setSharing",
+        "summary": "Set who can open the main link, and whether signed-in viewers may edit",
+        "security": [
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] },
+          { "AnonymousCookie": [] },
+          { "DevelopmentAnonymousCookie": [] },
+          { "EditToken": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": {"type": "string"} },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "anyOf": [{"required": ["visibility"]}, {"required": ["viewerAccess"]}],
+                "properties": {
+                  "visibility": { "type": "string", "enum": ["public", "unlisted", "private", "team"] },
+                  "viewerAccess": { "type": "string", "enum": ["inherit", "edit", "view"] },
+                  "expectedRevision": { "type": "integer", "minimum": 0 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What was saved. Only the fields of the choices that were sent come back.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/MainSharingSaved"}} }
+          },
+          "400": { "description": "Invalid change.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}} },
+          "401": {
+            "description": "A browser needs a same-site origin. Also for an expired token or an account that is signed out.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "403": {
+            "description": "The caller may not manage the sharing or make this choice (a guest shares with named people only), the artifact has been taken down, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "409": {
+            "description": "expectedRevision is out of date.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          }
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/shares": {
+      "get": {
+        "operationId": "listShares",
+        "summary": "List the separate links, newest first",
+        "security": [
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] },
+          { "AnonymousCookie": [] },
+          { "DevelopmentAnonymousCookie": [] },
+          { "EditToken": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": {"type": "string"} },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every link, including expired and revoked ones.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["shares"],
+                  "properties": { "shares": {"type": "array", "items": {"$ref": "#/components/schemas/ShareLink"}} }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token has expired, or the account that the request names is signed out.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "403": {
+            "description": "The caller may open the artifact but not manage its sharing (an unknown or revoked token counts as no sign-in), or a connected app lacks the artifacts:read scope.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createShare",
+        "summary": "Create a separate link",
+        "description": "Every field has a default, so the body may be left out.",
+        "security": [
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] },
+          { "AnonymousCookie": [] },
+          { "DevelopmentAnonymousCookie": [] },
+          { "EditToken": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": {"type": "string"} },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "policy": {
+                    "type": "string",
+                    "enum": ["public", "login", "people", "passcode"],
+                    "description": "Who may open the link. A new link takes login. Older clients send email for people."
+                  },
+                  "mode": { "type": "string", "enum": ["view", "comment", "edit"], "description": "What its visitors may do. A new link takes view." },
+                  "versionId": { "type": ["string", "null"], "description": "A fixed version, which cannot be edited. Null follows the current one." },
+                  "expiresInDays": { "type": ["integer", "null"], "enum": [7, 30, 90, null], "description": "Null never expires." },
+                  "label": { "type": ["string", "null"], "maxLength": 80 },
+                  "passcode": {
+                    "type": ["string", "null"],
+                    "description": "4 to 64 characters without spaces, only with policy passcode. Without one a passcode is made up."
+                  },
+                  "source": { "type": "string", "enum": ["manual", "publish"], "description": "Where the link was made." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new link and its token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["share", "token", "url"],
+                  "properties": {
+                    "share": { "$ref": "#/components/schemas/ShareLink" },
+                    "token": { "type": "string" },
+                    "url": { "type": "string" },
+                    "passcode": { "type": "string", "description": "A passcode that was made up. It is shown this once." }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "Invalid terms.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}}} },
+          "401": {
+            "description": "A browser needs a same-site origin. Also for an expired token or an account that is signed out.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "403": {
+            "description": "The caller may not manage the sharing or make this choice (a guest shares with named people only), the artifact has been taken down, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "404": {
+            "description": "Not found, or the caller may not know it exists.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          }
+        }
+      }
+    },
+    "/api/v1/artifacts/{slug}/shares/{shareId}": {
+      "patch": {
+        "operationId": "updateShare",
+        "summary": "Change a separate link",
+        "description": "A field that is left out keeps its value.",
+        "security": [
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] },
+          { "AnonymousCookie": [] },
+          { "DevelopmentAnonymousCookie": [] },
+          { "EditToken": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": {"type": "string"} },
+          { "name": "shareId", "in": "path", "required": true, "schema": {"type": "string"} },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "policy": {
+                    "type": "string",
+                    "enum": ["public", "login", "people", "passcode"],
+                    "description": "Who may open the link. Older clients send email for people."
+                  },
+                  "mode": { "type": "string", "enum": ["view", "comment", "edit"], "description": "What its visitors may do." },
+                  "versionId": { "type": ["string", "null"], "description": "A fixed version, which cannot be edited. Null follows the current one." },
+                  "expiresInDays": { "type": ["integer", "null"], "enum": [7, 30, 90, null], "description": "Null never expires." },
+                  "label": { "type": ["string", "null"], "maxLength": 80 },
+                  "passcode": {
+                    "type": ["string", "null"],
+                    "description": "4 to 64 characters without spaces, only with policy passcode. Without one the link keeps its passcode; one is made up if it has none."
+                  },
+                  "expectedRevision": { "type": "integer", "minimum": 0 },
+                  "grants": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "items": {
+                      "type": "object",
+                      "properties": { "userId": {"type": "string"}, "email": {"type": "string", "description": "Used when there is no userId."} }
+                    },
+                    "description": "The whole guest list, with policy people only."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["share"],
+                  "properties": {
+                    "share": { "$ref": "#/components/schemas/ShareLink" },
+                    "passcode": { "type": "string", "description": "A passcode that was made up. It is shown this once." }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid terms, or a guest who cannot be found.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "401": {
+            "description": "A browser needs a same-site origin. Also for an expired token or an account that is signed out.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "403": {
+            "description": "The caller may not manage the sharing or make this choice (a guest shares with named people only), the artifact has been taken down, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "404": {
+            "description": "No such artifact or link, or the caller may not know it exists.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "409": {
+            "description": "share_revoked: the link has ended. share_revision_conflict: expectedRevision is out of date.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/ShareLinkError"}} }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "revokeShare",
+        "summary": "Revoke a separate link for good",
+        "security": [
+          { "SessionCookie": [] },
+          { "DevelopmentSessionCookie": [] },
+          { "AutomaticSessionCookie": [] },
+          { "DevelopmentAutomaticSessionCookie": [] },
+          { "UserBearer": [] },
+          { "OperatorBearer": [] },
+          { "AnonymousCookie": [] },
+          { "DevelopmentAnonymousCookie": [] },
+          { "EditToken": [] }
+        ],
+        "parameters": [
+          { "name": "slug", "in": "path", "required": true, "schema": {"type": "string"} },
+          { "name": "shareId", "in": "path", "required": true, "schema": {"type": "string"} },
+          {
+            "name": "X-Management-Reason",
+            "in": "header",
+            "schema": { "type": "string" },
+            "description": "For an administrator who is not otherwise allowed: why, in at most 500 characters."
+          },
+          {
+            "name": "X-Management-Reason-Encoding",
+            "in": "header",
+            "schema": { "type": "string", "enum": ["percent"] },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The link is revoked. Repeating the call answers the same.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["ok", "id", "revokedAt"],
+                  "properties": { "ok": {"type": "boolean"}, "id": {"type": "string"}, "revokedAt": {"type": "integer"} }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A browser needs a same-site origin. Also for an expired token or an account that is signed out.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "403": {
+            "description": "The caller may not manage the sharing, the artifact has been taken down, or a connected app lacks the artifacts:write scope.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          },
+          "404": {
+            "description": "No such artifact or link, or the caller may not know it exists.",
+            "content": { "application/json": {"schema": {"$ref": "#/components/schemas/PublicationError"}} }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "ViewerAccessState": {
+      "type": "object",
+      "required": ["choice", "effective", "inherited", "source"],
+      "properties": {
+        "choice": { "type": "string", "enum": ["inherit", "edit", "view"], "description": "What the artifact itself says." },
+        "effective": { "type": "string", "enum": ["edit", "view"] },
+        "inherited": { "type": "string", "enum": ["edit", "view"], "description": "What inherit gives." },
+        "source": { "type": "string", "enum": ["artifact", "organization", "installation"] }
+      }
+    },
+    "MainSharingSummary": {
+      "type": "object",
+      "required": ["siteId", "visibility", "mainAudience", "access", "audienceLabel", "url", "viewerAccess", "revision"],
+      "properties": {
+        "siteId": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["private", "unlisted", "public"] },
+        "mainAudience": { "type": "string", "enum": ["private", "tenant", "login", "anyone", "public", "passcode"] },
+        "access": { "type": "string", "enum": ["private", "team", "signed_in", "unlisted", "public", "passcode"] },
+        "audienceLabel": { "type": "string" },
+        "url": { "type": "string" },
+        "viewerAccess": { "$ref": "#/components/schemas/ViewerAccessState" },
+        "revision": { "type": "integer", "description": "Send it back as expectedRevision." },
+        "canManageMembers": { "type": "boolean", "description": "With summary=1." },
+        "members": {
+          "type": "array",
+          "items": { "type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"type": ["string", "null"]}} },
+          "description": "With summary=1: at most three people with a role."
+        },
+        "moreMembers": { "type": "boolean", "description": "With summary=1." }
+      }
+    },
+    "SharePerson": {
+      "type": "object",
+      "required": ["id", "name", "email", "avatarUrl"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": ["string", "null"] },
+        "email": { "type": ["string", "null"] },
+        "avatarUrl": { "type": ["string", "null"] }
+      }
+    },
+    "ShareRoleAccess": {
+      "type": "object",
+      "required": ["inheritedRole", "opensMainLink"],
+      "properties": {
+        "inheritedRole": { "type": ["string", "null"], "enum": ["viewer", "commenter", "editor", "site-admin", "owner", "tenant-admin", null] },
+        "opensMainLink": { "type": "boolean" }
+      }
+    },
+    "ShareRoleBinding": {
+      "type": "object",
+      "required": ["id", "subject", "subjectName", "roleId", "revision", "canEdit", "person", "access"],
+      "properties": {
+        "id": { "type": "string" },
+        "subject": {
+          "type": "object",
+          "required": ["type"],
+          "properties": { "type": {"type": "string", "enum": ["user", "tenant", "everyone"]}, "id": {"type": "string"} }
+        },
+        "subjectName": { "type": ["string", "null"] },
+        "roleId": { "type": "string", "enum": ["viewer", "commenter", "editor", "site-admin"] },
+        "revision": { "type": "integer" },
+        "canEdit": { "type": "boolean" },
+        "person": { "anyOf": [{"$ref": "#/components/schemas/SharePerson"}, {"type": "null"}] },
+        "access": { "anyOf": [{"$ref": "#/components/schemas/ShareRoleAccess"}, {"type": "null"}] }
+      }
+    },
+    "SharePanel": {
+      "type": "object",
+      "required": [
+        "siteId",
+        "viewerId",
+        "owner",
+        "visibility",
+        "audience",
+        "canManageSharing",
+        "canManageMembers",
+        "canManageAdmins",
+        "canReadAudit",
+        "requiresManagementReason",
+        "bindings",
+        "bindingCount",
+        "nextCursor"
+      ],
+      "properties": {
+        "siteId": { "type": "string" },
+        "viewerId": { "type": ["string", "null"] },
+        "owner": { "anyOf": [{"$ref": "#/components/schemas/SharePerson"}, {"type": "null"}] },
+        "visibility": { "type": "string", "enum": ["private", "unlisted", "public"] },
+        "audience": { "type": "string", "enum": ["private", "tenant", "login", "anyone", "public", "passcode"] },
+        "canManageSharing": { "type": "boolean" },
+        "canManageMembers": { "type": "boolean" },
+        "canManageAdmins": { "type": "boolean" },
+        "canReadAudit": { "type": "boolean" },
+        "requiresManagementReason": { "type": "boolean" },
+        "bindings": { "type": "array", "items": {"$ref": "#/components/schemas/ShareRoleBinding"} },
+        "bindingCount": { "type": "integer" },
+        "nextCursor": { "type": ["string", "null"] }
+      }
+    },
+    "SharePeopleSearch": {
+      "type": "object",
+      "required": ["members"],
+      "properties": {
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["person", "binding", "access"],
+            "properties": {
+              "person": { "$ref": "#/components/schemas/SharePerson" },
+              "binding": { "anyOf": [{"$ref": "#/components/schemas/ShareRoleBinding"}, {"type": "null"}] },
+              "access": { "$ref": "#/components/schemas/ShareRoleAccess" }
+            }
+          }
+        }
+      }
+    },
+    "MainSharingSaved": {
+      "type": "object",
+      "required": ["url"],
+      "properties": {
+        "url": { "type": "string" },
+        "visibility": { "type": "string", "enum": ["private", "unlisted", "public", "team"] },
+        "mainAudience": { "type": "string", "enum": ["private", "tenant", "login", "anyone", "public", "passcode"] },
+        "access": { "type": "string", "enum": ["private", "team", "signed_in", "unlisted", "public", "passcode"] },
+        "audienceLabel": { "type": "string" },
+        "viewerAccess": { "$ref": "#/components/schemas/ViewerAccessState" },
+        "independentLinksUnchanged": { "type": "boolean", "description": "Comes with visibility. Separate links stay as they are." }
+      }
+    },
+    "ShareGuest": {
+      "type": "object",
+      "required": ["userId", "email", "displayName", "grantedAt", "pending"],
+      "properties": {
+        "userId": { "type": ["string", "null"] },
+        "email": { "type": ["string", "null"] },
+        "displayName": { "type": ["string", "null"] },
+        "grantedAt": { "type": "integer" },
+        "pending": { "type": "boolean", "description": "Invited by email and not signed in yet." }
+      }
+    },
+    "ShareLink": {
+      "type": "object",
+      "required": [
+        "id",
+        "revision",
+        "policy",
+        "mode",
+        "versionId",
+        "label",
+        "source",
+        "hasPasscode",
+        "createdAt",
+        "expiresAt",
+        "revokedAt",
+        "live",
+        "status",
+        "grants",
+        "grantCount"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "revision": { "type": "integer" },
+        "policy": { "type": "string", "enum": ["public", "login", "people", "passcode"] },
+        "mode": { "type": "string", "enum": ["view", "comment", "edit"] },
+        "versionId": { "type": ["string", "null"] },
+        "label": { "type": ["string", "null"] },
+        "source": { "type": ["string", "null"], "enum": ["manual", "publish", null] },
+        "hasPasscode": { "type": "boolean" },
+        "createdAt": { "type": "integer" },
+        "expiresAt": { "type": ["integer", "null"] },
+        "revokedAt": { "type": ["integer", "null"] },
+        "live": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["live", "expired", "revoked"] },
+        "grants": { "type": "array", "items": {"$ref": "#/components/schemas/ShareGuest"} },
+        "grantCount": { "type": "integer" },
+        "url": { "type": ["string", "null"], "description": "In the list only. Null if the server did not keep the token." }
+      }
+    },
+    "ShareLinkError": {
+      "type": "object",
+      "required": ["error"],
+      "properties": { "error": {"type": "string"}, "code": {"type": "string"}, "revision": {"type": "integer", "description": "The revision that the link has now."} }
     }
   }
 }
