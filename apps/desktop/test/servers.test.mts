@@ -64,6 +64,20 @@ it("opens the first server left after the current one is removed", async () => {
   assert.equal(await servers.current(), null);
 });
 
+it("does not list a server whose removal the last start did not finish", async () => {
+  const { store } = memoryStores(), before = await createServers(store);
+  await before.add(found("Team"));
+  await before.add(found("Studio"));
+  const { id } = (await before.current())!;
+  const servers = await createServers(store, undefined, [id, "gone"]);
+  assert.deepEqual(await names(servers), ["Team*"]);
+  // Not the one that is going.
+  await servers.addForThisRun("https://studio.example.test");
+  assert.deepEqual(await names(servers), ["Team", "studio.example.test*"]);
+  for (const removed of [id, "gone"]) await servers.forget(removed);
+  assert.deepEqual(await names(await createServers(store)), ["Team*"]);
+});
+
 it("keeps the list and the choice between starts, without servers of one run", async () => {
   const folder = await mkdtemp(join(tmpdir(), "reslope-servers-"));
   try {

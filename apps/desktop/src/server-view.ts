@@ -3,7 +3,7 @@ import { session, WebContentsView, type WebPreferences } from "electron";
 import type { Trouble } from "./app/calls";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
-import { destination, isSignOut, mayInterfaceRequest, serverOf } from "./rules";
+import { destination, isSignOut, mayInterfaceRequest, serverOf, wantsSession } from "./rules";
 
 interface Host {
   /** Called with null when the page can be shown. */
@@ -16,14 +16,13 @@ interface Host {
   session(): Promise<SessionState | null>;
   /** The id of this connection's person. */
   account(): Promise<string | undefined>;
-  /** Ends the sign-in after the person signed out in the interface. Resolves to false if the connection has no person. */
+  /** Ends the sign-in when the person signs out in the interface. Resolves once that is sure, before the server has answered, and to false if the connection has no person. */
   signOut(): Promise<boolean>;
   /** The interface asks for a sign-in, and the connection has no person. */
   signIn(): void;
 }
 
-/** `renewed` is a new session, so what the page has loaded so far was for nobody. */
-export type SessionState = "ready" | "renewed" | Exclude<Trouble, "loading" | "ended">;
+export type SessionState = "ready" | Exclude<Trouble, "loading" | "ended">;
 
 export interface ServerView {
   view: WebContentsView;
@@ -37,12 +36,12 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
   let prepared: { address: string } | null = null;
-  guardSession(own, server, address => address === prepared?.address, account);
+  guardSession(own, server, address => address === prepared?.address, account, ready);
   serveFiles(own, server);
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
   const contents = view.webContents;
-  guardContents(contents, server, () => void checkSession().then(person => { if (!person) signIn(); }));
+  guardContents(contents, server, () => void signInAgain());
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
   };
@@ -61,15 +60,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   };
   const show = () => { if (drawn && answered) set(null); };
 
-  /** The last page load was for a new session. If the page needs one again, its cookie does not stay, and loading once more would not help. */
-  let renewed = false;
   function settle(result: SessionState) {
-    if (result === "renewed" && !renewed) {
-      renewed = true;
-      return reload();
-    }
-    if (result === "ready") renewed = false;
-    if (result === "ready" || result === "renewed") {
+    if (result === "ready") {
       answered = true;
       return show();
     }
@@ -77,20 +69,47 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     turn++;
     set(result);
   }
-  /** Runs when the interface seems to be signed out. Resolves to false if the connection has no person. */
-  async function checkSession() {
-    const mine = turn, result = await personsSession();
-    if (result && result !== "ready" && mine === turn && !contents.isDestroyed()) settle(result);
-    return result !== null;
+  /** The session cookie after the last check, and until when the app does not check it again. */
+  let sure = { cookie: "", until: 0 };
+  const cookie = async () => (await own.cookies.get({ url: server.origin })).find(({ name }) => name.endsWith("reslope_session"))?.value ?? "";
+  async function check() {
+    const result = await personsSession();
+    if (result === "ready") sure = { cookie: await cookie(), until: Date.now() + 60_000 };
+    return result;
   }
-  own.webRequest.onCompleted(details => {
-    const { statusCode, method, url, initiatorOrigin } = details;
-    if (!fromInterface(details, server)) return;
-    // Never for an uploaded page, whose origin is always another one. 401 says that the session had ended before.
-    if (initiatorOrigin === server.origin && isSignOut(method, url, server) && (statusCode === 200 || statusCode === 401)) {
-      void signOut().then(person => { if (person && !contents.isDestroyed()) settle("signed-out"); });
+  /**
+   * What the interface asks for the person waits here until the person has a session. A session can end while its page is shown, and a request that
+   * then failed, or a new load of the page, would lose what the person is doing. If there is no session, the request goes on and the server refuses it.
+   * False if the person signed out meanwhile: then it never leaves.
+   */
+  async function ready(method: string, address: string) {
     // Not again while the app says what is wrong.
-    } else if (statusCode === 401 && mayInterfaceRequest(url, server) && (!trouble || trouble === "loading")) void checkSession();
+    if (trouble && trouble !== "loading" || !wantsSession(method, address, server)) return true;
+    return Date.now() < sure.until && await cookie() === sure.cookie || await check() !== "signed-out";
+  }
+  /** Runs when the interface seems to be signed out. */
+  async function checkSession() {
+    const mine = turn, result = await check();
+    if (result && result !== "ready" && mine === turn && !contents.isDestroyed()) settle(result);
+    return result;
+  }
+  /** The page shows that nobody is signed in, and the person wants to go on. It can only have been told so in the minute before a check, so it loads again. */
+  async function signInAgain() {
+    const result = await checkSession();
+    if (!result) signIn();
+    else if (result === "ready" && !contents.isDestroyed()) reload();
+  }
+  // When the request leaves, because the person stays signed out whatever the server answers. Never for an uploaded page, whose origin is always another one.
+  own.webRequest.onSendHeaders(({ method, url, initiatorOrigin }) => {
+    if (initiatorOrigin !== server.origin || !isSignOut(method, url, server)) return;
+    void signOut().then(person => { if (person && !contents.isDestroyed()) settle("signed-out"); });
+  });
+  own.webRequest.onCompleted(details => {
+    const { statusCode, url } = details;
+    if (statusCode !== 401 || !fromInterface(details, server) || !mayInterfaceRequest(url, server) || trouble && trouble !== "loading") return;
+    // The page stays, and what it asks for next gets its answer.
+    sure.until = 0;
+    void checkSession();
   });
 
   let disarm = () => {};
@@ -123,7 +142,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     // A page that is shown stays while the next one loads.
     if (trouble) set("loading");
     arrived = drawn = answered = false;
-    void personsSession().then(async result => {
+    void check().then(async result => {
       const next = result ?? (await reached() ? "ready" : "down");
       if (mine === turn && !contents.isDestroyed()) settle(next);
     });

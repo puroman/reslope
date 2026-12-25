@@ -31,6 +31,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       RESLOPE_PUBLIC_URL: "http://cli.example.test", RESLOPE_STORAGE_DRIVER: "local", RESLOPE_DATA_DIR: join(dir, "data"),
       RESLOPE_CREATE_POLICY: "open", RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_ALLOWED_EMAIL_DOMAINS: "team.example.test",
       RESLOPE_SIGN_IN_POLICY: "open", RESLOPE_RATE_LIMIT: "off", RESLOPE_PUBLISH_API_TOKEN: operator.token,
+      RESLOPE_ADMIN_EMAILS: "boss@team.example.test",
     });
     ({ actors } = await seedFeedFixture(database.pool));
     vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile"));
@@ -285,13 +286,51 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect((await done("team", "uploads", "list")).uploads).toEqual([]);
     expect(await reslope("owner", "uploads", "retry", id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("upload_failed") });
     // The key of publish leads to the upload, and to why nothing was published.
-    expect(await done("owner", "uploads", "operation", "broken tide")).toMatchObject({ publications: [{ status: "failed", artifact: null, upload: { id, status: "failed" } }] });
+    expect(await done("owner", "uploads", "operation", "broken tide")).toMatchObject({ publications: [{ status: "failed", artifact: null, upload: { id, status: "failed" }, next: expect.stringMatching(new RegExp(`uploads status ${id}$`)) }] });
     await database!.pool.query("UPDATE package_jobs SET retryable=1 WHERE version_id=$1", [id]);
     expect(await done("owner", "uploads", "retry", id, "--no-wait")).toMatchObject({ id, reason: null });
     expect(await reslope("owner", "uploads", "status", id, "--wait")).toMatchObject({ code: 1, value: { status: "failed", attempts: 1 } });
     expect(await done("owner", "uploads", "cancel", id, "--yes")).toMatchObject({ cancelled: true });
-    expect(await done("owner", "uploads", "status", id)).toMatchObject({ status: "failed", retryable: false });
-    expect(await reslope("owner", "uploads", "cancel", id, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("not_open") });
+    for (const command of [["status"], ["cancel", "--yes"]]) expect(await reslope("owner", "uploads", ...command, id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("upload_not_found") });
+    expect((await done("owner", "uploads", "list")).uploads).not.toContainEqual(expect.objectContaining({ id }));
+    // The key is free again: the files go out once more, in another upload.
+    expect((await reslope("owner", "publish", broken, "--operation-key", "broken tide")).code).toBe(1);
+    const [{ upload }] = (await done("owner", "uploads", "operation", "broken tide")).publications;
+    expect(upload).toMatchObject({ status: "failed" });
+    expect(upload.id).not.toBe(id);
+  }, 60_000);
+
+  it("uploads lists one that was never submitted, and its key works again after a cancellation", async () => {
+    const folder = join(dir, "neap"), command = ["publish", folder, "--title", "Neap tide", "--operation-key", "neap tide"];
+    mkdirSync(folder);
+    for (const file of ["index.html", "about.html"]) writeFileSync(join(folder, file), "<!doctype html><title>Neap</title><p>Neap</p>");
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (init?.method === "POST" && /\/commit(\?|$)/.test(String(input))) throw new TypeError("connection lost");
+      return send(input, init);
+    });
+    try { expect((await reslope("owner", ...command)).code).toBe(1); }
+    finally { vi.unstubAllGlobals(); }
+
+    const { uploads } = await done("owner", "uploads", "list"), [open] = uploads, { id, receivedBytes } = open;
+    expect(open).toMatchObject({ status: "uploading", source: "folder", name: null, title: "Neap tide", replaces: null, receivedFiles: 2, expiresAt: expect.any(Number) });
+    expect(receivedBytes).toBe(2 * readFileSync(join(folder, "index.html")).length);
+    expect(await done("owner", "uploads", "status", id)).toEqual({ ...open, unfinishedFiles: 0 });
+    expect((await done("team", "uploads", "list")).uploads).toEqual([]);
+
+    expect(await done("owner", "uploads", "cancel", id, "--yes")).toMatchObject({ cancelled: true });
+    const { slug } = await done("owner", ...command);
+    const [{ status, artifact }] = (await done("owner", "uploads", "operation", "neap tide")).publications;
+    expect({ status, slug: artifact.slug }).toEqual({ status: "completed", slug });
+    expect(artifact.versionId).toMatch(/^ver_/);
+    expect(artifact.versionId).not.toBe(id);
+    const after = (await done("owner", "uploads", "list")).uploads;
+    expect(after.map((row: { id: string }) => row.id)).not.toContain(id);
+    expect(after.filter((row: { title: string }) => row.title === "Neap tide").map((row: { status: string }) => row.status)).not.toContain("uploading");
+    // Another machine with the same key finds the artifact instead of publishing a second one.
+    rmSync(join(dir, "profile", "uploads"), { recursive: true });
+    expect(await done("owner", ...command)).toMatchObject({ slug });
+    expect((await done("owner", "uploads", "operation", "neap tide")).publications).toMatchObject([{ artifact }]);
   }, 60_000);
 
   it("uploads finds a publication by the key that publish takes", async () => {
@@ -325,7 +364,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     // Nobody but the operator, and a preview changes nothing.
     const disable = ["admin", "users", "disable", address, "--reason", "Left the company"];
     for (const args of [["admin", "status"], ["admin", "users", "list"], [...disable, "--yes"]])
-      expect(await reslope("owner", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+      expect(await reslope("owner", ...args)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(await reslope(operator, ...disable)).toMatchObject({ code: 2, value: undefined });
     expect(await done(operator, ...disable, "--dry-run")).toMatchObject({ dryRun: true, changed: true });
     expect(await done(old, "whoami")).toMatchObject({ tokenStatus: "ok", email: person.email });
@@ -388,7 +427,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     // Nobody but the operator, and a preview changes nothing.
     const takeDown = ["take-down", slug, "--reason", "Client data"], remove = ["delete", slug, "--reason", "Never needed"];
     for (const args of [["list"], [...takeDown, "--yes"], ["restore", slug], [...remove, "--yes"], ["undelete", slug], ["set-owner", slug, "member@team.example.test", "--yes"]])
-      expect(await reslope("owner", "admin", "artifacts", ...args), args[0]).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+      expect(await reslope("owner", "admin", "artifacts", ...args), args[0]).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(await reslope(operator, "admin", "artifacts", ...takeDown)).toMatchObject({ code: 2, value: undefined });
     for (const args of [takeDown, remove]) expect(await artifacts(...args, "--dry-run")).toMatchObject({ dryRun: true, changed: true });
     expect(await readers()).toEqual(everybody);
@@ -488,7 +527,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
     // Nobody but the operator, and a preview or a value that is refused changes nothing.
     const set = ["config", "set", "createPolicy=login", "auditRetentionDays=400"];
-    for (const args of [["config", "get"], [...set, "--yes"], ["config", "unset", "createPolicy", "--yes"]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    for (const args of [["config", "get"], [...set, "--yes"], ["config", "unset", "createPolicy", "--yes"]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(await reslope(operator, "admin", ...set)).toMatchObject({ code: 2, value: undefined });
     const preview = await admin(...set, "--dry-run");
     for (const bad of ["auditRetentionDays=9999", "signInDomains=not a host!"]) expect(await reslope(operator, "admin", "config", "set", "createPolicy=login", bad, "--yes")).toMatchObject({ code: 1, value: undefined });
@@ -630,7 +669,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     for (const args of [["show", id], ["members", "list", id], ["members", "add", id, team.id], ["rename", id, "Mine"], ["disable", id, "--yes"]])
       for (const account of ["collaborator", "team"] as const) {
         const refusal = await reslope(account, "workspace", ...args);
-        expect(refusal, args.join(" ")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+        expect(refusal, args.join(" ")).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
         expect(refusal.err).not.toMatch(/tenant administrator/i);
       }
     expect((await done("collaborator", "workspace", "list")).workspaces).toContainEqual(expect.objectContaining({ id, role: "admin", artifactCount: null }));
@@ -773,7 +812,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await admin("config", "set", "auditRetentionDays=400", "signInDomains=b.example.test,a.example.test", "--yes");
 
     const { revision } = await admin("export", "--out", file), content = await admin("export");
-    for (const args of [["export"], ["diff", file]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    for (const args of [["export"], ["diff", file]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     expect(content).toMatchObject({ version: 1, server: server!.base, revision, settings: { createPolicy: null, auditRetentionDays: 400, signInDomains: ["a.example.test", "b.example.test"] } });
     expect(content.workspaces.map((row: { id: string }) => row.id)).toEqual(expect.arrayContaining(["init", id]));
     const text = readFileSync(file, "utf8"), index = content.workspaces.findIndex((row: { id: string }) => row.id === id), members = content.workspaces[index].members;
@@ -821,7 +860,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(preview).toMatchObject({ changed: true, dryRun: true, done: [], failed: null, revision: content.revision });
     expect((await admin("export")).revision).toBe(content.revision);
     expect(await reslope(operator, "admin", "apply", file)).toMatchObject({ code: 2, value: undefined });
-    expect(await reslope("owner", "admin", "apply", file, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    expect(await reslope("owner", "admin", "apply", file, "--yes")).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
     const applied = await admin("apply", file, "--yes"), steps = (rows: { step: string }[]) => rows.map(({ step }) => step);
     expect(applied).toMatchObject({ changed: true, failed: null, notDone: [], differences: [] });
     expect(steps(applied.done)).toEqual(["settings", "tagGroup", "workspace.rename", "member.role", "member.add", "member.role", "workspace.create", "member.add", "workspace.disable"]);
@@ -846,4 +885,374 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const refused = await reslope(operator, "admin", "apply", file, "--yes");
     expect(refused).toMatchObject({ code: 1, value: { changed: false, failed: { code: "guest_account", maybeSaved: false } }, err: expect.stringContaining("is a guest account") });
   });
+
+  it("folders, pins and several artifacts at once", async () => {
+    const mine = (...args: string[]) => done("owner", ...args), [first, second] = [await publish(), await publish()], file = join(dir, "folders.json");
+    const { folder } = await mine("folders", "create", "Tide tables"), before = await mine("folders", "list");
+    expect(before.folders).toContainEqual({ ...folder, artifactCount: 0, shared: false });
+    expect(await reslope("owner", "folders", "create", "TIDE tables")).toMatchObject({ code: 1, err: expect.stringContaining(folder.id) });
+    expect(await mine("set", first, second, "--folder", folder.id)).toMatchObject({ folder: "Tide tables", moved: [first, second], ownedByOthers: 0, changed: true });
+    expect(await mine("set", first, second, "--folder", folder.id)).toMatchObject({ moved: [], changed: false });
+    const after = await mine("folders", "list");
+    expect(after.folders).toContainEqual({ ...folder, artifactCount: 2, shared: false });
+    expect(after.unfiled).toBe(before.unfiled - 2);
+    expect(await reslope("owner", "set", first, "nowhere", "--folder", "none")).toMatchObject({ code: 1, err: expect.stringContaining("Not in your library: nowhere") });
+
+    expect(await mine("folders", "rename", folder.id, "Tides")).toMatchObject({ changed: true });
+    await mine("folders", "export", "--out", file);
+    expect(await mine("folders", "delete", folder.id, "--yes")).toMatchObject({ deleted: true, unfiled: [first, second].sort() });
+    expect((await mine("folders", "export")).assign).not.toHaveProperty(first);
+    expect(await mine("folders", "import", file, "--dry-run")).toMatchObject({ created: ["Tides"], notFiled: [] });
+    expect(await mine("folders", "import", file)).toMatchObject({ changed: true, created: ["Tides"], notFiled: [], notCreated: [] });
+    const { folders, assign } = await mine("folders", "export"), id = folders.find((row: { name: string }) => row.name === "Tides").id;
+    expect([id === folder.id, assign[first], assign[second]]).toEqual([false, id, id]);
+
+    expect(await mine("pins", "add", first, second)).toMatchObject({ pinned: [first, second], pinnedBefore: [], changed: true });
+    // The fixture has pinned others before.
+    expect((await mine("pins", "list")).pins.slice(0, 2)).toEqual([{ slug: second, title: expect.stringContaining("Tide") }, { slug: first, title: expect.stringContaining("Tide") }]);
+    expect(await mine("pins", "remove", first, "nowhere")).toMatchObject({ removed: [first], wasNotPinned: ["nowhere"], changed: true });
+
+    expect(await reslope("team", "delete", first, second, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_deletable") });
+    expect(await reslope("owner", "delete", first, "nowhere", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("Nothing was deleted") });
+    expect(await mine("delete", first, second, "--yes")).toMatchObject({ deleted: [first, second], unclear: [], notDeleted: [], changed: true });
+    for (const slug of [first, second]) expect((await get("owner", "/api/v1/artifacts/" + slug)).status).toBe(404);
+    expect(await done(operator, "admin", "artifacts", "undelete", first)).toMatchObject({ changed: true });
+    expect(await reslope(operator, "folders", "list")).toMatchObject({ code: 1, value: undefined });
+  });
+
+  it("shares a folder, moves an artifact out and in, and stops the sharing", async () => {
+    // This person has no sharing defaults of their own, so what follows nothing is private.
+    const mine = (...args: string[]) => done("collaborator", ...args), slugs: string[] = [];
+    for (const title of ["Shared tide one", "Shared tide two"]) slugs.push((await mine("publish", page, "--title", title)).slug);
+    const [first, second] = slugs, seen = (account: FeedAccount = "team") => Promise.all(slugs.map(async slug => (await get(account, "/api/v1/artifacts/" + slug)).status));
+    const { folder: { id } } = await mine("folders", "create", "Shared tides");
+    await mine("access", second, "private");
+    await mine("set", first, second, "--folder", id);
+    expect(await seen()).toEqual([404, 404]);
+    expect(await mine("folders", "sharing", id)).toMatchObject({ shared: false, link: null, artifacts: 2, setByHand: 1, followingOther: 1, notIncluded: 0 });
+    expect(await reslope("collaborator", "folders", "share", id, "--audience", "login")).toMatchObject({ code: 2, value: undefined });
+
+    expect(await mine("folders", "share", id, "--audience", "login", "--dry-run")).toMatchObject({ dryRun: true, changing: 2, openToMore: 2, setByHand: [second], link: null });
+    expect(await seen()).toEqual([404, 404]);
+    const shared = await mine("folders", "share", id, "--audience", "login", "--yes");
+    expect(shared).toMatchObject({ changed: true, audience: "login", changing: 2, openToMore: 2, before: { shared: false } });
+    expect(await seen()).toEqual([200, 200]);
+    const collection = async () => (await get("team", "/api/v1/collections/" + new URL(shared.link).pathname.split("/").at(-1))).json();
+    expect(await collection()).toMatchObject({ state: "ready", name: "Shared tides", items: expect.arrayContaining(slugs.map(slug => expect.objectContaining({ slug }))) });
+    expect(await mine("folders", "share", id, "--audience", "login", "--yes")).toMatchObject({ changed: false, link: shared.link });
+    expect((await mine("folders", "list")).folders).toContainEqual(expect.objectContaining({ id, shared: true }));
+    expect(await mine("folders", "sharing", id)).toMatchObject({ shared: true, following: 2, setByHand: 0, followingFolder: 0, followingOther: 0 });
+
+    for (const names of [[first], slugs]) expect(await reslope("collaborator", "set", ...names, "--folder", "none")).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("sharing_would_change") });
+    expect(await mine("set", first, "--folder", "none", "--confirm")).toMatchObject({ slug: first, moved: [first], changed: true,
+      sharing: { openToMore: 0, artifacts: [{ slug: first, before: { audience: "login", source: "folder", sourceName: "Shared tides" }, after: { audience: "private", source: "default" } }] } });
+    expect(await seen()).toEqual([404, 200]);
+    expect(await mine("set", first, "--folder", id, "--confirm")).toMatchObject({ moved: [first], sharing: { openToMore: 1, artifacts: [{ after: { audience: "login", source: "folder" } }] } });
+    expect(await seen()).toEqual([200, 200]);
+
+    // Set by hand since, it stays when the sharing changes.
+    await mine("access", first, "private");
+    expect(await mine("folders", "share", id, "--comments", "off", "--yes")).toMatchObject({ audience: "login", comments: false, link: shared.link, unchanged: 1, artifacts: [{ slug: second }] });
+    expect(await seen()).toEqual([404, 200]);
+    expect(await mine("folders", "unshare", id, "--yes")).toMatchObject({ changed: true, shared: false, link: null, artifacts: [{ slug: second, after: { audience: "private", source: "default" } }] });
+    expect(await seen()).toEqual([404, 404]);
+    expect((await collection()).state).toBe("unavailable");
+
+    const again = await mine("folders", "share", id, "--audience", "team", "--yes");
+    expect(again.link).not.toBe(shared.link);
+    expect(await seen()).toEqual([200, 200]);
+    expect(await mine("folders", "delete", id, "--yes")).toMatchObject({ deleted: true, shared: true, unfiled: [first, second].sort() });
+    expect((await mine("folders", "list")).folders).not.toContainEqual(expect.objectContaining({ id }));
+    expect(await seen()).toEqual([404, 404]);
+    expect(await seen("collaborator")).toEqual([200, 200]);
+    expect(await reslope(operator, "folders", "sharing", "all")).toMatchObject({ code: 1, value: undefined });
+  });
+
+  it("finds one artifact by folder, pin, kind, draft and access, and opens a shared folder by its link", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), slugs: string[] = [];
+    for (const title of ["Found tide one", "Found tide two"]) slugs.push((await mine("publish", page, "--title", title)).slug);
+    const [first, second] = slugs, find = async (...args: string[]) => (await mine("find", "Found tide", ...args)).artifacts.map((row: { slug: string }) => row.slug);
+    const { folder: { id } } = await mine("folders", "create", "Found tides");
+    for (const slug of slugs) await mine("access", slug, "private");
+    await mine("set", first, "--folder", id);
+    await mine("pins", "add", first);
+    expect(await mine("find", "--folder", id)).toMatchObject({ total: 1, next: null, artifacts: [{ slug: first, relationship: "owned", pinned: true, access: "private", folder: { id, name: "Found tides" } }] });
+    expect(await find("--unfiled")).toEqual([second]);
+    expect(await find("--pinned")).toEqual([first]);
+    expect(await find("--kind", "page", "--sort", "title")).toEqual(slugs);
+    expect(await find("--kind", "document")).toEqual([]);
+    expect((await mine("find", "--private", "--limit", "1", "--sort", "title")).nextCursor).toBe("1");
+    expect(await reslope("collaborator", "find", "--folder", "fld_nowhere")).toMatchObject({ code: 1, value: undefined });
+
+    await mine("access", second, "team");
+    expect([await find("--shared"), await find("--private")]).toEqual([[second], [first]]);
+    const theirs = async (...args: string[]) => (await done("team", "find", "Found tide", "--shared-with-me", ...args)).artifacts;
+    expect(await theirs()).toMatchObject([{ slug: second, relationship: "shared", authorName: "Fixture Collaborator" }]);
+    await database!.pool.query("UPDATE sites SET draft=TRUE WHERE slug=$1", [second]);
+    expect(await theirs()).toEqual([]);
+    expect(await theirs("--drafts")).toMatchObject([{ slug: second, status: { draft: true } }]);
+    expect(await find("--shared")).toEqual([second]);
+
+    // Of five with the same word and tag, only the oldest is no draft. All of them are mine.
+    const zephyrs: string[] = [];
+    for (let i = 0; i < 5; i++) zephyrs.push((await mine("publish", page, "--title", "Zephyr " + i)).slug);
+    for (const slug of zephyrs) await mine("tags", slug, "zephyr");
+    await database!.pool.query("UPDATE sites SET draft=TRUE WHERE slug=ANY($1)", [zephyrs.slice(1)]);
+    for (const query of [["Zephyr"], ["-t", "zephyr"]]) {
+      const { results } = await mine("find", ...query, "--current");
+      expect(Object.fromEntries(results.map((row: { slug: string; status: { draft?: boolean } }) => [row.slug, !!row.status.draft]))).toEqual(Object.fromEntries(zephyrs.map((slug, i) => [slug, i > 0])));
+    }
+    await mine("access", zephyrs[1], "team");
+    expect((await done("team", "find", "Zephyr", "--current")).results).toEqual([]);
+    await mine("lifecycle", "set", zephyrs[0], "retired");
+    expect((await mine("find", "Zephyr", "--current")).results.map((row: { slug: string }) => row.slug)).not.toContain(zephyrs[0]);
+
+    const open = (caller: Caller, link: string, ...args: string[]) => reslope(caller, "find", "--collection", link, ...args), visitor = { token: "" };
+    const { link } = await mine("folders", "share", id, "--audience", "login", "--yes");
+    expect(await open("team", link)).toMatchObject({ code: 0, value: { state: "ready", name: "Found tides", owner: "Fixture Collaborator", artifacts: [{ slug: first }] } });
+    expect(await open(visitor, link)).toMatchObject({ code: 3, value: undefined });
+    await mine("folders", "share", id, "--audience", "unlisted", "--yes");
+    expect(await open(visitor, link)).toMatchObject({ code: 0, value: { state: "ready", artifacts: [{ slug: first }] } });
+    expect(await open(visitor, link, "nothing")).toMatchObject({ code: 0, value: { state: "ready", artifacts: [] } });
+    await mine("folders", "delete", id, "--yes");
+    expect(await open("team", link)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("collection_unavailable") });
+  });
+
+  it("opens and closes several artifacts at once, and a changed default leaves existing ones alone", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), publish = async (title: string): Promise<string> => (await mine("publish", page, "--title", title)).slug;
+    const first = await publish("Several tides one"), second = await publish("Several tides two"), foreign = (await done("owner", "publish", page, "--title", "Several tides foreign")).slug;
+    const seen = (slugs = [first, second], account: FeedAccount = "team") => Promise.all(slugs.map(async slug => (await get(account, "/api/v1/artifacts/" + slug)).status));
+    const shown = async (...slugs: string[]) => (await mine("access", "show", ...slugs)).artifacts.map((row: { audience: string; source: string }) => [row.audience, row.source]);
+    expect(await shown(first, second)).toEqual([["private", "default"], ["private", "default"]]);
+    expect(await mine("access", "set", first, second, "--audience", "login", "--dry-run")).toMatchObject({ dryRun: true, changing: 2, openToMore: 2 });
+    expect(await seen()).toEqual([404, 404]);
+    const opened = await mine("access", "set", first, second, "--audience", "login", "--yes");
+    expect([opened.changed, opened.stopFollowing.sort()]).toEqual([true, [first, second].sort()]);
+    expect(await seen()).toEqual([200, 200]);
+    expect(await mine("access", "set", first, second, "--audience", "login", "--yes")).toMatchObject({ changed: false });
+    // One that is somebody else's stops all of them, and is named.
+    expect(await reslope("collaborator", "access", "set", first, foreign, "nowhere", "--audience", "private", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringMatching(new RegExp(foreign + ": .*nowhere: it is not there")) });
+    expect(await seen()).toEqual([200, 200]);
+    expect(await reslope("collaborator", "access", "show", first, foreign)).toMatchObject({ code: 5, value: { artifacts: [{ slug: first, audience: "login", source: "manual" }], notFound: [foreign] } });
+    await mine("access", "set", first, "--audience", "public", "--yes");
+    expect(await shown(first, second)).toEqual([["public", "manual"], ["login", "manual"]]);
+    expect(await mine("access", "set", first, second, "--audience", "unlisted", "--yes")).toMatchObject({ changing: 2, openToMore: 1 });
+    expect(await shown(first, second)).toEqual([["unlisted", "manual"], ["unlisted", "manual"]]);
+    await mine("access", "set", first, second, "--audience", "private", "--comments", "off", "--yes");
+    expect(await seen()).toEqual([404, 404]);
+    expect(await seen([first, second], "collaborator")).toEqual([200, 200]);
+
+    const old = await publish("Several tides three");
+    expect(await mine("defaults", "show")).toMatchObject({ audience: "private", inherited: true });
+    expect(await reslope("collaborator", "defaults", "set", "--audience", "login")).toMatchObject({ code: 2, value: undefined });
+    expect(await mine("defaults", "set", "--audience", "login", "--yes")).toMatchObject({ changed: true, audience: "login", inherited: false, openToMore: true });
+    const fresh = await publish("Several tides four");
+    expect(await shown(old, fresh)).toEqual([["private", "default"], ["login", "default"]]);
+    expect(await seen([old, fresh])).toEqual([404, 200]);
+    // Only leaving a shared folder gives the older one the new default.
+    const { folder: { id } } = await mine("folders", "create", "Several tides");
+    await mine("set", old, "--folder", id);
+    await mine("folders", "share", id, "--audience", "private", "--yes");
+    expect(await seen([old])).toEqual([404]);
+    await mine("folders", "delete", id, "--yes");
+    expect(await seen([old])).toEqual([200]);
+    expect(await mine("defaults", "clear")).toMatchObject({ changed: true, audience: "private", inherited: true, openToMore: false });
+    expect(await seen([old, fresh])).toEqual([200, 200]);
+    expect(await reslope(operator, "defaults", "show")).toMatchObject({ code: 1, value: undefined });
+  });
+
+  it("admin apply --prune removes the member and the tag group that were deleted from the file", async () => {
+    const { collaborator, team, owner } = actors, file = join(dir, "prune.yaml"), write = (content: unknown) => writeFileSync(file, JSON.stringify(content));
+    const { workspace: { id } } = await workspace("create", "orchard", "Orchard", "--admin", collaborator.id);
+    await workspace("members", "add", id, team.id);
+    await workspace("members", "add", id, owner.id);
+    await admin("tag-groups", "add", "orchard", "--label", "Orchard");
+    const old = await admin("export");
+    const without = (content: typeof old, ...gone: string[]) => ({ ...content, tagGroups: content.tagGroups.filter((row: { name: string }) => row.name !== "orchard"),
+      workspaces: content.workspaces.map((row: { id: string; members: { id: string }[] }) => row.id === id ? { ...row, members: row.members.filter(member => !gone.includes(member.id)) } : row) });
+    const members = async () => (await workspace("members", "list", id)).members.map((row: { userId: string }) => row.userId).sort();
+
+    // The only administrator stays, and so does everybody when the file has no revision or an old one.
+    write(without(old, collaborator.id));
+    expect(await reslope(operator, "admin", "apply", file, "--prune", "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("nobody would be left") });
+    write({ ...without(old, team.id), revision: undefined });
+    expect(await reslope(operator, "admin", "apply", file, "--prune", "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("revision: is missing") });
+    await workspace("rename", id, "Orchard two");
+    write(without(old, team.id));
+    expect(await reslope(operator, "admin", "apply", file, "--prune", "--yes")).toMatchObject({ code: 4, err: expect.stringContaining("export again") });
+    expect(await members()).toEqual([collaborator.id, owner.id, team.id].sort());
+
+    // The administrator is replaced and removed, and another member goes too.
+    const now = without(await admin("export"), collaborator.id, team.id), orchard = now.workspaces.find((row: { id: string }) => row.id === id);
+    orchard.members[0].role = "admin";
+    write(now);
+    expect(await admin("apply", file, "--prune", "--dry-run")).toMatchObject({ peopleRemoved: 2, revision: now.revision });
+    const applied = await admin("apply", file, "--prune", "--yes");
+    expect(applied).toMatchObject({ changed: true, peopleRemoved: 2, failed: null, notDone: [], differences: [], onlyOnServer: [] });
+    expect(applied.done.map(({ step }: { step: string }) => step)).toEqual(["tagGroup.remove", "member.role", "member.remove", "member.remove"]);
+    expect(await members()).toEqual([owner.id]);
+    expect((await admin("tag-groups", "list")).tagGroups.map((row: { name: string }) => row.name)).not.toContain("orchard");
+    expect(await admin("diff", file)).toMatchObject({ same: true, differences: [], onlyOnServer: [], revision: applied.revision });
+    expect(await admin("apply", file, "--prune", "--yes")).toMatchObject({ changed: false, done: [], peopleRemoved: 0 });
+  });
+
+  /** A person with a terminal of their own, who approves in a browser. */
+  async function terminalOf(name: string) {
+    const boss = { id: "usr_cli_" + name, email: name + "@team.example.test" }, secret = randomBytes(24).toString("base64url"), now = Date.now();
+    await database!.pool.query(`INSERT INTO users (id, tenant_id, auth_provider, provider_subject, email, email_verified, display_name, created_at, updated_at)
+      SELECT $1, tenant_id, 'oidc', $1, $2, true, $4, 1, 1 FROM users WHERE id=$3`, [boss.id, boss.email, actors.owner.id, name]);
+    await database!.pool.query("INSERT INTO tenant_members (tenant_id, user_id) SELECT tenant_id, id FROM users WHERE id=$1", [boss.id]);
+    await database!.pool.query("INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at, absolute_expires_at) VALUES ($1, $2, $3, $3, $4, $4)",
+      [createHash("sha256").update(secret).digest("hex"), boss.id, now, now + 3_600_000]);
+    vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, name));
+    vi.stubEnv("RESLOPE_TOKEN", undefined);
+    /** The person opens the link in a browser, sees the powers and allows them. */
+    const approve = async (url: string) => {
+      const send = (scopes?: string[]) => fetch(server!.base + "/api/v1/device/approve", { method: "POST",
+        headers: { cookie: "reslope_session=" + secret, origin: "http://cli.example.test", "content-type": "application/json" }, body: JSON.stringify({ user_code: new URL(url).searchParams.get("code"), scopes }) });
+      let answer = await send();
+      if (answer.status === 409) {
+        const shown = await answer.json();
+        expect(shown).toMatchObject({ code: "confirm_scopes", name: expect.stringMatching(/^reslope on /) });
+        answer = await send(shown.scopes);
+      }
+      expect(answer.status, await answer.clone().text()).toBe(200);
+    };
+    const cli = async (...args: string[]) => {
+      const out: string[] = [], err: string[] = [];
+      const code = await run([...args, "--json"], { out: line => out.push(line), err: line => err.push(line), stdin: async () => "", openUrl: approve });
+      return { code, value: out.length ? JSON.parse(out.join("\n")) : undefined, err: err.join("\n") };
+    };
+    const ok = async (...args: string[]) => {
+      const { code, value, err } = await cli(...args);
+      expect(code, `${args.join(" ")}: ${err}`).toBe(0);
+      return value;
+    };
+    return { boss, now, cli, ok };
+  }
+
+  it("login --allow lets a person administer under their own name, until logout --powers", async () => {
+    const { boss, now, cli, ok } = await terminalOf("boss");
+    try {
+      expect(await cli("login", "--allow", "admin")).toMatchObject({ code: 3 });
+      await ok("login");
+      expect(await cli("admin", "status")).toMatchObject({ code: 3, err: expect.stringContaining("login --allow admin") });
+      const { powers } = await ok("login", "--allow", "admin");
+      expect(powers).toEqual({ scopes: ["admin"], expiresAt: expect.toSatisfy(at => at > now + 29 * 86_400_000) });
+      expect(await ok("whoami")).toMatchObject({ email: boss.email, powers });
+
+      await ok("admin", "status");
+      expect(await ok("admin", "config", "set", "notificationRetentionDays=60", "--yes")).toMatchObject({ changed: true });
+      await ok("admin", "config", "unset", "notificationRetentionDays", "--yes");
+      expect((await ok("workspace", "create", "bosses", "Bosses", "--admin", boss.email)).workspace).toMatchObject({ slug: "bosses" });
+      const { entries } = await ok("admin", "log", "--limit", "20");
+      expect(entries).toContainEqual(expect.objectContaining({ action: "settings.update", actorKind: "user", actorUserId: boss.id }));
+
+      // Asked again for less, the connection keeps what it has. The token before it does not work any more.
+      const live = async () => (await database!.pool.query("SELECT scopes FROM publish_tokens WHERE user_id=$1 AND revoked_at IS NULL AND scopes IS NOT NULL", [boss.id])).rows.map((row: { scopes: string }) => row.scopes);
+      expect((await ok("login", "--allow", "workspaces")).powers.scopes).toEqual(["admin", "workspaces"]);
+      expect(await live()).toEqual(["workspaces admin"]);
+      expect(await ok("logout", "--powers")).toEqual({ powers: null, endedOnServer: true });
+      expect(await live()).toEqual([]);
+      expect(await cli("admin", "status")).toMatchObject({ code: 3, value: undefined });
+
+      // With the smaller power, a workspace of one's own is open and the server is not.
+      await ok("login", "--allow", "workspaces");
+      expect(await ok("workspace", "rename", "bosses", "The bosses")).toMatchObject({ changed: true });
+      expect((await ok("workspace", "members", "list", "bosses")).members).toMatchObject([{ userId: boss.id, role: "admin" }]);
+      expect(await cli("workspace", "disable", "bosses", "--yes")).toMatchObject({ code: 3, err: expect.stringContaining("login --allow admin") });
+      expect(await cli("workspace", "show", "init")).toMatchObject({ code: 1 });
+      expect((await ok("publish", page, "--title", "Tide of the boss")).slug).toEqual(expect.any(String));
+      expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
+      expect((await database!.pool.query("SELECT 1 FROM publish_tokens WHERE user_id=$1 AND revoked_at IS NULL", [boss.id])).rows).toEqual([]);
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
+
+  it("login --allow workspaces opens the workspace that a person administers, and no other", async () => {
+    const { boss: lead, cli, ok } = await terminalOf("lead");
+    try {
+      await done(operator, "workspace", "create", "crew", "Crew", "--admin", lead.email);
+      await done(operator, "workspace", "create", "others", "Others", "--admin", actors.owner.id);
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      await ok("login");
+      await ok("login", "--allow", "workspaces");
+      expect((await ok("workspace", "show", "crew")).workspace).toMatchObject({ slug: "crew", role: "admin" });
+      expect(await ok("workspace", "rename", "crew", "The crew")).toMatchObject({ changed: true });
+      const { workspaces } = await ok("workspace", "list"), other = workspaces.find((row: { role: string }) => row.role === "member");
+      expect(workspaces).toContainEqual(expect.objectContaining({ slug: "crew", name: "The crew" }));
+      // One they are only a member of, and one they do not see.
+      expect(await cli("workspace", "show", other.id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("role_required") });
+      for (const args of [["show", "others"], ["rename", "others", "Mine"]]) expect(await cli("workspace", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
+      expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
+
+  it("tokens, apps, a connector key and notifications, with the power sign-ins", async () => {
+    const { boss: ann, cli, ok } = await terminalOf("ann"), { pool } = database!, file = join(dir, "backup.token");
+    /** With the token of the file, as another program. */
+    const program = async (...args: string[]) => {
+      vi.stubEnv("RESLOPE_TOKEN", readFileSync(file, "utf8").trim());
+      try { return await cli(...args); } finally { vi.stubEnv("RESLOPE_TOKEN", undefined); }
+    };
+    try {
+      await ok("login");
+      expect(await cli("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("login --allow sign-ins") });
+      const created = await ok("tokens", "create", "Nightly backup", "--out", file);
+      expect(created).toMatchObject({ name: "Nightly backup", file, email: ann.email });
+      expect(await program("whoami")).toMatchObject({ code: 0, value: { email: ann.email, powers: null } });
+      const { value: { slug } } = await program("publish", page, "--title", "Tide of the backup");
+
+      await ok("login", "--allow", "sign-ins");
+      const { tokens } = await ok("tokens", "list"), used = (where: string) => tokens.find((row: { usedHere: string | null }) => row.usedHere === where);
+      expect(tokens).toHaveLength(3);
+      expect(tokens).toContainEqual(expect.objectContaining({ id: created.id, name: "Nightly backup", powers: [], expiresAt: null, lastUsedAt: expect.any(Number), usedHere: null }));
+      expect(used("extra-powers")).toMatchObject({ powers: ["sign-ins"], expiresAt: expect.any(Number) });
+      expect(await cli("tokens", "revoke", used("sign-in").id, "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("logout") });
+      expect(await program("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("insufficient_scope") });
+
+      // A reply in a discussion that Ann started.
+      await ok("access", slug, "team");
+      const everyday = JSON.parse(readFileSync(join(dir, "ann/connections.json"), "utf8")).connections[0].id;
+      const bearer = JSON.parse(readFileSync(join(dir, "ann/credentials", everyday), "utf8")).tokens.accessToken;
+      const post = async (token: string, path: string, body: object) => {
+        const reply = await fetch(`${server!.base}/api/v1/artifacts/${slug}/comments${path}`, { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ clientRequestId: crypto.randomUUID(), ...body }) });
+        expect(reply.status, await reply.clone().text()).toBeLessThan(300);
+        return reply.json();
+      };
+      const { rows: [site] } = await pool.query("SELECT id, current_version_id FROM sites WHERE slug=$1", [slug]);
+      const { thread } = await post(bearer, "", { scope: { siteId: site.id, versionId: site.current_version_id, entry: { kind: "main" } }, body: "More contrast", anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } });
+      for (const body of ["Use blue", "Or green"]) await post(actors.team.token, `/${thread.id}/messages`, { body });
+      const { notifications, nextCursor } = await ok("notifications", "list", "--unread", "--limit", "1");
+      expect(notifications).toMatchObject([{ excerpt: "Or green", title: "Tide of the backup", readAt: null, available: true }]);
+      expect((await ok("notifications", "list", "--cursor", nextCursor)).notifications).toMatchObject([{ excerpt: "Use blue" }]);
+      expect(await ok("notifications", "mark-read", notifications[0].id)).toMatchObject({ marked: [notifications[0].id], changed: true });
+      expect((await ok("notifications", "list", "--unread")).notifications).toMatchObject([{ excerpt: "Use blue" }]);
+      await ok("notifications", "mark-read", "--all");
+      expect(await ok("notifications", "list", "--unread")).toEqual({ notifications: [], nextCursor: null });
+
+      const now = Date.now();
+      await pool.query(`INSERT INTO oauth_tokens (id, kind, grant_id, user_id, client_id, client_name, scope, resource, grant_created_at, created_at, expires_at, absolute_expires_at)
+        VALUES ('cli-refresh', 'refresh', 'cli-grant', $1, 'https://app.example.test/client.json', 'Reader', 'artifacts:read', 'http://cli.example.test/mcp', $2, $2, $3, $3)`, [ann.id, now, now + 3_600_000]);
+      expect((await ok("apps", "list")).apps).toEqual([{ id: "cli-grant", name: "Reader", host: "app.example.test", access: "read", connectedAt: now, lastUsedAt: null }]);
+      expect(await ok("apps", "disconnect", "cli-grant", "--yes")).toMatchObject({ ended: ["cli-grant"] });
+      expect((await ok("apps", "list")).apps).toEqual([]);
+
+      const declared = join(dir, "connectors.json");
+      writeFileSync(declared, JSON.stringify({ connectors: { events: { type: "posthog", host: "us.posthog.com", project: "123", every: "1h", requests: { summary: { endpoint: "summary", into: "live/summary" } } } } }));
+      const live = await ok("publish", page, "--title", "Tide with a connector", "--capabilities", declared);
+      expect(await ok("connectors", "disconnect", live.slug, "events", "--yes")).toMatchObject({ changed: false });
+      await pool.query(`INSERT INTO site_connectors (site_id, name, host, sealed, wrapped_key, key_version, hint, added_by, added_at, state)
+        SELECT id, 'events', 'us.posthog.com', 'x', 'x', 'x', 'wxyz', $2, '2026-01-01T00:00:00.000Z', 'live' FROM sites WHERE slug=$1
+        ON CONFLICT (site_id, name) DO UPDATE SET sealed=excluded.sealed, wrapped_key=excluded.wrapped_key, key_version=excluded.key_version, hint=excluded.hint, added_by=excluded.added_by, added_at=excluded.added_at`, [live.slug, ann.id]);
+      expect(await ok("connectors", "disconnect", live.slug, "events", "--yes")).toMatchObject({ changed: true, connector: { name: "events", host: "us.posthog.com" } });
+      expect((await pool.query("SELECT sealed, hint FROM site_connectors WHERE site_id=(SELECT id FROM sites WHERE slug=$1)", [live.slug])).rows).toEqual([{ sealed: null, hint: null }]);
+
+      // The program is refused from then on. The powers that did it go last.
+      expect(await ok("tokens", "revoke", used("extra-powers").id, created.id, "--yes")).toMatchObject({ ended: [created.id, used("extra-powers").id], notEnded: [] });
+      expect(await program("publish", page)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("token_revoked") });
+      expect(await cli("tokens", "list")).toMatchObject({ code: 3, err: expect.stringContaining("insufficient_scope") });
+      expect(await ok("whoami")).toMatchObject({ email: ann.email, tokenStatus: "ok", powers: null });
+      expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
 });

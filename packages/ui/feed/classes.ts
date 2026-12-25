@@ -13,12 +13,11 @@ export const toolbarClass = cn(
 export const scrollClass = "app-scroll min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]";
 
 export const gridClass = cn(
-  "lib-grid grid grid-cols-[repeat(auto-fill,minmax(232px,1fr))] content-start gap-x-5 gap-y-6 p-6",
-  "max-sm:grid-cols-[1fr_1fr] max-sm:gap-x-3 max-sm:gap-y-4 max-sm:p-4",
+  "lib-grid grid grid-cols-[repeat(auto-fill,minmax(232px,1fr))] content-start gap-x-5 gap-y-7 px-6 pt-3 pb-10",
+  "max-sm:grid-cols-[repeat(2,minmax(0,1fr))] max-sm:gap-x-3 max-sm:gap-y-5 max-sm:px-4 max-sm:pt-2 max-sm:pb-8",
 );
 
-/** One column of large previews. */
-export const streamClass = cn(gridClass, "lib-stream grid-cols-[minmax(0,640px)] justify-center gap-8 max-sm:grid-cols-[minmax(0,1fr)]");
+export const listClass = "lib-list px-4 pt-1 pb-8 max-sm:px-2";
 
 /** The caption: one line that never wraps, where who and when truncate first. */
 export const metaClass = "flex min-h-5 min-w-0 basis-full items-center gap-1.5";
@@ -28,12 +27,3 @@ export const whoClass = "min-w-0 truncate";
 export const noticeClass = "lib-notice px-6 pt-4 max-sm:px-4";
 
 export const errorClass = cn(smallText, "m-0 px-2 py-1 text-destructive");
-
-/** Teal that stays readable as an icon on a light surface, where the brand color is only a fill. */
-export const brandIcon = "text-[color-mix(in_oklch,var(--ring)_75%,black)] dark:text-brand";
-
-/** The pin button while it is on. */
-export const pinToggle = cn(
-  "lib-pin-toggle aria-pressed:text-[color-mix(in_oklch,var(--ring)_75%,black)] dark:aria-pressed:text-brand",
-  "aria-pressed:[&>svg]:fill-current",
-);

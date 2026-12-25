@@ -7,13 +7,13 @@ import type { Session } from "./cli.js";
 import type { AdminAccount, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { CliError, EXIT, usage } from "./outcome.js";
-import { address, compare, fileOf, matchFile, parseFile, readServer, revisionOf, yaml, type Extra } from "./server-file.js";
+import { address, compare, fileOf, matchFile, parseFile, readServer, repeatedKeys, revisionOf, yaml, type Extra } from "./server-file.js";
 
 export const wrong = (problems: string[]) => new CliError(problems.join("\n"), EXIT.usage, { code: "invalid_file" });
 export const unusable = (key: string) => oneLine(t("{key}: a value is saved that the server cannot use, so the environment decides. In a file this is null.", { key }));
 
 /** The whole text goes beside the target first, so that nobody ever finds half a file under the name. */
-async function store(file: string, text: string, force?: true) {
+export async function store(file: string, text: string, force?: true) {
   const options = { mode: 0o600, flag: "wx" }, temp = file + "." + randomUUID();
   try {
     await writeFile(temp, text, options);
@@ -39,11 +39,12 @@ export const line = (row: Extra, ...values: string[]) => "  " + [row.place, subj
 
 /**
  * Reads a file, and gives what compares it with the server. All problems come back together, because `admin apply` finds more of them.
- * With problems, the comparison knows only the rest of the file.
+ * With problems, the comparison knows only the rest of the file. `prune` also refuses keys that are there twice.
  */
-export async function openFile({ source }: Session, everybody: (c: ReslopeClient) => Promise<AdminAccount[]>, name: string) {
-  const { file, problems } = parseFile(await source(name).catch((error: Error) => usage(t("Cannot read {name}: {message}", { name, message: error.message }))));
-  if (!file) throw wrong(problems);
+export async function openFile({ source }: Session, everybody: (c: ReslopeClient) => Promise<AdminAccount[]>, name: string, prune?: true) {
+  const text = await source(name).catch((error: Error) => usage(t("Cannot read {name}: {message}", { name, message: error.message })));
+  const { file, problems } = parseFile(text), repeated = file && prune ? repeatedKeys(text) : [];
+  if (!file || repeated.length) throw wrong([...problems, ...repeated]);
   return async (c: ReslopeClient) => {
     const server = address(c.baseUrl);
     // The names in it belong to that other server, so they are not looked up here.

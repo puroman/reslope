@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { archiveFormat } from "@reslope/contracts/package-contract";
 import { ensureAnonId } from "../anon";
-import { errorResponse, json } from "../api-http";
+import { errorResponse, json, privateJson } from "../api-http";
 import { assertCanCreate, assertPresentedBearerAlive } from "../auth";
 import { requirePermission } from "../authz";
+import { listOpenUploads } from "../db-uploads";
 import { BadRequestError } from "../errors";
 import { packagePath } from "../package-directory";
 import { withPublishOperation } from "../publish-operation";
@@ -12,7 +13,16 @@ import { creationTenant } from "../rbac-access";
 import { assertMutationOrigin } from "../request-auth";
 import { resolveSession } from "../session";
 import { getSiteView } from "../sites";
-import { createUploadSession, ownerKeyFor, sweepExpiredSessions } from "../upload-session";
+import { createUploadSession, ownerKeyFor, sweepExpiredSessions, UPLOAD_SESSION_TTL_MS } from "../upload-session";
+import { withUploadOwner } from "./upload-jobs";
+import { uploadSummary } from "./upload-status";
+
+export function GET(request: Request) {
+  return withUploadOwner(request, async owner => {
+    const sessions = owner ? await listOpenUploads(owner, Date.now() - UPLOAD_SESSION_TTL_MS) : [];
+    return privateJson({ uploads: sessions.map(({ upload, parts }) => uploadSummary(upload, parts)) });
+  });
+}
 
 const bundle = z.object({
   source: z.enum(["folder", "archive"]),
