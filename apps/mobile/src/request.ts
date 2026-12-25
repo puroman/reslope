@@ -27,7 +27,8 @@ export async function ask(server: string, address: string, { time = 10_000, size
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), time);
   try {
-    const response = await sender(server)(address, { signal: stop.signal, headers: { accept: "application/json" } });
+    // An iPhone keeps answers if they allow it, and would repeat an old one to "Try again".
+    const response = await sender(server)(address, { signal: stop.signal, headers: { accept: "application/json", "cache-control": "no-cache" } });
     // Only a 200 says something that the app reads.
     return { status: response.status, body: response.status === 200 ? await readText(response, size) : "" };
   } finally {
