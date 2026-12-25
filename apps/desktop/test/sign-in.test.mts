@@ -213,7 +213,7 @@ async function chooseFile() {
     input.files = chosen.files;
     void input.dispatchEvent(new Event("change", { bubbles: true }));
   }`);
-  await showsPage(1, "Confirm upload");
+  await showsPage(1, "Upload this file?");
 }
 
 it("keeps the page and its open dialog when a request in the background finds the session ended", async () => {
@@ -224,7 +224,7 @@ it("keeps the page and its open dialog when a request in the background finds th
   await eventually(() => ofApp("/api/v1/auth/app-session").length, sessions + 1);
   assert.equal(await ask("run", 1, readFeed), 200);
   await pause(500);
-  assert.match(await reading(1), /Confirm upload[^]*kept\.html/);
+  assert.match(await reading(1), /Upload this file\?[^]*kept\.html/);
   assert.equal(await shows("h1"), null);
 });
 
@@ -234,7 +234,7 @@ it("keeps the page when the person comes back to the window just after the sessi
   await ask("run", 1, `void (window.kept = window.dispatchEvent(new Event("focus")))`);
   await quiet();
   assert.equal(await ask("run", 1, "window.kept"), true);
-  assert.match(await reading(1), /Confirm upload[^]*kept\.html/);
+  assert.match(await reading(1), /Upload this file\?[^]*kept\.html/);
 });
 
 it("says that an upload failed when the session ended just before it, and takes the next one", async () => {
