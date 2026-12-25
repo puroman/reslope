@@ -2,7 +2,7 @@
 import { InvalidArgumentError, Option, type Command } from "commander";
 import { artifactWord } from "./admin.js";
 import { checkCursor, PAGE, when } from "./admin-shared.js";
-import { quote } from "./arguments.js";
+import { quote, reads } from "./arguments.js";
 import { audienceText } from "./audience.js";
 import type { Session } from "./cli.js";
 import type { MainLink, OtherAccess, ReslopeClient, RoleId, RolePerson, RoleRow, SharePanel } from "./client.js";
@@ -97,7 +97,7 @@ export function peopleAndRoles(session: Session) {
   const { program, io, client, emit, err, next, confirmation, json } = session, { say, settle } = tools(session), lines = (rows: string[]) => rows.forEach(row => io.out(row)), access = program.commands.find(command => command.name() === "access")!;
   const people = (slug: string) => next("access people", slug), slugText = t("artifact identifier");
 
-  access.command("people").description(t("Show who has a role on an artifact: its owner, people, its workspace and everyone")).argument("<slug>", slugText)
+  reads(access.command("people")).description(t("Show who has a role on an artifact: its owner, people, its workspace and everyone")).argument("<slug>", slugText)
     .addHelpText("after", t("The main link and independent links let in others too: see access explain and access links list. The server shows addresses only to whoever may change roles, and only confirmed ones."))
     .action(async (slug: string) => {
       const c = client(false), { title, owner, siteId, canManageMembers, bindings } = await look(c, slug);
@@ -201,7 +201,7 @@ export function peopleAndRoles(session: Session) {
       nothing(slug, title, { kind: kind ?? "user", id: kind || from.includes("@") ? null : from, name: null, email: from.includes("@") ? from : null }, null, flags.dryRun);
     });
 
-  access.command("roles").description(t("Show the roles that I can give on an artifact, and what each allows")).argument("<slug>", slugText)
+  reads(access.command("roles")).description(t("Show the roles that I can give on an artifact, and what each allows")).argument("<slug>", slugText)
     .action(async (slug: string) => {
       const c = client(), panel = await c.sharePanel(slug).catch(refused(slug)), all = Object.keys(kinds) as Kind[];
       mayChange(slug, panel);
@@ -214,7 +214,7 @@ export function peopleAndRoles(session: Session) {
         t("With a role for everyone, guests and people without an account can only read."), t("The role admin: {why}", { why: adminOnly() })]));
     });
 
-  access.command("managed").description(t("List the artifacts that I own or where I have the role admin")).argument("[text...]", t("words in the title, in this order")).option("--cursor <cursor>", t("continue after a page: its nextCursor"), checkCursor)
+  reads(access.command("managed")).description(t("List the artifacts that I own or where I have the role admin")).argument("[text...]", t("words in the title, in this order")).option("--cursor <cursor>", t("continue after a page: its nextCursor"), checkCursor)
     .addHelpText("after", t("50 at once. Artifacts where you are an editor are not in this list. The operator token gets all artifacts."))
     .action(async (words: string[], { cursor }: { cursor?: number }) => {
       const text = words.join(" ").trim();
@@ -225,7 +225,7 @@ export function peopleAndRoles(session: Session) {
       if (nextCursor) err(t("Next page: {command}", { command: next(`access managed --cursor=${nextCursor}${json() ? " --json" : ""}`, ...text ? [text] : []) }));
     });
 
-  program.command("people").description(t("Look up people")).command("search").description(t("Find members of my workspaces by the beginning of their name or address")).argument("<text...>", t("at least 2 characters"))
+  reads(program.command("people").description(t("Look up people")).command("search")).description(t("Find members of my workspaces by the beginning of their name or address")).argument("<text...>", t("at least 2 characters"))
     .addHelpText("after", t("At most 10 people, without guests. The server shows only confirmed addresses. For access grant, the person must be in the workspace of the artifact."))
     .action(async (words: string[]) => {
       const text = words.join(" ").trim();
@@ -234,7 +234,7 @@ export function peopleAndRoles(session: Session) {
       emit({ people: found.map(({ id, name, email }) => ({ id, name, email })), moreMayExist: more }, () => say([...found.length ? found.map(whoText) : [t("Nobody in your workspaces has a name or a confirmed address that begins like this.")], ...more ? [t("There may be more: write more of the name.")] : []]));
     });
 
-  program.command("audit").description(t("Show what administrators of the server did to an artifact, newest first")).argument("<slug>", slugText)
+  reads(program.command("audit")).description(t("Show what administrators of the server did to an artifact, newest first")).argument("<slug>", slugText)
     .addHelpText("after", t("Such as looking at it, taking it down or deleting it, with the reason. The server does not say here who it was. You need to manage the artifact."))
     .action(async (slug: string) => {
       const { entries, truncated } = await client().adminActivity(slug), records = entries.map(({ id, action, at, reason }) => ({ id, at, action: artifactWord(action), reason }));

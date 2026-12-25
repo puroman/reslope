@@ -210,6 +210,8 @@ export class Library {
   requests: { method: string; path: string; auth: string | null }[] = [];
   /** The pictures by their address. */
   pictures = new Map<string, { type: string; bytes: string }>();
+  /** The instructions for agents as files, by their name. An older server has none. */
+  agentFiles = new Map<string, { type: string; body: string | Uint8Array }>();
   /** When the shared data of an artifact last changed. Without an entry it has none. */
   dataTimes = new Map<string, number>();
   approveAfterPolls = 1;
@@ -1453,6 +1455,8 @@ export class Library {
       --this.rateLimitNext;
       return json({ error: "rate limited" }, 429);
     }
+    const file = this.agentFiles.get(url.pathname.replace(/^\/for-agents\//, ""));
+    if (file) return new Response(file.body as BodyInit, { headers: { "content-type": file.type } });
     const picture = this.pictures.get(url.pathname);
     if (picture) return new Response(picture.bytes, { headers: { "content-type": picture.type } });
     const known = auth?.startsWith("Bearer ") ? this.tokens.get(auth.slice(7)) : undefined, identity = known?.ended ? undefined : known;

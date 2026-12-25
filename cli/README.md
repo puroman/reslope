@@ -1365,6 +1365,38 @@ reslope workspace defaults set design --viewers view
 - **It needs a person,** an administrator of the workspace or of the server after `login --allow workspaces`. The operator token alone is
   refused (`personal_sign_in_required`). In a disabled workspace, only an administrator of the server can see or change them.
 
+## Set up an agent
+
+Give an agent the instructions of your server as files. It works without a sign-in and sends no token.
+
+```sh
+reslope setup agent                      # what goes where, and what is there already; writes nothing
+reslope setup agent claude --write       # the skill for Claude Code, for all your projects
+reslope setup agent agents --write       # the block in AGENTS.md of this folder
+```
+
+| Agent | What | `--user` | `--project` |
+| --- | --- | --- | --- |
+| `claude` | Skill | `~/.claude/skills/reslope` (default) | `.claude/skills/reslope` |
+| `codex` | Skill, also for other clients that read this folder | `~/.agents/skills/reslope` (default) | `.agents/skills/reslope` |
+| `agents` | Block in `AGENTS.md` | | `AGENTS.md` (default) |
+| `cursor` | Rule | | `.cursor/rules/reslope.mdc` (default) |
+
+- **`--out DIR`** writes into another folder: `DIR/reslope/`, `DIR/AGENTS.md` or `DIR/reslope.mdc`. **`--dry-run`** shows what
+  `--write` or `--out` would do, with the version that is there and the new one.
+- **Your text stays.** In `AGENTS.md` only the block between `<!-- reslope skill_version:` and `<!-- /reslope -->` is
+  replaced, or added at the end. If there is not exactly one block, the exit code is 2 (`unclear_block`), and nothing changes.
+- **A skill or rule that you changed is not replaced:** exit code 2 (`changed_by_hand`). The same goes for an older one that
+  another program wrote, because nobody can tell whether it was changed. `--force` replaces it. What `setup agent` wrote is noted in `setup.json` in the settings directory.
+- **It never asks.** `--write` is enough. What is up to date stays as it is (`"changed": false`).
+- **Links:** `AGENTS.md` may be a link inside the project. One that leads out of it stops the command, and so does a link inside the skill folder.
+- **The files are instructions that your agent follows.** The output says which server they came from. Write only those of a server you trust.
+- **An answer that is not what was asked for,** like the page of a proxy, writes nothing: exit code 1 (`unexpected_answer`, or `not_supported` for an older server).
+
+`reslope setup mcp` prints the prompt and the address that connect a client to the [agent tools](#connect-an-mcp-client), and what to run or
+paste for `claude`, `codex`, `cursor`, `chatgpt` and `stdio`. With one of these names, standard output has only that command or
+JSON. It changes no configuration and prints no token.
+
 ## Connect an MCP client
 
 For [remote MCP](../docs/MCP.md), point an authorization-capable client such as ChatGPT or Claude at
@@ -1465,13 +1497,22 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `workspace_disabled`, `address_not_verified`, `not_ready`, `not_reachable`, `removal_blocked`, `conflict`, `rate_limited`, `reserved`, `passcode_required`, `wrong_passcode`, `link_unavailable` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `changed_by_hand`, `unclear_block`, `unexpected_answer`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `workspace_disabled`, `address_not_verified`, `not_ready`, `not_reachable`, `removal_blocked`, `conflict`, `rate_limited`, `reserved`, `passcode_required`, `wrong_passcode`, `link_unavailable` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and
   for a command that writes while `RESLOPE_TOKEN` is set. Then `message` says what to do.
 
-`--help` with `--json` prints `{"help": "…"}`. `--version` always prints the bare number, and `mcp` speaks its
+**Every command as data:** `reslope help --json`, or `reslope help --json comments add` for one command or group. Each has its
+`arguments` and `options` (with `choices` and `default`), a `description`, and:
+
+| Field | Meaning |
+| --- | --- |
+| `changes` | `false`: it changes nothing on the server and nothing that is kept here. It can still write the file you ask for |
+| `asks` | `true`: it can stop for a confirmation. `--yes` gives it |
+| `power` | The [extra power](#administer-under-your-own-name) it uses, or `null`. `workspace list` also works without |
+
+The global options and the exit codes are beside the list. `--help` with `--json` prints the text as `{"help": "…"}`. `--version` always prints the bare number, and `mcp` speaks its
 own protocol.
 
 ### Development

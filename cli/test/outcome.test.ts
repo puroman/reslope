@@ -2,6 +2,7 @@ import { administrator } from "./administrator.js";
 import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
+import { changes } from "../src/arguments.js";
 import { buildProgram, run } from "../src/cli.js";
 import { ReslopeClient } from "../src/client.js";
 import { signedIn, useAccount } from "../src/accounts.js";
@@ -205,6 +206,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "workspace defaults show": { args: ["init"], refused: 3, missing: none },
   "workspace defaults set": { args: ["init", "--comments", "off"], refused: 3, missing: none },
   "server info": { refused: local, missing: none },
+  "setup agent": { refused: local, missing: none },
+  "setup mcp": { refused: local, missing: none },
   "mcp": { refused: "keeps running and answers each call with the reason", missing: none },
   "skill": { refused: 0, missing: none },
 };
@@ -231,6 +234,16 @@ function fill(dir: string, server: FakeServer, slug: string, args: string[] = []
     FILING: put(dir, "folders.json", '{"v":1,"folders":[],"assign":{}}') };
   return args.map(arg => words[arg] ?? arg);
 }
+
+const marked = (name: string) => !changes(name.split(" ").reduce((group, word) => group.commands.find(row => row.name() === word)!, buildProgram()));
+for (const [name, { args }] of Object.entries(commands)) if (marked(name)) it(`${name}: changes nothing, as help --json says`, async ({ dir, server }) => {
+  const { slug } = await owner(server).createPaste(html);
+  vi.stubEnv("RESLOPE_URL", server.url);
+  vi.stubEnv("RESLOPE_TOKEN", /^(admin|workspace) /.test(name) ? server.state.operatorToken : server.state.empowered(["sign-ins"]));
+  server.state.requests = [];
+  await strict(terminal(), ...name.split(" "), ...fill(dir, server, slug, args));
+  expect(server.state.requests.filter(({ method, path }) => method !== "GET" && !path.endsWith("/data/read"))).toEqual([]);
+});
 
 for (const [name, { args, refused, missing }] of Object.entries(commands)) {
   if (typeof refused === "number") it(`${name}: a token the server does not know exits ${refused}`, async ({ dir, server }) => {
@@ -542,10 +555,11 @@ it("whoami names the real reason for a refused token", async ({ dir }) => {
 
 it("prints help as one JSON value and leaves --version alone", async ({ dir }) => {
   const cli = terminal();
-  for (const args of [["info", "--help"], ["help", "info"], ["--help"]])
+  for (const args of [["info", "--help"], ["comments", "add", "--help"], ["--help"]])
     expect(await strict(cli, ...args), args.join(" ")).toMatchObject({ code: 0, value: { help: expect.stringContaining("Usage: reslope") }, err: [] });
   const plain = await cli("info", "--help");
   expect((await strict(cli, "info", "--help")).value.help.trimEnd()).toBe(plain.out.join("\n").trimEnd());
+  expect(await cli("help", "info")).toEqual(plain);
   const version = await cli("--version");
   expect(await cli("--json", "--version")).toEqual(version);
   expect(version.out).toEqual([expect.stringMatching(/^\d+\.\d+\.\d+/)]);
