@@ -4,6 +4,7 @@ import { LogBox, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DataProvider, type Data, type Problem } from "@/data";
 import { sampleData, servers } from "@/samples/data";
+import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
 import { Library, Reader } from "@/samples/over";
 import { Account, HeaderAndIcons, Settings } from "@/samples/parts";
@@ -36,6 +37,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "comments-list": { screen: <Reader sheet="half" /> },
   "comments-full": { screen: <Reader sheet="full" /> },
   "header-and-icons": { screen: <HeaderAndIcons /> },
+  "hostile-page": { screen: <Hostile /> },
 };
 
 /** Shows the state in the link, for example `dev.reslope.app:/state/first-typing`. */

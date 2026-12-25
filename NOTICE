@@ -61,6 +61,8 @@ Mobile
   images or the CLI.
 - Its icons on Android are Google's Material Symbols, Apache-2.0, from @expo/material-symbols.
   Source https://github.com/google/material-design-icons
+- It shows artifacts with react-native-webview, MIT, changed by the patch in patches/ so that a
+  page reaches nothing of the app. Source https://github.com/react-native-webview/react-native-webview
 
 Source and packaging
 - The RAR fixtures are from libarchive v3.8.2. See test/fixtures/archives/LICENSE
