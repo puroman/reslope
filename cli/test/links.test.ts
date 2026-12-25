@@ -99,6 +99,9 @@ it("says what lets more people in or lets them do more", async ({ server }) => {
   expect(await more({}, "--policy", "passcode", "--show-passcode")).toMatch(/passcode can open it, without an account/);
   expect(await more({}, "--mode", "comment")).toMatch(/can comment/);
   expect(await more({}, "--mode", "edit")).toMatch(/can edit/);
+  // The server shows the discussion to everybody the link admits, also without an account.
+  for (const mode of ["comment", "edit"]) expect(await more({ policy: "public" }, "--mode", mode)).toMatch(/Everyone who can open it can read its comments/);
+  expect(await more({ mode: "comment" }, "--mode", "edit")).not.toMatch(/read its comments/);
   expect(await more({ versionId }, "--version-id", "latest")).toMatch(/newest version/);
   expect(await more({ expiresAt: Date.now() + DAY }, "--expires", "7")).toMatch(/longer/);
   expect(await more({ expiresAt: Date.now() + DAY }, "--expires", "never")).toMatch(/longer/);
@@ -116,7 +119,7 @@ it("says what lets more people in or lets them do more", async ({ server }) => {
   expect(await more({ grants: [invited("bo@example.com")] }, "--remove", "bo@example.com", "--label", "Two")).toBe("");
   expect(await more({ expiresAt: Date.now() - DAY }, "--mode", "comment")).toBe("");
   Object.assign(link, base);
-  expect((await update(["--mode", "comment"])).out).toMatch(/^Before: .*\tview\t.*\nNow: .*\tcomment\t.*\nMore access: .*can comment/);
+  expect((await update(["--mode", "comment"])).out).toMatch(/^Before: .*\tview\t.*\nNow: .*\tcomment\t.*\nMore access: .*can read its comments\.\nMore access: .*can comment/);
 });
 
 it("previews a change without sending it", async ({ server, dir }) => {
@@ -229,6 +232,30 @@ it("keeps a passcode out of errors, and says when it may already be valid", asyn
   expect(unsure.err).not.toContain(sent);
   expect(readFileSync(file, "utf8").trim()).toBe(sent);
   expect(link.passcode).toBe("123456");
+});
+
+it("create keeps the passcode you chose out of errors", async ({ server }) => {
+  const { slug } = await linked(server);
+  for (const json of [[], ["--json"]]) {
+    const refused = await cli(["access", "links", "create", slug, "--policy", "passcode", "--passcode", "Harbor-77", ...json],
+      (method, _, body) => method === "POST" ? Response.json({ error: "refused " + body }, { status: 400 }) : undefined);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("[redacted]");
+    expect(refused.err + refused.out).not.toContain("Harbor-77");
+  }
+});
+
+it("refuses people the server cannot take before it creates or previews anything", async ({ server }) => {
+  const { slug, link, json } = await linked(server, { policy: "people" });
+  const long = (length: number) => "a".repeat(length - 5) + "@b.co", many = (count: number) => Array.from({ length: count }, (_, i) => `p${i}@example.com`);
+  for (const people of [[long(255)], many(501)]) {
+    expect(await cli(["access", "links", "create", slug, "--json", "--to", ...people])).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
+    expect(await json(["--dry-run", "--add", ...people])).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
+  }
+  link.grants = [invited("bo@example.com")];
+  expect(await json(["--dry-run", "--add", ...many(500)])).toMatchObject({ code: 2 });
+  expect(writes(server)).toEqual([]);
+  expect((await json(["--dry-run", "--add", long(254), ...many(498)])).value.link.people).toHaveLength(500);
 });
 
 it("refuses what cannot work before it sends anything", async ({ server }) => {

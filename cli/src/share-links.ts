@@ -35,6 +35,11 @@ export interface LinkRequest {
   newPasscode?: boolean; add?: string[]; remove?: string[];
 }
 
+/** As on the server, which refuses a longer list as a whole. */
+export function assertPeopleFit(people: unknown[]) {
+  if (people.length > 500) usage(t("A link can have at most 500 people, and this makes {count}", { count: people.length }));
+}
+
 /** What a request changes on this link, and the link afterwards. What is already so is left out. */
 export function planLink(present: ShareLink, request: LinkRequest, now = Date.now()) {
   const { policy = present.policy, mode = present.mode, newPasscode: replace } = request, expires = request.expires === "never" ? null : request.expires;
@@ -62,7 +67,10 @@ export function planLink(present: ShareLink, request: LinkRequest, now = Date.no
   if (both) usage(t("{email} is in both --add and --remove", { email: both }));
   const added = [...new Set(add)].filter(email => !kept.some(person => emailOf(person) === email));
   const grants = [...kept, ...added.map(email => ({ userId: null, email, displayName: null }))];
-  if (removed.length || added.length) terms.grants = grants.map(({ userId, email }) => userId ? { userId } : { email: email! });
+  if (removed.length || added.length) {
+    assertPeopleFit(grants);
+    terms.grants = grants.map(({ userId, email }) => userId ? { userId } : { email: email! });
+  }
   const expiresAt = terms.expiresInDays === undefined ? present.expiresAt : terms.expiresInDays === null ? null : now + terms.expiresInDays * DAY_MS;
   const after: ShareLink = { ...present, label, policy, mode, versionId, expiresAt, hasPasscode: policy === "passcode",
     status: expiresAt === null || expiresAt > now ? "live" : "expired", grants };
@@ -83,6 +91,7 @@ export function moreAccess(before: ShareLink, after: ShareLink) {
   const invited = after.policy !== "people" ? [] : before.policy === "people" ? added : after.grants;
   if (after.policy === "people" ? before.policy !== "public" && invited.length : after.policy !== before.policy && before.policy !== "public")
     found.push(t(opens[after.policy as keyof typeof opens], { names: names(invited) }));
+  if (before.mode === "view" && after.mode !== "view") found.push(t("Everyone who can open it can read its comments."));
   if (MODES.indexOf(after.mode) > MODES.indexOf(before.mode))
     found.push(t(after.mode === "edit" ? "Those who can open it and are signed in can edit the artifact and comment." : "Those who can open it and are signed in can comment."));
   // A link that follows the newest version opens the official one too, and no other.
