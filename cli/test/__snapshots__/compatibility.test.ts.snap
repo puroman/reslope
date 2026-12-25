@@ -88,8 +88,13 @@ Commands:
   data                             Inspect, write, import, export and restore
                                    shared artifact data
   admin                            Administer the server: its state, the log of
-                                   administrative actions, accounts and
-                                   artifacts. Needs the operator token of the
+                                   administrative actions, accounts, artifacts,
+                                   settings, tag groups, the preview key,
+                                   maintenance and its configuration as a file.
+                                   Needs the operator token of the server
+  workspace                        List workspaces, create, rename, disable and
+                                   enable them, and manage their members. All
+                                   but the list needs the operator token of the
                                    server
   delete <slug>                    Delete a site you own
   mcp                              Run a local MCP server over stdio that
@@ -117,7 +122,8 @@ Common tasks:
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
   reslope data ls YOUR_SLUG                  # visible shared data collections
-  reslope admin status                       # run the server: state, log, accounts, artifacts
+  reslope admin status                       # run the server: state, accounts, artifacts, settings
+  reslope workspace list                     # workspaces, their members and roles
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.",
@@ -244,21 +250,32 @@ Options:
   -h, --help  display help for command",
   "reslope admin": "Usage: reslope admin [options] [command]
 
-Administer the server: its state, the log of administrative actions, accounts
-and artifacts. Needs the operator token of the server
+Administer the server: its state, the log of administrative actions, accounts,
+artifacts, settings, tag groups, the preview key, maintenance and its
+configuration as a file. Needs the operator token of the server
 
 Options:
-  -h, --help      display help for command
+  -h, --help        display help for command
 
 Commands:
-  status          Show accounts, artifacts, storage, warnings and errors of the
-                  server's setup, and the last administrative actions
-  log [options]   Show what administrators did on this server, newest first
-  users           Find accounts, disable and enable them, and set their default
-                  workspace
-  artifacts       Find any artifact on the server, take it down, delete it,
-                  bring it back, and give one without an owner an owner
-  help [command]  display help for command",
+  status            Show accounts, artifacts, storage, warnings and errors of
+                    the server's setup, and the last administrative actions
+  log [options]     Show what administrators did on this server, newest first
+  users             Find accounts, disable and enable them, and set their
+                    default workspace
+  artifacts         Find any artifact on the server, take it down, delete it,
+                    bring it back, and give one without an owner an owner
+  config            Read and change the live settings of the server
+  tag-groups        List, add, rename and remove the groups that tags such as
+                    project:cloud are sorted into
+  preview-key       See the age of the key behind the addresses of previews, and
+                    replace it
+  maintenance       Run a maintenance task of the server now
+  export [options]  Write the settings, tag groups, workspaces and members of
+                    the server as YAML. Changes nothing
+  diff <file>       Compare a file of "admin export" with the server. Changes
+                    nothing
+  help [command]    display help for command",
   "reslope admin artifacts": "Usage: reslope admin artifacts [options] [command]
 
 Find any artifact on the server, take it down, delete it, bring it back, and
@@ -365,6 +382,80 @@ Options:
   --dry-run        show the artifact and what would happen, and send no change
   -h, --help       display help for command
 It does not matter who deleted it. An artifact that was taken down before comes back taken down. A deleted artifact may still be listed when it cannot be recovered any more.",
+  "reslope admin config": "Usage: reslope admin config [options] [command]
+
+Read and change the live settings of the server
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  get [keys...]              Show settings with their value, where it comes
+                             from, the environment variable, the allowed values
+                             and the last change
+  set [options] <values...>  Save settings on the server. They count before the
+                             environment, for everybody
+  unset [options] <keys...>  Remove saved values, so that the environment
+                             variable or its default decides again
+  help [command]             display help for command",
+  "reslope admin config get": "Usage: reslope admin config get [options] [keys...]
+
+Show settings with their value, where it comes from, the environment variable,
+the allowed values and the last change
+
+Arguments:
+  keys        only these settings (default: all)
+
+Options:
+  -h, --help  display help for command
+A value saved on the server counts before the environment variable. "admin config unset" removes it.",
+  "reslope admin config set": "Usage: reslope admin config set [options] <values...>
+
+Save settings on the server. They count before the environment, for everybody
+
+Arguments:
+  values      KEY=VALUE; a list has commas between its entries and replaces the
+              old list
+
+Options:
+  --dry-run   show the old and new values and what they do, and send no change
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. All settings are saved together or none. "admin config get" shows the names and the allowed values. KEY=, saves an empty list.",
+  "reslope admin config unset": "Usage: reslope admin config unset [options] <keys...>
+
+Remove saved values, so that the environment variable or its default decides
+again
+
+Arguments:
+  keys        names of the settings
+
+Options:
+  --dry-run   show the old and new values and what they do, and send no change
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. All settings are saved together or none.",
+  "reslope admin diff": "Usage: reslope admin diff [options] <file>
+
+Compare a file of "admin export" with the server. Changes nothing
+
+Arguments:
+  file        YAML or JSON file, or - to read standard input
+
+Options:
+  -h, --help  display help for command
+Exit codes: 0 no differences, 6 differences, 2 the file is wrong; then every problem is named with its place. What the file does not mention is not a difference: it is listed as only on the server. The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link.",
+  "reslope admin export": "Usage: reslope admin export [options]
+
+Write the settings, tag groups, workspaces and members of the server as YAML.
+Changes nothing
+
+Options:
+  --out <file>  write to this new file, which only you can read (default:
+                standard output)
+  --force       replace the file if it exists
+  -h, --help    display help for command
+The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link. A setting is null when the environment decides. With --json the same content is one JSON value; with --out too, the file is YAML and the answer names it.",
   "reslope admin log": "Usage: reslope admin log [options]
 
 Show what administrators did on this server, newest first
@@ -375,6 +466,69 @@ Options:
   --limit <n>    how many entries (1-500, default 100)
   -h, --help     display help for command
 The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is always recorded with that workspace; older servers do not show it here.",
+  "reslope admin maintenance": "Usage: reslope admin maintenance [options] [command]
+
+Run a maintenance task of the server now
+
+Options:
+  -h, --help            display help for command
+
+Commands:
+  run [options] <task>  Run one task now. The server also runs all of them
+                        itself, except reconcile
+  help [command]        display help for command",
+  "reslope admin maintenance run": "Usage: reslope admin maintenance run [options] <task>
+
+Run one task now. The server also runs all of them itself, except reconcile
+
+Arguments:
+  task        purge-deleted, expire-anonymous, prune-audit, sweep-uploads,
+              backfill-text or reconcile (choices: "purge-deleted",
+              "expire-anonymous", "prune-audit", "sweep-uploads",
+              "backfill-text", "reconcile")
+
+Options:
+  --dry-run   only for reconcile: count what would be removed, and remove
+              nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. backfill-text removes nothing and does not ask. The server cleans up when people use it, at most about once an hour and in portions, so on a quiet server it can take longer.
+
+purge-deleted: Artifacts that were deleted longer ago than RESLOPE_DELETED_RETENTION_DAYS lose their files, comments and shared data for good. Nobody can recover them after that. A removal that has begun is finished, whatever the setting says now. The setup in "reslope admin status" shows the number of days, and "reslope admin artifacts list --state deleted" the artifacts.
+expire-anonymous: The setting anonSiteTtlDays decides. Artifacts that were published without an account, that nobody took over and nobody changed for that long, are deleted. "admin artifacts undelete" brings one back until the server starts to remove its files.
+prune-audit: The setting auditRetentionDays decides. Older entries are removed for good, from the log of the administrators, of the artifacts and of the permissions. Nobody can bring them back.
+sweep-uploads: Uploads that began more than 6 hours ago and were never published lose their files for good. No setting decides this.
+backfill-text: The search reads the text of artifacts that it does not know yet. Nothing is removed.
+reconcile: Stored files that belong to no artifact, no version and no open upload are removed for good, once they are an hour old. Deleted artifacts that can still be recovered keep theirs. Pictures of comments that nobody can see any more go too, also those uploaded for a comment that was not sent within 7 days. The preview does not count them. No setting decides this.",
+  "reslope admin preview-key": "Usage: reslope admin preview-key [options] [command]
+
+See the age of the key behind the addresses of previews, and replace it
+
+Options:
+  -h, --help        display help for command
+
+Commands:
+  status            Show the revision of the key and when it was made. The
+                    secret itself is never shown
+  rotate [options]  Replace the key: every preview address in use stops working
+                    at once
+  help [command]    display help for command",
+  "reslope admin preview-key rotate": "Usage: reslope admin preview-key rotate [options]
+
+Replace the key: every preview address in use stops working at once
+
+Options:
+  --dry-run   show the key and what would happen, and send no change
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Every successful call replaces the key again. After a call without an answer, look at "admin preview-key status" before you repeat it.",
+  "reslope admin preview-key status": "Usage: reslope admin preview-key status [options]
+
+Show the revision of the key and when it was made. The secret itself is never
+shown
+
+Options:
+  -h, --help  display help for command",
   "reslope admin status": "Usage: reslope admin status [options]
 
 Show accounts, artifacts, storage, warnings and errors of the server's setup,
@@ -383,6 +537,52 @@ and the last administrative actions
 Options:
   -h, --help  display help for command
 Warnings and errors of the setup do not change the exit code: it is 0 when the server answered. With --json, look at runtime.warnings and runtime.errors.",
+  "reslope admin tag-groups": "Usage: reslope admin tag-groups [options] [command]
+
+List, add, rename and remove the groups that tags such as project:cloud are
+sorted into
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  list                     List the tag groups with their labels, in the order
+                           people see them
+  add [options] <name>     Add a tag group, or give an existing one another
+                           label
+  remove [options] <name>  Remove a tag group. Its tags stay on the artifacts
+  help [command]           display help for command",
+  "reslope admin tag-groups add": "Usage: reslope admin tag-groups add [options] <name>
+
+Add a tag group, or give an existing one another label
+
+Arguments:
+  name            the part before the colon, such as project in project:cloud
+
+Options:
+  --label <text>  what people see (1-40 characters; default: the name with a
+                  capital letter)
+  --dry-run       show what would happen, and send no change
+  -h, --help      display help for command
+A group that exists keeps its label unless you give another one with --label.",
+  "reslope admin tag-groups list": "Usage: reslope admin tag-groups list [options]
+
+List the tag groups with their labels, in the order people see them
+
+Options:
+  -h, --help  display help for command",
+  "reslope admin tag-groups remove": "Usage: reslope admin tag-groups remove [options] <name>
+
+Remove a tag group. Its tags stay on the artifacts
+
+Arguments:
+  name        name of the group
+
+Options:
+  --dry-run   show what would happen, and send no change
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json.",
   "reslope admin users": "Usage: reslope admin users [options] [command]
 
 Find accounts, disable and enable them, and set their default workspace
@@ -1132,6 +1332,169 @@ login
 
 Options:
   -h, --help  display help for command",
+  "reslope workspace": "Usage: reslope workspace [options] [command]
+
+List workspaces, create, rename, disable and enable them, and manage their
+members. All but the list needs the operator token of the server
+
+Options:
+  -h, --help                           display help for command
+
+Commands:
+  list                                 List your workspaces with your role. The
+                                       operator token sees all of them, with
+                                       their numbers of artifacts and accounts
+  show <workspace>                     Show a workspace: its numbers, the
+                                       artifacts changed last, and the latest
+                                       records of who changed its members, roles
+                                       and settings
+  create [options] <slug> <name>       Create a workspace with its first
+                                       administrator. Its slug and ID can never
+                                       be changed
+  rename [options] <workspace> <name>  Change the name of a workspace. Its slug
+                                       and ID stay
+  disable [options] <workspace>        Close a workspace: nobody can open its
+                                       artifacts or publish into it. Nothing is
+                                       deleted
+  enable [options] <workspace>         Open a disabled workspace again
+  members                              List the members of a workspace, add and
+                                       remove them, and change their role
+  help [command]                       display help for command",
+  "reslope workspace create": "Usage: reslope workspace create [options] <slug> <name>
+
+Create a workspace with its first administrator. Its slug and ID can never be
+changed
+
+Arguments:
+  slug              2 to 63 lower-case letters, digits or hyphens, beginning
+                    with a letter; permanent
+  name              name that people see; can be changed
+
+Options:
+  --admin <person>  the first administrator: email address or user ID of an
+                    account
+  --dry-run         say whether the slug is free and what would happen, and send
+                    no change
+  -h, --help        display help for command
+The administrator must have signed in once, and cannot be a guest. If the answer of the server is lost, look at "reslope workspace list" before you repeat the command.",
+  "reslope workspace disable": "Usage: reslope workspace disable [options] <workspace>
+
+Close a workspace: nobody can open its artifacts or publish into it. Nothing is
+deleted
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+
+Options:
+  --dry-run   show what would happen, and send no change
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The built-in workspaces, init and anonymous, cannot be disabled. "reslope workspace enable" ends it.",
+  "reslope workspace enable": "Usage: reslope workspace enable [options] <workspace>
+
+Open a disabled workspace again
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+
+Options:
+  --dry-run   show what would happen, and send no change
+  -h, --help  display help for command",
+  "reslope workspace list": "Usage: reslope workspace list [options]
+
+List your workspaces with your role. The operator token sees all of them, with
+their numbers of artifacts and accounts
+
+Options:
+  -h, --help  display help for command",
+  "reslope workspace members": "Usage: reslope workspace members [options] [command]
+
+List the members of a workspace, add and remove them, and change their role
+
+Options:
+  -h, --help                             display help for command
+
+Commands:
+  list <workspace>                       List members with their role, number of artifacts, default workspace, and what blocks their removal
+  add [options] <workspace> <person>     Add an account to a workspace, as a member or as an administrator
+  set [options] <workspace> <person>     Change the role of a member
+  remove [options] <workspace> <person>  Remove somebody from a workspace, with the roles given to them on single artifacts of it
+  help [command]                         display help for command",
+  "reslope workspace members add": "Usage: reslope workspace members add [options] <workspace> <person>
+
+Add an account to a workspace, as a member or as an administrator
+
+Arguments:
+  workspace      ID or slug of the workspace, in full
+  person         email address or user ID
+
+Options:
+  --role <role>  member or admin (administrator of the workspace) (choices:
+                 "member", "admin")
+  --dry-run      show what would happen, and send no change
+  -h, --help     display help for command
+Without --role they become a member. The person must have signed in once with a verified address that no other account has, because the server adds by address. Guests cannot be added. Their default workspace stays as it is.",
+  "reslope workspace members list": "Usage: reslope workspace members list [options] <workspace>
+
+List members with their role, number of artifacts, default workspace, and what
+blocks their removal
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+
+Options:
+  -h, --help  display help for command",
+  "reslope workspace members remove": "Usage: reslope workspace members remove [options] <workspace> <person>
+
+Remove somebody from a workspace, with the roles given to them on single
+artifacts of it
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+  person      email address or user ID
+
+Options:
+  --dry-run   show what would happen, and send no change
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The server keeps a member whose default workspace this is, who owns artifacts in it, or who is its only active administrator. The command says so first, with what helps.",
+  "reslope workspace members set": "Usage: reslope workspace members set [options] <workspace> <person>
+
+Change the role of a member
+
+Arguments:
+  workspace      ID or slug of the workspace, in full
+  person         email address or user ID
+
+Options:
+  --role <role>  member or admin (administrator of the workspace) (choices:
+                 "member", "admin")
+  --dry-run      show what would happen, and send no change
+  --yes          take the administrator role away without asking
+  -h, --help     display help for command
+With --role member it asks in a terminal, and stops with exit code 2 elsewhere and with --json, unless you add --yes. The only active administrator of a workspace keeps the role.",
+  "reslope workspace rename": "Usage: reslope workspace rename [options] <workspace> <name>
+
+Change the name of a workspace. Its slug and ID stay
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+  name        new name
+
+Options:
+  --dry-run   show what would happen, and send no change
+  -h, --help  display help for command",
+  "reslope workspace show": "Usage: reslope workspace show [options] <workspace>
+
+Show a workspace: its numbers, the artifacts changed last, and the latest
+records of who changed its members, roles and settings
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+
+Options:
+  -h, --help  display help for command
+The titles of private and deleted artifacts appear here too. A terminal shows the first 10 artifacts and records, --json up to 200 of each. A reason can be JSON of the server; it is passed on as text.",
 }
 `;
 
