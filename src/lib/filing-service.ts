@@ -44,7 +44,8 @@ type Readable = (site: Site) => Promise<boolean>;
 /** People may file what they can open. Without `readable`, that is only what they own. */
 async function fileable(user: string, slug: string, readable?: Readable) {
   const item = await getSiteBySlug(slug);
-  return item && !item.deletedAt && (item.ownerId === user || await readable?.(item)) ? item : null;
+  if (!item || item.deletedAt) return null;
+  return (readable ? await readable(item) : item.ownerId === user) ? item : null;
 }
 
 export function assignUserSite(user: string, slug: string, folderId: string | null, readable?: Readable) {

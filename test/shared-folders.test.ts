@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { PUT as file } from "@/lib/application/account/filing";
 import { POST as importFolders } from "@/lib/application/account/folder-import";
 import { POST as move } from "@/lib/application/account/sharing-move";
@@ -123,8 +123,24 @@ it("lets people file what they can open without a role, and nothing else", async
   const body = { slugs: [slug], folderId: null }, preview = await (await move(send(body))).json();
   expect(preview).toMatchObject({ items: [], excluded: 1 });
   expect([(await move(send({ ...body, confirmation: preview.confirmation }))).status, await state()]).toEqual([200, undefined]);
+  // An administrator who files what only that role opens leaves no trace of a visit.
+  vi.stubEnv("RESLOPE_ADMIN_EMAILS", user.email!);
+  await author.folder({ enabled: true, policy: { audience: "private", comments: true } });
+  const visits = async () => (await rbacQuery("SELECT 1 FROM admin_log WHERE action='site.view'")).length;
+  expect([(await move(send(body))).status, await ways.api(folderId), await visits()]).toEqual([200, 200, 0]);
+  await ways.api(null);
+  vi.stubEnv("RESLOPE_ADMIN_EMAILS", "");
+  await author.folder({ enabled: true, policy: { audience: "login", comments: true } });
   // Sharing the reader's folder leaves the author's artifact as it is.
   await ways.api(folderId);
   await reader.folder(anyone);
   expect(await author.open()).toBe(false);
+  // Nobody files in a workspace that is closed, not even the owner.
+  const closed = (at: number | null) => rbacQuery("UPDATE tenants SET disabled_at=$1 WHERE id=$2", [at, author.site.tenantId]);
+  onTestFinished(async () => { await closed(null); }); // Tests share it on PostgreSQL.
+  await closed(1);
+  const own = { v: 1, folders: local.folders, assign: { [author.site.slug]: "x" } };
+  expect((await file(author.send({ slug, folderId: null }))).status).toBe(404);
+  await rbacQuery("DELETE FROM folder_assignments WHERE user_id=$1", [author.user.id]);
+  expect((await (await importFolders(author.send(own))).json()).report.sitesFiled).toBe(0);
 });

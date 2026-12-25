@@ -24,7 +24,8 @@ export function operation<Args extends unknown[]>(write: boolean, run: (user: Se
 }
 
 export const input = async (request: Request) => await request.json().catch(() => null) ?? {};
-export const readableTo = (request: Request, session: Session) => (site: Site) => canReadSite(request, site, session);
+/** Not a visit, so an administrator's is not logged as one. */
+export const readableTo = (request: Request, session: Session) => (site: Site) => canReadSite(request, site, session, false);
 async function folderName(request: Request) {
   const { name } = await input(request);
   return typeof name === "string" ? name : "";
