@@ -4,12 +4,14 @@ import type { Unopened } from "../src/data.ts";
 import { createReading } from "../src/screens/reading.ts";
 
 const minute = 60_000, start = Date.UTC(2026, 11, 25);
-type Known = Parameters<Parameters<typeof createReading>[0]>[1];
+type Which = Parameters<Parameters<typeof createReading>[0]>[1];
 
 /** What was asked, each with the function that answers it. */
-let asked: { known: Known; signal: AbortSignal; answer: (value: string | Unopened, version?: string, life?: number) => Promise<void> }[];
+let asked: { which: Which; signal: AbortSignal; answer: (value: string | Unopened, version?: string, life?: number) => Promise<void> }[];
 let reading: ReturnType<typeof createReading>;
 const later = async () => { for (let n = 0; n < 20; n++) await Promise.resolve(); };
+/** What is asked to renew the page, and for the newest version. */
+const same = { version: "v1", binding: "same" }, newest = { version: undefined };
 const problems = ["missing", "unreachable", "problem"];
 /** One of the problems, or the name of an address. */
 const answer = (value: string, version?: string, life?: number) => asked.at(-1)!.answer(value, version, life);
@@ -20,8 +22,8 @@ const what = () => reading.now().problem ?? url() ?? "loading";
 beforeEach(() => {
   mock.timers.enable({ apis: ["setTimeout", "Date"], now: start });
   asked = [];
-  reading = createReading((signal, known) => new Promise(resolve => {
-    asked.push({ known, signal, answer: async (value, versionId = "v1", life = 30 * minute) => {
+  reading = createReading((signal, which) => new Promise(resolve => {
+    asked.push({ which, signal, answer: async (value, versionId = "v1", life = 30 * minute) => {
       resolve(problems.includes(value) ? { ok: false, reason: value as Unopened } : { ok: true, address: { url: value, versionId, binding: "same", expiresAt: Date.now() + life } });
       await later();
     } });
@@ -41,7 +43,7 @@ describe("the address of an open artifact", () => {
       await pass(27 * minute);
       assert.equal(asked.length, count + 1);
       await pass(minute);
-      assert.deepEqual([asked.length, asked.at(-1)!.known?.url], [count + 2, url()]);
+      assert.deepEqual([asked.length, asked.at(-1)!.which], [count + 2, same]);
       await answer(name);
       assert.deepEqual(reading.now(), { address: { url: name, versionId: "v1", binding: "same", expiresAt: Date.now() + 30 * minute }, shown: true, stopped: false });
     }
@@ -84,7 +86,7 @@ describe("the address of an open artifact", () => {
     await answer("old");
     assert.equal(what(), "first");
     await pass(minute / 2);
-    assert.deepEqual([asked.length, asked.at(-1)!.known?.url], [3, "first"]);
+    assert.deepEqual([asked.length, asked.at(-1)!.which], [3, same]);
   });
 
   it("is not asked for without a pause if it ends soon", async () => {
@@ -103,7 +105,7 @@ describe("the address of an open artifact", () => {
     mock.timers.setTime(start + 50 * minute);
     reading.comeBack();
     await later();
-    assert.deepEqual([asked.at(-1)!.known?.url, what()], ["first", "first"]);
+    assert.deepEqual([asked.at(-1)!.which, what()], [same, "first"]);
     await answer("second");
     assert.deepEqual([what(), reading.now().shown], ["second", true]);
     reading.leave();
@@ -123,7 +125,7 @@ describe("the address of an open artifact", () => {
     await pass(minute / 2);
     // The version, and then the newest one.
     await answer("missing");
-    assert.deepEqual([asked.at(-1)!.known, what()], [undefined, "first"]);
+    assert.deepEqual([asked.at(-1)!.which, what()], [newest, "first"]);
     await answer("missing");
     assert.equal(what(), "missing");
     await pass(60 * minute);
@@ -161,7 +163,7 @@ describe("the address of an open artifact", () => {
     await answer("missing");
     await answer("newer", "v2");
     await pass(28 * minute);
-    assert.deepEqual([asked.length, asked.at(-1)!.known], [4, undefined]);
+    assert.deepEqual([asked.length, asked.at(-1)!.which], [4, newest]);
     await answer("newer still", "v3");
     assert.equal(what(), "first");
     await pass(28 * minute);
@@ -171,13 +173,62 @@ describe("the address of an open artifact", () => {
   });
 });
 
+describe("another version", () => {
+  const all = () => true;
+  beforeEach(async () => {
+    await answer("first");
+    reading.shown();
+  });
+
+  it("takes the page's place once its address is there, and is the one that opens from then on", async () => {
+    const chosen = reading.choose("v2", all);
+    assert.deepEqual([asked.at(-1)!.which, what(), reading.now().shown], [{ version: "v2" }, "first", true]);
+    await answer("second", "v2");
+    assert.deepEqual([await chosen, what(), reading.now().version, reading.now().shown], [undefined, "second", "v2", false]);
+    void reading.failed("problem");
+    void reading.open();
+    assert.deepEqual(asked.at(-1)!.which, { version: "v2" });
+  });
+
+  it("finds a dead link in it, and does not jump to the newest", async () => {
+    void reading.choose("v2", all);
+    await answer("second", "v2");
+    reading.shown();
+    void reading.failed("missing");
+    assert.deepEqual(asked.at(-1)!.which, { version: "v2" });
+    await answer("again", "v2");
+    assert.equal(what(), "deadlink");
+  });
+
+  it("leaves the page as it is if it does not open, and that one is renewed as before", async () => {
+    await pass(27 * minute);
+    for (const problem of problems) {
+      const chosen = reading.choose("v2", all);
+      await answer(problem);
+      assert.deepEqual([await chosen, what(), reading.now().shown, reading.now().version], [{ ok: false, reason: problem }, "first", true, undefined]);
+    }
+    const { length } = asked;
+    await pass(minute - 1);
+    assert.equal(asked.length, length);
+    await pass(1);
+    assert.deepEqual([asked.length, asked.at(-1)!.which], [length + 1, same]);
+  });
+
+  it("says nothing if the page went away meanwhile", async () => {
+    const chosen = reading.choose("v2", all);
+    await reading.failed("problem");
+    await answer("second", "v2");
+    assert.deepEqual([await chosen, what()], [undefined, "problem"]);
+  });
+});
+
 describe("a page that does not come", () => {
   it("says why, and asks for a new address when the person tries again", async () => {
     for (const problem of problems) {
       await answer(problem);
       assert.equal(what(), problem);
       void reading.open();
-      assert.deepEqual([what(), asked.at(-1)!.known], ["loading", undefined]);
+      assert.deepEqual([what(), asked.at(-1)!.which], ["loading", newest]);
     }
     await answer("first");
     await reading.failed("unreachable");

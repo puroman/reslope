@@ -8,12 +8,14 @@ const life = 30 * minute, early = 2 * minute, soonest = minute;
 
 type Answer = Awaited<ReturnType<Data["previewAddress"]>>;
 type PreviewAddress = Extract<Answer, { ok: true }>["address"];
-/** Asks for an address: without anything for the version that opens, and with an earlier answer to renew that one. */
-type Ask = (signal: AbortSignal, known?: PreviewAddress) => Promise<Answer>;
+/** Asks for the address of the newest version or of that one, and with the `binding` of an earlier answer to renew it. */
+type Ask = (signal: AbortSignal, which: { version?: string; binding?: string }) => Promise<Answer>;
 
 export interface Reading {
   /** Where the page loads from. A renewed one leaves the page as it is. */
   address?: PreviewAddress;
+  /** The version that the person has chosen, themselves or with a card. Without it this is the newest. */
+  version?: string;
   /** The page has begun to come. */
   shown: boolean;
   /** The system ended the page, which says so itself. */
@@ -23,7 +25,7 @@ export interface Reading {
 }
 
 /** Keeps one artifact open: its address, for as long as the person reads, and what became of the page. The address is only here, in memory. */
-export function createReading(ask: Ask) {
+export function createReading(ask: Ask, version?: string) {
   const nothing: Reading = { shown: false, stopped: false };
   let reading = nothing;
   let running: AbortController | undefined;
@@ -48,12 +50,20 @@ export function createReading(ask: Ask) {
   }
 
   /** Undefined if another question has taken its place. An answer that the phone slept through counts as none. */
-  async function question(known?: PreviewAddress) {
+  async function question(which: Parameters<Ask>[1]) {
     halt();
-    const asked = Date.now(), mine = running = new AbortController(), answer = await ask(mine.signal, known);
+    const asked = Date.now(), mine = running = new AbortController(), answer = await ask(mine.signal, which);
     if (mine !== running) return;
     running = undefined;
     return Date.now() - asked > minute ? { ok: false as const, reason: "unreachable" as const } : answer;
+  }
+
+  /** The version that the person wants, or the newest if that one is gone: a card can be old. */
+  async function wanted() {
+    const answer = await question({ version });
+    if (!version || !answer || answer.ok || answer.reason !== "missing") return answer;
+    version = undefined;
+    return question({});
   }
 
   function wait(time: number) {
@@ -79,7 +89,7 @@ export function createReading(ask: Ask) {
   /** From the first page, with a new address. */
   async function open() {
     set(nothing);
-    const answer = await question();
+    const answer = await wanted();
     if (answer) begin(answer);
   }
 
@@ -87,15 +97,15 @@ export function createReading(ask: Ask) {
     if (!answer.ok) return fail(answer.reason);
     keep(answer.address);
     replaced = false;
-    set({ ...nothing, address: answer.address });
+    set({ ...nothing, address: answer.address, ...(version && { version }) });
   }
 
   async function renew() {
     const { address } = reading;
     if (!address || running) return;
-    let answer = await question(replaced ? undefined : address);
+    let answer = await (replaced ? wanted() : question({ version: address.versionId, binding: address.binding }));
     // Only the newest version may be open to this person, and there is a newer one now.
-    if (!replaced && answer && !answer.ok && answer.reason === "missing") answer = await question();
+    if (!replaced && answer && !answer.ok && answer.reason === "missing") answer = await wanted();
     if (!answer) return;
     if (!answer.ok) return answer.reason === "missing" ? fail("missing") : wait(minute / 2);
     keep(answer.address);
@@ -125,12 +135,26 @@ export function createReading(ask: Ask) {
       if (why !== "missing") return fail(why);
       const { address, shown } = reading, good = !replaced && Date.now() < endsAt;
       set(nothing);
-      const answer = await question();
+      const answer = await wanted();
       if (!answer) return;
       if (answer.ok && shown && good && answer.address.versionId === address?.versionId) return fail("deadlink");
       if (answer.ok && !shown && again) return fail("problem");
       again = true;
       begin(answer);
+    },
+    /** Another version takes the place of the page as soon as the server has said where it is. Otherwise the page stays, and
+        this gives what the server said. Nothing if the page went on by itself meanwhile. */
+    async choose(id: string, opens: (address: PreviewAddress) => boolean) {
+      const answer = await question({ version: id });
+      if (!answer) return;
+      if (answer.ok && opens(answer.address)) {
+        version = id;
+        again = false;
+        return begin(answer);
+      }
+      // The question has taken the place of the next renewal.
+      wait(Math.max(0, renewAt - Date.now()));
+      return answer;
     },
     leave() { away = true; },
     /** The person came back to the app. The system may have cut what was loading, and the address may have ended. */
@@ -146,8 +170,8 @@ export function createReading(ask: Ask) {
 }
 
 /** An artifact for as long as its page is on the screen. */
-export function useReading(ask: Ask) {
-  const [reading] = useState(() => createReading(ask));
+export function useReading(ask: Ask, version?: string) {
+  const [reading] = useState(() => createReading(ask, version));
   useEffect(() => {
     void reading.open();
     const { remove } = AppState.addEventListener("change", state => {

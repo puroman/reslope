@@ -1,6 +1,6 @@
 import { Icon as NativeIcon } from "@expo/ui";
 import { Badge, BadgedBox, Box, HorizontalFloatingToolbar, IconButton, Text } from "@expo/ui/jetpack-compose";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { useColors } from "@/theme";
 import type { FloatingAction, FloatingProps } from "./floating";
@@ -48,4 +48,9 @@ function FloatingButton({ icon, label, badge, onPress, menu, onMenu }: FloatingA
 }
 
 /** Plain views: a button of Compose would take a finger that wants to drag. */
-export const Face = ({ icon }: { icon: IconName }) => <View className={`size-12 items-center justify-center ${surface}`} style={shadow}><Icon name={icon} /></View>;
+export const Capsule = ({ children }: { children: ReactNode }) => <View className={surface} style={shadow}>{children}</View>;
+
+/** With the line of the capsule around it, it is 48 high. */
+export const CapsuleIcon = ({ icon }: { icon: IconName }) => <View className="size-11.5 items-center justify-center"><Icon name={icon} /></View>;
+
+export const useCapsuleInk = () => useColors().foreground;
