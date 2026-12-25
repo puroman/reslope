@@ -863,11 +863,11 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await workspace("members", "add", "studio", member, "--dry-run")).toMatchObject({ dryRun: true });
     expect(await opens()).toEqual(nothing);
 
-    // Two accounts with the same verified address: the server would take the older one.
+    // Two accounts with the same verified address: by address alone, the server would take the older one.
     const twin = () => database!.pool.query(`INSERT INTO users (id, tenant_id, auth_provider, provider_subject, email, email_verified, display_name, created_at, updated_at) VALUES ('usr_cli_twin', $1, 'oidc', 'usr_cli_twin', $2, true, 'Twin', 0, 0)`, ["init", member.toUpperCase()]);
     const noTwin = () => database!.pool.query("DELETE FROM users WHERE id='usr_cli_twin'");
     await twin();
-    try { for (const [person, code] of [[member, 2], [team.id, 1]] as const) expect(await reslope(operator, "workspace", "members", "add", id, person)).toMatchObject({ code, err: expect.stringContaining("usr_cli_twin") }); }
+    try { expect(await reslope(operator, "workspace", "members", "add", id, member)).toMatchObject({ code: 2, err: expect.stringContaining("usr_cli_twin") }); }
     finally { await noTwin(); }
     expect(await reslope(operator, "workspace", "members", "add", id, guest.id)).toMatchObject({ code: 1, err: expect.stringContaining("Guest accounts cannot be added") });
 
@@ -1658,6 +1658,74 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
     } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
   }, 60_000);
+
+  it("a workspace administrator changes its defaults, and the artifacts of a member follow them", async () => {
+    const { boss: lead, cli, ok } = await terminalOf("keeper"), { team, collaborator } = actors;
+    const mine = (...args: string[]) => { vi.stubEnv("RESLOPE_TOKEN", undefined); return ok("workspace", "defaults", ...args); };
+    try {
+      // The server gives the power only to somebody who administers a workspace.
+      const { workspace: { id } } = await done(operator, "workspace", "create", "harbour", "Harbour", "--admin", lead.email);
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      await ok("login");
+      await ok("login", "--allow", "workspaces");
+      for (const person of [team, collaborator]) await done(operator, "workspace", "members", "add", id, person.id);
+      const add = async (title: string): Promise<string> => (await done("team", "--tenant", id, "publish", page, "--title", title)).slug;
+      const reader = async (slug: string) => { const answer = await get("collaborator", `/api/v1/artifacts/${slug}?view=reader&controls=reader`); return answer.status === 200 ? (await answer.json()).permissions.canEditContent ? "edits" : "reads" : "nothing"; };
+
+      const old = await add("Harbour before");
+      expect(await mine("show", "harbour")).toMatchObject({ workspace: { id }, audience: "private", inherited: true, viewers: "edit", viewersInherited: true });
+      expect(await cli("workspace", "defaults", "set", id, "--audience", "team")).toMatchObject({ code: 2, value: undefined });
+      expect(await mine("set", id, "--audience", "team", "--yes")).toMatchObject({ changed: true, openToMore: true, audience: "team", inherited: false, viewersInherited: true });
+      const fresh = await add("Harbour after");
+      expect([await reader(old), await reader(fresh)]).toEqual(["nothing", "edits"]);
+      // Whether viewers may edit counts at once for what exists already.
+      expect(await mine("set", id, "--viewers", "view")).toMatchObject({ changed: true, audience: "team", viewers: "view" });
+      expect(await reader(fresh)).toBe("reads");
+      expect(await mine("set", id, "--viewers", "view", "--audience", "team")).toMatchObject({ changed: false });
+      expect(await mine("set", id, "--viewers", "edit", "--comments", "off", "--yes")).toMatchObject({ changed: true, comments: false, viewers: "edit", before: { comments: true, viewers: "view" } });
+      expect(await reader(fresh)).toBe("edits");
+      expect(await mine("show", id)).toMatchObject({ audience: "team", comments: false, inherited: false, viewers: "edit", viewersInherited: false });
+      // What closes goes first: nothing is open to more people while viewers may still edit.
+      const calls = vi.spyOn(globalThis, "fetch");
+      try {
+        await mine("set", id, "--audience", "login", "--viewers", "view", "--yes");
+        expect(calls.mock.calls.filter(([, init]) => init?.method === "PUT").map(([url]) => String(url).split("/").at(-1))).toEqual(["viewer-access", "sharing-defaults"]);
+      } finally { calls.mockRestore(); }
+      expect(await reader(fresh)).toBe("reads");
+      // Somebody's own defaults go first.
+      await done("team", "defaults", "set", "--workspace", id, "--audience", "private");
+      expect(await reader(await add("Harbour own"))).toBe("nothing");
+
+      for (const args of [["show", id], ["set", id, "--comments", "on"]])
+        expect(await reslope(operator, "workspace", "defaults", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringMatching(/personal_sign_in_required.*login --allow workspaces/) });
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      const home = (await ok("workspace", "list")).workspaces.find((row: { role: string }) => row.role === "member");
+      expect(await cli("workspace", "defaults", "show", home.id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("role_required") });
+      await done(operator, "workspace", "disable", id, "--yes");
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      expect(await cli("workspace", "defaults", "show", id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("workspace_disabled") });
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
+
+  it("adds and gives an artifact to exactly the account with this ID, also if an older one has the address", async () => {
+    const { pool } = database!, address = "twin@team.example.test";
+    for (const [id, at] of [["usr_cli_twin_old", 1], ["usr_cli_twin_new", 2]] as const) {
+      await pool.query(`INSERT INTO users (id, tenant_id, auth_provider, provider_subject, email, email_verified, display_name, created_at, updated_at) VALUES ($1, 'init', 'oidc', $1, $2, true, 'Twin', $3, $3)`, [id, address, at]);
+      await pool.query("INSERT INTO tenant_members (tenant_id, user_id) VALUES ('init', $1)", [id]);
+    }
+    const { workspace: { id } } = await done(operator, "workspace", "create", "twins", "Twins", "--admin", actors.owner.id);
+    expect(await reslope(operator, "workspace", "members", "add", id, address)).toMatchObject({ code: 2, err: expect.stringContaining("several_accounts") });
+    expect(await done(operator, "workspace", "members", "add", id, "usr_cli_twin_new")).toMatchObject({ changed: true });
+    expect((await done(operator, "workspace", "members", "list", id)).members.map((row: { userId: string }) => row.userId).sort()).toEqual([actors.owner.id, "usr_cli_twin_new"].sort());
+    const { slug } = await (await fetch(server!.base + "/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: "paste", html: "<title>Twin</title><p>Twin tide</p>", title: "Twin tide" }) })).json();
+    expect(await reslope(operator, "admin", "artifacts", "set-owner", slug, address, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("several_accounts") });
+    expect(await done(operator, "admin", "artifacts", "set-owner", slug, "usr_cli_twin_new", "--yes")).toMatchObject({ changed: true, artifact: { ownerId: "usr_cli_twin_new" } });
+  });
+
+  it("server info shows a real server to anybody, and that it is up and ready", async () => {
+    const { release } = await (await fetch(server!.base + "/api/v1/instance")).json();
+    expect(await done({ token: "not-a-token" }, "server", "info", "--check")).toMatchObject({ version: release, features: expect.arrayContaining(["exact-account"]), checks: { up: { result: "ok" }, ready: { result: "ok" } } });
+  });
 
   it("tokens, apps, a connector key and notifications, with the power sign-ins", async () => {
     const { boss: ann, cli, ok } = await terminalOf("ann"), { pool } = database!, file = join(dir, "backup.token");

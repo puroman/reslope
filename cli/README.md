@@ -920,7 +920,7 @@ reslope logout --powers                    # ends them; you stay signed in
 | `--allow` | What works with it | Who can approve it |
 | --- | --- | --- |
 | `admin` | Every command of `admin` and `workspace` | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
-| `workspaces` | `workspace show`, `rename`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
+| `workspaces` | `workspace show`, `rename`, `defaults`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
 | `sign-ins` | [`tokens list`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
 
 - **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
@@ -974,6 +974,7 @@ reslope notifications mark-read --all
 
 These commands need the power `admin` ([see above](#administer-under-your-own-name)), or the operator token of the server, its
 `RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. The server decides; the commands pass on its refusal.
+[`server info`](#is-the-server-up) needs neither.
 
 ```bash
 reslope admin status                       # accounts, artifacts, storage, setup, last actions
@@ -1027,6 +1028,18 @@ reslope admin apply server.yaml --prune --dry-run  # also removes members and ta
   when somebody else was faster; if they reversed your change, the exit code is 4. `set-workspace` compares with what it read
   first, because the server does not say more: two people who set the same workspace at once both read `"changed": true`.
 
+### Is the server up?
+
+```bash
+reslope server info                        # name, version, ways to sign in, features
+reslope server info --check                # also: is it up (/healthz) and ready (/readyz)?
+```
+
+Both work without signing in, change nothing and never send a token. `--check` exits with 0 only if both answer well.
+Otherwise it exits with 1 and names the one that failed: `not_ready` means that the server or its gateway answered with an error.
+`not_reachable` means that the address is closed from where you are, as `/readyz` is behind the gateway of this repository. That does not
+mean that the server is down. Both addresses are at the root of the host, also if the server has a path, as in `https://your-host.example/reslope`.
+
 ### Any artifact on the server
 
 - **`artifacts list`** shows artifacts of everybody, also the titles of private ones. Without `--state` it lists all that are not
@@ -1049,9 +1062,11 @@ reslope admin apply server.yaml --prune --dry-run  # also removes members and ta
   its main link can then also edit it, unless the artifact, its workspace or the server limits
   viewers to reading. While it is taken down, the new owner can open it, but nobody with an account can edit, share or delete
   it until it is restored.
-- **`set-owner` takes only an address,** because the server does. So if several accounts have verified it, the command exits with
-  1, not with 2 as `admin users` does: it lists their IDs, but naming one of them would not help. After a change it reads the
-  artifact again; if that fails, the owner is set all the same and `updatedAt` is `null`.
+- **`set-owner` takes an address or a user ID.** If several accounts have verified the address, the command exits with 1 and lists
+  their IDs; name one. The server then gives the artifact to exactly this account, or refuses if the address is not theirs any more
+  (exit code 4). A server without the feature `exact-account` (see `server info`) takes only an address, and nobody can choose
+  between several accounts there. After a change the artifact is read again; if that fails, the owner is set all the same and
+  `updatedAt` is `null`.
 - **Changed meanwhile:** after your `yes` the artifact is looked up again. If it is another one, or its owner, state, visibility
   or workspace changed, nothing is sent and the exit code is 4. It is also 4 if somebody reversed your change before the server
   answered. If somebody else did the same first, that is a success with `"changed": false`; only two deletions at the same
@@ -1157,7 +1172,7 @@ workspaces:
   `invalidSettings`.
 - The settings and the list of workspaces are read again at the end. If they moved, everything is read once more; if they move
   again, the exit code is 4. A change of members or tag groups during the reading is not noticed.
-- The workspace `anonymous` is left out because it cannot be changed. The sharing defaults of workspaces are not in the file:
+- The workspace `anonymous` is left out because it cannot be changed. The [defaults of workspaces](#defaults-of-a-workspace) are not in the file:
   the server does not accept the operator token for them ([#174](https://github.com/puroman/reslope/issues/174)).
 
 #### Apply the file
@@ -1168,8 +1183,8 @@ workspaces:
 - **Without `--prune` it removes nobody and deletes nothing.** What the file does not mention stays as it is, and is listed under
   `onlyOnServer`.
 - **The whole file is checked first,** and all problems are named with their place (exit 2). A new workspace needs a slug, a name and
-  a member with the role `admin`; leave its `id` out. A person is added by their verified address, as in `workspace members add`.
-  If several people administer a new workspace, one of them can be without such an address: the workspace is created with that person.
+  a member with the role `admin`; leave its `id` out. A person needs a verified address, as in `workspace members add`.
+  If several people administer a new workspace, one of them can be without one: the workspace is created with that person.
   Nobody can take the role from the last active administrator of a workspace. The limits of numbers and the entries of lists are
   checked by the server, for all settings together, before it saves one. `--dry-run` cannot check them, nor whether an
   account is a guest: see `notChecked`.
@@ -1221,8 +1236,8 @@ reslope admin apply server.yaml --prune --yes
 ## Manage workspaces and their members
 
 `workspace list` shows everybody their own workspaces and roles, and an administrator of the server all of them. The rest
-needs [extra powers](#administer-under-your-own-name) or the operator token. With `--allow workspaces`, `show`, `rename`, and
-`members list`, `set` and `remove` work in the workspaces you administer. There, `set` and `remove` find a person only among the
+needs [extra powers](#administer-under-your-own-name) or the operator token. With `--allow workspaces`, `show`, `rename`,
+[`defaults`](#defaults-of-a-workspace), and `members list`, `set` and `remove` work in the workspaces you administer. There, `set` and `remove` find a person only among the
 members. `create`, `disable`, `enable` and `members add` need `--allow admin`.
 
 ```bash
@@ -1247,10 +1262,11 @@ reslope workspace members remove design ben@example.com --yes
 - **`disable`** closes the workspace for everybody, also for owners and administrators: nobody can open its artifacts, their
   links stop, and nobody can publish into it. People who have it as default workspace can publish only when they name
   another one. Nothing is deleted, and `enable` ends it. The built-in workspaces `init` and `anonymous` cannot be disabled.
-- **`members add`** takes an address or a user ID, but the server adds by address. So the account needs a verified address
-  that no other account has verified; otherwise the command exits with 1 and changes nothing. It reads the members
-  afterwards. If the address moved meanwhile and somebody else was added, it exits with 4 and names both; if the members
-  cannot be read, it exits with 1. Guests cannot be added.
+- **`members add`** takes an address or a user ID. The account needs a verified address. The server adds exactly this account, or
+  nobody if the address is not theirs any more (exit code 4). Guests cannot be added.
+- **A server without the feature `exact-account`** (see `server info`) adds by address alone. There the command also exits with 1
+  if several accounts have verified the address. It reads the members afterwards: if somebody else was added, it exits with 4 and
+  names both; if they cannot be read, it exits with 1.
 - **A person** is an address or a user ID, as in `admin users`. If several accounts have the address, in the workspace or not,
   the command exits with 2 and lists their IDs.
 - **A lost answer:** if it is not known whether a change of a member was saved, look at `members list` before you decide.
@@ -1264,8 +1280,30 @@ reslope workspace members remove design ben@example.com --yes
   they need `--yes`. After your `yes` the workspace and the member are read again. If they are not as you saw them, nothing is
   sent and the exit code is 4.
 - `reason` in the records of `show --json` is the server's own text, which can be JSON.
-- The default audience and comments of a workspace, and whether viewers may edit, are not here yet: the server does not
-  accept the operator token for them ([#174](https://github.com/puroman/reslope/issues/174)).
+
+### Defaults of a workspace
+
+```bash
+reslope workspace defaults show design
+reslope workspace defaults set design --audience team --comments on --dry-run
+reslope workspace defaults set design --viewers view
+```
+
+- **`--audience` and `--comments` are for new artifacts:** of everybody in the workspace who has no
+  [defaults of their own](#what-new-artifacts-start-with), unless they choose the access when they publish. Existing artifacts keep theirs.
+- **`--viewers` changes existing artifacts too, at once,** whoever owns them. With `edit`, viewers may change the content, and read and
+  download the source files; `view` ends that, unless a role allows it. This counts for accounts that the main link lets in by itself
+  (`team`, `login`, `unlisted`, `public`), not for guests, people who came in with a passcode, or artifacts without an owner.
+  An artifact with a setting of its own (`reslope access SLUG --viewers`) keeps it.
+- **What you do not name stays.** `inherited` and `viewersInherited` say whether the value still comes from the server. Once a workspace
+  has its own audience and comments, the server offers no way back to that; for `viewers`, the settings in the browser do.
+- **It asks** if new artifacts would be open to more people, if the workspace followed the server until now, and always for `--viewers edit`. Without a terminal and with `--json`
+  that needs `--yes` (otherwise exit code 2).
+- **Exit code 4:** the defaults changed before yours were sent, and nothing was saved. **Exit code 5:** `--viewers` is a request of
+  its own, and only the first of the two was saved. What closes goes first: `--viewers view` before the audience and comments, `edit` after them.
+  **A lost answer** to the first is exit code 1, and the second is not sent: look with `defaults show` before you repeat the command.
+- **It needs a person,** an administrator of the workspace or of the server after `login --allow workspaces`. The operator token alone is
+  refused (`personal_sign_in_required`). In a disabled workspace, only an administrator of the server can see or change them.
 
 ## Connect an MCP client
 
@@ -1367,7 +1405,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited`, `reserved` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `workspace_disabled`, `address_not_verified`, `not_ready`, `not_reachable`, `removal_blocked`, `conflict`, `rate_limited`, `reserved` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and
