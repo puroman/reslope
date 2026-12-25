@@ -26,7 +26,7 @@ export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (as
   return <section className="grid min-w-0 gap-2 border-t border-border pt-4">
     <div className={cn("unified-audience", setting)}>
       <span id={id}>{t("Who can open the link")}</span>
-      {link ? <Menu modal={false} align="end" className="max-w-85" trigger={<Button variant="ghost" size="sm" className="-me-2" data-ask="audience" aria-label={t("Who can open the link: {level}", { level: name })}>
+      {link ? <Menu modal={false} align="end" className="max-w-85" trigger={<Button variant="ghost" size="sm" className="-me-2 ms-auto" data-ask="audience" aria-label={t("Who can open the link: {level}", { level: name })}>
         <Icon size={16} aria-hidden="true" />{name}<ChevronDown size={14} aria-hidden="true" />
       </Button>}>
         <MenuRadioGroup value={audience} onValueChange={(to: AccessAudience) => { if (to !== audience) onAsk({ kind: "audience", to }); }}>

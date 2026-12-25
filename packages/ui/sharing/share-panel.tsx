@@ -1,6 +1,7 @@
 import { Check, CloudOff, Link2, LogIn, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Banner, Button, ButtonLink, Dialog, Input, Skeleton, ToastProvider, ToastViewport, useToast } from "../design";
+import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
 import { hint } from "./classes";
@@ -102,7 +103,7 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
     <ToastViewport className="unified-share-toasts max-sm:top-[max(1rem,env(safe-area-inset-top,0px))] max-sm:bottom-auto" />
   </>;
 
-  return <Dialog open={open} placement="top" className="unified-share sm:w-[min(30rem,100%)] [&_.ds-dialog-title]:truncate" closeDisabled={saving}
+  return <Dialog open={open} placement="top" className={cn("unified-share sm:w-[min(30rem,100%)]", !asking && "[&_.ds-dialog-title]:truncate")} closeDisabled={saving}
     title={asking ? asking.heading : t("Share “{title}”", { title })} footer={footer}
     onOpenChange={next => { if (next || saving) return; if (ask) dismiss(); else setOpen(false); }}
     onOpenChangeComplete={next => { if (!next) onClose(); }}
