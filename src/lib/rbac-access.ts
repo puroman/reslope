@@ -1,6 +1,6 @@
 import { membershipRefusal, strongestGrant } from "@/lib/access/membership";
 import { resolveAdmin, tokenAdmin } from "@/lib/admin";
-import { administeredSite } from "@/lib/administered-site";
+import { administers } from "@/lib/administered-site";
 import { EditForbiddenError } from "@/lib/auth";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getUser } from "@/lib/db-accounts";
@@ -63,7 +63,7 @@ async function administrator(request: Request, tenant: string, session: Session 
 
 export async function managementRole(request: Request, site: Site, session: Session | null): Promise<ResourceRole | null> {
   if (!managementReason(request)) return null;
-  if (administeredSite.getStore() === site.id && await tokenAdmin(session, "artifacts")) return "platform-admin";
+  if (administers(request, site.id) && await tokenAdmin(session, "artifacts")) return "platform-admin";
   return administrator(request, site.tenantId, session);
 }
 

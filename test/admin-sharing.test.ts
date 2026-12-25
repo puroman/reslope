@@ -1,11 +1,26 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { managementReasonHeaders } from "@reslope/contracts/management-reason";
 import { rbacQuery } from "@/lib/db";
+import { administering } from "@/lib/administered-site";
+import { getSiteBySlug } from "@/lib/db-sites";
+import { managementRole } from "@/lib/rbac-access";
+import { resolveSession } from "@/lib/session";
 import { bearer, home, member, separateAccounts } from "./fixtures/agent-account";
 import { administers, brief, library, made, send, serverAdmins, token, type Headers } from "./fixtures/scoped-tokens";
 
 /** Runs once, right after the next entry in the server's log, or fails instead of it. */
 const log = vi.hoisted(() => ({ fails: false, then: undefined as (() => Promise<unknown>) | undefined }));
+/** Runs once, after every check before the transaction and before the first one inside. */
+const hook = vi.hoisted(() => ({ writing: undefined as (() => Promise<unknown>) | undefined }));
+vi.mock("@/lib/db", async load => {
+  const real = await load<typeof import("@/lib/db")>();
+  return { ...real, rbacTransaction: (async work => {
+    const run = hook.writing;
+    hook.writing = undefined;
+    await run?.();
+    return real.rbacTransaction(work);
+  }) as typeof real.rbacTransaction };
+});
 vi.mock("@/lib/db-admin", async load => {
   const real = await load<typeof import("@/lib/db-admin")>();
   return { ...real, insertAdminLog: (async entry => {
@@ -17,7 +32,7 @@ vi.mock("@/lib/db-admin", async load => {
   }) as typeof real.insertAdminLog };
 });
 separateAccounts();
-beforeEach(() => { log.fails = false; log.then = undefined; });
+beforeEach(() => { log.fails = false; log.then = hook.writing = undefined; });
 
 const why = managementReasonHeaders("Ada left the company");
 
@@ -66,8 +81,9 @@ it("shows and changes the main link, separate links and roles, as the browser ca
   expect(saved.filter(entry => entry.action === "site.access_change")).toHaveLength(10);
   expect(saved.filter(entry => entry.action === "site.access_view")).toHaveLength(5);
   // The workspace's own record names the token too.
-  const record = await rbacQuery("SELECT DISTINCT actor_id, token_id FROM rbac_audit WHERE target_id=$1 AND action='site.management'", [siteId]);
-  expect(record).toEqual([{ actor_id: ada.id, token_id: id }]);
+  const record = await rbacQuery("SELECT DISTINCT action, actor_id, token_id FROM rbac_audit WHERE target_id=$1 AND action IN ('site.management','site.read')", [siteId]);
+  expect(new Set(record.map(row => row.action))).toEqual(new Set(["site.management", "site.read"]));
+  for (const row of record) expect(row).toMatchObject({ actor_id: ada.id, token_id: id });
 });
 
 it("reaches only the artifact in the address", async () => {
@@ -109,17 +125,42 @@ it("changes and shows nothing without a reason, the power, the role or a record"
   expect(await entries()).toEqual([]);
 });
 
-it.each(["role", "token", "account"])("stops a change that already runs when it loses the %s", async lost => {
+it.each(["role", "power", "token", "account"].flatMap(lost => [[lost, "before the checks"], [lost, "inside the transaction"]]))("stops a change that already runs when it loses the %s %s", async (lost, moment) => {
   for (const [method, path, data] of calls.filter(([method]) => method !== "GET")) {
     const { ada, id, sent, address } = await start(), before = await state();
-    log.then = async () => {
+    let happened = false;
+    const lose = async () => {
+      happened = true;
       if (lost === "role") serverAdmins();
+      else if (lost === "power") await rbacQuery("UPDATE publish_tokens SET scopes='admin' WHERE id=$1", [id]);
       else if (lost === "token") await rbacQuery("UPDATE publish_tokens SET revoked_at=1 WHERE id=$1", [id]);
       else await rbacQuery("UPDATE users SET disabled_at=1 WHERE id=$1", [ada.id]);
     };
+    if (moment === "inside the transaction") hook.writing = lose;
+    else log.then = lose;
     expect([401, 403, 404], method + path).toContain((await send(method, address + path, sent, data)).status);
+    expect(happened).toBe(true);
     expect(await state()).toEqual(before);
   }
+});
+
+it("gives the right to one request, for one artifact, until it is answered", async () => {
+  const { ada, mine, other, headers, sent } = await start();
+  const [site, second] = await Promise.all([mine, other].map(async ({ slug }) => (await getSiteBySlug(slug))!));
+  const ask = () => new Request(home, { headers: sent }), request = ask(), session = await resolveSession(request);
+  expect(session?.userId).toBe(ada.id);
+  const role = (asked: Request, of = site) => managementRole(asked, of, session);
+  let later: Promise<unknown> | undefined;
+  const answered = Promise.withResolvers<void>();
+  await administering(request, site.id, async () => {
+    expect([await role(request), await role(request, second), await role(ask())]).toEqual(["platform-admin", null, null]);
+    expect(await role(new Request(home, { headers }))).toBeNull();
+    later = answered.promise.then(() => role(request));
+  });
+  answered.resolve();
+  expect(await later).toBeNull();
+  await expect(administering(request, site.id, async () => { throw new Error("Stopped"); })).rejects.toThrow("Stopped");
+  expect(await role(request)).toBeNull();
 });
 
 it("gives nothing at the everyday addresses, also right after a use here", async () => {

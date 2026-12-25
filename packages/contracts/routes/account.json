@@ -773,6 +773,30 @@
               ]
             },
             "description": "Set it if the reason is percent-encoded."
+          },
+          {
+            "in": "query",
+            "name": "panel",
+            "schema": {
+              "type": "string"
+            },
+            "description": "`1` for the people and roles as well."
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            },
+            "description": "With `panel`: the next page."
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            },
+            "description": "With `panel`: finds members of the workspace."
           }
         ]
       },
@@ -843,6 +867,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "It changed meanwhile, or the link was revoked. Read it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -874,7 +908,41 @@
             },
             "description": "Set it if the reason is percent-encoded."
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "private",
+                      "team",
+                      "unlisted",
+                      "public"
+                    ]
+                  },
+                  "viewerAccess": {
+                    "type": "string",
+                    "enum": [
+                      "inherit",
+                      "edit",
+                      "view"
+                    ]
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/artifacts/{slug}/main-sharing": {
@@ -1045,6 +1113,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "It changed meanwhile, or the link was revoked. Read it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1076,7 +1154,109 @@
             },
             "description": "Set it if the reason is percent-encoded."
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "custom",
+                      "follow",
+                      "stop",
+                      "reset-passcode"
+                    ]
+                  },
+                  "policy": {
+                    "type": "object",
+                    "required": [
+                      "audience",
+                      "comments"
+                    ],
+                    "properties": {
+                      "audience": {
+                        "type": "string",
+                        "enum": [
+                          "private",
+                          "tenant",
+                          "login",
+                          "anyone",
+                          "public",
+                          "passcode"
+                        ]
+                      },
+                      "comments": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "expectedFollow": {
+                    "type": "object",
+                    "required": [
+                      "policy",
+                      "source",
+                      "sourceId"
+                    ],
+                    "properties": {
+                      "policy": {
+                        "type": "object",
+                        "required": [
+                          "audience",
+                          "comments"
+                        ],
+                        "properties": {
+                          "audience": {
+                            "type": "string",
+                            "enum": [
+                              "private",
+                              "tenant",
+                              "login",
+                              "anyone",
+                              "public",
+                              "passcode"
+                            ]
+                          },
+                          "comments": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "default",
+                          "folder",
+                          "all"
+                        ]
+                      },
+                      "sourceId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/artifacts/{slug}/shares": {
@@ -1278,7 +1458,53 @@
             },
             "description": "Set it if the reason is percent-encoded."
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "policy": {
+                    "type": "string",
+                    "description": "Who may open the link, for example `login`, `people` or `passcode`."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "view",
+                      "comment",
+                      "edit"
+                    ]
+                  },
+                  "versionId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "expiresInDays": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 80
+                  },
+                  "passcode": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/artifacts/{slug}/shares/{shareId}": {
@@ -1349,6 +1575,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "It changed meanwhile, or the link was revoked. Read it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1388,7 +1624,71 @@
             },
             "description": "Set it if the reason is percent-encoded."
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "policy": {
+                    "type": "string",
+                    "description": "Who may open the link, for example `login`, `people` or `passcode`."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "view",
+                      "comment",
+                      "edit"
+                    ]
+                  },
+                  "versionId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "expiresInDays": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 80
+                  },
+                  "passcode": {
+                    "type": "string"
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "grants": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "userId": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       },
       "delete": {
         "operationId": "revokeAdminShare",
@@ -1606,7 +1906,25 @@
             },
             "description": "Set it if the reason is percent-encoded."
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       },
       "delete": {
         "operationId": "removeFromAdminShare",
@@ -1713,6 +2031,22 @@
               ]
             },
             "description": "Set it if the reason is percent-encoded."
+          },
+          {
+            "in": "query",
+            "name": "userId",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Whom to remove. Send this or `email`."
+          },
+          {
+            "in": "query",
+            "name": "email",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Whom to remove, by address."
           }
         ]
       }
@@ -1815,6 +2149,14 @@
               ]
             },
             "description": "Set it if the reason is percent-encoded."
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            },
+            "description": "The next page."
           }
         ]
       },
@@ -1885,6 +2227,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "It changed meanwhile, or the link was revoked. Read it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -1916,7 +2268,45 @@
             },
             "description": "Set it if the reason is percent-encoded."
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "subject",
+                  "roleId"
+                ],
+                "properties": {
+                  "subject": {
+                    "type": "object",
+                    "required": [
+                      "type"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "tenant",
+                          "everyone"
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "roleId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/artifacts/{slug}/bindings/{id}": {
@@ -1987,6 +2377,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "It changed meanwhile, or the link was revoked. Read it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -2026,7 +2426,31 @@
             },
             "description": "Set it if the reason is percent-encoded."
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "roleId",
+                  "expectedRevision"
+                ],
+                "properties": {
+                  "roleId": {
+                    "type": "string"
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       },
       "delete": {
         "operationId": "deleteAdminSiteBinding",
@@ -2095,6 +2519,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "It changed meanwhile, or the link was revoked. Read it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -2134,7 +2568,27 @@
             },
             "description": "Set it if the reason is percent-encoded."
           }
-        ]
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedRevision"
+                ],
+                "properties": {
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/artifacts/{slug}/owner": {
