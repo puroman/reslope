@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - apps/desktop/postgres/**
+      - apps/desktop/keeper/**
       - apps/desktop/parts/**
       - apps/desktop/src/local/**
       - scripts/archive/**
@@ -17,7 +18,6 @@ on:
       # New versions of Bun, sharp or pdf.js.
       - package.json
       - bun.lock
-      - apps/desktop/keeper/**
       - .github/workflows/desktop-postgres.yml
 permissions:
   contents: read
