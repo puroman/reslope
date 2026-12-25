@@ -106,7 +106,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
   it("says what a move changes before it happens, also out of a folder", async () => {
     await open("move");
     await shows("Move to Launch");
-    await shows("These artifacts will follow the folder's sharing settings.");
+    await shows("They will be shared like the folder.");
     await button("Move and update").click();
     await shows("closed, saved 1");
     expect(bodies()).toEqual([{ slugs: ["report"], folderId: "f1", confirmation: "preview-1" }]);
@@ -149,12 +149,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     expect(bodies()).toEqual([{ tenantId: "t1", policy: { audience: "private", comments: true } }, { tenantId: "t1", policy: null }]);
   });
 
-  it("saves organization defaults and explains a missing default organization", async () => {
-    await open("organization");
-    await audience("tenant");
-    await button("Save settings").click();
-    await shows("Sharing preferences saved");
-    expect(api.writes()).toMatchObject([{ path: "/api/v1/tenants/t1/sharing-defaults", body: { audience: "tenant", comments: true } }]);
+  it("explains a missing default organization", async () => {
     api.setup({ tenant: null });
     await open("personal");
     await shows("Your workspace is not available.");

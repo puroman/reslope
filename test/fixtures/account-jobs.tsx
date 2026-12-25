@@ -11,7 +11,6 @@ import { PackageUploadHint } from "@reslope/ui/account/package-jobs";
 import { usePackageJobs } from "@reslope/ui/account/use-package-jobs";
 import { AccountPage } from "../../apps/web/src/account-page";
 import { WelcomeNotice } from "../../apps/web/src/welcome-notice";
-import { WorkspaceLayout } from "../../apps/web/src/workspace-layout";
 
 const account = {
   oidcEnabled: true, isAdmin: false,
@@ -27,9 +26,7 @@ function Filter() {
 const router = createBrowserRouter([{ path: "*", element: location.pathname === "/hint" ? <Hint /> : <>
   <WelcomeNotice />
   {location.pathname === "/filter" && <Filter />}
-  <WorkspaceLayout account={account}>
-    <AccountPage data={{ page: "account", account, locale: "en" }} />
-  </WorkspaceLayout>
+  <AccountPage data={{ page: "account", account, locale: "en" }} />
 </> }]);
 
 if (location.pathname !== "/blank") createRoot(document.getElementById("root")!).render(

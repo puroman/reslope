@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ShareMemberResult, SharePanelData } from "@reslope/contracts/share-panel";
 import { useToast } from "../design";
 import { answerInTime } from "../reader/site-data";
 import { useUi } from "../runtime";
 import type { LinkState, Sharing } from "./share-model";
-import { refusedWith, sharingRequest, unanswered, withReason } from "./sharing-request";
+import { refusedWith, sharingRequest, unanswered } from "./sharing-request";
 
 type State = { shown: Sharing | null; status: "loading" | "ready" | "saving" | "failed"; confirmed: boolean };
 
 /** Reads and changes who can open one artifact. What the server last confirmed stays during a refresh,
     but not after a failed read or a conflict: then nothing is shown until the server has answered again. */
-export function useSharing(slug: string, enabled: boolean, reason: string, onChanged: () => void) {
-  const { request: send, t } = useUi(), { add: notify } = useToast();
-  const request = useMemo(() => withReason(send, reason), [reason, send]);
+export function useSharing(slug: string, enabled: boolean, onChanged: () => void) {
+  const { request, t } = useUi(), { add: notify } = useToast();
   const [state, setState] = useState<State>({ shown: null, status: "loading", confirmed: false });
   const writing = useRef(false), reading = useRef<AbortController>(null), pages = useRef(1);
   const site = `/api/v1/artifacts/${encodeURIComponent(slug)}`, panelPath = `${site}/sharing?panel=1`;
@@ -29,14 +28,13 @@ export function useSharing(slug: string, enabled: boolean, reason: string, onCha
         const next = await page(`&cursor=${encodeURIComponent(panel.nextCursor)}`), known = new Set(panel.bindings.map(({ id }) => id));
         panel = { ...next, bindings: [...panel.bindings, ...next.bindings.filter(({ id }) => !known.has(id))] };
       }
-      if (panel.requiresManagementReason && !reason) panel = { ...panel, canManageSharing: false, canManageMembers: false };
       const link = panel.canManageSharing ? await sharingRequest<LinkState>(request, `${site}/main-sharing`, { signal }) : null;
       if (signal.aborted) return;
       setState({ shown: { panel, link }, status: "ready", confirmed: true });
     } catch {
       if (!signal.aborted) setState(now => ({ ...now, status: "failed", confirmed: false }));
     }
-  }, [panelPath, reason, request, site]);
+  }, [panelPath, request, site]);
   useEffect(() => {
     if (!enabled) return;
     const refresh = () => void load();

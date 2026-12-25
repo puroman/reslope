@@ -74,6 +74,15 @@ function withReplies(row: CommentThreadDetail, page: ReplyPage): CommentThreadDe
     permissions: { ...row.permissions, messages: { ...row.permissions.messages, ...page.permissions } } };
 }
 
+/** A discussion with all replies up to this one. The server sends the later ones in pages. */
+export async function threadWith(source: Pick<DiscussionSource, "thread" | "replies">, id: string, messageId: string): Promise<CommentThreadDetail> {
+  let row = await source.thread(id);
+  while (row.messages.nextCursor && !row.messages.items.some(message => message.id === messageId)) {
+    row = withReplies(row, await source.replies(id, row.messages.nextCursor));
+  }
+  return row;
+}
+
 /**
  * Keeps one reader's list of discussions and the open one up to date.
  *

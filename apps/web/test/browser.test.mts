@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import type { ElementHandle } from "puppeteer-core";
+import type { ElementHandle, HTTPRequest } from "puppeteer-core";
 import { hideReader, openChromium, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
@@ -76,6 +76,22 @@ test("the Live panel connects and disconnects Google Docs through browser consen
   await page.locator(':is([role="alertdialog"], [role="dialog"]) ::-p-aria(Disconnect Google[role="button"])').click();
   await page.waitForSelector(".reader-live-panel ::-p-text(Google disconnected.)");
   await shot("mobile-disconnected");
+});
+
+test("keeps the buttons of the bar 44px apart under a finger", { timeout: 30_000 }, async t => {
+  const api = await startFixtureApi(t);
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const browser = await openChromium(t);
+  await browser.defaultBrowserContext().setCookie({ name: "reslope_session", value: "member", domain: "127.0.0.1" });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.goto(`${api.apiUrl}/?scope=owned&q=a`);
+  await page.waitForSelector(".notification-bell");
+  await page.waitForSelector('.app-head [aria-label="Clear filters"]');
+  const middles = await page.$$eval(".app-head button, .app-head .account-trigger", nodes => nodes.filter(node => node.checkVisibility())
+    .map(node => { const { left, right } = node.getBoundingClientRect(); return (left + right) / 2; }).filter((middle, index, all) => all.indexOf(middle) === index).slice(1));
+  assert.ok(middles.length >= 4, `${middles}`);
+  middles.slice(1).forEach((middle, index) => assert.ok(middle - middles[index]! >= 44, `${middles}`));
 });
 
 test("keeps the file chosen for upload when the bar becomes narrow", { timeout: 30_000 }, async t => {
@@ -157,7 +173,6 @@ for (const basePath of ["", "/team/artifacts"]) {
 
     assert.equal((await page.goto(base + "/"))!.status(), 200);
     await heading("All");
-    assert.equal(await page.$(".app-panel .page-footer"), null);
     await page.waitForFunction(() => document.documentElement.dataset.theme === (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") && !document.getElementById("web-state"));
     assert.equal(await page.$eval("[data-result-count]", output => (output as HTMLElement).dataset.resultCount), "13");
     assert.deepEqual(await page.$$eval("#feed-filters [id^=feed-scope]", items => items.map(item => item.textContent)),
@@ -216,7 +231,6 @@ for (const basePath of ["", "/team/artifacts"]) {
     await heading("All");
     assert.equal(page.url(), basePath ? base : base + "/");
 
-    assert.equal(await page.$(".app-panel .page-footer"), null);
     assert.equal(await page.$eval(".lib-pager button:first-child", button => button.disabled), true);
     await page.click(".lib-pager button:last-child");
     await page.waitForFunction(() => (document.querySelector("[data-artifact-id]") as HTMLElement)?.dataset.artifactId === "team-13");
@@ -248,7 +262,6 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.goto(base + "/?q=no-such-artifact");
     await page.waitForFunction(() => (document.querySelector("[data-result-count]") as HTMLElement)?.dataset.resultCount === "0");
     assert.equal(await page.$(".lib-pager"), null);
-    assert.equal(await page.$(".app-panel .page-footer"), null);
     await page.goto(base + "/");
     await page.waitForSelector("#feed-scope-collab");
     await page.click("#feed-scope-collab");
@@ -300,7 +313,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.setJavaScriptEnabled(true);
     assert.equal((await page.goto(api.apiUrl + "/activate?code=NOT-VALID"))!.status(), 200);
     await page.waitForFunction(() => !document.getElementById("web-state"));
-    assert.equal(await page.$(".site-header, footer"), null);
+    assert.equal(await page.$("footer"), null);
     const place = () => page.$eval("main button[type=submit]", button => [button.getBoundingClientRect().top, scrollY, document.documentElement.scrollHeight - innerHeight]);
     const wide = page.viewport();
     for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -576,21 +589,24 @@ test("the reader dot snaps, persists and reopens activity without resizing the i
   await page.locator('.reader-engagement [aria-label="Comments"]').click();
   await page.locator(".comment-tabs ::-p-text(Activity)").click();
   await page.waitForSelector(".activity-row[data-thread-id]");
-  const place = async (label: string) => {
-    await page.locator('[aria-label="Panel position"]').click();
-    await page.locator(`[role="menuitemradio"] ::-p-text(${label})`).click();
+  const place = async (side: "left" | "right" | "float") => {
+    await page.locator('[aria-label="List options"]').click();
+    await page.waitForSelector(".comment-list-menu");
+    await page.select('.comment-list-menu select:has(option[value="float"])', side);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".comment-list-menu", { hidden: true });
   };
-  await place("Floating");
+  await place("float");
   await page.waitForSelector('.activity-panel[data-mode="float"]');
   const bounds = async () => (await (await page.$(".fs-frame"))!.boundingBox());
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
-  await place("Left side");
+  await place("left");
   await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="left"]');
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
-  await place("Right side");
+  await place("right");
   await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="right"]');
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
-  await place("Floating");
+  await place("float");
   await page.locator('.activity-panel [aria-label="Close comments"]').click();
   await hideReader(page);
   await page.waitForSelector('.reader-indicator[data-side="left"]');
@@ -639,7 +655,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.goto(api.apiUrl + "/s/public-a");
     await page.locator(".reader-indicator").click();
     const trigger = ".reader-share";
-    const search = 'input[aria-label="Add people by name or email"]';
+    const search = 'input[aria-label="Add a person by name or email"]';
     const audience = ".unified-audience button";
     const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
     const status = (text: string) => page.waitForFunction(value => [...document.querySelectorAll('[role="status"], .ds-toast-title')].some(el => el.textContent.trim() === value), {}, text);
@@ -664,7 +680,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     const position = await page.$eval(".unified-share", el => el.getBoundingClientRect().top);
     await page.type(search, "ana");
     await button("Add Ana Ruiz").click();
-    await status("Ana Ruiz can view. Link access unchanged.");
+    await status("Ana Ruiz can now view. The link stays as it is.");
     if (width === 1440) assert.equal(await page.$eval(".unified-share", el => el.getBoundingClientRect().top), position);
     assert.equal(await page.$eval(search, input => input.value), "");
     await level("Members of this workspace");
@@ -718,14 +734,14 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await openMenu("Show artifact actions");
   await page.locator(".reader-share").click();
   await page.waitForSelector('.unified-member');
-  assert.match(await page.$eval(".unified-members", el => el.textContent), /Workspace admin · full access · direct: view/);
+  assert.match(await page.$eval(".unified-members", el => el.textContent), /Manages the workspace · full access · direct: view/);
 
   const search = '.unified-search input';
   await page.type(search, "ana");
   await page.waitForSelector('.unified-result');
   api.refuseNextShareWrite();
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.querySelector('[role="alert"]')?.textContent.includes("Could not change access"));
+  await page.waitForFunction(() => document.querySelector('[role="alert"]')?.textContent.includes("Could not update"));
   assert.equal(await page.$eval(search, el => el.value), "ana");
   await item("Try again", "button").click();
   await page.waitForSelector('button[aria-label="Access for Ana Ruiz"]');
@@ -740,9 +756,9 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await openMenu("Access for Ana Ruiz");
   await item("Remove", "menuitem").click();
   await page.waitForSelector('button[aria-label="Access for Ana Ruiz"]', { hidden: true });
-  await page.waitForFunction(() => document.querySelector(".unified-share-toasts")?.textContent.includes("They can still view through the link."));
+  await page.waitForFunction(() => document.querySelector(".unified-share-toasts")?.textContent.includes("The link still lets them view."));
   await page.locator('::-p-aria(Undo[role="button"])').filter(button =>
-    button.closest(".ds-toast")!.textContent.includes("Removed access for Ana Ruiz.")).click();
+    button.closest(".ds-toast")!.textContent.includes("Ana Ruiz is removed.")).click();
   await page.waitForSelector('button[aria-label="Access for Ana Ruiz"]');
   assert.deepEqual(api.shareWrites.map(write => write.method), ["POST", "POST", "PATCH", "DELETE", "POST"]);
   assert.equal(api.shareWrites.at(-1).input.roleId, "commenter");
@@ -762,7 +778,7 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await openMenu("Show artifact actions");
   await page.locator(".reader-share").click();
   await page.waitForSelector(".unified-share .ds-banner a[href*='/api/auth/login']");
-  assert.match(await page.$eval(".unified-share", el => el.textContent), /Sign in to add people or change link access/);
+  assert.match(await page.$eval(".unified-share", el => el.textContent), /Sign in to change who has access/);
   assert.doesNotMatch(await page.$eval(".unified-share", el => el.textContent), /Only Sam Kim/);
 });
 
@@ -871,27 +887,6 @@ test("a phone shows the whole name of the place, and a server name cannot turn t
   assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).type), "search");
 });
 
-test("a very long server name stays clear of the header's buttons and the footer's link", { timeout: 30_000 }, async t => {
-  const api = await startFixtureApi(t);
-  api.setDisplayName("W".repeat(90));
-  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
-  const page = await (await openChromium(t)).newPage();
-  await page.browserContext().setCookie({ name: "reslope_session", value: "admin", domain: "127.0.0.1" });
-  for (const width of [1440, 700, 390]) {
-    await page.setViewport({ width, height: 900 });
-    await page.goto(api.apiUrl + "/admin");
-    await page.waitForFunction(() => !document.getElementById("web-state"));
-    const [name, buttons, footerName, footerLink, page_] = await page.evaluate(() => {
-      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-      return [box(".site-header > :first-child > a > :last-child").right, box(".site-header > :last-child").left,
-        box(".page-footer > :first-child").right, box(".page-footer > a").left, document.documentElement.scrollWidth];
-    });
-    assert.ok(name <= buttons, `the name ends at ${name}, the buttons start at ${buttons} (${width}px)`);
-    assert.ok(footerName <= footerLink, `the footer's name ends at ${footerName}, its link starts at ${footerLink} (${width}px)`);
-    assert.equal(page_, width);
-  }
-});
-
 async function openLibrary(t: TestContext, search: string, signedIn = true) {
   const api = await startFixtureApi(t);
   api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
@@ -997,4 +992,92 @@ test("Searching keeps the place of an old address", { timeout: 30_000 }, async t
   const { page } = await openLibrary(t, "?tab=public");
   await page.type("input[type=search]", "team");
   await page.waitForFunction(() => location.search === "?scope=public&q=team");
+});
+
+test("a part of the library that cannot be loaded leaves the one on the screen", { timeout: 60_000 }, async t => {
+  const { page, at, origin } = await openLibrary(t, "");
+  const banner = "[role=alert]", again = async () => { await page.locator(".ds-banner button").click(); };
+  const seen = () => page.evaluate(() => ({ heading: document.querySelector("h1")!.textContent, address: location.search,
+    current: document.querySelector("#feed-filters [aria-current]")?.textContent.replace(/\d+$/, ""), items: document.querySelectorAll(".lib-item").length,
+    alert: document.querySelector("[role=alert]")?.textContent, step: history.state?.idx }));
+  const settled = async () => { await page.waitForSelector(banner); return seen(); };
+  await at("All", "");
+  const before = await seen();
+  assert.ok(before.items > 0);
+  assert.equal(before.current, "All");
+  const failed = { ...before, alert: "Could not load that part of the library." };
+
+  await page.setOfflineMode(true);
+  await page.click("#feed-scope-pinned");
+  assert.deepEqual(await settled(), failed);
+  // A second failure keeps the page as well.
+  await again();
+  await page.waitForNetworkIdle();
+  assert.deepEqual(await seen(), failed);
+  await page.setOfflineMode(false);
+  await again();
+  await at("Pinned", "?scope=pinned");
+  assert.equal(await page.$(banner), null);
+  assert.equal((await seen()).current, "Pinned");
+
+  // Back without a connection, and then with one, ends where it would have ended.
+  await page.setOfflineMode(true);
+  await page.goBack();
+  const stayed = await settled();
+  assert.deepEqual([stayed.heading, stayed.address, stayed.current], ["Pinned", "?scope=pinned", "Pinned"]);
+  // A second failure does not turn the step back into a new one.
+  await again();
+  await page.waitForNetworkIdle();
+  assert.deepEqual(await seen(), stayed);
+  await page.setOfflineMode(false);
+  await again();
+  await at("All", "");
+  await page.goForward();
+  await at("Pinned", "?scope=pinned");
+
+  // What was typed stays when its search fails.
+  await page.setOfflineMode(true);
+  await page.type("input[type=search]", "team");
+  await settled();
+  const typed = () => page.$eval("input[type=search]", input => (input as HTMLInputElement).value);
+  assert.equal(await typed(), "team");
+  await again();
+  await page.waitForNetworkIdle();
+  assert.equal(await typed(), "team");
+  await page.setOfflineMode(false);
+  await again();
+  await page.waitForFunction(() => location.search === "?scope=pinned&q=team");
+  assert.equal(await typed(), "team");
+  // An emptied field stays empty, as "Try again" asks for the whole section.
+  await page.waitForFunction(() => !document.querySelector(".ds-banner"));
+  await page.setOfflineMode(true);
+  await page.click("input[type=search]", { count: 3 });
+  await page.keyboard.press("Backspace");
+  await settled();
+  assert.equal(await typed(), "");
+  await page.setOfflineMode(false);
+  await again();
+  await page.waitForFunction(() => location.search === "?scope=pinned");
+
+  // Whoever is refused, or sent to another sign-in, does not go on seeing the list.
+  for (const answer of [{ status: 403, contentType: "text/plain", body: "Forbidden" }, { status: 403, contentType: "application/vnd.reslope.shell+json", body: "" },
+    { status: 200, contentType: "text/html", body: "<h1>Sign in</h1>" }]) {
+    await page.goto(origin + "/");
+    await page.waitForFunction(() => !document.getElementById("web-state"));
+    await page.setRequestInterception(true);
+    const answers = (request: HTTPRequest) => void (request.url().includes("scope=pinned") ? request.respond(answer) : request.continue());
+    page.on("request", answers);
+    await page.click("#feed-scope-pinned");
+    await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
+    assert.equal(await page.$(".lib-item"), null);
+    page.off("request", answers);
+    await page.setRequestInterception(false);
+  }
+
+  // Another kind of page has nothing to keep, and neither has a first visit.
+  await page.goto(origin + "/for-agents");
+  await page.waitForFunction(() => !document.getElementById("web-state"));
+  await page.setOfflineMode(true);
+  await page.evaluate(() => { history.pushState({ idx: 1 }, "", "/"); dispatchEvent(new PopStateEvent("popstate", { state: { idx: 1 } })); });
+  await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
 });

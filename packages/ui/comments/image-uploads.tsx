@@ -10,10 +10,10 @@ import type { Composer, ComposerState } from "./core/composer";
 import { IMAGE_TYPES, MOST_IMAGES, type Upload } from "./core/images";
 import { useT } from "./locale";
 
-const refusals = { count: "Attach up to 4 images.", file: "Use PNG, JPEG or WebP images up to 5 MB." };
+const refusals = { count: "A comment can have 4 images.", file: "Images can be PNG, JPEG or WebP, up to 5 MB each." };
 const problems = {
-  image_too_large: "Image is too large. Choose a smaller image.",
-  image_invalid: "Image could not be decoded. Choose another PNG, JPEG or WebP.",
+  image_too_large: "This image is too large. Choose a smaller one.",
+  image_invalid: "This image cannot be read. Choose another one.",
   failed: "Could not upload the image.",
 };
 
@@ -34,7 +34,7 @@ export function ImageUploads({ composer, writing, endpoint, shareToken, disabled
     {images.length + uploads.length > 0 && <div className="my-2 flex basis-full flex-wrap gap-2 px-1">
       {images.map(image => <div key={image.id} className="comment-upload-item relative pointer-coarse:grid pointer-coarse:grid-cols-[auto_44px] pointer-coarse:items-start pointer-coarse:gap-1">
         <CommentImage attachment={image} endpoint={endpoint} shareToken={shareToken} />
-        {resized.includes(image.id) && <small role="status" className={cn("mt-1 block max-w-28 text-muted-foreground pointer-coarse:col-span-full pointer-coarse:row-start-2", microText)}>{t("Resized to fit the image limit")}</small>}
+        {resized.includes(image.id) && <small role="status" className={cn("mt-1 block max-w-28 text-muted-foreground pointer-coarse:col-span-full pointer-coarse:row-start-2", microText)}>{t("Made smaller to fit the limit")}</small>}
         <Button variant="secondary" size="xs" iconOnly disabled={disabled} aria-label={t("Remove image")}
           className="comment-upload-remove absolute -top-2 -right-2 rounded-full dark:bg-card dark:hover:bg-accent pointer-coarse:static pointer-coarse:col-start-2 pointer-coarse:row-start-1 pointer-coarse:size-11"
           onClick={() => take(() => composer.removeImage(image))}><X size={14} /></Button>
@@ -51,7 +51,7 @@ export function ImageUploads({ composer, writing, endpoint, shareToken, disabled
       <Input ref={picker} type="file" accept={IMAGE_TYPES.join()} multiple hidden aria-label={t("Attach images")}
         onChange={event => { composer.addImages([...event.target.files ?? []]); event.target.value = ""; }} />
       <Button variant="ghost" size="sm" iconOnly className={composerTool} ref={add} disabled={disabled || images.length + uploads.length >= MOST_IMAGES} aria-label={t("Attach images")}
-        title={t("Paste a screenshot or attach an image")} onClick={() => picker.current?.click()}><ImagePlus /></Button>
+        title={t("Paste or choose an image")} onClick={() => picker.current?.click()}><ImagePlus /></Button>
     </div>
   </>;
 }

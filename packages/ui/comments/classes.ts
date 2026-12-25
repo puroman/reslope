@@ -26,8 +26,8 @@ export const composerTool = "pointer-coarse:size-11";
 export const menuButton = "w-full justify-start gap-2 px-2 font-normal max-sm:min-h-11 pointer-coarse:min-h-11";
 /** The square buttons at the top right of a message. */
 export const messageTool = cn(touchLink, "grid size-8 cursor-pointer place-items-center rounded-lg p-0 text-muted-foreground hover:bg-accent hover:text-foreground sm:size-7");
-/** Buttons side by side: under a finger each keeps its own width and grows to 44px in height, so none takes a press meant for the next. */
-export const touchRow = "pointer-coarse:[&>button]:before:min-w-0";
+/** Buttons side by side: under a finger an icon button is 44px wide, and none reaches over the next. */
+export const touchRow = "pointer-coarse:[&>button]:before:min-w-0 pointer-coarse:[&>button[aria-label]]:w-11";
 /** What went wrong, as a line of text. */
 export const errorText = cn("m-0 text-destructive wrap-anywhere", bodyText);
 

@@ -23,7 +23,7 @@ export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (as
   const lifted = liftedByLink(panel, link);
   const listed = (link?.policy ?? panel).audience === "public";
   async function copyPasscode(passcode: string) {
-    toast.add(await copyText(passcode) ? { title: t("Passcode copied"), type: "success" } : { title: t("Copy failed. Select the passcode to copy it manually.") });
+    toast.add(await copyText(passcode) ? { title: t("Passcode copied"), type: "success" } : { title: t("Could not copy. Select the passcode and copy it.") });
   }
   return <section className="grid min-w-0 gap-2 border-t border-border pt-4">
     <div className={cn("unified-audience", setting)}>

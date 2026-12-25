@@ -150,6 +150,7 @@ test("standalone identity preserves browser, device and audience-bound PKCE sess
     assert.equal(consent.kind, "consent");
     assert.equal(consent.clientName, "Standalone loopback client");
     assert.equal(consent.accountLabel, owner.displayName);
+    assert.equal(consent.accountEmail, owner.email);
     assert.equal(consent.returnKind, "loopback");
     assert.equal(consent.returnHost, new URL(redirectUri).host);
     assert.equal(consent.clientHost, null);

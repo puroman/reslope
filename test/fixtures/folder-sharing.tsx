@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import { LucideProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
 import DeleteFolderDialog from "@reslope/ui/sharing/delete-folder-dialog";
-import DefaultSharingSettings from "@reslope/ui/sharing/default-settings";
 import MoveSharingDialog from "@reslope/ui/sharing/move-dialog";
 import NewArtifactAccess, { useNewArtifactAccess } from "@reslope/ui/sharing/new-artifact-access";
 import type { SharingPreview } from "@reslope/contracts/sharing-policy";
@@ -27,7 +26,6 @@ function Screen() {
     move: <MoveSharingDialog slugs={["report"]} folder={{ id: "f1", name: "Launch" }} initialPreview={known} {...actions} />,
     out: <MoveSharingDialog slugs={["report"]} folder={null} initialPreview={known} {...actions} />,
     personal: <Personal />,
-    organization: <DefaultSharingSettings tenantId="t1" />,
   }[location.search.slice(1)];
   return <><output>{open ? "open" : "closed"}, saved {saved}</output>{open && screen}</>;
 }

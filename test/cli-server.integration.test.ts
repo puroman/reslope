@@ -1789,6 +1789,10 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await cli(...args)).toMatchObject({ code: 2, err: expect.stringContaining("exists already") });
       const [row] = (await ok("admin", "artifacts", "list", "--query", "Tide " + published)).artifacts, records = async () => (await ok("admin", "log", "--target", row.id)).entries;
       expect(await records()).toMatchObject([{ action: "artifact.download", actorKind: "user", actorUserId: boss.id, reason }]);
+      // The versions, for the one to download.
+      expect(await ok("admin", "artifacts", "versions", slug, "--reason", reason)).toMatchObject({ currentVersionId: versionId, versions: [{ id: versionId }], recorded: true });
+      expect((await records())[0]).toMatchObject({ action: "artifact.versions_view", actorUserId: boss.id, reason });
+      expect(await cli("admin", "artifacts", "versions", "nowhere", "--reason", reason)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
       const seen = await (await get("owner", `/api/v1/artifacts/${slug}/admin-activity`)).text();
       expect(seen).toContain(reason);
       expect(seen).not.toContain(boss.id);
@@ -1837,6 +1841,11 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       const shown = await cli(...args("show"));
       expect(shown.value.mainLink).toMatchObject({ audience: "passcode", hasPasscode: true });
       expect(JSON.stringify(shown)).not.toContain(secret.passcode);
+      expect(await ok(...args("passcode", "--show-passcode"))).toMatchObject({ passcode: secret.passcode });
+      const renewed = await ok(...args("passcode", "--reset", "--show-passcode", "--yes"));
+      expect(renewed).toMatchObject({ changed: true, passcode: expect.any(String) });
+      expect(renewed.passcode).not.toBe(secret.passcode);
+      expect(await ok(...args("follow", "--yes"))).toMatchObject({ changed: true, after: { source: "default" } });
       expect(await ok(...args("set", "--audience", "private", "--yes"))).toMatchObject({ changed: true });
       expect(await opens()).toBe(false);
 
@@ -1858,6 +1867,15 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await through()).not.toBe("read");
       expect(await cli(...args("links revoke", "shr_none"))).toMatchObject({ code: 1, err: expect.stringContaining("not_found") });
 
+      await ok(...args("set", "--audience", "unlisted", "--yes"));
+      await ok(...args("grant", "--to", collaborator.id, "--role", "viewer", "--yes"));
+      const second = await ok(...args("links create", "--policy", "public")), open = async () => (await (await fetch(server!.base + "/api/v1/shares/" + second.token)).json()).kind;
+      expect(await open()).toBe("read");
+      expect(await ok(...args("stop", "--dry-run"))).toMatchObject({ linksEnded: 1, rolesRemoved: 1 });
+      expect(await opens()).toBe(true);
+      expect(await ok(...args("stop", "--yes"))).toMatchObject({ changed: true, linksEnded: 1, rolesRemoved: 1, after: { audience: "private", comments: false } });
+      expect([await opens(), await opens("collaborator"), await open()]).toEqual([false, false, expect.not.stringMatching(/^read$/)]);
+
       const entries = await records();
       expect(new Set(entries.map(entry => entry.action))).toEqual(new Set(["artifact.access_view", "artifact.access_change"]));
       expect(entries.every(entry => entry.reason === reason && entry.actorUserId === boss.id)).toBe(true);
@@ -1867,7 +1885,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
       await artifacts("take-down", slug, "--reason", "Test", "--yes");
       vi.stubEnv("RESLOPE_TOKEN", undefined);
-      expect(await cli(...args("set", "--audience", "login", "--yes"))).toMatchObject({ code: 1, err: expect.stringMatching(/taken_down[^]*artifacts restore/) });
+      for (const change of [["set", "--audience", "login"], ["follow"], ["stop"]]) expect(await cli(...args(change[0], ...change.slice(1), "--yes")), change[0]).toMatchObject({ code: 1, err: expect.stringMatching(/taken_down[^]*artifacts restore/) });
       expect(await done(operator, ...args("set", "--audience", "login", "--yes"))).toMatchObject({ changed: true });
       vi.stubEnv("RESLOPE_TOKEN", undefined);
       await ok("logout");
@@ -1886,6 +1904,12 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await ok("workspace", "rename", "crew", "The crew")).toMatchObject({ changed: true });
       const { workspaces } = await ok("workspace", "list"), other = workspaces.find((row: { role: string }) => row.role === "member");
       expect(workspaces).toContainEqual(expect.objectContaining({ slug: "crew", name: "The crew" }));
+      // They add somebody by the address, as the server has it.
+      const { team } = actors, address = "member@team.example.test";
+      expect(await cli("workspace", "members", "add", "crew", team.id)).toMatchObject({ code: 2, value: undefined });
+      expect(await cli("workspace", "members", "add", "crew", "nobody@elsewhere.example")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
+      expect(await ok("workspace", "members", "add", "crew", address.toUpperCase())).toMatchObject({ changed: true, member: { userId: team.id, role: "member" } });
+      expect(await ok("workspace", "members", "add", "crew", address)).toMatchObject({ changed: false, member: { userId: team.id } });
       // One they are only a member of, and one they do not see.
       expect(await cli("workspace", "show", other.id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("role_required") });
       for (const args of [["show", "others"], ["rename", "others", "Mine"]]) expect(await cli("workspace", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
@@ -1906,6 +1930,9 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       vi.stubEnv("RESLOPE_TOKEN", undefined);
       await ok("login");
       expect((await ok("login", "--allow", "workspaces")).powers.scopes).toEqual(["workspaces"]);
+      // They find the private artifact of somebody else there, and no other.
+      expect(await ok("workspace", "artifacts", "wharf")).toMatchObject({ workspace: { id }, artifacts: [{ slug, title: "Wharf", state: "live", ownerId: team.id }], nextCursor: null });
+      expect((await ok("workspace", "artifacts", id, "--query", away)).artifacts).toEqual([]);
       expect(await cli(...args("show", slug))).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("login --allow artifacts") });
       expect((await ok("login", "--allow", "artifacts")).powers.scopes).toEqual(["workspaces", "artifacts"]);
 
@@ -1930,6 +1957,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(other).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
       expect(other.err).toBe(none.err);
       expect(await theirs("admin", "artifacts", "export", slug, "--reason", reason, "--out", join(dir, "wharf.zip"))).toMatchObject({ code: 1, err: expect.stringMatching(/role_required.*Only an administrator of the server/) });
+      expect(await theirs("admin", "artifacts", "versions", slug, "--reason", reason)).toMatchObject({ code: 1, value: undefined, err: expect.stringMatching(/role_required.*Only an administrator of the server/) });
       const log = (await database!.pool.query("SELECT DISTINCT l.actor_user_id, l.reason, s.slug FROM admin_log l JOIN sites s ON s.id=l.target_id WHERE l.actor_user_id=$1", [lead.id])).rows;
       expect(log).toEqual([{ actor_user_id: lead.id, reason, slug }]);
 
@@ -1981,6 +2009,8 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await mine("set", id, "--viewers", "edit", "--comments", "off", "--yes")).toMatchObject({ changed: true, comments: false, viewers: "edit", before: { comments: true, viewers: "view" } });
       expect(await reader(fresh)).toBe("edits");
       expect(await mine("show", id)).toMatchObject({ audience: "team", comments: false, inherited: false, viewers: "edit", viewersInherited: false });
+      expect(await mine("set", id, "--viewers", "inherit", "--yes")).toMatchObject({ changed: true, viewers: "edit", viewersInherited: true });
+      expect(await mine("show", id)).toMatchObject({ viewers: "edit", viewersInherited: true });
       // What closes goes first: nothing is open to more people while viewers may still edit.
       const calls = vi.spyOn(globalThis, "fetch");
       try {

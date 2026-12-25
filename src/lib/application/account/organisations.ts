@@ -10,7 +10,7 @@ import * as records from "@/lib/db-organisations";
 import { BadRequestError } from "@/lib/errors";
 import { createId } from "@/lib/metadata-model";
 import { checkEdit, checkMembershipChange, identifier, membership, register, setDefault, update } from "@/lib/organisations";
-import { changeTenantMember, requireTenantManager } from "@/lib/rbac-access";
+import { changeTenantMember, requireTenantManager, serverManager } from "@/lib/rbac-access";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { auditor } from "@/lib/token-powers";
 
@@ -50,7 +50,11 @@ export const create = endpoint(async request => {
   const manager = input.adminEmail !== undefined ? await getUserByVerifiedEmail(input.adminEmail.trim())
     : input.adminUserId !== undefined ? await getUser(input.adminUserId) : null;
   if (!manager || manager.disabledAt) throw new BadRequestError("Select an active account to administer this workspace");
-  return platformWrite(request, store => register(store, id, slug, input.name, manager.id));
+  return platformWrite(request, async (store, actor) => {
+    const created = await register(store, id, slug, input.name, manager.id);
+    await recordAdminAction(request, actor, "tenant.create", { kind: "tenant", id }, `${input.name} (${slug}), administered by ${manager.id}`);
+    return created;
+  });
 }, 201);
 
 export async function changeDefaultTenant(request: Request, user: string, tenant: string) {
@@ -94,8 +98,11 @@ export const edit = endpoint(async (request, route: Route) => {
   return rbacTransaction(async query => {
     await assertSessionCurrent(query, session);
     await requireTenantManager(request, tenantId, session);
-    if (edit.disabled !== undefined) await requireAdminWrite(request);
-    return update(records.changes(query, auditor(session)), tenantId, edit, Date.now);
+    const log = await serverManager(request, tenantId, session);
+    // Only an administrator of the server may do this, also one who administers the workspace as well.
+    const admin = edit.disabled === undefined ? null : await requireAdminWrite(request);
+    return update(records.changes(query, auditor(session)), tenantId, edit, Date.now, change =>
+      admin ? recordAdminAction(request, admin, "tenant.update", { kind: "tenant", id: tenantId }, change) : log("tenant.update", change));
   });
 });
 
