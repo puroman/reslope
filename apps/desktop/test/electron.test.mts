@@ -162,6 +162,8 @@ const loads: string[] = [], boxes: string[] = [], downloads: string[] = [];
 const faults: string[] = [];
 /** Places whose next answers about the server wait here until the test sends them. The first two, for "Add a server", do not wait. */
 const held = new Map<string, { asked: number; answers: (() => void)[] }>();
+/** While this is a list, the answers for the interface wait here. */
+let slow: (() => void)[] | null = null;
 /** The requests of every kind that reached these servers. */
 const apiCalls: string[] = [];
 /** Servers without any sign-in. The app adds them without the browser. */
@@ -171,7 +173,10 @@ const installations = createServer((request, response) => {
   const path = pathOf(request), at = path.indexOf("/api/"), [, place] = path.split("/");
   if (at < 0) return response.writeHead(503, { "content-type": "text/html" }).end(stray(path));
   if (path.startsWith("/api/preview/", at)) return sendUpload(response, "<!doctype html><title>Upload</title>");
-  if (path.slice(at) !== "/api/v1/instance") return sendJson(response, answerApi(place, ["guide"], path.slice(at)));
+  if (path.slice(at) !== "/api/v1/instance") {
+    const answer = () => sendJson(response, answerApi(place, ["guide"], path.slice(at)));
+    return void (slow ? slow.push(answer) : answer());
+  }
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
   if (place === "web") return response.end("<!doctype html>");
@@ -587,6 +592,14 @@ it("gives its answer to the page load of the window only", async () => {
   assert.deepEqual(strays, []);
 });
 
+/** Lets go of a held load, or starts one, and waits for its page. A script sent to the page before it never gets an answer. */
+const arrives = async (go: () => Promise<unknown>) => {
+  const count = loads.length;
+  await go();
+  assert.ok(await until(() => loads.length > count, 5000), "No page arrived");
+  await eventually(() => ask("loading", 2), false);
+};
+
 it("shows the last page when several load at once", async () => {
   await startWithServers();
   // The second load starts while the first one waits, and the first one ends without a page.
@@ -606,7 +619,7 @@ it("shows the last page when several load at once", async () => {
     await goTo(2, "/Studio/explore");
     await until(() => loads.length > count, 5000);
     await pause(150);
-    // The app prepares an answer for each load, so there were two.
+    // The app prepares an answer for each load, so there were two, or three if the first one left an empty page behind.
     assert.ok(await ask("prepared") >= before + 2, `No second load ${ms} ms after the answer`);
     await eventually(() => ask("loading", 2), false);
     assert.equal(await shows("h1"), null, `${ms} ms after the answer`);
@@ -625,6 +638,43 @@ it("shows the last page when several load at once", async () => {
   assert.deepEqual(strays, []);
 });
 
+it("shows a page after Back and Forward in quick succession", async () => {
+  await startWithServers();
+  // Not by a script of the page, which gets no answer when the app loads the page again.
+  const open = (address: string) => arrives(() => ask("load", 2, installationsAddress + address));
+  await open("/Studio/explore");
+  // Forward has to come while the page of Back arrives. That is a matter of milliseconds, so the test looks for the moment.
+  let emptied = 0;
+  for (let tries = 0; tries < 60 && emptied < 3; tries++) {
+    await open("/Studio/for-agents");
+    await ask("backAndForward", 2, tries % 12);
+    // The app waits a moment before it loads a page again.
+    await pause(300);
+    await eventually(() => ask("loading", 2), false);
+    await showsPage(2, (await ask("address", 2)).endsWith("/explore") ? "guide of Studio" : "This page opens in your browser.");
+    emptied += await ask("emptied");
+  }
+  assert.ok(emptied > 0, "Forward never came at the moment that matters");
+  assert.deepEqual(strays, []);
+});
+
+it("loads a page again when the next load was stopped and its requests got no answer meanwhile", async () => {
+  await startWithServers();
+  await goTo(2, "/Studio/explore");
+  await showsPage(2, "guide of Studio");
+  await eventually(() => ask("loading", 2), false);
+  const count = loads.length;
+  await ask("hold", true);
+  await ask("run", 2, "void history.back()");
+  await eventually(() => ask("answering", 2), true);
+  assert.equal(await ask("run", 2, `fetch("/Studio/api/v1/instance").then(() => "answered", () => "refused")`), "refused");
+  await ask("hold", false, "drop");
+  await ask("stop", 2);
+  assert.ok(await until(() => loads.length > count, 5000), "The page stayed as it was");
+  await showsPage(2, "guide of Studio");
+  assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
+});
+
 it("never leaves its answer to a page load open", async () => {
   await startWithServers();
   await goTo(2, "/Studio/explore");
@@ -638,17 +688,13 @@ it("never leaves its answer to a page load open", async () => {
     await ask("run", 2, "void history.back()");
     await answering(true);
   };
-  /** Lets go of a held load, or starts one, and waits for its page. A script sent to the page before it never gets an answer. */
-  const arrives = async (go: () => Promise<unknown>) => {
-    const count = loads.length;
-    await go();
-    assert.ok(await until(() => loads.length > count, 5000), "No page arrived");
-    await eventually(() => ask("loading", 2), false);
-  };
   // The load is stopped.
   await pendingBack();
-  await ask("stop", 2);
-  await answering(false, 2000);
+  await arrives(async () => {
+    await ask("stop", 2);
+    await answering(false, 2000);
+    await ask("hold", false);
+  });
   // Another one takes its place.
   await pendingBack();
   await ask("menu", "View", "Reload page");
@@ -723,6 +769,20 @@ it("never opens the browser for a sign-in that a page asks for, and opens the gu
   assert.deepEqual(strays, []);
 });
 
+it("asks no other computer for anything", async () => {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  const log = join(profile, "network.json");
+  await startAgain("--server", installationsAddress + "/Studio", "--log-net-log=" + log);
+  await eventually(() => ask("order"), [0, 1]);
+  await drawn(1);
+  await pause(1000);
+  await stop();
+  // Chromium's own log of the network, which also has what no session of the app sees.
+  const hosts = new Set([...readFileSync(log, "utf8").matchAll(/"host":"(?:https?:\/\/)?([^":/]+)/g)].map(match => match[1]));
+  assert.deepEqual([...hosts], ["127.0.0.1"]);
+});
+
 it("opens a page of the server in the browser only for the link that a person pressed", async () => {
   await startWithServers();
   await goTo(2, "/Studio/s/guide");
@@ -751,6 +811,12 @@ it("opens a page of the server in the browser only for the link that a person pr
   await ask("runInUpload", 2, steal);
   await pause(400);
   assert.deepEqual(opened.slice(before), expected);
+  // Also while the page waits for the next one.
+  await ask("hold", true);
+  await ask("menu", "View", "Reload page");
+  await eventually(() => ask("answering", 2), true);
+  expected.push("/Studio/for-agents");
+  assert.deepEqual(await press("/Studio/for-agents"), expected);
   assert.deepEqual(strays, []);
 });
 
@@ -1054,6 +1120,24 @@ it("says that a page is loading until it arrives", async () => {
   held.delete("Brief");
   await eventually(() => ask("order"), [0, 3]);
   await eventually(() => shows(".wait"), null);
+});
+
+it("says that a page is loading until the interface has drawn something", async () => {
+  await startWithServers();
+  const seen = () => ask("run", 2, "document.body.innerText.trim()");
+  slow = [];
+  // The page that is open goes away at once. The next one arrives from the app's files, and the server takes its time.
+  const count = loads.length;
+  await ask("menu", "View", "Reload page");
+  assert.ok(await until(() => loads.length > count, 5000));
+  await eventually(() => ask("order"), [0, 2]);
+  await eventually(seen, "Loading…");
+  await until(() => slow!.length > 0, 5000);
+  const answers = slow;
+  slow = null;
+  for (const answer of answers) answer();
+  await showsPage(2, home);
+  assert.doesNotMatch(await seen(), /Loading…/);
 });
 
 it("keeps the keyboard in the menu when a page arrives", async () => {

@@ -61,6 +61,8 @@ The app never shows a web page of a server. `build.mjs` builds the [desktop vers
 | **Scripts, styles, fonts and the icon** | The app, at `reslope-ui:` addresses. Only the files in a fixed list exist there, and only the interface can load them |
 | **Data and previews** | The server, at addresses under its `/api/`. The interface can ask it for nothing else, not even an icon |
 
+One thing from the server is not under `/api/`: the document viewer in a preview, for example for a PDF, loads its scripts from the server's `/vendor/`. It runs inside the sandboxed preview, not in the interface, and sends no cookie.
+
 The app takes the place of the server for one page load at a time. Two locks keep it that way:
 
 1. **One prepared load.** When a page load of the window starts, the app notes its exact address. That holds for every load: from the app, from the page itself, and Back and Forward. The app answers only that load of the window. Before it sends the answer, it forgets the address and gives the network back to the page. If the load ends in any other way, gets no answer within five seconds, or another one starts, the app forgets the address too. Until then no other request can go to it. Every page load that is not prepared is cancelled.
@@ -84,6 +86,8 @@ The reader shows pages that other people uploaded, and [we assume that the uploa
 | **Asking before leaving** | None | A page cannot ask "Leave without saving?" or stop a reload, its removal or the end of the app. Text that was not saved is lost |
 
 The interface and the uploaded pages run in Chromium's sandbox and have no access to Node.js or to the app. The app adds nothing to a preview, and the server's own policy for it stays as it is.
+
+The app contacts only your servers. Chromium would also load spell-check dictionaries from a Google server on Linux and Windows, so the app gives its spell checker no language there. macOS has its own.
 
 Each connection has a browser session of its own, named by the connection's id. Cookies and storage of two servers, or of two accounts on one server, never mix. They stay on disk until you remove the server. The session of a server that is open for one run lives in memory.
 
