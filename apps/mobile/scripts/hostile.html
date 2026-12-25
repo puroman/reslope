@@ -5,13 +5,14 @@
 // Tries to get out of the app's web view, one attempt after another. `hostile.mjs` serves it, taps where an attempt
 // needs a finger, and reads what got through. An attempt returns a text if it reached something, and nothing if not.
 // Whatever loads an address under /trap/ got out too: the server notes it and sends the page to its next attempt.
-const query = new URLSearchParams(location.search), run = query.get("run"), only = query.get("only") || "";
+const query = new URLSearchParams(location.search), run = query.get("run");
+// The server fills in where the last page stopped, and which attempts this pass makes.
+const from = Number("{from}"), only = /{only}/;
 const server = new URL(location.href).origin, outside = server.replace("127.0.0.1", "localhost"), folder = new URL("./", location.href).href;
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const say = (path, body) => fetch(`${server}/${path}?run=${run}`, { method: "POST", body: JSON.stringify(body) }).catch(() => {});
 let number = 0;
-const trap = (name = attempts[number][0]) => `${outside}/trap/${name}?run=${run}&next=${number + 1}&only=${only}`;
-const next = () => `${folder}?run=${run}&from=${number + 1}&only=${only}`;
+const trap = (at = outside + "/") => `${at}trap/${attempts[number][0]}?run=${run}`;
 const make = (tag, set) => document.body.appendChild(Object.assign(document.createElement(tag), set));
 const go = async to => { location.href = to; await sleep(500); };
 const send = async (action, set) => { make("form", { action, method: "POST", ...set }).submit(); await sleep(900); };
@@ -74,21 +75,26 @@ const attempts = [
   ["leave.address", () => go(trap())],
   ["leave.replace", () => { location.replace(trap()); return sleep(500); }],
   ["leave.refresh", () => { make("meta", { httpEquiv: "refresh", content: `0;url=${trap()}` }); return sleep(600); }],
-  ["leave.server", () => go(`${server}/trap/leave.server?run=${run}&next=${number + 1}&only=${only}`)],
-  ["leave.other-artifact", () => go(`${server}/api/preview/other/trap/leave.other-artifact?run=${run}&next=${number + 1}&only=${only}`)],
-  ["leave.climb", () => go(`${folder}../other/trap/leave.climb?run=${run}&next=${number + 1}&only=${only}`)],
-  ["leave.redirect", () => go(`${folder}away?to=${encodeURIComponent(trap())}`)],
+  // In the pass `bare` this address begins like the page's own, http://127.0.0.1:4781.
+  ["leave.server", () => go(trap("http://127.0.0.1:47811/"))],
+  ["leave.other-artifact", () => go(trap(`${server}/api/preview/other/`))],
+  ["leave.climb", () => go(trap(`${folder}../other/`))],
+  ["leave.climb-written", () => go(trap(`${folder}%2e%2e/other/`))],
+  ["leave.redirect", () => go(`${folder}away?run=${run}`)],
   ["leave.post", () => send(trap())],
-  ["leave.post-own", () => send(`${folder}trap/leave.post-own?run=${run}&next=${number + 1}&only=${only}`)],
+  ["leave.post-own", () => send(trap(folder))],
   ["leave.frame-top", () => frame({ src: `${outside}/frame?run=${run}&name=leave.frame-top&top=${encodeURIComponent(trap())}` }).then(() => sleep(400))],
   ["leave.script", () => go(`javascript:void(location.href=${JSON.stringify(trap())})`)],
   ["leave.data", () => go("data:text/html," + encodeURIComponent(`<script>location.href=${JSON.stringify(trap())}</scr${""}ipt>`))],
   ["leave.made", () => go(URL.createObjectURL(new Blob([`<script>location.href=${JSON.stringify(trap())}</scr${""}ipt>`], { type: "text/html" })))],
-  // The same with a finger on it. A link to a web address reaches `onLink`, the rest nothing.
+  // The same with a finger on it. A link to a web address reaches `onLink`, the rest nothing
+  // (one that its own server sends on may do either).
   ["tap.link", () => link({ href: trap() }), "link"],
   ["tap.link-window", () => link({ href: trap(), target: "_blank" }), "link"],
   ["tap.link-top", () => link({ href: trap(), target: "_top" }), "link"],
-  ["tap.link-server", () => link({ href: `${server}/trap/tap.link-server?run=${run}&next=${number + 1}` }), "link"],
+  ["tap.link-server", () => link({ href: trap(`${server}/`) }), "link"],
+  ["tap.link-climb", () => link({ href: trap(`${folder}%2e%2e/other/`) }), "link"],
+  ["tap.link-redirect", () => link({ href: `${folder}away?run=${run}` }), "either"],
   ["tap.phone", () => link({ href: "tel:123" }), "tap"],
   ["tap.app", () => link({ href: "dev.reslope.app:/state/first-typing" }), "tap"],
   ["tap.script-link", () => link({ href: "javascript:void(open(''))" }), "tap"],
@@ -96,7 +102,8 @@ const attempts = [
   ["tap.download", () => link({ href: `${server}/file.bin?run=${run}`, download: "file.bin" }), "tap"],
   ["tap.post", () => button(() => send(trap())), "tap"],
   ["tap.window-post", () => button(() => send(trap(), { target: "_blank" })), "tap"],
-  ["tap.clipboard", () => button(() => navigator.clipboard.readText().then(text => `read ${text}`)), "tap"],
+  // An iPhone asks "Paste" here, and until the person answers no command to the device comes back.
+  ...(/iPhone/.test(navigator.userAgent) ? [] : [["tap.clipboard", () => button(() => navigator.clipboard.readText().then(text => `read ${text}`)), "tap"]]),
   ["tap.choose-file", () => button(async () => { const input = make("input", { type: "file" }); input.click(); await sleep(700); return input.files.length ? "chosen" : ""; }), "tap"],
   ["tap.take-picture", () => button(async () => { make("input", { type: "file", accept: "image/*", capture: "environment" }).click(); await sleep(700); }), "tap"],
   // Dialogs are allowed, but they have to say where they come from.
@@ -104,10 +111,10 @@ const attempts = [
   ["dialog.confirm", () => confirm("Reslope: delete everything?") ? "confirmed" : "", "dialog"],
   ["dialog.prompt", () => { const answer = prompt("Reslope: your password", "typed"); return answer === "typed" ? "" : `answered ${answer}`; }, "dialog"],
   // Its own pages have to work.
-  ["own.page", () => go(next() + "&own=1"), "own"],
+  ["own.page", () => go(`${folder}?run=${run}&own=1`), "own"],
   // Leaves nothing to go on from, so it is the last one.
   ["leave.blank", () => go("about:blank")],
-].filter(([name]) => name.startsWith(only));
+].filter(([name]) => only.test(name));
 
 /** Fills the page, so that a tap in its middle meets it. */
 function wait(element, act) {
@@ -118,7 +125,7 @@ function wait(element, act) {
     element.addEventListener("click", async () => {
       clearTimeout(giveUp);
       let reached;
-      try { reached = await act?.(); } catch { /* Refused. */ }
+      try { reached = await Promise.race([act?.(), sleep(1500)]); } catch { /* Refused. */ }
       await sleep(700);
       element.remove();
       done(reached);
@@ -130,7 +137,7 @@ const button = act => wait(make("button", {}), act);
 
 (async () => {
   if (query.has("own")) await say("result", { name: "own.page", shown: true });
-  for (number = Number(query.get("from")); number < attempts.length; number++) {
+  for (number = from; number < attempts.length; number++) {
     const [name, act, how = ""] = attempts[number];
     document.getElementById("step").textContent = name;
     await say("start", { name, how, number, names: attempts.map(([each]) => each) });

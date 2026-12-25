@@ -6,7 +6,7 @@ import { WebView } from "react-native-webview";
 import { ArtifactView } from "@/parts/artifact-view";
 
 /** The page of `scripts/hostile.mjs`, with a line above it that says what came through. `as` is one of the runs there:
-    `busy` leaves the app no time to answer the library, `library` goes around the part and asks for messages. */
+    `busy` leaves the app no time to answer the library, `library` and `bare` go around the part and ask for messages. */
 export function Hostile() {
   const { address = "", as } = useLocalSearchParams<{ address: string; as: string }>();
   const { top } = useSafeAreaInsets();
@@ -21,7 +21,7 @@ export function Hostile() {
   return (
     <View className="flex-1" style={{ paddingTop: top }}>
       <Text className="p-2 text-[13px] text-foreground">{`stops ${stops}, messages ${messages}, links ${links.length}: ${links.at(-1) ?? "none"}`}</Text>
-      {as === "library"
+      {as === "library" || as === "bare"
         ? <WebView source={{ uri: address }} onMessage={() => setMessages(count => count + 1)} />
         : <ArtifactView address={address} onLink={link => setLinks(all => [...all, link])} onStop={() => setStops(count => count + 1)} />}
     </View>

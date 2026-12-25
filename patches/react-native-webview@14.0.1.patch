@@ -67,7 +67,7 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..4b1bab0517b1da274898fbdcf8a89b35
      protected boolean injectedJavaScriptForMainFrameOnly = true;
      protected boolean injectedJavaScriptBeforeContentLoadedForMainFrameOnly = true;
  
-+    /** The main frame loads only what starts with this: the address from the app up to its last slash. */
++    /** The main frame loads only what starts with this: the address from the app up to the last slash of its path. */
 +    protected volatile String lockedTo = "nothing";
 +    protected @Nullable String dialogTitle;
 +
@@ -119,7 +119,7 @@ index f83033b3597a425da159555233bacce250ccfce0..07ff89c9db62e6a00152c1dfa1ef6e55
              }
              if (source.hasKey("uri")) {
                  val url = source.getString("uri")
-+                view.lockedTo = url!!.substringBefore('?').substringBeforeLast('/') + "/"
++                view.lockedTo = Regex("^https?://[^/?#@]+(/[^?#]*(?=/))?").find(url ?: "")?.value?.plus("/") ?: "nothing"
                  val previousUrl = view.url
                  if (previousUrl != null && previousUrl == url) {
                      return
@@ -241,10 +241,10 @@ index 38904266dc37b006274104f4680778ffbfece369..1a1dfdf2351c7ee2f0b9f0916c1f6224
 +- (BOOL)refuses:(WKNavigationAction *)action
 +{
 +  if (action.targetFrame && !action.targetFrame.isMainFrame) return NO;
-+  NSString *address = [_source[@"uri"] componentsSeparatedByString:@"?"].firstObject ?: @"";
-+  NSRange slash = [address rangeOfString:@"/" options:NSBackwardsSearch];
-+  return slash.location == NSNotFound || ![action.request.HTTPMethod isEqualToString:@"GET"]
-+    || ![action.request.URL.absoluteString hasPrefix:[address substringToIndex:slash.location + 1]];
++  NSString *address = _source[@"uri"] ?: @"";
++  NSRange lock = [address rangeOfString:@"^https?://[^/?#@]+(/[^?#]*(?=/))?" options:NSRegularExpressionSearch];
++  return lock.location == NSNotFound || ![action.request.HTTPMethod isEqualToString:@"GET"]
++    || ![action.request.URL.absoluteString hasPrefix:[[address substringWithRange:lock] stringByAppendingString:@"/"]];
 +}
 +
  /**

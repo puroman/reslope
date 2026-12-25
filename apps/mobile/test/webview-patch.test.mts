@@ -34,6 +34,27 @@ it("has every line of the patch in the installed library", async () => {
   }
 });
 
+it("keeps the main frame to the host and the folder of its address", async () => {
+  const rules = [];
+  for (const path of ["android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt", "apple/RNCWebViewImpl.m"]) {
+    rules.push((await readFile(join(library, path), "utf8")).match(/"(\^https\?:[^"]+)"/)?.[1]);
+  }
+  assert.ok(rules[0]);
+  assert.equal(rules[0], rules[1]);
+  // Both systems load what starts with this. The slash at its end keeps out a host or a port that only begins the same.
+  const lock = (address: string) => { const found = address.match(new RegExp(rules[0]!)); return found && `${found[0]}/`; };
+  for (const [address, expected] of [
+    ["https://team.example.test/api/preview/key/page.html?a=/b/#/c/", "https://team.example.test/api/preview/key/"],
+    ["https://team.example.test/page.html", "https://team.example.test/"],
+    ["https://team.example.test/", "https://team.example.test/"],
+    ["https://team.example.test", "https://team.example.test/"],
+    ["https://team.example.test?a=/b/", "https://team.example.test/"],
+    ["https://team.example.test#/b/", "https://team.example.test/"],
+    ["http://127.0.0.1:4781?a", "http://127.0.0.1:4781/"],
+    ["https://", null], ["https:///a/", null], ["", null], ["/api/preview/key/", null], ["file:///a/b", null], ["javascript:a/b/", null],
+  ] as const) assert.equal(lock(address), expected, address);
+});
+
 it("is used in one part only", async () => {
   const source = join(app, "src"), users = [];
   for (const file of await readdir(source, { recursive: true })) {
