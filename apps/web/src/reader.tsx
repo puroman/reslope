@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
 import { ArrowLeft, Download, Ellipsis, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
 import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
-import VersionUpload from "@reslope/ui/upload/version-upload";
+import { useUpload } from "@reslope/ui/upload/use-upload";
 import { PREVIEW_INTERACTION_EVENT, PREVIEW_SCROLL_EVENT, type ArtifactMetadata, type ReaderVersion } from "@reslope/contracts/browser";
 import CommentWorkspace, { previewTarget } from "@reslope/ui/comments/anchored-workspace";
 import type { CommentComposerRef } from "@reslope/ui/comments/comment-workspace";
@@ -24,7 +24,7 @@ import { accessFromAudience, cardAccess, tableAccessLabel } from "@reslope/ui/fe
 import { useAudienceText } from "@reslope/ui/sharing/audience-text";
 import RenameDialog from "@reslope/ui/reader/rename-dialog";
 import SiteVersionWatcher from "@reslope/ui/reader/site-version-watcher";
-import { useArtifactRefresh } from "@reslope/ui/reader/artifact-refresh";
+import { requestArtifactRefresh, useArtifactRefresh } from "@reslope/ui/reader/artifact-refresh";
 import { useFrameMessage } from "@reslope/ui/reader/frame-message";
 import PreviewNavigation from "@reslope/ui/reader/preview-navigation";
 import PackageNavigation from "@reslope/ui/reader/package-navigation";
@@ -97,7 +97,6 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     if (reload) setFrameGeneration(n => n + 1);
     void revalidate();
   });
-  const [upload, setUpload] = useState(false);
   const phone = usePhone();
   const [controls, setControls] = useState(query.has("comments") || query.has("thread") || query.has("draft"));
   const liveSetup = artifact.liveSetup === true && !shareToken;
@@ -299,9 +298,20 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {liveSetup && <Separator />}
     {liveSetup && <MenuItem label={t("Connections")} icon={<Radio size={16} />} onClick={() => setLiveOpen(true)} />}
   </>;
+  const upload = useUpload({ request, published(_, version) {
+    // An unsent comment keeps its version open.
+    if (isLive) requestArtifactRefresh(slug, true);
+    else if (allowVersionChange()) void navigate(route, { state: location.state });
+    setMessage(t("Version {n} is ready", { n: version!.number }));
+  } });
   const versionList = <VersionHistory slug={slug} list={list} selected={selectedVersion} href={({ id }) => versionHref(id)} Link={VersionLink}
     onChoose={follow}
-    onUpload={!shareToken && permissions?.canEditContent ? () => { if (allowVersionChange()) { setSurface(undefined); setUpload(true); } } : undefined}
+    onUpload={!shareToken && permissions?.canEditContent ? place => {
+      if (!allowVersionChange()) return;
+      setSurface(undefined);
+      upload.browse({ slug, title, kind: artifact.kind, audience: details?.audience, ...place });
+    } : undefined}
+    uploading={upload.busy}
     mayRestore={!shareToken && permissions?.canRollback ? allowVersionChange : undefined}
     onRestoring={now => { restoring.current = now; }}
     onRestored={from => { closeSurface(); setMessage(t("Version {from} is restored", { from })); void navigate(route, { state: location.state }); }} />;
@@ -326,9 +336,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       </Popover>}
     {livePanel && <ReaderLivePanel key={slug} slug={slug} title={title} viewerId={discussion?.userId ?? null}
       initialGoogleResult={query.get("google_docs")} initialLinearResult={query.get("__artifact_linear_oauth")} close={closeLive} />}
-    {upload && !shareToken && permissions?.canEditContent && <VersionUpload request={request}
-      target={{ slug, title, kind: artifact.kind, canOfficial: Boolean(management) }}
-      onClose={() => setUpload(false)} onPublished={refresh} />}
+    {upload.view}
     <div className="sr-only"><h1>{title}</h1>
       {artifact.description && <p data-artifact-description>{artifact.description}</p>}
     </div>

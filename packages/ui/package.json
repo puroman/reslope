@@ -110,7 +110,7 @@
     "./upload/core/publish": "./upload/core/publish.ts",
     "./upload/browser-uploads": "./upload/browser-uploads.ts",
     "./upload/upload-leave-guard": "./upload/upload-leave-guard.tsx",
-    "./upload/version-upload": "./upload/version-upload.tsx",
+    "./upload/use-upload": "./upload/use-upload.tsx",
     "./feed-actions-menu": "./feed-actions-menu.tsx",
     "./site-actions": "./shell/actions.ts",
     "./upload/publish-actions": "./upload/publish-actions.ts",
