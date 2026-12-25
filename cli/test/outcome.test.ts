@@ -1,3 +1,4 @@
+import { administrator } from "./administrator.js";
 import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
@@ -56,6 +57,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "accounts remove": { args: ["name"], refused: local, missing: none },
   "publish": { args: ["FILE"], refused: 3, missing: none },
   "access": { args: ["SLUG"], refused: 3, missing: 1 },
+  "access set": { args: ["SLUG", "--audience", "login", "--yes"], refused: 3, missing: "says so in its own words, see access-several.test.ts" },
+  "access show": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see access-several.test.ts" },
   "access links create": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links list": { args: ["SLUG"], refused: 3, missing: 1 },
   "access links update": { args: ["SLUG", "share_1", "--label", "Board"], refused: 3, missing: 1 },
@@ -76,6 +79,20 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "set": { args: ["SLUG", "--title", "Wind", "--description", "Weekly"], refused: 3, missing: 1 },
   "preview": { args: ["SLUG"], refused: 3, missing: 1 },
   "folders list": { refused: 3, missing: none },
+  "folders create": { args: ["Atlases"], refused: 3, missing: none },
+  "folders rename": { args: ["fld_1", "Atlases"], refused: 3, missing: none },
+  "folders delete": { args: ["fld_1", "--yes"], refused: 3, missing: none },
+  "folders sharing": { args: ["all"], refused: 3, missing: none },
+  "folders share": { args: ["all", "--audience", "login", "--yes"], refused: 3, missing: none },
+  "folders unshare": { args: ["all", "--yes"], refused: 3, missing: none },
+  "defaults show": { refused: 3, missing: none },
+  "defaults set": { args: ["--audience", "login", "--yes"], refused: 3, missing: none },
+  "defaults clear": { args: ["--yes"], refused: 3, missing: none },
+  "folders export": { refused: 3, missing: none },
+  "folders import": { args: ["FILING"], refused: 3, missing: none },
+  "pins list": { refused: 3, missing: none },
+  "pins add": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see folders.test.ts" },
+  "pins remove": { args: ["SLUG"], refused: 3, missing: "was not pinned then, which is no failure" },
   "grep": { args: ["Tide", "SLUG"], refused: 3, missing: 1 },
   "outline": { args: ["SLUG"], refused: 3, missing: 1 },
   "read": { args: ["SLUG"], refused: 3, missing: 1 },
@@ -94,6 +111,14 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "export": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors status": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors run": { args: ["SLUG", "metrics"], refused: 3, missing: 1 },
+  "connectors disconnect": { args: ["SLUG", "metrics", "--yes"], refused: 3, missing: "needs extra powers, see sign-ins.test.ts" },
+  "tokens list": { refused: 3, missing: none },
+  "tokens revoke": { args: ["token_1", "--yes"], refused: 3, missing: none },
+  "tokens create": { args: ["Backup", "--out", "NEW"], refused: 3, missing: none },
+  "apps list": { refused: 3, missing: none },
+  "apps disconnect": { args: ["app_1", "--yes"], refused: 3, missing: none },
+  "notifications list": { refused: 3, missing: none },
+  "notifications mark-read": { args: ["--all"], refused: 3, missing: none },
   "data ls": { args: ["SLUG"], refused: 3, missing: 1 },
   "data get": { args: ["SLUG", "docs/one"], refused: 3, missing: 1 },
   "data query": { args: ["SLUG", "docs"], refused: 3, missing: 1 },
@@ -159,7 +184,8 @@ function fill(dir: string, server: FakeServer, slug: string, args: string[] = []
   const folder = join(dir, "linked");
   put(folder, "index.html", html);
   put(folder, LINK_FILE, JSON.stringify({ base: server.url, slug, versionId: "ver_1", kind: "single", files: {} }));
-  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), CONFIG: put(dir, "server.yaml", "version: 1\n") };
+  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), CONFIG: put(dir, "server.yaml", "version: 1\n"),
+    FILING: put(dir, "folders.json", '{"v":1,"folders":[],"assign":{}}') };
   return args.map(arg => words[arg] ?? arg);
 }
 
@@ -167,10 +193,12 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
   if (typeof refused === "number") it(`${name}: a token the server does not know exits ${refused}`, async ({ dir, server }) => {
     const { slug } = await owner(server).createPaste(html);
     signIn(server, badToken);
+    // These never send the everyday sign-in, see powers.test.ts. A sign-in would not help while RESLOPE_TOKEN is set.
+    const administers = /^(admin |workspace (?!list$)|tokens (?!create$)|apps |connectors disconnect$)/.test(name);
+    if (administers) vi.stubEnv("RESLOPE_TOKEN", badToken);
     const { code, error, err } = await strict(terminal(), ...name.split(" "), ...fill(dir, server, slug, args));
     expect(code, err.join("\n")).toBe(refused);
-    // A personal sign-in does not administer a server, so these commands do not advise it.
-    if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!/^(admin |workspace (?!list$))/.test(name) && { next: "reslope login --base " + server.url } });
+    if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!administers && { next: "reslope login --base " + server.url } });
     else expect(err.join("\n")).toContain("does not accept the stored token");
   });
   if (typeof missing === "number") it(`${name}: an artifact that does not exist exits ${missing}`, async ({ dir, server }) => {
@@ -317,7 +345,7 @@ it("finding no match is the one exit 1 without an error", async ({ dir }) => {
 });
 
 it("says which command is missing, and where no server is set", async ({ dir }) => {
-  expect(await strict(terminal(), "folders")).toMatchObject({ code: 2, error: { code: "usage", message: "Choose a command: list", next: "reslope folders --help" } });
+  expect(await strict(terminal(), "folders")).toMatchObject({ code: 2, error: { code: "usage", message: "Choose a command: list, create, rename, delete, export, import, sharing, share, unshare", next: "reslope folders --help" } });
   expect(await strict(terminal(), "find")).toMatchObject({ code: 2, error: { code: "no_server" } });
   expect(await strict(terminal(), "--account", "nobody", "find")).toMatchObject({ code: 2, error: { code: "connection", next: "reslope accounts" } });
 });
@@ -471,4 +499,24 @@ it("prints help as one JSON value and leaves --version alone", async ({ dir }) =
 it("treats an address that is not http or https as wrong usage", async ({ dir }) => {
   for (const base of ["ftp://example.org", "not an address"])
     expect(await strict(terminal(), "--base", base, "info", "bay")).toMatchObject({ code: 2, error: { code: "usage", message: expect.stringContaining("Base URL"), next: "reslope info --help" } });
+});
+
+it("tells apart a shared folder that is gone, needs a sign-in, or has nothing for me, and never asks another server", async ({ server }) => {
+  const find = (token: string | null, link: string) => {
+    vi.stubEnv("RESLOPE_TOKEN", undefined);
+    return administrator(server, { token }, "find")("--collection", link, "--json");
+  };
+  server.state.collections.set("tok_1", identity => ({ state: identity ? "empty" : "login", items: [] }));
+  const ann = server.token("ann@example.com");
+  expect(await find(ann, "tok_1")).toMatchObject({ code: 0, value: { state: "empty", artifacts: [] } });
+  expect(await find(null, "tok_1")).toMatchObject({ code: 3, value: undefined, error: { code: "sign_in_required", next: expect.stringContaining("reslope login") } });
+  expect(await find("ahp_unknown", "tok_1")).toMatchObject({ code: 3, value: undefined, error: { code: "token_unknown" } });
+  for (const token of [ann, null]) expect(await find(token, "tok_gone")).toMatchObject({ code: 1, value: undefined, error: { code: "collection_unavailable" } });
+  server.state.requests = [];
+  for (const link of ["https://other.example/c/tok_secret", server.url + "/s/tok_secret", server.url.replace("http:", "https:") + "/c/tok_secret", "other.example/c/tok_secret"]) {
+    const { code, error } = await find(ann, link);
+    expect([code, error.code]).toEqual([2, "usage"]);
+    expect(error.message).not.toContain("tok_secret");
+  }
+  expect(server.state.requests).toEqual([]);
 });
