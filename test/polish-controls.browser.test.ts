@@ -48,7 +48,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Shared controls in the browser", () =>
       probe.remove();
       return nodes.map(node => getComputedStyle(node).borderTopColor === wanted);
     });
-    expect(await strong("main :is(.ds-control, .ds-checkbox, .ds-choice [role=radio][aria-checked=false])")).toEqual(Array(6).fill(true));
+    expect(await strong("main :is(.ds-control, .ds-checkbox)")).toEqual(Array(5).fill(true));
     expect(await strong("main :is([data-variant=secondary], [data-variant=glass], .ds-tab, .ds-segment)")).toEqual(Array(6).fill(false));
   });
 

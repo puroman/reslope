@@ -123,7 +123,7 @@ describe("writing", () => {
     expect(composer.mention({ userId: "ben", label: "Ben" }, 4, 7)).toBe(9);
     expect(composer.getState().text.body).toBe("Ask @Ben  now");
     composer.type("Hi. Ask @Ben  now");
-    composer.code(0, 2);
+    composer.type("`Hi`. Ask @Ben  now");
     expect(composer.getState().text).toMatchObject({ body: "`Hi`. Ask @Ben  now", mentions: [{ userId: "ben", start: 10, end: 14 }] });
     composer.type("`Hi`. Ask @Bn  now");
     composer.save();
@@ -134,7 +134,6 @@ describe("writing", () => {
     const composer = start();
     composer.open(reply);
     composer.type("x".repeat(COMMENT_LIMITS.body - 1));
-    expect(composer.code(0, 1)).toBe(false);
     expect(composer.mention({ userId: "ben", label: "Ben" }, 0, 0)).toBeNull();
   });
 

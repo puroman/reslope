@@ -9,25 +9,14 @@ export type ReaderAccess = CommentPermissions & {
 export interface ListFilters {
   search: string;
   status: "" | "open" | "resolved";
-  /** "all", "current" or a version id. */
-  version: string;
-  mainOnly: boolean;
-  share: string;
-  author: string;
   /** "page" follows the page from top to bottom; the server lists by activity then. */
   sort: "page" | "activity" | "newest" | "oldest";
-  tab: "all" | "unread" | "mentions" | "answered";
-  /** Only discussions the reader wrote in. */
-  mine: boolean;
+  tab: "all" | "unread" | "answered";
 }
-export const noFilters: ListFilters = {
-  search: "", status: "", version: "all", mainOnly: false, share: "", author: "", sort: "page", tab: "all", mine: false,
-};
 /** What the list shows first: everything that is still open. */
-export const openOnes: ListFilters = { ...noFilters, status: "open" };
+export const openOnes: ListFilters = { search: "", status: "open", sort: "page", tab: "all" };
 /** Whether some discussions of a status may be left out; the sort order never hides any. */
-export const hidesSome = (filters: ListFilters) =>
-  (Object.keys(noFilters) as (keyof ListFilters)[]).some(name => name !== "sort" && name !== "status" && filters[name] !== noFilters[name]);
+export const hidesSome = ({ search, tab }: ListFilters) => search !== "" || tab !== "all";
 
 export const isMain = (scope: CommentScope) => scope.entry.kind === "main";
 /** On the artifact's own page a manager sees the discussions of every share as well. */
@@ -51,10 +40,6 @@ export function listRequest(scope: CommentScope, filters: ListFilters, access: R
   const everyDiscussion = seesEveryDiscussion(scope, access);
   const query: Record<string, string> = {};
   if (everyDiscussion) {
-    if (filters.version !== "all") query.versionId = filters.version === "current" ? scope.versionId : filters.version;
-    if (filters.mainOnly) query.entry = "main";
-    else if (filters.share) query.shareId = filters.share;
-    if (filters.author) query.authorUserId = filters.author;
     query.sort = filters.sort === "page" ? "activity" : filters.sort;
   } else {
     Object.assign(query, scopeQuery(scope));
@@ -63,8 +48,6 @@ export function listRequest(scope: CommentScope, filters: ListFilters, access: R
   if (filters.search) query.q = filters.search;
   if (filters.status) query.status = filters.status;
   if (filters.tab === "answered") query.answered = "true";
-  if (access.userId && filters.tab === "mentions") query.mentioned = "true";
-  if (access.userId && filters.mine) query.participated = "true";
   if (access.userId && filters.tab === "unread") query.unread = "true";
   return { everyDiscussion, query };
 }
@@ -72,12 +55,7 @@ export function listRequest(scope: CommentScope, filters: ListFilters, access: R
 /** Whether a row that newer discussions pushed off the loaded pages still belongs in the list. */
 export function stillListed(row: CommentThreadDetail, scope: CommentScope, filters: ListFilters, everyDiscussion: boolean) {
   if (filters.status && row.thread.resolution.status !== filters.status) return false;
-  if (!everyDiscussion) return sameCommentScope(row.space, scope) || isMainHistory(row.space, scope);
-  const { entry, versionId } = row.space;
-  return (!filters.author || row.thread.createdBy === filters.author)
-    && (filters.version === "all" || versionId === (filters.version === "current" ? scope.versionId : filters.version))
-    && (!filters.mainOnly || entry.kind === "main")
-    && (!filters.share || (entry.kind === "share" && entry.shareId === filters.share));
+  return everyDiscussion || sameCommentScope(row.space, scope) || isMainHistory(row.space, scope);
 }
 
 /** Comments from the top of the page to its end: first what is about a whole file, last what has no place on the page. */

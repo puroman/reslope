@@ -6,10 +6,12 @@ import { cn } from "../cn";
 import { Avatar, Button, Checkbox, Dot, EmptyState, Input, Popover, Pressable, Select } from "../design";
 import { smallText } from "../design/overlay";
 import { usePhone } from "../use-phone";
-import { bodyText, headingText, inlineLink, quietText, touchRow } from "./classes";
+import { usePanelPlace } from "./activity-panel";
+import { bodyText, headingText, quietText, touchRow } from "./classes";
 import { CommentHighlight } from "./comment-highlight";
 import type { DiscussionFeed, FeedState } from "./core/feed";
-import { hidesSome, openOnes, type ListFilters } from "./core/view";
+import type { Side } from "./core/panel";
+import { hidesSome, type ListFilters } from "./core/view";
 import { useLocale, useT } from "./locale";
 import { commentAnchorLabel, commentQuote, commentText, repliesOf, timeAgo } from "./presentation";
 
@@ -22,11 +24,10 @@ const optionClass = cn("grid gap-1 text-(--color-text-secondary)", smallText);
 const checkClass = cn("flex cursor-pointer items-center gap-2 max-sm:min-h-9", bodyText);
 
 export interface ListOptions {
-  versions: { id: string; entry: string; createdAt: number; number: number }[];
+  versions: { id: string; number: number }[];
   shares: { id: string; label: string | null; createdAt?: number; source?: string; mode?: string; versionIds?: string[]; active?: boolean }[];
-  authors: { id: string; label: string | null }[];
 }
-export const noOptions: ListOptions = { versions: [], shares: [], authors: [] };
+export const noOptions: ListOptions = { versions: [], shares: [] };
 export type ListView = "open" | "resolved" | "activity";
 
 export const shareName = (share: ListOptions["shares"][number], t: Translator) => share.label
@@ -46,70 +47,34 @@ export function threadSource(detail: CommentThreadDetail, options: ListOptions, 
 
 type Change = (change: Partial<ListFilters>) => void;
 
-/** The filters that no other control in the panel shows. */
-function hiddenFilters({ author, share, version, mainOnly, mine }: ListFilters, options: ListOptions, t: Translator): string[] {
-  return [
-    author && (options.authors.find(item => item.id === author)?.label || t("Participant")),
-    share && (options.shares.find(item => item.id === share)?.label || t("Shared discussion")),
-    version === "current" ? t("Current version")
-      : version !== "all" && t("Version {n}", { n: options.versions.find(item => item.id === version)?.number ?? "?" }),
-    mainOnly && t("Main discussion"),
-    mine && t("Comments I wrote in"),
-  ].filter(text => typeof text === "string" && text !== "") as string[];
-}
-
-/** Everything that is needed now and then: order, rare filters, pins and reading marks. */
-export function ListMenu({ feed, state, view, filters, change, options, everyDiscussion, pins, setPins, unread }: {
-  feed: DiscussionFeed; state: FeedState; view: ListView; filters: ListFilters; change: Change; options: ListOptions; everyDiscussion: boolean;
+/** Everything that is needed now and then: order, place of the panel, pins and reading marks. */
+export function ListMenu({ view, filters, change, everyDiscussion, pins, setPins, unread }: {
+  view: ListView; filters: ListFilters; change: Change; everyDiscussion: boolean;
   pins: boolean; setPins: (shown: boolean) => void;
   unread: { any: boolean; markAllRead: () => void };
 }) {
-  const t = useT(), locale = useLocale();
-  const { access } = state;
+  const t = useT(), panel = usePanelPlace();
   return <Popover label={t("List options")} align="end" trigger={<Button variant="ghost" size="sm" iconOnly aria-label={t("List options")}><ListFilter /></Button>}>
     <div className="comment-workspace comment-list-menu grid w-62 gap-2">
-      {view !== "activity" && <>
-        <label className={optionClass}>{t("Sort order")}
-          <Select value={filters.sort} onChange={event => change({ sort: event.target.value as ListFilters["sort"] })}>
-            <option value="page">{t("Order on the page")}</option>
-            <option value="activity">{t("Recent activity")}</option>
-            {everyDiscussion && <>
-              <option value="newest">{t("Newest first")}</option>
-              <option value="oldest">{t("Oldest first")}</option>
-            </>}
-          </Select>
-        </label>
-        {everyDiscussion && <>
-          <label className={optionClass}>{t("Version")}
-            <Select value={filters.version} onChange={event => change({ version: event.target.value })}>
-              <option value="all">{t("All versions")}</option>
-              <option value="current">{t("Current version")}</option>
-              {options.versions.map(version => <option key={version.id} value={version.id}>
-                v{version.number} · {new Date(version.createdAt).toLocaleDateString(locale)}
-              </option>)}
-            </Select>
-          </label>
-          <label className={optionClass}>{t("Discussion")}
-            <Select value={filters.mainOnly ? "main" : filters.share} onChange={({ target: { value } }) => change({ mainOnly: value === "main", share: value === "main" ? "" : value })}>
-              <option value="">{t("All discussions")}</option>
-              <option value="main">{t("Main discussion")}</option>
-              {options.shares.map(share => <option key={share.id} value={share.id}>{shareName(share, t)}</option>)}
-            </Select>
-          </label>
-          <label className={optionClass}>{t("Author")}
-            <Select value={filters.author} onChange={event => change({ author: event.target.value })}>
-              <option value="">{t("All authors")}</option>
-              {options.authors.map(author => <option key={author.id} value={author.id}>{author.label || t("Participant")}</option>)}
-            </Select>
-          </label>
-        </>}
-        {access?.userId && <label className={checkClass}><Checkbox checked={filters.mine} onChange={event => change({ mine: event.target.checked })} />{t("Comments I wrote in")}</label>}
-      </>}
+      {view !== "activity" && <label className={optionClass}>{t("Sort order")}
+        <Select value={filters.sort} onChange={event => change({ sort: event.target.value as ListFilters["sort"] })}>
+          <option value="page">{t("Order on the page")}</option>
+          <option value="activity">{t("Recent activity")}</option>
+          {everyDiscussion && <>
+            <option value="newest">{t("Newest first")}</option>
+            <option value="oldest">{t("Oldest first")}</option>
+          </>}
+        </Select>
+      </label>}
+      {panel && <label className={optionClass}>{t("Panel position")}
+        <Select value={panel.side ?? "float"} onChange={({ target: { value } }) => panel.moveTo(value === "float" ? null : value as Side)}>
+          <option value="right">{t("Right side")}</option>
+          <option value="left">{t("Left side")}</option>
+          <option value="float">{t("Floating")}</option>
+        </Select>
+      </label>}
       <label className={checkClass} title={t("Shift + C")}><Checkbox checked={pins} onChange={event => setPins(event.target.checked)} />{t("Show pins on the page")}</label>
-      <div className="-mx-3 -mb-2 flex justify-between border-t border-border px-1 pt-1">
-        <Button variant="ghost" size="sm" aria-disabled={state.loading || undefined} onClick={() => { if (!state.loading) void feed.refresh(); }}>{t("Refresh")}</Button>
-        {unread.any && <Button variant="ghost" size="sm" onClick={unread.markAllRead}>{t("Mark all read")}</Button>}
-      </div>
+      {unread.any && <Button variant="ghost" size="sm" className="-mx-2 justify-start px-2" onClick={unread.markAllRead}>{t("Mark all read")}</Button>}
     </div>
   </Popover>;
 }
@@ -154,18 +119,19 @@ export function ListHeading({ view, searching, onSearch, add, menu }: {
 }
 
 /** The views and filters of the list. */
-export function ListBar({ state, counts, news, view, setView, filters, change, options, unread, searching, closeSearch }: {
-  state: FeedState;
+export function ListBar({ counts, news, view, setView, filters, change, unread, answered, searching, closeSearch }: {
   /** All comments of each status, whatever the filters leave out. */
   counts: FeedState["counts"];
   /** Something other than a comment is new. */
-  news: boolean; view: ListView; setView: (view: ListView) => void; filters: ListFilters; change: Change; options: ListOptions;
+  news: boolean; view: ListView; setView: (view: ListView) => void; filters: ListFilters; change: Change;
   /** How many comments the reader has not read. */
   unread: number;
+  /** A version answers one of the comments, or may answer one that is not loaded. */
+  answered: boolean;
   searching: boolean; closeSearch: () => void;
 }) {
   const t = useT();
-  const listed = view !== "activity", hidden = hiddenFilters(filters, options, t);
+  const listed = view !== "activity", showUnread = unread > 0 || filters.tab === "unread", showAnswered = answered || filters.tab === "answered";
   const tab = (name: ListView, label: string, count?: number, fresh = false) => <Pressable className={tabClass} aria-pressed={view === name} onClick={() => setView(name)}>
     {t(label)}{count !== undefined && <span>{count}</span>}{fresh && <Dot label={t("New")} />}
   </Pressable>;
@@ -176,18 +142,9 @@ export function ListBar({ state, counts, news, view, setView, filters, change, o
       {tab("open", "Open", counts?.open)}{tab("resolved", "Resolved", counts?.resolved)}{tab("activity", "Activity", undefined, news)}
     </div>
     {listed && searching && <SearchField search={filters.search} change={change} close={closeSearch} />}
-    {listed && <div className="comment-chips flex flex-wrap gap-1.5 pt-2" role="group" aria-label={t("Filters")}>
-      {(unread > 0 || filters.tab === "unread") && chip("unread", <><Dot />{t("Unread")} {unread > 0 && unread}</>)}
-      {state.access?.userId && chip("mentions", t("Mentions"))}
-      {chip("answered", t("Answered"))}
-    </div>}
-    {listed && hidden.length > 0 && <div className={cn("comment-filter-summary flex items-baseline gap-2 pt-2", quietText)}>
-      <span className="min-w-0 flex-1 wrap-anywhere">{hidden.join(" · ")}</span>
-      <Pressable className={cn(inlineLink, "flex-none")} onClick={event => {
-        // This button goes away, so the keyboard moves on to the view it belongs to.
-        event.currentTarget.closest(".comment-panel")?.querySelector<HTMLElement>('.comment-tabs [aria-pressed="true"]')?.focus();
-        change({ ...openOnes, status: filters.status, sort: filters.sort });
-      }}>{t("Clear filters")}</Pressable>
+    {listed && (showUnread || showAnswered) && <div className="comment-chips flex flex-wrap gap-1.5 pt-2" role="group" aria-label={t("Filters")}>
+      {showUnread && chip("unread", <><Dot />{t("Unread")} {unread > 0 && unread}</>)}
+      {showAnswered && chip("answered", t("Answered"))}
     </div>}
   </>;
 }
@@ -246,8 +203,7 @@ export function LoadMore({ feed, state }: { feed: DiscussionFeed; state: FeedSta
 
 const EMPTY = {
   unread: ["You are all caught up", "New comments and replies show up here."],
-  mentions: ["Nobody mentioned you here", "Comments that name you show up here."],
-  answered: ["Nothing answered yet", "Comments that a newer version answers show up here."],
+  answered: ["Nothing answered yet", "Comments that a version answers show up here."],
   all: ["No open comments", "Press C and click the page, or select some text."],
 } as const;
 const PHONE_HINT = "Select some text, or write about the whole page below.";
@@ -259,8 +215,8 @@ export function DiscussionList({ feed, state, counts, rows, filters, options, fi
   closed?: string;
 }) {
   const t = useT(), phone = usePhone();
-  const { tab, ...others } = filters;
-  const [title, hint] = hidesSome({ ...others, tab: "all" }) ? ["No comments match these filters.", "Try other words, or clear the filters."]
+  const { tab } = filters;
+  const [title, hint] = filters.search ? ["No comments match your search.", "Try other words."]
     : tab === "all" && filters.status === "resolved" ? ["Nothing resolved yet", "Resolved comments stay here, and you can reopen them."] : EMPTY[tab];
   const all = filters.status && counts?.[filters.status];
   // The server does not count unread comments. Once all of them are here, the rows tell.

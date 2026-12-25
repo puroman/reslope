@@ -173,7 +173,6 @@ for (const basePath of ["", "/team/artifacts"]) {
 
     assert.equal((await page.goto(base + "/"))!.status(), 200);
     await heading("All");
-    assert.equal(await page.$(".app-panel .page-footer"), null);
     await page.waitForFunction(() => document.documentElement.dataset.theme === (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") && !document.getElementById("web-state"));
     assert.equal(await page.$eval("[data-result-count]", output => (output as HTMLElement).dataset.resultCount), "13");
     assert.deepEqual(await page.$$eval("#feed-filters [id^=feed-scope]", items => items.map(item => item.textContent)),
@@ -232,7 +231,6 @@ for (const basePath of ["", "/team/artifacts"]) {
     await heading("All");
     assert.equal(page.url(), basePath ? base : base + "/");
 
-    assert.equal(await page.$(".app-panel .page-footer"), null);
     assert.equal(await page.$eval(".lib-pager button:first-child", button => button.disabled), true);
     await page.click(".lib-pager button:last-child");
     await page.waitForFunction(() => (document.querySelector("[data-artifact-id]") as HTMLElement)?.dataset.artifactId === "team-13");
@@ -264,7 +262,6 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.goto(base + "/?q=no-such-artifact");
     await page.waitForFunction(() => (document.querySelector("[data-result-count]") as HTMLElement)?.dataset.resultCount === "0");
     assert.equal(await page.$(".lib-pager"), null);
-    assert.equal(await page.$(".app-panel .page-footer"), null);
     await page.goto(base + "/");
     await page.waitForSelector("#feed-scope-collab");
     await page.click("#feed-scope-collab");
@@ -316,7 +313,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.setJavaScriptEnabled(true);
     assert.equal((await page.goto(api.apiUrl + "/activate?code=NOT-VALID"))!.status(), 200);
     await page.waitForFunction(() => !document.getElementById("web-state"));
-    assert.equal(await page.$(".site-header, footer"), null);
+    assert.equal(await page.$("footer"), null);
     const place = () => page.$eval("main button[type=submit]", button => [button.getBoundingClientRect().top, scrollY, document.documentElement.scrollHeight - innerHeight]);
     const wide = page.viewport();
     for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -592,21 +589,24 @@ test("the reader dot snaps, persists and reopens activity without resizing the i
   await page.locator('.reader-engagement [aria-label="Comments"]').click();
   await page.locator(".comment-tabs ::-p-text(Activity)").click();
   await page.waitForSelector(".activity-row[data-thread-id]");
-  const place = async (label: string) => {
-    await page.locator('[aria-label="Panel position"]').click();
-    await page.locator(`[role="menuitemradio"] ::-p-text(${label})`).click();
+  const place = async (side: "left" | "right" | "float") => {
+    await page.locator('[aria-label="List options"]').click();
+    await page.waitForSelector(".comment-list-menu");
+    await page.select('.comment-list-menu select:has(option[value="float"])', side);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".comment-list-menu", { hidden: true });
   };
-  await place("Floating");
+  await place("float");
   await page.waitForSelector('.activity-panel[data-mode="float"]');
   const bounds = async () => (await (await page.$(".fs-frame"))!.boundingBox());
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
-  await place("Left side");
+  await place("left");
   await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="left"]');
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
-  await place("Right side");
+  await place("right");
   await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="right"]');
   assert.deepEqual(await bounds(), { x: 0, y: 0, width: 1280, height: 800 });
-  await place("Floating");
+  await place("float");
   await page.locator('.activity-panel [aria-label="Close comments"]').click();
   await hideReader(page);
   await page.waitForSelector('.reader-indicator[data-side="left"]');
@@ -885,27 +885,6 @@ test("a phone shows the whole name of the place, and a server name cannot turn t
   await page.keyboard.press("k");
   await page.keyboard.up("Control");
   assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).type), "search");
-});
-
-test("a very long server name stays clear of the header's buttons and the footer's link", { timeout: 30_000 }, async t => {
-  const api = await startFixtureApi(t);
-  api.setDisplayName("W".repeat(90));
-  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
-  const page = await (await openChromium(t)).newPage();
-  await page.browserContext().setCookie({ name: "reslope_session", value: "admin", domain: "127.0.0.1" });
-  for (const width of [1440, 700, 390]) {
-    await page.setViewport({ width, height: 900 });
-    await page.goto(api.apiUrl + "/admin");
-    await page.waitForFunction(() => !document.getElementById("web-state"));
-    const [name, buttons, footerName, footerLink, page_] = await page.evaluate(() => {
-      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-      return [box(".site-header > :first-child > a > :last-child").right, box(".site-header > :last-child").left,
-        box(".page-footer > :first-child").right, box(".page-footer > a").left, document.documentElement.scrollWidth];
-    });
-    assert.ok(name <= buttons, `the name ends at ${name}, the buttons start at ${buttons} (${width}px)`);
-    assert.ok(footerName <= footerLink, `the footer's name ends at ${footerName}, its link starts at ${footerLink} (${width}px)`);
-    assert.equal(page_, width);
-  }
 });
 
 async function openLibrary(t: TestContext, search: string, signedIn = true) {

@@ -31,12 +31,11 @@ export default function SharePanel(props: Props) {
 function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent, linkPath, refresh }: Props) {
   const { t, locale, path } = useUi(), audience = useAudienceText(), toast = useToast();
   const [open, setOpen] = useState(true);
-  const [reason, setReason] = useState("");
   const [asked, setAsked] = useState<{ ask: Ask; revision: number; done?: boolean } | null>(null);
   const [refused, setRefused] = useState(false);
   const [copied, setCopied] = useState<string | false | null>(null);
   const searchRef = useRef<HTMLInputElement>(null), cancelRef = useRef<HTMLButtonElement>(null), body = useRef<HTMLDivElement>(null);
-  const controller = useSharing(slug, open && !independent, reason, refresh);
+  const controller = useSharing(slug, open && !independent, refresh);
   const { sharing, status, load, write, asksPasscode } = controller;
   const panel = sharing?.panel, link = sharing?.link, saving = status === "saving";
 
@@ -119,11 +118,10 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
       {independent ? <div><b className="font-medium">{independent.label}</b><p className={hint}>{t("You share only what this link allows.")}</p></div>
         : status === "failed" ? <Banner again={() => { setAsked(null); setRefused(false); void load(); }}>{t("Access changed elsewhere or could not be loaded.")}</Banner>
           : !panel ? <><Skeleton height="var(--control-lg)" /><Waiting rows={4} picture /></> : <>
-          {panel.requiresManagementReason && <Reason reason={reason} onReason={setReason} />}
           {!panel.viewerId ? <Banner icon={<LogIn />} actions={<ButtonLink size="sm" target="_blank" rel="noopener noreferrer"
             href={path(`/api/auth/login?return_to=${encodeURIComponent(path(window.location.pathname + window.location.search))}`)}>{t("Sign in")}</ButtonLink>}>
             {t("Sign in to change who has access.")}
-          </Banner> : !panel.canManageMembers && !panel.canManageSharing && !panel.requiresManagementReason && <Banner icon={<ShieldCheck />}>
+          </Banner> : !panel.canManageMembers && !panel.canManageSharing && <Banner icon={<ShieldCheck />}>
             {panel.owner ? t("Only {owner} and people who can edit or manage it can add people or change link access.", { owner: audience.subject({ person: panel.owner, subject: { type: "user" }, subjectName: null }) })
               : t("Only the owner and people who can edit or manage it can add people or change link access.")}
           </Banner>}
@@ -132,15 +130,4 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
         </>}
     </div>
   </Dialog>;
-}
-
-/** A workspace administrator says once why they change someone else's artifact. */
-function Reason({ reason, onReason }: { reason: string; onReason: (reason: string) => void }) {
-  const { t } = useUi(), [draft, setDraft] = useState("");
-  return <Banner title={t("Managing as workspace administrator")} icon={<ShieldCheck />}>
-    {reason ? t("Recorded with each change: {reason}", { reason }) : <form className="flex items-center gap-2" onSubmit={event => { event.preventDefault(); onReason(draft.trim()); }}>
-      <Input value={draft} maxLength={500} onChange={event => setDraft(event.target.value)} aria-label={t("Reason for this change")} placeholder={t("Reason, recorded with each change")} />
-      <Button type="submit" size="sm" disabled={!draft.trim()}>{t("Use reason")}</Button>
-    </form>}
-  </Banner>;
 }

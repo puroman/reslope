@@ -4,8 +4,11 @@ import { join } from "node:path";
 import electron from "electron";
 
 /** Starts the built app with a library from `parts`. All that it writes is in `profile`, which needs a short path for the sockets. */
-export function openApp(profile: string, parts: string, ...more: string[]) {
-  const child = spawn(String(electron), [join(import.meta.dirname, "../test/app.mjs"), "--user-data-dir=" + profile, "--local-parts=" + parts, ...more],
+export const openApp = (profile: string, parts: string, ...more: string[]) => openProgram(String(electron), profile, join(import.meta.dirname, "../test/app.mjs"), "--local-parts=" + parts, ...more);
+
+/** The same for a packed app, which starts through test/app.mjs too. */
+export function openProgram(program: string, profile: string, ...values: string[]) {
+  const child = spawn(program, [...values, "--user-data-dir=" + profile],
     { stdio: ["inherit", "inherit", "inherit", "ipc"], env: { ...process.env, TMPDIR: profile, XDG_RUNTIME_DIR: profile } });
   let asked = 0;
   /** What the app would have shown outside its window. */

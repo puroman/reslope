@@ -21,18 +21,15 @@ afterEach(() => {
 });
 
 describe("Saving bytes from the application", () => {
-  it("sends the selected version and both headers, then saves the named archive", async () => {
+  it("sends the selected version, then saves the named archive", async () => {
     const { node, save, append, later } = browser();
     const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const reply = new Response(new Uint8Array([80, 75]), {
       headers: { "content-disposition": "attachment; filename*=UTF-8''saved%20version.zip" },
     });
     const request = vi.fn().mockResolvedValue(reply);
-    const headers = { "x-edit-token": "secret", "x-management-reason": "Support" };
-    await downloadSite(request, "example", "old-version", headers);
-    expect(request).toHaveBeenCalledWith("/api/v1/artifacts/example/download?version=old-version&delivery=direct", {
-      cache: "no-store", headers: { "x-edit-token": "secret", "x-management-reason": "Support" },
-    });
+    await downloadSite(request, "example", "old-version");
+    expect(request).toHaveBeenCalledWith("/api/v1/artifacts/example/download?version=old-version&delivery=direct", { cache: "no-store" });
     const blob = save.mock.calls[0][0] as Blob;
     expect(blob.size).toBe(2);
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([80, 75]));
@@ -95,7 +92,7 @@ describe("Letting the browser handle a storage URL", () => {
     const request = vi.fn().mockResolvedValue(Response.json({ url, expiresIn: 300 }));
     vi.stubGlobal("fetch", request);
     const failed = vi.fn();
-    await downloadSite(request, "test", "v1", { "x-edit-token": "secret" }, failed);
+    await downloadSite(request, "test", "v1", failed);
     expect(request).toHaveBeenCalledTimes(1);
     expect(request.mock.calls[0][0]).toBe("/api/v1/artifacts/test/download?version=v1&delivery=direct");
     expect(create).toHaveBeenCalledWith("iframe");

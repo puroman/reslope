@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { app } from "electron";
 import { fetchIn } from "../network";
@@ -24,7 +25,7 @@ async function open(address: string, proof: string) {
 export function createLocal(parts: string, data: string, changed: () => void, opening: (address: string) => void) {
   const log = createLog(join(data, "this-computer.log")), say = (text: string) => log.write("app", text);
   let answers = () => false;
-  const local = watch(createLibrary({ parts: resolve(parts), folder: join(data, "library"), log, open: (address, proof, serves) => {
+  const folder = join(data, "library"), local = watch(createLibrary({ parts: resolve(parts), folder, log, open: (address, proof, serves) => {
     answers = serves;
     opening(address);
     return open(address, proof);
@@ -32,6 +33,9 @@ export function createLocal(parts: string, data: string, changed: () => void, op
   return {
     ...local,
     log: log.path,
+    folder,
+    /** Whether a first start has made one. */
+    exists: () => readdir(folder).then(names => names.some(name => /^database-\d+$/.test(name)), () => false),
     /** Whether the library's server has its address now. If not, another program can have it, also while the state is still "running". */
     answers: () => answers(),
     async stop() {

@@ -84,7 +84,6 @@ for (const mount of ["", "/migration"]) {
     await page.setViewport({ width: 390, height: 844 });
     await retryLookup(page, publicUrl, "/api/v1/me/adopt", "#browser .claim-submit");
     assert.deepEqual(await stored(), original, "An old bookmark cannot claim an artifact");
-    assert.equal(await page.$('#workspace a[href$="/tenants"]'), null);
     await page.locator(".claim-submit").click();
     await page.waitForSelector(".claim-success");
     assert.deepEqual(await stored(), { owner_id: owner.id, tenant_id: "transport-feed-team", browser: false, current_version_id: original.current_version_id });
@@ -97,43 +96,35 @@ for (const mount of ["", "/migration"]) {
     t.diagnostic("Claimed " + record.slug + " at unchanged revision " + original.current_version_id);
   });
 
-  test("Tenant settings and membership for both roles at " + (mount || "/"), async t => {
+  test("Workspace name and membership for both roles at " + (mount || "/"), async t => {
     if (process.env.RESLOPE_MULTI_CLIENT_URL) return t.skip("Requires isolated tenant roles");
     const { browser, publicUrl, database, owner } = await startClientHarness(t, mount, { seedFeed: true });
     const page = await browser.newPage();
     page.setDefaultTimeout(7000);
-    await signIn(page, publicUrl, "/tenants", "collaborator");
-    await page.waitForSelector('.tenant-settings a[href$="/account?tab=sharing"]');
-    assert.equal(await page.$(".tenant-settings-sections"), null);
+    await signIn(page, publicUrl, "/account", "collaborator");
+    /** Asks with the session of the person who is signed in on that page. */
+    const api = (from: Page, path: string, method = "GET", body?: object) => from.evaluate(async (url, method, body) => {
+      const response = await fetch(url, { method, ...(body && { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) });
+      return { status: response.status, body: await response.json().catch(() => null) };
+    }, publicUrl + "/api/v1/tenants/transport-feed-team" + path, method, body);
+    const roles = async (from: Page) => Object.fromEntries((await api(from, "/members")).body.members.map((member: { display_name: string; role: string }) => [member.display_name, member.role]));
+    const { rows: [{ id: collaborator }] } = await database.pool.query("SELECT id FROM users WHERE display_name='Fixture Collaborator'");
+    assert.equal((await api(page, "", "PATCH", { name: "Not allowed" })).status, 403);
+    assert.equal((await api(page, "/members")).status, 403);
+    assert.equal((await api(page, "/members", "PUT", { userId: collaborator, role: "admin" })).status, 403);
     await database.pool.query("INSERT INTO role_bindings(id,subject_type,subject_user_id,resource_type,resource_tenant_id,role_id,created_by,created_at,updated_at) VALUES('tenant-fixture-admin','user',$1,'tenant','transport-feed-team','tenant-admin',$1,$2,$2)", [owner.id, Date.now()]);
     const adminContext = await signedOutContext(browser, publicUrl);
     try {
       const admin = await adminContext.newPage();
       admin.setDefaultTimeout(7000);
-      await signIn(admin, publicUrl, "/tenants");
-      await retryLookup(admin, publicUrl, "/api/v1/tenants", '#workspace a[href$="/tenants"]');
-      await admin.locator('#workspace a[href$="/tenants"]').click();
-      await admin.waitForSelector(".tenant-settings-sections .sharing-defaults-form");
-      assert.equal(await admin.$eval(".tenant-detail-title h2", el => el.textContent), "Fixture Team");
-      await admin.locator('main ::-p-aria([name="Rename"][role="button"])').click();
-      const name = '::-p-aria([name="Rename tenant"][role="dialog"]) ::-p-aria([name="Tenant name"][role="textbox"])';
-      await admin.locator(name).fill("Renamed fixture");
-      await admin.locator('::-p-aria([name="Save tenant changes"][role="button"])').click();
-      await admin.waitForFunction(() => document.querySelector(".tenant-detail-title h2")?.textContent === "Renamed fixture");
+      await signIn(admin, publicUrl, "/account");
+      await admin.waitForSelector("#new-artifacts select");
+      assert.equal(await admin.$('main a[href*="/tenants"], main a[href*="/admin"]'), null);
+      assert.equal((await api(admin, "", "PATCH", { name: "Renamed fixture" })).status, 200);
       assert.equal((await database.pool.query("SELECT name FROM tenants WHERE id='transport-feed-team'")).rows[0].name,"Renamed fixture");
-      const members = '::-p-aria([name="Members"][role="tab"])';
-      await admin.locator(members).click();
-      await admin.waitForSelector(".tenant-members table select");
-      assert.equal(await admin.$eval('.tenant-members select[aria-label="Role for Fixture Owner"]', el => el.disabled), true);
-      const select = '.tenant-members select[aria-label="Role for Fixture Collaborator"]';
-      await admin.select(select, "admin");
-      await admin.waitForFunction(() => document.querySelector(".tenant-members [role=status]")?.textContent === "Saved");
-      await admin.reload();
-      await admin.locator(members).click();
-      await admin.waitForFunction(selector => (document.querySelector(selector) as HTMLInputElement)?.value === "admin", {}, select);
-      assert.equal(await admin.$eval('.tenant-settings a[href$="/authorization"]', a => new URL(a.href).pathname), mount + "/authorization");
-      await page.reload();
-      await page.waitForSelector(".tenant-settings-sections");
+      assert.equal((await api(admin, "/members", "PUT", { userId: collaborator, role: "admin" })).status, 200);
+      assert.equal((await roles(admin))["Fixture Collaborator"], "admin");
+      assert.equal((await api(page, "/members")).status, 200, "the new administrator reads the members too");
     } finally { await adminContext.close(); }
   });
 }
