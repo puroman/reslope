@@ -779,9 +779,9 @@ async function start() {
   await Promise.all([ownView.load(), update(), keepSignedIn()]);
 }
 
-// Another program could read every session through these, and none of Electron's fuses turns them off. Electron opens them only after this file has run.
-if (app.isPackaged && ["remote-debugging-port", "remote-debugging-pipe"].some(name => app.commandLine.hasSwitch(name))) {
-  console.error("Reslope does not start with remote debugging. An app from the source does.");
+// The easy ways to read a session from outside, which none of Electron's fuses closes. Electron looks at these only after this file has run.
+if (app.isPackaged && ["remote-debugging-port", "remote-debugging-pipe", "log-net-log"].some(name => app.commandLine.hasSwitch(name))) {
+  console.error("Reslope does not start with remote debugging or a network log. An app from the source does.");
   app.exit(1);
 // Two running apps would renew the same tokens, and the server ends a sign-in when it sees that.
 } else if (!app.requestSingleInstanceLock()) app.quit();
