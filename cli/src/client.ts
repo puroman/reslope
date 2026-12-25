@@ -3,6 +3,7 @@ import { DEFAULT_UPLOAD_LIMITS, type UploadLimits } from "./upload-contract.js";
 import { matches } from "./connections/server.js";
 import type { ArtifactStatus, LifecycleChange } from "./artifact-status.js";
 import { API_VERSION_HEADER, previousApiPath } from "./api-paths.js";
+import { managementReasonHeaders } from "./management-reason.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type {
@@ -236,7 +237,7 @@ export interface ScopeSettings {
 }
 /** The main link of one artifact, as whoever manages it sees it. `follow` is what it would follow, null without an owner. */
 export interface MainLink extends Followed {
-  policy: FollowedPolicy; sourceId: string | null; revision: number; passcode?: string | null; viewerAccess?: { effective: string };
+  policy: FollowedPolicy; sourceId: string | null; revision: number; passcode?: string | null; viewerAccess?: { choice?: ViewerAccess; effective: string }; organization?: { canSelect: boolean };
   follow: (Followed & Pick<MainLink, "policy" | "sourceId">) | null; links: number; members: number; canStop: boolean;
 }
 export interface MainLinkChange {
@@ -255,7 +256,7 @@ export interface OtherAccess { inheritedRole: RoleId | "owner" | "tenant-admin" 
 export interface RoleRow { id: string; subject: RoleSubject; subjectName: string | null; roleId: RoleId; revision: number; person: RolePerson | null; access: OtherAccess | null }
 /** The Share dialog. `owner` and `bindings` are only there for whoever may see the people of the artifact. */
 export interface SharePanel {
-  siteId: string; viewerId: string | null; owner: RolePerson | null; audience: string; canManageMembers: boolean; canManageAdmins: boolean;
+  siteId: string; viewerId: string | null; owner: RolePerson | null; audience: string; canManageSharing: boolean; canManageMembers: boolean; canManageAdmins: boolean;
   bindings: RoleRow[]; bindingCount: number; nextCursor: string | null;
 }
 /** For the shared data of one artifact. */
@@ -284,6 +285,8 @@ export interface AdminAccount {
   tenantId: string | null; memberships: { id: string; name: string }[]; siteCount: number; byteTotal: number;
   lastLoginAt: number | null; disabledAt: number | null; disabledReason: string | null;
 }
+/** Whether the server refused for certain. After any other failure it may have done its work: a redirect that was not followed says nothing either. */
+export const isRefusal = (status?: number) => status !== undefined && status >= 400 && status < 500 && status !== 408;
 /** What an administrative change of an artifact answers. */
 export interface AdminArtifactState { deletedAt: number | null; takenDownAt: number | null; takenDownReason: string | null; updatedAt: number | null }
 export interface AdminArtifact extends AdminArtifactState {
@@ -320,6 +323,8 @@ export interface PreviewKey { revision: string; updatedAt: number }
 
 export class ApiError extends Error {
   override name = "ApiError";
+  /** What stays true when somebody replaces the message. */
+  note?: string;
   /** `explained` says that the message is the server's own. */
   constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false, /** In milliseconds. */ readonly retryAfter?: number) { super(message); }
   private get fields() { return this.body as Record<string, unknown> | null; }
@@ -359,10 +364,14 @@ type Query = Record<string, string | number | boolean | undefined>;
 type Options = {
   query?: Query; body?: object; receipt?: string; retry?: false; chunk?: boolean;
   mcp?: RequestInit;
+  /** Holds a reason, which leaves this computer once. */
+  headers?: Record<string, string>;
   /** Asks for the first proof or has it, so it does not wait for one. */
   first?: true;
   /** The body holds a passcode: it leaves once, for one address, whatever the answer is. Without Origin, which a server behind another address would refuse. */
   secret?: true;
+  /** Is about no single workspace, or names it itself, so it goes out without the one of the call. The server reads that only where something is created. */
+  anywhere?: true;
 };
 export type PackageInput = { source: "folder" | "archive"; name?: string; directories?: string[] };
 type UploadStatus = {
@@ -379,8 +388,16 @@ export type OpenUpload = UploadStatus & Partial<UploadSummary> & { status: "uplo
 /** The ticket is a credential for this one upload. */
 export interface UploadTicket { headers: Record<string, string>; archiveName: string; maxBytes: number; expiresAt: string }
 type PackageFailure = (job: PackageJob) => Error;
-const enc = encodeURIComponent;
+/** Stopped on this computer, so it is certain that the server did nothing. */
+export class NotSent extends Error {}
+/** One part of an address. Dots alone would lead to the address above it, such as from a link to its artifact. */
+function enc(part: string) {
+  if (/^\.{1,2}$/.test(part)) throw new NotSent(t("{part} is no identifier, so nothing was sent.", { part }));
+  return encodeURIComponent(part);
+}
 const ROLES = "/api/v1/authorization/bindings";
+/** All that an administrator can ask of somebody else's artifact. */
+const ADMINISTERED = /^((GET|PUT) \/(sharing|main-sharing)|(GET|POST) \/(shares|bindings)|(PATCH|DELETE) \/(shares|bindings)\/(?!(\.|%2e){1,2}$)[^/?#]+)$/i;
 const artifact = (resourceId: string) => ({ resourceType: "site", resourceId });
 const site = (slug: string) => "/api/v1/artifacts/" + enc(slug);
 const session = (id: string) => "/api/v1/uploads/" + enc(id);
@@ -394,6 +411,11 @@ function retryAfter({ headers }: Response) {
 }
 const bytesOf = (res: Response) => res.bytes();
 function decoded(value?: string) { try { return value && decodeURIComponent(value); } catch { return undefined; } }
+
+const downloaded = async (res: Response) => {
+  const name = /filename\*=UTF-8''([^;\s]+)/i.exec(res.headers.get("content-disposition") ?? "")?.[1];
+  return { bytes: await bytesOf(res), versionId: res.headers.get("x-artifact-version"), name: decoded(name), type: res.headers.get("content-type") };
+};
 
 function form(mode: "file" | "zip", name: string, bytes: Uint8Array, official?: boolean, capabilities?: CapabilityDeclaration, title?: string, draft?: boolean) {
   const data = new FormData();
@@ -416,7 +438,7 @@ export class ReslopeClient {
   private passcode?: string;
   /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. */
   private before03 = false;
-  private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof; anonymous?: AnonymousProof };
+  private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof; anonymous?: AnonymousProof; findTenant?: () => Promise<string | undefined> };
   constructor(private readonly options: ClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.context = options;
@@ -498,6 +520,12 @@ export class ReslopeClient {
       : "This server lets nobody publish without an account. Nothing was published, and your sign-in was not used", { base: this.baseUrl }), { code: "account_required" }, true);
   }
 
+  /** The ID of the workspace that the call names. `findTenant` gets it when the call has another word, before any change is sent. */
+  async tenant() {
+    const { tenantId, findTenant } = this.context;
+    return findTenant ? findTenant() : tenantId;
+  }
+
   // Keep body consumption inside the attempt. An interrupted response is uncertain
   // for every POST except a data write protected by a server receipt.
   private async request<T>(method: string, path: string, opts: Options = {}, decode?: (res: Response) => Promise<T>): Promise<T> {
@@ -505,16 +533,17 @@ export class ReslopeClient {
       await this.prove();
       return this.request<T>(method, path, { ...opts, first: true }, decode).catch(error => this.unwelcome(error));
     }
-    const address = (previous = this.before03) => {
+    // No server from before 0.3 knows the addresses that take a reason.
+    const address = (previous = this.before03 && !opts.headers) => {
       const url = new URL(this.baseUrl + (previous ? previousApiPath(path) : path));
       for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
       return url;
     };
     let url = address();
     const { token, fetch: send = fetch, sleep = delay, retries = 3 } = this.options;
-    const { tenantId, shareToken } = this.context;
+    const { shareToken } = this.context, tenantId = opts.anywhere ? undefined : await this.tenant();
     const { mcp, receipt, body } = opts;
-    const headers = new Headers(mcp?.headers);
+    const headers = new Headers(opts.headers ?? mcp?.headers);
     if (!opts.secret) headers.set("origin", url.origin);
     if ([token, shareToken].some(value => value && /[\r\n\0]/.test(value))) throw new Error(t("Invalid credential"));
     if (token) headers.set("authorization", "Bearer " + token);
@@ -544,7 +573,8 @@ export class ReslopeClient {
         let res = await send(destination.href, request);
         for (let redirects = 0; [301, 302, 303, 307, 308].includes(res.status); redirects++) {
           const location = res.headers.get("location");
-          if (!location || redirects === 20 || opts.secret) break;
+          // The server records each request that has a reason, so that is sent once.
+          if (!location || redirects === 20 || opts.secret || opts.headers) break;
           destination = new URL(location, destination);
           // Another path on the same host can be another server.
           if (!matches(this.baseUrl, destination.href)) break;
@@ -560,7 +590,7 @@ export class ReslopeClient {
           res = await send(destination.href, request);
         }
         // No route answered, so nothing ran and the call can be sent again.
-        if (res.status === 404 && request === init && !opts.secret && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
+        if (res.status === 404 && request === init && !opts.secret && !opts.headers && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
           this.before03 = true;
           url = address();
           attempt--;
@@ -601,14 +631,14 @@ export class ReslopeClient {
   private post<T>(path: string, body?: object, query?: Query) { return this.request<T>("POST", path, { body, query }); }
   private put<T>(path: string, body: object, query?: Query) { return this.request<T>("PUT", path, { body, query }); }
 
-  me() { return this.get<Me>("/api/v1/auth/me"); }
+  me() { return this.request<Me>("GET", "/api/v1/auth/me", { anywhere: true }); }
   /** `refusedToken` for the token of this client. The server answers most reads as if the caller had sent none. */
   async refusal() { return (await this.standing()).refused; }
   /** The same, and whether this is the operator token or one with extra powers. */
   async standing(): Promise<{ refused?: string | null; able?: boolean }> {
     if (!this.authenticated) return {};
     try {
-      const { user, operator, token } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false }));
+      const { user, operator, token } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false, anywhere: true }));
       return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length };
     } catch (error) { return error instanceof ApiError && error.status === 401 ? { refused: error.code ?? "token_rejected" } : {}; }
   }
@@ -653,7 +683,7 @@ export class ReslopeClient {
     return pending;
   }
   async recoveryIdentity() {
-    const { tenantId, shareToken } = this.context;
+    const { shareToken } = this.context, tenantId = await this.tenant();
     const hash = (s: string) => createHash("sha256").update(s).digest("hex");
     await this.prove();
     const owner = this.proven ? "anonymous:" + hash(this.cookie!) : (await this.preflight()).user?.id ?? "credential:" + hash(this.options.token ?? "");
@@ -877,18 +907,18 @@ export class ReslopeClient {
   }
   /** What is shared, and what each of these artifacts of mine follows. At most 100. */
   sharingSummary(slugs: string[] = []) {
-    return this.get<{ states: Record<string, Followed & { policy: FollowedPolicy }>; sharedFolders: string[]; allShared: boolean }>("/api/v1/me/sharing/summary" + (slugs.length ? "?" + new URLSearchParams(slugs.map(slug => ["slug", slug])) : ""));
+    return this.request<{ states: Record<string, Followed & { policy: FollowedPolicy }>; sharedFolders: string[]; allShared: boolean }>("GET", "/api/v1/me/sharing/summary" + (slugs.length ? "?" + new URLSearchParams(slugs.map(slug => ["slug", slug])) : ""), { anywhere: true });
   }
   /** Changes all of them or none, at most 12. Without the `confirmation` of a preview it only answers with that preview. */
   changeAccess(slugs: string[], changes: { audience?: string; comments?: boolean; listInDiscover?: boolean }, confirmation?: string) {
     return this.post<AccessPreview>("/api/v1/me/sharing/batch", { slugs, changes, confirmation });
   }
   /** The workspaces I am in, without disabled ones, and my default one, also if it is disabled. */
-  sharingWorkspaces() { return this.get<{ defaultTenant: { id: string } | null; tenants: { id: string; name: string }[] }>("/api/v1/me/sharing/preferences"); }
-  sharingDefaults(tenantId: string) { return this.get<SharingDefaults>("/api/v1/me/sharing/preferences", { tenantId }); }
+  sharingWorkspaces() { return this.request<{ defaultTenant: { id: string } | null; tenants: { id: string; name: string }[] }>("GET", "/api/v1/me/sharing/preferences", { anywhere: true }); }
+  sharingDefaults(tenantId: string) { return this.request<SharingDefaults>("GET", "/api/v1/me/sharing/preferences", { query: { tenantId }, anywhere: true }); }
   /** Without a policy, the default of the workspace counts again. Sent once: a repeat could undo what somebody changed since. */
   setSharingDefaults(tenantId: string, policy: FollowedPolicy | null) {
-    return this.request<SharingDefaults>("PUT", "/api/v1/me/sharing/preferences", { body: { tenantId, policy }, retry: false });
+    return this.request<SharingDefaults>("PUT", "/api/v1/me/sharing/preferences", { body: { tenantId, policy }, retry: false, anywhere: true });
   }
   pins() { return this.get<{ slugs: string[] }>("/api/v1/me/pins"); }
   /** Sent once: a refused repeat would hide that the first request, whose answer was lost, had pinned it. */
@@ -913,12 +943,7 @@ export class ReslopeClient {
       ({ zip: await bytesOf(res), versionId: res.headers.get("x-artifact-version") }));
   }
   /** A version as it was uploaded, or a ZIP of its files. `name` is the server's suggestion. */
-  download(slug: string, version?: string) {
-    return this.request("GET", site(slug) + "/download", { query: { version } }, async res => {
-      const name = /filename\*=UTF-8''([^;\s]+)/i.exec(res.headers.get("content-disposition") ?? "")?.[1];
-      return { bytes: await bytesOf(res), versionId: res.headers.get("x-artifact-version"), name: decoded(name) };
-    });
-  }
+  download(slug: string, version?: string) { return this.request("GET", site(slug) + "/download", { query: { version } }, downloaded); }
   /** The picture in the library. With `share`, the one that chats show for that share link, or with null for the main link. */
   picture(slug: string, share?: string | null) {
     const path = share === undefined ? "/api/thumbnails/" + enc(slug) : (share === null ? "/s/" + enc(slug) : "/v/" + enc(share)) + "/og-image.png";
@@ -1025,7 +1050,7 @@ export class ReslopeClient {
   adminActivity(slug: string) { return this.get<{ entries: { id: string; action: string; at: number; reason: string | null }[]; truncated: boolean }>(site(slug) + "/admin-activity"); }
   getVisibility(slug: string) { return this.get<VisibilityResult>(site(slug) + "/sharing"); }
   setVisibility(slug: string, visibility: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { visibility }); }
-  setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility }); }
+  setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel, expectedRevision?: number) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility, expectedRevision }); }
   revokeShare(slug: string, id: string) { return this.request<{ ok: boolean }>("DELETE", site(slug) + "/shares/" + enc(id)); }
   listShares(slug: string) { return this.get<{ shares: ShareLink[] }>(site(slug) + "/shares"); }
   /** Saves all of it or nothing. Refused with 409 if the link is no longer at this revision. */
@@ -1139,7 +1164,7 @@ export class ReslopeClient {
   setDefaultWorkspace(user: string, tenantId: string) {
     return this.request<{ tenantId: string; membershipAdded: boolean }>("PATCH", "/api/v1/admin/users/" + enc(user) + "/tenant", { body: { tenantId } });
   }
-  workspaces() { return this.get<{ tenants: Workspace[] }>("/api/v1/tenants"); }
+  workspaces() { return this.request<{ tenants: Workspace[] }>("GET", "/api/v1/tenants", { anywhere: true }); }
   workspace(id: string) { return this.get<WorkspaceDetails>("/api/v1/tenants/" + enc(id)); }
   /** Whether a slug is free. Answers with the slug as the server would save it. */
   workspaceSlug(slug: string) { return this.get<{ slug: string; available: boolean }>("/api/v1/admin/tenants/availability", { slug }); }
@@ -1166,6 +1191,36 @@ export class ReslopeClient {
   }
   deleteAsAdmin(slug: string, reason: string) {
     return this.request<{ site: AdminArtifactState }>("DELETE", "/api/v1/admin/artifacts/" + enc(slug), { body: { reason } });
+  }
+  /** Anybody's artifact, and the only call that carries a reason in its headers. Sent once: the server records each. */
+  downloadAsAdmin(slug: string, reason: string, version?: string) {
+    return this.request("GET", "/api/v1/admin/artifacts/" + enc(slug) + "/download", { query: { version }, headers: managementReasonHeaders(reason), retry: false }, downloaded);
+  }
+  /**
+   * This client for one artifact of somebody else. What it asks about who can open it goes to the addresses for administrators, once and
+   * with the reason, after `ready`. The two lists stay as they are. Nothing else is sent, so no everyday address sees this token or the reason.
+   */
+  administering(slug: string, reason: string, ready: () => Promise<void>): ReslopeClient {
+    const own: ReslopeClient = Object.create(this), send = this.request.bind(own) as typeof this.request, everyday = site(slug);
+    own.request = async (method, path, opts, decode) => {
+      if (method === "GET" && ["/api/v1/admin/artifacts", "/api/v1/admin/users"].includes(path)) return send(method, path, opts, decode);
+      const part = path.startsWith(everyday + "/") ? path.slice(everyday.length) : path.startsWith(ROLES) ? "/bindings" + path.slice(ROLES.length) : "";
+      if (!ADMINISTERED.test(method + " " + part)) throw new NotSent(t("An administrator cannot ask for this, so nothing was sent: {path}", { path }));
+      await ready();
+      // Also before it, so that a failure is not taken for one of a request with the reason.
+      await this.tenant();
+      return send(method, "/api/v1/admin/artifacts/" + enc(slug) + part, { ...opts, headers: managementReasonHeaders(reason), retry: false }, decode).catch(error => {
+        if (!isRefusal(error instanceof ApiError ? error.status : undefined)) {
+          const note = t("The server may have recorded this with your reason already.");
+          error.message += "\n" + note;
+          if (error instanceof ApiError) error.note = note;
+        }
+        throw error;
+      });
+    };
+    // It was made for the client that this one comes from.
+    own.mcpFetch = async () => { throw new NotSent(t("An administrator cannot ask for this, so nothing was sent: {path}", { path: "/mcp" })); };
+    return own;
   }
   /** Not repeated without an answer, like the other changes here: an owner cannot be taken back. */
   /** `userId` only if the server `takesExactAccount`. */

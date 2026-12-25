@@ -4,7 +4,7 @@ import { changes, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import { t } from "./i18n.js";
 import { CliError, EXIT } from "./outcome.js";
-import { powerFor } from "./powers.js";
+import { powerFor, wordFor } from "./powers.js";
 import { wordsOf } from "./read-link.js";
 
 const argumentView = (argument: Argument) => ({
@@ -16,10 +16,10 @@ const optionView = ({ flags, long, short, mandatory, variadic, argChoices, defau
 });
 const optionsOf = (command: Command) => command.options.filter(option => !option.hidden).map(optionView);
 function commandView(command: Command) {
-  const words = wordsOf(command);
+  const words = wordsOf(command), need = powerFor(words);
   return {
     command: words, description: command.description(), arguments: command.registeredArguments.map(argumentView), options: optionsOf(command),
-    changes: changes(command), asks: command.options.some(option => option.long === "--yes"), power: powerFor(words) ?? null,
+    changes: changes(command), asks: command.options.some(option => option.long === "--yes"), power: need ? wordFor(need) : null,
   };
 }
 /** The commands below this one that help shows. A group runs nothing itself, unless it takes arguments, as access does. */
