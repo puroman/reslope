@@ -48,7 +48,7 @@ const owner = (server: FakeServer) => new ReslopeClient({ baseUrl: server.url, t
  * `refused` is the exit code with a token that the server does not know, `missing` with an artifact that does not exist.
  * A text instead of a code says why the case cannot happen.
  */
-const none = "names no artifact", local = "does not use the token", operator = "needs the operator token, see admin-artifacts.test.ts";
+const none = "names no artifact", local = "does not use the token", operator = "needs the operator token, see admin-artifacts.test.ts", shared = "needs the power artifacts, see admin-access.test.ts";
 const commands: Record<string, { args?: string[]; refused: number | string; missing: number | string }> = {
   "login": { refused: local, missing: none },
   "logout": { refused: local, missing: none },
@@ -178,6 +178,14 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "admin users set-workspace": { args: ["ann@example.com", "init"], refused: 3, missing: none },
   "admin artifacts list": { refused: 3, missing: none },
   "admin artifacts export": { args: ["SLUG", "--reason", "Client data", "--out", "NEW"], refused: 3, missing: "needs the power artifacts, see admin-export.test.ts" },
+  "admin artifacts access show": { args: ["SLUG", "--reason", "Client data"], refused: 3, missing: shared },
+  "admin artifacts access set": { args: ["SLUG", "--reason", "Client data", "--audience", "login", "--yes"], refused: 3, missing: shared },
+  "admin artifacts access grant": { args: ["SLUG", "--reason", "Client data", "--to", "everyone", "--role", "viewer", "--yes"], refused: 3, missing: shared },
+  "admin artifacts access revoke": { args: ["SLUG", "--reason", "Client data", "--from", "everyone", "--yes"], refused: 3, missing: shared },
+  "admin artifacts access links list": { args: ["SLUG", "--reason", "Client data"], refused: 3, missing: shared },
+  "admin artifacts access links create": { args: ["SLUG", "--reason", "Client data"], refused: 3, missing: shared },
+  "admin artifacts access links update": { args: ["SLUG", "share_1", "--reason", "Client data", "--label", "x"], refused: 3, missing: shared },
+  "admin artifacts access links revoke": { args: ["SLUG", "share_1", "--reason", "Client data"], refused: 3, missing: shared },
   "admin artifacts take-down": { args: ["SLUG", "--reason", "Client data", "--yes"], refused: 3, missing: operator },
   "admin artifacts restore": { args: ["SLUG"], refused: 3, missing: operator },
   "admin artifacts delete": { args: ["SLUG", "--reason", "Client data", "--yes"], refused: 3, missing: operator },
@@ -262,8 +270,8 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     expect(code, err.join("\n")).toBe(refused);
     if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!administers && { next: "reslope login --base " + server.url } });
     else expect(err.join("\n")).toContain("does not accept the stored token");
-    // Only this command may send the reason of an administrator.
-    expect(server.state.reasons).toHaveLength(name === "admin artifacts export" ? 1 : 0);
+    // Only these commands may send the reason of an administrator. The others below access look for the artifact first, without it.
+    expect(server.state.reasons).toHaveLength(/^admin artifacts (export$|access links )/.test(name) ? 1 : 0);
   });
   if (typeof missing === "number") it(`${name}: an artifact that does not exist exits ${missing}`, async ({ dir, server }) => {
     signIn(server);

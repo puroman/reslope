@@ -12,7 +12,7 @@ import { approval, tokensPage, type Ask } from "./login.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
 
 const POWERS = {
-  "admin": "the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact, for a reason that is recorded",
+  "admin": "the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded",
   "workspaces": "the workspaces you administer: reslope workspace show, rename, defaults, and members list, set and remove",
   "sign-ins": "your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect",
 };
@@ -26,11 +26,11 @@ export const powerList = () => names.map(name => `${name} (${t(POWERS[name])})`)
 /** The one place that says what a power includes: `admin` opens what `workspaces` does, but nobody's `sign-ins`. One approved without `artifacts` does not download. */
 export const covers = (scopes: string[], need: Need) => scopes.includes(need) || need === "workspaces" && scopes.includes("admin");
 /** The one place that says which commands use extra powers: a command or its group, and the power that it needs. */
-const USES: Record<string, Need> = { "admin": "admin", "admin artifacts export": "artifacts", "workspace": "workspaces", "workspace list": "admin",
+const USES: Record<string, Need> = { "admin": "admin", "admin artifacts export": "artifacts", "admin artifacts access": "artifacts", "workspace": "workspaces", "workspace list": "admin",
   "workspace create": "admin", "workspace disable": "admin", "workspace enable": "admin", "workspace members add": "admin",
   "tokens list": "sign-ins", "tokens revoke": "sign-ins", "apps": "sign-ins", "connectors disconnect": "sign-ins" };
-/** The power that a command uses, named by its words. */
-export const powerFor = (command: string): Need | undefined => USES[command] ?? USES[command.split(" ")[0]];
+/** The power that a command uses, named by its words. The nearest group counts. */
+export const powerFor = (command: string): Need | undefined => USES[command] ?? (command.includes(" ") ? powerFor(command.slice(0, command.lastIndexOf(" "))) : undefined);
 /** The token for a command, named by its words. */
 export function empower(command: string, selection?: Selection): Selection | undefined {
   const { powers } = selection ?? {}, need = powerFor(command);
@@ -110,7 +110,8 @@ export async function allowPowers(session: Session, words: Power[], ask: Ask) {
   });
   // Only now, so that a failure above leaves the old ones as they were.
   if (before) await endTokens(session, [before].map(old => ({ ...old, baseUrl })));
-  if (downloads) err("This includes downloading anybody's artifact with reslope admin artifacts export. Each download is recorded with its reason, and the artifact's owner sees both.");
+  if (downloads) err(features.includes("admin-sharing") ? "This includes downloading anybody's artifact and changing who can open it, with reslope admin artifacts export and access. Each request is recorded with its reason, and the artifact's owner sees both."
+    : "This includes downloading anybody's artifact with reslope admin artifacts export. Each download is recorded with its reason, and the artifact's owner sees both.");
   if (process.env.RESLOPE_TOKEN) err("RESLOPE_TOKEN is set and goes first. Unset it to use the extra powers.");
   const powers = { scopes, expiresAt };
   emit({ signedIn: true, email: person.email ?? null, baseUrl, connection: connection.name, powers }, () =>

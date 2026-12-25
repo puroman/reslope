@@ -158,7 +158,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["admin-download", "sharing-confirmation", "upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
+  features = ["admin-download", "admin-sharing", "sharing-confirmation", "upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
   apps: AppRow[] = [];
   /** Newest first. */
   notifications: Notification[] = [];
@@ -902,19 +902,40 @@ export class Library {
     this.adminLog.unshift({ id: this.key("adm_"), createdAt: Date.now(), action, actorKind: "token", actorUserId: null, targetKind: action.split(".")[0], targetId, reason, ip: "192.0.2.7", ...fields });
   }
 
-  /** As in src/lib/application/account/admin-download.ts: the record comes before the files. */
+  /** As in src/lib/application/account/admin-artifact.ts: the record comes before the files, also for a version that is not there. */
   private downloadForAdmin(request: Request, url: URL, identity: Identity | undefined, slug: string) {
     this.admit(request, identity, undefined, "artifacts");
     if (!this.reasons.at(-1)?.[1].trim() || !request.headers.has("x-management-reason")) fail(400, "Give a reason of at most 500 characters in X-Management-Reason", { code: "reason_required" });
     const page = this.sites.get(slug), asked = url.searchParams.get("version");
     if (!page || page.deleted) return fail(404, "site not found");
+    this.record("site.download", "site_" + slug, this.reasons.at(-1)![1], identity && { actorKind: "user", actorUserId: identity.id });
     const edition = asked ? page.versions.find(row => row.id === asked) : page.versions.at(-1);
     if (!edition) return fail(404, "version not accessible");
-    this.record("site.download", "site_" + slug, this.reasons.at(-1)![1], identity && { actorKind: "user", actorUserId: identity.id });
     return sentVersion(page, edition);
   }
-  private async administer(request: Request, url: URL, identity: Identity | undefined, area: string, id?: string, item?: string) {
+  /** As in src/lib/application/account/admin-artifact.ts: the record comes first, also before a refusal, and then the everyday handlers work as for the operator. */
+  private async shareForAdmin(request: Request, url: URL, identity: Identity | undefined, slug: string, item: string, part?: string) {
+    this.admit(request, identity, undefined, "artifacts");
+    if (!request.headers.get("x-management-reason")?.trim()) fail(400, "Give a reason of at most 500 characters in X-Management-Reason", { code: "reason_required" });
+    const page = this.sites.get(slug), write = request.method !== "GET", owner = page?.owner ?? null;
+    if (!page || page.deleted) return fail(404, "site not found");
+    this.record(write ? "site.access_change" : "site.access_view", "site_" + slug, this.reasons.at(-1)![1], identity && { actorKind: "user", actorUserId: identity.id });
+    if (this.takenDown.has(slug) && identity) fail(403, "This site has been taken down by an administrator");
+    const body = write ? await request.text() : undefined, plain = new Request(url, { method: request.method, headers: { authorization: "Bearer " + this.operatorToken }, body: body || undefined });
+    if (item === "shares") return this.site(plain, url, owner, slug, item, part);
+    if (item === "main-sharing" || !write && item === "sharing") return this.mainLink(plain, page, null, item, true);
+    const input = JSON.parse(body || "{}"), stored = this.mainLinks.get(slug) ?? { revision: 0 };
+    if (item === "bindings") {
+      if (part && !stored.roles?.some(row => row.id === part)) fail(404, "Resource not found");
+      return this.authorization(new Request(url, { method: request.method, headers: plain.headers, body: JSON.stringify({ ...input, resource: { type: "site", id: slug } }) }), url.searchParams, null, item, part);
+    }
+    if (input.expectedRevision !== stored.revision) fail(409, "Sharing settings changed; refresh before trying again.");
+    this.mainLinks.set(slug, { ...stored, viewerAccess: input.viewerAccess === "inherit" ? undefined : input.viewerAccess, revision: stored.revision + 1 });
+    return json({ url: "/s/" + slug, viewerAccess: { choice: input.viewerAccess, effective: input.viewerAccess === "inherit" ? "edit" : input.viewerAccess, source: "site" } });
+  }
+  private async administer(request: Request, url: URL, identity: Identity | undefined, area: string, id?: string, item?: string, part?: string) {
     if (item === "download") return this.downloadForAdmin(request, url, identity, id!);
+    if (item && ["sharing", "main-sharing", "shares", "bindings"].includes(item)) return this.shareForAdmin(request, url, identity, id!, item, part);
     this.admit(request, identity);
     const query = url.searchParams, limit = Number(query.get("limit") ?? 50), offset = Number(query.get("offset") ?? 0);
     const live = [...this.sites.values()].filter(page => !page.deleted);
@@ -1301,7 +1322,7 @@ export class Library {
     if (!manages) fail(403, "You do not have permission to perform this action on this report");
     const follow = this.followable.get(slug) ?? { ...this.sharingDefault, source: "default" };
     const state = () => { const now = this.followed.get(slug) ?? terms; return { policy: policy(now), ...origin(now.source), pending: false, revision: stored.revision, passcode: stored.passcode ?? null }; };
-    if (request.method === "GET") return json({ ...state(), viewerAccess: { effective: stored.viewerAccess ?? "edit" }, follow: page.owner ? { policy: policy(follow), ...origin(follow.source) } : null,
+    if (request.method === "GET") return json({ ...state(), viewerAccess: { choice: stored.viewerAccess ?? "inherit", effective: stored.viewerAccess ?? "edit" }, organization: { name: "Design", canSelect: this.home?.id !== "init" }, follow: page.owner ? { policy: policy(follow), ...origin(follow.source) } : null,
       links: this.shares.filter(link => link.slug === slug && !link.revoked).length, members: stored.roles?.length ?? 0, canStop: permissions.canManageAdmins });
     const { action: change, expectedRevision, expectedFollow, policy: wanted } = await request.json();
     if (this.takenDown.has(slug)) fail(403, "This site has been taken down by an administrator");
@@ -1488,7 +1509,7 @@ export class Library {
     }
     if (area === "collections") return json(this.collections.get(id)?.(identity) ?? { state: "unavailable", items: [] });
     if (area === "uploads") return this.transfer(request, url, author, id, action, tail);
-    if (area === "admin") return this.administer(request, url, identity, id, action, tail[0]);
+    if (area === "admin") return this.administer(request, url, identity, id, action, tail[0], tail[1]);
     if (area === "tenants") return this.tenants(request, identity, id, action);
     if (area === "artifacts") return this.site(request, url, author, id, action, tail[0]);
     return fail(404, "not found");

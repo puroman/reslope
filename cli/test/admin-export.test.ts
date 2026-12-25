@@ -209,7 +209,8 @@ it("says what is missing and where to look", async ({ dir, server }) => {
   expect(await run(slug, "--version-id", "ver_none", "--out", out, "--json")).toMatchObject({ code: 1, error: { code: "not_found", message: expect.stringContaining("no such artifact or version") } });
   page.deleted = true;
   expect(await run(slug, "--out", out, "--json")).toMatchObject({ code: 1, error: { code: "not_found", next: next(slug) } });
-  expect(server.state.adminLog).toEqual([]);
+  // The server records a version that is not there, but no artifact that is not.
+  expect(server.state.adminLog).toMatchObject([{ action: "site.download" }]);
   expect(existsSync(out)).toBe(false);
 });
 
@@ -220,7 +221,7 @@ it("is named only below reslope admin", async () => {
     let text = "";
     command.configureOutput({ writeOut: more => { text += more; } }).outputHelp();
     // The power says what it includes, because a person approves it there.
-    if (words[0] !== "login" && /admin artifacts export|management.reason|recorded reason|downloading anybody/i.test(text)) everyday.push(words.join(" "));
+    if (words[0] !== "login" && /admin artifacts (export|access)|management.reason|recorded reason|downloading anybody/i.test(text)) everyday.push(words.join(" "));
     if (command.options.some(option => option.long === "--reason") && words.join(" ") !== "lifecycle set") everyday.push(words.join(" ") + " --reason");
     for (const child of command.commands) walk(child, [...words, child.name()]);
   })(buildProgram(), []);

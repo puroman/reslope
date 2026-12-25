@@ -1,6 +1,7 @@
 /** Who has a role on an artifact: `reslope access people`, `grant`, `revoke`, `roles` and `managed`, `people search` and `audit`. */
 import { InvalidArgumentError, Option, type Command } from "commander";
 import { artifactWord } from "./admin.js";
+import type { Administered } from "./admin-access.js";
 import { checkCursor, PAGE, when } from "./admin-shared.js";
 import { quote, reads } from "./arguments.js";
 import { audienceText } from "./audience.js";
@@ -13,7 +14,7 @@ import { answer, CliError, EXIT, usage } from "./outcome.js";
 
 const roles = ["viewer", "commenter", "editor", "admin"] as const;
 type Role = typeof roles[number];
-const ourRole = (role: RoleId): Role => role === "site-admin" ? "admin" : role;
+export const ourRole = (role: RoleId): Role => role === "site-admin" ? "admin" : role;
 const kinds = { user: "person", tenant: "workspace", everyone: "everyone" } as const;
 type Kind = keyof typeof kinds;
 
@@ -34,15 +35,15 @@ const powers = (role?: { id: RoleId; permissions: string[] }) => !role ? [] : [.
   : [t("read, close and delete the comments on every independent link, also on ended ones, without having the link"), t("find it in access managed")]];
 
 /** One row of a list. A name cannot start a new field. */
-const cells = (...fields: string[]) => fields.map(oneLine).join("\t").trimEnd();
+export const cells = (...fields: string[]) => fields.map(oneLine).join("\t").trimEnd();
 
 /** Whom a command means. */
-interface Who { kind: Kind; id: string | null; name: string | null; email: string | null }
-const person = ({ id, name, email }: RolePerson): Who => ({ kind: "user", id, name, email });
-const holder = (row: RoleRow): Who => row.person ? person(row.person) : { kind: row.subject.type, id: row.subject.id ?? null, name: row.subjectName, email: null };
-const whoView = ({ kind, id, name, email }: Who) => ({ kind: kinds[kind], id, name, email });
+export interface Who { kind: Kind; id: string | null; name: string | null; email: string | null }
+export const person = ({ id, name, email }: RolePerson): Who => ({ kind: "user", id, name, email });
+export const holder = (row: RoleRow): Who => row.person ? person(row.person) : { kind: row.subject.type, id: row.subject.id ?? null, name: row.subjectName, email: null };
+export const whoView = ({ kind, id, name, email }: Who) => ({ kind: kinds[kind], id, name, email });
 /** The address comes first: anybody can choose a name that looks like the address of somebody else. On one line, because an error can have several. */
-function whoText({ kind, id, name, email }: Who) {
+export function whoText({ kind, id, name, email }: Who) {
   if (kind === "everyone") return t("everyone");
   if (kind === "tenant") return name === null ? t("everyone in its workspace") : t("everyone in the workspace {name}", { name: `"${oneLine(name)}"` });
   return oneLine([email, name && name !== email ? `"${name}"` : "", id && `(${id})`].filter(Boolean).join(" "));
@@ -57,20 +58,23 @@ async function everyPage<T extends { nextCursor: string | null }>(read: (cursor?
 }
 type Roster = SharePanel & { title: string };
 /** Everybody with a role. A role that comes or goes meanwhile moves the others between the pages, so every page has to give the same number. */
-async function look(c: ReslopeClient, slug: string): Promise<Roster> {
-  const [pages, { title }] = await Promise.all([everyPage(cursor => c.sharePanel(slug, cursor)), c.siteTitle(slug)]).catch(refused(slug));
+async function look(c: ReslopeClient, slug: string, admin?: Administered): Promise<Roster> {
+  const everybody = () => everyPage(cursor => c.sharePanel(slug, cursor));
+  const [pages, { title }] = admin ? [await admin.artifact().then(everybody), await admin.artifact()] : await Promise.all([everybody(), c.siteTitle(slug)]).catch(refused(slug));
   const bindings = [...new Map(pages.flatMap(page => page.bindings).map(row => [row.id, row])).values()], last = pages.at(-1)!;
   if (pages.some(page => page.bindingCount !== bindings.length)) throw new CliError("The roles changed while they were read. Try again.", EXIT.changed);
   return { ...last, bindings, title };
 }
-function refuse(slug: string, why: string, code = "forbidden"): never {
+export function refuse(slug: string, why: string, code = "forbidden"): never {
   throw new CliError(t("Nothing was changed. {slug}: {why}", { slug, why }), EXIT.failed, { code, denied: code === "forbidden" });
 }
-function mayChange(slug: string, { canManageMembers }: Pick<SharePanel, "canManageMembers">) {
-  if (!canManageMembers) refuse(slug, t(cannotChange) + ". " + t("Guests cannot give roles, and an artifact without an owner has none."));
+async function mayChange(slug: string, { canManageMembers }: Pick<SharePanel, "canManageMembers">, admin?: Administered) {
+  if (canManageMembers) return;
+  if (admin) throw await admin.noRoles();
+  refuse(slug, t(cannotChange) + ". " + t("Guests cannot give roles, and an artifact without an owner has none."));
 }
 const adminOnly = () => t("only its owner can give, change or remove the role admin here, or the operator token of the server. Administrators of its workspace or of the server can do it on the website.");
-const isOwner = () => t("this person owns it, and an owner has no role. To give the artifact to somebody else, use reslope transfer.");
+const isOwner = (admin?: Administered) => admin ? t("this person owns it, and an owner has no role.") : t("this person owns it, and an owner has no role. To give the artifact to somebody else, use reslope transfer.");
 function several(word: string, lines: string[]): never {
   throw new CliError([t("{n} people have the address {word}. Name one of them by the ID:", { n: lines.length, word }), ...lines].join("\n"), EXIT.usage, { code: "several_accounts" });
 }
@@ -93,24 +97,10 @@ async function member(c: ReslopeClient, slug: string, { siteId, viewerId, bindin
   return found[0];
 }
 
-export function peopleAndRoles(session: Session) {
-  const { program, io, client, emit, err, next, confirmation, json } = session, { say, settle } = tools(session), lines = (rows: string[]) => rows.forEach(row => io.out(row)), access = program.commands.find(command => command.name() === "access")!;
-  const people = (slug: string) => next("access people", slug), slugText = t("artifact identifier");
-
-  reads(access.command("people")).description(t("Show who has a role on an artifact: its owner, people, its workspace and everyone")).argument("<slug>", slugText)
-    .addHelpText("after", t("The main link and independent links let in others too: see access explain and access links list. The server shows addresses only to whoever may change roles, and only confirmed ones."))
-    .action(async (slug: string) => {
-      const c = client(false), { title, owner, siteId, canManageMembers, bindings } = await look(c, slug);
-      if (!owner) throw new CliError(t("{slug}: the server does not show you who has a role. It shows that to members of its workspace who have access of their own, not to guests, and an artifact without an owner has no roles.", { slug }), EXIT.failed, { code: "forbidden", denied: true });
-      const dates = await everyPage(cursor => c.roleDates(siteId, cursor)).then(pages => pages.flatMap(page => page.bindings), error => { if (answer(error)?.status !== 403) throw error; return []; });
-      const rows = bindings.map(row => {
-        const { createdAt, updatedAt } = dates.find(({ id }) => id === row.id) ?? {};
-        return { who: holder(row), role: ourRole(row.roleId), since: createdAt ?? null, changedAt: updatedAt ?? null };
-      });
-      emit({ slug, title, owner: whoView(person(owner)), roles: rows.map(({ who, ...row }) => ({ ...whoView(who), ...row })), addressesShown: canManageMembers }, () => lines([cells(`${slug} "${title}"`), cells("owner", whoText(person(owner))),
-        ...rows.map(({ who, role, since, changedAt }) => cells(role, whoText(who), ...since === null ? [] : [t("since {date}", { date: when(since) })], ...since === changedAt || changedAt === null ? [] : [t("changed {date}", { date: when(changedAt) })])),
-        ...rows.length ? [] : [t("Nobody else has a role.")], ...canManageMembers ? [] : [t("Addresses are not shown, because you cannot change roles here now.")]]));
-    });
+/** `access grant` and `access revoke`. With `admin`, for an artifact of somebody else. */
+export function givingRoles(session: Session, access: Command, admin?: Administered) {
+  const { client, emit, next, confirmation } = session, { say, settle } = tools(session), slugText = t("artifact identifier");
+  const people = (slug: string) => next("access people", slug);
 
   interface Flags { dryRun?: true; yes?: true }
   /** What else lets them in, as far as the server tells. */
@@ -137,12 +127,13 @@ export function peopleAndRoles(session: Session) {
   async function change(c: ReslopeClient, slug: string, found: Roster, { who, other, before, role }: Change, { dryRun }: Flags, confirm: (question: string[]) => Promise<void>) {
     const { siteId, title, viewerId, owner } = found, had = before ? ourRole(before.roleId) : null, id = role === "admin" ? "site-admin" : role;
     if (!found.canManageAdmins && [had, role].includes("admin")) refuse(slug, adminOnly());
-    const [{ roles: offered }, link] = await Promise.all([c.roles(siteId, who.kind), c.mainLink(slug)]).catch(refused(slug));
-    if (id && !offered.some(row => row.id === id)) refuse(slug, t("the server does not let you give the role {role} to {who}.", { role: role!, who: whoText(who) }));
-    const [old, now] = [before?.roleId, id].map(role => powers(offered.find(row => row.id === role)));
+    // Only the everyday addresses say what a role allows.
+    const [offered, link] = admin ? [undefined, await c.mainLink(slug)] : await Promise.all([c.roles(siteId, who.kind).then(({ roles }) => roles), c.mainLink(slug)]).catch(refused(slug));
+    if (id && offered && !offered.some(row => row.id === id)) refuse(slug, t("the server does not let you give the role {role} to {who}.", { role: role!, who: whoText(who) }));
+    const [old, now] = [before?.roleId, id].map(role => powers(offered?.find(row => row.id === role)));
     const gained = now.filter(power => !old.includes(power)), lost = old.filter(power => !now.includes(power)), effects = [
       ...gained.length ? [t("This role newly allows: {list}.", { list: gained.join(", ") })] : [], ...lost.length ? [t("This role no longer allows: {list}.", { list: lost.join(", ") })] : [],
-      ...role === "admin" ? [t("The role admin: {why}", { why: adminOnly() })] : [],
+      ...role === "admin" && !admin ? [t("The role admin: {why}", { why: adminOnly() })] : [],
       ...!role ? [] : who.kind === "tenant" ? [t("It is for all members of the workspace, now and later, except guests.")]
         : who.kind === "everyone" ? [t("It is for everybody with an account on this server, except guests. Guests and people without an account can open and read it.")] : [],
       ...!lost.length || !viewerId ? [] : who.id === viewerId ? [t("This is your own role. You may not be able to open the artifact after this, or to take it back.")]
@@ -159,10 +150,10 @@ export function peopleAndRoles(session: Session) {
         if (error instanceof CliError || code === "insufficient_scope" || ![400, 403, 404].includes(status ?? 0)) throw error;
         // The role, or the artifact itself, went away after it was shown.
         if (status === 404) throw new CliError(again, EXIT.changed, { cause: error, next: people(slug) });
-        throw new CliError(t("Nothing was changed. {slug}: {why}", { slug, why: t("the server refused it. Your own role changed meanwhile, or the person or the owner is no active member of the workspace any more, or a guest.") }), EXIT.failed, { cause: error, code: "forbidden", next: people(slug) });
+        throw new CliError(t("Nothing was changed. {slug}: {why}", { slug, why: admin ? t("the server refused it. The person or the owner is no active member of the workspace, or a guest, or the artifact was taken down meanwhile.") : t("the server refused it. Your own role changed meanwhile, or the person or the owner is no active member of the workspace any more, or a guest.") }), EXIT.failed, { cause: error, code: "forbidden", next: people(slug) });
       });
     }
-    emit({ slug, title, who: whoView(who), changed: true, dryRun, before: had, after: role, gained, lost, effects }, () => say([...dryRun ? [t("Nothing was changed. This would happen:")] : [], head, line, ...effects]));
+    emit({ slug, title, who: whoView(who), changed: true, dryRun, before: had, after: role, ...offered && { gained, lost }, effects }, () => say([...dryRun ? [t("Nothing was changed. This would happen:")] : [], head, line, ...effects]));
   }
 
   const whom = (value: string) => { if (value.trim()) return value.trim(); throw new InvalidArgumentError(t("give an email address, an ID, workspace or everyone")); };
@@ -171,40 +162,62 @@ export function peopleAndRoles(session: Session) {
   const asks = t("It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: the role changed meanwhile, and nothing was saved.");
 
   changing(access.command("grant").description(t("Give a role on an artifact to a person, its workspace or everyone, or change the one they have")).argument("<slug>", slugText)
-    .requiredOption("--to <whom>", t("email address or user ID of a member of its workspace, or workspace, or everyone"), whom).addOption(new Option("--role <role>", t("what they may do: see access roles SLUG")).choices(roles).makeOptionMandatory()))
-    .addHelpText("after", t("The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL. Only the owner or the operator token can give the role admin here.") + " " + asks)
+    .requiredOption("--to <whom>", t("email address or user ID of a member of its workspace, or workspace, or everyone"), whom).addOption(new Option("--role <role>", admin ? t("what they may do; each includes the ones before it") : t("what they may do: see access roles SLUG")).choices(roles).makeOptionMandatory()))
+    .addHelpText("after", (admin ? t("The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL.") : t("The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL. Only the owner or the operator token can give the role admin here.")) + " " + asks)
     .action(async (slug: string, { to, role, ...flags }: Flags & { to: string; role: Role }) => {
       const kind = group(to);
       if (kind === "everyone" && role === "admin") usage("The role admin is for people or for the workspace, not for everyone");
-      const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), found = await look(c, slug), { owner, bindings, siteId } = found;
-      mayChange(slug, found);
-      if (!kind && means(to)(owner!)) refuse(slug, isOwner(), "is_owner");
-      const { who, other } = kind === "everyone" ? { who: { kind, id: null, name: null, email: null }, other: null } : kind ? { who: { kind, email: null, ...(await c.workspaceOf(siteId)).subjects[0] }, other: null }
-        : await member(c, slug, found, to).then(({ who, access }) => ({ who, other: access }));
-      if (who.id === owner!.id) refuse(slug, isOwner(), "is_owner");
+      const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), found = await look(c, slug, admin), { owner, bindings, siteId } = found;
+      await mayChange(slug, found, admin);
+      if (!kind && means(to)(owner!)) refuse(slug, isOwner(admin), "is_owner");
+      const { who, other } = kind === "everyone" ? { who: { kind, id: null, name: null, email: null }, other: null } : kind ? { who: { kind, email: null, ...admin ? { id: (await admin.artifact()).tenantId, name: null } : (await c.workspaceOf(siteId)).subjects[0] }, other: null }
+        : admin ? { who: await admin.member(to), other: null } : await member(c, slug, found, to).then(({ who, access }) => ({ who, other: access }));
+      if (who.id === owner!.id) refuse(slug, isOwner(admin), "is_owner");
       const before = bindings.find(({ subject, person }) => who.kind === "user" ? person?.id === who.id : subject.type === who.kind);
       if (before && ourRole(before.roleId) === role) return nothing(slug, found.title, who, role, flags.dryRun);
-      await change(c, slug, found, { who, other, before, role }, flags, confirm);
+      await change(c, slug, found, { who, other: other ?? before?.access ?? null, before, role }, flags, confirm);
     });
 
-  changing(access.command("revoke").description(t("Remove the role of a person, the workspace or everyone from an artifact")).argument("<slug>", slugText).requiredOption("--from <whom>", t("email address or user ID as access people shows it, or workspace, or everyone"), whom))
+  changing(access.command("revoke").description(t("Remove the role of a person, the workspace or everyone from an artifact")).argument("<slug>", slugText).requiredOption("--from <whom>", admin ? t("email address or user ID as access show gives it, or workspace, or everyone") : t("email address or user ID as access people shows it, or workspace, or everyone"), whom))
     .addHelpText("after", t("It ends this one role. It also says what can still let them in, such as the main link, an independent link or another role.") + " " + asks)
     .action(async (slug: string, { from, ...flags }: Flags & { from: string }) => {
-      const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), found = await look(c, slug), kind = group(from), { owner, bindings, title } = found;
-      mayChange(slug, found);
+      const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), found = await look(c, slug, admin), kind = group(from), { owner, bindings, title } = found;
+      await mayChange(slug, found, admin);
       const rows = bindings.filter(row => kind ? row.subject.type === kind : row.person && means(from)(row.person));
       if (rows.length > 1) several(from, rows.map(row => whoText(holder(row))));
       if (rows.length) return change(c, slug, found, { who: holder(rows[0]), other: rows[0].access, before: rows[0], role: null }, flags, confirm);
-      if (!kind && means(from)(owner!)) refuse(slug, isOwner(), "is_owner");
+      if (!kind && means(from)(owner!)) refuse(slug, isOwner(admin), "is_owner");
       const unknown = from.includes("@") ? bindings.filter(row => row.person && !row.person.email) : [];
       if (unknown.length) refuse(slug, [t("nobody with a role has the confirmed address {from}. These have a role but no confirmed address, so name them by the ID:", { from }), ...unknown.map(row => whoText(holder(row)))].join("\n"), "address_not_verified");
       nothing(slug, title, { kind: kind ?? "user", id: kind || from.includes("@") ? null : from, name: null, email: from.includes("@") ? from : null }, null, flags.dryRun);
     });
+}
+
+export function peopleAndRoles(session: Session) {
+  const { program, io, client, emit, err, next, json } = session, { say } = tools(session), lines = (rows: string[]) => rows.forEach(row => io.out(row)), access = program.commands.find(command => command.name() === "access")!;
+  const slugText = t("artifact identifier");
+
+  reads(access.command("people")).description(t("Show who has a role on an artifact: its owner, people, its workspace and everyone")).argument("<slug>", slugText)
+    .addHelpText("after", t("The main link and independent links let in others too: see access explain and access links list. The server shows addresses only to whoever may change roles, and only confirmed ones."))
+    .action(async (slug: string) => {
+      const c = client(false), { title, owner, siteId, canManageMembers, bindings } = await look(c, slug);
+      if (!owner) throw new CliError(t("{slug}: the server does not show you who has a role. It shows that to members of its workspace who have access of their own, not to guests, and an artifact without an owner has no roles.", { slug }), EXIT.failed, { code: "forbidden", denied: true });
+      const dates = await everyPage(cursor => c.roleDates(siteId, cursor)).then(pages => pages.flatMap(page => page.bindings), error => { if (answer(error)?.status !== 403) throw error; return []; });
+      const rows = bindings.map(row => {
+        const { createdAt, updatedAt } = dates.find(({ id }) => id === row.id) ?? {};
+        return { who: holder(row), role: ourRole(row.roleId), since: createdAt ?? null, changedAt: updatedAt ?? null };
+      });
+      emit({ slug, title, owner: whoView(person(owner)), roles: rows.map(({ who, ...row }) => ({ ...whoView(who), ...row })), addressesShown: canManageMembers }, () => lines([cells(`${slug} "${title}"`), cells("owner", whoText(person(owner))),
+        ...rows.map(({ who, role, since, changedAt }) => cells(role, whoText(who), ...since === null ? [] : [t("since {date}", { date: when(since) })], ...since === changedAt || changedAt === null ? [] : [t("changed {date}", { date: when(changedAt) })])),
+        ...rows.length ? [] : [t("Nobody else has a role.")], ...canManageMembers ? [] : [t("Addresses are not shown, because you cannot change roles here now.")]]));
+    });
+
+  givingRoles(session, access);
 
   reads(access.command("roles")).description(t("Show the roles that I can give on an artifact, and what each allows")).argument("<slug>", slugText)
     .action(async (slug: string) => {
       const c = client(), panel = await c.sharePanel(slug).catch(refused(slug)), all = Object.keys(kinds) as Kind[];
-      mayChange(slug, panel);
+      await mayChange(slug, panel);
       const lists = await Promise.all(all.map(async kind => ({ kind, offered: (await c.roles(panel.siteId, kind)).roles }))).catch(refused(slug));
       const rows = roles.flatMap(role => {
         const giving = lists.flatMap(({ kind, offered }) => offered.filter(row => ourRole(row.id) === role).map(row => ({ kind: kinds[kind], allows: powers(row) })));

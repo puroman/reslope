@@ -237,7 +237,7 @@ export interface ScopeSettings {
 }
 /** The main link of one artifact, as whoever manages it sees it. `follow` is what it would follow, null without an owner. */
 export interface MainLink extends Followed {
-  policy: FollowedPolicy; sourceId: string | null; revision: number; passcode?: string | null; viewerAccess?: { effective: string };
+  policy: FollowedPolicy; sourceId: string | null; revision: number; passcode?: string | null; viewerAccess?: { choice?: ViewerAccess; effective: string }; organization?: { canSelect: boolean };
   follow: (Followed & Pick<MainLink, "policy" | "sourceId">) | null; links: number; members: number; canStop: boolean;
 }
 export interface MainLinkChange {
@@ -360,6 +360,7 @@ type Query = Record<string, string | number | boolean | undefined>;
 type Options = {
   query?: Query; body?: object; receipt?: string; retry?: false; chunk?: boolean;
   mcp?: RequestInit;
+  /** Holds a reason, which leaves once, for one address. */
   headers?: Record<string, string>;
   /** Asks for the first proof or has it, so it does not wait for one. */
   first?: true;
@@ -567,7 +568,7 @@ export class ReslopeClient {
           res = await send(destination.href, request);
         }
         // No route answered, so nothing ran and the call can be sent again.
-        if (res.status === 404 && request === init && !opts.secret && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
+        if (res.status === 404 && request === init && !opts.secret && !opts.headers && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
           this.before03 = true;
           url = address();
           attempt--;
@@ -1027,7 +1028,7 @@ export class ReslopeClient {
   adminActivity(slug: string) { return this.get<{ entries: { id: string; action: string; at: number; reason: string | null }[]; truncated: boolean }>(site(slug) + "/admin-activity"); }
   getVisibility(slug: string) { return this.get<VisibilityResult>(site(slug) + "/sharing"); }
   setVisibility(slug: string, visibility: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { visibility }); }
-  setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility }); }
+  setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel, expectedRevision?: number) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility, expectedRevision }); }
   revokeShare(slug: string, id: string) { return this.request<{ ok: boolean }>("DELETE", site(slug) + "/shares/" + enc(id)); }
   listShares(slug: string) { return this.get<{ shares: ShareLink[] }>(site(slug) + "/shares"); }
   /** Saves all of it or nothing. Refused with 409 if the link is no longer at this revision. */
@@ -1172,6 +1173,25 @@ export class ReslopeClient {
   /** Anybody's artifact, and the only call that carries a reason in its headers. Sent once: the server records each. */
   downloadAsAdmin(slug: string, reason: string, version?: string) {
     return this.request("GET", "/api/v1/admin/artifacts/" + enc(slug) + "/download", { query: { version }, headers: managementReasonHeaders(reason), retry: false }, downloaded);
+  }
+  /**
+   * This client for one artifact of somebody else. What it asks about who can open it goes to the addresses for administrators, once and
+   * with the reason, after `ready`. The two lists stay as they are. Nothing else is sent, so no everyday address sees this token or the reason.
+   */
+  administering(slug: string, reason: string, ready: () => Promise<void>): ReslopeClient {
+    const own: ReslopeClient = Object.create(this), send = this.request.bind(own) as typeof this.request, everyday = site(slug);
+    own.request = async (method, path, opts, decode) => {
+      if (method === "GET" && ["/api/v1/admin/artifacts", "/api/v1/admin/users"].includes(path)) return send(method, path, opts, decode);
+      const part = path.startsWith(everyday + "/") ? path.slice(everyday.length) : path.startsWith(ROLES) ? "/bindings" + path.slice(ROLES.length) : "";
+      if (!/^\/(sharing|main-sharing|shares|bindings)(\/(?!\.{1,2}$)[^/]+)?$/.test(part)) throw new Error(t("An administrator cannot ask for this, so nothing was sent: {path}", { path }));
+      await ready();
+      return send(method, "/api/v1/admin/artifacts/" + enc(slug) + part, { ...opts, headers: managementReasonHeaders(reason), retry: false }, decode).catch(error => {
+        // A redirect that was not followed says nothing about what happened before it.
+        if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500 || error.status === 408) error.message += "\n" + t("The server may have recorded this with your reason already.");
+        throw error;
+      });
+    };
+    return own;
   }
   /** Not repeated without an answer, like the other changes here: an owner cannot be taken back. */
   /** `userId` only if the server `takesExactAccount`. */

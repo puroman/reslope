@@ -38,7 +38,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       RESLOPE_PUBLIC_URL: "http://cli.example.test", RESLOPE_STORAGE_DRIVER: "local", RESLOPE_DATA_DIR: join(dir, "data"),
       RESLOPE_CREATE_POLICY: "open", RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_ALLOWED_EMAIL_DOMAINS: "team.example.test",
       RESLOPE_SIGN_IN_POLICY: "open", RESLOPE_RATE_LIMIT: "off", RESLOPE_PUBLISH_API_TOKEN: operator.token,
-      RESLOPE_ADMIN_EMAILS: "boss@team.example.test,auditor@team.example.test",
+      RESLOPE_ADMIN_EMAILS: "boss@team.example.test,auditor@team.example.test,inspector@team.example.test",
     });
     ({ actors } = await seedFeedFixture(database.pool));
     vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile"));
@@ -1800,13 +1800,82 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(seen).toContain(reason);
       expect(seen).not.toContain(boss.id);
 
-      // The operator token too, by version, also while it is taken down. A deleted one is refused.
+      // The operator token too, by version, also while it is taken down. A deleted one is refused. A version that is not there is recorded too.
       await artifacts("take-down", slug, "--reason", "Test", "--yes");
       expect(await done(operator, ...into(join(dir, "second.zip")), "--version-id", versionId)).toMatchObject({ versionId });
       expect(await reslope(operator, ...into(join(dir, "third.zip")), "--version-id", "ver_none")).toMatchObject({ code: 1, err: expect.stringContaining("not_found") });
       await artifacts("delete", slug, "--reason", "Test", "--yes");
       expect(await reslope(operator, ...into(join(dir, "third.zip")))).toMatchObject({ code: 1, err: expect.stringContaining("not_found") });
-      expect((await done(operator, "admin", "log", "--target", row.id)).entries.filter(({ action }: { action: string }) => action === "artifact.download")).toHaveLength(2);
+      expect((await done(operator, "admin", "log", "--target", row.id)).entries.filter(({ action }: { action: string }) => action === "artifact.download")).toHaveLength(3);
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      await ok("logout");
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
+
+  it("admin artifacts access lets an administrator see and change who can open somebody else's private artifact, for a recorded reason", async () => {
+    const slug = await publish(), reason = "Prüfung für die Kundin 🦆", { collaborator } = actors;
+    await done("owner", "access", slug, "private");
+    const { boss, cli, ok } = await terminalOf("inspector"), args = (words: string, ...more: string[]) => ["admin", "artifacts", "access", ...words.split(" "), slug, ...more, "--reason", reason];
+    const opens = async (who?: "collaborator") => (await (who ? get(who, `/api/v1/artifacts/${slug}?view=metadata`) : fetch(server!.base + `/api/v1/artifacts/${slug}?view=metadata`))).status === 200;
+    try {
+      await ok("login");
+      expect(await cli(...args("show"))).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("login --allow admin") });
+      expect(await reslope("owner", ...args("links list"))).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      await ok("login", "--allow", "admin");
+      const [row] = (await ok("admin", "artifacts", "list", "--query", "Tide " + published)).artifacts;
+      const records = async () => (await ok("admin", "log", "--target", row.id)).entries as { action: string; actorUserId: string; reason: string }[];
+      // A power that was approved before this existed.
+      await database!.pool.query("UPDATE publish_tokens SET scopes='admin' WHERE user_id=$1 AND scopes IS NOT NULL", [boss.id]);
+      expect(await cli(...args("show"))).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
+      expect(await records()).toEqual([]);
+      await ok("login", "--allow", "admin");
+
+      expect(await ok(...args("show"))).toMatchObject({ slug, owner: { id: actors.owner.id }, mainLink: { audience: "private", hasPasscode: false }, roles: [], roleCount: 0, links: [] });
+      expect(await records()).toHaveLength(3);
+      expect(await opens()).toBe(false);
+      await ok(...args("set", "--audience", "unlisted", "--dry-run"));
+      expect(await opens()).toBe(false);
+      expect(await ok(...args("set", "--audience", "unlisted", "--yes"))).toMatchObject({ changed: true, openToMore: true, after: { audience: "unlisted", source: "manual" } });
+      expect(await opens()).toBe(true);
+      expect(await ok(...args("set", "--viewers", "view", "--yes"))).toMatchObject({ changed: true, after: { choice: "view", effective: "view" } });
+      const secret = await ok(...args("set", "--audience", "passcode", "--show-passcode", "--yes"));
+      expect(secret).toMatchObject({ changed: true, passcode: expect.any(String) });
+      const shown = await cli(...args("show"));
+      expect(shown.value.mainLink).toMatchObject({ audience: "passcode", hasPasscode: true });
+      expect(JSON.stringify(shown)).not.toContain(secret.passcode);
+      expect(await ok(...args("set", "--audience", "private", "--yes"))).toMatchObject({ changed: true });
+      expect(await opens()).toBe(false);
+
+      expect(await opens("collaborator")).toBe(false);
+      expect(await ok(...args("grant", "--to", collaborator.id, "--role", "viewer", "--yes"))).toMatchObject({ changed: true, before: null, after: "viewer" });
+      expect(await opens("collaborator")).toBe(true);
+      expect(await ok(...args("grant", "--to", collaborator.id, "--role", "admin", "--yes"))).toMatchObject({ before: "viewer", after: "admin" });
+      expect((await ok(...args("show"))).roles).toMatchObject([{ kind: "person", id: collaborator.id, role: "admin" }]);
+      expect(await ok(...args("revoke", "--from", collaborator.id, "--yes"))).toMatchObject({ changed: true, after: null });
+      expect(await opens("collaborator")).toBe(false);
+      expect(await ok(...args("grant", "--to", "workspace", "--role", "viewer", "--yes"))).toMatchObject({ changed: true, who: { kind: "workspace" } });
+      expect(await ok(...args("revoke", "--from", "workspace", "--yes"))).toMatchObject({ changed: true });
+
+      const { share, token } = await ok(...args("links create")), through = async () => (await (await fetch(server!.base + "/api/v1/shares/" + token)).json()).kind;
+      expect(await through()).toBe("read");
+      expect(await ok(...args("links update", share.id, "--label", "Board"))).toMatchObject({ changed: true, link: { label: "Board" } });
+      expect((await ok(...args("links list"))).links).toMatchObject([{ id: share.id, label: "Board", status: "live" }]);
+      await ok(...args("links revoke", share.id));
+      expect(await through()).not.toBe("read");
+      expect(await cli(...args("links revoke", "shr_none"))).toMatchObject({ code: 1, err: expect.stringContaining("not_found") });
+
+      const entries = await records();
+      expect(new Set(entries.map(entry => entry.action))).toEqual(new Set(["artifact.access_view", "artifact.access_change"]));
+      expect(entries.every(entry => entry.reason === reason && entry.actorUserId === boss.id)).toBe(true);
+      const seen = await (await get("owner", `/api/v1/artifacts/${slug}/admin-activity`)).text();
+      expect(seen).toContain(reason);
+      expect(seen).not.toContain(boss.id);
+
+      await artifacts("take-down", slug, "--reason", "Test", "--yes");
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      expect(await cli(...args("set", "--audience", "login", "--yes"))).toMatchObject({ code: 1, err: expect.stringMatching(/taken_down[^]*artifacts restore/) });
+      expect(await done(operator, ...args("set", "--audience", "login", "--yes"))).toMatchObject({ changed: true });
       vi.stubEnv("RESLOPE_TOKEN", undefined);
       await ok("logout");
     } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
