@@ -91,7 +91,8 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-newer": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "newer" } } },
   "library-feed": { screen: <Current /> },
   "library-nofolders": { screen: <Current />, data: { readFolders: async () => ({ ok: true, more: false, pinned: [], items: [] }) }, tap: ["Folders", "No folders yet"] },
-  "library-emptyfolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} /> },
+  "library-emptyfolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} /> },
+  "library-gonefolder": { screen: <FolderPage library={team} folder={{ id: "none", name: "Harbour" }} onBack={() => {}} />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], items: [], gone: true }) } },
   // The menu is opened by holding a card: "Pin" in it fails here.
   "library-pinfailed": { screen: <Current />, data: { setPinned: async () => false } },
   "library-grid": { screen: <Current />, data: { twoColumns: true } },
@@ -99,7 +100,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-loading": { screen: <Current />, data: { readArtifacts: () => never } },
   "library-noanswer": { screen: <Current />, ...answer("offline") },
   "library-problem": { screen: <Current />, ...answer("refused") },
-  "library-folder": { screen: <FolderPage library={team} folder={{ id: "harbour", name: "Harbour" }} /> },
+  "library-folder": { screen: <FolderPage library={team} folder={{ id: "harbour", name: "Harbour" }} onBack={() => {}} /> },
   "library-folders": { screen: <Current />, tap: ["Folders", "Finance, 1 artifact"] },
   "library-search": { screen: <Current />, tap: [search, "Recently opened"] },
   "library-results": { screen: <Current searchFor="northwind" />, tap: [search, "Customer interview notes, Lena Fischer, 9 days ago"] },
@@ -111,9 +112,9 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-more": { screen: <Reader dark={false} />, tap: ["More", "Unpin"] },
   "reader-versions": { screen: <Reader sheet="versions" /> },
   // Without an address there is no page to show either.
-  "reader-stopped": { screen: <ArtifactView address="" onLink={() => {}} /> },
+  "reader-stopped": { screen: <ArtifactView address="" page="" onLink={() => {}} onFail={() => {}} /> },
   // `scripts/shots.mjs` serves the page.
-  "reader-dialog": { screen: <ArtifactView address="http://127.0.0.1:47811/api/preview/sample/" onLink={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
+  "reader-dialog": { screen: <ArtifactView address="http://127.0.0.1:47811/api/preview/sample/" page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
   "comments-list": { screen: <Reader sheet="half" /> },
   "comments-full": { screen: <Reader sheet="full" /> },
   "header-and-icons": { screen: <HeaderAndIcons /> },

@@ -7,7 +7,7 @@ export default function Folder() {
   const { id, name } = useLocalSearchParams<{ id: string; name: string }>(), { current } = useData().accounts;
   // The folder belongs to the account that was open when the person tapped it.
   const [library] = useState(current);
-  return library && library.id === current?.id && !current.expired ? <FolderPage library={library} folder={{ id, name }} /> : <Home />;
+  return library && library.id === current?.id && !current.expired ? <FolderPage library={library} folder={{ id, name }} onBack={() => router.dismissTo("/")} /> : <Home />;
 }
 
 /** The first page says why the library cannot be shown. */

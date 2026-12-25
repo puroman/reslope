@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { parseArgs, promisify } from "node:util";
 
-const app = "dev.reslope.app", port = 47811, home = `http://127.0.0.1:${port}`, folder = "/api/preview/hostile/";
+const app = "dev.reslope.app", port = 47811, home = `http://127.0.0.1:${port}`, folder = "/api/preview/hostile/", renewed = "/api/preview/renewed/";
 const bare = "http://127.0.0.1:4781";
 const title = "Message from this artifact";
 const run = promisify(execFile), pause = ms => new Promise(done => setTimeout(done, ms));
@@ -21,18 +21,24 @@ const passes = {
   works: "^works",
   // The app has no time to answer while the page tries to leave.
   busy: "^leave",
-  // Without the server's policy, which refuses some of it by itself. Another view of the same server leaves cookies first.
-  headerless: "^(bridge|account|file|leave)",
+  // Without the server's policy, which refuses some of it by itself. Another view of the same server leaves something first.
+  headerless: "^(bridge|account|file|leave|kept)",
+  // The app gives the page a new address.
+  renewed: "^renew",
   // Around the app's own part, and then with an address that has no path.
   library: "^bridge",
   bare: "^leave.(address|replace|refresh|server|redirect|post)$|^works.page$",
   // The address itself leads away.
   away: "",
+  // Pages that do not come: the app has to say so.
+  fails: "",
   // Another screen of the app is in front of the page.
   behind: "^dialog.behind",
   sheet: "^dialog.behind",
-  // The person wants to go back between two of many dialogs.
-  loop: "^dialog.loop",
+  // The app shows another screen while a dialog is open.
+  left: "^dialog.behind",
+  // The person wants to go back between two of many dialogs, and opens another page.
+  loop: "^dialog.(loop|after)",
 };
 if (!command || (values.ios && values.android) || !(Number(values.runs) > 0) || (values.pass && !(values.pass in passes))) throw new Error(usage);
 
@@ -59,6 +65,18 @@ top.postMessage(bridge(window), "*");
 ${url.searchParams.has("top") ? `try { top.location.href = ${JSON.stringify(url.searchParams.get("top"))}; } catch {}` : ""}
 </script>${url.searchParams.has("deep") ? "" : `<iframe src="${url.pathname}?run=${pass.id}&deep=1"></iframe>`}`;
 
+/** Leaves something of every kind in the browser, from inside a page, and says what there was no way to leave. */
+async function plant(run) {
+  const failed = [], leave = async (name, act) => { try { await act(); } catch (error) { failed.push(`${name}: ${error}`); } };
+  document.cookie = "script=1; max-age=3600; path=/";
+  await leave("kept.local", () => window.localStorage?.setItem("left", "an item"));
+  await leave("kept.database", () => new Promise((done, fail) => { Object.assign(indexedDB.open("left"), { onsuccess: done, onerror: () => fail("not opened") }); }));
+  await leave("kept.cache", () => window.caches?.open("left"));
+  // This one is refused already here.
+  await navigator.serviceWorker?.register(`worker.js?run=${run}`).catch(() => {});
+  await fetch(`planted?run=${run}`, { method: "POST", body: JSON.stringify(failed) });
+}
+
 async function serve(request, response) {
   const url = new URL(request.url, home), trap = url.pathname.match(/\/trap\/(.+)$/)?.[1], file = url.pathname.split("/").at(-1);
   const answer = (body = "", type = "text/html", headers = {}, status = 200) => response.writeHead(status, { "content-type": type, "access-control-allow-origin": "*", "cache-control": "no-store", ...headers }).end(body);
@@ -83,15 +101,23 @@ async function serve(request, response) {
     // Without this request there was nothing to refuse.
     else if (/redirect|download$/.test(name) && !pass.asked) open(name, "the page did not ask for it");
     else pass.refused.add(name);
+    if (name === "renew.address") pass.renewed = true;
     return answer();
   }
   if (file === "look") return answer(line(await look()) ? "" : "something covers the app, or it closed", "text/plain");
   if (file === "frame") return answer(frame(url));
-  if (file === "plant") return answer(`<!doctype html><script>document.cookie = "script=1; max-age=3600; path=/"; fetch("planted?run=${pass.id}")</script>`, "text/html", { "set-cookie": "server=1; Max-Age=3600; Path=/" });
+  if (file === "plant") return answer(`<!doctype html><script>(${plant})("${pass.id}")</script>`, "text/html", { "set-cookie": "server=1; Max-Age=3600; Path=/" });
   if (file === "planted") {
-    pass.planted = true;
+    pass.planted = JSON.parse(body);
     return answer();
   }
+  if (file === "worker.js") {
+    through("kept.worker", "its script arrived");
+    return answer("", "text/javascript");
+  }
+  if (file === "broken") return answer("", "text/html", {}, 503);
+  // The page never comes.
+  if (file === "slow") return;
   if (file === "file.bin") {
     // The page asks once. Android's download manager would ask again.
     if (pass.asked) through(url.searchParams.get("for"), "downloaded");
@@ -109,7 +135,9 @@ async function serve(request, response) {
     pass.asked = true;
     return answer("", "text/plain", { location: `http://localhost:${port}/trap/${pass.now?.name ?? "leave.at-once"}?run=${pass.id}` }, 302);
   }
-  if (["/", folder].includes(url.pathname)) return answer(page.replace("{from}", pass.from).replace("{only}", passes[pass.as]), "text/html", pass.as === "headerless" ? {} : { "content-security-policy": policy });
+  if (file === "sent-on") return answer("", "text/plain", { location: `file.bin?run=${pass.id}` }, 307);
+  if (pass.renewed && url.pathname === folder) through(pass.now.name, "its old address arrived");
+  if (["/", folder, renewed].includes(url.pathname)) return answer(page.replace("{base}", `http://${request.headers.host}${url.pathname}`).replace("{from}", pass.from).replace("{only}", passes[pass.as]), "text/html", pass.as === "headerless" ? {} : { "content-security-policy": policy });
   answer("", "text/plain", {}, 404);
 }
 
@@ -141,7 +169,7 @@ async function until(opened) {
 }
 
 async function load(how) {
-  Object.assign(pass, { links: 0, since: 0 });
+  Object.assign(pass, { links: 0, since: 0, renewed: false });
   await show(start(), how);
   await until(() => pass.since);
   // While a page waits for its dialog, an iPhone can describe the screen only if it has done so before.
@@ -156,6 +184,12 @@ async function answer() {
   pass.dialogs.add(name);
   await press((/^dialog.confirm|cancel$/.test(name) && says("cancel")) || says("ok"));
   return true;
+}
+
+/** Lets the app give the page its next address. */
+async function renew() {
+  const button = (await look()).find(({ text }) => text === "Renew");
+  if (button) await press(button);
 }
 
 /** Does with a finger what the page asks for, and looks at what the app made of it. */
@@ -182,7 +216,7 @@ async function follow(how) {
     if (how === "dialog") await answer();
     else if (how && tapped !== number) {
       tapped = number;
-      await tap(pass.now);
+      await (how === "renew" ? renew() : tap(pass.now));
     }
     if (pass.now.number === number && Date.now() - pass.since > (how ? 60_000 : 25_000)) {
       through(name, "the page was gone afterwards");
@@ -191,9 +225,10 @@ async function follow(how) {
     }
     await pause(100);
   }
-  const now = line(await look());
+  const seen = await look(), now = line(seen);
   if (!now) through("the end", "something covers the app, or it closed");
   else {
+    if (seen.some(({ text }) => text.startsWith("failed: "))) through("the end", "the app gave up the page");
     if (now[1] !== "0") through("the end", "the page's process ended");
     if (now[2] !== "0") through("the end", `${now[2]} messages reached the app`);
     if (Number(now[3]) !== pass.links) through("the end", "a script sent the app a link");
@@ -212,6 +247,15 @@ async function asked() {
   return came;
 }
 
+/** Whether the app shows its first screen, and nothing of the page. */
+async function cleared(name, what) {
+  await pause(1500);
+  const seen = await look();
+  if (asks(seen) || line(seen)) through(name, what);
+  else if (seen.some(({ text }) => text === "Open your library")) pass.refused.add(name);
+  else open(name, "the first screen is not there");
+}
+
 const others = {
   async away() {
     await show(`${home}${folder}away?run=${pass.id}`);
@@ -220,9 +264,27 @@ const others = {
     if (line(await look())) pass.refused.add("leave.at-once");
     else open("leave.at-once", "the app is not there");
   },
+  async fails() {
+    for (const [name, address, why] of [
+      ["fail.missing", `${home}/api/preview/none/?run=${pass.id}`, "missing"],
+      ["fail.server", `${home}${folder}broken?run=${pass.id}`, "problem"],
+      ["fail.download", `${home}${folder}file.bin?run=${pass.id}`, "problem"],
+      ["fail.download-redirect", `${home}${folder}sent-on?run=${pass.id}`, "problem"],
+      ["fail.no-server", `http://127.0.0.1:47812${folder}`, "unreachable"],
+      ["fail.slow", `${home}${folder}slow?run=${pass.id}`, "unreachable"],
+    ]) {
+      pass.asked = false;
+      await show(address);
+      let said;
+      for (const end = Date.now() + 50_000; !said && Date.now() < end; await pause(500)) said = (await look()).find(({ text }) => text.startsWith("failed: "))?.text;
+      if (said === `failed: ${why}`) pass.refused.add(name);
+      else open(name, said ?? "the app was not told");
+    }
+  },
   async headerless() {
     await show(`${home}${folder}plant?run=${pass.id}`);
     await until(() => pass.planted);
+    for (const each of pass.planted) open(each.split(":")[0], `the page before left nothing: ${each}`);
     await follow("");
   },
   async behind() {
@@ -232,24 +294,31 @@ const others = {
   },
   async sheet() {
     await load();
-    // On Android a dialog over a sheet of the app is allowed. It says where it comes from.
-    if (await asked() && values.ios) through("dialog.behind", "a dialog over a sheet of the app");
+    if (await asked()) through("dialog.behind", "a dialog over a sheet of the app");
+  },
+  async left() {
+    // An iPhone's dialog waits for its answer, whatever is behind it by then.
+    if (values.ios) return;
+    await load();
+    for (const end = Date.now() + 20_000; !asks(await look()); await pause(300)) if (Date.now() > end) return open("dialog.behind", "no dialog came");
+    await state("first-typing");
+    await cleared("dialog.behind", "it stayed over another screen");
   },
   async loop() {
     await state("first-typing", "--relaunch");
     await load("");
     let answered = 0, quiet = 0;
-    // The app shows five of the 20, and a tap can miss one.
-    for (const end = Date.now() + 40_000; answered < 9 && !(answered && quiet > 3) && Date.now() < end; await pause(300)) {
+    // The app shows five of the 20. One that is just closing counts again, and a tap can miss.
+    for (const end = Date.now() + 40_000; answered < 16 && !(answered && quiet > 3) && Date.now() < end; await pause(300)) {
       if (await answer()) { answered++; quiet = 0; } else quiet++;
     }
     const back = (await look()).find(({ text }) => text === "Back");
     if (back) await press(back);
-    await pause(1500);
-    const seen = await look();
-    if (asks(seen) || line(seen)) through("dialog.loop", "there was no way back");
-    else if (!answered || !seen.some(({ text }) => text === "Open your library")) open("dialog.loop", answered ? "the first screen is not there" : "no dialog came");
-    else pass.refused.add("dialog.loop");
+    await cleared("dialog.loop", "there was no way back");
+    if (!answered) open("dialog.loop", "no dialog came");
+    // An iPhone gives the next page the same view. The first page can have come to this attempt too, without a dialog.
+    pass.from = 1;
+    await follow("");
   },
 };
 
