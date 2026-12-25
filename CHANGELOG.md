@@ -44,6 +44,10 @@ This file lists the changes people notice in each release: what is new, what is 
 - **An error page no longer shows instructions meant for agents.** Agents still find them in the page source and in the answer of the server. ([#212](https://github.com/puroman/reslope/issues/212))
 - **Settings shows no value that it could not load.** It says so and offers to try again. Before, it could show the text of the server's error.
 
+### Fixed
+
+- **A refused publication key now says what to do.** If the key of `reslope publish` or `update` belongs to other files or options, or to a cancelled upload, the command says that this attempt published nothing, how to see what the key published, and to choose a new `--operation-key`.
+
 ## 0.3.5 (2026-12-25)
 
 Share now fits in one dialog, and commands replace the browser editor, the publishing bookmark, Explore and the notifications page. You can administer a server from the command line and approve extra permissions for a personal token in your browser.
