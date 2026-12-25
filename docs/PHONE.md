@@ -1,0 +1,49 @@
+# Reslope on your phone
+
+The app shows the artifacts of your Reslope server on an iPhone or an Android phone. It is still in development and not released: there is no version to install yet.
+
+## What you need
+
+- The address of your server, as your browser shows it, for example `reslope.example.com`.
+- A server on version 0.3.3 or newer that people sign in to. If the app says that the server is too old or that sign-in is not set up, ask the person who runs it.
+
+Some servers only answer on a company network or VPN. Your phone has to be on it too.
+
+## Sign in
+
+Enter the address and tap **Sign in**. Your phone's browser opens. Sign in there as usual and approve the app. You then come back to it by yourself.
+
+If your sign-in ends, the library stays in the app, and its page asks you to sign in again.
+
+## Use several servers and accounts
+
+Tap the name at the top, then **Add server**. You can also add another account on the same server. The same menu switches between them. Nothing of one account shows up in another.
+
+## Find an artifact
+
+- **All** has the newest artifacts and your pinned ones at the top. **Folders** has the folders that you made in the browser.
+- **Search** looks while you type. Before you type, it offers what you opened and searched for last on this phone.
+- **Pin** an artifact to keep it at the top: touch and hold it, then choose **Pin**. The pin is there in your browser too.
+- For two columns with smaller pictures, open **Settings** and change **Library layout**.
+
+An artifact opens in your phone's browser. You may have to sign in there once more.
+
+## Share a link
+
+Touch and hold an artifact, then choose **Share**. You pass on its address and nothing else: sharing changes nobody's access. To let more people open it, change its access in the browser.
+
+## Servers without encryption
+
+If the address of a server starts with `http://`, anyone on the network between your phone and the server can read your pages and your sign-in. The app refuses such servers until you turn on **Allow unencrypted servers** in **Settings**. Use an `https://` address if the server has one.
+
+## Sign out
+
+Tap the name at the top, open **Settings**, choose the account and tap **Sign out**. The app then deletes from the phone your sign-in, the pictures it kept, and what you opened and searched for. Your artifacts stay on the server.
+
+This also works without a connection. The server may then still list the phone among your connected apps, and you can remove it there in the browser.
+
+## Report a problem
+
+Open **Settings** and tap **Report a problem**. A form opens in your browser, on GitHub, where you need an account. Everyone can read what you write there, so leave out private addresses, names and pictures. Say what you did, what happened, which phone you have, and the version at the end of **Settings**.
+
+If you found a security problem, [report it privately](../SECURITY.md).

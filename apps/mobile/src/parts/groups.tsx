@@ -1,5 +1,5 @@
 import { Button, Form, HStack, Image, LabeledContent, Picker, RNHostView, Section, Spacer, Text, VStack } from "@expo/ui/swift-ui";
-import { accessibilityElement, accessibilityHidden, background, font, foregroundStyle, listRowBackground, listRowInsets, pickerStyle, scrollContentBackground, scrollEdgeEffectStyle, tag, tint } from "@expo/ui/swift-ui/modifiers";
+import { accessibilityElement, accessibilityHidden, accessibilityHint, background, font, foregroundStyle, listRowBackground, listRowInsets, pickerStyle, scrollContentBackground, scrollEdgeEffectStyle, tag, tint } from "@expo/ui/swift-ui/modifiers";
 import { useWindowDimensions } from "react-native";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useColors } from "@/theme";
@@ -18,6 +18,7 @@ type PlainRow = BaseRow & {
   icon?: never;
   kind?: never;
   opens?: never;
+  hint?: never;
   onPress?: never;
 } & ({ value: string; subtitle?: never } | { subtitle: string; value?: never });
 
@@ -28,6 +29,8 @@ type ActionRow = BaseRow & {
   kind?: "action" | "danger";
   /** What a tap leads to: another screen, a choice in a menu, or the browser. */
   opens?: "screen" | "choice" | "browser";
+  /** What a screen reader says after the title, where the eye sees nothing of it. */
+  hint?: string;
   onPress: () => void;
 } & ({ subtitle?: string; value?: never } | { subtitle?: never; value?: string });
 
@@ -106,7 +109,7 @@ function GroupRow(row: Row) {
     );
   }
 
-  const { title, value, icon, kind, opens, onPress } = row;
+  const { title, value, icon, kind, opens, hint, onPress } = row;
   const quiet = foregroundStyle(colors["muted-foreground"]);
   const strong = [
     font({ textStyle: "body", weight: kind === "danger" ? "regular" : "medium" }),
@@ -122,7 +125,7 @@ function GroupRow(row: Row) {
   );
   if (!onPress) return <HStack modifiers={[card, accessibilityElement("combine")]}>{texts}</HStack>;
   return (
-    <Button onPress={onPress} modifiers={[card]}>
+    <Button onPress={onPress} modifiers={hint ? [card, accessibilityHint(hint)] : [card]}>
       <HStack spacing={12}>
         {icon && <Image systemName={icons[icon] as SymbolName} modifiers={[...strong, accessibilityHidden(true)]} />}
         {texts}
