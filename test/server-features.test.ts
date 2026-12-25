@@ -25,6 +25,7 @@ const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> =
   "preview-address": "GET /api/v1/artifacts/:slug/preview-address",
   "token-sign-out": "DELETE /api/v1/me/tokens/current",
   "upload-cancel": "DELETE /api/v1/uploads/:versionId",
+  "upload-list": "GET /api/v1/uploads",
 };
 
 it("has a route behind every name", () => {

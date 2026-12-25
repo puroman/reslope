@@ -16,6 +16,21 @@ function partialFile({ title: path, files }: UploadSession) {
   return { chunks: chunks.map(({ bytes, sha256 }) => ({ bytes, sha256 })), path, nextIndex: chunks.length, bytes, sealed, finalized: joined };
 }
 
+export function uploadSummary({ versionId, files, packageOptions, title, targetSlug, createdAt }: UploadSession, parts: UploadSession[]) {
+  const source = packageOptions?.source ?? null;
+  let receivedFiles = files.length, receivedBytes = files.reduce((sum, file) => sum + file.bytes, 0);
+  for (const part of parts) {
+    const { joined, sealed, bytes } = chunkState(part.files);
+    if (joined || (source === "archive" && files.length)) continue;
+    receivedBytes += bytes;
+    if (sealed) receivedFiles++;
+  }
+  return {
+    versionId, source, name: packageOptions?.source === "archive" ? packageOptions.name ?? null : null, title, targetSlug,
+    receivedFiles, receivedBytes, createdAt, expiresAt: createdAt + UPLOAD_SESSION_TTL_MS,
+  };
+}
+
 export async function GET(request: Request, context: { params: Promise<{ versionId: string }> }): Promise<Response> {
   try {
     await assertPresentedBearerAlive(request, await resolveSession(request));
@@ -26,9 +41,8 @@ export async function GET(request: Request, context: { params: Promise<{ version
     if (!upload) return json({ error: "Upload session not found or expired", code: "upload_not_found" }, 404);
     const parts = await listUploadSessionsForTarget(`mcp-parts:${upload.ownerKey}`, versionId);
     return json({
-      partialFiles: parts.map(partialFile), versionId, status: "uploading",
+      ...uploadSummary(upload, parts), partialFiles: parts.map(partialFile), status: "uploading",
       files: upload.files.map(file => file.relpath === PACKAGE_ORIGINAL ? { ...file, relpath: "original" } : file),
-      expiresAt: upload.createdAt + UPLOAD_SESSION_TTL_MS,
     });
   } catch (error) {
     return error instanceof OperationError ? json({ error: error.message, code: error.code }, error.statusCode) : errorResponse(error);
