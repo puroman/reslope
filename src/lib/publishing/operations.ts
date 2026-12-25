@@ -88,6 +88,11 @@ export async function completeOperation(q: Query, { id, lease }: Attempt, status
   if (!saved.length) throw new OperationError("Publication attempt was superseded; query its operation status", "operation_superseded");
 }
 
+/** Frees the key of an attempt that will never publish. An answer that was saved stays. */
+export async function forgetOperation(q: Query, { id, lease, owner }: Attempt & { owner: string }): Promise<void> {
+  await q("DELETE FROM publish_operations WHERE id=$1 AND lease=$2 AND state='running' AND owner_key=$3", [id, lease, owner]);
+}
+
 /** Lets the next retry start at once. */
 export async function releaseOperation(q: Query, { id, lease }: Attempt): Promise<void> {
   await q("UPDATE publish_operations SET lease_until=0 WHERE id=$1 AND lease=$2 AND state='running'", [id, lease]);
