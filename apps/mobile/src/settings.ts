@@ -1,7 +1,7 @@
 import { setBackgroundColorAsync } from "expo-system-ui";
 import { useSyncExternalStore } from "react";
 import { Uniwind } from "uniwind";
-import { appearances, type Appearance } from "@/data";
+import { appearances, type Appearance, type Place } from "@/data";
 import { jsonFile } from "@/files";
 
 const file = jsonFile("settings.json");
@@ -17,11 +17,13 @@ function show(appearance: Appearance) {
   void setBackgroundColorAsync(null).catch(() => {});
 }
 
-function load(): { allowsHttp: boolean; twoColumns: boolean; appearance: Appearance } {
-  let kept: { allowsHttp?: unknown; twoColumns?: unknown; appearance?: unknown } | null | undefined;
+function load(): { allowsHttp: boolean; twoColumns: boolean; appearance: Appearance; controlsPlace: Place } {
+  let kept: { allowsHttp?: unknown; twoColumns?: unknown; appearance?: unknown; controlsPlace?: Partial<Record<keyof Place, unknown>> | null } | null | undefined;
   try { kept = JSON.parse(file.read() ?? ""); } catch { /* Nothing is kept yet, or it cannot be read. */ }
+  const { side, height } = kept?.controlsPlace ?? {};
   // Only a clear yes counts.
-  return { allowsHttp: kept?.allowsHttp === true, twoColumns: kept?.twoColumns === true, appearance: appearances.find(each => each === kept?.appearance) ?? "system" };
+  return { allowsHttp: kept?.allowsHttp === true, twoColumns: kept?.twoColumns === true, appearance: appearances.find(each => each === kept?.appearance) ?? "system",
+    controlsPlace: { side: side === "left" ? side : "right", height: typeof height === "number" && height >= 0 && height <= 1 ? height : 0 } };
 }
 
 /** "Allow unencrypted servers": whether the app may use http, for all servers. */
@@ -31,6 +33,9 @@ export const setAllowsHttp = (on: boolean) => change({ allowsHttp: on });
 
 /** "Library layout", for all accounts. */
 export const setTwoColumns = (on: boolean) => change({ twoColumns: on });
+
+/** Where the person left the round button of an open artifact, for all artifacts. */
+export const setControlsPlace = (place: Place) => change({ controlsPlace: place });
 
 /** "Appearance", for the whole app. */
 export function setAppearance(appearance: Appearance) {
@@ -56,3 +61,4 @@ function subscribe(listener: () => void) {
 export const useAllowsHttp = () => useSyncExternalStore(subscribe, allowsHttp);
 export const useTwoColumns = () => useSyncExternalStore(subscribe, () => settings.twoColumns);
 export const useAppearance = () => useSyncExternalStore(subscribe, () => settings.appearance);
+export const useControlsPlace = () => useSyncExternalStore(subscribe, () => settings.controlsPlace);
