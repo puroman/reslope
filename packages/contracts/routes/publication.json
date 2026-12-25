@@ -1226,7 +1226,8 @@
         "url",
         "versionId",
         "binding",
-        "expiresAt"
+        "expiresAt",
+        "sharedData"
       ],
       "properties": {
         "url": {
@@ -1245,6 +1246,10 @@
         "expiresAt": {
           "type": "integer",
           "description": "When the address ends, in milliseconds since 1970. Losing access ends it sooner."
+        },
+        "sharedData": {
+          "type": "boolean",
+          "description": "Whether the version uses shared data, which does not work at this address."
         }
       }
     }

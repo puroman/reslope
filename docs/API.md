@@ -340,9 +340,12 @@ A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/previe
   "url": "https://your-server/api/preview/q3~v3.…/",
   "versionId": "ver_…",
   "binding": "5f0c1c1e-…",
-  "expiresAt": 1798144200000
+  "expiresAt": 1798144200000,
+  "sharedData": false
 }
 ```
+
+`sharedData` says whether the version uses [shared data](ARTIFACT-DATA.md), which does not work at this address. Open such an artifact in the browser. A server before 0.3.9 leaves the field out.
 
 Check that `url` is on the server you asked, as `previewAddress` in `packages/client` does, and load it in the web view. The page stays in the same [sandbox](../SECURITY.md#uploaded-pages) as in the web app.
 

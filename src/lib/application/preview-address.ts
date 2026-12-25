@@ -2,6 +2,7 @@
 // opens it without cookies, because the access key in it stands in for them.
 import { randomUUID } from "node:crypto";
 import { errorResponse, privateJson } from "@/lib/api-http";
+import { getVersion } from "@/lib/db-sites";
 import { authorizePreview, previewReaderBinding } from "@/lib/preview-access";
 import { previewBaseHref, readScopedPreviewKey } from "@/lib/preview-key";
 import { requestBase } from "@/lib/public-base";
@@ -25,11 +26,13 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     const grant = access && await readScopedPreviewKey(access.key, site);
     const session = grant?.sessionId ? await resolveSession(request) : null;
     if (!grant || (grant.sessionId && session?.id !== grant.sessionId)) return privateJson({ error: "site not found" }, 404);
+    const version = await getVersion(access.versionId);
     const answer: PreviewAddress = {
       url: new URL(previewBaseHref(site.slug, access.key), requestBase(request)).href,
       versionId: access.versionId,
       binding,
       expiresAt: Math.min(grant.expiresAt, session?.expiresAt ?? Infinity, session?.absoluteExpiresAt ?? Infinity),
+      sharedData: Boolean(version?.capabilities.db),
     };
     return privateJson(answer);
   } catch (error) {
