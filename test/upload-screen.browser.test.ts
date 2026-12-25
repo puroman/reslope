@@ -7,7 +7,6 @@ import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { build } from "vite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { rbacQuery } from "@/lib/db";
-import { bookmarkletSource } from "@reslope/ui/upload/bookmarklet";
 import { createSite, replaceSiteContent } from "@/lib/sites";
 import type { UploadInput } from "@/lib/types";
 import { folderFiles, testAudit } from "./helpers";
@@ -135,25 +134,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       await dropFolder(site);
       await submitted();
       expect(await api.publishedTitles()).toHaveLength(1);
-    });
-
-    it("publishes the page from the bookmarklet once when the answer is lost", async () => {
-      await page.goto(origin);
-      api.loseAnswer(isPost("/api/v1/artifacts"));
-      const target = browser.waitForTarget(item => item.url() === origin + "/receive");
-      await page.evaluate(() => {
-        const receiver = window.open("/receive")!;
-        window.addEventListener("message", event => {
-          if (event.data?.__reslopeReady) receiver.postMessage({ __reslopePage: { html: "<h1>Hi</h1>", title: "Open page", url: "file:///report.html" } }, location.origin);
-        });
-      });
-      const receiver = (await (await target).page())!;
-      await receiver.waitForSelector(".pfp-actions button");
-      await receiver.click(".pfp-actions button");
-      await receiver.waitForFunction(() => document.querySelector(".upload-error-slot")?.textContent);
-      await receiver.click(".pfp-actions button");
-      await receiver.waitForFunction(() => document.body.dataset.published);
-      expect(await api.publishedTitles()).toEqual(["Open page"]);
     });
   });
 
@@ -323,45 +303,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     await page.keyboard.press("Escape");
     await page.waitForSelector('[role="dialog"]', { hidden: true });
     expect(api.count(exchange => exchange.method !== "GET")).toBe(0);
-  });
-
-  describe("the bookmark button", () => {
-    const BUTTON = '.publish-bookmark a[draggable][href^="javascript:"]';
-
-    it.each(["click", "Enter", "Space"] as const)("explains the drag on %s and never runs the bookmark", async how => {
-      await page.goto(`${origin}/setup`);
-      await page.waitForSelector(BUTTON);
-      // A screen reader announces text that appears in a region it already knows.
-      const status = () => page.evaluate(() => document.querySelector(".publish-bookmark [role=status]")?.textContent);
-      const before = await status();
-      await page.evaluate(() => { window.open = () => { document.body.dataset.ran = "true"; return window; }; });
-      if (how === "click") await page.click(BUTTON);
-      else { await page.focus(BUTTON); await page.keyboard.press(how); }
-      // A javascript: address runs in a later task.
-      await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 200)));
-      expect(await page.evaluate(() => document.body.dataset.ran)).toBeUndefined();
-      expect(page.url()).toBe(`${origin}/setup`);
-      expect(before).toBe("");
-      expect(await status()).toContain("Drag this button to your bookmarks bar");
-    });
-
-    it.each([false, true])("drags as the bookmark script (after a click: %s)", async clicked => {
-      await page.goto(`${origin}/setup`);
-      const button = (await page.waitForSelector(BUTTON))!;
-      if (clicked) await button.click(); else await button.scrollIntoView();
-      const client = await page.createCDPSession();
-      await client.send("Input.setInterceptDrags", { enabled: true });
-      const dragged = new Promise<{ mimeType: string; data: string; title?: string }[]>(resolve =>
-        client.once("Input.dragIntercepted", ({ data }) => resolve(data.items)));
-      const { x, y } = await button.clickablePoint();
-      // Chrome hands the drag only to the session that moves the mouse.
-      const mouse = (type: "mousePressed" | "mouseMoved", by = 0) => client.send("Input.dispatchMouseEvent", { type, x: x + by, y: y + by, button: "left", buttons: 1, clickCount: 1 });
-      await mouse("mousePressed");
-      for (const by of [5, 30, 60]) void mouse("mouseMoved", by).catch(() => {});
-      const link = (await dragged).find(({ mimeType }) => mimeType === "text/uri-list")!;
-      expect(decodeURI(link.data)).toBe(bookmarkletSource(origin));
-      expect(link.title?.trim()).toBe("Publish this page");
-    });
   });
 
   describe("a new version", () => {

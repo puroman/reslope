@@ -6,19 +6,13 @@ import { useUi } from "../runtime";
 import SharingHelp from "../sharing/sharing-help";
 import { RailGroup } from "./rail-group";
 import { TagRail } from "./tag-rail";
-import type { DirectoryView } from "./core/navigation";
 
-export type FeedView = DirectoryView;
+export type FeedView = "feed" | "list" | "grid";
 type Display = {
   view: FeedView; setView(value: FeedView): void; pageSize: DirectoryPageSize; setPageSize(value: string): void;
   sort: string; setSort(value: string): void;
   selection?: { active: boolean; toggle(): void };
 };
-
-export function SortChoices() {
-  const { t } = useUi();
-  return <><option value="updated">{t("Recently updated")}</option><option value="title">{t("Title A–Z")}</option></>;
-}
 
 const displayRow = "col-span-full grid-cols-subgrid items-center gap-3";
 
@@ -37,7 +31,7 @@ export function DisplayMenu(options: Display) {
           options={modes.map(([value, label, Icon]) => ({ value, label, icon: <Icon aria-hidden="true" /> }))} />
       </Field>
       <Field label={t("Sort")} className={displayRow}>
-        <Select value={options.sort} name="sort" onChange={e => options.setSort(e.currentTarget.value)}><SortChoices /></Select>
+        <Select value={options.sort} name="sort" onChange={e => options.setSort(e.currentTarget.value)}><option value="updated">{t("Recently updated")}</option><option value="title">{t("Title A–Z")}</option></Select>
       </Field>
       <Field label={t("Results per page")} className={displayRow}>
         <Select value={options.pageSize} name="pageSize" onChange={e => options.setPageSize(e.currentTarget.value)}>

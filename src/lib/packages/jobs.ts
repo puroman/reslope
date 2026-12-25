@@ -72,6 +72,12 @@ export async function requeueJob(q: RbacQuery, versionId: string, owner: string 
     WHERE version_id=$2 AND owner_key=$3 AND state='failed' AND expires_at>$1 AND payload=$5`, [now, versionId, owner, payload, String(row.payload)]);
 }
 
+/** Its files are about to go. A retry that has already read the job finds another payload and changes nothing. */
+export async function giveUpFailedJob(q: RbacQuery, versionId: string, owner: string | null): Promise<void> {
+  const failure: Failure = { status: 409, body: { error: "The upload was cancelled" } };
+  await q("UPDATE package_jobs SET retryable=0,payload='{}',error=$3 WHERE version_id=$1 AND owner_key=$2 AND state='failed'", [versionId, owner, JSON.stringify(failure)]);
+}
+
 /** The oldest job that can start. An upload whose lease still runs may belong to a crashed worker that is not dead yet. */
 export async function nextJob(q: RbacQuery, now: number): Promise<string | null> {
   const [row] = await q(`SELECT version_id FROM package_jobs WHERE expires_at>$1 AND available_at<=$1

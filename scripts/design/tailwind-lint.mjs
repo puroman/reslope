@@ -5,11 +5,11 @@ import tailwind from "eslint-plugin-better-tailwindcss";
    `place` or `overflow`: its typos would pass. Name those hooks in full in the second list. */
 const hookAreas = [
   "account", "activity", "admin", "agent", "app", "artifact", "as", "authorization", "avatar", "brand", "bulk",
-  "claim", "command", "comment", "comparison", "connection", "copy", "device", "discussion", "ds", "editor", "fork",
-  "fs", "guide", "header", "home", "indicator", "is", "job", "lib", "love", "more", "notifications?", "official",
-  "package", "page", "peek", "pfp", "presentation", "progressive", "publish", "quick", "reader", "scope", "session",
-  "share", "sharing", "shell", "site", "skip", "tenant", "theme", "thread", "token", "unified", "upload", "ve", "ver",
-  "version", "viewer", "visual", "vp",
+  "claim", "command", "comment", "comparison", "connection", "copy", "device", "discussion", "ds", "fork",
+  "fs", "guide", "header", "home", "indicator", "is", "job", "lib", "love", "notifications?", "official",
+  "package", "page", "peek", "presentation", "progressive", "quick", "reader", "scope", "session",
+  "share", "sharing", "shell", "site", "skip", "tenant", "theme", "thread", "token", "unified", "upload", "ver",
+  "version", "viewer",
 ];
 const hookNames = [
   "auth-(?:menu|slot)", "container", "data-freshness-label", "inline-upload-feedback", "overflow-menu(?:-scrim)?",

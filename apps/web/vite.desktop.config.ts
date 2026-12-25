@@ -14,7 +14,6 @@ const replacements = new Map([
   [at("src/approval.tsx"), desktop + "approval.tsx"],
   [at("src/device-approval.tsx"), desktop + "device-approval.tsx"],
   [at("src/passcode-submit.ts"), desktop + "passcode-submit.ts"],
-  [at("../../packages/ui/editor/html-frame.tsx"), desktop + "html-frame.tsx"],
   [at("../../packages/contracts/src/instance.ts"), desktop + "instance.ts"],
   [at("../../packages/ui/user-avatar.tsx"), desktop + "user-avatar.tsx"],
 ]);
@@ -59,7 +58,7 @@ export default defineConfig({
     license: { fileName: "licenses.json" },
     outDir: at("dist/desktop"),
     emptyOutDir: true,
-    rolldownOptions: { input: [desktop + "index.html", desktop + "desktop-frame.html"] },
+    rolldownOptions: { input: desktop + "index.html" },
     // Chromium preloads modules itself, and the page may fetch only from the server's API.
     modulePreload: { polyfill: false },
   },

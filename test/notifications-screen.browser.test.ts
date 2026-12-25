@@ -21,7 +21,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Notifications in the browser", () => {
     await page.setViewport({ width: 1280, height: 900 });
     await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
   });
-  const open = (path = "/") => page.goto(screen.origin + path);
+  const open = async () => {
+    await page.goto(screen.origin + "/");
+    await page.locator(".notification-bell").click();
+  };
   const click = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`).click();
   const filter = (name: string) => page.locator(`::-p-aria([name="${name}"][role="radio"])`).click();
   const idle = () => page.waitForSelector('.notification-list[aria-busy="false"]');
@@ -113,25 +116,13 @@ describe.skipIf(!process.env.E2E_CHROME)("Notifications in the browser", () => {
     await shows("Ben");
   });
 
-  it("opens in a drawer from the bell and gives the focus back", async () => {
-    await open("/bell");
-    await click("Notifications · unread updates");
+  it.each([1280, 390])("opens in a drawer from the bell and gives the focus back at %i px", async width => {
+    await page.setViewport({ width, height: 844 });
+    await open();
     await shows("Ada", "Ben", "Cleo", "hidden");
-    expect(await page.$eval('[role=dialog] a[href="/notifications"]', link => link.textContent)).toContain("View all notifications");
     await page.keyboard.press("Escape");
     await page.waitForSelector("[role=dialog]", { hidden: true });
     expect(await page.$eval(".notification-bell", bell => bell === document.activeElement)).toBe(true);
-  });
-
-  it("returns focus to the account button if narrowing the window hid the bell", async () => {
-    await open("/bell");
-    await click("Notifications · unread updates");
-    await idle();
-    await page.setViewport({ width: 390, height: 844 });
-    await page.waitForSelector(".notification-bell", { hidden: true });
-    await page.keyboard.press("Escape");
-    await page.waitForSelector("[role=dialog]", { hidden: true });
-    expect(await page.$eval(".avatar", button => button === document.activeElement)).toBe(true);
   });
 
   it("clears the bell although an older check answers after the last one was marked", async () => {
@@ -143,8 +134,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Notifications in the browser", () => {
         return response;
       };
     });
-    await open("/bell");
-    await click("Notifications · unread updates");
+    await open();
     await shows("Ada", "Ben", "Cleo", "hidden");
     await page.evaluate(() => {
       const page = window as unknown as { late?: Promise<void>; deliver?: () => void };

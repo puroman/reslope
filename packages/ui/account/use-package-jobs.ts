@@ -50,11 +50,6 @@ function tasks(userId: string | null | undefined, base: string, request: typeof 
       const { jobs } = await response.json() as { jobs: Job[] };
       if (signal.aborted) return;
       if (!Array.isArray(jobs)) throw new Error();
-      for (const job of jobs) {
-        if (job.status === "completed" && typeof job.result?.editToken === "string") {
-          try { localStorage.setItem("sites:editToken:" + job.result.slug, job.result.editToken); } catch { /* Storage is optional. */ }
-        }
-      }
       update({ jobs, now: Date.now(), loaded: true, error: "" });
     } catch {
       if (!signal.aborted) update({ now: Date.now(), loaded: true, error: "Could not refresh package processing. Your tasks continue in the background." });

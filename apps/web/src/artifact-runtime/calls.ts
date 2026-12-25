@@ -32,7 +32,6 @@ type Calls = {
   published: () => void;
   newKey: () => string;
   save: (data: Blob, filename: string) => void;
-  readOnly?: boolean;
   commentComposer?: { readonly current: ((target?: CommentComposerTarget) => boolean) | null };
   confirmDownload?: ConfirmRuntimeDownload;
 };
@@ -70,16 +69,11 @@ export function pageCalls(host: Calls) {
     const grants = { ...data };
     if (!host.commentComposer?.current) delete grants.comments;
     if (!host.confirmDownload) delete grants.downloads;
-    if (host.readOnly) { delete grants.artifact; delete grants.self; }
     return grants;
   }
 
   function act(id: number, input: RuntimeAction, name?: RuntimeCapability) {
     const running = input.action === "connector_run";
-    if (host.readOnly) {
-      if (running || input.action === "metadata") { fail(id, errors.unavailable); return; }
-      if (input.action === "can" && input.operation === "write") { send({ id, result: false }); return; }
-    }
     void run(id, "runtime", async task => {
       const reply = await ask(input, task, running ? { timeoutMs: connectorTimeoutMs - 1000, explained: () => true } : undefined);
       if (running && reply && reply.status !== 200) {
@@ -128,7 +122,6 @@ export function pageCalls(host: Calls) {
     publish(id: number, params: unknown) {
       const input = runtimePublishRequest.safeParse(params);
       if (!input.success) { fail(id, errors.invalid); return; }
-      if (host.readOnly) { fail(id, errors.readOnlyPublish); return; }
       void run(id, "publication", async ({ signal }) => {
         const reply = await site({ path: "/runtime/publish", body: JSON.stringify(input.data), signal, timeoutMs: writeTimeoutMs,
           explained: status => status !== 404 });

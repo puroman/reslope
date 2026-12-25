@@ -1,8 +1,10 @@
 import { errorResponse, json, readBodyWithinUploadLimit } from "@/lib/api-http";
+import { assertPresentedBearerAlive, AuthError, EditForbiddenError, InsufficientScopeError } from "@/lib/auth";
 import { sha256hex } from "@/lib/crypto";
 import * as accounts from "@/lib/db-accounts";
 import { createPublishTokenSecret } from "@/lib/publish-token";
 import { checkRateLimit } from "@/lib/ratelimit";
+import { resolveSession } from "@/lib/session";
 import { personalTokens } from "@/lib/sign-in/accounts";
 import { browserAccount } from "./boundary";
 
@@ -34,5 +36,22 @@ export async function DELETE(request: Request, route: { params: Promise<{ id: st
     const owner = await browserAccount(request, true);
     const removed = await accounts.revokePublishToken((await route.params).id, owner);
     return removed ? json({ ok: true }) : json({ error: "No active token with this id" }, 404);
+  } catch (error) { return errorResponse(error); }
+}
+
+const appToken = () => new EditForbiddenError("This is an app's token. End it with POST /oauth/revoke");
+
+/** Ends the personal token that the request carries. It can name no other one. */
+export async function endCurrent(request: Request) {
+  try {
+    const session = await resolveSession(request, { readOnly: true }).catch(error => {
+      throw error instanceof InsufficientScopeError ? appToken() : error; // An app gets this advice whatever it may do.
+    });
+    await assertPresentedBearerAlive(request, session);
+    if (!session) throw new AuthError("Send the personal token that should end");
+    if (session.id.startsWith("oat:")) throw appToken();
+    if (!session.id.startsWith("pt:")) throw new EditForbiddenError("This is a browser session. End it with POST /api/v1/auth/logout");
+    await accounts.revokePublishToken(session.id.slice(3), session.userId);
+    return json({ ok: true });
   } catch (error) { return errorResponse(error); }
 }

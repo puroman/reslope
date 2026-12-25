@@ -6,6 +6,8 @@ import { OperationError } from "@/lib/publish-operation";
 import { resolveSession } from "@/lib/session";
 import { getUploadSession, ownerKeyFor, UPLOAD_SESSION_TTL_MS, type UploadSession } from "@/lib/upload-session";
 import { chunkState } from "@/lib/uploads/chunks";
+import { cancelUpload } from "./staged-upload";
+import { assertUploadOrigin } from "./upload-access";
 import { PACKAGE_ORIGINAL } from "@reslope/contracts/package-contract";
 
 /** What a client needs to continue a file that it was sending in chunks. */
@@ -31,4 +33,18 @@ export async function GET(request: Request, context: { params: Promise<{ version
   } catch (error) {
     return error instanceof OperationError ? json({ error: error.message, code: error.code }, error.statusCode) : errorResponse(error);
   }
+}
+
+/** Gives up an open upload. Where this caller has none, the answer is the same whether or not someone else does. */
+export async function DELETE(request: Request, context: { params: Promise<{ versionId: string }> }): Promise<Response> {
+  try {
+    const { versionId } = await context.params, owner = await ownerKeyFor(request);
+    const upload = await getUploadSession(versionId, owner), job = await packageJobStatus(versionId, owner);
+    await assertUploadOrigin(request, upload ?? job ?? {});
+    if (job?.status === "completed") return json({ cancelled: false });
+    return json(await cancelUpload(request, versionId).catch(error => {
+      if (error.statusCode === 404) return { cancelled: false };
+      throw error;
+    }));
+  } catch (error) { return errorResponse(error); }
 }
