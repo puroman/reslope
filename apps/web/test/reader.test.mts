@@ -216,15 +216,22 @@ for (const from of ["", "?version=ver-prior"]) {
     await page.waitForSelector(question, { hidden: true });
     await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More");
     await chooseNext(t, page, "next.html");
-    let address = "";
+    let address = "", answer = () => {};
     await page.setRequestInterception(true);
     page.on("request", request => {
       if (request.method() !== "POST" || !request.url().includes("/q3/versions")) return void request.continue();
       address = request.url();
-      api.changeReader({ kind: "single", version: NEW });
-      void request.respond({ contentType: "application/json", body: JSON.stringify({ slug: "q3", versionId: NEW.id }) });
+      answer = () => {
+        api.changeReader({ kind: "single", version: NEW });
+        void request.respond({ contentType: "application/json", body: JSON.stringify({ slug: "q3", versionId: NEW.id }) });
+      };
     });
+    await page.setViewport({ width: 390, height: 800 });
     await page.locator(question + " button[data-variant=primary]").click();
+    await page.waitForSelector(".inline-upload-feedback");
+    while (!address) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.ok(await page.evaluate(() => document.querySelector(".inline-upload-feedback")!.getBoundingClientRect().bottom <= document.querySelector("#reader-tools")!.getBoundingClientRect().top), "the progress leaves the controls free");
+    answer();
     await page.waitForSelector('[data-artifact-version="ver-new"]');
     await page.waitForSelector(".reader-note ::-p-text(Version 4 is ready)");
     assert.equal(new URL(address).searchParams.get("expected_version"), "ver-current", "also from an older version");

@@ -34,7 +34,7 @@ const REPLACEMENTS: Record<string, { accept: string; refusal: string }> = {
   folder: { accept: ARCHIVES, refusal: "This artifact is a folder. Choose a ZIP, RAR, 7z or TAR archive of it." },
 };
 
-const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] z-(--layer-overlay) grid w-max max-w-[min(27.5rem,calc(100%-2rem))] gap-2 p-3 text-base/6 sm:text-sm/5",
+const feedbackClass = cn("inline-upload-feedback fixed end-4 bottom-[calc(var(--reader-bottom,0px)+1rem+env(safe-area-inset-bottom,0px))] z-(--layer-overlay) grid w-max max-w-[min(27.5rem,calc(100%-2rem))] gap-2 p-3 text-base/6 sm:text-sm/5",
   // A problem alone is its own card.
   "has-[>.ds-banner:only-child]:border-0 has-[>.ds-banner:only-child]:p-0", overlaySurface);
 

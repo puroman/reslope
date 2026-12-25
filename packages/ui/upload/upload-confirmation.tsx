@@ -59,8 +59,8 @@ export function UploadConfirmation({ content, version, overtaken, guest = false,
         <small className={cn("text-muted-foreground", smallText)}>{fmtBytes(sizeOf(content))}</small></span>
     </div>
     <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{[
-      version && overtaken && t("Version {n} is new since you chose this file. It stays in the list.", { n: version.number - 1 }),
       version && t("It becomes version {n} of “{title}”.", { n: version.number, title: version.title }),
+      version && overtaken && t("Version {n}, published since you chose this file, stays in the list.", { n: version.number - 1 }),
       version?.official && t("Version {n} stays the official one.", { n: version.official }),
       readers,
     ].filter(Boolean).join(" ")}</p>
