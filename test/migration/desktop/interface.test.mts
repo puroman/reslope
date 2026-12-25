@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { adminRoutes } from "../../../apps/web/src/admin-routes.ts";
-import { startDesktop } from "./desktop-app.mts";
+import { answerApi, listen, pathOf, sendJson, sendUpload } from "../../../apps/desktop/test/server.mts";
+import { openChromium } from "../../../apps/web/test/chromium.mts";
+import { startLocalGateway } from "../../../scripts/migration/local-gateway.mjs";
+import { startDesktop, startInterface } from "./desktop-app.mts";
 
 /** Every address of `routes.tsx`, so a new one is visited too. */
 async function routePaths(values: Record<string, string>) {
@@ -91,3 +95,37 @@ for (const basePath of ["", "/tools"]) {
     for (const type of ["document", "script", "stylesheet", "font", "fetch"]) assert.ok(counts[type], type);
   });
 }
+
+// The window tests of the desktop app wait for the same words, with the same server, but they need a screen.
+test("A visitor goes through the pages of a server that says as little as it may", async t => {
+  const browser = await openChromium(t), shipped = await startInterface(t, "/Studio");
+  const gateway = await startLocalGateway({ basePath: "/Studio" });
+  t.after(gateway.close);
+  const api = createServer((request, response) => {
+    const path = pathOf(request).slice("/Studio".length);
+    if (path.startsWith("/api/preview/")) sendUpload(response, "<!doctype html><title>Upload</title>");
+    else sendJson(response, answerApi("Studio", ["guide"], path));
+  });
+  t.after(() => { api.closeAllConnections(); api.close(); });
+  gateway.use({ api: await listen(api), web: shipped.origin });
+
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10_000);
+  const home = "Sign in to see the artifacts shared with you.", guide = "This page opens in your browser.";
+  /** Waits for a word, which the page before must not have shown. */
+  async function shows(text: string, go: () => Promise<unknown>) {
+    assert.ok(!(await page.evaluate(() => document.body.innerText)).includes(text), "already there: " + text);
+    await go();
+    await page.waitForFunction(text => document.body?.innerText.includes(text), {}, text);
+  }
+  await shows(home, () => page.goto(gateway.publicUrl + "/"));
+  await shows("Public", () => page.goto(gateway.publicUrl + "/?scope=public"));
+  await page.waitForFunction(() => document.body.innerText.includes("guide of Studio"));
+  await page.evaluate(() => document.querySelector<HTMLElement>('main a[href="/Studio/s/guide"]')!.click());
+  await page.waitForSelector('main iframe[title="Preview of guide of Studio"]');
+  await shows(guide, () => page.goto(gateway.publicUrl + "/for-agents"));
+  await shows("guide of Studio", () => page.goBack());
+  await shows("Public", () => page.goBack());
+  await shows(home, () => page.goBack());
+  await shows("Public", () => page.goForward());
+});

@@ -1,38 +1,57 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { FileUp } from "lucide-react";
+import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import { countText } from "@reslope/contracts/i18n";
 import { cn } from "../cn";
-import { Button, Checkbox, Dialog } from "../design";
+import { Button, Dialog } from "../design";
 import { smallText } from "../design/overlay";
 import { useUi } from "../runtime";
+import { readNewArtifactPolicy } from "../sharing/new-artifact-policy";
 import { fmtBytes, sizeOf, type Picked } from "./core/files";
 
-export const checkLabel = "flex items-center gap-2 max-sm:min-h-11";
-export type UploadChoice = { official: boolean; draft: boolean };
+type Audience = SharingPolicy["audience"];
+const READERS: Record<Audience, string> = {
+  private: "Only you and administrators will be able to open it.",
+  tenant: "Members of this workspace will be able to open it.",
+  login: "Signed-in users will be able to open it.",
+  anyone: "Anyone with the link will be able to open it.",
+  passcode: "Anyone with the link and the passcode will be able to open it.",
+  public: "Everyone will be able to find and open it.",
+};
 
-/** Asks before a new page is uploaded. Closing it any other way than with the upload button gives null. */
-export function UploadConfirmation({ content, onClose }: { content: Picked; onClose: (choice: UploadChoice | null) => void }) {
+/** Says who can open the next upload. Without an account the server decides and does not say, so nothing is promised. */
+function useReaders(guest: boolean) {
+  const { t, json } = useUi();
+  const [next, setNext] = useState<Awaited<ReturnType<typeof readNewArtifactPolicy>>>(null);
+  useEffect(() => {
+    if (guest) return;
+    let current = true;
+    readNewArtifactPolicy(json).then(answer => { if (current) setNext(answer); }, () => {});
+    return () => { current = false; };
+  }, [json, guest]);
+  if (guest) return t(READERS.private);
+  return next && (next.several && next.policy.audience === "tenant" ? t("Members of {workspace} will be able to open it.", { workspace: next.workspace.name }) : t(READERS[next.policy.audience]));
+}
+
+/** Asks before a new page is uploaded. Closing it any other way than with the upload button gives false. */
+export function UploadConfirmation({ content, guest = false, onClose }: { content: Picked; guest?: boolean; onClose: (agreed: boolean) => void }) {
   const { t } = useUi();
   const [open, setOpen] = useState(true);
-  const [mark, setMark] = useState<"official" | "draft" | null>(null);
-  const choice = useRef<UploadChoice | null>(null);
+  const agreed = useRef(false);
+  const readers = useReaders(guest);
   const { files, folder } = content;
   const name = folder?.name ?? (files.length === 1 ? files[0].path : countText(t, files.length, "{n} file", "{n} files"));
-  const option = (name: "official" | "draft", label: string) => <label className={checkLabel}>
-    <Checkbox checked={mark === name} onChange={event => setMark(event.currentTarget.checked ? name : null)} /> {label}
-  </label>;
-  return <Dialog open={open} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(choice.current); }}
-    title={t("Confirm upload")} description={t("Upload these files and create a shareable report.")}
+  return <Dialog open={open} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current); }}
+    title={t(folder ? "Upload this folder?" : files.length === 1 ? "Upload this file?" : "Upload these files?")}
     footer={<>
       <Button onClick={() => setOpen(false)}>{t("Cancel")}</Button>
-      <Button variant="primary" onClick={() => { choice.current = { official: mark === "official", draft: mark === "draft" }; setOpen(false); }}>
-        {t(mark === "official" ? "Upload and set as official" : mark === "draft" ? "Upload as draft" : "Upload")}
-      </Button>
+      <Button variant="primary" onClick={() => { agreed.current = true; setOpen(false); }}>{t("Upload")}</Button>
     </>}>
-    <p className="upload-content m-0 font-medium wrap-anywhere">{name} · {fmtBytes(sizeOf(content))}</p>
-    <div className="grid sm:gap-3">
-      {option("draft", t("Mark as Draft"))}
-      {option("official", t("Set as official version after uploading"))}
+    <div className="upload-content flex items-center gap-3 rounded-xl border border-border px-3.5 py-2.5">
+      <FileUp className="size-5 flex-none text-muted-foreground" aria-hidden="true" />
+      <span className="grid min-w-0"><span className="font-medium wrap-anywhere">{name}</span>
+        <small className={cn("text-muted-foreground", smallText)}>{fmtBytes(sizeOf(content))}</small></span>
     </div>
-    <p className={cn("m-0 min-h-5 text-muted-foreground", smallText)}>{mark === "official" && t("This replaces any previous official designation. Its content is preserved.")}</p>
+    <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{readers}</p>
   </Dialog>;
 }

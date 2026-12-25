@@ -404,3 +404,17 @@ it("asks the same statements later, so the database reuses them", async () => {
   const [clock] = await rbacQuery(`SELECT ${database.clockSql()} AS now`);
   expect(Math.abs(Number(clock.now) - Date.now())).toBeLessThan(2000);
 });
+
+it("a person always finds their own drafts and retired artifacts, a colleague does not", async () => {
+  const [owner, reader] = [await account(), await account()];
+  for (const [title, change] of [["Report", "draft=FALSE"], ["Report draft", "draft=TRUE"], ["Report retired", "lifecycle_state='retired'"]]) {
+    const site = await publication({ ownerId: owner.id, title });
+    await rbacQuery(`UPDATE sites SET ${change} WHERE id=$1`, [site.id]);
+    await putUserSiteRole(rbacQuery, site.id, reader.id, "viewer", owner.id);
+  }
+  const titles = async (userId: string, search: string) =>
+    (await readDirectory({ userId }, parseDirectoryQuery(new URLSearchParams(search)))).sites.map(site => site.title).sort();
+  for (const search of ["", "scope=owned", "q=report", "scope=owned&q=report"])
+    expect(await titles(owner.id, search), search).toEqual(["Report", "Report draft", "Report retired"]);
+  expect(await titles(reader.id, "scope=collab")).toEqual(["Report"]);
+});

@@ -224,6 +224,6 @@ it("maintenance and tag groups say when no answer came, and do not send it twice
 it("passes on the refusal and says who may", async ({ server }) => {
   const token = server.token("ann@example.com");
   for (const command of [["tag-groups", "list"], ["tag-groups", "add", "new"], ["tag-groups", "remove", "type", "--yes"], ["preview-key", "status"], ["preview-key", "rotate", "--yes"], ...[...removing, "backfill-text"].map(task => ["maintenance", "run", task, "--yes"])])
-    expect(await administrator(server, { token })(...command, "--json"), command.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringContaining("the operator token") } });
+    expect(await administrator(server, { token })(...command, "--json"), command.join(" ")).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope", message: expect.stringContaining("the operator token") } });
   expect(server.state).toMatchObject({ asked: [], groups: [{}, {}], previewKey: { revision: "pkey_1" } });
 });

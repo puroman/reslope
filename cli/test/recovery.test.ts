@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { zipSync } from "fflate";
 import { expect, vi } from "vitest";
@@ -135,6 +135,16 @@ async function interrupted(dir: string, server: FakeServer, command: Command, { 
 }
 /** Another machine with the same account and key: it has no record of what was sent. */
 const forget = (dir: string) => rmSync(join(dir, "profile", "uploads"), { recursive: true });
+async function cancelOpen(server: FakeServer) {
+  const [id] = server.state.uploads.keys();
+  expect(await new ReslopeClient({ baseUrl: server.url, token: process.env.RESLOPE_TOKEN }).cancelUpload(id)).toEqual({ cancelled: true });
+}
+/** What `uploads operation` says of the key that `interrupted` uses. */
+async function lookUp() {
+  const out: string[] = [];
+  expect(await run(["uploads", "operation", "tide-1", "--json"], { out: line => out.push(line), err: () => {}, stdin: async () => "" })).toBe(0);
+  return JSON.parse(out.join("\n")).publications;
+}
 type Rule = [method: string, path: RegExp, body: unknown, status?: number];
 /** Something between here and the server answers the requests that match. */
 const between = (...rules: Rule[]): typeof fetch => async (url, init) => {
@@ -190,6 +200,59 @@ for (const command of ["publish", "update"] as const) {
     expect(page().visibility).toBe("team");
     expect(versions()).toHaveLength(count);
     expect(done.value.versionId).toBe(versions().at(-1));
+  });
+
+  it(command + " leaves no second copy after a cancellation, also from another machine with the same key", async ({ dir, server }) => {
+    const { repeat, versions, count } = await interrupted(dir, server, command, { arrives: false });
+    await cancelOpen(server);
+    const { value } = await repeat();
+    expect(value.versionId).toBe(versions().at(-1));
+    expect(await lookUp()).toMatchObject([{ status: "completed", artifact: { slug: value.slug } }]);
+    forget(dir);
+    expect(await repeat()).toMatchObject({ code: 0, value: { slug: value.slug, versionId: value.versionId } });
+    expect(versions()).toHaveLength(count);
+  });
+
+  for (const order of [["profile", "second"], ["second", "profile"]])
+    it(`${command} publishes once when two machines go on after a cancellation, ${order[0]} first`, async ({ dir, server }) => {
+      const { repeat, versions, count } = await interrupted(dir, server, command, { arrives: false, access: false });
+      cpSync(join(dir, "profile"), join(dir, "second"), { recursive: true });
+      await cancelOpen(server);
+      const as = (profile: string, send?: typeof fetch) => { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, profile)); return repeat(send); };
+      let arrived!: () => void, go!: () => void;
+      const waiting = new Promise<void>(resolve => { arrived = resolve; }), resumed = new Promise<void>(resolve => { go = resolve; });
+      const paused = as(order[0], async (url, init) => {
+        if (init?.method === "PUT") { arrived(); await resumed; }
+        return fetch(url, init);
+      });
+      await waiting;
+      const other = await as(order[1]);
+      vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, order[0]));
+      go();
+      const opener = await paused;
+      expect([other.code, opener.code], JSON.stringify([other.error, opener.error])).toEqual([0, 0]);
+      expect(opener.value.slug).toBe(other.value.slug);
+      expect(versions()).toHaveLength(count);
+      expect(await lookUp()).toMatchObject([{ status: "completed", artifact: { slug: other.value.slug, versionId: versions().at(-1) } }]);
+    });
+
+  it(command + " sends nothing when the opening of a cancelled upload cannot be looked up", async ({ dir, server }) => {
+    const { repeat, versions, count, writes } = await interrupted(dir, server, command, { arrives: false, access: false });
+    await cancelOpen(server);
+    const from = server.state.requests.length, opening = /\/operations\/\w+(:|%3A)start(:|%3A)0$/, folder = join(dir, "profile", "uploads");
+    const journal = () => { const { versionId, generation } = JSON.parse(readFileSync(join(folder, readdirSync(folder)[0]), "utf8")); return { versionId, generation }; }, before = journal();
+    expect(before).toEqual({ versionId: expect.any(String), generation: 0 });
+    const offline: typeof fetch = async (url, init) => { if (opening.test(String(url))) throw new TypeError("connection lost"); return fetch(url, init); };
+    const answers = [[{ error: "busy" }, 503], [lost, 404], [{ error: "The recovery window has expired", code: "operation_expired" }, 410], [{}, 200], [{ status: "completed" }, 200]] as const;
+    for (const send of [offline, ...answers.map(([body, status]) => between(["GET", opening, body, status]))]) {
+      expect(await repeat(send)).toMatchObject({ code: 1, value: undefined });
+      expect(journal()).toEqual(before);
+    }
+    expect(writes(from)).toEqual([]);
+    const { code, value } = await repeat();
+    expect(code).toBe(0);
+    expect(versions()).toHaveLength(count);
+    expect(await lookUp()).toMatchObject([{ status: "completed", artifact: { slug: value.slug } }]);
   });
 
   it(command + " --visibility publishes no second copy when the outcome cannot be known", async ({ dir, server }) => {

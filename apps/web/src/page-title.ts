@@ -8,14 +8,12 @@ export function pageTitle(data: ShellPage, t: Translator): string {
   const share = data.page === "share" ? data.share : undefined;
   const shareTitle = (share?.kind === "read" && share.publicCard ? share.title : undefined) ?? t(share?.kind === "gone" ? "This link is no longer valid" : "Protected content");
   const headings = {
-    account: t("Account"),
+    account: t("Settings"),
     "notification-target": t("Notifications"),
-    claim: t("Add browser-created artifacts to my account"),
     tenants: t("Tenant settings"),
     "admin-console": t("Administration"),
-    "sharing-preferences": t("Sharing preferences"),
     authorization: t("Authorization"),
-    "agent-setup": t("Publish skill — for AI / agents"),
+    "agent-setup": t("Connect an agent"),
     "agent-reference": t("Full publishing guide"),
     home: name,
     authorize: t("Connect an application"),

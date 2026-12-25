@@ -522,7 +522,7 @@ it("draws every page from the app's files, and asks the server for its API only"
   await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
   await goTo(2, "/Studio/for-agents");
   await showsPage(2, "This page opens in your browser.");
-  for (const [step, text] of [["back", "guide of Studio"], ["back", "Display"], ["back", home], ["forward", "Display"], ["forward", "guide of Studio"], ["forward", "This page opens in your browser."]]) {
+  for (const [step, text] of [["back", "guide of Studio"], ["back", "Public"], ["back", home], ["forward", "Public"], ["forward", "guide of Studio"], ["forward", "This page opens in your browser."]]) {
     const count = loads.length, address = await ask("address", 2);
     await ask("run", 2, `void history.${step}()`);
     await eventually(async () => await ask("address", 2) !== address, true);
@@ -1014,9 +1014,9 @@ it("fits long names on every screen of a sign-in", async () => {
   const state = await ask("run", 0, "reslope.state()");
   assert.equal(state.signingIn.name, name);
   const titles = new Set<string>();
-  for (const step of ["waiting", "done", "declined", "expired", "wrong-account", "offline", "busy", "too-old", "storage", "off"]) {
+  for (const step of ["waiting", "finishing", "done", "declined", "expired", "timed-out", "wrong-account", "offline", "busy", "too-old", "storage", "off"]) {
     for (const expected of [undefined, account]) {
-      await ask("sendState", { ...state, signingIn: { ...state.signingIn, step, expected, account, release: "0.3.0" } });
+      await ask("sendState", { ...state, busyUntil: Date.now() + 600_000, signingIn: { ...state.signingIn, step, expected, account, release: "0.3.0" } });
       await pause(50);
       titles.add(await shows("h1"));
       await ask("run", 0, "document.querySelector('.acts').scrollIntoView({ block: 'end' })");
@@ -1026,8 +1026,8 @@ it("fits long names on every screen of a sign-in", async () => {
         .filter(element => getComputedStyle(element).textOverflow !== "ellipsis").map(({ className, tagName }) => tagName + "." + className)`), [], step);
     }
   }
-  // Declined and expired share one screen.
-  assert.equal(titles.size, 9);
+  // Declined, expired and timed out share one title.
+  assert.equal(titles.size, 10);
   await click(".btn", "Back");
   await eventually(() => ask("order"), [0, 2]);
   assert.deepEqual(readList(), ["Team", "Studio"]);

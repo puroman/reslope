@@ -98,13 +98,13 @@ it("lists everyone who loses access when all sharing stops, but not those who ke
     { ...binding(dana, "viewer"), access: { inheritedRole: "viewer" as const, opensMainLink: true } }];
   const stop = says({ kind: "stop" }, link("anyone", { links: 1, policy: { audience: "public", comments: true } }), { bindings, bindingCount: 5 });
   expect(stop.danger).toBe(true);
-  expect(stop.text).toBe("Only you and workspace administrators will be able to open “Plan”. "
+  expect(stop.text).toBe("Only you and administrators will be able to open “Plan”. "
     + "They lose access: Anyone with the link, Ben Cole, Dana Evans, and 2 more people or groups. "
     + "1 separate link stops working for good. It leaves the public list. Comments are turned off, but none are deleted.");
   const follows = (source: "folder" | "all") => says({ kind: "stop" }, link("tenant", { source, sourceName: source === "folder" ? "Launch" : null })).text;
   expect(follows("folder")).toContain("It stops following the folder “Launch”.");
   expect(follows("all")).toContain("It stops following the shared library.");
-  expect(says({ kind: "stop" }, link("private"), { viewerId: "ben" }).text).toBe("Only the owner and workspace administrators will be able to open “Plan”.");
+  expect(says({ kind: "stop" }, link("private"), { viewerId: "ben" }).text).toBe("Only the owner and administrators will be able to open “Plan”.");
 });
 
 it("says what restoring the default gives, with the right and the public list", () => {

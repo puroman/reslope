@@ -1,0 +1,10 @@
+import type { Translator } from "@reslope/contracts/i18n";
+
+/** The words for an extra power of a token, on the page that approves it and in Settings. Nothing for a power without words. */
+export function power(scope: string, t: Translator) {
+  switch (scope) {
+    case "sign-ins": return { title: t("Manage your sign-ins"), description: t("See and end your sign-ins and connected apps") };
+    case "workspaces": return { title: t("Manage your workspaces"), description: t("Change the members and settings of the workspaces you administer") };
+    case "admin": return { title: t("Manage this server"), description: t("Change the accounts, artifacts and settings of everyone on it") };
+  }
+}

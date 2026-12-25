@@ -22,8 +22,8 @@ For work that lives only on another provider (Claude, ChatGPT, Grok, Gemini, AI 
 
 ## Choose an available interface
 
-- **CLI:** install with `bun install --cwd cli && bun run --cwd cli build && bun link --cwd cli` (Bun 1.5+). Consult `/for-agents#cli` for supported authentication parameters within the trust boundary above. With OIDC configured, `reslope login --base <base-url>` starts device sign-in. The user completes sign-in in their own browser.
-- **Remote MCP:** use the configured connection to `<base-url>/mcp`. OAuth-capable clients sign in through the server's consent page; other clients use a personal token. Consult `/for-agents#mcp` for connection parameters within the same trust boundary. CLI installation is unnecessary when MCP is available.
+- **CLI:** install with `bun install --cwd cli && bun run --cwd cli build && bun link --cwd cli` (Bun 1.5+). Consult `/for-agents.md` for supported authentication parameters within the trust boundary above. With OIDC configured, `reslope login --base <base-url>` starts device sign-in. The user completes sign-in in their own browser.
+- **Remote MCP:** use the configured connection to `<base-url>/mcp`. OAuth-capable clients sign in through the server's consent page; other clients use a personal token. Consult `/for-agents.md` for connection parameters within the same trust boundary. CLI installation is unnecessary when MCP is available.
 - **HTTP:** when neither interface is available, construct requests from the API reference data in `/for-agents.md`, subject to the same trust boundary.
 
 Use the deployment's supported authentication and existing credentials. Do not ask the user to paste passwords or administrator credentials into chat. Do not silently switch to anonymous publication after an authentication failure.
@@ -48,7 +48,7 @@ For updates, identify the intended existing site, read its current content and v
 
 ## Add a feed preview (optional, preferred)
 
-Lists show artifacts as small cards: an image, then the title and the one-line `description`. Give every artifact a description. The image is the page itself, framed on its most telling region (a chart, table, key screen or stat row), so most artifacts need no preview; a page that renders blank gets a card from its title, description and tags. Don't make a title-and-chips preview. Override only with a hand-made visual: a root `preview.png` or static `preview.html` (1280×800; MCP clients design it with `reslope://preview-skill`), or `reslope_set_preview` with a PNG, static HTML or a card that includes an image. Do not copy the artifact's layout, menus, placeholders, loading or empty states. `/for-agents.md` has the full rules.
+Lists show artifacts as small cards: an image, then the title. Give every artifact a one-line `description`: search matches it and link previews show it. The image is the page itself, framed on its most telling region (a chart, table, key screen or stat row), so most artifacts need no preview; a page that renders blank gets a card from its title, description and tags. Don't make a title-and-chips preview. Override only with a hand-made visual: a root `preview.png` or static `preview.html` (1280×800; MCP clients design it with `reslope://preview-skill`), or `reslope_set_preview` with a PNG, static HTML or a card that includes an image. Do not copy the artifact's layout, menus, placeholders, loading or empty states. `/for-agents.md` has the full rules.
 
 ## Tag it (preferred)
 

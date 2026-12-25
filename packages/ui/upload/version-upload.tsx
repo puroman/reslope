@@ -13,7 +13,6 @@ import { UploadProblem } from "./core/problem";
 import type { Published } from "./core/publish";
 import { ARCHIVES, DOCUMENTS, PAGES, useFilePicker } from "./file-picker";
 import { problemFrom, ProblemNotice } from "./problem-notice";
-import { checkLabel } from "./upload-confirmation";
 import { useUploadLeaveGuard } from "./upload-leave-guard";
 
 export type UploadTarget = { slug: string; title: string; kind: string; canOfficial: boolean };
@@ -123,10 +122,10 @@ export default function VersionUpload({ target: { slug, title, kind, canOfficial
       {!isPage && <p className="m-0">{t("To preserve empty folders reliably, upload an archive.")}</p>}
       <p className="m-0">{t("This replaces the complete content. Old files missing from this upload will not be included.")}</p>
     </div>
-    {canOfficial && <label className={checkLabel}><Checkbox checked={official} disabled={locked} onChange={event => setOfficial(event.target.checked)} /> {t("Set as official version after uploading")}</label>}
+    {canOfficial && <label className="flex items-center gap-2 max-sm:min-h-11"><Checkbox checked={official} disabled={locked} onChange={event => setOfficial(event.target.checked)} /> {t("Set as official version after uploading")}</label>}
     {job && <div role="status" className="grid gap-1">
       <p className="m-0 font-medium">{t(packageStages[job.stage] || "Waiting to process")}{job.totalFiles !== null && ` · ${job.processedFiles} / ${job.totalFiles}`}</p>
-      <p className={cn("m-0 text-(--color-text-secondary)", smallText)}>{t("You can leave this page and check progress on your Account page. Existing versions remain available.")}</p>
+      <p className={cn("m-0 text-(--color-text-secondary)", smallText)}>{t("You can leave this page. If processing fails, Settings shows the upload. Existing versions remain available.")}</p>
     </div>}
     {!canClose && <div role="status" className="grid gap-2">
       <p className="m-0 flex items-center gap-2 font-medium"><Loader2 size={16} className="spin flex-none text-(--color-text-secondary)" /> {t(percent! >= 100 ? "Preparing the directory and publishing…" : "Uploading…")} {percent! > 0 && `${percent}%`}</p>
