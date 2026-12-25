@@ -37,6 +37,47 @@ it("lists an address once", async () => {
   assert.ok((await servers.entries()).every(entry => entry.saved));
 });
 
+it("keeps several accounts on one server, together and told apart by their account", async () => {
+  const servers = await createServers(memoryStores().store), baseUrl = "https://team.example.test";
+  const add = (account: object, label = "Team", at = baseUrl) => servers.kept.add({ baseUrl: at, label, account });
+  await servers.addForThisRun(baseUrl);
+  const temporary = (await servers.current())!.id, ann = await add({ subject: "1", email: "ann@example.test" });
+  await add({ subject: "1", email: "ann@example.test" }, "Studio", "https://studio.example.test");
+  const ben = await add({ subject: "2", email: "ben@example.test" });
+  // Only the one of this run goes.
+  assert.deepEqual(await servers.settle(ben), { opened: true, replaced: temporary });
+  assert.deepEqual(await servers.settle(ann), { opened: true, replaced: undefined });
+  const titles = async () => (await servers.entries()).map(({ title, current }) => title + (current ? "*" : ""));
+  assert.deepEqual(await titles(), ["Team · ann@example.test*", "Team · ben@example.test", "Studio"]);
+  assert.equal((await servers.openAt(2))?.id, ben.id);
+  // The one that is shown comes first, also when the server is added again.
+  assert.deepEqual((await servers.keptAt(baseUrl)).map(({ id }) => id), [ben.id, ann.id]);
+  await servers.add(found("Team"));
+  await servers.addForThisRun(baseUrl);
+  assert.deepEqual(await titles(), ["Team · ann@example.test", "Team · ben@example.test*", "Studio"]);
+
+  await add({}, "Team", "https://other.example.test");
+  for (const subject of ["3", "4"]) await add({ subject, displayName: "Guest" });
+  assert.deepEqual(await titles(), [
+    "Team · team.example.test · ann@example.test", "Team · team.example.test · ben@example.test*", "Team · team.example.test · Guest", "Team · team.example.test · Guest (2)",
+    "Studio", "Team · other.example.test",
+  ]);
+  assert.deepEqual((await servers.entries()).map(({ shared }) => shared), [true, true, true, true, false, false]);
+});
+
+it("reads a list from before there were several accounts, and leaves the file as it is", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "reslope-servers-"));
+  try {
+    const path = join(folder, "servers.json"), row = (id: string, name: string, account: object) =>
+      ({ id, baseUrl: `https://${name}.example.test`, origin: `https://${name}.example.test`, allowInsecureHttp: false, account, label: name, createdAt: 1, updatedAt: 2 });
+    const before = JSON.stringify({ version: 1, currentId: "b", connections: [row("a", "team", { subject: "1", email: "ann@example.test", displayName: "Ann" }), row("b", "studio", {})] });
+    await writeFile(path, before);
+    const servers = await createServers(fileStore(path));
+    assert.deepEqual((await servers.entries()).map(({ id, title, account, current }) => [id, title, account, current]), [["a", "team", "ann@example.test", false], ["b", "studio", undefined, true]]);
+    assert.equal(await readFile(path, "utf8"), before);
+  } finally { await rm(folder, { recursive: true }); }
+});
+
 it("opens the first server left after the current one is removed", async () => {
   const { store } = memoryStores(), servers = await createServers(store);
   const remove = async (id: string) => {

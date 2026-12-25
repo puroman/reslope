@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -91,35 +90,5 @@ describe("Opening the editor", () => {
     expect(await canEdit(await signedIn(visitor.id))).toBe(true);
     await saveSiteViewerAccess(rbacQuery, siteId, "view", null, 1);
     expect(await canEdit(await signedIn(visitor.id))).toBe(false);
-  });
-});
-
-describe("Carrying the decision to the API", () => {
-  const source = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
-  const loader = source("src/lib/editor-page.ts");
-
-  it("resolves the context before asking for a page", () => {
-    const route = source("src/lib/application/editor-page.ts");
-    expect(route).toMatch(/resolveEditorContext\(request, slug,[\s\S]*await editorPage\(context\)/);
-  });
-
-  it("checks content and revision access and exits before a storage read on denial", () => {
-    const checks = [
-      "await describePermissions(request, view.site, session)",
-      "allowed = await canReadVersion(request, view.site, base.id, session)",
-      'if (!allowed) return { mode: "denied"',
-      "getStorage().read(",
-    ];
-    let last = 0;
-    for (const check of checks) {
-      const location = loader.indexOf(check);
-      expect(location, check).toBeGreaterThan(last);
-      last = location;
-    }
-  });
-
-  it("answers with the server flag for single pages and folders", () => {
-    expect(loader).toContain("canEdit: allowed");
-    expect(source("packages/contracts/src/editor.ts")).toMatch(/^\s+canEdit: boolean;$/m);
   });
 });

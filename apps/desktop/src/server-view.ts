@@ -3,7 +3,7 @@ import { session, WebContentsView, type WebPreferences } from "electron";
 import type { Trouble } from "./app/calls";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
-import { destination, isSignOut, mayInterfaceRequest, serverOf, wantsSession } from "./rules";
+import { destination, isSignOut, mayInterfaceRequest, namesAccount, serverOf, wantsSession } from "./rules";
 
 interface Host {
   /** Called with null when the page can be shown. */
@@ -85,7 +85,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   async function ready(method: string, address: string) {
     // Not again while the app says what is wrong.
     if (trouble && trouble !== "loading" || !wantsSession(method, address, server)) return true;
-    return Date.now() < sure.until && await cookie() === sure.cookie || await check() !== "signed-out";
+    // The interface loads its page again when the answer names nobody, so a session that has just ended must be found before it asks.
+    const asksWho = !namesAccount(method, address, server);
+    return !asksWho && Date.now() < sure.until && await cookie() === sure.cookie || await check() !== "signed-out";
   }
   /** Runs when the interface seems to be signed out. */
   async function checkSession() {

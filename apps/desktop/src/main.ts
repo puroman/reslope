@@ -153,19 +153,22 @@ async function start() {
   });
 
   /**
-   * One account on each server for now, so a server that is in the list keeps its person. The browser opens only for a server without a sign-in that works,
-   * so that a cancel can never end one.
+   * The browser opens only for a connection without a sign-in that works, so that a cancel can never end one. Without `id`, any account on the server that
+   * is signed in will do. Nothing adds a second account yet.
    */
-  async function beginSignIn({ baseUrl, allowInsecureHttp, name }: Found, turn = ++signIns) {
+  async function beginSignIn({ baseUrl, allowInsecureHttp, name, id }: Found & { id?: string }, turn = ++signIns) {
     // What still ends there could take the new sign-in with it.
     const there = (await servers.kept.list()).filter(item => item.baseUrl === baseUrl);
     await Promise.all([baseUrl, ...there.map(item => item.id)].map(key => leaving.get(key)));
-    const known = await servers.keptAt(baseUrl), session = known && await sessionOf(known.id);
-    if (turn !== signIns) return;
-    if (known && session && session !== "signed-out" && session !== "expired") {
-      if (troubles.has(known.id)) views.get(known.id)?.reload();
-      return settled(await servers.settle(known));
+    const accounts = (await servers.keptAt(baseUrl)).filter(item => !id || item.id === id), [known] = accounts;
+    for (const account of accounts) {
+      const session = await sessionOf(account.id);
+      if (turn !== signIns) return;
+      if (!session || session === "signed-out" || session === "expired") continue;
+      if (troubles.has(account.id)) views.get(account.id)?.reload();
+      return settled(await servers.settle(account));
     }
+    if (turn !== signIns) return;
     const target: Target = { baseUrl, allowInsecureHttp, name, address: shortAddress({ baseUrl, allowInsecureHttp }), connectionId: known?.id, expected: nameOf(known?.account) };
     void flow.begin(target);
   }
@@ -246,7 +249,7 @@ async function start() {
 
   /** Brings the views, the menu bar and the strip in line with the list. A view that stays is not touched. */
   async function update() {
-    const connections = await servers.connections(), current = await servers.current();
+    const current = await servers.current();
     if (window.isDestroyed()) return;
     if (current && !views.has(current.id)) {
       const { id } = current, kept = !!await servers.kept.get(id);
@@ -290,7 +293,7 @@ async function start() {
     }
     shown = current ? views.get(current.id)?.view : undefined;
     // On Linux the menu bar takes space from the window, so it comes first.
-    setMenu(connections.map(connection => connection.label));
+    setMenu((await servers.entries()).map(entry => entry.title));
     arrange();
     ownView.sendState(await state());
   }

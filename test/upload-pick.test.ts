@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { translatorFor } from "@reslope/contracts/i18n";
-import { droppedFiles, isEmpty, isSafePath, packageFor, pickedFiles, pickedFolder } from "@reslope/ui/upload/core/files";
+import { droppedFiles, fmtBytes, isEmpty, isSafePath, packageFor, pickedFiles, pickedFolder } from "@reslope/ui/upload/core/files";
 
 const t = translatorFor("en");
 const file = (path: string) => ({ path, file: new File(["x"], path.split("/").pop()!) });
@@ -85,4 +85,11 @@ it.each(["ZIP", "rar", "7z", "tar", "TAR.GZ", "tgz"])("sends %s archives as they
 it("recognises paths that would leave the upload", () => {
   for (const path of ["../index.html", "folder/../index.html", "folder\\index.html", "/index.html", "a//b", "."]) expect(isSafePath(path)).toBe(false);
   for (const path of ["index.html", ".env", "a/b c/…"]) expect(isSafePath(path)).toBe(true);
+});
+
+it.each([
+  [0, "0 B"], [999, "999 B"], [1023, "1023 B"], [1024, "1 KB"], [2048, "2 KB"],
+  [1024 ** 2, "1.0 MB"], [3 * 1024 ** 2, "3.0 MB"],
+] as const)("formats %i bytes before an upload", (bytes, expected) => {
+  expect(fmtBytes(bytes)).toBe(expected);
 });

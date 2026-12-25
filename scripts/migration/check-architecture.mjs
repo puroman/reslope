@@ -10,7 +10,7 @@ const owners = {
   "packages/ui": ["packages/contracts"],
   "apps/api": ["packages/core", "packages/contracts"],
   "apps/desktop": ["packages/client", "packages/connections"],
-  "apps/mobile": ["packages/connections", "packages/contracts"],
+  "apps/mobile": ["packages/client", "packages/connections", "packages/contracts"],
   "packages/client": ["packages/contracts"],
   "packages/connections": [],
   "packages/core": ["packages/contracts"],
@@ -48,9 +48,9 @@ const guarded = { "src/lib/publishing": [], "src/lib/uploads": ["src/lib/errors.
   "src/lib/delegation": ["src/lib/types.ts", "@reslope/contracts/mcp-tools"],
   "src/lib/access": ["src/lib/rbac.ts", "src/lib/types.ts", "src/lib/version-access.ts"],
   "src/lib/viewing": ["src/lib/errors.ts", "src/lib/types.ts", "src/lib/storage/rules/paths.ts", "src/lib/storage/rules/objects.ts", "src/lib/archives/tree.ts", "src/lib/agent-preview.ts",
-    "src/lib/artifact-data-runtime.ts", "src/lib/comment-bridge/index.ts", "src/lib/documents/pages.ts", "src/lib/editor-bootstrap.ts", "src/lib/package-directory-style.ts",
+    "src/lib/artifact-data-runtime.ts", "src/lib/comment-bridge/index.ts", "src/lib/documents/pages.ts", "src/lib/package-directory-style.ts",
     "src/lib/preview-canvas.ts", "src/lib/preview-interaction.ts", "src/lib/preview-location.ts", "src/lib/raster-gallery.ts",
-    "node:crypto", "node:path", "parse5", "@reslope/contracts/capabilities", "@reslope/contracts/editor/preview-policy", "@reslope/contracts/i18n",
+    "node:crypto", "node:path", "parse5", "@reslope/contracts/capabilities", "@reslope/contracts/i18n",
     "@reslope/contracts/package-contract", "@reslope/contracts/preview-navigation", "@reslope/contracts/raster-image"],
   "src/lib/documents": ["src/lib/types.ts", "pdfjs-dist"],
   "apps/web/src/artifact-runtime": ["zod", "@reslope/contracts/artifact-data", "@reslope/contracts/artifact-data-http", "@reslope/contracts/artifact-data-runtime",
@@ -107,7 +107,6 @@ function violation(importer, specifier) {
   if (retrieval && specifier.startsWith("@modelcontextprotocol/")) return "MCP dependency in retrieval core";
   if (inside(importer, "src/lib/discussions") && !/^(\.\/[\w-]+|@reslope\/contracts\/discussions\/[\w-]+|@\/lib\/comments\/permissions)$/.test(specifier)) return "import outside the discussion core allowlist";
   if (inside(importer, "src/lib/comment-bridge") && !/^(\.\/[\w-]+|@reslope\/contracts\/discussions\/[\w-]+)$/.test(specifier)) return "import outside the comment bridge allowlist";
-  if (inside(importer, "packages/contracts/src/editor") && !/^(\.\/[\w-]+|\.\.\/editor|parse5)$/.test(specifier)) return "import outside the editor rules allowlist";
   if (/^(next|server-only|client-only)(\/|$)/.test(specifier)) return "Next runtime dependency";
   if (/^(hono|@hono\/[^/]+)(\/|$)/.test(specifier) && !inside(importer, "apps/api/src/http")) return "HTTP framework outside the API adapter";
   if ((from === "packages/core" || server) && /^(react|react-dom)(\/|$)/.test(specifier)) return "presentation dependency in server or core code";
@@ -152,16 +151,11 @@ function violation(importer, specifier) {
 
 const oldCookies = previousNames(false);
 const cookieLiteral = new RegExp(`(?:${Object.values(oldCookies).join("|")})\\b`, "i");
-const editorProtocol = "packages/contracts/src/editor/protocol.ts";
 
 function hiddenNames(file, source) {
   if (file !== "src/lib/sign-in/cookies.ts" && cookieLiteral.test(source)) {
     return [file + " must use the shared cookie names"];
   }
-  if (file !== editorProtocol && /[\w-]+-editor:|x-[\w-]+-editor-(?:nonce|version)/i.test(source)) {
-    return [file + " must use the editor protocol"];
-  }
-  if (/x-(?!reslope-)[\w-]+-editor-(?:nonce|version)/i.test(source)) return [file + " uses a retired editor header"];
   return [];
 }
 
@@ -210,9 +204,6 @@ function violations(file, source) {
     }
     if (inside(file, "src/lib/comment-bridge") && ts.isIdentifier(node) && /^(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|cookie|eval|Function|innerHTML|outerHTML|insertAdjacentHTML)$/.test(node.text)) {
       problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${node.text} — request, storage or markup access in the comment bridge`);
-    }
-    if (inside(file, "packages/contracts/src/editor") && ts.isIdentifier(node) && /^(document|window|DOMParser|innerHTML|fetch|Request|Response)$/.test(node.text)) {
-      problems.push(`${file}:${tree.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${node.text} — page or HTTP access in the editor rules`);
     }
     ts.forEachChild(node, visit);
   }
@@ -420,13 +411,6 @@ for (const [file, source] of [
   ["src/lib/comment-bridge/probe.ts", 'import type { CommentThread } from "../discussions/model"'],
   ["src/lib/comment-bridge/probe.ts", 'export const send = (url: string) => fetch(url)'],
   ["src/lib/comment-bridge/probe.ts", 'export const fill = (element: Element, html: string) => { element.innerHTML = html }'],
-  ["packages/contracts/src/editor/probe.ts", 'import { useState } from "react"'],
-  ["packages/contracts/src/editor/probe.ts", 'import { z } from "zod"'],
-  ["packages/contracts/src/editor/probe.ts", 'import type { SitePermissions } from "../browser"'],
-  ["packages/contracts/src/editor/probe.ts", 'export const decode = (text: string) => new DOMParser().parseFromString(text, "text/html")'],
-  ["packages/contracts/src/editor/probe.ts", 'export const find = (mark: string) => document.querySelector(mark)'],
-  ["packages/contracts/src/editor/probe.ts", 'export const save = (url: string) => fetch(url, { method: "POST" })'],
-  ["packages/contracts/src/editor/probe.ts", 'export const slug = (request: Request) => request.url'],
   ["packages/ui/comments/core/probe.ts", 'import { useState } from "react"'],
   ["packages/ui/comments/core/probe.ts", 'import type { ReactNode } from "react"'],
   ["packages/ui/comments/core/probe.ts", 'import { commentRequest } from "../comment-client"'],
@@ -473,9 +457,6 @@ for (const [file, source] of [
   ["src/lib/probe.ts", `const name = "__Host-${oldCookies.session}"`],
   ["cli/src/probe.ts", `const cookie = "${oldCookies.anonymous}"`],
   ["src/lib/probe.ts", `const preference = "${oldCookies.retry}"`],
-  ["packages/ui/reader/probe.ts", 'const ping = "reslope-editor:ping"'],
-  ["packages/ui/reader/probe.ts", 'headers.get("X-Reslope-Editor-Nonce")'],
-  [editorProtocol, 'const version = "X-Old-Editor-Version"'],
   ["cli/src/probe.ts", 'import type { Site } from "../../src/lib/types"'],
   ["cli/src/probe.ts", 'import { Whatever } from "@reslope/contracts/browser"'],
 ]) assert.equal(violations(file, source).length, 1, `Guard did not reject ${source}`);

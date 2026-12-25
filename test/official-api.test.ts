@@ -8,14 +8,12 @@ import { createShare } from "@/lib/db-shares";
 import { listAudit, getSite } from "@/lib/db-sites";
 import { createId } from "@/lib/metadata-model";
 import { setOfficialVersion } from "@/lib/official-version";
-import { readScopedPreviewKey } from "@/lib/preview-key";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { mintSession } from "@/lib/session";
 import { canReadVersion, hashToken } from "@/lib/share";
 import { createSite, editSite } from "@/lib/sites";
 import * as official from "@/lib/application/official";
 import { GET as source } from "@/lib/application/site";
-import { GET as frame } from "@/lib/application/site-edit-frame";
 import { GET as download } from "@/lib/application/export";
 import { POST as update } from "@/lib/application/edit";
 import { POST as publish } from "@/lib/application/versions";
@@ -181,18 +179,6 @@ it("edits a historical tree without mixing in later files and exports both snaps
     expect(strFromU8(files["index.html"])).toBe(query ? "first" : "third");
     expect(strFromU8(files["a.txt"])).toBe("original");
   }
-});
-
-it("issues editor asset keys for the selected historical snapshot", async () => {
-  const { owner, first, site, context, edit } = await artifact({
-    "index.html": "<html><head><link rel=stylesheet href=style.css></head><body>First</body></html>", "style.css": "body { color: red }",
-  });
-  await edit("body { color: blue }", "style.css");
-  const preview = await frame(call(owner.cookie, "GET", undefined, "?version=" + first), context);
-  expect(preview.status).toBe(200);
-  const key = /<base href="[^"~]+~([^/]+)\//.exec(await preview.text())?.[1];
-  expect(key).toBeTruthy();
-  expect(await readScopedPreviewKey(key!, site)).toMatchObject({ versionId: first });
 });
 
 it.each([true, undefined])("commits a chunked upload with official set to %s", async designate => {

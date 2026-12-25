@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { FileUp } from "lucide-react";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
-import { fmtBytes } from "@reslope/contracts/editor/edit-base";
 import { countText } from "@reslope/contracts/i18n";
 import { cn } from "../cn";
 import { Button, Dialog } from "../design";
 import { smallText } from "../design/overlay";
 import { useUi } from "../runtime";
 import { readNewArtifactPolicy } from "../sharing/new-artifact-policy";
-import { sizeOf, type Picked } from "./core/files";
+import { fmtBytes, sizeOf, type Picked } from "./core/files";
 
 type Audience = SharingPolicy["audience"];
 const READERS: Record<Audience, string> = {
