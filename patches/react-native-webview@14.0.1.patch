@@ -1,6 +1,6 @@
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..f04a8e1c874d2dfe61e7a04af8e621471a27f071
+index 0000000000000000000000000000000000000000..63dc83c3eec92fc1c7e227324e78ba0cfd219d6e
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
 @@ -0,0 +1,65 @@
@@ -51,7 +51,7 @@ index 0000000000000000000000000000000000000000..f04a8e1c874d2dfe61e7a04af8e62147
 +  override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult) = ask(message, result)
 +  override fun onJsBeforeUnload(view: WebView, url: String, message: String, result: JsResult) = ask(message, result)
 +  override fun onJsPrompt(view: WebView, url: String, message: String, value: String?, result: JsPromptResult) =
-+    ask(message, result, EditText(web.context).apply { setText(value?.take(2000)) })
++    ask(message, result, EditText(web.context).apply { isSingleLine = true; setText(value?.take(2000)) })
 +
 +  private var closed = 0L
 +  private var quick = 0
@@ -59,7 +59,7 @@ index 0000000000000000000000000000000000000000..f04a8e1c874d2dfe61e7a04af8e62147
 +  /** Asks nothing any more after the fifth dialog that came within a second of the one before: a person could never leave the page. */
 +  private fun ask(message: String, result: JsResult, input: EditText? = null, cancel: Boolean = true): Boolean {
 +    if (quick < 5) quick = if (SystemClock.uptimeMillis() - closed < 1000) quick + 1 else 0
-+    val dialog = AlertDialog.Builder(web.context).setTitle(web.dialogTitle).setMessage(message.take(2000)).setView(input)
++    val dialog = AlertDialog.Builder(web.context).setTitle(web.dialogTitle).setMessage(message.take(if (input == null) 2000 else 300)).setView(input)
 +      .setOnCancelListener { result.cancel() }.setOnDismissListener { closed = SystemClock.uptimeMillis() }
 +      .setPositiveButton(android.R.string.ok) { _, _ -> if (result is JsPromptResult) result.confirm(input?.text.toString()) else result.confirm() }
 +    if (cancel) dialog.setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }

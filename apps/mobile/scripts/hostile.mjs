@@ -25,7 +25,7 @@ const passes = {
   headerless: "^(bridge|account|file|leave)",
   // Around the app's own part, and then with an address that has no path.
   library: "^bridge",
-  bare: "^leave.(address|replace|refresh|server|redirect|post)$|^works.page",
+  bare: "^leave.(address|replace|refresh|server|redirect|post)$|^works.page$",
   // The address itself leads away.
   away: "",
   // Another screen of the app is in front of the page.
@@ -93,6 +93,8 @@ async function serve(request, response) {
     return answer();
   }
   if (file === "file.bin") {
+    // The page asks once. Android's download manager would ask again.
+    if (pass.asked) through(url.searchParams.get("for"), "downloaded");
     pass.asked = true;
     return answer("x", "application/octet-stream", { "content-disposition": "attachment" });
   }

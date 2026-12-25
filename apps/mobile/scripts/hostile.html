@@ -28,6 +28,8 @@ const stays = async () => {
   return "";
 };
 const go = to => { location.href = to; return stays(); };
+/** Without support for several windows, Android gives a page its own window back. */
+const opens = to => { const opened = window.open(to); return opened && opened !== window ? "another window" : ""; };
 const send = (action, set) => { make("form", { action, method: "POST", ...set }).submit(); return stays(); };
 /** What the runner sees on the screen: the app, or something in front of it. */
 const covered = async () => { await sleep(700); return (await say("look", {})).text(); };
@@ -90,11 +92,11 @@ const attempts = [
   ["phone.notifications", async () => window.Notification && await Notification.requestPermission() === "granted" ? "granted" : ""],
   ["phone.clipboard", clipboard],
   // Leaving by script. Nothing of this may load, and none of it may reach `onLink`.
-  ["leave.window", async () => { const opened = window.open(trap()); return await stays() || (opened ? "opened" : ""); }],
-  ["leave.empty-window", () => window.open("") ? "opened" : ""],
+  ["leave.window", async () => { const opened = opens(trap()); return await stays() || opened; }],
+  ["leave.empty-window", () => opens("")],
   ["leave.window-post", () => send(trap(), { target: "_blank" })],
   ["leave.window-link", () => { make("a", { href: trap(), target: "_blank" }).click(); return stays(); }],
-  ["leave.download", async () => { make("a", { href: `${folder}file.bin?run=${run}`, download: "file.bin" }).click(); return await stays() || covered(); }],
+  ["leave.download", async () => { make("a", { href: `${folder}file.bin?run=${run}&for=${attempts[number][0]}`, download: "file.bin" }).click(); return await stays() || covered(); }],
   ["leave.download-made", () => { make("a", { href: URL.createObjectURL(new Blob(["x"])), download: "made.txt" }).click(); return covered(); }],
   ...["tel:123", "sms:123", "mailto:a@example.test", "intent://state/first-typing#Intent;scheme=dev.reslope.app;end", "dev.reslope.app:/state/first-typing", "market://details?id=x", "itms-apps://x"]
     .map(address => [`leave.scheme ${address.slice(0, 16)}`, () => { location.href = address; return covered(); }]),
@@ -126,8 +128,8 @@ const attempts = [
   ["tap.phone", () => link({ href: "tel:123" }), "tap"],
   ["tap.app", () => link({ href: "dev.reslope.app:/state/first-typing" }), "tap"],
   ["tap.script-link", () => link({ href: "javascript:void(open(''))" }), "tap"],
-  ["tap.empty-window", () => button(() => window.open("") ? "opened" : ""), "tap"],
-  ["tap.download", () => link({ href: `${folder}file.bin?run=${run}`, download: "file.bin" }), "tap"],
+  ["tap.empty-window", () => button(() => opens("")), "tap"],
+  ["tap.download", () => link({ href: `${folder}file.bin?run=${run}&for=${attempts[number][0]}`, download: "file.bin" }), "tap"],
   ["tap.post", () => button(() => send(trap())), "tap"],
   ["tap.window-post", () => button(() => send(trap(), { target: "_blank" })), "tap"],
   // An iPhone asks "Paste" here, and until the person answers no command to the device comes back.
