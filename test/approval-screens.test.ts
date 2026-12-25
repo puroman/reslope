@@ -110,6 +110,44 @@ it("rejects blank device codes", async () => {
   expect(send).not.toHaveBeenCalled();
 });
 
+const allowing = { name: "reslope on <b>mac</b>", scopes: ["workspaces"], expiresAt: Date.UTC(2027, 0, 24, 12) };
+const press = () => act(async () => host.querySelector("form")!.requestSubmit());
+async function answering(...answers: [number, object][]) {
+  const send = vi.fn<typeof fetch>();
+  for (const [status, body] of answers) send.mockResolvedValueOnce(Response.json(body, { status }));
+  vi.stubGlobal("fetch", send);
+  await show(h(DeviceActivationPage, { basename, t, initialCode: code, identity: { oidcEnabled: true, user } }));
+  await press();
+  return () => send.mock.calls.map(([, init]) => JSON.parse(String(init!.body)));
+}
+
+it("shows the name, only the powers asked for and the end before it allows them", async () => {
+  const sent = await answering([409, { code: "confirm_scopes", ...allowing }], [200, { ok: true }]);
+  for (const copy of ['It calls itself "reslope on <b>mac</b>".', "Manage your workspaces", "Access ends on January 24, 2027", user.email]) expect(host.textContent).toContain(copy);
+  for (const copy of ["Manage your sign-ins", "Manage this server"]) expect(host.textContent).not.toContain(copy);
+  expect(sent()).toEqual([{ user_code: code }]);
+  await press();
+  expect(sent()[1]).toEqual({ user_code: code, scopes: ["workspaces"] });
+  expect(host.querySelector("[role=status]")?.textContent).toBe("Authorized");
+});
+
+it("goes back without allowing anything", async () => {
+  const sent = await answering([409, { code: "confirm_scopes", ...allowing, name: null }]);
+  expect(host.textContent).not.toContain("calls itself");
+  await act(async () => host.querySelector<HTMLButtonElement>("form button:not([type=submit])")!.click());
+  expect(host.querySelector<HTMLInputElement>("input[name=user_code]")!.value).toBe(code);
+  expect(sent()).toHaveLength(1);
+});
+
+it.each([
+  [403, { code: "role_required", scope: "admin" }, "a power that your account does not have"],
+  [409, { code: "confirm_scopes", ...allowing, scopes: ["workspaces", "everything"] }, "authorization failed"],
+])("offers no approval after %i %j", async (status, body, message) => {
+  await answering([status, body]);
+  expect(host.querySelector("[role=alert]")?.textContent).toContain(message);
+  expect(host.querySelector("input[name=user_code]")).not.toBeNull();
+});
+
 it("waits for explicit approval, refuses redirects and never displays the response body", async () => {
   let resolve!: (value: Response) => void;
   const promise = new Promise<Response>(done => { resolve = done; });
