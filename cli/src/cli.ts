@@ -861,7 +861,7 @@ function revisions(s: Session) {
   program.command("rollback", { hidden: true }).description(t("Compatibility alias: use versions restore")).argument("<slug>").argument("<versionId>")
     .action(restore);
   program.command("lifecycle").description(t("Manage artifact lifecycle"))
-    .command("set").description(t("Mark an artifact as active, retired or superseded by another")).argument("<slug>").argument("<state>", t("active, retired or superseded"))
+    .command("set").description(t("Mark an artifact as active, retired or superseded by another")).argument("<slug>").addArgument(new Argument("<state>", t("the new state")).choices(["active", "retired", "superseded"]))
     .option("--replacement <slug>", t("Same-workspace replacement"))
     .option("--reason <text>", t("Reason visible to readers"))
     .option("--draft", t("Mark as Draft"))

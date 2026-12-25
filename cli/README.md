@@ -1385,17 +1385,17 @@ reslope setup agent agents --write       # the block in AGENTS.md of this folder
 - **`--out DIR`** writes into another folder: `DIR/reslope/`, `DIR/AGENTS.md` or `DIR/reslope.mdc`. **`--dry-run`** shows what
   `--write` or `--out` would do, with the version that is there and the new one.
 - **Your text stays.** In `AGENTS.md` only the block between `<!-- reslope skill_version:` and `<!-- /reslope -->` is
-  replaced, or added at the end. If there is not exactly one block, the exit code is 2 (`unclear_block`), and nothing changes.
+  replaced, or added at the end. If a mark is missing or there are two blocks, the exit code is 2 (`unclear_block`), and nothing changes.
 - **A skill or rule that you changed is not replaced:** exit code 2 (`changed_by_hand`). The same goes for an older one that
   another program wrote, because nobody can tell whether it was changed. `--force` replaces it. What `setup agent` wrote is noted in `setup.json` in the settings directory.
-- **It never asks.** `--write` is enough. What is up to date stays as it is (`"changed": false`).
+- **It never asks.** `--write` or `--out` is enough. What is up to date stays as it is (`"changed": false`).
 - **Links:** `AGENTS.md` may be a link inside the project. One that leads out of it stops the command, and so does a link inside the skill folder.
 - **The files are instructions that your agent follows.** The output says which server they came from. Write only those of a server you trust.
 - **An answer that is not what was asked for,** like the page of a proxy, writes nothing: exit code 1 (`unexpected_answer`, or `not_supported` for an older server).
 
 `reslope setup mcp` prints the prompt and the address that connect a client to the [agent tools](#connect-an-mcp-client), and what to run or
 paste for `claude`, `codex`, `cursor`, `chatgpt` and `stdio`. With one of these names, standard output has only that command or
-JSON. It changes no configuration and prints no token.
+JSON; for `chatgpt`, what to do. It changes no configuration and prints no token.
 
 ## Connect an MCP client
 

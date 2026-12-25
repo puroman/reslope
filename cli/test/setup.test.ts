@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeEach, expect, vi } from "vitest";
@@ -54,7 +54,29 @@ it("shows what would go where, writes nothing, and sends no token", async ({ ser
   expect(server.state.requests.every(({ auth }) => auth === null)).toBe(true);
   expect((await agent(server, "--project")).value.targets.map((row: { path: string }) => row.path.startsWith(project))).toEqual([true, true, true, true]);
   expect((await agent(server, "--user")).value.targets).toHaveLength(2);
-  expect((await reslope(server.url, "setup", "agent")).out).toMatch(/^claude\t.*\tnot there yet\n[^]*Nothing was written\. To write one of them: reslope setup agent NAME --write$/);
+  expect((await reslope(server.url, "setup", "agent")).out).toMatch(new RegExp(`^claude\\t.*\\tnot there yet; to write: version v1 of ${server.url}\\n[^]*in place of NAME: reslope --base=\\S+ setup agent NAME --write$`));
+});
+
+it.for([["claude", "--project", "--dry-run"], ["codex", "--user"], ["agents", "--out", "my files", "--dry-run"]])("the command it suggests writes to the same place: %s %s", async (args, { server }) => {
+  serve(server);
+  const shown = (await agent(server, ...args)).value.targets[0].path, line = (await reslope(server.url, "setup", "agent", ...args)).out.split("\n").at(-1)!.split(": reslope ")[1];
+  const words = [...line.matchAll(/(?:'[^']*'|[^\s'])+/g)].map(([word]) => word.replaceAll("'", ""));
+  expect(words[0]).toBe("--base=" + server.url);
+  expect(await reslope(server.url, ...words.slice(1), "--json")).toMatchObject({ code: 0, value: { changed: true, targets: [{ path: shown }] } });
+});
+
+it("tells what is there from its SKILL.md only, and notes nothing twice", async ({ server, dir }) => {
+  serve(server);
+  const folder = join(home, ".claude/skills/reslope"), seen = async () => (await agent(server, "claude")).value.targets[0];
+  put(folder, "references/import.md", "import");
+  expect(await seen()).toMatchObject({ state: "missing", installed: null });
+  await agent(server, "claude", "--write");
+  const [note] = everything(dir).filter(name => name.endsWith("setup.json")).map(name => join(dir, name)), before = statSync(note).ino;
+  await agent(server, "claude", "--write");
+  expect(statSync(note).ino).toBe(before);
+  rmSync(join(folder, "references/import.md"));
+  expect(await seen()).toMatchObject({ state: "outdated", installed: { version: "v1" }, files: [join(folder, "references/import.md")] });
+  expect((await reslope(server.url, "setup", "agent", "claude")).out).toContain("not all of it is as the server has it");
 });
 
 it("writes the skill, says where it came from, and updates only its own version", async ({ server }) => {

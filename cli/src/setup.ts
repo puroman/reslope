@@ -98,7 +98,8 @@ type Scope = "user" | "project" | "out";
 /** Compares what is in one place with what the server gives. Changes nothing. */
 async function plan(agent: string, scope: Scope, top: string, offer: Awaited<ReturnType<typeof offered>>) {
   const { source, folder } = AGENTS[agent], known = await records(), root = await real(top), writes = new Map<string, Uint8Array>(), edited: string[] = [], digests: Record<string, string> = {};
-  let place = path.join(top, scope === "out" ? "" : folder), seen = 0, there: Uint8Array | undefined;
+  // The last file is the one that names the version.
+  let place = path.join(top, scope === "out" ? "" : folder), there: Uint8Array | undefined;
   // The skill folder may be a link, but nothing in it.
   if (source === "skill.zip") place = await real(path.join(place, SKILL));
   for (const [name, bytes] of offer.files) {
@@ -107,7 +108,7 @@ async function plan(agent: string, scope: Scope, top: string, offer: Awaited<Ret
     if (scope !== "user" && !inside(root, file) || source === "skill.zip" && file !== asked) usage(t("{file} is or goes through a link that leads out of its folder, so nothing was written.", { file: asked }));
     const old = await fileAt(file), next = source === "AGENTS.md" ? withBlock(old, bytes) : bytes;
     if (source !== "skill.zip") place = file;
-    if (old) { seen++; there = old; }
+    there = old;
     if (!next) return { agent, scope, path: place, state: "broken" as const, installed: null, writes, edited, digests };
     digests[file] = digest(next);
     if (old && digest(old) === digests[file]) continue;
@@ -116,18 +117,22 @@ async function plan(agent: string, scope: Scope, top: string, offer: Awaited<Ret
   }
   const block = there && source === "AGENTS.md" ? blockIn(bytewise(there)) : undefined;
   if (source === "AGENTS.md") there = block ? there!.subarray(block.from, block.to) : undefined;
-  const state = !writes.size ? "current" as const : edited.length ? "edited" as const : seen && there ? "outdated" as const : "missing" as const;
+  const state = !writes.size ? "current" as const : edited.length ? "edited" as const : there ? "outdated" as const : "missing" as const;
   return { agent, scope, path: place, state, installed: there ? facts(there) : null, writes, edited, digests };
 }
 type Plan = Awaited<ReturnType<typeof plan>>;
 
 const from = ({ version, server }: ReturnType<typeof facts>) => t("version {version} of {server}", { version: version ?? "?", server: server ?? "?" });
 const states = {
-  missing: "not there yet", current: "up to date: {installed}", outdated: "{installed} is there; this server has version {version}",
-  edited: "changed by hand, or not written by this command: {installed}; this server has version {version}. Only --force replaces it",
+  missing: "not there yet; to write: {offered}", current: "up to date: {installed}", outdated: "{installed} is there; to write: {offered}",
+  incomplete: "{installed} is there, but not all of it is as the server has it",
+  edited: "changed by hand, or not written by this command: {installed}; to write: {offered}. Only --force replaces it",
   broken: "there is not exactly one block from <!-- reslope skill_version: to <!-- /reslope -->, or it is not plain text. Put that right by hand first",
 };
-const stateText = ({ state, installed }: Plan, version: string | null) => t(states[state], { installed: installed ? from(installed) : "?", version: version ?? "?" });
+function stateText({ state, installed }: Plan, offered: ReturnType<typeof facts>) {
+  const same = installed && from(installed) === from(offered);
+  return t(states[state === "outdated" && same ? "incomplete" : state], { installed: installed ? from(installed) : t("files without SKILL.md"), offered: from(offered) });
+}
 
 function home() {
   const folder = process.env.HOME ?? homedir();
@@ -135,7 +140,7 @@ function home() {
 }
 
 function agentFiles(session: Session) {
-  const { base, make, emit, io, err } = session, say = (line: string) => io.out(oneLine(line));
+  const { base, make, emit, io, err, next } = session, say = (line: string) => io.out(oneLine(line));
   return async (agent: string | undefined, { user, project, write, out, dryRun, force }: { user?: true; project?: true; write?: true; out?: string; dryRun?: true; force?: true }) => {
     const writing = !dryRun && (write || out !== undefined);
     if (!agent && (write || out !== undefined)) usage(t("Say for which agent: {names}", { names: names.join(", ") }));
@@ -148,14 +153,15 @@ function agentFiles(session: Session) {
     }
     const versionOf = ({ agent }: Plan) => offers.get(AGENTS[agent].source)!, [first] = plans;
     if (writing) {
-      if (first.state === "broken" || first.state === "edited" && !force) throw new CliError(t("{path}: {state}. Nothing was changed.", { path: first.edited.join(", ") || first.path, state: stateText(first, versionOf(first).version) }),
+      if (first.state === "broken" || first.state === "edited" && !force) throw new CliError(t("{path}: {state}. Nothing was changed.", { path: first.edited.join(", ") || first.path, state: stateText(first, versionOf(first)) }),
         EXIT.usage, { code: first.state === "broken" ? "unclear_block" : "changed_by_hand", next: null });
       for (const [file, bytes] of first.writes) {
         await mkdir(path.dirname(file), { recursive: true });
         await save(file, bytes);
       }
-      if (AGENTS[first.agent].source !== "AGENTS.md") {
-        try { saveConfig(recordFile(), JSON.stringify({ files: { ...await records(), ...first.digests } }, null, 2) + "\n"); }
+      const known = await records();
+      if (AGENTS[first.agent].source !== "AGENTS.md" && Object.entries(first.digests).some(([file, value]) => known[file] !== value)) {
+        try { saveConfig(recordFile(), JSON.stringify({ files: { ...known, ...first.digests } }, null, 2) + "\n"); }
         catch { err("What was written could not be noted here, so the next update will need --force."); }
       }
     }
@@ -170,8 +176,10 @@ function agentFiles(session: Session) {
         say(t("It holds instructions that agents follow, and it came from {server}. Read it if you do not know that server.", { server }));
         return;
       }
-      for (const row of plans) io.out([row.agent, row.path, stateText(row, versionOf(row).version)].map(oneLine).join("\t"));
-      if (!writing) say(t("Nothing was written. To write one of them: reslope setup agent {name} --write", { name: agent ?? "NAME" }));
+      for (const row of plans) io.out([row.agent, row.path, stateText(row, versionOf(row))].map(oneLine).join("\t"));
+      // With the same server and place as this call.
+      const place = [...user ? ["--user"] : [], ...project ? ["--project"] : [], out === undefined ? "--write" : "--out=" + quote(out)];
+      if (!writing) say(t(agent ? "Nothing was written. To write it: {command}" : "Nothing was written. To write one of them, with its name in place of NAME: {command}", { command: next(["setup agent", agent ?? "NAME", ...place].join(" ")) }));
     });
   };
 }
@@ -191,7 +199,7 @@ export function settingUp(session: Session) {
     .addArgument(new Argument("[agent]", t("claude or codex for the skill, agents for the block in AGENTS.md, cursor for its rule (default: show all)")).choices(names))
     .option("--user", t("in your home folder, for every project (the default for claude and codex)"))
     .addOption(new Option("--project", t("in the current folder (the default for agents and cursor)")).conflicts("user"))
-    .option("--write", t("write the files; without it, nothing is written"))
+    .option("--write", t("write the files; without this or --out, nothing is written"))
     .addOption(new Option("--out <dir>", t("write them into this folder instead")).conflicts(["user", "project", "write"]))
     .option("--dry-run", t("show what --write or --out would do, and write nothing"))
     .option("--force", t("also replace a skill or rule that was changed by hand"))
