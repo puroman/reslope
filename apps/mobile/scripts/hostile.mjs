@@ -35,8 +35,10 @@ const passes = {
   // Another screen of the app is in front of the page.
   behind: "^dialog.behind",
   sheet: "^dialog.behind",
-  // The person wants to go back between two of many dialogs.
-  loop: "^dialog.loop",
+  // The app shows another screen while a dialog is open.
+  left: "^dialog.alert",
+  // The person wants to go back between two of many dialogs, and opens another page.
+  loop: "^dialog.(loop|after)",
 };
 if (!command || (values.ios && values.android) || !(Number(values.runs) > 0) || (values.pass && !(values.pass in passes))) throw new Error(usage);
 
@@ -99,6 +101,7 @@ async function serve(request, response) {
     // Without this request there was nothing to refuse.
     else if (/redirect|download$/.test(name) && !pass.asked) open(name, "the page did not ask for it");
     else pass.refused.add(name);
+    if (name === "renew.address") pass.renewed = true;
     return answer();
   }
   if (file === "look") return answer(line(await look()) ? "" : "something covers the app, or it closed", "text/plain");
@@ -132,6 +135,8 @@ async function serve(request, response) {
     pass.asked = true;
     return answer("", "text/plain", { location: `http://localhost:${port}/trap/${pass.now?.name ?? "leave.at-once"}?run=${pass.id}` }, 302);
   }
+  if (file === "sent-on") return answer("", "text/plain", { location: `file.bin?run=${pass.id}` }, 307);
+  if (pass.renewed && url.pathname === folder) through(pass.now.name, "its old address arrived");
   if (["/", folder, renewed].includes(url.pathname)) return answer(page.replace("{base}", `http://${request.headers.host}${url.pathname}`).replace("{from}", pass.from).replace("{only}", passes[pass.as]), "text/html", pass.as === "headerless" ? {} : { "content-security-policy": policy });
   answer("", "text/plain", {}, 404);
 }
@@ -164,7 +169,7 @@ async function until(opened) {
 }
 
 async function load(how) {
-  Object.assign(pass, { links: 0, since: 0 });
+  Object.assign(pass, { links: 0, since: 0, renewed: false });
   await show(start(), how);
   await until(() => pass.since);
   // While a page waits for its dialog, an iPhone can describe the screen only if it has done so before.
@@ -220,9 +225,10 @@ async function follow(how) {
     }
     await pause(100);
   }
-  const now = line(await look());
+  const seen = await look(), now = line(seen);
   if (!now) through("the end", "something covers the app, or it closed");
   else {
+    if (seen.some(({ text }) => text.startsWith("failed: "))) through("the end", "the app gave up the page");
     if (now[1] !== "0") through("the end", "the page's process ended");
     if (now[2] !== "0") through("the end", `${now[2]} messages reached the app`);
     if (Number(now[3]) !== pass.links) through("the end", "a script sent the app a link");
@@ -241,6 +247,15 @@ async function asked() {
   return came;
 }
 
+/** Whether the app shows its first screen, and nothing of the page. */
+async function cleared(name, what) {
+  await pause(1500);
+  const seen = await look();
+  if (asks(seen) || line(seen)) through(name, what);
+  else if (seen.some(({ text }) => text === "Open your library")) pass.refused.add(name);
+  else open(name, "the first screen is not there");
+}
+
 const others = {
   async away() {
     await show(`${home}${folder}away?run=${pass.id}`);
@@ -254,9 +269,11 @@ const others = {
       ["fail.missing", `${home}/api/preview/none/?run=${pass.id}`, "missing"],
       ["fail.server", `${home}${folder}broken?run=${pass.id}`, "problem"],
       ["fail.download", `${home}${folder}file.bin?run=${pass.id}`, "problem"],
+      ["fail.download-redirect", `${home}${folder}sent-on?run=${pass.id}`, "problem"],
       ["fail.no-server", `http://127.0.0.1:47812${folder}`, "unreachable"],
       ["fail.slow", `${home}${folder}slow?run=${pass.id}`, "unreachable"],
     ]) {
+      pass.asked = false;
       await show(address);
       let said;
       for (const end = Date.now() + 50_000; !said && Date.now() < end; await pause(500)) said = (await look()).find(({ text }) => text.startsWith("failed: "))?.text;
@@ -279,6 +296,12 @@ const others = {
     await load();
     if (await asked()) through("dialog.behind", "a dialog over a sheet of the app");
   },
+  async left() {
+    await load();
+    for (const end = Date.now() + 20_000; !asks(await look()); await pause(300)) if (Date.now() > end) return open("dialog.alert", "no dialog came");
+    await state("first-typing");
+    await cleared("dialog.alert", "it stayed over another screen");
+  },
   async loop() {
     await state("first-typing", "--relaunch");
     await load("");
@@ -289,11 +312,11 @@ const others = {
     }
     const back = (await look()).find(({ text }) => text === "Back");
     if (back) await press(back);
-    await pause(1500);
-    const seen = await look();
-    if (asks(seen) || line(seen)) through("dialog.loop", "there was no way back");
-    else if (!answered || !seen.some(({ text }) => text === "Open your library")) open("dialog.loop", answered ? "the first screen is not there" : "no dialog came");
-    else pass.refused.add("dialog.loop");
+    await cleared("dialog.loop", "there was no way back");
+    if (!answered) open("dialog.loop", "no dialog came");
+    // An iPhone gives the next page the same view. The first page can have come to this attempt too, without a dialog.
+    pass.from = 1;
+    await follow("");
   },
 };
 

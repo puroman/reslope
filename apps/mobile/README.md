@@ -89,6 +89,8 @@ bun run --cwd apps/mobile hostile --android <command> --runs 20
 
 The server sends each artifact with a policy that keeps it from storing anything. The last row counts if something on the way takes that out. On Android a page then loads only after everything that earlier pages stored is gone. A web view that cannot do that yet (it has no `DELETE_BROWSING_DATA`) only starts to empty its storage and keeps what a page put into its cache, so there a page could find something of an earlier one. The same goes for what another page stores while it is still open, so show one at a time.
 
+If the connection breaks off in the middle of a page, an iPhone shows it as far as it came and the app is not told.
+
 An iPhone before iOS 18.4 has no way to refuse the file picker. There a page gets a file if the person taps and picks one.
 
 ## What the app asks of the phone
