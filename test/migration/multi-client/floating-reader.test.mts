@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hideReader, openPage, settleWelcome, signedOutContext, startClientHarness } from "./fixture.mts";
+import { hideReader, openPage, openReaderMore, readerItem, revealReader, settleWelcome, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { TestContext } from "node:test";
 
 async function exerciseFloatingReader(t: TestContext, mount: string) {
@@ -53,15 +53,16 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
     await page.locator('[aria-label="Panel position"]').click();
     await page.locator(`[role="menuitemradio"] ::-p-text(${label})`).click();
   };
-  // The bar leaves while the page scrolls down and returns on the way up.
-  const showBar = async () => {
+  // The controls go back into their button while the page scrolls down.
+  const tuckAndShow = async () => {
+    await page.waitForSelector(".place-card, .activity-panel", { hidden: true });
     const frame = await (await page.$(".fs-frame"))!.contentFrame();
-    await frame!.evaluate(() => { scrollTo(0, 200); });
-    await page.waitForSelector(".reader-header[data-tucked]");
+    await frame!.evaluate(async () => { for (const top of [0, 200]) { scrollTo(0, top); await new Promise(resolve => setTimeout(resolve, 100)); } });
+    await page.waitForSelector(".reader-indicator[data-placed]", { visible: true });
     await frame!.evaluate(() => { scrollTo(0, 0); });
-    await page.waitForSelector(".reader-header:not([data-tucked])");
+    await revealReader(page);
   };
-  const comments = '.reader-header [aria-label="Comments"]';
+  const comments = '#reader-tools [aria-label="Comments"]';
   const box = (selector: string) => page.$eval(selector, el => el.getBoundingClientRect().toJSON());
   await page.setViewport({width:1440,height:900});
   await openPage(page, reader);
@@ -71,7 +72,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await openPage(collaborator, publicUrl + "/api/auth/login?return_to=" + encodeURIComponent(new URL(reader).pathname));
   await Promise.all([collaborator.waitForNavigation(), collaborator.click("button[name=account][value=collaborator]")]);
   await settleWelcome(collaborator);
-  await collaborator.locator(".reader-toggle").click();
+  await collaborator.locator(".reader-indicator").click();
   await collaborator.locator(".quick-love").click();
   await collaborator.waitForSelector('.quick-love[aria-pressed="true"]');
   await other.close();
@@ -82,9 +83,9 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
     await capture(width + "-indicator");
     await page.locator(".reader-indicator").click();
     await page.waitForSelector(comments, { visible: true });
-    assert.ok(await page.$(".reader-header .quick-love"));
+    assert.ok(await page.$("#reader-tools .quick-love"));
     assert.equal(await page.$(".comment-composer"),null);
-    await capture(width + "-header");
+    await capture(width + "-controls");
     if (width === 390) {
       const frame = await (await page.waitForSelector(".fs-frame"))!.contentFrame();
       const session = await page.createCDPSession();
@@ -100,8 +101,6 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
         for (const y of [590, 550, 510, 470, 430, 390]) await touch("touchMove", y);
         await touch("touchEnd");
         await frame!.waitForFunction(() => scrollY > 100 && window.testScrollEnded);
-        await page.waitForSelector(".reader-header", { visible: true });
-        await page.touchscreen.tap(300, 390);
         await page.waitForSelector(".reader-indicator", { visible: true });
         await page.locator(".reader-indicator").click();
         await frame!.evaluate(() => scrollTo(0, 0));
@@ -124,7 +123,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await page.waitForSelector('.quick-love[aria-pressed="false"]:enabled');
   await page.locator(".quick-love").click();
   await page.waitForSelector('.quick-love[aria-pressed="true"] .love-cloud');
-  assert.equal(await page.$(".comment-notice"),null);
+  await page.waitForSelector(".comment-notice", { hidden: true });
   await page.evaluate(() => document.querySelector(".love-cloud")!.getAnimations({subtree:true}).forEach(a => {
     a.pause(); a.currentTime = 340;
   }));
@@ -168,7 +167,7 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   assert.ok(card.right <= pin.left || card.left >= pin.right || card.top >= pin.bottom || card.bottom <= pin.top, "The comment opens beside its pin");
   await capture("1440-pin-thread");
   await page.locator('.place-card [aria-label="Close comment"]').click();
-  await showBar();
+  await tuckAndShow();
   await page.locator(comments).click();
   await place("Floating");
   await page.waitForSelector('.activity-panel[data-mode="float"]');
@@ -176,13 +175,6 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await page.waitForSelector(".activity-row");
   assert.equal(await page.$$eval(".activity-row a", links => links.filter(a => a.textContent === "Versions 1–2").length),1);
   await capture("1440-activity");
-  await page.locator(".activity-compare").click();
-  await page.waitForSelector(".reader-comparison[open]");
-  const compared = await box(".reader-comparison");
-  assert.deepEqual([compared.x, compared.y, compared.width, compared.height].map(Math.round), [0, 0, 1440, 900]);
-  await capture("1440-compare");
-  assert.equal(await page.$$eval(".comparison-frame", frames => frames.filter(f => f.hasAttribute("sandbox")).length),2);
-  await page.keyboard.press("Escape");
   const beforeSize = await box(".activity-panel");
   const corner = await box(".activity-grip.sw");
   await page.mouse.move(corner.x + 6,corner.y + 6);
@@ -211,15 +203,13 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await page.mouse.move(490, gripY, { steps: 8 });
   await page.mouse.up();
   await page.waitForSelector(separator + '[aria-valuenow="490"]');
-  await page.waitForFunction(() => Math.round(document.querySelector(".fs-frame")!.getBoundingClientRect().left) === 490);
+  const fills = async () => assert.deepEqual(await box(".fs-frame").then(({ x, y, width, height }) => [x, y, width, height]), [0, 0, 1440, 900]);
+  await fills();
   await capture("1440-docked-resized");
   await place("Right side");
-  await page.waitForFunction(() => Math.round(document.querySelector(".fs-frame")!.getBoundingClientRect().right) === 950);
+  await page.waitForSelector('.activity-panel[data-mode="dock"][data-side="right"]');
+  await fills();
   await place("Floating");
-  await page.waitForFunction(() => {
-    const { left, width } = document.querySelector(".fs-frame")!.getBoundingClientRect();
-    return Math.round(left) === 0 && width === 1440;
-  });
   await page.setViewport({width:390,height:844});
   await page.waitForSelector('.activity-panel[data-mode="sheet"][data-detent="peek"]');
   await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity));
@@ -233,25 +223,16 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await page.locator(".activity-row[data-thread-id]").click();
   await write('.comment-panel .comment-composer[data-kind="reply"]', "Mobile reply");
   await shows(".comment-panel .comment-thread", "Mobile reply");
-  // An open thread fills the phone and covers the bar.
+  // An open thread fills the phone and covers the controls.
   await page.locator('.activity-tools [aria-label="Close comments"]').click();
-  await showBar();
-  await page.locator('#reader-tools [aria-label="Share"]').click();
+  await tuckAndShow();
+  await page.locator(".reader-share").click();
   const sharing = '.unified-share[role="dialog"]';
   await page.waitForSelector(sharing, { visible: true });
   await page.keyboard.press("Escape");
   await page.waitForSelector(sharing, { hidden: true });
-  await page.locator('#reader-tools [aria-label="More"]').click();
-  await page.locator('.reader-card ::-p-aria([name="Library"][role="button"])').click();
-  await page.locator('.reader-card input').fill("Field guide");
-  await page.waitForSelector('.reader-card a[aria-current=true]');
-  await page.locator('.reader-card button[aria-label=Back]').click();
-  await page.waitForSelector(".reader-card .reader-pin");
-  assert.equal(await page.$(".reader-full, .fs-bar, .fs-handle, .comment-rail"), null);
-  await page.locator('.device-switch [aria-label="Mobile"]').click();
-  await page.waitForFunction(() => document.querySelector(".fs-frame")!.getBoundingClientRect().width <= 400);
-  await page.locator('.device-switch [aria-label="Desktop"]').click();
-  await page.locator('.reader-card [data-ui-action="download"]').click();
+  await openReaderMore(page);
+  await page.locator(readerItem("Download")).click();
   await page.waitForSelector("dialog[open]");
   await page.keyboard.press("Escape");
   await page.waitForSelector("dialog[open]", { hidden: true });
@@ -266,10 +247,9 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   await visitor.setViewport({width:390,height:844,isMobile:true,hasTouch:true});
   await openPage(visitor,publicUrl + "/v/" + token + "?presentation=1");
   await visitor.waitForNetworkIdle();
-  await visitor.tap(".reader-toggle");
+  await visitor.tap(".reader-indicator");
+  await visitor.waitForSelector("#reader-tools", { visible: true });
   assert.equal(await visitor.$(".reader-people, .quick-love, .comment-composer"), null);
-  await visitor.locator('#reader-tools [aria-label="More"]').click();
-  assert.equal(await visitor.$eval(".presentation-exit",el=>(el as HTMLAnchorElement).href),publicUrl+"/v/"+token);
   await guest.close();
 
   const publication = await page.evaluate(async endpoint => {
@@ -282,10 +262,10 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
   }, publicUrl + "/api/v1/artifacts/" + slug + "/versions");
   await page.evaluate(() => sessionStorage.setItem("artifact:reader-tools", "full"));
   await openPage(page, reader);
-  await page.locator(".reader-toggle").click();
+  await page.locator(".reader-indicator").click();
   await page.locator(comments).click();
-  await page.waitForFunction(() => document.querySelector('.reader-header [aria-label="Comments"] span')?.textContent === "2");
-  assert.equal(await page.$eval(".reader-header .quick-love > span", el => el.textContent), "2");
+  await page.waitForFunction(() => document.querySelector('#reader-tools [aria-label="Comments"] span')?.textContent === "2");
+  assert.equal(await page.$eval("#reader-tools .quick-love > span", el => el.textContent), "2");
   await page.locator('.comment-panel-heading [aria-label="Search"]').click();
   await page.waitForSelector(".comment-search");
   await page.locator('.comment-panel-heading [aria-label="List options"]').click();
@@ -310,6 +290,6 @@ async function exerciseFloatingReader(t: TestContext, mount: string) {
 }
 
 for (const mount of ["", "/migration"]) {
-  test("Floating reader opens activity from the header, docks, resizes and expands on phones at " + (mount || "/"),
+  test("Floating reader opens activity from the controls, docks, resizes and expands on phones at " + (mount || "/"),
     { timeout: 150_000 }, t => exerciseFloatingReader(t, mount));
 }

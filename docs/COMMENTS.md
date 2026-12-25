@@ -66,7 +66,7 @@ comment but never resolve one.
 
 ## The panel and the card
 
-- The artifact always fills the window. The bar, the panel, the cards and the sheet on a phone lie over it and
+- The artifact always fills the window. The controls, the panel, the cards and the sheet on a phone lie over it and
   never move it or change its size. To see what a docked panel covers, close it, move it to the other side or let it float.
 - On a phone the page scrolls so that you see the commented place above the sheet. At the very end of a page nothing is
   left to scroll, so the sheet can cover the place. The quote above the message shows what the comment is about.
@@ -80,8 +80,8 @@ comment but never resolve one.
   comments at that place, and “Next” and “Previous” go through all of them in page order.
 - A search or a filter fades the pins it leaves out, and the list says how many comments match.
 - The page scrolls to a comment only when its place is out of view or covered.
-- If the commented place lies under the bar, the bar steps aside while that comment is open.
-- To hide the bar and the pins, choose “Hide controls” in the “…” menu.
+- While the panel is open, it replaces the controls at the bottom. When you scroll down, they go back into
+  their button and the pins stay. `Esc` closes them and hides the pins.
 
 ## Keyboard shortcuts
 
@@ -119,6 +119,9 @@ The inbox checks access again each time it is opened. A notification you can no 
 text. After you write in a share discussion or follow it, the server remembers for up to 30 days that
 the link admitted you, so the notification opens without the link. Changing the link's rules or
 revoking it ends that at once.
+
+An agent or app can read the inbox with your token too. It sees what you see, except a discussion that only
+a passcode entered in your browser opens. Marking as read needs a token that may write.
 
 Notifications are kept for 90 days. See
 [retention](../SELFHOST.md#retention) to change that.

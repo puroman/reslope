@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertPreviewFrame, mountPath, openPage, openReaderMore, startClientHarness } from "./fixture.mts";
+import { assertPreviewFrame, mountPath, openPage, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
 const title = "Quarterly product review";
@@ -50,11 +50,6 @@ for (const mount of process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.en
     const api = publicUrl + "/api/v1/artifacts/" + slug, reader = publicUrl + "/s/" + slug;
     const { versionId: second } = await publishRevision(page, api + "/edit?expected_version=" + first, { content: documentWith("Current review") });
 
-    await openPage(page, reader);
-    const editLink = `.reader-card a[href*="/s/${slug}/edit"]`;
-    await openReaderMore(page);
-    await page.waitForSelector(editLink);
-    assert.equal(new URL(await page.$eval(editLink, a => (a as HTMLAnchorElement).href)).pathname, mount + "/s/" + slug + "/edit");
     await openPage(page, reader + "/edit");
     await page.waitForSelector(".vp-list button");
     assert.match(await page.$eval(".vp-title", el => el.textContent), /Which version/);

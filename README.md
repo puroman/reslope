@@ -23,7 +23,7 @@ Imagine an agent prepares a weekly sales report. It publishes the HTML privately
 | Publish | Upload an HTML file, a site directory or ZIP, or share a PDF, Word document or slide deck. Set `RESLOPE_WITH_GOTENBERG=on` for Office previews. |
 | Find work | Search titles and extracted text, filter by tag and organize artifacts in folders. |
 | Review | Leave [comments](docs/COMMENTS.md), mention teammates and retrieve feedback from an agent. |
-| Manage revisions | Compare work against earlier versions, roll back or pin an [official version](docs/OFFICIAL-VERSIONS.md). |
+| Manage revisions | Open and restore earlier versions, or mark an [official version](docs/OFFICIAL-VERSIONS.md). |
 | Continue in another AI | [Connect a second client](docs/MCP.md#continue-in-another-ai) to the same account. It finds the work, its feedback and its history without the old conversation. |
 | Control access | Set [roles and permissions](docs/RBAC.md), share a particular version and revoke individual links. |
 | Build interactive tools | Save form responses in [Artifact Data](docs/ARTIFACT-DATA.md) and refresh dashboards with [scheduled connectors](docs/LIVE-ARTIFACTS.md). |

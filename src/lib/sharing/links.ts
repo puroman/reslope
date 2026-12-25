@@ -179,8 +179,9 @@ async function replaceGuests(q: RbacQuery, linkId: string, list: unknown, contex
     if (!target || typeof target !== "object") throw new SharingRuleError("Each grant requires a userId or email");
     const person = await findPerson(q, target);
     if (!person) throw new SharingRuleError("User not found");
-    // Someone invited by address keeps that invitation, with its date and author, after they sign in.
-    const pending = before.find(old => old.email && old.email.toLowerCase() === person.email?.toLowerCase());
+    // Someone invited by address keeps that invitation, with its date and author, after they sign in. If their account is listed as well, both stay.
+    const listed = target.userId && before.some(old => old.user_id === person.userId);
+    const pending = !listed && before.find(old => old.email && old.email.toLowerCase() === person.email?.toLowerCase());
     wanted.push(pending ? { userId: null, email: pending.email } : invitationFor(person));
   }
   for (const old of before) {

@@ -54,10 +54,13 @@ export async function viewerMayEdit(site: Site, userId: string | null, q: RbacQu
 export const siteViewerAccess = (site: Site, q: RbacQuery = rbacQuery) => viewers.readSiteViewerAccess(q, site.id, settings.defaultViewerAccess);
 export const tenantViewerAccess = (tenantId: string, q: RbacQuery = rbacQuery) => viewers.readTenantViewerAccess(q, tenantId, settings.defaultViewerAccess);
 
+/** Whoever confirmed the link while it let people edit or only view sees a new revision. */
 export async function setSiteViewerAccess(q: RbacQuery, site: Site, choice: ViewerAccessChoice, actorId: string | null) {
   const before = await siteViewerAccess(site, q);
   if (before.choice === choice) return before;
-  await viewers.saveSiteViewerAccess(q, site.id, choice, actorId, Date.now());
+  const now = Date.now();
+  await viewers.saveSiteViewerAccess(q, site.id, choice, actorId, now);
+  await rules.moveRevision(q, site, now);
   await recordRbacAudit(q, site.tenantId, actorId, "sharing.viewer-access", site.id, JSON.stringify({ before: before.choice, requested: choice }));
   return siteViewerAccess(site, q);
 }

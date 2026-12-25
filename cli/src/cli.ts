@@ -1,14 +1,18 @@
 import { readFileSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import type { EventEmitter } from "node:events";
+import { createInterface } from "node:readline";
 import { format } from "node:util";
-import { Command, CommanderError, InvalidArgumentError, Option } from "commander";
+import { Argument, Command, CommanderError, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
 import { accounts, loginServer, removeAccount, sameAddress, select, signOut, takeOver, useAccount,
   type Selection } from "./accounts.js";
+import { administration } from "./admin.js";
+import { quote, range } from "./arguments.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
-import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CreatedSite,
-  type Me, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
+import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
+  type LinkMode, type Me, type ShareLink, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
 import { oneLine, t } from "./i18n.js";
@@ -18,12 +22,15 @@ import { loginStart, loginWait } from "./login.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { mb, publishHtml, publishPath, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
+import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, personName, planLink, type LinkRequest } from "./share-links.js";
 
 export interface Io {
   out(line: string): void;
   err(line: string): void;
   stdin(): Promise<string>;
   openUrl?(url: string): Promise<void>;
+  /** Only where a person can answer. The end of the input counts as an empty answer. */
+  ask?(question: string): Promise<string>;
 }
 type Factory = (baseUrl: string, token: string | null) => ReslopeClient;
 const terminal: Io = {
@@ -42,19 +49,23 @@ const terminal: Io = {
     const args = process.platform === "win32" ? ["url.dll,FileProtocolHandler", target.href] : [target.href];
     spawn(open, args, { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
   },
+  ...process.stdin.isTTY && process.stderr.isTTY && { ask(question) {
+    const prompt = createInterface({ input: process.stdin, output: process.stderr });
+    return new Promise<string>(resolve => { prompt.once("close", () => resolve("")).question(question, resolve); }).finally(() => prompt.close());
+  } },
 };
 const version = String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
-/** One word for a POSIX shell. */
-const quote = (word: string) => /^[\w@.+:/-]+$/.test(word) ? word : "'" + word.replaceAll("'", "'\\''") + "'";
 function input<T>(parse: () => T) {
   try { return parse(); } catch (error) { return usage((error as Error).message); }
 }
 
 const marker = "\u0000slug:";
+/** Marks a slug that starts with a dash, and a value like an option that is joined to its own: --reason=--dry-run. */
 export function protectDashSlugs(args: string[]) {
   let options = true;
   return args.map(arg => {
     if (arg === "--") options = false;
+    if (options && /^--[^=]+=--?[A-Za-z]/.test(arg)) return arg.replace("=", "=" + marker);
     return options && /^-(?![fhlnopstv])[A-Za-z0-9_][A-Za-z0-9_-]{10}$/.test(arg) ? marker + arg : arg;
   });
 }
@@ -84,13 +95,18 @@ function parsePolicy(value: string) {
   if (["public", "login", "people", "passcode"].includes(value)) return value as SharePolicy;
   throw new InvalidArgumentError(t("policy must be one of public, login, people, email, passcode or none"));
 }
-function range(max: number, message: string) {
-  return (value: string) => {
-    const n = Number(value);
-    if (Number.isInteger(n) && n >= 1 && n <= max) return n;
-    throw new InvalidArgumentError(t(message));
-  };
+function parseMode(value: string) {
+  if (["view", "comment", "edit"].includes(value)) return value as LinkMode;
+  throw new InvalidArgumentError(t("mode must be view, comment or edit"));
 }
+/** Collects the addresses of an option that can name several people. */
+function parseEmail(value: string, previous: string[] = []) {
+  const email = value.trim().toLowerCase();
+  if (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return [...previous, email];
+  throw new InvalidArgumentError(t("expected an email address"));
+}
+/** The same for people who can also be named by user ID. */
+const parsePerson = (value: string, previous: string[] = []) => value.includes("@") ? parseEmail(value, previous) : [...previous, value.trim()];
 const resultLimit = range(200, "limit must be an integer from 1 to 200");
 const pageLimit = range(100, "limit must be 1-100");
 const capabilityOption = t("version capability declaration as a JSON file; omit to inherit, use {} to clear");
@@ -105,7 +121,7 @@ function session(io: Io, make: Factory, argv: string[]) {
     .option("--tenant <id>", t("destination tenant (or RESLOPE_TENANT)"))
     .option("--share-token <token>", t("share context (or RESLOPE_SHARE_TOKEN)"))
     .option("--json", t("machine-readable output"))
-    .configureOutput({ writeOut: (s) => { if (reportsJson()) printed += s; else io.out(s.replace(/\n$/, "")); }, writeErr: (s) => { if (!reportsJson()) io.err(s.replace(/\n$/, "")); } })
+    .configureOutput({ writeOut: (s) => { if (reportsJson()) printed += s; else io.out(s.replace(/\n$/, "")); }, writeErr: (s) => { if (!reportsJson()) io.err(s.replace(/\n$/, "").replaceAll(marker, "")); } })
     .exitOverride()
     .addHelpText("after", `
 Common tasks:
@@ -122,8 +138,11 @@ Common tasks:
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
   reslope comments list YOUR_SLUG --json     # read feedback before revising
+  reslope comments policy YOUR_SLUG off      # who may comment: off, login or members
+  reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
   reslope data ls YOUR_SLUG                  # ${t("visible shared data collections")}
+  reslope admin status                       # run the server: state, log, accounts
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.`);
@@ -178,6 +197,15 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     if (json()) io.out(JSON.stringify(result, null, 2));
     else human(result);
   }
+  /** For a change that cannot be taken back. Stops before anything is read when nobody can answer; then asks, with what was found. */
+  function confirmation(yes?: boolean) {
+    const ask = json() ? undefined : io.ask;
+    if (!yes && !ask) usage("This needs a confirmation: add --yes, or look first with --dry-run");
+    return async (question: string[]) => {
+      if (yes || /^y(es)?$/i.test((await ask!([...question.map(line => oneLine(line)), t("Type yes to go on: ")].join("\n"))).trim())) return;
+      throw new CliError("Nothing was changed.", EXIT.failed, { code: "cancelled" });
+    };
+  }
   const source = (file: string) => file === "-" ? io.stdin() : readFile(file, "utf8");
   const tenant = () => { const { tenantId } = context(); return tenantId ? ["--tenant=" + quote(tenantId)] : []; };
   /** A follow-up command. It names its server, account and tenant, so it reaches the same ones whatever is current by then. */
@@ -219,6 +247,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     const slug = argument("slug"), path = argument("path");
     if (conflict?.status !== 409 || slug === undefined) return;
     if (conflict.currentVersionId) return next("info", slug);
+    if (conflict.code?.startsWith("share_")) return next("access links list", slug);
     if (conflict.currentDataVersion !== undefined && path !== undefined) return next("data get", slug, path);
   }
   /** The command the arguments name, also when they are not valid. */
@@ -243,6 +272,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       return 0;
     }
     let { exit, code, message, next, denied, told } = describe(error);
+    message = message.replaceAll(marker, "");
     if (commander) {
       [exit, code] = [EXIT.usage, "usage"];
       // Commander has printed its own message, unless --json keeps it for the error below.
@@ -264,7 +294,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       [exit, code] = token.code ? [EXIT.signIn, token.code] : [EXIT.failed, "personal_sign_in_required"];
       message += "\n" + token.notice;
     }
-    if (exit === EXIT.signIn) next ??= signIn();
+    if (exit === EXIT.signIn && next === undefined) next = signIn();
     if (code === "usage") next ??= named().help;
     const look = next === undefined ? afterConflict(error) : undefined;
     if (look) {
@@ -272,14 +302,14 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       message = [message, shareNotice()].filter(Boolean).join("\n");
     }
     if (!message) await succeeded(); // grep without a match.
-    else if (reportsJson()) io.err(JSON.stringify({ error: { code, message, next } }));
-    else if (!told) for (const line of message.split("\n")) io.err(line);
+    else if (reportsJson()) io.err(JSON.stringify({ error: { code, message, next: next ?? undefined } }));
+    else if (!told) for (const line of message.split("\n")) io.err(oneLine(line));
     return exit;
   }
   const chosen = () => ({ selection, unselected });
-  return { io, program, out, err, json, context, base, client, emit, source, next, repair, page, shareNotice, choose, chosen, make, noServer, succeeded, failed };
+  return { io, program, out, err, json, context, base, client, emit, source, next, repair, page, shareNotice, choose, chosen, make, noServer, confirmation, succeeded, failed };
 }
-type Session = ReturnType<typeof session>;
+export type Session = ReturnType<typeof session>;
 
 function identity({ program, base, client, chosen, context, make, noServer, io, out, err, emit, json }: Session) {
   program.command("login")
@@ -850,7 +880,7 @@ function library({ program, emit, out, err, client, context, page: follow }: Ses
     .action(async (slug: string, opts: { shares?: boolean }) => {
       const c = client(!!opts.shares);
       const [info, history, designation] = await Promise.all([c.getSite(slug), c.listVersions(slug), c.getOfficial(slug)]);
-      const shares = opts.shares ? await c.listShares(slug) : undefined;
+      const shares = opts.shares ? { shares: (await c.listShares(slug)).shares.map(share => ({ ...share, url: undefined })) } : undefined;
       const { currentVersionId, versions } = history;
       emit({ ...info, ...shares, ...designation, content: undefined, currentVersionId, versions }, () => {
         out(`${info.title} — ${info.kind} — ${c.absolute(info.url)}`);
@@ -1106,25 +1136,121 @@ function reading({ program, client, out, err, emit, json, page, shareNotice }: S
 const link = (share: { url: string; passcode?: string }) =>
   share.url + (share.passcode ? "  (passcode " + share.passcode + ")" : "");
 
-function sharing({ program, emit, out, client }: Session) {
+function sharing(s: Session) {
+  const { io, program, emit, out, err, client, next, repair } = s;
   const links = program.commands.find(command => command.name() === "access")!
     .command("links").description(t("Advanced: independent links with their own access and isolated discussion"));
+  links.command("list").description(t("Show the independent links of an artifact: name, who can open it, what they may do, version, expiry and people. Leaves out the secret addresses"))
+    .argument("<slug>").option("--show-urls", t("also show the address of each link, which is a secret"))
+    .action(async (slug: string, { showUrls }: { showUrls?: true }) => {
+      const { shares } = await client().listShares(slug);
+      emit({ slug, links: shares.map(share => ({ ...linkView(share), ...showUrls && { url: share.url ?? null } })) }, () => {
+        if (!shares.length) out("No independent links.");
+        for (const share of shares) io.out(linkLine(share) + (showUrls ? "\t" + (share.url ?? t("(address not stored)")) : ""));
+      });
+    });
   const revoke = async (slug: string, id: string) => emit(await client().revokeShare(slug, id), () => out("Independent share revoked."));
   for (const command of [program.command("revoke-share", { hidden: true }).description(t("Compatibility alias: use access links revoke")),
     links.command("revoke").description(t("Revoke an independent link; main-link access is unchanged"))])
     command.argument("<slug>").argument("<share-id>").action(revoke);
-  type Share = Parameters<ReslopeClient["createShare"]>[1] & { expires?: number };
+  const parseLinkPolicy = (value: string) => { const policy = parsePolicy(value); if (!policy) throw new InvalidArgumentError(t("policy is required")); return policy; };
+  type Share = Omit<Parameters<ReslopeClient["createShare"]>[1], "policy"> & { policy?: SharePolicy; expires?: number; to?: string[] };
   for (const command of [program.command("share", { hidden: true }).description(t("Compatibility alias: use access links create")),
     links.command("create").description(t("Create an independent link and isolated discussion; ordinary sharing uses access"))]) command
     .argument("<slug>")
-    .option("-p, --policy <policy>", t("public | login | email | passcode"), (v) => { const p = parsePolicy(v); if (!p) throw new InvalidArgumentError(t("policy is required")); return p; }, "public")
-    .option("--mode <mode>", t("view | comment | edit"), (v) => { if (!["view","comment","edit"].includes(v)) throw new InvalidArgumentError(t("invalid share mode")); return v; }, "view")
+    .option("-p, --policy <policy>", t("public | login | people | passcode (default: public, or people with --to)"), parseLinkPolicy)
+    .option("--to <email...>", t("invite these people; the link then has policy people"), parseEmail)
+    .option("--mode <mode>", t("view | comment | edit"), parseMode, "view")
     .option("--version-id <id>", t("pin a view/comment link to this version"))
     .option("-l, --label <label>", t("a label to tell links apart"))
     .option("--expires <days>", t("7, 30 or 90"), (v) => { const n = Number(v); if (![7, 30, 90].includes(n)) throw new InvalidArgumentError(t("expires must be 7, 30 or 90")); return n; })
     .option("--passcode <code>", t("choose the passcode (policy passcode); omitted = generated"))
-    .action(async (slug: string, { expires, ...options }: Share) => {
-      emit(await client().createShare(slug, { ...options, expiresInDays: expires }), r => out(link(r)));
+    .action(async (slug: string, { expires, to, policy = to ? "people" : "public", ...options }: Share) => {
+      if (to && policy !== "people") usage("--to invites people, so it needs --policy people");
+      const emails = [...new Set(to)];
+      assertPeopleFit(emails);
+      const c = client(), created = await c.createShare(slug, { ...options, policy, expiresInDays: expires });
+      let { share } = created, failure: unknown;
+      if (emails.length) {
+        try { ({ share } = await c.updateShare(slug, share.id, { grants: emails.map(email => ({ email })) }, share.revision)); }
+        catch (error) { failure = error; }
+      }
+      const { people } = linkView(share);
+      emit({ ...created, share, ...policy === "people" && { people } }, r => {
+        out(link(r));
+        if (people.length) io.out(t("Invited: {names}", { names: people.map(personName).join(", ") }));
+        if (people.some(person => person.pending)) out("Pending: no account here has this verified address yet. The link opens for them once they sign in with it, if this server lets them sign in.");
+      });
+      if (failure) {
+        // Each address is part of its option, which would otherwise take the slug as well.
+        const { line, next } = repair(["access links update", ...emails.map(email => "--add=" + quote(email))].join(" "), slug, share.id);
+        throw new CliError(`The link was created, but inviting people failed: ${failure instanceof Error ? failure.message : failure}. Invite them with: ${line}`, EXIT.partly, { next });
+      }
+      if (policy === "people" && !to) err("Nobody is invited yet, so nobody can open this link. Invite people with: " + next("access links update --add=EMAIL", slug, share.id));
+    });
+
+  type Update = LinkRequest & { out?: string; showPasscode?: true; dryRun?: true };
+  links.command("update").description(t("Change an independent link in place: its address stays the same"))
+    .argument("<slug>").argument("<link-id>", t("ID from access links list"))
+    .option("-l, --label <label>", t("a label to tell links apart; \"\" removes it"))
+    .option("-p, --policy <policy>", t("who can open it: public | login | people | passcode"), parseLinkPolicy)
+    .option("--mode <mode>", t("what they may do: view | comment | edit"), parseMode)
+    .option("--expires <days>", t("7, 30 or 90 days from now, or never"), (value): LinkRequest["expires"] => {
+      if (value === "never") return value;
+      if (["7", "30", "90"].includes(value)) return Number(value);
+      throw new InvalidArgumentError(t("expires must be 7, 30, 90 or never"));
+    })
+    .option("--version-id <id>", t("fix the link to this version, or latest to follow the newest"))
+    .option("--new-passcode", t("replace the passcode; needs --out or --show-passcode"))
+    .option("--out <file>", t("write a new passcode to this new private file"))
+    .option("--show-passcode", t("print a new passcode"))
+    .option("--add <email...>", t("invite these people to a link with policy people"), parseEmail)
+    .option("--remove <person...>", t("take these people off the link: email address, or the user ID that access links list shows"), parsePerson)
+    .option("--dry-run", t("show the link before and after, and send nothing"))
+    .addHelpText("after", t("Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link."))
+    .action(async (slug: string, id: string, { out: file, showPasscode, dryRun, ...request }: Update) => {
+      if (!Object.keys(request).length) usage("Give at least one of --label, --policy, --mode, --expires, --version-id, --new-passcode, --add or --remove");
+      if ((file !== undefined || showPasscode) && !request.newPasscode && request.policy !== "passcode") usage("--out and --show-passcode are for a new passcode: add --new-passcode or --policy passcode");
+      const c = client(), present = (await c.listShares(slug)).shares.find(share => share.id === id);
+      if (!present) throw new CliError(t("{slug} has no link {id}", { slug, id }), EXIT.failed, { code: "not_found", next: next("access links list", slug) });
+      if (present.status === "revoked") throw new CliError("This link is revoked, and a revoked link never comes back. Create a new one with reslope access links create.", EXIT.failed, { code: "share_revoked" });
+      const { terms, needsPasscode, after, changed } = planLink(present, request);
+      if (needsPasscode && file === undefined && !showPasscode) usage("This gives the link a new passcode. Say where it goes: --out FILE, or --show-passcode to print it");
+      const report = (link: ShareLink, extra: object = {}) => {
+        const more = changed ? moreAccess(present, link) : [];
+        emit({ slug, link: linkView(link), changed, ...changed && { before: linkView(present), moreAccess: more }, dryRun, ...extra }, () => {
+          if (!changed) return io.out(t("Nothing changed: {link}", { link: linkLine(link) }));
+          if (dryRun) out("Nothing was sent.");
+          io.out(t("Before: {link}", { link: linkLine(present) }));
+          io.out(t(dryRun ? "It would be: {link}" : "Now: {link}", { link: linkLine(link) }));
+          for (const line of more) io.out(t("More access: {line}", { line }));
+          if (needsPasscode && present.hasPasscode) out(dryRun ? "The old passcode would stop working." : "The old passcode no longer works.");
+        });
+      };
+      if (!changed) return report(present);
+      if (dryRun) {
+        if (terms.versionId && !(await c.listVersions(slug)).versions.some(version => version.id === terms.versionId))
+          throw new CliError(t("{slug} has no version {id}", { slug, id: terms.versionId }), EXIT.failed, { code: "not_found", next: next("versions list", slug) });
+        return report(after);
+      }
+      const passcode = needsPasscode ? newPasscode() : undefined;
+      // Before the server knows it: a passcode that cannot be stored must not replace the one in use.
+      if (passcode && file !== undefined) await writeFile(file, passcode + "\n", { mode: 0o600, flag: "wx" }).catch((error: NodeJS.ErrnoException) => {
+        throw error.code === "EEXIST" ? new CliError(t("{file} exists already. Name a new file for the passcode.", { file }), EXIT.usage) : error;
+      });
+      let saved: ShareLink;
+      try { saved = (await c.updateShare(slug, id, { ...terms, passcode }, present.revision)).share; }
+      catch (error) {
+        if (!passcode || file === undefined) throw error;
+        const status = answer(error)?.status;
+        if (status !== undefined && status < 500) { await rm(file, { force: true }); throw error; }
+        throw new CliError(t("{message}\nThe server did not confirm the change. If it was saved, the passcode in {file} is the valid one.", { message: (error as Error).message, file }), undefined, { cause: error });
+      }
+      report(saved, { ...passcode && { passcodeFile: file, passcode: showPasscode && passcode } });
+      if (passcode && !s.json()) {
+        if (file !== undefined) io.out(t("The new passcode is in {file}", { file }));
+        if (showPasscode) io.out(t("New passcode: {passcode}", { passcode }));
+      }
     });
   program.command("export").description(t("Download the current version as a zip; prints the version id for --expected-version"))
     .argument("<slug>").option("--version-id <id>", t("export this exact authorized version")).option("-o, --out <file>", t("output file (default <slug>.zip)"))
@@ -1153,6 +1279,53 @@ function sharing({ program, emit, out, client }: Session) {
   connectors.command("run").description(t("Run an approved Live connector")).argument("<slug>").argument("<name>")
     .action(async (slug: string, name: string) => {
       emit(await client().runConnector(slug, name), r => out(name + " refreshed at " + r.fetchedAt));
+    });
+}
+
+function managing({ io, program, emit, out, err, client, json, next }: Session) {
+  function rule({ mainPolicy, readerAccess }: CommentSettings) {
+    if (mainPolicy === "login") return "Everyone who can open it and is signed in may comment, except guests.";
+    if (mainPolicy === "members") return "Only people whose access includes commenting may comment. Others who open it do not see the comments.";
+    return readerAccess ? "Comments are off. Existing comments stay readable." : "Comments are off for readers, and they do not see existing ones. On this older artifact, editors and the people who run it still read and write comments.";
+  }
+  program.commands.find(command => command.name() === "comments")!
+    .command("policy").description(t("Show or set who may comment on an artifact through its main link"))
+    .argument("<slug>")
+    .addArgument(new Argument("[policy]", t("off, login (signed-in people who can open it) or members (people whose access includes commenting)")).choices(["off", "login", "members"]))
+    .option("--dry-run", t("show what would change and send nothing"))
+    .addHelpText("after", t("Setting a policy separates the artifact from the sharing of its folder or your default, so later changes there no longer reach it. Who can open it stays as it is, with one exception: if its owner has become a guest account, its main link closes. Setting the present policy changes nothing. Independent links keep their own mode."))
+    .action(async (slug: string, policy: CommentPolicy | undefined, { dryRun }: { dryRun?: true }) => {
+      if (dryRun && !policy) usage("--dry-run needs a policy: off, login or members");
+      const c = client(), present = await c.commentSettings(slug);
+      if (!policy) return emit({ slug, ...present }, r => out(rule(r)));
+      const changed = policy !== present.mainPolicy;
+      const settings = !changed ? present : dryRun ? { ...present, mainPolicy: policy } : await c.setCommentPolicy(slug, policy);
+      emit({ slug, ...settings, changed, ...changed && { before: present.mainPolicy, followsSharing: false }, dryRun }, () => {
+        if (!changed) return out("Nothing changed: " + rule(settings));
+        if (dryRun) {
+          out("Nothing was sent. Now: " + rule(present));
+          out("It would be: " + rule(settings));
+        } else out(rule(settings));
+        out(dryRun ? "It would no longer follow the sharing of its folder or your default. Who can open it would stay as it is, unless its owner has become a guest account: then its main link would close."
+          : "It no longer follows the sharing of its folder or your default. Who can open it stays as it is, unless its owner has become a guest account: then its main link is closed now.");
+      });
+    });
+  program.command("views").description(t("Show how often an artifact was opened in the last seven days, then who opened it and when"))
+    .argument("<slug>").option("--limit <n>", t("how many of the latest opens to list (1-500, default 200)"), range(500, "limit must be an integer from 1 to 500"))
+    .addHelpText("after", t("The count leaves out the people who run the artifact; the list includes them. With --json, the list also has the network address and browser of each open, as the server recorded them."))
+    .action(async (slug: string, { limit = 200 }: { limit?: number }) => {
+      const result = await client().views(slug, limit);
+      emit({ slug, ...result }, ({ views, summary }) => {
+        const { opens, uniqueViewers, windowMs } = summary;
+        out(`Last ${Math.round(windowMs / 86_400_000)} days: ${opens} ${opens === 1 ? "open" : "opens"}, ${uniqueViewers} ${uniqueViewers === 1 ? "visitor" : "visitors"}. The people who run it do not count.`);
+        out(views.length ? "Latest opens, your own included:" : "No opens on record.");
+        for (const { viewedAt, shareId, userId, displayName, email } of views) {
+          const name = displayName?.trim(), who = name && email ? `${name} (${email})` : name || email || userId || t("not signed in");
+          io.out([new Date(viewedAt).toISOString(), oneLine(who), ...shareId ? [t("via link {id}", { id: shareId })] : []].join("  "));
+        }
+      });
+      if (result.views.length === limit && limit < 500)
+        err("There may be more: " + next("views --limit 500" + (json() ? " --json" : ""), slug));
     });
 }
 
@@ -1294,7 +1467,9 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   library(s);
   reading(s);
   sharing(s);
+  managing(s);
   sharedData(s);
+  administration(s);
   program.command("rename", { hidden: true }).description(t("Change a site's title")).argument("<slug>").argument("<title>")
     .action(async (slug: string, title: string) => {
       emit(await client().rename(slug, title), r => out(`Renamed ${slug} to ${r.title}`));
@@ -1323,8 +1498,20 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
 }
 export const buildProgram = () => assemble().program;
 
+/** The parser takes any next word as a value. With a forgotten one, "--reason --dry-run" would lose the preview and send the change. */
+function refuseSwallowedOptions(command: Command) {
+  for (const option of command.options)
+    if (option.required) (command as unknown as EventEmitter).prependListener("option:" + option.name(), (value: string) => {
+      // Shows only the name of what follows: a secret can be joined to it.
+      const word = /^(--[A-Za-z][^=\s]*|-[A-Za-z]|--$)/.exec(value)?.[0];
+      if (word) usage(t("{flag} needs a value, but {word} follows it. If that is the value, write {flag}=VALUE", { flag: option.long!, word }));
+    });
+  command.commands.forEach(refuseSwallowedOptions);
+}
+
 export async function run(argv: string[], io: Io = terminal, makeClient?: Factory): Promise<number> {
   const { program, succeeded, failed } = assemble(io, makeClient, argv);
+  refuseSwallowedOptions(program);
   try { await program.parseAsync(protectDashSlugs(argv), { from: "user" }); }
   catch (error) { return failed(error); }
   return succeeded();

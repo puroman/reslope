@@ -19,8 +19,13 @@ export interface MainLinkContext {
   assertMayOpen(audience: Audience): Promise<void>;
   audit(action: string, detail: string): Promise<void>;
 }
-export interface MainLinkChange { action: "custom" | "follow" | "stop" | "reset-passcode"; policy?: SharingPolicy; expectedRevision?: number }
+export interface MainLinkChange {
+  action: "custom" | "follow" | "stop" | "reset-passcode"; policy?: SharingPolicy; expectedRevision?: number;
+  /** What the person was told that "follow" applies. Its terms have a revision of their own. */
+  expectedFollow?: Origin & { policy: SharingPolicy };
+}
 
+const changed = () => new SharingRuleError("Sharing settings changed; refresh before trying again.", 409);
 const MANUAL: Origin = { source: "manual", sourceId: null };
 const CLOSED: SharingPolicy = { audience: "private", comments: false };
 
@@ -55,6 +60,23 @@ async function load(q: RbacQuery, site: Site): Promise<{ state: SharingState; ac
   };
 }
 export const readMainLink = async (q: RbacQuery, site: Site) => (await load(q, site)).state;
+
+/** Reads the main link and refuses a change that was confirmed for an earlier revision of it. */
+export async function readExpected(q: RbacQuery, site: Site, revision: number | undefined): Promise<SharingState> {
+  const current = await readMainLink(q, site);
+  if (revision !== undefined && revision !== current.revision) throw changed();
+  return current;
+}
+
+/** Moves the revision after a change beside the link, such as who may edit through it or who owns it. An artifact without a stored link gets the one it has. */
+export async function moveRevision(q: RbacQuery, site: Site, now: number): Promise<void> {
+  const { policy } = await readMainLink(q, site);
+  await q(
+    `INSERT INTO site_sharing_state(site_id,owner_id,audience,comments,source,revision,updated_at) VALUES($1,$2,$3,$4,'default',1,$5)
+     ON CONFLICT(site_id) DO UPDATE SET revision=site_sharing_state.revision+1,updated_at=excluded.updated_at`,
+    [site.id, site.ownerId, policy.audience, Number(policy.comments), now],
+  );
+}
 
 /** The people of a team link among `userIds`, and what they may do. Open links and passcodes need no account. */
 export async function mainLinkRoles(q: RbacQuery, site: Site, userIds: string[]): Promise<Map<string, "viewer" | "commenter">> {
@@ -153,13 +175,11 @@ export async function startMainLink(q: RbacQuery, site: Site, context: MainLinkC
 }
 
 export async function changeMainLink(q: RbacQuery, site: Site, change: MainLinkChange, context: MainLinkContext): Promise<SharingState> {
-  const current = await readMainLink(q, site);
-  if (change.expectedRevision !== undefined && change.expectedRevision !== current.revision)
-    throw new SharingRuleError("Sharing settings changed; refresh before trying again.", 409);
+  const current = await readExpected(q, site, change.expectedRevision);
   if (change.action === "reset-passcode") {
     if (current.policy.audience !== "passcode") throw new SharingRuleError("This link does not need a passcode", 409);
     await replaceMainPasscode(q, site.id);
-    await q("UPDATE site_sharing_state SET revision=revision+1,updated_at=$1 WHERE site_id=$2", [context.now, site.id]);
+    await moveRevision(q, site, context.now);
     await context.audit("sharing.passcode.reset", "Reset main link passcode");
   } else if (change.action === "stop") {
     await q("DELETE FROM role_bindings WHERE resource_site_id=$1", [site.id]);
@@ -167,7 +187,9 @@ export async function changeMainLink(q: RbacQuery, site: Site, change: MainLinkC
     await setMainLink(q, site, CLOSED, MANUAL, context);
   } else if (change.action === "follow") {
     if (!site.ownerId) throw new SharingRuleError("Account-owned documents are required");
-    const followed = await followedPolicy(q, site, context.fallback);
+    const followed = await followedPolicy(q, site, context.fallback), seen = change.expectedFollow;
+    if (seen && (seen.source !== followed.source || seen.sourceId !== followed.sourceId
+      || seen.policy.audience !== followed.policy.audience || seen.policy.comments !== followed.policy.comments)) throw changed();
     await setMainLink(q, site, followed.policy, followed, context);
   } else {
     if (!change.policy) throw new SharingRuleError("A policy is required");

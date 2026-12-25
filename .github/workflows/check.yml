@@ -25,6 +25,7 @@ jobs:
       - run: bun run build:archive && bun run build
       - run: bun run check:licenses
       - run: bun run --cwd apps/api test:transport
+      - run: RESLOPE_CLI_SERVER_TEST=1 bun --bun vitest run test/cli-server.integration.test.ts
       # Without E2E_CHROME the browser tests are skipped.
       - run: bun run test
         env:

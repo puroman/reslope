@@ -1,5 +1,5 @@
 import { errorResponse, json } from "@/lib/api-http";
-import { assertPresentedBearerAlive } from "@/lib/auth";
+import { assertPresentedBearerAlive, AuthError } from "@/lib/auth";
 import { listPackageJobs, readablePackageJob } from "@/lib/package-jobs";
 import { resolveSession } from "@/lib/session";
 import { ownerKeyFor } from "@/lib/upload-session";
@@ -14,7 +14,10 @@ export async function GET(request: Request): Promise<Response> {
     }
     const jobs = await listPackageJobs(owner);
     // Leaves out a job whose artifact is gone or no longer readable.
-    const readable = await Promise.all(jobs.map(job => readablePackageJob(request, job).catch(() => null)));
+    const readable = await Promise.all(jobs.map(job => readablePackageJob(request, job).catch(error => {
+      if (error instanceof AuthError) throw error;
+      return null;
+    })));
     return json({ jobs: readable.filter(Boolean) });
   } catch (error) { return errorResponse(error); }
 }

@@ -14,8 +14,8 @@ share link fixed to one version still opens only that version.
 
 ## In the browser
 
-- Tick **Set as official version after uploading** when you upload, or choose
-  **Set as official version** in the version history.
+- Tick **Set as official version after uploading** when you upload. For a version that is already there,
+  use `reslope versions official`.
 - `/s/<slug>?version=<id>` opens one version and stays on it. The address without `version` shows the
   latest.
 - You can edit the official version. Saving creates a new version and leaves the official one unchanged.
