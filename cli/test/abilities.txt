@@ -21,7 +21,7 @@ anyone | Remove a connection | - | accounts remove | -
 anyone | See the server's name, version, sign-in options | GET /api/v1/instance | server info | -
 signed-in person | List my personal tokens, with last use | GET /api/v1/me/tokens | tokens list | -
 signed-in person | Revoke a personal token | DELETE /api/v1/me/tokens/{id} | tokens revoke --yes --dry-run | -
-signed-in person | Create a named personal token for another program | POST /api/v1/me/tokens, POST /api/v1/device/start, POST /api/v1/device/poll | tokens create --out | -
+signed-in person | Create a named personal token for another program | POST /api/v1/device/start, POST /api/v1/device/poll | tokens create --out | -
 signed-in person | List connected apps and what they may do | GET /api/v1/me/connections | apps list | -
 signed-in person | Disconnect an app | DELETE /api/v1/me/connections/{id} | apps disconnect --yes --dry-run | -
 signed-in person | Approve a new device or command line | POST /api/v1/device/approve | exception E1 | -
@@ -187,7 +187,7 @@ reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comm
 reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | comments add --mention, comments reply --mention | -
 reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | like, unlike, likes | -
 reader | See versions, likes and comments as one history | GET /api/v1/artifacts/{slug}/versions, GET /api/v1/artifacts/{slug}/likes, GET /api/v1/artifacts/{slug}/comments | activity --limit | -
-signed-in person | Read my notifications | GET /api/v1/notifications, GET /api/v1/notifications/{id} | notifications list --unread --limit --cursor | -
+signed-in person | Read my notifications | GET /api/v1/notifications | notifications list --unread --limit --cursor | -
 signed-in person | Mark notifications read | POST /api/v1/notifications | notifications mark-read --all | -
 
 ## Shared data and live connectors
@@ -261,7 +261,7 @@ server admin | Check that the server is up and ready | GET /healthz, GET /readyz
 ## Not abilities
 - | Protocol: OAuth and discovery, spoken by programs | GET /.well-known/oauth-authorization-server, GET /.well-known/oauth-protected-resource, GET /.well-known/oauth-protected-resource/api, GET /.well-known/oauth-protected-resource/mcp, GET /.well-known/openid-configuration, GET /oauth/jwks, GET /oauth/register, POST /oauth/register, GET /oauth/revoke, POST /oauth/revoke, GET /oauth/token, POST /oauth/token, GET /oauth/userinfo, POST /oauth/userinfo, GET /oauth/decision, POST /api/auth/backchannel-logout | not an ability | -
 - | Protocol: agent tools, reached with reslope mcp | GET /mcp, DELETE /mcp | not an ability | -
-- | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/artifacts/{slug}/permissions, GET /api/v1/artifacts/{slug}/preview-address | not an ability | -
+- | Browser session: the web app's own cookie | POST /api/v1/auth/app-session, POST /api/v1/auth/logout, POST /api/v1/me/tokens, GET /api/v1/notifications/{id}, POST /api/v1/artifacts/{slug}/permissions, GET /api/v1/artifacts/{slug}/preview-address | not an ability | -
 - | Runtime: called by a published page itself | POST /api/v1/artifacts/{slug}/data/runtime, POST /api/v1/artifacts/{slug}/data/runtime/publish | not an ability | -
 - | Pictures and files for link previews and pages | GET /api/thumbnail-render/{slug}, POST /api/thumbnail-render/{slug}, GET /vendor/pdfjs/* | not an ability | -
 - | Called by Slack | POST /api/slack/events | not an ability | -

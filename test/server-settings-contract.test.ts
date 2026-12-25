@@ -70,7 +70,6 @@ it("saves settings together, reports changes once and restores the environment",
   expect(repeated.changed).toEqual([]);
   const all = [before, saved, repeated, read, reset];
   expectFields("Read live settings", all);
-  expectFields("Choices for an enum", all.flatMap(answer => answer.settings.filter((item: { kind: string }) => item.kind === "enum")));
   expectFields("Change live settings", [saved, repeated, reset]);
 });
 

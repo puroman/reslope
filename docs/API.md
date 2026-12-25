@@ -86,7 +86,6 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
 | `POST /api/v1/device/poll` | Collect the token once it is approved |
 | `GET /api/v1/me/tokens` | [List your personal tokens](#list-personal-tokens) |
-| `POST /api/v1/me/tokens` | [Create a personal token](#create-a-personal-token) in the browser |
 | `DELETE /api/v1/me/tokens/<id>` | [Revoke a personal token](#revoke-a-personal-token) |
 | `DELETE /api/v1/me/tokens/current` | End the personal token that the request carries. An app ends its own at `/oauth/revoke`, a browser signs out |
 | `GET /api/v1/me/connections` | [List your connected apps](#list-connected-apps) |
@@ -208,7 +207,6 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET /api/v1/artifacts/<slug>/comments/options` | Filter choices |
 | `GET /api/v1/artifacts/<slug>/comments/mentions` | People you can mention |
 | `GET, POST /api/v1/notifications` | Your [notifications](COMMENTS.md#notifications), `unread=1` for the unread ones, `badge=1` for whether there are any; mark one (`id`) or all up to a time (`through`) as read |
-| `GET /api/v1/notifications/<id>` | [Open a notification](#open-a-notification) in a browser |
 | `GET, PUT /api/v1/artifacts/<slug>/likes` | [Read or change a like](#read-or-change-a-like) |
 | `POST /api/v1/artifacts/<slug>/comments/attachments` | Add an image |
 | `GET, DELETE /api/v1/artifacts/<slug>/comments/attachments/<id>` | Read or delete one |
@@ -417,19 +415,12 @@ Send a string of 1 to 100 characters or get 400. A stale revision, including a r
 | `settings[]` | object | One setting |
 | `settings[].key` | string | Name to use in a change |
 | `settings[].kind` | "enum" or "int" or "list" | A choice, a whole number or a comma-separated string |
+| `settings[].options` | array or missing | Allowed choices, only for an `enum` |
 | `settings[].value` | string or integer | Effective value |
 | `settings[].source` | "console" or "environment" | Whether a saved value overrides the environment |
 | `settings[].env` | string | Environment variable name |
 | `settings[].envValue` | string or integer | Value without an override |
 | `settings[].updatedAt` | integer or null | When the override was saved, or null if none |
-
-### Choices for an enum
-
-Each `enum` setting also gives its allowed values.
-
-| Field | Type | What it says |
-| --- | --- | --- |
-| `options[]` | string | One allowed choice |
 
 ### Change live settings
 
@@ -521,7 +512,7 @@ Index text for search.
 | `indexed` | integer | Successfully indexed |
 | `skipped` | integer | Skipped this pass |
 | `failed` | integer | Failed attempts |
-| `remaining` | integer | Still waiting |
+| `remaining` | integer | Zero when nothing is waiting |
 
 ### reconcile
 
@@ -676,7 +667,7 @@ Send the cookie from publication to `GET /api/v1/anonymous-feed` without signing
 
 ### Find people
 
-`GET /api/v1/users/search?q=ma` finds active accounts in an enabled workspace you share. Give the start of a name or verified email address. Guests see no results and never appear. A missing or short query (under two characters after trimming) gives 400. You get 401 without a sign-in.
+`GET /api/v1/users/search?q=ma` finds active accounts in an enabled workspace you share. Give the start of a name or verified email address. Guests see no results and never appear. A missing or short query (under two characters after trimming) gives 400. You get 401 without a sign-in. An app needs `artifacts:read` or gets 403.
 
 | Field | Type | What it says |
 | --- | --- | --- |
@@ -687,7 +678,7 @@ Send the cookie from publication to `GET /api/v1/anonymous-feed` without signing
 
 ### List submitted uploads
 
-`GET /api/v1/uploads/jobs` returns up to 50 unexpired jobs, newest first. Use the account, operator token or anonymous cookie that submitted them. No identity gives an empty list. An invalid personal token gives 401. The web client can also get 409 if the account changes. A completed job disappears if you lose access to its source. Polling never restarts a job.
+`GET /api/v1/uploads/jobs` returns up to 50 unexpired jobs, newest first. Use the account, operator token or anonymous cookie that submitted them. No identity gives an empty list. An invalid personal token gives 401. A completed job disappears if you lose access to its source. Polling never restarts a job.
 
 | Field | Type | What it says |
 | --- | --- | --- |
@@ -741,7 +732,7 @@ Any reader can call `GET /api/v1/artifacts/<slug>/permissions`. Permissions can 
 
 ### Read administrator activity
 
-`GET /api/v1/artifacts/<slug>/admin-activity` needs `canReadAudit`. Without it you get 403. Too many requests give 429. Entries omit the administrator's identity.
+`GET /api/v1/artifacts/<slug>/admin-activity` needs `canReadAudit`. Without it you get 403 if you can open the artifact and 404 if not. Too many requests give 429. Entries omit the administrator's identity.
 
 | Field | Type | What it says |
 | --- | --- | --- |
@@ -788,23 +779,6 @@ Add `?activity=1` to `GET` or `"activity":true` to the `PUT` body. Only signed-i
 | `activity[].createdAt` | integer | Unix milliseconds |
 | `activity[].own` | boolean | Whether it is yours |
 
-### Open a notification
-
-`GET /api/v1/notifications/<id>` needs the recipient's browser session. A bearer token alone gives 401. A missing, expired or inaccessible notification gives 404. Opening it leaves the read mark unchanged.
-
-| Field | Type | What it says |
-| --- | --- | --- |
-| `slug` | string | Artifact to open |
-| `title` | string | Artifact title |
-| `scope.siteId` | string | Artifact id |
-| `scope.versionId` | string | Version to open |
-| `scope.entry.kind` | "main" or "share" | Main or separate link |
-| `scope.entry.shareId` | string or missing | Id of a separate link |
-| `filePath` | string | Entry file |
-| `packagePaths` | boolean | Whether to use package paths |
-| `threadId` | string | Discussion thread |
-| `messageId` | string | Message to show |
-
 ### Open a separate link
 
 Anyone with the token from `/v/<token>` can call `GET /api/v1/shares/<token>`. Keep it private. Use `version` to request a particular version. The answer is 200 even when access is denied. A successful read can record a visit on each call.
@@ -844,7 +818,7 @@ An empty code gives 400, a wrong code 403, a missing link 404, a body over 4096 
 These addresses work on your own account. You can use a browser session for all of them. For changes, the browser must send an `Origin` header that matches the server.
 
 - **Folders** also accept an ordinary personal token or an app token with `artifacts:write`.
-- To **list or revoke tokens and app connections**, you can also use a personal token with [`sign-ins`](#give-a-token-extra-powers). Only a browser session can create a token here. An app token cannot manage sign-ins.
+- To **list or revoke tokens and app connections**, you can also use a personal token with [`sign-ins`](#give-a-token-extra-powers). An app token cannot manage sign-ins.
 
 Success gives 200 unless stated otherwise. Times are milliseconds since the Unix epoch. See [errors](#errors-for-folders-and-sign-ins) below.
 
@@ -869,7 +843,7 @@ Send `PATCH /api/v1/me/folders/<id>` with `{"name":"Trip maps"}`. The server tri
 
 To file `paris` in Maps, send `POST /api/v1/me/folders/import` with `{"folders":[{"id":"a","name":"Maps"}],"assign":{"paris":"a"}}`. The ids in the file connect slugs to folders. The server chooses its own ids and creation times.
 
-- The server takes the first 50 distinct, nonblank string ids. A missing or blank name becomes `Untitled folder`. Invalid JSON or no `folders` array counts as an empty import.
+- The server takes the first 50 distinct, nonblank string ids. A missing or blank name becomes `Untitled folder`.
 - Names match without regard to case. The server creates new folders until you have 50. A repeat matches the ones it made.
 - The server tries the first 500 assignments with a nonempty slug and an id from those folders. It skips artifacts you cannot open, ones already filed and destinations that are shared or could not be created. Each change is saved separately. You can repeat an interrupted import.
 
@@ -902,17 +876,6 @@ The answer includes all your folders and assignments. The counts cover just this
 | `tokens[].lastUsedAt` | integer or null | Its last recorded use, or null before the first use |
 | `tokens[].scopes[]` | string | One extra power. The list is empty for an ordinary token |
 | `tokens[].expiresAt` | integer or null | When it expires, or null for no expiry |
-
-### Create a personal token
-
-Send `POST /api/v1/me/tokens` with `{"name":"Laptop"}` from a browser session. Each success gives 201 and a new ordinary token, even for the same name. Save the secret now. You cannot read it again.
-
-Use a string of 1 to 80 characters after trimming. You get 400 for invalid JSON, an invalid name or a missing name. You also get 400 if you already have 100 active tokens. A body over 4096 bytes gives 413.
-
-| Field | Type | What it says |
-| --- | --- | --- |
-| `id` | string | The id to revoke |
-| `token` | string | The secret to send as a bearer token |
 
 ### Revoke a personal token
 
@@ -948,7 +911,7 @@ Use a string of 1 to 80 characters after trimming. You get 400 for invalid JSON,
 
 ### Errors for folders and sign-ins
 
-You get 401 without a valid sign-in, with the wrong kind of credential or without the right browser origin for a change. A missing scope gives 403 with `insufficient_scope`. Folder changes and token creation can give 429 if you send too many requests. The [account header](#say-which-account-a-request-is-for) has its own checks.
+You get 401 without a valid sign-in, with the wrong kind of credential or without the right browser origin for a change. A missing scope gives 403 with `insufficient_scope`. Folder changes can give 429 if you send too many requests. The [account header](#say-which-account-a-request-is-for) has its own checks.
 
 | Field | Type | What it says |
 | --- | --- | --- |
@@ -979,7 +942,7 @@ Each `policy`, `tenantPolicy`, `before` and `after` below has these fields.
 
 `GET /api/v1/tenants/<tenantId>/sharing-defaults` shows the starting policy for new artifacts. `PUT` takes a [sharing policy](#sharing-policy) directly, for example `{"audience":"tenant","comments":false}`. Passcodes and null give 400. A repeat saves the policy again and records another change. Personal defaults still take precedence.
 
-Sign in as a workspace administrator (personal token scope `workspaces`) or server administrator (`admin`). A browser change needs the server's `Origin`. Expect 401 without a sign-in, 403 without the role, scope or correct origin, and 404 for an unknown workspace you may look up.
+Sign in as a workspace administrator (personal token scope `workspaces`) or server administrator (`admin`). App tokens and the operator token are refused. A browser change needs the server's `Origin`. Expect 401 without a sign-in, 403 without the role, scope or correct origin, and 404 for an unknown workspace you may look up.
 
 | Field | Type | What it says |
 | --- | --- | --- |
@@ -1004,7 +967,6 @@ The main link, each summary entry and each batch item give [where sharing comes 
 | Field | Type | What it says |
 | --- | --- | --- |
 | `revision` | integer | Version of this artifact's sharing settings. Send it as `expectedRevision` to guard a change |
-| `pending` | boolean | Whether a change is waiting to take effect |
 
 ### Manage the main link
 
@@ -1090,15 +1052,11 @@ Send `DELETE shares/<shareId>/grants?userId=…` or use `?email=…`. This remov
 | Field | Type | What it says |
 | --- | --- | --- |
 | `views[]` | object | One recorded visit |
-| `views[].siteId` | string | Artifact id |
 | `views[].viewedAt` | integer | When it was opened |
 | `views[].shareId` | string or null | Separate link id, or null for a direct visit |
 | `views[].userId` | string or null | Signed-in account id, if any |
 | `views[].displayName` | string or null | Account name, if known |
 | `views[].email` | string or null | Verified email, if known |
-| `views[].anonId` | string or null | Browser id for an anonymous visit, if known |
-| `views[].ip` | string or null | Recorded IP address, if any |
-| `views[].userAgent` | string or null | Browser identification, if recorded |
 | `summary` | object | Visits by the audience |
 | `summary.windowMs` | integer | Length of the counting period in milliseconds, seven days |
 | `summary.opens` | integer | Visits in that period |
@@ -1154,7 +1112,6 @@ Send `DELETE shares/<shareId>/grants?userId=…` or use `?email=…`. This remov
 | `url` | string or null | Path `/c/<token>` to share, or null while off |
 | `policy` | object | Saved [sharing policy](#sharing-policy) or a suggested starting choice |
 | `canSelectOrganization` | boolean | Whether you can choose the workspace audience |
-| `emailDomains[]` | string | A domain the server uses to identify team accounts |
 | `eligible` | integer | Artifacts that can follow this rule |
 | `following` | integer | How many of those follow it now |
 | `custom` | integer | How many have a choice made by hand |
@@ -1203,7 +1160,6 @@ For a move, send `POST /api/v1/me/sharing/move` with `{"slugs":["paris","rome"],
 | `unchanged` | integer | Eligible artifacts outside `items` |
 | `excluded` | integer | Artifacts outside the rule, including those owned by others |
 | `applied` | boolean or missing | True after saving |
-| `pending` | integer or missing | Changes still waiting after saving |
 
 ### Change several main links
 
@@ -1224,9 +1180,8 @@ In `changes`, omit what you want to keep. Choose `private`, `tenant`, `login` or
 | `applied` | boolean or missing | True after saving |
 | `updated` | integer | Links changed |
 | `unchanged` | integer | Links left alone |
-| `pending` | integer | Changes still waiting |
 
-The three counts are zero in the preview.
+Both counts are zero in the preview.
 
 ### Open a collection address
 
@@ -1296,6 +1251,8 @@ Only the web app uses these. They can change in any release. If you need one, [o
 - `POST /api/v1/artifacts/<slug>/permissions`
 - `POST /api/v1/auth/logout`
 - `POST /api/v1/device/approve`
+- `POST /api/v1/me/tokens`
+- `GET /api/v1/notifications/<id>`
 - `GET /api/v1/oauth/authorize`
 
 Retired, always answered with 410:
