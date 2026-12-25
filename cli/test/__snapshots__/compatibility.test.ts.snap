@@ -1157,14 +1157,15 @@ Put artifacts that were published without an account from this computer into
 your account. Without a slug, only lists them
 
 Arguments:
-  slug              artifact identifiers
+  slug                     artifact identifiers
 
 Options:
-  --all             all that the list shows
-  --workspace <id>  the workspace they go to (default: your default workspace)
-  --dry-run         show what would happen, and change nothing
-  --yes             do it without asking
-  -h, --help        display help for command
+  --all                    all that the list shows
+  --workspace <workspace>  the workspace they go to: ID or slug (default: your
+                           default workspace)
+  --dry-run                show what would happen, and change nothing
+  --yes                    do it without asking
+  -h, --help               display help for command
 The everyday sign-in is enough. It shows what is added, and to which workspace. Without --yes it then asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 5: some were not added. You can repeat the command: what is yours already stays as it is.",
   "reslope comments": "Usage: reslope comments [options] [command]
 
@@ -1768,24 +1769,27 @@ Commands:
 Give up my own choice, so that the default of the workspace counts again
 
 Options:
-  --workspace <id>  workspace ID (default: your default workspace)
-  --dry-run         show what would change, and change nothing
-  --yes             do it without asking
-  -h, --help        display help for command
+  --workspace <workspace>  workspace: ID or slug (default: your default
+                           workspace)
+  --dry-run                show what would change, and change nothing
+  --yes                    do it without asking
+  -h, --help               display help for command
 New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when its default sharing is restored. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
   "reslope defaults set": "Usage: reslope defaults set [options]
 
 Choose the access that my new artifacts start with
 
 Options:
-  --audience <who>    who can open it; left out, it stays as it is (choices:
-                      "private", "team", "login", "unlisted", "public")
-  --comments <state>  whether readers may comment; left out, it stays as it is
-                      (choices: "on", "off")
-  --workspace <id>    workspace ID (default: your default workspace)
-  --dry-run           show what would change, and change nothing
-  --yes               do it without asking
-  -h, --help          display help for command
+  --audience <who>         who can open it; left out, it stays as it is
+                           (choices: "private", "team", "login", "unlisted",
+                           "public")
+  --comments <state>       whether readers may comment; left out, it stays as it
+                           is (choices: "on", "off")
+  --workspace <workspace>  workspace: ID or slug (default: your default
+                           workspace)
+  --dry-run                show what would change, and change nothing
+  --yes                    do it without asking
+  -h, --help               display help for command
 
 Audiences:
   private   only you, and people whom you gave access
@@ -1801,8 +1805,9 @@ Show the access that my new artifacts start with, and the default of the
 workspace
 
 Options:
-  --workspace <id>  workspace ID (default: your default workspace)
-  -h, --help        display help for command
+  --workspace <workspace>  workspace: ID or slug (default: your default
+                           workspace)
+  -h, --help               display help for command
 New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when its default sharing is restored.",
   "reslope delete": "Usage: reslope delete [options] <slug...>
 

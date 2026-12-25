@@ -1926,7 +1926,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       } finally { calls.mockRestore(); }
       expect(await reader(fresh)).toBe("reads");
       // Somebody's own defaults go first.
-      await done("team", "defaults", "set", "--workspace", id, "--audience", "private");
+      await done("team", "defaults", "set", "--workspace", "harbour", "--audience", "private");
       expect(await reader(await add("Harbour own"))).toBe("nothing");
 
       for (const args of [["show", id], ["set", id, "--comments", "on"]])
