@@ -69,6 +69,7 @@ async function open(request: Request, segment: string, path: string[]): Promise<
     listing: on("__artifact_listing"),
     navigation: PAGE_DESTINATIONS.includes(destination),
     gallery: !thumbnail && on("__artifact_gallery") && Boolean(access.sessionId),
+    forApp: access.forApp,
     readerBinding: thumbnail || download ? undefined : access.readerBinding,
     captureScript: on(FRAME_CONTROL) ? thumbnailFrameScript(access.thumbnailRenderer && access.readerBinding ? reader : undefined) : undefined,
     range: header("range"), ifRange: header("if-range"), ifNoneMatch: header("if-none-match"),

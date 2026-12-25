@@ -69,11 +69,22 @@ button:hover { background: #3d434e; }
 #shx { padding: 3px 10px; }
 `;
 
-function viewerPage(mount: string, name: string, original: string, file: string): string {
+/** In a phone app the page fills the screen under the app's own controls. Two fingers zoom, and the app takes no downloads. */
+const APP_STYLE = `
+.bar { display: none; }
+#stage { padding-top: 12px; }
+@media (prefers-color-scheme: light) {
+  body { background: #e4e4e6; color: #1b1b1f; }
+  .pg { box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  #errmsg { color: #55555c; }
+}
+`;
+
+function viewerPage(mount: string, name: string, original: string, file: string, forApp = false): string {
   const download = escapeHtml(encodePath(original) + DOWNLOAD);
   // `refreshDocumentWrapper` reads this record back, so its id and fields must stay as they are.
   const record = JSON.stringify({ file: encodePath(file), original: encodePath(original), name }).replaceAll("<", "\\u003c");
-  return page(name, VIEWER_STYLE, `<div class="bar">
+  return page(name, forApp ? VIEWER_STYLE + APP_STYLE : VIEWER_STYLE, `<div class="bar">
 <span class="name">${escapeHtml(name)}</span>
 <span id="pages"></span>
 <button type="button" id="play" title="Play full screen page by page: →/←/Space to turn pages, Esc to exit">Play</button>
@@ -82,7 +93,7 @@ function viewerPage(mount: string, name: string, original: string, file: string)
 <a id="dl" href="${download}">Download original</a>
 </div>
 <div id="stage"></div>
-<div id="err"><div id="errtitle"></div><div id="errmsg"></div><a href="${download}">Download the original to view it</a></div>
+<div id="err"><div id="errtitle"></div><div id="errmsg"></div>${forApp ? "" : `<a href="${download}">Download the original to view it</a>`}</div>
 <div id="show" hidden aria-label="Presentation mode" role="dialog"><canvas id="slide"></canvas><div id="shbar"><span id="shpg"></span><button type="button" id="shx">Exit</button></div></div>
 <script type="application/json" id="doc-config">${record}</script>
 ${viewerScript(mount)}`);
@@ -109,6 +120,9 @@ const downloadPage = ({ originalName, originalRelpath, format }: DocumentMeta, s
 ${note ? `<div class="note">${escapeHtml(note)}</div>` : ""}
 </div>`);
 
+/** Whether a stored document has a viewer, by its files. Without a PDF its page only offers the original. */
+export const hasViewer = (files: readonly string[]) => files.some(path => /\.pdf$/i.test(path));
+
 /** The files made for a document, without the original: a large upload is already stored and must not be read into memory. */
 export function buildDocumentWrapperFiles(mount: string, meta: DocumentMeta, originalSize: number, preview: Uint8Array | null, note?: string): UploadFile[] {
   const shown = meta.format === "pdf" ? meta.originalRelpath : preview && PREVIEW_PDF;
@@ -122,20 +136,20 @@ export function buildDocumentFiles(mount: string, meta: DocumentMeta, original: 
 }
 
 /** Rebuilds a stored viewer page from its record, so documents published earlier get the current viewer. Null for any other page. */
-export function refreshDocumentWrapper(mount: string, html: string, thumbnail = false): string | null {
+export function refreshDocumentWrapper(mount: string, html: string, thumbnail = false, forApp = false): string | null {
   const record = /<script\b[^>]*\bid="doc-config"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
   if (!record) return null;
   try {
     const { file, original, name } = JSON.parse(record) as Record<string, unknown>;
     if (typeof file !== "string" || typeof original !== "string" || typeof name !== "string") return null;
-    return thumbnail ? posterPage(name) : viewerPage(mount, name, decodePath(original), decodePath(file));
+    return thumbnail ? posterPage(name) : viewerPage(mount, name, decodePath(original), decodePath(file), forApp);
   } catch {
     return null;
   }
 }
 
 /** Shows a PDF that is one of an artifact's files. */
-export function bundledPdfViewer(mount: string, path: string, thumbnail = false): string {
+export function bundledPdfViewer(mount: string, path: string, thumbnail = false, forApp = false): string {
   const name = path.split("/").pop()!;
-  return thumbnail ? posterPage(name) : viewerPage(mount, name, path, path);
+  return thumbnail ? posterPage(name) : viewerPage(mount, name, path, path, forApp);
 }
