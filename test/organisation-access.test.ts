@@ -236,7 +236,9 @@ it("adds exactly the named account when several have verified the address, or wh
     expect(refused.status).toBe(404);
     expect(await refused.json()).toMatchObject({ code: "user_not_found" });
   }
-  expect((await put({ email: person.email, userId: 7, role: "member" })).status).toBe(400);
+  for (const userId of [7, null]) expect((await put({ email: person.email, userId, role: "member" })).status).toBe(400);
+  // A request that cannot succeed does not tell whether the two belong together.
+  for (const userId of [person.id, outsider.id]) expect((await put({ email: person.email, userId, role: null })).status).toBe(400);
   const added = await put({ email: person.email, userId: twin.id, role: "member" });
   expect(added.status).toBe(200);
   expect(await added.json()).toEqual({ ok: true, userId: twin.id });
