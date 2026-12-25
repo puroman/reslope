@@ -33,7 +33,7 @@ export default function PreviewNavigation({ frameRef }: { frameRef: RefObject<HT
   const { path, newTab } = destination;
   const title = path.startsWith("/c/") ? t("Open this collection?") : /^\/[sv]\//.test(path) ? t("Open this artifact?")
     : t("Return to {destination}?", { destination: t(PLACES[path] ?? "Home") });
-  return <ConfirmDialog title={title} body={t("Open the platform outside this preview using your current browser sign-in.")}
+  return <ConfirmDialog title={title} body={t("It opens outside the preview, where you are signed in.")}
     confirmLabel={t(newTab ? "Open in a new tab" : "Continue")} onClose={close}
     onConfirm={async () => {
       const href = mounted(path);

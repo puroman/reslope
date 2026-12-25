@@ -104,7 +104,7 @@ export function useUpload({ request, guest, published, renderJob }: {
         window.dispatchEvent(new Event("package-job-submitted"));
       }
     } catch (error) {
-      const problem = problemFrom(error, t(version ? "Uploading the new version failed" : "Upload failed"));
+      const problem = problemFrom(error, t(version ? "The new version was not uploaded" : "Upload failed"));
       try {
         if (!version || problem.kind !== "conflict") throw problem;
         await askAgain(question);
@@ -139,7 +139,7 @@ export function useUpload({ request, guest, published, renderJob }: {
 
       {asking && <UploadConfirmation {...asking} guest={guest} onClose={agreed => { setAsking(null); if (agreed) void send(asking); }} />}
       {previous && <ConfirmDialog title={t("Previous upload found")}
-        body={t("This browser cannot verify whether the selected file matches the previous submitted upload. View that task, or upload the selected file as a new task.")}
+        body={t("This browser cannot tell whether you sent this file before. Look at the earlier upload, or send the file as a new one.")}
         confirmLabel={t("View previous task")} cancelLabel={t("Upload selected file")}
         onConfirm={async () => previous.answer(true)} onDismiss={() => { previous.answer(null); setPrevious(null); }}
         onClose={() => { previous.answer(false); setPrevious(null); }} />}

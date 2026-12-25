@@ -117,7 +117,7 @@ for (const mount of ["", "/migration"]) {
     assert.ok((await page.browserContext().cookies()).some(c => c.name === "reslope_sso_opt_out" && c.httpOnly && c.path === (mount || "/")));
     await page.evaluate(path => sessionStorage.removeItem("reslope:sso-attempt:" + path), mount ? mount + "/" : "/");
     await openPage(page, visited);
-    await page.waitForFunction(url => location.href === url && Boolean(document.querySelector('a[aria-label="Sign in / Sign up"]')), {}, visited);
+    await page.waitForFunction(url => location.href === url && Boolean(document.querySelector('a[aria-label="Sign in or sign up"]')), {}, visited);
     const session = await page.evaluate(async url => (await fetch(url, { cache: "no-store" })).json(), meUrl);
     assert.equal(session.user, null);
     assert.equal(session.autoLogin, false);
@@ -137,7 +137,7 @@ for (const mount of ["", "/migration"]) {
     await openPage(page, visited);
     await authorize;
     assert.equal((await callback).status(), 302);
-    await page.waitForFunction(url => location.href === url && Boolean(document.querySelector('a[aria-label="Sign in / Sign up"]')), {}, visited);
+    await page.waitForFunction(url => location.href === url && Boolean(document.querySelector('a[aria-label="Sign in or sign up"]')), {}, visited);
     await page.waitForNetworkIdle();
     assert.equal(oidc.exchanges, 0);
     assert.equal(await me(page, publicUrl + "/api/v1/auth/me"), null);

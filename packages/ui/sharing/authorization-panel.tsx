@@ -9,7 +9,7 @@ import { usePages } from "./use-pages";
 
 const BINDINGS = "/api/v1/authorization/bindings";
 const SUBJECTS: Record<Subject["type"], string> = {
-  user: "Individual member", tenant: "All members of this workspace", everyone: "Anonymous visitors can only read",
+  user: "Individual member", tenant: "Everyone in this workspace", everyone: "Anonymous visitors can only read",
 };
 
 /** The roles given directly on a site or workspace. */

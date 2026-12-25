@@ -33,9 +33,9 @@ export default function SharePeople({ panel, controller, searchRef, onStart }: {
   const nameOf = (person: SharePerson) => words.subject({ person, subject: { type: "user" }, subjectName: null });
 
   function remainingAccess(access: Change["access"]) {
-    if (access?.inheritedRole) return t("They still have access ({access}).", { access: t(roleLabel[access.inheritedRole]) });
-    if (access?.opensMainLink) return t("They can still view through the link.");
-    return t(!access || panel.audience === "passcode" ? "Other ways of accessing this artifact may still apply." : "They no longer have access through this grant.");
+    if (access?.inheritedRole) return t("They keep this access: {access}.", { access: t(roleLabel[access.inheritedRole]) });
+    if (access?.opensMainLink) return t("The link still lets them view.");
+    return t(!access || panel.audience === "passcode" ? "Something else may still let them in." : "They can no longer open it this way.");
   }
   async function apply(change: Change, undo = false) {
     const { current, role, name, subject } = change;
@@ -46,12 +46,12 @@ export default function SharePeople({ panel, controller, searchRef, onStart }: {
       const saved = await controller.write(request => writeShareBinding(request, panel.siteId, subject, current, role), [404, 409]);
       if (!current) setQuery("");
       if (!current || !role) searchRef.current?.focus({ preventScroll: true });
-      if (undo) { toast.add({ title: t("Undone. Access is back as it was."), type: "success" }); return; }
+      if (undo) { toast.add({ title: t("Undone. It is shared as before."), type: "success" }); return; }
       // Someone else may have added the same person meanwhile, so an Undo here could take their grant away.
       const notice = toast.add({
         type: "success", timeout: 6000,
-        title: role ? t("{name} can {role}. Link access unchanged.", { name, role: t(roleVerb[role]) })
-          : t("Removed access for {name}. {remaining}", { name, remaining: remainingAccess(change.access) }),
+        title: role ? t("{name} can now {role}. The link stays as it is.", { name, role: t(roleVerb[role]) })
+          : t("{name} is removed. {remaining}", { name, remaining: remainingAccess(change.access) }),
         actionProps: !current ? undefined : { children: t("Undo"), onClick: () => {
           if (controller.isWriting()) return;
           toast.close(notice);
@@ -112,10 +112,10 @@ export default function SharePeople({ panel, controller, searchRef, onStart }: {
     </Button>;
   }
   function nothingFound() {
-    if (searchFailed) return <>{t("Could not search workspace members.")}<Button variant="ghost" size="sm" onClick={retry}>{t("Try again")}</Button></>;
+    if (searchFailed) return <>{t("Could not search for people.")}<Button variant="ghost" size="sm" onClick={retry}>{t("Try again")}</Button></>;
     if (isEmailLike(term) && emailDomains.length > 0 && !emailDomains.includes(term.split("@")[1].toLowerCase()))
-      return t("{email} is outside the workspace and can't be added here.", { email: term });
-    return term.length < MIN_SEARCH_CHARS ? t("Type at least {n} characters.", { n: MIN_SEARCH_CHARS }) : t("No matching members. Try a name or a full email.");
+      return t("{email} is not in this workspace, so you cannot add them.", { email: term });
+    return term.length < MIN_SEARCH_CHARS ? t("Enter {n} characters or more.", { n: MIN_SEARCH_CHARS }) : t("Nobody found. Enter a name or the whole email address.");
   }
 
   useEffect(() => {
@@ -129,11 +129,11 @@ export default function SharePeople({ panel, controller, searchRef, onStart }: {
     {panel.canManageMembers && <div className="unified-search relative flex items-center">
       <UserPlus size={16} className="pointer-events-none absolute start-3 text-muted-foreground" aria-hidden="true" />
       <Input ref={searchRef} type="search" className="h-10 w-full ps-9 sm:h-10" value={query} readOnly={saving} autoComplete="off" aria-controls={listId}
-        aria-label={t("Add people by name or email")} placeholder={t("Add people by name or email")} onKeyDown={chooseWithKeys}
+        aria-label={t("Add a person by name or email")} placeholder={t("Add a person by name or email")} onKeyDown={chooseWithKeys}
         onChange={event => { setQuery(event.target.value); setActive(0); setFailed(null); }} />
     </div>}
     {failed && <Banner tone="danger" announce="assertive" actions={<Button size="sm" disabled={saving} onClick={() => void apply(failed)}>{t("Try again")}</Button>}>
-      {t("Could not change access for {name}.", { name: failed.name })}
+      {t("Could not update {name}.", { name: failed.name })}
     </Banner>}
     <ul id={listId} aria-label={t(finding ? "Workspace members" : "People with access")} className="unified-members m-0 grid list-none p-0" aria-busy={saving || searching}>
       {finding ? <>

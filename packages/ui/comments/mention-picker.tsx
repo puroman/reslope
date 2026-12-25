@@ -45,7 +45,7 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
   /** Text after an @ that is nobody's name needs no list. */
   const shown = open && (!inline || !answer || answer === "failed" || people.length > 0);
   const status = !answer ? "" : answer === "failed" ? "Could not load the people."
-    : answer.truncated ? "Keep typing to narrow the list." : people.length ? "" : "No eligible people in this discussion.";
+    : answer.truncated ? "Type more to shorten the list." : people.length ? "" : "You cannot mention anyone here.";
   function search(next: string) {
     setActive(0);
     setQuery(next);
@@ -121,7 +121,7 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
       onKeyDown={event => { if (press(event.nativeEvent)) event.stopPropagation(); }}
       // A press on a name leaves the keyboard in the text.
       onPointerDown={event => { if (inline) event.preventDefault(); }}>
-      {!inline && <Input autoFocus role="combobox" aria-label={t("Find someone to mention")} aria-controls={list} aria-expanded="true" aria-autocomplete="list"
+      {!inline && <Input autoFocus role="combobox" aria-label={t("Mention someone")} aria-controls={list} aria-expanded="true" aria-autocomplete="list"
         aria-activedescendant={people[active] ? list + active : undefined} value={query} placeholder={t("Search by name")}
         onChange={event => search(event.target.value)} />}
       <div id={list} className="grid" role="listbox" aria-label={t("People in this discussion")}>

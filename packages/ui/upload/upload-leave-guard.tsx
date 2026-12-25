@@ -54,12 +54,12 @@ export function useUploadLeaveGuard(active: boolean, resumable: boolean, t: Tran
   }, [active]);
 
   const message = resumable
-    ? t("Leaving will interrupt this upload. Return in this browser and select the same file to resume.")
-    : t("Leaving will interrupt this upload. Keep this page open until submission is confirmed.");
+    ? t("The upload stops if you leave. To go on later, choose the same file in this browser.")
+    : t("The upload stops if you leave. Stay until it is confirmed.");
   return {
     release() { released.current = true; },
     hint: active && <p className={cn("upload-leave-hint m-0 text-(--color-text-secondary)", smallText)}>{message}</p>,
-    dialog: active && leaving && <ConfirmDialog title={t("Leave before uploading finishes?")} body={message} cancelPrimary
+    dialog: active && leaving && <ConfirmDialog title={t("Leave during the upload?")} body={message} cancelPrimary
       cancelLabel={t("Continue uploading")} confirmLabel={t("Leave page")} onClose={() => setLeaving(null)}
       onConfirm={async () => {
         released.current = true;

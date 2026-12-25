@@ -222,7 +222,7 @@ const DiscussionRow = memo(function DiscussionRow({ detail, options, filePath, s
         <span className={headClass}><b className="truncate font-medium">{name}</b>{first && <time className={cn("flex-none", noteClass)}>{timeAgo(first.createdAt, t, locale)}</time>}{unread && <Dot label={t("Unread")} />}</span>
         <span className={cn("truncate", noteClass)}>{anchor.kind !== "document" && context.excerpt ? `“${commentQuote(context.excerpt, 120)}”` : commentAnchorLabel(anchor, null, t, 120)}</span>
         <span className="comment-summary-body line-clamp-2 wrap-anywhere whitespace-pre-line group-data-unread/row:font-medium"><CommentHighlight query={query} text={commentText(first, t)} /></span>
-        {searchMatch && <span className={cn("wrap-anywhere", noteClass)}>{t("Matching comment or reply")} · <CommentHighlight text={searchMatch.excerpt} query={query} /></span>}
+        {searchMatch && <span className={cn("wrap-anywhere", noteClass)}>{t("Found")} · <CommentHighlight text={searchMatch.excerpt} query={query} /></span>}
         {resultVersionId && resolution.status === "open" && <span className={cn("comment-summary-answer mt-0.5 flex items-center gap-1 justify-self-start rounded-full bg-(--color-success-subtle) py-0.5 ps-1 pe-2 font-medium text-success", smallText)}><CircleCheck size={14} />
           {resultVersionNumber ? t("Answered in version {n}", { n: resultVersionNumber }) : t("Answered in a linked version")}</span>}
         {notes.length > 0 && <small className={noteClass}>{notes.join(" · ")}</small>}
@@ -260,7 +260,7 @@ export function DiscussionList({ feed, state, counts, rows, filters, options, fi
 }) {
   const t = useT(), phone = usePhone();
   const { tab, ...others } = filters;
-  const [title, hint] = hidesSome({ ...others, tab: "all" }) ? ["No comments match these filters.", "Try another keyword or clear the filters."]
+  const [title, hint] = hidesSome({ ...others, tab: "all" }) ? ["No comments match these filters.", "Try other words, or clear the filters."]
     : tab === "all" && filters.status === "resolved" ? ["Nothing resolved yet", "Resolved comments stay here, and you can reopen them."] : EMPTY[tab];
   const all = filters.status && counts?.[filters.status];
   // The server does not count unread comments. Once all of them are here, the rows tell.
