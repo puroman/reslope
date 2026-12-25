@@ -3,7 +3,7 @@ declare const announced: string[];
 declare const phone: {
   files: Map<string, string>;
   fetch: (address: string, init: RequestInit) => Promise<Response>;
-  /** Nothing can be written any more. */
+  /** There is no space left: a file gets only the first character. */
   full?: boolean;
   /** The app is ended in the middle of moving a file. */
   ends?: boolean;

@@ -65,12 +65,13 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 | System | Setting | Why |
 | --- | --- | --- |
 | Android | `INTERNET` | Requests to your server |
-| Android | `ACCESS_LOCAL_NETWORK`, from React Native | A server on your own network, once the app is built for Android 17 |
 | Android | `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, from AndroidX | Private to the app: other apps cannot send it messages |
 | Android | No backup | The app's data stays out of the owner's Google account. Moving to a new phone by cable may still copy it |
 | Android | Cleartext allowed | See below |
 | iPhone | Local network | The system asks the person when the app first opens a server on their own network |
 | iPhone | App Transport Security open | See below |
+
+This is what a release build has. A debug build also has `SYSTEM_ALERT_WINDOW` and `ACCESS_LOCAL_NETWORK`, both from React Native. A release build needs the second one too once it targets Android 17 ([#201](https://github.com/puroman/reslope/issues/201)).
 
 `app.json` blocks what templates and libraries add beyond this. A test reads the result from Expo's configuration. A library can still add a permission in the build itself, so look at a finished one after adding a native package:
 
@@ -78,7 +79,7 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 $ANDROID_HOME/build-tools/<version>/aapt2 dump permissions <file>.apk
 ```
 
-**Servers without encryption.** Both systems let the app use `http` everywhere, because nobody knows the address of your server beforehand. So the app decides: it refuses `http` until the person turns on "Allow unencrypted servers", and again when they turn it off. That is one check in [`src/request.ts`](src/request.ts), which every request goes through. Never send one from another file. A test looks for that.
+**Servers without encryption.** Both systems let the app use `http` everywhere, because nobody knows the address of your server beforehand. So the app decides: it refuses `http` until the person turns on "Allow unencrypted servers", and again when they turn it off. Only `http` to the phone itself, such as `localhost`, needs no yes, because it never leaves the phone. That is one check in [`src/request.ts`](src/request.ts), which every request goes through. Never send one from another file. A test looks for that.
 
 ## How it fits the repository
 

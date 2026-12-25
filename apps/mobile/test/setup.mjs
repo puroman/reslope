@@ -28,11 +28,15 @@ mock.module("expo-file-system", () => ({
     get exists() { return phone.files.has(this.name); }
     textSync() { return phone.files.get(this.name); }
     writeSync(text) {
-      if (phone.full) throw new Error("No space left");
+      if (phone.full) {
+        phone.files.set(this.name, text.slice(0, 1));
+        throw new Error("No space left");
+      }
       phone.files.set(this.name, text);
     }
+    delete() { phone.files.delete(this.name); }
     // As on both systems, what is in the way goes first and the move comes second.
-    moveSync(to, { overwrite }) {
+    moveSync(to, { overwrite } = {}) {
       if (to.exists && !overwrite) throw new Error("Already there");
       phone.files.delete(to.name);
       if (phone.ends) throw new Error("The app was ended");
@@ -50,7 +54,13 @@ const Toolbar = Object.assign(box, { Button: button });
 mock.module("expo-router", () => ({
   Link: web.Text,
   Stack: { Screen: ({ options: { title } }) => title && createElement(web.Text, { role: "heading" }, title), Toolbar },
-  useFocusEffect: useEffect,
+  // A "leave" event stands for another screen that opens over this one.
+  useFocusEffect: effect => useEffect(() => {
+    let end = effect();
+    const leave = () => { end?.(); end = undefined; };
+    window.addEventListener("leave", leave);
+    return () => { window.removeEventListener("leave", leave); leave(); };
+  }, [effect]),
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
 mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null }));

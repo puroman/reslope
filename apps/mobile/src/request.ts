@@ -2,23 +2,24 @@ import { readAddress, type Answer } from "@reslope/connections/check";
 import { fetch } from "expo/fetch";
 import { allowsHttp } from "@/settings";
 
-type Fetch = typeof globalThis.fetch;
+/** Like `fetch`, but it takes no `Request`. */
+export type Send = (address: string | URL, init?: RequestInit) => Promise<Response>;
 
 /**
  * The only way out of the app: a `fetch` for one server. It sends no cookies, follows no redirect and refuses every
  * address outside that server. Both systems let the app use http everywhere, so whether the person allowed it is
- * decided here, anew for every request.
+ * decided here, anew for every request. Only http to the phone itself, such as `localhost`, needs no yes.
  */
-export function sender(server: string): Fetch {
-  return (async (input: string | URL, init: RequestInit = {}) => {
+export function sender(server: string): Send {
+  return async (address, init = {}) => {
     const allowed = readAddress(server, allowsHttp());
     if ("problem" in allowed) throw new Error(`Nothing was sent: the server's address is ${allowed.problem}`);
-    const base = new URL(allowed.baseUrl), url = new URL(String(input));
+    const base = new URL(allowed.baseUrl), url = new URL(address);
     if (url.origin !== base.origin || !`${url.pathname}/`.startsWith(base.pathname.replace(/\/*$/, "/"))) {
       throw new Error("Nothing was sent: the address is not on this server");
     }
     return fetch(url.href, { ...init, credentials: "omit", redirect: init.redirect === "error" ? "error" : "manual" } as Parameters<typeof fetch>[1]);
-  }) as Fetch;
+  };
 }
 
 /** Asks a server that is not trusted yet, with a limit on time and size. An answer that is too long comes without its text. */

@@ -32,9 +32,17 @@ it("takes only a clear yes for one", async () => {
   }
 });
 
-it("follows the person at once, also if the phone cannot keep it", () => {
+it("does not bring an earlier yes back if the phone has no space for the no", async () => {
   setAllowsHttp(true);
   phone.full = true;
   setAllowsHttp(false);
   assert.equal(allowsHttp(), false);
+  assert.equal(await atStart(), false);
+});
+
+it("holds a yes that the phone has no space for until the app is closed", async () => {
+  phone.full = true;
+  setAllowsHttp(true);
+  assert.equal(allowsHttp(), true);
+  assert.equal(await atStart(), false);
 });

@@ -5,7 +5,7 @@ import { jsonFile } from "../src/files.ts";
 
 const { files } = phone;
 beforeEach(() => files.clear());
-afterEach(() => { phone.ends = false; });
+afterEach(() => { phone.ends = phone.full = false; });
 
 it("keeps one file, written beside and moved into place", () => {
   const file = jsonFile("list.json");
@@ -25,6 +25,17 @@ it("reads the new text if the app was ended between the two steps of a move", ()
   phone.ends = false;
   file.write("3");
   assert.deepEqual([...files], [["documents/list.json", "3"]]);
+});
+
+it("does not lose what such an end left behind if the next write fails", () => {
+  const file = jsonFile("list.json");
+  file.write("11");
+  phone.ends = true;
+  assert.throws(() => file.write("22"));
+  phone.ends = false;
+  phone.full = true;
+  assert.throws(() => file.write("33"));
+  assert.equal(file.read(), "22");
 });
 
 it("keeps the list of servers there, and no secret", async () => {

@@ -57,6 +57,11 @@ describe("what is sent", () => {
     assert.equal(sent.length, 2);
   });
 
+  it("needs no yes for http to the phone itself", async () => {
+    for (const server of ["http://localhost:4310", "http://127.0.0.1:4310", "http://[::1]:4310"]) await sender(server)(server);
+    assert.equal(sent.length, 3);
+  });
+
   it("is sent from this one file", async () => {
     const folder = fileURLToPath(new URL("../src/", import.meta.url));
     const senders = [];

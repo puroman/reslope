@@ -13,8 +13,14 @@ export function jsonFile(name: string) {
     },
     write(json: string) {
       const next = place(beside);
+      // It is all there is after such an end, so it must not be written over.
+      if (next.exists && !place(name).exists) place(beside).moveSync(place(name));
       next.writeSync(json);
       next.moveSync(place(name), { overwrite: true });
+    },
+    /** Works on a phone without space too. */
+    remove() {
+      for (const file of [name, beside].map(place)) if (file.exists) file.delete();
     },
   };
 }
