@@ -487,8 +487,12 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     await page.type(".comment-composer textarea", "Written while signed out");
     api.refuse(401, ({ method, path }) => method === "POST" && path.endsWith("/comments"));
     api.refuse(503, ({ path }) => path.endsWith("/comments/permissions"));
+    // Coming back asks again only once the failed question about the reader's rights has ended.
+    const failed = page.waitForResponse(response => response.status() === 503);
     await send();
     await page.waitForSelector(".comment-composer .comment-login");
+    await (await failed).text();
+    await painted();
     await comeBack();
     await page.waitForSelector(".comment-composer .comment-login", { hidden: true });
     expect(await page.$eval(".comment-composer textarea", node => (node as HTMLTextAreaElement).value)).toBe("Written while signed out");
