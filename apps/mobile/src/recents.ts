@@ -47,6 +47,10 @@ export function renewOpened(library: Library, latest: Artifact[]) {
   if (JSON.stringify(next) !== JSON.stringify(opened)) change(library, { opened: next });
 }
 
+/** Only the pin: the card that the person changed can be older than the artifact here. */
+export const renewPin = (library: Library, slug: string, pinned: boolean) =>
+  renewOpened(library, recentsOf(library).opened.filter(each => each.slug === slug).map(each => ({ ...each, pinned })));
+
 export function dropRecents(id: string) {
   file(id).remove();
   kept.delete(id);
