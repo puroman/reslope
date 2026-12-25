@@ -125,7 +125,7 @@ async function snapshot() {
   });
   return seen.sort((a, b) => a.width * a.height - b.width * b.height);
 }
-const press = ({ x, y, width, height }) => device("press", String(Math.round(x + width / 2)), String(Math.round(y + height / 2)));
+const press = ({ x, y, width, height }, ...how) => device("press", String(Math.round(x + width / 2)), String(Math.round(y + height / 2)), ...how);
 /** The line of `src/samples/hostile.tsx`. It is not there if the app closed or something covers it. */
 const line = seen => seen.map(({ text }) => text.match(/^stops (\d+), messages (\d+), links (\d+): (.*)$/)).find(Boolean);
 const asks = seen => seen.some(({ text }) => text.startsWith("Reslope: "));
@@ -161,7 +161,7 @@ async function answer() {
 /** Does with a finger what the page asks for, and looks at what the app made of it. */
 async function tap({ name, how }) {
   const screen = (await look()).at(-1);
-  if (screen) await press(screen);
+  if (screen) await press(screen, ...how === "hold" ? ["--hold-ms", "2000"] : []);
   await pause(600);
   let now = line(await look());
   const arrived = () => Number(now?.[3]) === pass.links + 1 && now[4].includes(`/trap/${name}?`);
@@ -169,7 +169,7 @@ async function tap({ name, how }) {
   for (const end = Date.now() + 5000; how === "link" && !arrived() && Date.now() < end; now = line(await look())) await pause(300);
   if (!now) through(name, "something covers the app, or it closed");
   else if (how === "link" && !arrived()) open(name, "the app did not get the link");
-  else if (how === "tap" && Number(now[3]) !== pass.links) through(name, "the app got it as a link");
+  else if (["tap", "hold"].includes(how) && Number(now[3]) !== pass.links) through(name, "the app got it as a link");
   pass.links = Number(now?.[3] ?? pass.links);
 }
 

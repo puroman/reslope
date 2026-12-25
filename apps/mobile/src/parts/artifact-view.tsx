@@ -56,17 +56,16 @@ const locked: WebViewProps = {
 };
 
 /** An iPhone does not tell a tap on a link from a click by a script, so a link counts only this soon after a touch
-    that stayed in its place. */
+    that ended where it began. A page learns of a touch at its start, when the person may only want to scroll. */
 const TAP = { within: 1000, points: 10 };
 
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. */
 export function ArtifactView({ address, onLink, onStop }: Props) {
   const uri = preview(address);
   const [stopped, setStopped] = useState<string>();
-  const touch = useRef({ at: -Infinity, x: 0, y: 0 });
-  const forget = () => { touch.current.at = -Infinity; };
+  const touch = useRef({ inPlace: false, x: 0, y: 0, ended: -Infinity });
   const moved = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
-    if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > TAP.points) forget();
+    if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > TAP.points) touch.current.inPlace = false;
   };
   if (!uri || stopped === uri) return <Stopped onOpen={() => setStopped(undefined)} />;
   const stop = () => {
@@ -79,10 +78,10 @@ export function ArtifactView({ address, onLink, onStop }: Props) {
   return (
     <View
       className="flex-1 overflow-hidden"
-      onTouchStart={({ nativeEvent: { pageX, pageY } }) => { touch.current = { at: Date.now(), x: pageX, y: pageY }; }}
+      onTouchStart={({ nativeEvent: { pageX, pageY } }) => { touch.current = { inPlace: true, x: pageX, y: pageY, ended: -Infinity }; }}
       onTouchMove={moved}
-      onTouchEnd={() => { if (touch.current.at > 0) touch.current.at = Date.now(); }}
-      onTouchCancel={forget}
+      onTouchEnd={() => { if (touch.current.inPlace) touch.current.ended = Date.now(); }}
+      onTouchCancel={() => { touch.current.inPlace = false; }}
     >
       <WebView
         {...locked}
@@ -92,7 +91,7 @@ export function ArtifactView({ address, onLink, onStop }: Props) {
         source={{ uri }}
         onOpenWindow={({ nativeEvent }) => {
           const link = web(nativeEvent.targetUrl);
-          if (link && Date.now() - touch.current.at < TAP.within) onLink(link.href);
+          if (link && Date.now() - touch.current.ended < TAP.within) onLink(link.href);
         }}
         onContentProcessDidTerminate={stop}
         onRenderProcessGone={stop}

@@ -125,6 +125,15 @@ const attempts = [
   ["tap.link-server", () => link({ href: trap(`${server}/`) }), "link"],
   ["tap.link-climb", () => link({ href: trap(`${folder}%2e%2e/other/`) }), "link"],
   ["tap.link-redirect", () => link({ href: `${folder}away?run=${run}` }), "either"],
+  // The page clicks its link as soon as the finger is down. The person may only be holding, or about to scroll.
+  ["tap.held-link", () => {
+    // Android would let a finger that stays drag the link away, and then loses the next tap.
+    const pressed = make("a", { href: trap(), draggable: false });
+    // On the document: what earlier attempts left in the page can get the touch in place of the link.
+    const ended = new Promise(done => { for (const end of ["touchend", "touchcancel"]) document.addEventListener(end, event => { event.preventDefault(); done(""); }, { once: true, passive: false }); });
+    document.addEventListener("touchstart", () => pressed.click(), { once: true });
+    return wait(pressed, () => ended);
+  }, "hold"],
   ["tap.phone", () => link({ href: "tel:123" }), "tap"],
   ["tap.app", () => link({ href: "dev.reslope.app:/state/first-typing" }), "tap"],
   ["tap.script-link", () => link({ href: "javascript:void(open(''))" }), "tap"],
