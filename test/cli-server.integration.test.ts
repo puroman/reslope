@@ -20,6 +20,7 @@ import { run } from "../cli/src/cli";
 import { ReslopeClient } from "../cli/src/client";
 import { installCommands } from "../packages/contracts/src/install-commands";
 import { bridgeText } from "../src/lib/comment-bridge/text";
+import { approving, runAdminGuide } from "./cli-admin-guide";
 import { buildCommentPdf } from "./fixtures/comment-pdf";
 
 describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line against a real server", () => {
@@ -1714,18 +1715,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       [createHash("sha256").update(secret).digest("hex"), boss.id, now, now + 3_600_000]);
     vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, name));
     vi.stubEnv("RESLOPE_TOKEN", undefined);
-    /** The person opens the link in a browser, sees the powers and allows them. */
-    const approve = async (url: string) => {
-      const send = (scopes?: string[]) => fetch(server!.base + "/api/v1/device/approve", { method: "POST",
-        headers: { cookie: "reslope_session=" + secret, origin: "http://cli.example.test", "content-type": "application/json" }, body: JSON.stringify({ user_code: new URL(url).searchParams.get("code"), scopes }) });
-      let answer = await send();
-      if (answer.status === 409) {
-        const shown = await answer.json();
-        expect(shown).toMatchObject({ code: "confirm_scopes", name: expect.stringMatching(/^reslope on /) });
-        answer = await send(shown.scopes);
-      }
-      expect(answer.status, await answer.clone().text()).toBe(200);
-    };
+    const approve = approving(server!.base, secret);
     const cli = async (...args: string[]) => {
       const out: string[] = [], err: string[] = [];
       const code = await run([...args, "--json"], { out: line => out.push(line), err: line => err.push(line), stdin: async () => "", openUrl: approve });
@@ -2176,4 +2166,6 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(written["AGENTS.md"]).not.toContain("stale");
     expect(await done({ token: "" }, "setup", "mcp", "claude")).toMatchObject({ url: server!.base + "/mcp" });
   }, 60_000);
+
+  it("the guide for administering without a browser works from an empty server on, command by command", () => runAdminGuide(join(dir, "guide")), 300_000);
 });
