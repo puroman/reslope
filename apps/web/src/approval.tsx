@@ -6,6 +6,7 @@ import { CircleAlert, TriangleAlert } from "lucide-react";
 import { focusActions, focusStack } from "./focus-classes";
 import { HomeLink } from "./home-link";
 import { loginPath, mountedPath } from "./paths";
+import { SignInButton } from "./sign-in-button";
 
 type Consent = Extract<BrowserAuthorization, { kind: "consent" }>;
 type ApprovalProps = {
@@ -48,7 +49,6 @@ function permission(scope: string, t: Translator) {
     case "artifacts:write": return { title: t("Change"), description: t("Publish new artifacts; update, share, roll back and delete existing ones") };
     case "openid": return { title: t("Identity"), description: t("Identify your account to the connected application") };
     case "email": return { title: t("Email"), description: t("Share your verified email address with the connected application") };
-    case "session": return { title: t("Full access"), description: t("Open Reslope in the app signed in as you, with everything your account can do") };
     default: return { title: scope };
   }
 }
@@ -59,6 +59,26 @@ function destination(kind: Consent["returnKind"], host: string, t: Translator) {
     case "native": return t("You will be sent back to an app on this device ({host}). Another app could claim that address.", { host });
     case "web": return t("You will be sent back to {host}.", { host });
   }
+}
+
+/** Reslope's own app asks for everything. The server gives "session" to its identity alone, but any program on the device can use that identity. */
+function OwnAppPage({ basename, result, t }: Omit<ApprovalProps, "result"> & { result: Consent }) {
+  const phone = result.returnKind === "native";
+  return <FocusCard title={phone ? t("Approve Reslope on this phone?") : t("Approve Reslope on this computer?")} description={<>
+    {t("The app gets full access to your account: it can read, publish and comment as you.")}{" "}
+    {t("You are signed in as {account}.", { account: result.accountLabel ?? t("your account") })} {t("You can revoke this in Settings.")}
+  </>}>
+    <Banner icon={<TriangleAlert size={16} />} tone="warning">
+      {t("Allow only if you pressed \"Sign in\" in the Reslope app yourself just now.")}{" "}
+      {phone ? t("Otherwise deny: another app could take over the sign-in.") : t("Otherwise deny: another program may be asking.")}
+    </Banner>
+    <form className={focusStack} action={mountedPath(basename, "/oauth/decision")} method="post">
+      <Input type="hidden" name="request" value={result.requestId} />
+      <Button size="lg" type="submit" name="decision" value="allow" variant="primary">{t("Allow")}</Button>
+      <Button size="lg" type="submit" name="decision" value="deny">{t("Deny")}</Button>
+      <SignInButton another basename={basename} t={t} variant="ghost" size="lg" />
+    </form>
+  </FocusCard>;
 }
 
 export function AuthorizationPage({ basename, result, t }: ApprovalProps) {
@@ -74,6 +94,7 @@ export function AuthorizationPage({ basename, result, t }: ApprovalProps) {
         </div>
       </FocusCard>;
     case "consent": {
+      if (result.scopes.includes("session")) return <OwnAppPage basename={basename} result={result} t={t} />;
       const app = result.clientName;
       const host = result.clientHost ?? t("registered application");
       const account = result.accountLabel ?? t("your account");
