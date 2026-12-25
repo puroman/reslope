@@ -18,25 +18,24 @@ const basePath = document.querySelector<HTMLMetaElement>('meta[name="reslope-bas
 const publicBase = window.location.origin + basePath;
 const apiClient = createArtifactClient({ baseUrl: publicBase });
 const loadPage = createPageLoader({
-  // The agent guide opens in the browser, so its text and settings are not read.
-  apiClient: { ...apiClient, publishingGuide: async () => "", supportsDynamicRegistration: async () => false },
+  // The agent guide and the approvals open in the browser, so their text, settings and requests are not read.
+  apiClient: {
+    ...apiClient, publishingGuide: async () => "", supportsDynamicRegistration: async () => false,
+    oauthAuthorization: async () => ({ kind: "invalid", title: "", message: "" }),
+  },
   basePath, publicBase: new URL(publicBase),
   requestLocale: () => localeFor(navigator.language) ?? "en",
 });
 
 /** The page this document opened with. The web app gives some pages a document of their own, and so does this. */
 let opened: PageName | undefined;
+const ownDocument = (page: PageName) => page === "share" || page === "editor";
 const router = createBrowserRouter(routes(async (request, page, ...route) => {
-  if (opened && (["share", "editor"].includes(opened) || ["share", "editor", "authorize", "activate"].includes(page))) {
-    return redirectDocument(request.url);
-  }
+  if (opened && (ownDocument(opened) || ownDocument(page))) return redirectDocument(request.url);
   const headers = new Headers(request.headers);
   if (page === "artifact") headers.set(READER_NAVIGATION_HEADER, "1");
   const result = await loadPage(new Request(request, { headers }), page, ...route);
-  if (result instanceof Response) {
-    // An authorization goes on at the API or in another app, not at a route of this page.
-    return page === "authorize" ? redirectDocument(result.headers.get("location")!) : result;
-  }
+  if (result instanceof Response) return result;
   const { data, init } = result;
   if (init?.status && init.status >= 400) data.errorStatus = init.status;
   if (!("instance" in data) && data.page !== "not-found" && data.page !== "unavailable") {

@@ -67,16 +67,23 @@ test("takes the installation's accent color for the brand and the focus ring onl
 // `apps/mobile/test/theme.test.mts` compiles this file with Uniwind.
 const native = generate().files["native.css"];
 
-test("gives native screens the web's colors and shadows, under the same names in light and dark", () => {
+test("gives an iPhone the web's colors and shadows, and Android the same but for its surfaces", () => {
   const web = generate().files["tokens.css"];
+  const systems = ["ios", "android"].map(system => values(block(native, `@variant ${system}`)));
   const [light, dark] = [["light", ":root"], ["dark", 'html[data-theme="dark"]']].map(([mode, selector]) => {
     const tokens = values(block(web, selector));
     const expected = Object.fromEntries(Object.entries(tokens)
       .filter(([name]) => !/^(chevron|glass|glass-strong)$/.test(name))
       .map(([name, value]) => [/^(color|shadow)-/.test(name) ? name : `color-${name}`, value.replace(/var\(--([\w-]+)\)/g, (_, source) => tokens[source])]));
-    const actual = values(block(native, `@variant ${mode}`));
-    assert.deepEqual(actual, expected);
-    return actual;
+    const shared = values(block(native, `@variant ${mode}`));
+    const [ios, android] = systems.map(system => Object.fromEntries(Object.entries(shared)
+      .map(([name, value]) => [name, value.replace(/var\(--([\w-]+)\)/, (_, source) => system[source])])));
+    const phoneOnly = Object.fromEntries(["accent-text", "sheet", "grouped", "tone"].map(name => [`color-${name}`, ios[`color-${name}`]]));
+    assert.deepEqual(ios, { ...expected, ...phoneOnly });
+    assert.equal(phoneOnly["color-sheet"], expected["color-card"]);
+    for (const name of ["background", "muted", "bg-active", "sheet", "grouped", "tone"]) assert.notEqual(android[`color-${name}`], ios[`color-${name}`], `${mode} ${name}`);
+    assert.equal(android["color-foreground"], ios["color-foreground"]);
+    return ios;
   });
   assert.deepEqual(Object.keys(light), Object.keys(dark));
   assert.notEqual(light["color-background"], dark["color-background"]);

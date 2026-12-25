@@ -236,14 +236,14 @@ const edgePairs = [
   ["ring", "background"], ["ring", "card"], ["ring", "popover"], ["ring", "muted"], ["ring", "accent"], ["sidebar-ring", "sidebar"],
 ];
 
-export function checkTextContrast(modes) {
+export function checkTextContrast(modes, text = textPairs) {
   const failures = [];
   for (const [tone, hex] of avatarTones.entries()) {
     const ratio = contrastRatio(rounded(onAvatar), rounded(hexToOklch(hex)));
     if (ratio < 4.5) failures.push(`--color-on-avatar on --color-avatar-${tone}: ${ratio.toFixed(2)}:1 (requires 4.5:1)`);
   }
   for (const [mode, colors] of Object.entries(modes)) {
-    for (const [pairs, required] of [[textPairs, 4.5], [edgePairs, 3]]) for (const [color, surface] of pairs) {
+    for (const [pairs, required] of [[text, 4.5], [edgePairs, 3]]) for (const [color, surface] of pairs) {
       const ratio = contrastRatio(rounded(colors[color]), rounded(colors[surface]));
       if (ratio < required) failures.push(`${mode} ${color} on ${surface}: ${ratio.toFixed(2)}:1 (requires ${required}:1)`);
     }
@@ -299,20 +299,37 @@ function renderColors(modes) {
     size, as they do on the web. */
 const nativeText = { "2xs": "micro", xs: "small", base: "body", lg: "title-3", "2xl": "title-1", "3xl": "console-title" };
 const nativeRadii = { sm: -4, md: -2, lg: 0, xl: 4, "2xl": 8 };
-/** React Native takes one family, not a list. These are the names of each system's own fonts. */
-const nativeFonts = {
-  ios: { sans: "system-ui", mono: "ui-monospace" },
-  android: { sans: "normal", mono: "monospace" },
+/** React Native takes one family, not a list. These are the names of each system's own fonts. Android has none for sans:
+    there React Native draws a named family in regular or bold only, and text without a family is Roboto in every weight. */
+const nativeFonts = { ios: { sans: "system-ui", mono: "ui-monospace" }, android: { mono: "monospace" } };
+/** Colors of the approved phone design that the web has no name for: text and icons that act, a sheet, the page behind
+    groups of rows, and Android's `tone` for menus, alerts and floating buttons. An iPhone has the web's surfaces. */
+const phoneColors = modes => ({
+  light: { "accent-text": { L: .48, C: .085, H: 187 }, sheet: modes.light.card, grouped: hexToOklch("#f2f2f6"), tone: modes.light.popover },
+  dark: { "accent-text": modes.dark.brand, sheet: modes.dark.card, grouped: modes.dark.muted, tone: modes.dark.popover },
+});
+/** Android's own surfaces. The quietest text is a little stronger here, to reach WCAG AA on them. */
+const androidColors = {
+  light: { background: "#f7f9fa", card: "#ffffff", popover: "#ffffff", muted: "#ebeff1", "bg-active": "#e1e6e8", sheet: "#f1f4f5", grouped: "#f7f9fa", tone: "#e8ebec", "text-disabled": "#6b6b74" },
+  dark: { background: "#121316", card: "#1e1f23", popover: "#1e1f23", muted: "#121316", "bg-active": "#33353a", sheet: "#1e1f23", grouped: "#121316", tone: "#2b2d31", "text-disabled": "#858590" },
 };
+/** Text on the phone's own surfaces. The two quiet colors are too weak on `tone`: use `text-secondary` there. */
+const phonePairs = [
+  ["accent-text", "background"], ["accent-text", "card"], ["accent-text", "grouped"],
+  ["foreground", "grouped"], ["muted-foreground", "grouped"], ["foreground", "sheet"], ["muted-foreground", "sheet"],
+  ["foreground", "tone"], ["text-secondary", "tone"], ["destructive", "tone"], ["destructive", "card"],
+];
 
 const declared = css => Object.fromEntries([...css.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
 
 /** The theme for Uniwind (Tailwind 4 in React Native). It reads light and dark only from `@variant` blocks that
-    define the same names, so every value is a literal. */
+    define the same names, so a value is a literal. It cannot nest a system in a mode, and a mode wins over a system.
+    So each system names its own colors for both modes, and the modes refer to those names. */
 function renderNative(modes) {
   const tokens = declared(type + scales + phone);
   const shadows = ["xs", "sm", "md", "lg"].map(step => `shadow-${step}`);
   const base = [
+    "--font-sans: initial;",
     `--spacing: ${tokens["space-1"]};`,
     ...Object.entries(nativeText).flatMap(([step, role]) => {
       const [, size, lineHeight] = tokens[`type-${role}`].match(/(\d+px)\/(\d+px)/);
@@ -322,19 +339,29 @@ function renderNative(modes) {
   ];
   const variants = Object.entries(nativeFonts).map(([system, fonts]) =>
     [system, Object.entries(fonts).map(([name, family]) => `--font-${name}: "${family}";`)]);
+  const [[, ios], [, android]] = variants;
   for (const mode of ["light", "dark"]) {
     const colors = declared(colorDeclarations(modes[mode], mode).join("\n"));
     const effects = declared(effectDeclarations(mode).join("\n"));
+    const literals = Object.fromEntries(Object.entries(colors).map(([name, value]) =>
+      [name.replace(/^color-/, ""), value.replace(/var\(--([\w-]+)\)/g, (_, source) => colors[source])]));
+    for (const [name, color] of Object.entries(phoneColors(modes)[mode])) literals[name] = formatColor(color);
+    for (const [name, color] of Object.entries(androidColors[mode])) {
+      ios.push(`--${mode}-${name}: ${literals[name]};`);
+      android.push(`--${mode}-${name}: ${color};`);
+      literals[name] = `var(--${mode}-${name})`;
+    }
     variants.push([mode, [
-      ...Object.entries(colors).map(([name, value]) =>
-        `--color-${name.replace(/^color-/, "")}: ${value.replace(/var\(--([\w-]+)\)/g, (_, source) => colors[source])};`),
+      ...Object.entries(literals).map(([name, value]) => `--color-${name}: ${value};`),
       ...shadows.map(name => `--${name}: ${effects[name]};`),
     ]]);
   }
   return `${header}@theme {\n  ${base.join("\n  ")}\n}\n\n` +
     "/* Tailwind copies a shadow's value into its class. This keeps the reference, so the class follows light and dark. */\n" +
     `@theme inline reference {\n  ${shadows.map(name => `--${name}: var(--${name});`).join("\n  ")}\n}\n\n` +
-    `@layer theme {\n  :root {\n${variants.map(([name, lines]) => `    @variant ${name} {\n      ${lines.join("\n      ")}\n    }\n`).join("\n")}  }\n}\n`;
+    `@layer theme {\n  :root {\n${variants.map(([name, lines]) => `    @variant ${name} {\n      ${lines.join("\n      ")}\n    }\n`).join("\n")}  }\n}\n\n` +
+    "/* Sets no family on Android: a variable would need a value there, and Tailwind's own names a family. */\n" +
+    "@utility font-sans {\n  @variant ios {\n    font-family: var(--font-sans);\n  }\n}\n";
 }
 
 export function generate(settings = inputs) {
@@ -346,7 +373,11 @@ export function generate(settings = inputs) {
     .replace(/\s*([{};:,])\s*/g, "$1").trim() + "\n";
   return {
     files: { "tokens.css": css, "tokens.min.css": min, "native.css": renderNative(modes) },
-    contrastFailures: checkTextContrast({ light: { ...modes.light, ...steps.light }, dark: { ...modes.dark, ...steps.dark } }),
+    contrastFailures: checkTextContrast(Object.fromEntries(["light", "dark"].flatMap(mode => {
+      const colors = { ...modes[mode], ...steps[mode], ...phoneColors(modes)[mode] };
+      const android = Object.entries(androidColors[mode]).map(([name, hex]) => [name, hexToOklch(hex)]);
+      return [[mode, colors], [`Android ${mode}`, { ...colors, ...Object.fromEntries(android) }]];
+    })), [...textPairs, ...phonePairs]),
   };
 }
 
