@@ -167,7 +167,7 @@ it("shows the attributed declaration change in the workspace audit and rolls bac
   const log = await success(await workspace(managerSession.cookie));
   expect(log.audit.filter((row: { target_id: string; action: string }) =>
     row.target_id === site.id && row.action === declarationAction,
-  )).toEqual([{ ...event, created_at: expect.anything() }]);
+  )).toEqual([{ ...event, created_at: expect.anything(), token: null }]);
 
   const committedAudit = await listAudit(site.id);
   const original = access.recordRbacAudit;

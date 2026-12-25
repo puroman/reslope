@@ -99,6 +99,8 @@ export class PostgresStore implements Database {
     return turn;
   }
 
+  inRbacTransaction = () => !!rbacContext.getStore()?.active;
+
   committedQuery: RbacQuery = (...query) => rbacContext.exit(() => this.rbacQuery(...query));
 
   /** One writer per site. Its own small pool keeps slow snapshot uploads from holding the connections pages need. */

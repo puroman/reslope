@@ -72,9 +72,9 @@ export async function signIn(name = createId("reader"), verified = true) {
   return { id, email, session, headers: { cookie: cookie.split(";")[0], origin } };
 }
 
-export async function personalToken(userId: string) {
+export async function personalToken(userId: string, scopes: string | null = null) {
   const value = "ahp_" + createId("publisher");
-  await insertPublishToken({ userId, id: hashTokenSecret(value), name: "Publisher", createdAt: Date.now() });
+  await insertPublishToken({ userId, id: hashTokenSecret(value), name: "Publisher", createdAt: Date.now(), scopes, expiresAt: scopes ? Date.now() + 60_000 : null });
   return { authorization: "Bearer " + value };
 }
 

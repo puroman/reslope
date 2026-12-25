@@ -1,16 +1,23 @@
 import type { Problem } from "../servers/check";
 import type { Entry } from "../servers/list";
+import type { SigningIn } from "../sign-in/flow";
 
 export type Screen = "add" | "servers" | "sign-in";
 
-/** Why the interface for a server cannot be shown: it is still opening, the server gave no answer, or the page's process ended. */
-export type Trouble = "loading" | "down" | "ended";
+/**
+ * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, or the person's sign-in
+ * is over or cannot be used right now.
+ */
+export type Trouble = "loading" | "down" | "ended" | "signed-out" | "busy" | "too-old" | "storage";
 
 export interface State {
   servers: Entry[];
   /** About the page of the current server. */
   trouble: Trouble | null;
+  signingIn: SigningIn | null;
   mac: boolean;
+  /** The name of the password store on Linux. */
+  keychain?: string;
 }
 
 /** Everything that the app's own view can ask for. Server views have none of this. */
@@ -20,11 +27,21 @@ export interface Calls {
   cover(on: boolean): Promise<void>;
   open(id: string): Promise<void>;
   /** Asks the address whether it is a Reslope server. Nothing is added yet. */
-  check(address: string, allowInsecureHttp: boolean): Promise<{ name: string } | { problem: Problem; address: string }>;
-  /** Adds the server that the last check found. */
+  check(address: string, allowInsecureHttp: boolean): Promise<{ name: string; signIn: boolean } | { problem: Problem; address: string; release?: string }>;
+  /** Signs in to the server that the last check found, which adds it. A server without any sign-in is added at once. */
   add(): Promise<void>;
   remove(id: string): Promise<void>;
   retry(): Promise<void>;
+  /** Signs in to the current server. */
+  signIn(): Promise<void>;
+  /** Starts the sign-in on the screen from the beginning. */
+  signInAgain(): Promise<void>;
+  /** Opens the browser again for the sign-in on the screen. */
+  openBrowser(): Promise<void>;
+  /** Copies the address that the browser opens. */
+  copyAddress(): Promise<void>;
+  /** Ends the sign-in on the screen. Nothing listens for the browser any more. */
+  stopSignIn(): Promise<void>;
 }
 
 export interface Bridge extends Calls {
@@ -39,7 +56,7 @@ const flag = (value: unknown) => typeof value === "boolean";
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
   state: [], cover: [flag], open: [id], check: [value => typeof value === "string" && value.length <= 2000, flag],
-  add: [], remove: [id], retry: [],
+  add: [], remove: [id], retry: [], signIn: [], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
 };
 
 export function validArguments(name: keyof Calls, values: unknown[]) {

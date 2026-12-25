@@ -8,6 +8,7 @@ import { policy as settings } from "@/lib/settings";
 import * as rules from "@/lib/sharing/main";
 import * as viewers from "@/lib/sharing/viewer-access";
 import { viewerEditSql } from "@/lib/sharing-sql";
+import type { Auditor } from "@/lib/token-powers";
 import type { Site, Visibility } from "@/lib/types";
 
 export function deploymentDefaultAudience(tenantId: string): SharingPolicy["audience"] {
@@ -64,9 +65,9 @@ export async function setSiteViewerAccess(q: RbacQuery, site: Site, choice: View
   await recordRbacAudit(q, site.tenantId, actorId, "sharing.viewer-access", site.id, JSON.stringify({ before: before.choice, requested: choice }));
   return siteViewerAccess(site, q);
 }
-export async function setTenantViewerAccess(q: RbacQuery, tenantId: string, choice: ViewerAccessChoice, actorId: string | null) {
+export async function setTenantViewerAccess(q: RbacQuery, tenantId: string, choice: ViewerAccessChoice, by: Auditor | null) {
   const before = await tenantViewerAccess(tenantId, q);
-  await viewers.saveTenantViewerAccess(q, tenantId, choice, actorId, Date.now());
-  await recordRbacAudit(q, tenantId, actorId, "sharing.viewer-access", tenantId, JSON.stringify({ before: before.choice, requested: choice }));
+  await viewers.saveTenantViewerAccess(q, tenantId, choice, by?.userId ?? null, Date.now());
+  await recordRbacAudit(q, tenantId, by, "sharing.viewer-access", tenantId, JSON.stringify({ before: before.choice, requested: choice }));
   return tenantViewerAccess(tenantId, q);
 }

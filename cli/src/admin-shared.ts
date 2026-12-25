@@ -6,7 +6,7 @@ import type { ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
 
-const who = "From the command line, only the operator token administers a server: put its RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Accounts with a verified address in RESLOPE_ADMIN_EMAILS administer it in the browser.";
+const who = "From the command line, the operator token administers a server: put its RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Accounts with a verified address in RESLOPE_ADMIN_EMAILS administer it in the browser.";
 /** The most rows the server sends at once, and the most characters it searches for. */
 export const PAGE = 200;
 export const searchText = (text: string | null) => text?.slice(0, PAGE) ?? "";
@@ -48,44 +48,52 @@ export async function everyRow<T extends { id: string }>(read: (page: { limit: n
 }
 
 export interface Listing<T> extends Part<T> { cursor: number; limit: number; command: string; flags: string[]; found: string; none: string }
-export interface Report<T> { title: string; before: T; after: T; effects: string[]; dryRun?: true; unchecked?: string }
+export interface Report<T> { title: string; before: T; after: T; effects: string[]; dryRun?: true; unchecked?: string; more?: object }
 
 export function adminTools({ io, client, emit, json, next }: Session) {
   const say = (lines: string[]) => lines.forEach(line => io.out(oneLine(line)));
 
+  /** Why the server refused. Only a code that starts with token_ says that it rejects the token; otherwise this asks it once. `hint` is for a token that it accepts. */
+  async function refusal(c: ReslopeClient, error: unknown, hint?: string) {
+    const { code } = answer(error)!, refused = code?.startsWith("token_") ? code : await c.refusal();
+    const lines = !refused && hint ? [t(hint)] : [describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who)];
+    return new CliError(lines.join("\n"), refused ? EXIT.signIn : EXIT.failed, { cause: error, code: refused ?? "administrator_required", denied: false, next: null });
+  }
   /** Only the server decides who may. Signing in does not help, so a refusal does not advise it. */
   async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>) {
     const c = client(false, false);
     if (!c.authenticated) throw new CliError(who, EXIT.signIn, { next: null });
     try { return await work(c); }
     catch (error) {
-      if (answer(error)?.status !== 401) throw error;
-      const refused = answer(error)!.code ?? await c.refusal();
-      const lines = [describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who)];
-      throw new CliError(lines.join("\n"), refused ? EXIT.signIn : EXIT.failed, { cause: error, code: refused ?? "administrator_required", denied: false, next: null });
+      const { status, code } = answer(error) ?? {}, powerless = status === 403 && (code === "insufficient_scope" || code === "role_required");
+      // A command that knows how it ended has said so.
+      if (status !== 401 && !powerless || error instanceof CliError && error.exitCode !== undefined) throw error;
+      throw await refusal(c, error);
     }
   }
 
-  /** Sends a change. Without a clear answer nobody knows whether it was saved. */
-  async function save<T extends object>(send: () => Promise<T | undefined>) {
+  /** Sends a change. Without a clear answer nobody knows whether it was saved, and `doubt` says what to do then. */
+  async function save<T extends object>(send: () => Promise<T | undefined>, { need = [], doubt = () => t("The server did not confirm the change, so it may have been saved. You can repeat the command: what is already so stays as it is.") }:
+    { need?: (keyof T)[]; doubt?: () => string | Promise<string> } = {}) {
     try {
       const saved = await send();
-      if (!saved || !Object.keys(saved).length) throw new Error(t("The server sent an empty answer."));
+      if (!saved || !Object.keys(saved).length || need.some(key => saved[key] == null)) throw new Error(t("The server sent an empty or incomplete answer."));
       return saved;
     }
     catch (error) {
-      const status = answer(error)?.status;
+      const { status, explained } = answer(error) ?? {};
       if (status !== undefined && status < 500 && status !== 408) throw error;
-      throw new CliError(describe(error).message + "\n" + t("The server did not confirm the change, so it may have been saved. You can repeat the command: what is already so stays as it is."), undefined, { cause: error });
+      // Without a message from the server, the client would speak of an upload to resume.
+      throw new CliError((status !== undefined && !explained ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error });
     }
   }
 
   /** The reports about one kind of row. `kind` is its word in --json. */
   function reports<T>(kind: string, { view, line, name }: { view: (row: T) => object; line: (row: T) => string; name: (row: T) => string }) {
     return {
-      changed({ title, before, after, effects, dryRun, unchecked }: Report<T>) {
+      changed({ title, before, after, effects, dryRun, unchecked, more }: Report<T>) {
         const open = dryRun && unchecked;
-        emit({ [kind]: view(after), changed: true, before: view(before), effects, dryRun, ...open && { notChecked: open } }, () => {
+        emit({ [kind]: view(after), changed: true, before: view(before), effects, ...more, dryRun, ...open && { notChecked: open } }, () => {
           if (dryRun) say([t("Nothing was sent. This would happen:")]);
           say([title + ": " + name(after), ...effects.map(line => "  " + line), ...open ? [t("Not checked: {line}", { line: open })] : []]);
         });
@@ -105,7 +113,8 @@ export function adminTools({ io, client, emit, json, next }: Session) {
       },
     };
   }
-  return { say, asAdmin, save, reports };
+  return { say, asAdmin, refusal, save, reports };
 }
 export type AdminTools = ReturnType<typeof adminTools>;
+export type Save = AdminTools["save"];
 export const flag = (name: string, value?: string) => value === undefined ? [] : [`--${name}=${quote(value)}`];

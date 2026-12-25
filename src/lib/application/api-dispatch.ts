@@ -56,7 +56,7 @@ function routes({ slug, versionId, file, threadId, shareId, key, name }: Require
     search: async () => ["GET", "/api/v1/search", (await import("./find")).GET] as const,
     read: async () => ["GET", `${item}/text`, (await import("./site-text")).GET] as const,
     list: async () => ["GET", "/api/v1/me/artifacts", (await import("./account/inventory")).GET] as const,
-    whoami: async () => ["GET", "/api/v1/auth/me", (await import("./identity")).GET] as const,
+    whoami: async () => ["GET", "/api/v1/auth/me", (await import("./identity")).forTools] as const,
     grep: async () => ["GET", `${item}/grep`, (await import("./find-in-files")).GET] as const,
     connector_status: async () => ["GET", `${item}/connectors?view=status`, async (request: Request) => (await import("./site-connectors")).status(request, slug)] as const,
     connector_run: async () => ["POST", `${item}/connectors/${encodeURIComponent(name)}/run`, async (request: Request) => (await import("./site-connectors")).runNow(request, slug, name)] as const,
