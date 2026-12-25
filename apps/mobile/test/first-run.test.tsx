@@ -113,7 +113,7 @@ it("opens the browser once for two quick presses", async () => {
 });
 
 it("has words for every reason", async () => {
-  const reasons: SignInProblem[] = [...(["closed", "no-browser", "offline", "signed-out", "declined", "wrong-account", "invalid-return", "expired", "too-old", "storage"] as const)
+  const reasons: SignInProblem[] = [...(["closed", "no-browser", "offline", "signed-out", "declined", "wrong-account", "already-signed-in", "invalid-return", "expired", "too-old", "storage"] as const)
     .map(reason => ({ ok: false as const, reason })), { ok: false, reason: "busy", retryAfter: 60 }, { ok: false, reason: "busy", retryAfter: 300 }];
   let round = 0;
   for (const problem of reasons) {
