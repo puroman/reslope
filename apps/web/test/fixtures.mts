@@ -41,9 +41,10 @@ interface MainShare {
   follow: null; organization: { name: string; canSelect: boolean }; passcode?: string | null;
 }
 interface RecordedRequest {
-  path: string; search: string; cookie?: string; protocol?: string | string[]; authorization?: string;
+  method?: string; path: string; search: string; cookie?: string; protocol?: string | string[]; authorization?: string;
   realIp?: string | string[]; forwardedFor?: string | string[]; forwardedHost?: string | string[]; origin?: string;
 }
+type PreviewAnswer = (head: boolean) => { status?: number; body?: string; wait?: number };
 interface WebOptions { basePath?: string; publicUrl?: string; indexing?: string; hsts?: string; redirectHosts?: string }
 
 const fixtureTags = ["project:alpha", "format:report"];
@@ -250,6 +251,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     </main></body></html>`;
   let readerArrival = 0;
   let readerChange: Record<string, unknown> = {};
+  let previewAnswer: PreviewAnswer | undefined;
   let webOrigin: string | undefined;
   const server = createServer(async (request, response) => {
     const url = new URL(request.url!, "http://localhost");
@@ -258,7 +260,7 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     const cookieName = protocol === "https" ? "__Host-reslope_session" : "reslope_session";
     const actor = (cookie ?? "").split(/;\s*/).find(part => part.startsWith(cookieName + "="))?.slice(cookieName.length + 1);
     requests.push({
-      path: url.pathname, search: url.search, cookie, protocol, authorization: request.headers.authorization,
+      method: request.method, path: url.pathname, search: url.search, cookie, protocol, authorization: request.headers.authorization,
       realIp: request.headers["x-real-ip"], forwardedFor: request.headers["x-forwarded-for"],
       forwardedHost: request.headers["x-forwarded-host"], origin: request.headers.origin,
     });
@@ -428,7 +430,9 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
         ...readerChange,
       });
       if (route === "/api/preview/q3/") {
-        return response.writeHead(200, { "content-type": "text/html", "content-security-policy": "sandbox allow-scripts" }).end(readerPreview);
+        const { status = 200, body = readerPreview, wait = 0 } = previewAnswer?.(request.method === "HEAD") ?? {};
+        await delay(wait);
+        return response.writeHead(status, { "content-type": "text/html", "content-security-policy": "sandbox allow-scripts" }).end(body);
       }
       if (route === "/api/v1/artifacts/q3/official" || route === "/api/v1/artifacts/q3/versions") {
         return read({ versions: readerVersions.map(item => ({ ...item, actor: creator })),
@@ -676,6 +680,8 @@ export async function startFixtureApi(t: Pick<TestContext, "after">, { apiPath =
     addReaderActivity() { readerArrival = Date.now(); },
     /** Gives the artifact of the reader fixture other metadata, such as a status. */
     changeReader(change: Record<string, unknown>) { readerChange = change; },
+    /** Changes what the address of the reader fixture's page answers. */
+    changePreview(answer?: PreviewAnswer) { previewAnswer = answer; },
     fail() { status = 503; },
     recover() { status = 200; },
     setDisplayName(value: string) { displayName = value; },

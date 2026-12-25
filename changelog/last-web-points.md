@@ -5,3 +5,4 @@
 - **A comment whose answer got lost is no longer posted twice** when you change its text before sending it again.
 - **The library stays on the screen when another part of it cannot be loaded,** with one sentence and "Try again".
 - **A server that sends more artifacts than a page holds** no longer slows the library down.
+- **The reader says when the page of an artifact did not arrive,** with "Try again" beside it.
