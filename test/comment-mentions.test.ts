@@ -22,7 +22,7 @@ async function conversation(privateLink = false) {
   const link = privateLink ? await b.link("comment", "login", b.versionId) : null;
   const scope = link?.scope ?? b.main;
   const { thread } = await b.start(b.author, scope);
-  const audience = mentionAudience(b.site, scope, b.author.id);
+  const audience = mentionAudience(b.site, scope, { userId: b.author.id });
   const join = (person: Visitor = b.reader) => b.answer(thread, link?.as(person) ?? person);
   const search = (query = "") => mentionCandidates(sql, audience, query);
   const address = (person: Visitor, recipient: string, label: string) =>
@@ -133,7 +133,7 @@ describe("A reference must identify a real participant at commit", () => {
     expect((await search()).items).toEqual([]);
     await join();
     expect((await search("riv")).items).toEqual([{ userId: reader.id, label: "River" }]);
-    expect(await mayMention(sql, mentionAudience(site, main, author.id), reader.id)).toBe(false);
+    expect(await mayMention(sql, mentionAudience(site, main, { userId: author.id }), reader.id)).toBe(false);
     expect(await mayMention(sql, audience, reader.id)).toBe(true);
     await revokeShare(share!.id);
     expect(await mayMention(sql, audience, reader.id)).toBe(false);
@@ -149,7 +149,7 @@ describe("A reference must identify a real participant at commit", () => {
     await join();
     expect(await mayMention(sql, audience, reader.id)).toBe(true);
     expect((await search()).items).toEqual([{ userId: reader.id, label: "River" }]);
-    const fromReader = mentionAudience(site, audience.scope, reader.id);
+    const fromReader = mentionAudience(site, audience.scope, { userId: reader.id });
     expect((await mentionCandidates(sql, fromReader, "Sky")).items).toEqual([{ userId: author.id, label: "Sky" }]);
     await sql("UPDATE share_access_receipts SET revoked_at=$1 WHERE user_id=$2", [Date.now(), reader.id]);
     expect((await search()).items).toEqual([]);
