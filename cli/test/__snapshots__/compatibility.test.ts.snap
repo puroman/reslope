@@ -140,20 +140,28 @@ Commands:
 Advanced: independent links with their own access and isolated discussion
 
 Options:
-  -h, --help                display help for command
+  -h, --help                         display help for command
 
 Commands:
-  revoke <slug> <share-id>  Revoke an independent link; main-link access is
-                            unchanged
-  create [options] <slug>   Create an independent link and isolated discussion;
-                            ordinary sharing uses access
-  help [command]            display help for command",
+  list [options] <slug>              Show the independent links of an artifact:
+                                     name, who can open it, what they may do,
+                                     version, expiry and people. Leaves out the
+                                     secret addresses
+  revoke <slug> <share-id>           Revoke an independent link; main-link
+                                     access is unchanged
+  create [options] <slug>            Create an independent link and isolated
+                                     discussion; ordinary sharing uses access
+  update [options] <slug> <link-id>  Change an independent link in place: its
+                                     address stays the same
+  help [command]                     display help for command",
   "reslope access links create": "Usage: reslope access links create [options] <slug>
 
 Create an independent link and isolated discussion; ordinary sharing uses access
 
 Options:
-  -p, --policy <policy>  public | login | email | passcode (default: "public")
+  -p, --policy <policy>  public | login | people | passcode (default: public, or
+                         people with --to)
+  --to <email...>        invite these people; the link then has policy people
   --mode <mode>          view | comment | edit (default: "view")
   --version-id <id>      pin a view/comment link to this version
   -l, --label <label>    a label to tell links apart
@@ -161,12 +169,44 @@ Options:
   --passcode <code>      choose the passcode (policy passcode); omitted =
                          generated
   -h, --help             display help for command",
+  "reslope access links list": "Usage: reslope access links list [options] <slug>
+
+Show the independent links of an artifact: name, who can open it, what they may
+do, version, expiry and people. Leaves out the secret addresses
+
+Options:
+  --show-urls  also show the address of each link, which is a secret
+  -h, --help   display help for command",
   "reslope access links revoke": "Usage: reslope access links revoke [options] <slug> <share-id>
 
 Revoke an independent link; main-link access is unchanged
 
 Options:
   -h, --help  display help for command",
+  "reslope access links update": "Usage: reslope access links update [options] <slug> <link-id>
+
+Change an independent link in place: its address stays the same
+
+Arguments:
+  slug
+  link-id                ID from access links list
+
+Options:
+  -l, --label <label>    a label to tell links apart; "" removes it
+  -p, --policy <policy>  who can open it: public | login | people | passcode
+  --mode <mode>          what they may do: view | comment | edit
+  --expires <days>       7, 30 or 90 days from now, or never
+  --version-id <id>      fix the link to this version, or latest to follow the
+                         newest
+  --new-passcode         replace the passcode; needs --out or --show-passcode
+  --out <file>           write a new passcode to this new private file
+  --show-passcode        print a new passcode
+  --add <email...>       invite these people to a link with policy people
+  --remove <person...>   take these people off the link: email address, or the
+                         user ID that access links list shows
+  --dry-run              show the link before and after, and send nothing
+  -h, --help             display help for command
+Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.",
   "reslope accounts": "Usage: reslope accounts [options] [command]
 
 List, switch and remove connections: one account on one server each
@@ -758,7 +798,9 @@ Use preview for the feed card and lifecycle for retiring or superseding.",
 Compatibility alias: use access links create
 
 Options:
-  -p, --policy <policy>  public | login | email | passcode (default: "public")
+  -p, --policy <policy>  public | login | people | passcode (default: public, or
+                         people with --to)
+  --to <email...>        invite these people; the link then has policy people
   --mode <mode>          view | comment | edit (default: "view")
   --version-id <id>      pin a view/comment link to this version
   -l, --label <label>    a label to tell links apart

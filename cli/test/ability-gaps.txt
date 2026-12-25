@@ -64,15 +64,6 @@ List the roles I can give | access roles SLUG
 List what I can manage | access managed
 Manage someone else's artifact with a reason | --reason TEXT
 Look up a person by name or address | people search TEXT
-List separate links | access links list
-Invite people when creating a link | access links create --to EMAIL
-Rename a link | access links update --label
-Change who can open a link | access links update --policy
-Change view, comment or edit on a link | access links update --mode
-Change or remove the expiry of a link | access links update --expires
-Fix a link to one version, or let it follow the newest | access links update --version
-Change the passcode of a link | access links update --new-passcode
-Add or remove people on a link | access links update --add --remove
 See what administrators did to an artifact | audit SLUG
 Create a folder | folders create NAME
 Rename a folder | folders rename ID NAME

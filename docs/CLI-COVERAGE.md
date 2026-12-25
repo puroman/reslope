@@ -10,13 +10,13 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Publishing and editing | 14 | 0 | 17 |
 | Finding and reading | 11 | 3 | 17 |
 | Versions and status | 4 | 0 | 2 |
-| Access to one artifact | 7 | 0 | 27 |
+| Access to one artifact | 16 | 0 | 18 |
 | Folders, pins, sharing defaults | 2 | 0 | 19 |
 | Comments, likes, notifications | 3 | 0 | 22 |
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 0 | 0 | 13 |
 | Running the server | 0 | 0 | 27 |
-| **All** | 55 | 10 | 160 |
+| **All** | 64 | 10 | 151 |
 
 ## Signing in and accounts
 
@@ -149,16 +149,16 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List what I can manage | editor | Not yet |  |
 | Manage someone else's artifact with a reason | workspace admin | Not yet |  |
 | Look up a person by name or address | signed-in person | Not yet |  |
-| List separate links | editor | Not yet | `reslope_get_artifact` |
+| List separate links | editor | `reslope access links list` | `reslope_get_artifact` |
 | Create a separate link (audience, mode, expiry, version, label) | editor | `reslope access links create` | `reslope_share` |
-| Invite people when creating a link | editor | Not yet |  |
-| Rename a link | editor | Not yet |  |
-| Change who can open a link | editor | Not yet |  |
-| Change view, comment or edit on a link | editor | Not yet |  |
-| Change or remove the expiry of a link | editor | Not yet |  |
-| Fix a link to one version, or let it follow the newest | editor | Not yet |  |
-| Change the passcode of a link | editor | Not yet |  |
-| Add or remove people on a link | editor | Not yet |  |
+| Invite people when creating a link | editor | `reslope access links create --to` |  |
+| Rename a link | editor | `reslope access links update --label` |  |
+| Change who can open a link | editor | `reslope access links update --policy` |  |
+| Change view, comment or edit on a link | editor | `reslope access links update --mode` |  |
+| Change or remove the expiry of a link | editor | `reslope access links update --expires` |  |
+| Fix a link to one version, or let it follow the newest | editor | `reslope access links update --version-id` |  |
+| Change the passcode of a link | editor | `reslope access links update --new-passcode` |  |
+| Add or remove people on a link | editor | `reslope access links update --add --remove` |  |
 | Revoke a link | editor | `reslope access links revoke` | `reslope_revoke_share` |
 | See who opened an artifact, and how often | editor | `reslope views` |  |
 | See what administrators did to an artifact | editor | Not yet |  |
