@@ -1053,9 +1053,20 @@ test("a part of the library that cannot be loaded leaves the one on the screen",
   await again();
   await page.waitForFunction(() => location.search === "?scope=pinned&q=team");
   assert.equal(await typed(), "team");
+  // An emptied field stays empty, as "Try again" asks for the whole section.
+  await page.waitForFunction(() => !document.querySelector(".ds-banner"));
+  await page.setOfflineMode(true);
+  await page.click("input[type=search]", { count: 3 });
+  await page.keyboard.press("Backspace");
+  await settled();
+  assert.equal(await typed(), "");
+  await page.setOfflineMode(false);
+  await again();
+  await page.waitForFunction(() => location.search === "?scope=pinned");
 
   // Whoever is refused, or sent to another sign-in, does not go on seeing the list.
-  for (const answer of [{ status: 403, contentType: "text/plain", body: "Forbidden" }, { status: 200, contentType: "text/html", body: "<h1>Sign in</h1>" }]) {
+  for (const answer of [{ status: 403, contentType: "text/plain", body: "Forbidden" }, { status: 403, contentType: "application/vnd.reslope.shell+json", body: "" },
+    { status: 200, contentType: "text/html", body: "<h1>Sign in</h1>" }]) {
     await page.goto(origin + "/");
     await page.waitForFunction(() => !document.getElementById("web-state"));
     await page.setRequestInterception(true);

@@ -39,9 +39,10 @@ const router = createBrowserRouter(routes(keepLibrary(async (request, page) => {
     const headers = new Headers({ accept: SHELL_MEDIA_TYPE });
     if (page === "artifact") headers.set(READER_NAVIGATION_HEADER, "1");
     const response = await fetch(request.url, { headers, signal: request.signal });
+    if (!response.ok) errorStatus = response.status;
     if (response.headers.get("content-type") !== SHELL_MEDIA_TYPE) {
-      // Something in front of the app asks for another sign-in or refuses.
-      if (response.status < 500) errorStatus = response.ok ? 401 : response.status;
+      // Another page came instead, such as a sign-in in front of the app.
+      errorStatus ??= 401;
       throw new Error("Missing web route data");
     }
     return await response.json() as ShellPage;
