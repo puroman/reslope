@@ -87,7 +87,7 @@ export const lockAndAdvanceSiteDataPointer: Database["lockAndAdvanceSiteDataPoin
   (await database()).lockAndAdvanceSiteDataPointer(...change);
 
 /** The first row, or null. */
-export async function first<T>(read: (row: Row) => T, sql: string, ...params: (string | number)[]): Promise<T | null> {
+export async function first<T>(read: (row: Row) => T, sql: string, ...params: (string | number | null)[]): Promise<T | null> {
   const [row] = await rbacQuery(sql, params);
   return row ? read(row) : null;
 }

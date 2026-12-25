@@ -16,7 +16,7 @@ const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 const fits = (instance: unknown) => new AjvJsonSchemaValidator().getValidator(contract.schemas.PublicInstance as never)(instance).valid;
 
 /** They change how other addresses behave, and have their own tests. */
-const abilities = ["app-sign-in-phone", "expected-account", "sharing-confirmation", "token-notifications"] as const satisfies ServerFeature[];
+const abilities = ["app-sign-in-phone", "exact-account", "expected-account", "sharing-confirmation", "token-notifications"] as const satisfies ServerFeature[];
 
 /** A new name needs its address here, and the address needs a route. */
 const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> = {

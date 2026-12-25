@@ -104,9 +104,10 @@ export const changeMember = endpoint(async (request, route: Route) => {
   const input = await request.json() ?? {};
   await requireTenantManager(request, tenantId);
   const byEmail = typeof input.email === "string";
-  const user = byEmail ? (await getUserByVerifiedEmail(input.email.trim()))?.id : input.userId;
-  if (byEmail && !user) return json({ code: "user_not_found", error: "No verified account matches that address" }, 404);
+  const expected = byEmail ? z.string().nullish().parse(input.userId) : null;
+  const user = byEmail ? (await getUserByVerifiedEmail(input.email.trim(), expected))?.id : input.userId;
+  if (byEmail && !user) return json({ code: "user_not_found", error: `No verified account matches that address${expected == null ? "" : " and ID"}` }, 404);
   const { userId, role } = membership(user, input.role);
   await changeTenantMember(request, tenantId, userId, role, byEmail ? "add" : "change");
-  return { ok: true };
+  return { ok: true, userId };
 });
