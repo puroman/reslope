@@ -190,8 +190,8 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
     const asyncPackage = !!opts.package && limits.asyncPackages === 1;
     if (j?.versionId && visibility && j.commitAttempted) {
       try { return { site: await commit(j.versionId, asyncPackage), replayed: true, route: "chunked" }; }
-      // The server has neither a result for the key nor the upload. What follows finds out why.
-      catch (error) { if (!(error instanceof ApiError && error.status === 404) || error.code === "site_not_found") throw error; }
+      // The server has neither a result for the key nor the upload, or the key stands for a replacement by now. What follows finds out.
+      catch (error) { if (!(error instanceof ApiError && (error.status === 404 || error.code === "idempotency_conflict")) || error.code === "site_not_found") throw error; }
     }
     if (j?.versionId && asyncPackage) {
       const job = await c.packageStatus(j.versionId).catch(error => { missing(error); });
@@ -233,9 +233,12 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
         // A result is saved before its upload goes, so this comes second.
         const found = await previous(c, j, route, say, strict);
         if (found) return found;
-        // After a cancellation the server has forgotten this round. Taking it again lets others find the publication: they look from the first one.
-        const unused = (step: string) => c.operationStatus(`${j.id}:${step}:${j.generation}`).then(() => false, error => error instanceof ApiError && error.code === "operation_not_found");
-        const generation = await unused("start") && await unused("commit") ? j.generation : j.generation + 1;
+        // The receipt of an upload that expired stays, and leads everybody with this key to the next round. After a cancellation the round
+        // is free, or somebody has opened a replacement: the keyed start below joins it. Without a clear answer nothing is sent.
+        const start = await c.operationStatus(`${j.id}:start:${j.generation}`).catch(error => { if (missing(error).code !== "operation_not_found") throw unknown(); return { status: "retryable", result: undefined }; });
+        const opened = start?.result?.versionId;
+        if (start?.status === "completed" ? !opened : start?.status !== "running" && start?.status !== "retryable") throw unknown();
+        const generation = opened === j.versionId ? j.generation + 1 : j.generation;
         await state!.save({ versionId: undefined, generation, commitAttempted: false, done: [] });
       }
     }

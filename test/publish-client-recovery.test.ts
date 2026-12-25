@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { unzipSync, zipSync } from "fflate";
@@ -107,6 +107,7 @@ async function endpoint(profile: Profile = "current") {
         throw new TypeError("commit reply lost");
       }
       default:
+        if (request.method === "DELETE") return cancel(request, context);
         await runNextPackageJob();
         return progress(request, context);
     }
@@ -256,6 +257,29 @@ describe("Continuing a transfer with a new CLI client", () => {
     expect((await desk.publish(options)).site).toMatchObject({ slug: site.slug, versionId: site.versionId, access: "team" });
     expect(desk.transfers.filter(name => name === "index.html")).toHaveLength(2);
   });
+
+  it.each([["who opens the replacement", undefined], ["who opens the replacement", "team"], ["who comes second", undefined], ["who comes second", "team"]] as const)(
+    "publishes once after a cancellation when two machines share the key, finished by the one %s, access %s", async (finisher, visibility) => {
+      const desk = await endpoint(), options = { title: randomUUID(), operationKey: "harbour-both", visibility }, first = join(desk.journal, ".."), second = first + "-2";
+      await desk.gallery();
+      if (visibility) desk.faults.loseRequest = true;
+      else desk.faults.interruptFile = 3;
+      await expect(desk.publish(options)).rejects.toThrow(/request lost|transfer interrupted/);
+      desk.faults.loseRequest = false;
+      const original = desk.versionId;
+      await cp(first, second, { recursive: true });
+      expect(await desk.client().cancelUpload(original)).toEqual({ cancelled: true });
+
+      const as = (profile: string) => { vi.stubEnv("RESLOPE_CONFIG_DIR", profile); return desk.publish(options); };
+      desk.faults.interruptFile = desk.transfers.length + 2;
+      await expect(as(first)).rejects.toThrow("file transfer interrupted");
+      desk.faults.interruptFile = 0;
+      const order = finisher === "who comes second" ? [second, first] : [first, second];
+      const { site } = await as(order[0]);
+      expect(site.versionId).not.toBe(original);
+      expect((await as(order[1])).site).toMatchObject({ slug: site.slug, versionId: site.versionId });
+      expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
+    });
 
   it("gets the answer to a publication with access after its upload has expired", async () => {
     const desk = await endpoint();
