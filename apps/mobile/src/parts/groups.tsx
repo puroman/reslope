@@ -1,10 +1,11 @@
-import { Button, Form, HStack, Image, LabeledContent, RNHostView, Section, Spacer, Text, Toggle, VStack } from "@expo/ui/swift-ui";
+import { Button, Form, HStack, Image, LabeledContent, RNHostView, Section, Spacer, Text, VStack } from "@expo/ui/swift-ui";
 import { accessibilityHidden, background, font, foregroundStyle, listRowBackground, listRowInsets, scrollContentBackground, scrollEdgeEffectStyle } from "@expo/ui/swift-ui/modifiers";
 import { useWindowDimensions } from "react-native";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useColors } from "@/theme";
 import { Host } from "./host";
 import { icons, type IconName } from "./icons";
+import { SwitchRow } from "./switch";
 
 interface BaseRow {
   /** Tells rows with the same title apart. */
@@ -32,12 +33,12 @@ type ActionRow = BaseRow & {
   onPress: () => void;
 } & ({ subtitle?: string; value?: never } | { subtitle?: never; value?: string });
 
-interface SwitchRow extends BaseRow {
+interface Setting extends BaseRow {
   on: boolean;
   onChange: (on: boolean) => void;
 }
 
-export type Row = ValueRow | ActionRow | SwitchRow;
+export type Row = ValueRow | ActionRow | Setting;
 
 export interface GroupProps {
   title?: string;
@@ -86,7 +87,7 @@ function GroupRow(row: Row) {
   // A value beside its title leaves large text no room.
   const stacked = useWindowDimensions().fontScale > 1.3;
   if ("on" in row) {
-    return <Toggle label={row.title} isOn={row.on} onIsOnChange={row.onChange} modifiers={[card, font({ textStyle: "body", weight: "medium" }), foregroundStyle(colors.foreground)]} />;
+    return <SwitchRow title={row.title} on={row.on} onChange={row.onChange} modifiers={[card]} />;
   }
 
   const { title, value, icon, kind, opens, onPress } = row;

@@ -245,12 +245,12 @@ it("redacts invalid bodies and rejects keys shorter than 16 characters", async (
   expect(await rbacQuery("SELECT name FROM site_connectors")).toEqual([]);
 });
 
-it("offers the Live panel in reader metadata to the owner of any artifact", async () => {
+it("offers the Live panel in reader metadata to the owner while the current version has a connector", async () => {
   const f = await fixture();
   const editor = await account();
   await putUserSiteRole(rbacQuery, f.site.id, editor.user.id, "admin", f.owner.user.id);
-  const reader = async (cookie: string) => {
-    const response = await f.request("GET", "?view=reader&controls=reader", undefined, { cookie });
+  const reader = async (cookie: string, version = "") => {
+    const response = await f.request("GET", "?view=reader&controls=reader" + version, undefined, { cookie });
     expect(response.status).toBe(200);
     return (await response.json()).liveSetup;
   };
@@ -258,4 +258,12 @@ it("offers the Live panel in reader metadata to the owner of any artifact", asyn
   expect(await reader(editor.cookie)).toBeUndefined();
   vi.stubEnv("RESLOPE_LIVE", "off");
   expect(await reader(f.owner.cookie)).toBe(true);
+  // The panel lists the connectors of the current version, whichever version is open.
+  const publish = async (declared: CapabilityDeclaration) =>
+    expect((await f.request("POST", "/edit", { content: "new content", capabilities: declared })).ok).toBe(true);
+  const withConnector = `&version_id=${f.site.currentVersionId}`;
+  await publish({});
+  expect([await reader(f.owner.cookie), await reader(f.owner.cookie, withConnector)]).toEqual([undefined, undefined]);
+  await publish(capabilities);
+  expect([await reader(f.owner.cookie), await reader(editor.cookie)]).toEqual([true, undefined]);
 });
