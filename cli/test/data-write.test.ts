@@ -192,6 +192,12 @@ it("acquire reserves for a time, and exits 4 when somebody else has it", async (
   expect(out).toContain("Reserved docs/new for 30 seconds");
   expect(out).toContain("anybody who may write can still change or delete it");
   expect(await cli(data.send, ["acquire", "slug", "docs/held", "--json"])).toMatchObject({ code: 4, value: undefined, error: { code: "reserved", message: expect.stringMatching(/Somebody else has reserved docs\/held\. The server does not say who or until when/), next: expect.stringContaining(" data get slug docs/held") } });
+  // The server would repeat the answer of an old key, although the time is over.
+  expect((await cli(data.send, ["acquire", "slug", "docs/one", "--operation-key", "k"])).code).toBe(2);
+  const lost = store({ "docs/one": { version: 3, data: {} } }, { after: body => { if (body.action === "acquire") lose(); } });
+  const { error } = await cli(lost.send, ["acquire", "slug", "docs/one", "--json"]);
+  expect(error.message).toMatch(/may have been saved[^]*You can reserve it again without --if-version/);
+  expect(error.message).not.toContain("--operation-key");
   for (const time of ["0s", "11m", "601s", "5", "1h", "-5s"]) expect((await cli(data.send, ["acquire", "slug", "docs/one", "--for=" + time])).code, time).toBe(2);
 });
 
@@ -199,10 +205,17 @@ it("explains a refused write once, whatever the reason, and asks about the token
   for (const args of [["update", "slug", "docs/one", "{}"], ["delete", "slug", "docs/one", "--yes"], ["batch", "slug", "-"], ["acquire", "slug", "docs/one"]]) {
     const data = store({ "docs/one": { version: 3, data: {} } }, { readOnly: true });
     const { code, value, error } = await cli(data.send, [...args, "--json"], { stdin: '[{"action":"set","path":"docs/x","data":{}}]' });
-    expect({ code, value, error }, args[0]).toMatchObject({ code: 1, value: undefined, error: { code: "forbidden", message: expect.stringContaining("this sign-in may only read") } });
+    expect({ code, value, error }, args[0]).toMatchObject({ code: 1, value: undefined, error: { code: "forbidden", message: expect.stringContaining("this sign-in may only read"), next: expect.stringMatching(/ data get slug docs\/(one|x)$/) } });
+    // The server checks once more after saving, so this is no proof.
+    expect(error.message).not.toMatch(/Nothing was/);
     expect(data.writes()).toHaveLength(1);
     expect(data.calls.at(-1)!.action).toBe("me");
   }
+  // With a token that has ended, reading again would not help.
+  const ended = store({ "docs/one": { version: 3, data: {} } }, { readOnly: true, before: body => body.action === "me" ? Response.json({ user: null, operator: false }) : undefined });
+  const { code, error } = await cli(ended.send, ["update", "slug", "docs/one", "{}", "--json"]);
+  expect({ code, error }).toMatchObject({ code: 3, error: { code: "token_unknown" } });
+  expect(error).not.toHaveProperty("next");
 });
 
 it("says that an artifact has no shared data, instead of that it is not there", async () => {
@@ -247,15 +260,45 @@ it("ls says when the data last changed, if the server tells, and never fails ove
 
 it("connectors show has the whole declaration, but no key, whoever put it there", async () => {
   const connector = { name: "metrics", state: "needs_approval", host: "api.example.com", hint: "WXYZ", addedBy: "user_ann", addedAt: 1000, stoppedReason: null, lastRunAt: null, lastResult: null, nextRunAt: null, lastTrigger: null,
-    declaration: { type: "http", host: "api.example.com", every: "1h", run: "interact", auth: { header: "X-Api-Key", prefix: "sk-live-1 " }, requests: { daily: { get: "/v1/daily", query: { days: 7, api_key: "sk-live-2" }, keep: ["rows"], into: { collection: "live", key: "id" } } } } };
+    declaration: { type: "http", host: "api.example.com", every: "1h", run: "interact", auth: { header: "X-Api-Key", prefix: "sk-live-1 " }, requests: { daily: { get: "/v1/daily", query: { days: 7, api_key: "sk-live-2", sig: "sk-live-3", "X-Auth-User": "sk-live-4" }, keep: ["rows"], into: { collection: "live", key: "id" } } } } };
   const model = { name: "summary", state: "live", host: "api.anthropic.com", hint: null, addedAt: null, declaration: { type: "anthropic", every: "1d", requests: { sum: { model: "m", prompt: "Sum it\nup", max_tokens: 100, into: "live/sum" } } } };
   const send = (async () => Response.json({ declarationHash: "0".repeat(64), connectors: [connector, model] })) as typeof fetch, show = (...args: string[]) => cli(send, ["show", "slug", ...args], { group: "connectors" });
   const { out } = await show();
   for (const line of ["metrics: waits for its owner to approve the change", "https://api.example.com (http)", "header: X-Api-Key", "every: 1h", "at least interact", "GET https://api.example.com/v1/daily", '"days":7', 'writes into: {"collection":"live","key":"id"}',
-    "prompt: Sum it up", "max_tokens: 100", "at least admin", base + "/s/slug?panel=live"]) expect(out).toContain(line);
+    "prompt: Sum it up", "max_tokens: 100", "at least admin", "usual header of anthropic", base + "/s/slug?panel=live"]) expect(out).toContain(line);
   const { value } = await show("--json");
   expect(value.connectors[0]).toMatchObject({ keyStored: true, declaration: { auth: { header: "X-Api-Key", prefix: "(not shown)" }, requests: { daily: { query: { days: 7, api_key: "(not shown)" } } } } });
   for (const text of [out, JSON.stringify(value)]) expect(text).not.toMatch(/WXYZ|sk-live|user_ann/);
+  const plain = (async () => Response.json({ connectors: [{ ...connector, declaration: { ...connector.declaration, auth: undefined } }] })) as typeof fetch;
+  expect((await cli(plain, ["show", "slug"], { group: "connectors" })).out).toContain('header: Authorization, after "Bearer "');
   expect((await show("summary", "--json")).value).toMatchObject({ connectors: [{ name: "summary" }], approval: null });
   expect(await show("other", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "not_found", message: expect.stringContaining("It has: metrics, summary") } });
+});
+
+it("counts the versions that the command adds itself into the size of a batch, before it asks", async () => {
+  const docs = { "docs/old": { version: 123_456, data: {} } }, sets = Array.from({ length: 5 }, (_, n) => ({ action: "set", path: "docs/" + n, data: { text: "" } }));
+  const batch = (room: number) => {
+    const writes = [...sets.map(row => structuredClone(row)), { action: "delete", path: "docs/old" }] as Body[], size = () => Buffer.byteLength(JSON.stringify({ action: "batch", writes }));
+    for (const row of writes.slice(0, 5)) row.data.text = "x".repeat(Math.min(230_000, 1024 * 1024 - room - size()));
+    expect(size()).toBe(1024 * 1024 - room);
+    return JSON.stringify(writes);
+  };
+  const added = ',"if_version":123456'.length, data = store(docs);
+  for (const flag of ["--dry-run", "--yes"]) expect(await cli(data.send, ["batch", "slug", "-", flag, "--json"], { stdin: batch(added - 1) })).toMatchObject({ code: 2, value: undefined, error: { message: expect.stringContaining("1 MiB") } });
+  expect(data.writes()).toEqual([]);
+  expect((await cli(data.send, ["batch", "slug", "-", "--yes"], { stdin: batch(added) })).code).toBe(0);
+});
+
+it("checks the arguments, then the sign-in, and only then reads a file or standard input", async () => {
+  vi.stubEnv("RESLOPE_TOKEN", "");
+  const { calls, send } = store({}), stdin = vi.fn(async () => "{}"), missing = join(dir, "missing.json");
+  const signedOut = (...args: string[]) => run(["--base", base, "data", ...args], { out: () => {}, err: () => {}, stdin }, (baseUrl, token) => new ReslopeClient({ baseUrl, token, fetch: send }));
+  for (const name of ["set", "update", "acquire"]) {
+    expect(await signedOut(name, "slug", "docs/one", "-"), name).toBe(3);
+    expect(await signedOut(name, "slug", "docs/one", "--file", missing), name).toBe(3);
+    expect(await signedOut(name, "slug", "docs/one", "{}", "--file", missing), name).toBe(2);
+  }
+  for (const file of ["-", missing]) expect(await signedOut("batch", "slug", file)).toBe(3);
+  expect(stdin).not.toHaveBeenCalled();
+  expect(calls).toEqual([]);
 });

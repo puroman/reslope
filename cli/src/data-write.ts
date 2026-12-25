@@ -16,9 +16,10 @@ type Flags = { versionId?: string; operationKey?: string };
 type Guarded = Flags & { file?: string; ifVersion?: number };
 type Asked = Flags & { dryRun?: true; yes?: true };
 
-/** The JSON object of a command: typed, from standard input or from a file. */
-export async function documentArgument({ io }: Session, json?: string, file?: string) {
+/** The JSON object of a command: typed, from standard input or from a file. Without a sign-in, neither is read. */
+export async function documentArgument({ io, client }: Session, json?: string, file?: string) {
   if ((json === undefined) === (file === undefined)) usage("Supply a JSON object, - for stdin, or --file");
+  client();
   const raw = file !== undefined ? await readFile(file, "utf8") : json === "-" ? await io.stdin() : json!;
   return input(() => dataObject(parseJson(raw, t("Document")), t("Document")));
 }
@@ -61,11 +62,10 @@ function parseBatch(raw: string) {
     if (write.action === "delete" && writes.some((other, at) => at !== index && other.path === write.path))
       usage(t("{entry} deletes a document that is in the batch more than once", { entry: name(index) }));
   });
-  if (Buffer.byteLength(JSON.stringify({ action: "batch", writes })) > DATA_BATCH_MAX_BYTES) usage("The batch exceeds the 1 MiB limit");
   return writes;
 }
 
-const HIDDEN = t("(not shown)"), secret = /key$|token|secret|passw|^auth(orization)?$|credential|signature|cookie/i;
+const HIDDEN = t("(not shown)"), secret = /key$|token|secret|passw|^auth(orization)?$|^x[-_]auth|^sig$|credential|signature|cookie/i;
 /** The owner stores the key apart, but an author can write one into the declaration by mistake. */
 function hide(value: unknown, name = ""): unknown {
   if (Array.isArray(value)) return value.map(row => hide(row, name));
@@ -85,7 +85,8 @@ function connectorLines({ name, state, host, stoppedReason, declaration: { type,
   const plain = (value: unknown) => typeof value === "string" ? value : jsonText(value);
   return [`${name}: ${t(Object.hasOwn(states, state) ? states[state] : state)}${stoppedReason ? ` (${stoppedReason})` : ""}`,
     ...[t("Sends requests to: https://{host} ({type})", { host, type: type ?? "-" }),
-      ...auth ? [t("Sends the key in the header: {header}", { header: auth.header }) + (auth.prefix ? " " + t("after \"{prefix}\"", { prefix: auth.prefix }) : "")] : [],
+      ...auth ? [t("Sends the key in the header: {header}", { header: auth.header }) + (auth.prefix ? " " + t("after \"{prefix}\"", { prefix: auth.prefix }) : "")]
+        : [type === "http" ? t("Sends the key in the header: Authorization, after \"Bearer \"") : t("Sends the key in the usual header of {type}", { type: type ?? "-" })],
       t("Runs by itself every: {every}", { every: every ?? "-" }),
       t("Who can start it: its owner and editors, and on the page signed-in people whose access to the data is at least {run}", { run }),
       ...Object.entries(rest).filter(([key]) => key !== "host").map(([key, value]) => `${key}: ${plain(value)}`),
@@ -109,12 +110,12 @@ export function dataWriting(session: Session) {
     if (gone.length) throw new CliError(t("Nothing was sent. There is no document at {paths}, or you may not read it. If you repeat a command whose answer was lost, look first: it may have done its work.", { paths: gone.join(", ") }), EXIT.failed, { code: "not_found", denied: true });
     return found.map(row => row.document!);
   }
-  /** Sends a write once: the client repeats it with the same key, and the server knows that key for 24 hours. `repeat` is what else a person needs for that. */
-  async function send(c: ReslopeClient, slug: string, request: DataWriteRequest, flags: Flags, nothing: string, repeat?: string[]) {
+  /** Sends a write once: the client repeats it with the same key, and the server knows that key for 24 hours. `repeat` says how a person can. */
+  async function send(c: ReslopeClient, slug: string, request: DataWriteRequest, flags: Flags, nothing: string, repeat?: (operationKey: string) => string) {
     const operationKey = flags.operationKey ?? randomUUID(), writes = request.action === "batch" ? request.writes : [request], single = writes.length === 1 ? writes[0] : undefined;
     const look = reading(slug, [...new Set(writes.map(row => row.path))], flags);
     const doubt = () => noted([t("The server did not confirm the change, so it may have been saved. Look before you repeat it: {command}", { command: look }),
-      ...repeat ? [t("Within 24 hours, the same command with {flags} never saves it a second time.", { flags: [...repeat, "--operation-key=" + quote(operationKey)].join(" ") })] : []].join("\n"));
+      ...repeat ? [repeat(operationKey)] : []].join("\n"));
     return save(() => c.dataWrite(slug, request, { ...flags, operationKey }), { need: ["generation"], next: look, doubt }).catch(error => {
       if (error instanceof CliError) throw error;
       const { status, body, currentDataVersion: version } = answer(error)!, reason = (body as { error?: unknown } | null)?.error;
@@ -123,8 +124,9 @@ export function dataWriting(session: Session) {
         : version === undefined ? t("{path} is not there any more, or you may not read it.", { path: single.path })
           : t("{path} changed meanwhile: the command was for version {before}, and now it has version {version}.", { path: single.path, before: single.if_version ?? "-", version }));
       if (reason === "if_version is required for existing documents.") throw changed(single ? t("There is a document at {path} already.", { path: single.path }) : t("There is a document already where an entry without if_version creates one."));
-      if (reason === "Data write is not allowed.") throw new CliError(nothing + " " + t("The server does not let you write there. The rules of the artifact may not allow it, an administrator may have taken the artifact down, or this sign-in may only read. An operator token cannot write shared data at all."),
-        EXIT.failed, { cause: error, code: "forbidden", denied: true });
+      // It checks this once more after saving, so a refusal does not prove that nothing happened.
+      if (reason === "Data write is not allowed.") throw new CliError(noted(t("The server does not let you write there. The rules of the artifact may not allow it, an administrator may have taken the artifact down, or this sign-in may only read. An operator token cannot write shared data at all.")),
+        EXIT.failed, { cause: error, code: "forbidden", denied: true, next: look });
       throw error;
     });
   }
@@ -135,21 +137,22 @@ export function dataWriting(session: Session) {
     return { version, read: version !== undefined };
   }
   type Guard = Awaited<ReturnType<typeof guard>>;
-  const again = ({ version, read }: Guard) => read ? ["--if-version=" + version] : [];
+  const again = (base?: Guard) => (operationKey: string) => t("Within 24 hours, the same command with {flags} never saves it a second time.",
+    { flags: [...base?.read ? ["--if-version=" + base.version] : [], "--operation-key=" + quote(operationKey)].join(" ") });
   const told = ({ version, read }: Guard) => read ? " " + t("The command read version {version} just before, and changed only that one.", { version: version! }) : "";
   const now = (version?: number) => version === undefined ? "" : t(" (version {version})", { version });
 
   const writing = (name: string, description: string) => data.command(name).description(t(description)).argument("<slug>");
-  const common = (command: Command) => command.option("--version-id <id>", t("use this served content version; current rules still apply"))
-    .option("--operation-key <key>", t("a key of your own: within 24 hours, the same command with the same key never writes twice"), parseKey);
-  const guarded = (command: Command) => common(command.option("-f, --file <file>", t("read the JSON object from a file"))
-    .option("--if-version <n>", t("the version it is for (default: the one that is there, which the command reads first)"), range(Number.MAX_SAFE_INTEGER, "expected a positive integer")));
+  const versioned = (command: Command) => command.option("--version-id <id>", t("use this served content version; current rules still apply"));
+  const common = (command: Command) => versioned(command).option("--operation-key <key>", t("a key of your own: within 24 hours, the same command with the same key never writes twice"), parseKey);
+  const guarded = (command: Command) => command.option("-f, --file <file>", t("read the JSON object from a file"))
+    .option("--if-version <n>", t("the version it is for (default: the one that is there, which the command reads first)"), range(Number.MAX_SAFE_INTEGER, "expected a positive integer"));
   const asking = (command: Command) => common(command.option("--dry-run", t("show what would happen, and send nothing")).option("--yes", t("do it without asking")));
   const asks = t("Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json."), meanwhile = t("If somebody changed a document meanwhile, nothing is saved (exit code 4).");
-  const back = t("The way back is an earlier state of all data, which only the owner and editors can restore: see data snapshots and data restore. That also takes back every later change by anybody, and the server keeps only some states.");
+  const back = t("The way back is an earlier state of all data: see data snapshots and data restore. Whoever may manage the data and write every document that this changes can do it, such as the owner and editors. That also takes back every later change by anybody, and the server keeps only some states.");
   const unchecked = t("Nothing was sent, and only the server knows whether you may do it.");
 
-  guarded(writing("update", "Change some fields of a document, or replace a text in one field").argument("<path>").argument("[json]", t("JSON object with the fields to change, or - to read stdin")))
+  common(guarded(writing("update", "Change some fields of a document, or replace a text in one field").argument("<path>").argument("[json]", t("JSON object with the fields to change, or - to read stdin"))))
     .option("--field <field>", t("the top-level field to replace a text in")).option("--old <text>", t("the text to replace; it has to be there exactly once")).option("--new <text>", t("what to put in its place"))
     .addHelpText("after", [t("Fields that you do not name stay. Objects inside are merged too, a list is replaced as a whole, and {\"field\":{\"__delete__\":true}} removes a field."), meanwhile].join(" "))
     .action(async (slug: string, path: string, json: string | undefined, { field, old, new: replacement, ...flags }: Guarded & { field?: string; old?: string; new?: string }) => {
@@ -178,25 +181,27 @@ export function dataWriting(session: Session) {
     .addHelpText("after", [t("The file is a JSON array of 1 to 50 writes, at most 1 MiB: {\"action\", \"path\", \"data\", \"if_version\"}. The action is set, update, str_replace (its data is {\"field\", \"old\", \"new\"}) or delete. Every entry about a document that exists needs if_version, the version from data get; without it, set only creates. A delete may leave it out: then the command reads the version and shows it."),
       t("If the batch deletes something, it shows those documents first."), asks, meanwhile, back].join(" "))
     .action(async (slug: string, file: string, { dryRun, yes, ...flags }: Asked) => {
-      const writes = parseBatch(await source(file)), going = writes.filter(row => row.action === "delete"), saved = new Set(writes.filter(row => row.action !== "delete").map(row => row.path)).size;
-      const confirm = going.length ? confirmation(yes ?? dryRun) : undefined, c = client(), deleted = (await present(c, slug, going.map(row => row.path), flags.versionId)).map(summary);
+      const c = client(), writes = parseBatch(await source(file)), going = writes.filter(row => row.action === "delete"), saved = new Set(writes.filter(row => row.action !== "delete").map(row => row.path)).size;
+      const confirm = going.length ? confirmation(yes ?? dryRun) : undefined, deleted = (await present(c, slug, going.map(row => row.path), flags.versionId)).map(summary);
       const versions = new Map(deleted.map(row => [row.path, row.version])), stale = going.find(row => row.if_version !== undefined && row.if_version !== versions.get(row.path));
       if (stale) throw new CliError(noted(t("Nothing was sent. {path} has version {version} now, and the batch wants to delete version {before}.", { path: stale.path, version: versions.get(stale.path)!, before: stale.if_version! })), EXIT.changed, { next: reading(slug, [stale.path], flags) });
+      const complete = writes.map((row): DataMutation => row.action === "delete" ? { ...row, if_version: versions.get(row.path) } : row);
+      if (Buffer.byteLength(JSON.stringify({ action: "batch", writes: complete })) > DATA_BATCH_MAX_BYTES) usage("The batch exceeds the 1 MiB limit");
       const effects = going.length ? [t("What is deleted goes for everybody, in every version of the artifact."), back] : [], numbers = { saved, deleted: deleted.length };
       const report = (head: string, result = {}) => emit({ slug, ...result, saved, deleted, changed: true, effects, dryRun }, () => say([head, ...[...deleted.map(row => t("Deletes {row}", { row: text(row) })), ...effects].map(line => "  " + line)]));
       if (dryRun) return report(unchecked + " " + t("Documents it would write: {saved}. Documents it would delete: {deleted}.", numbers));
       await confirm?.([t("Documents to write: {saved}. Documents to delete: {deleted}. All of it happens, or nothing. Go on?", numbers), ...deleted.map(row => t("Deletes {row}", { row: text(row) })), ...effects]);
-      const result = await send(c, slug, { action: "batch", writes: writes.map((row): DataMutation => row.action === "delete" ? { ...row, if_version: versions.get(row.path) } : row) }, flags, t("Nothing was saved or deleted."), going.length ? undefined : []);
+      const result = await send(c, slug, { action: "batch", writes: complete }, flags, t("Nothing was saved or deleted."), going.length ? undefined : again());
       report(t("Done in one step, generation {generation}. Documents written: {saved}. Documents deleted: {deleted}.", { ...numbers, generation: result.generation }), result);
     });
 
   const meaning = t("While it lasts, nobody else can reserve the document, but anybody who may write can still change or delete it, so everybody who works on it has to reserve it first.");
-  guarded(writing("acquire", "Reserve a document for a time, so that others who ask for it are refused").argument("<path>").argument("[json]", t("JSON object with fields to change at the same time, or - to read stdin")))
+  versioned(guarded(writing("acquire", "Reserve a document for a time, so that others who ask for it are refused").argument("<path>").argument("[json]", t("JSON object with fields to change at the same time, or - to read stdin"))))
     .addOption(new Option("--for <duration>", t("how long, from 1s to 10m")).argParser(parseDuration).default(RESERVATION.usual, "30s")).addHelpText("after", [meaning,
-      t("It is for your account, so your other programs are not refused. Reserving it again starts the time anew, and --for 1s gives it back. It saves the document as a new version, and creates it if it is not there. If somebody else has it, the exit code is 4, and with the same --operation-key the answer stays the same.")].join(" "))
+      t("It is for your account, so your other programs are not refused. Reserving it again starts the time anew, and --for 1s lets it end after a second. It saves the document as a new version, and creates it if it is not there. If somebody else has it, the exit code is 4.")].join(" "))
     .action(async (slug: string, path: string, json: string | undefined, { for: ttl_ms, ...flags }: Guarded & { for: number }) => {
       const change = json === undefined && flags.file === undefined ? undefined : await documentArgument(session, json, flags.file), c = client(), base = await guard(c, slug, path, flags);
-      const result = await send(c, slug, { action: "acquire", path, data: change, if_version: base.version, ttl_ms }, flags, t("Nothing was reserved."), again(base));
+      const result = await send(c, slug, { action: "acquire", path, data: change, if_version: base.version, ttl_ms }, flags, t("Nothing was reserved."), () => t("You can reserve it again without --if-version: your own account is not refused."));
       if (!result.acquired) throw new CliError(noted(t("Nothing was reserved or changed. Somebody else has reserved {path}. The server does not say who or until when; it lasts 10 minutes at most, unless they reserve it again.", { path })), EXIT.changed, { code: "reserved", next: reading(slug, [path], flags) });
       emit({ ...result, ttl_ms, if_version: base.version, if_version_read: base.read }, () => say([t("Reserved {path} for {seconds} seconds{version}, generation {generation}.", { path, seconds: ttl_ms / 1000, version: now(result.writes[0].version), generation: result.generation }) + told(base), meaning]));
     });
@@ -227,7 +232,7 @@ export function dataWriting(session: Session) {
     });
 
   group("connectors").command("show").description(t("Show everything a Live connector declares, before its owner approves it")).argument("<slug>").argument("[name]", t("connector name from connectors status (default: all)"))
-    .addHelpText("after", t("Only the owner and editors can read it. It never shows a key. Only the owner can approve it, in the browser."))
+    .addHelpText("after", t("Only the owner and editors can read it. It never shows the stored key. A value in the declaration whose name looks like a secret is hidden too, but a secret that the author wrote elsewhere in it would show. Only the owner can approve it, in the browser."))
     .action(async (slug: string, name?: string) => {
       const c = client(), { connectors } = await c.connectors(slug), rows = connectors.filter(row => name === undefined || row.name === name).map(connectorView);
       if (name !== undefined && !rows.length) throw new CliError(t("{slug} has no connector named {name}. It has: {names}", { slug, name, names: connectors.map(row => oneLine(row.name)).join(", ") || "-" }), EXIT.failed, { code: "not_found" });
