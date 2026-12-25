@@ -3,4 +3,5 @@
 # When you add the command, write it in abilities.txt and delete the line here.
 #
 # ability | planned command (in brackets: what a command that exists already still lacks)
-Manage someone else's artifact with a reason | --reason TEXT
+Find an artifact in the workspace | workspace artifacts (#426)
+List the versions of any artifact with a recorded reason | admin artifacts versions (#426)

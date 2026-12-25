@@ -45,7 +45,7 @@ export function mainLinks({ client, emit, next, confirmation }: Session, { say, 
 
   async function look(c: ReslopeClient, slug: string) {
     // The server decides, and it records also what it refuses.
-    if (admin) return { title: (await admin.artifact()).title, link: await c.mainLink(slug) };
+    if (admin) return { title: (await admin.artifact()).title, link: await admin.mainLink() };
     const link = await c.mainLink(slug).catch(refused(slug));
     const [{ title }, { permissions }] = await Promise.all([c.siteTitle(slug), c.permissions(slug)]).catch(refused(slug));
     if (!permissions.canManageSharing) throw new CliError(t("Nothing was changed. {slug}: {why}", { slug, why: t(cannotChange) }), EXIT.failed, { code: "forbidden" });
