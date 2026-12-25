@@ -23,6 +23,12 @@ const skill = (version: string, url: string, more = "") => `---\nname: reslope\n
 const block = (version: string, url: string) => `<!-- reslope skill_version: ${version} · source: ${url}/for-agents/AGENTS.md -->\n## Reslope (${url})\n\nUse “${version}”.\n<!-- /reslope -->\n`;
 const rule = (version: string, url: string) => `---\ndescription: "Publish"\nalwaysApply: false\n---\n<!-- reslope skill_version: ${version} · source: ${url}/for-agents/cursor-rule.mdc -->\n# Reslope\n`;
 const zipOf = (files: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])));
+/** The same without compression, and the archive says that every file is empty. */
+function lying(files: Record<string, string>) {
+  const zip = Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])), { level: 0 }));
+  for (let at = zip.indexOf("PK\x01\x02"); at >= 0; at = zip.indexOf("PK\x01\x02", at + 4)) zip.writeUInt32LE(0, at + 24);
+  return new Uint8Array(zip);
+}
 const skillFiles = (version: string, url: string) => ({ "reslope/SKILL.md": skill(version, url), "reslope/references/guide.md": "guide " + version, "reslope/references/import.md": "import" });
 function serve({ state, url }: FakeServer, version = "v1") {
   state.agentFiles.set("skill.zip", { type: "application/zip", body: zipOf(skillFiles(version, url)) });
@@ -136,7 +142,7 @@ it("replaces only its block in AGENTS.md, in any encoding and with any line ends
 it("changes nothing in AGENTS.md if the block is not clear, also with --force", async ({ server }) => {
   serve(server);
   const file = join(project, "AGENTS.md"), one = block("v0", server.url), [begin] = one.split("\n"), end = "<!-- /reslope -->";
-  for (const text of [begin + "\nmine\n", "mine\n" + end + "\n", one + one, end + "\n" + begin + "\n", one.replace(end, end + " mine"), one.replace("-->\n", "--> mine\n"), Buffer.from("# Mine", "utf16le")]) {
+  for (const text of [begin + "\nmine\n", "mine\n" + end + "\n", one + one, end + "\n" + begin + "\n", one.replace(end, end + " mine"), one.replace("-->\n", "--> mine\n"), Buffer.from("# Mine", "utf16le"), Buffer.from("\ufeff\u6211\u7684", "utf16le")]) {
     writeFileSync(file, text);
     expect(await agent(server, "agents", "--write", "--force"), String(text)).toMatchObject({ code: 2, value: undefined, error: { code: "unclear_block" } });
     expect(readFileSync(file).equals(Buffer.from(text))).toBe(true);
@@ -150,6 +156,8 @@ it("writes nothing when the answer is not what was asked for", async ({ server }
     ["claude", "skill.zip", page], ["agents", "AGENTS.md", page], ["cursor", "cursor-rule.mdc", page],
     ["claude", "skill.zip", { type: "text/html", body: zipOf(good) }], ["claude", "skill.zip", { type: "application/zip", body: "no archive" }],
     ["claude", "skill.zip", zip({ ...good, "other/SKILL.md": "x" })], ["claude", "skill.zip", zip({ ...good, "reslope/../../out.md": "x" })], ["claude", "skill.zip", zip({ ...good, "reslope/.hidden": "x" })],
+    ["claude", "skill.zip", zip({ ...good, "reslope/big.md": "0".repeat(11_000_000) })], ["claude", "skill.zip", zip({ ...good, "reslope/skill.md": "x" })],
+    ["claude", "skill.zip", { type: "application/zip", body: lying({ ...good, "reslope/big.md": "0".repeat(11_000_000) }) }],
     ["claude", "skill.zip", zip({ "reslope/other.md": "x" })], ["claude", "skill.zip", zip({ "reslope/SKILL.md": "<html>" })],
     ["agents", "AGENTS.md", { type: "text/markdown", body: "# Sign in" }], ["agents", "AGENTS.md", { type: "text/markdown", body: "# More\n" + block("v1", server.url) }], ["cursor", "cursor-rule.mdc", { type: "text/markdown", body: "# Sign in" }],
   ];
