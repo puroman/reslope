@@ -9,7 +9,7 @@ import type { MessageProps } from "./message";
     every text gets a host of its own. */
 export const Message = (props: MessageProps) => <Snack key={`${props.stays}:${props.text}`} {...props} />;
 
-function Snack({ text, action, above = 0, stays, onDone }: MessageProps) {
+function Snack({ text, action, stays, onDone }: MessageProps) {
   const colors = useColors();
   const { bottom } = useSafeAreaInsets();
   const host = useRef<SnackbarHostRef>(null);
@@ -25,7 +25,7 @@ function Snack({ text, action, above = 0, stays, onDone }: MessageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <Host matchContents={{ vertical: true }} style={{ position: "absolute", left: 0, right: 0, bottom: bottom + above }}>
+    <Host matchContents={{ vertical: true }} style={{ position: "absolute", left: 0, right: 0, bottom: bottom }}>
       <SnackbarHost ref={host}>
         <Snackbar containerColor={colors.tooltip} contentColor={colors["on-tooltip"]} />
       </SnackbarHost>

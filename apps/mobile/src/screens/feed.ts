@@ -12,6 +12,8 @@ export interface Feed<T> {
   items: T[];
   /** The page to ask for next, if there are more. */
   next?: number;
+  /** It came in more than one page. */
+  long: boolean;
   /** The person asked for the list again and waits. */
   refreshing: boolean;
   /** Why there is no list. */
@@ -34,7 +36,7 @@ export interface Changes<T> {
 
 /** Loads the list page by page, with never more than one request at a time. */
 export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promise<Page<T>>, idOf: (item: T) => string, changes?: Changes<T>) {
-  let feed: Feed<T> = { items: [], refreshing: false, stuck: false, missed: 0, round: 0 };
+  let feed: Feed<T> = { items: [], long: false, refreshing: false, stuck: false, missed: 0, round: 0 };
   /** What the server said. */
   let said: { pinned: T[]; items: T[] } | undefined;
   let running: { page: number; stop: AbortController } | undefined;
@@ -75,7 +77,7 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
       loadedAt = Date.now();
       said = answer;
       known?.();
-      show({ next: answer.more ? 1 : undefined, refreshing: false, problem: undefined, stuck: false, round: feed.round + 1 });
+      show({ next: answer.more ? 1 : undefined, long: false, refreshing: false, problem: undefined, stuck: false, round: feed.round + 1 });
     }
     if (wanted || !feed.items.length) void more();
   }
@@ -90,7 +92,7 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
       if (!answer) return;
       if (!answer.ok) return set({ stuck: true });
       if (said) said = { ...said, items: [...said.items, ...answer.items] };
-      show({ next: answer.more ? page + 1 : undefined });
+      show({ next: answer.more ? page + 1 : undefined, long: true });
     }
   }
 

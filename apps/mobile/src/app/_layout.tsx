@@ -8,6 +8,7 @@ import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
+import { recentsOf, rememberOpened, rememberWord } from "@/recents";
 import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "@/settings";
 import { useColors } from "@/theme";
 import "../global.css";
@@ -19,7 +20,8 @@ void loadAccounts();
 AppState.addEventListener("change", state => { if (state === "active") comeBack(); });
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, readArtifacts, readFolders, setPinned, keptCover, loadCover,
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, readArtifacts, readFolders, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+  recents: recentsOf,
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
   // Android has no field for a link. There the title is also the subject of a mail.
