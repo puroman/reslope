@@ -17,7 +17,7 @@ export async function readThread(q: Query, viewer: DiscussionViewer, id: string)
 
 export async function readMessages(q: Query, viewer: DiscussionViewer, id: string, cursor?: string, limit?: number) {
   const { found, access } = await openThread(q, viewer, id);
-  const page = (await messagePages(q, [id], viewer.userId, limit, cursor)).get(id)!;
+  const page = (await messagePages(q, [id], viewer, limit, cursor)).get(id)!;
   return { ...page, permissions: messagePermissions(access, found, page.items) };
 }
 
@@ -77,7 +77,7 @@ export async function listThreads(q: Query, viewer: DiscussionViewer, filter: Co
     const last = bind(after.time);
     conditions.push(`(t.${time}${beyond}${last} OR (t.${time}=${last} AND t.id${beyond}${bind(after.id)}))`);
   }
-  const rows = await selectThreads(q, `WHERE ${conditions.join(" AND ")} ORDER BY t.${time} ${direction},t.id ${direction} LIMIT ${bind(limit + 1)}`, params);
+  const rows = await selectThreads(q, `WHERE ${conditions.join(" AND ")} ORDER BY t.${time} ${direction},t.id ${direction} LIMIT ${bind(limit + 1)}`, params, await viewer.nameColumn());
   const page = rows.slice(0, limit), last = page.at(-1)?.thread;
   const items = await describeThreads(q, viewer, page);
   if (search) await attachSearchMatches(q, items, search);
@@ -100,12 +100,13 @@ export async function overviewThreads(
   const totals = await q(`SELECT t.status,COUNT(*) AS total FROM comment_threads t JOIN comment_spaces s ON s.id=t.space_id WHERE ${where} GROUP BY t.status`, params);
   const countOf = (wanted: string) => Number(totals.find(row => row.status === wanted)?.total ?? 0);
   const counts = { open: countOf("open"), resolved: countOf("resolved") };
-  const threads = await selectThreads(q, `WHERE ${where} AND t.status='open' ORDER BY t.updated_at DESC,t.id DESC LIMIT ${OVERVIEW}`, params);
+  const name = await viewer.nameColumn();
+  const threads = await selectThreads(q, `WHERE ${where} AND t.status='open' ORDER BY t.updated_at DESC,t.id DESC LIMIT ${OVERVIEW}`, params, name);
   if (!threads.length) return { items: [], counts };
 
   const ids = parameters(), among = ids.list(threads.map(({ thread }) => thread.id));
   const sizes = await q(`SELECT thread_id,COUNT(*) AS total FROM comment_messages WHERE thread_id IN (${among}) GROUP BY thread_id`, ids.params);
-  const roots = await q(`SELECT m.*,u.display_name AS author_display_name,u.avatar_url AS author_avatar_url
+  const roots = await q(`SELECT m.*,${name} AS author_display_name,u.avatar_url AS author_avatar_url
     FROM comment_messages m LEFT JOIN users u ON u.id=m.author_user_id WHERE m.is_root=1 AND m.thread_id IN (${among})`, ids.params);
   const sizeOf = new Map(sizes.map(row => [String(row.thread_id), Number(row.total)]));
   const rootOf = new Map(roots.map(row => [String(row.thread_id), messageDTO(row)]));
@@ -157,7 +158,7 @@ export async function readResultOptions(q: Query, viewer: DiscussionViewer, id: 
 
 /** Completes threads the caller already selected through the visibility rule. */
 async function describeThreads(q: Query, viewer: DiscussionViewer, threads: StoredThread[]): Promise<CommentThreadDetail[]> {
-  const pages = await messagePages(q, threads.map(({ thread }) => thread.id), viewer.userId);
+  const pages = await messagePages(q, threads.map(({ thread }) => thread.id), viewer);
   const details: CommentThreadDetail[] = [];
   for (const found of threads) {
     const { space } = found, access = await viewer.access(space);
