@@ -20,6 +20,10 @@ export interface Sharing { panel: SharePanelData; link: LinkState | null }
 export function accessAudience({ audience }: Pick<SharingPolicy, "audience">): AccessAudience {
   return audience === "public" ? "anyone" : audience;
 }
+/** True when the list of people itself lets everyone in, whatever the link says. */
+export function listsEveryone({ bindings }: Pick<SharePanelData, "bindings">) {
+  return bindings.some(({ subject }) => subject.type === "everyone");
+}
 export function followsScope({ source }: Pick<SharingState, "source">) {
   return source === "folder" || source === "all";
 }

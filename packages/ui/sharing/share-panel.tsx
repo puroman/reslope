@@ -10,7 +10,7 @@ import ShareLink from "./share-link";
 import { accessAudience, canStopSharing, shareClipboardText } from "./share-model";
 import SharePeople from "./share-people";
 import { question, type Ask } from "./share-question";
-import { sharingRequest } from "./sharing-request";
+import { sharingRequest, unanswered } from "./sharing-request";
 import { useSharing } from "./use-sharing";
 
 type Props = {
@@ -34,7 +34,7 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
   const [reason, setReason] = useState("");
   const [asked, setAsked] = useState<{ ask: Ask; revision: number; done?: boolean } | null>(null);
   const [refused, setRefused] = useState(false);
-  const [copied, setCopied] = useState<boolean | null>(null);
+  const [copied, setCopied] = useState<string | false | null>(null);
   const searchRef = useRef<HTMLInputElement>(null), cancelRef = useRef<HTMLButtonElement>(null), body = useRef<HTMLDivElement>(null);
   const controller = useSharing(slug, open && !independent, reason, refresh);
   const { sharing, status, load, write, asksPasscode } = controller;
@@ -78,25 +78,24 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
       });
       setAsked({ ...asked, done: true });
       toast.add({ type: "success", title: t(ask.kind === "stop" ? "Sharing stopped" : ask.kind === "reset-passcode" ? "New passcode is ready" : "Sharing settings updated") });
-    } catch { setRefused(true); }
+    } catch (error) { if (unanswered(error)) setAsked(null); else setRefused(true); }
   }
 
   const known = panel && accessAudience(link?.policy ?? panel), passcode = link?.policy.audience === "passcode" ? link.passcode : null;
   // An address that is known to ask for a passcode is never copied without it, also not during a refresh or after a failed one.
   const copyDisabled = asksPasscode && (status !== "ready" || !passcode);
   const address = shareClipboardText(new URL(path(independent?.path ?? linkPath ?? `/s/${encodeURIComponent(slug)}`), window.location.origin).href, passcode, t("Passcode"));
-  const copyNote = copied === false ? "Automatic copy failed. Select and copy the address below." : !copied ? null
-    : passcode ? "Link and passcode copied." : independent || (known && known !== "passcode") ? "Link copied"
+  const copyNote = passcode ? "Link and passcode copied." : independent || (known && known !== "passcode") ? "Link copied"
       : known ? "Link copied. People also need the passcode." : "Link copied. If it asks for a passcode, send that too.";
   const footer = asking ? <>
     <Button ref={cancelRef} disabled={saving} onClick={dismiss}>{t("Cancel")}</Button>
     <Button variant={asking.danger ? "danger" : "primary"} disabled={status !== "ready"} onClick={() => void confirm()}>{saving ? t("Saving…") : refused ? t("Try again") : asking.confirm}</Button>
   </> : <>
     <div className="flex w-full flex-wrap items-center gap-2">
-      <p className="unified-footer-status m-0 w-full text-sm/5 empty:hidden" role="status">{copyNote && t(copyNote)}</p>
+      <p className="unified-footer-status m-0 w-full text-sm/5 empty:hidden" role="status">{copied === false ? t("Automatic copy failed. Select and copy the address below.") : copied && t(copied)}</p>
       {copied === false && !copyDisabled && <Input aria-label={t("Artifact link")} value={address} readOnly onFocus={event => event.currentTarget.select()} />}
       {link && canStopSharing(link) && <Button variant="ghost" className="-ms-2.5 text-(--color-text-secondary)" disabled={saving} onClick={() => start({ kind: "stop" })}>{t("Stop all sharing")}</Button>}
-      <Button className="sharing-copy-button ms-auto" variant="primary" disabled={copyDisabled} onClick={() => void copyText(address).then(setCopied)}>
+      <Button className="sharing-copy-button ms-auto" variant="primary" disabled={copyDisabled} onClick={() => void copyText(address).then(done => setCopied(done && copyNote))}>
         {copied ? <Check size={16} /> : <Link2 size={16} />}{t(passcode ? "Copy link and passcode" : "Copy link")}
       </Button>
     </div>
@@ -128,8 +127,8 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
             href={path(`/api/auth/login?return_to=${encodeURIComponent(path(window.location.pathname + window.location.search))}`)}>{t("Sign in")}</ButtonLink>}>
             {t("Sign in to add people or change link access.")}
           </Banner> : !panel.canManageMembers && !panel.canManageSharing && !panel.requiresManagementReason && <Banner icon={<ShieldCheck />}>
-            {panel.owner ? t("Only {owner} and people who can manage it can add people or change link access.", { owner: audience.subject({ person: panel.owner, subject: { type: "user" }, subjectName: null }) })
-              : t("Only the owner and people who can manage it can add people or change link access.")}
+            {panel.owner ? t("Only {owner} and people who can edit or manage it can add people or change link access.", { owner: audience.subject({ person: panel.owner, subject: { type: "user" }, subjectName: null }) })
+              : t("Only the owner and people who can edit or manage it can add people or change link access.")}
           </Banner>}
           <SharePeople panel={panel} controller={controller} searchRef={searchRef} onStart={() => setCopied(null)} />
           <ShareLink panel={panel} link={link ?? null} onAsk={start} />

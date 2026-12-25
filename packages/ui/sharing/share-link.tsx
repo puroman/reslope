@@ -6,9 +6,9 @@ import { Button, Menu, MenuRadioGroup, MenuRadioItem, Segmented, useToast } from
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
-import { disclosure, hint } from "./classes";
+import { disclosure, hint, opaque } from "./classes";
 import { copyText } from "./copy-text";
-import { accessAudience, followsScope, type AccessAudience, type Sharing } from "./share-model";
+import { accessAudience, canStopSharing, followsScope, listsEveryone, type AccessAudience, type Sharing } from "./share-model";
 import { editsByLink, type Ask } from "./share-question";
 
 const icons = { private: Lock, tenant: Users, login: UserCheck, passcode: KeyRound, anyone: Link2 };
@@ -18,7 +18,7 @@ const setting = "flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap
 export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (ask: Ask) => void }) {
   const { t } = useUi(), words = useAudienceText(), toast = useToast(), id = useId();
   const audience = accessAudience(link?.policy ?? panel), Icon = icons[audience], name = words.label(audience);
-  const options = accessAudiences(Boolean(link?.organization?.canSelect), true);
+  const options = accessAudiences(link?.organization?.canSelect || audience === "tenant", true);
   const listed = (link?.policy ?? panel).audience === "public";
   async function copyPasscode(passcode: string) {
     toast.add(await copyText(passcode) ? { title: t("Passcode copied"), type: "success" } : { title: t("Copy failed. Select the passcode to copy it manually.") });
@@ -26,18 +26,18 @@ export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (as
   return <section className="grid min-w-0 gap-2 border-t border-border pt-4">
     <div className={cn("unified-audience", setting)}>
       <span id={id}>{t("Who can open the link")}</span>
-      {link ? <Menu modal={false} align="end" className="max-w-85" trigger={<Button variant="ghost" size="sm" className="-me-2 ms-auto" data-ask="audience" aria-label={t("Who can open the link: {level}", { level: name })}>
+      {link ? <Menu modal={false} align="end" className={cn("max-w-85", opaque)} trigger={<Button variant="ghost" size="sm" className="-me-2 ms-auto" data-ask="audience" aria-label={t("Who can open the link: {level}", { level: name })}>
         <Icon size={16} aria-hidden="true" />{name}<ChevronDown size={14} aria-hidden="true" />
       </Button>}>
         <MenuRadioGroup value={audience} onValueChange={(to: AccessAudience) => { if (to !== audience) onAsk({ kind: "audience", to }); }}>
-          {(options.includes(audience) ? options : [audience, ...options]).map(value => {
+          {options.map(value => {
             const Mark = icons[value];
-            return <MenuRadioItem key={value} value={value} disabled={!options.includes(value)} icon={<Mark size={16} />} label={words.label(value)} description={words.hint(value)} closeOnClick />;
+            return <MenuRadioItem key={value} value={value} icon={<Mark size={16} />} label={words.label(value)} description={words.hint(value)} closeOnClick />;
           })}
         </MenuRadioGroup>
       </Menu> : <b className="flex items-center gap-1.5 font-medium"><Icon size={16} aria-hidden="true" />{name}</b>}
     </div>
-    <p className={hint}>{words.hint(audience)}{listed && <> {t("The public list shows it too.")}</>}</p>
+    <p className={hint}>{audience === "private" && listsEveryone(panel) ? t("Anyone can still open it, because the list of people includes everyone.") : words.hint(audience)}{listed && <> {t("The public list shows it too.")}</>}</p>
     {link && <>
       {followsScope(link) && <p className={hint}>{t(link.source === "folder" ? "This access comes from the folder “{name}”. A change here applies to this artifact only."
         : "This access comes from the shared library. A change here applies to this artifact only.", { name: link.sourceName ?? "" })}</p>}
@@ -54,9 +54,9 @@ export default function ShareLink({ panel, link, onAsk }: Sharing & { onAsk: (as
         <Segmented aria-label={t("People who open the link can")} value={link.viewerAccess.effective}
           options={[{ value: "view", label: t("View") }, { value: "edit", label: t("Edit") }]} onValueChange={to => onAsk({ kind: "viewers", to: to as "view" | "edit" })} />
       </div>}
-      {audience === "anyone" && editsByLink(audience, link) && <p className={hint}>{t("Everyone with an account on this server can edit it. Others can view.")}</p>}
+      {audience === "anyone" && editsByLink(audience, link) && <p className={hint}>{t("It can be edited by {people}.", { people: words.editors(audience) })}</p>}
       {!link.policy.comments && <p className={hint}>{t("Comments are off.")}</p>}
-      {link.links > 0 && <p className={cn(hint, "flex items-center gap-1.5")}><Link2 size={14} aria-hidden="true" className="flex-none" />{countText(t, link.links, "{n} separate link also opens this artifact.", "{n} separate links also open this artifact.")}</p>}
+      {link.links > 0 && <p className={cn(hint, "flex items-center gap-1.5")}><Link2 size={14} aria-hidden="true" className="flex-none" />{countText(t, link.links, "{n} separate link also opens this artifact.", "{n} separate links also open this artifact.")}{canStopSharing(link) && ` ${t(link.links === 1 ? "“Stop all sharing” ends it too." : "“Stop all sharing” ends them too.")}`}</p>}
       {link.follow && link.source === "manual" && <details>
         <summary className={cn(disclosure, hint, "justify-start")}>{t("More settings")}<ChevronDown size={14} aria-hidden="true" /></summary>
         <Button size="sm" className="mt-1" data-ask="follow" onClick={() => onAsk({ kind: "follow" })}>{t("Restore default sharing")}</Button>

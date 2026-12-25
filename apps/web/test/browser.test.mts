@@ -687,7 +687,7 @@ test("unified Share retries a refusal, edits a role, removes it and undoes remov
   await openMenu("Show artifact actions");
   await page.locator(".reader-share").click();
   await page.waitForSelector(".unified-member");
-  assert.match(await page.$eval(".unified-share", el => el.textContent), /Only Sam Kim and people who can manage it/);
+  assert.match(await page.$eval(".unified-share", el => el.textContent), /Only Sam Kim and people who can edit or manage it/);
   assert.equal(await page.$(".unified-search input, .unified-audience button, .unified-member button"), null);
   await item("Copy link", "button").click();
   assert.equal(api.shareWrites.length, 5);

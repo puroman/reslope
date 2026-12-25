@@ -4,7 +4,7 @@ import { useUi } from "../runtime";
 import type { AccessAudience } from "./share-model";
 
 const HINTS: Record<AccessAudience, string> = {
-  private: "Only the owner and people added by name.",
+  private: "Only the owner and people and groups on the list.",
   tenant: "They sign in with an account in this workspace.",
   login: "Everyone with an account on this server, except guests.",
   passcode: "They open the link and enter the passcode. They can view, not edit.",
@@ -26,6 +26,9 @@ export function useAudienceText() {
     hint: (audience: AccessAudience) => text(audience, HINTS[audience], "They sign in with a {domains} account."),
     /** For the middle of a sentence. */
     people: (audience: AccessAudience) => text(audience, PEOPLE[audience], "people at {domains}"),
+    /** Who may edit when the link of this audience lets people edit. An open link still asks editors for an account. */
+    editors: (audience: AccessAudience) => audience === "anyone" ? text("login", "everyone with an account", "people at {domains}")
+      : text(audience, PEOPLE[audience], "people at {domains}"),
     subject({ person, subject, subjectName }: Pick<ShareBinding, "person" | "subject" | "subjectName">) {
       if (person) return person.name || person.email || t("Workspace member");
       if (subject.type === "everyone") return t("Anyone, even without signing in");
