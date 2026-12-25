@@ -12,7 +12,8 @@ let root: Root;
 let links: string[];
 let stops: number;
 let fails: string[];
-const draw = (to = address, name = "ver_1") => act(async () => root.render(<ArtifactView address={to} page={name} onFail={why => fails.push(why)} onLink={link => links.push(link)} onStop={() => { stops++; }} />));
+let shows: number;
+const draw = (to = address, name = "ver_1") => act(async () => root.render(<ArtifactView address={to} page={name} onFail={why => fails.push(why)} onLink={link => links.push(link)} onShow={() => { shows++; }} onStop={() => { stops++; }} />));
 const page = () => document.querySelector("iframe");
 const finger = (type: string, pageX = 100, pageY = 100) => act(async () => { page()!.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }), { pageX, pageY })); });
 const tap = async () => { await finger("touchstart"); await finger("touchend"); };
@@ -23,6 +24,7 @@ beforeEach(() => {
   links = [];
   stops = 0;
   fails = [];
+  shows = 0;
   webView.told = {};
   webView.scripts.length = 0;
   webView.made = 0;
@@ -65,6 +67,7 @@ it("tells the library exactly this", async () => {
     allowsBackForwardNavigationGestures: false,
     allowsLinkPreview: false,
     autoManageStatusBarEnabled: false,
+    contentInsetAdjustmentBehavior: "always",
     mixedContentMode: "never",
     webviewDebuggingEnabled: false,
     originWhitelist: ["*"],
@@ -129,6 +132,21 @@ it("knows the folder that the page has, however often it was renewed before the 
   webView.scripts.length = 0;
   await act(async () => webView.told.onLoad!({} as never));
   assert.equal(base(address), third);
+});
+
+it("says once for each web view that a page comes, and never for one that did not", async () => {
+  await draw();
+  assert.equal(shows, 0);
+  await answered();
+  await answered();
+  await draw("https://team.example.test/api/preview/report~key2/");
+  assert.equal(shows, 1);
+  await draw(address, "ver_2");
+  await act(async () => {
+    webView.told.onHttpError!({ nativeEvent: { statusCode: 404 } } as never);
+    webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never);
+  });
+  assert.deepEqual([shows, fails], [1, ["missing"]]);
 });
 
 it("gives an open page its renewed address, and loads nothing again", async () => {

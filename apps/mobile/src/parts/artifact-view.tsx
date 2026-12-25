@@ -19,6 +19,8 @@ interface Props {
   /** The page did not come: `missing` if the server has none at this address, `unreachable` without an answer, or `problem`. The
       view is empty from then on, until it gets another address or is drawn anew. */
   onFail: (why: "missing" | "unreachable" | "problem") => void;
+  /** The page has begun to come. Said for every new web view, so also when a stopped page is opened again. */
+  onShow?: () => void;
   /** The system ended the page. The view says so itself and offers to open it again. */
   onStop?: () => void;
 }
@@ -53,6 +55,8 @@ const locked: WebViewProps = {
   allowsBackForwardNavigationGestures: false,
   allowsLinkPreview: false,
   autoManageStatusBarEnabled: false,
+  // An iPhone starts the page below the clock and scrolls it away under it.
+  contentInsetAdjustmentBehavior: "always",
   mixedContentMode: "never",
   webviewDebuggingEnabled: false,
   // With a shorter list the library itself opens every other address outside the app.
@@ -69,7 +73,7 @@ const TAP = { within: 1000, points: 10 };
 const SLOW = 20_000;
 
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. */
-export function ArtifactView({ address, page, onLink, onFail, onStop }: Props) {
+export function ArtifactView({ address, page, onLink, onFail, onShow, onStop }: Props) {
   const uri = preview(address), key = uri && `${new URL(uri).origin} ${page}`;
   const [stopped, setStopped] = useState<string>();
   const [failed, setFailed] = useState<string>();
@@ -82,6 +86,7 @@ export function ArtifactView({ address, page, onLink, onFail, onStop }: Props) {
       key={key}
       uri={uri}
       onLink={onLink}
+      onShow={onShow}
       onFail={why => { setFailed(uri); onFail(why); }}
       onStop={() => {
         setStopped(key);
@@ -92,7 +97,7 @@ export function ArtifactView({ address, page, onLink, onFail, onStop }: Props) {
   );
 }
 
-function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onLink"]; onFail: Props["onFail"]; onStop: () => void }) {
+function Page({ uri, onLink, onFail, onShow, onStop }: Pick<Props, "onLink" | "onFail" | "onShow"> & { uri: string; onStop: () => void }) {
   const view = useRef<WebView<object>>(null);
   const [answered, setAnswered] = useState(false), [first] = useState(uri);
   // Until the server has answered, the first address is on its way. The library would refuse it under the folder of another.
@@ -114,6 +119,8 @@ function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onL
     told.current = true;
     onFail(why);
   };
+  const show = useEffectEvent(() => { if (!told.current) onShow?.(); });
+  useEffect(() => { if (answered) show(); }, [answered]);
   const late = useEffectEvent(() => fail("unreachable"));
   useEffect(() => {
     if (answered) return;

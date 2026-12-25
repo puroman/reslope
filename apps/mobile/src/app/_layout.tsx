@@ -3,7 +3,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { AppState, Linking, Platform, Share, useColorScheme } from "react-native";
 import { closeLeft, comeBack, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "@/accounts";
-import { loadCover, readArtifacts, readFolders, setPinned } from "@/artifacts";
+import { loadCover, openArtifact, previewAddress, readArtifacts, readFolders, setPinned } from "@/artifacts";
 import { checkServer } from "@/connections";
 import { keptCover } from "@/covers";
 import { DataProvider, type Data } from "@/data";
@@ -20,7 +20,7 @@ void loadAccounts();
 AppState.addEventListener("change", state => { if (state === "active") comeBack(); });
 
 const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns" | "appearance"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, readArtifacts, readFolders, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, setAppearance, readArtifacts, readFolders, openArtifact, previewAddress, setPinned, keptCover, loadCover, rememberOpened, rememberWord,
   recents: recentsOf,
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
