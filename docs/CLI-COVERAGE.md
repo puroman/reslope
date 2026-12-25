@@ -8,7 +8,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 15 | 4 | 1 |
 | Publishing and editing | 28 | 0 | 4 |
-| Finding and reading | 26 | 3 | 2 |
+| Finding and reading | 26 | 2 | 2 |
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 23 | 0 | 11 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
@@ -16,7 +16,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 9 | 3 | 7 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 175 | 10 | 43 |
+| **All** | 175 | 9 | 43 |
 
 ## Signing in and accounts
 
@@ -113,7 +113,6 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Wait for a new version, or for a change of the data | reader | `reslope versions wait --after --data --timeout` |  |
 | What may I do with this artifact, and why | reader | `reslope access explain` |  |
 | Look at an artifact with the eyes: full screen, phone size, side by side | signed-in person | Only in a browser |  |
-| Edit by clicking in the page (commands edit the same files) | signed-in person | Only in a browser |  |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | signed-in person | Only in a browser |  |
 
 ## Versions and status
@@ -307,7 +306,6 @@ What gives an agent more power needs a person. What only shows or takes away acc
 | Allow or refuse an app that asks for access | A token could otherwise let more programs in. |
 | Claim artifacts that were made in a browser before signing in | Only that browser holds the proof. |
 | Look at an artifact with the eyes: full screen, phone size, side by side | It needs eyes. |
-| Edit by clicking in the page (commands edit the same files) | It needs a mouse. |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | They are stored only in that browser. |
 | Store or replace a connector's key (this also approves it) | Storing the key also approves the connector. |
 | Approve a new or changed connector | It lets an artifact call an outside service with the owner's key. |
