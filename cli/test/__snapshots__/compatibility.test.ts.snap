@@ -87,6 +87,9 @@ Commands:
                                    last seven days, then who opened it and when
   data                             Inspect, write, import, export and restore
                                    shared artifact data
+  uploads                          See what became of an upload, try a failed
+                                   one again, give one up, or let another
+                                   machine send the files
   admin                            Administer the server: its state, the log of
                                    administrative actions, accounts, artifacts,
                                    settings, tag groups, the preview key,
@@ -121,6 +124,7 @@ Common tasks:
   reslope comments policy YOUR_SLUG off      # who may comment: off, login or members
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
+  reslope uploads list                       # what was sent as a folder or archive, and what failed
   reslope data ls YOUR_SLUG                  # visible shared data collections
   reslope admin status                       # run the server: state, accounts, artifacts, settings
   reslope workspace list                     # workspaces, their members and roles
@@ -255,27 +259,45 @@ artifacts, settings, tag groups, the preview key, maintenance and its
 configuration as a file. Needs the operator token of the server
 
 Options:
-  -h, --help        display help for command
+  -h, --help              display help for command
 
 Commands:
-  status            Show accounts, artifacts, storage, warnings and errors of
-                    the server's setup, and the last administrative actions
-  log [options]     Show what administrators did on this server, newest first
-  users             Find accounts, disable and enable them, and set their
-                    default workspace
-  artifacts         Find any artifact on the server, take it down, delete it,
-                    bring it back, and give one without an owner an owner
-  config            Read and change the live settings of the server
-  tag-groups        List, add, rename and remove the groups that tags such as
-                    project:cloud are sorted into
-  preview-key       See the age of the key behind the addresses of previews, and
-                    replace it
-  maintenance       Run a maintenance task of the server now
-  export [options]  Write the settings, tag groups, workspaces and members of
-                    the server as YAML. Changes nothing
-  diff <file>       Compare a file of "admin export" with the server. Changes
-                    nothing
-  help [command]    display help for command",
+  status                  Show accounts, artifacts, storage, warnings and errors
+                          of the server's setup, and the last administrative
+                          actions
+  log [options]           Show what administrators did on this server, newest
+                          first
+  users                   Find accounts, disable and enable them, and set their
+                          default workspace
+  artifacts               Find any artifact on the server, take it down, delete
+                          it, bring it back, and give one without an owner an
+                          owner
+  config                  Read and change the live settings of the server
+  tag-groups              List, add, rename and remove the groups that tags such
+                          as project:cloud are sorted into
+  preview-key             See the age of the key behind the addresses of
+                          previews, and replace it
+  maintenance             Run a maintenance task of the server now
+  export [options]        Write the settings, tag groups, workspaces and members
+                          of the server as YAML. Changes nothing
+  diff <file>             Compare a file of "admin export" with the server.
+                          Changes nothing
+  apply [options] <file>  Change the server to what a file of "admin export"
+                          says. Removes nobody and deletes nothing
+  help [command]          display help for command",
+  "reslope admin apply": "Usage: reslope admin apply [options] <file>
+
+Change the server to what a file of "admin export" says. Removes nobody and
+deletes nothing
+
+Arguments:
+  file        YAML or JSON file, or - to read standard input
+
+Options:
+  --dry-run   show every step and what it does, and send no change
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. What the file does not mention stays as it is. The whole file is checked first; then the steps are sent one by one, and it stops at the first that fails. Exit codes: 0 done or nothing to do, 2 the file is wrong, 4 the server changed since the export or meanwhile, 5 something was saved, but not everything. A file with an old revision is refused only if it would change something. The answer lists what is done, what failed and what is not done. Nothing is undone.",
   "reslope admin artifacts": "Usage: reslope admin artifacts [options] [command]
 
 Find any artifact on the server, take it down, delete it, bring it back, and
@@ -1273,6 +1295,126 @@ Options:
                            current version ID from info or export.
   --visibility <state>     request main-link access with a content update
   -h, --help               display help for command",
+  "reslope uploads": "Usage: reslope uploads [options] [command]
+
+See what became of an upload, try a failed one again, give one up, or let
+another machine send the files
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  list                              List the folders and archives you submitted
+                                    lately, with their state and why one failed
+  status [options] <id>             Show one upload: open, waiting, processed,
+                                    failed or published, and until when the
+                                    server keeps it
+  retry [options] <id>              Try a failed folder or archive again with
+                                    the files and settings the server still has
+  cancel [options] <id>             Give up an open or failed upload. The files
+                                    that were sent are deleted for good
+  operation <key>                   Look up what became of a publication by its
+                                    operation key
+  handoff [options] [archive-name]  Let another machine send one archive without
+                                    your credentials: prints the command to run
+                                    there, with a ticket that works once and for
+                                    a short time
+  publish [options] <id>            Publish an archive that another machine has
+                                    sent, as a new artifact or as the next
+                                    version of one
+  help [command]                    display help for command",
+  "reslope uploads cancel": "Usage: reslope uploads cancel [options] <id>
+
+Give up an open or failed upload. The files that were sent are deleted for good
+
+Arguments:
+  id          upload ID, as publish or uploads list prints it
+
+Options:
+  --dry-run   show what would be lost, and cancel nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. An upload that the server is working on, or that is published, cannot be cancelled. No artifact is changed or deleted.",
+  "reslope uploads handoff": "Usage: reslope uploads handoff [options] [archive-name]
+
+Let another machine send one archive without your credentials: prints the
+command to run there, with a ticket that works once and for a short time
+
+Arguments:
+  archive-name     file name of the archive there: .zip, .rar, .7z, .tar,
+                   .tar.gz or .tgz
+
+Options:
+  --update <slug>  the archive will replace the content of this artifact
+  --upload <id>    a new ticket for an open upload that has received nothing
+  -h, --help       display help for command
+The ticket is a credential for this one upload: whoever has it can send the archive. It is only in the output of this command. A transfer that starts uses it up, whatever comes of it. If sending fails, look with uploads status before you ask for a new ticket: the archive may have arrived. A new ticket makes an earlier unused one worthless. Nothing is published until you run uploads publish here. The other machine has to reach the server at the address this command uses (--base).",
+  "reslope uploads list": "Usage: reslope uploads list [options]
+
+List the folders and archives you submitted lately, with their state and why one
+failed
+
+Options:
+  -h, --help  display help for command
+The list has the last 50 folders and archives that were submitted, until they expire. An upload that is still open is not in it: use reslope uploads status ID.",
+  "reslope uploads operation": "Usage: reslope uploads operation [options] <key>
+
+Look up what became of a publication by its operation key
+
+Arguments:
+  key         the --operation-key of publish or update, or an Idempotency-Key of
+              the API
+
+Options:
+  -h, --help  display help for command
+The server keeps a result for seven days, and an upload for six hours. For a key of publish or update, use the same server address, account, --tenant and --share-token. The same key can stand for two publications: one sent under the key as it is, as update --capabilities without files and the API do, and one of files. Both are shown. Keys of reslope data set are not covered.",
+  "reslope uploads publish": "Usage: reslope uploads publish [options] <id>
+
+Publish an archive that another machine has sent, as a new artifact or as the
+next version of one
+
+Arguments:
+  id                       upload ID, as uploads handoff prints it
+
+Options:
+  -t, --title <title>      title of a new artifact (default: the name of the
+                           archive)
+  --description <text>     one-line description, up to 200 characters
+  --visibility <state>     who can open the main link (default: as with publish,
+                           private unless your settings or the server's say
+                           otherwise) (choices: "private", "team", "unlisted",
+                           "public")
+  --draft                  mark a new artifact as Draft
+  --official               designate this version as the only official version
+  --update <slug>          the artifact whose content it replaces, as given to
+                           uploads handoff
+  --expected-version <id>  the version it replaces; required with --update
+  -h, --help               display help for command
+Only for an upload that uploads handoff opened. Do not use it to finish an interrupted publish or update: files can be missing, and the server does not always notice. Repeat the same publish or update command instead.",
+  "reslope uploads retry": "Usage: reslope uploads retry [options] <id>
+
+Try a failed folder or archive again with the files and settings the server
+still has
+
+Arguments:
+  id          upload ID, as publish or uploads list prints it
+
+Options:
+  --no-wait   return once it is waiting for its turn
+  -h, --help  display help for command
+Only for an upload whose status says retryable: true.",
+  "reslope uploads status": "Usage: reslope uploads status [options] <id>
+
+Show one upload: open, waiting, processed, failed or published, and until when
+the server keeps it
+
+Arguments:
+  id          upload ID, as publish or uploads list prints it
+
+Options:
+  --wait      wait until it is published or failed; exits with 1 if it failed
+  -h, --help  display help for command
+Without --wait the exit code is 0 for every state, also for a failed upload: read status, reason and retryable.",
   "reslope versions": "Usage: reslope versions [options] [command]
 
 List, restore and designate versions of an artifact
@@ -1604,7 +1746,9 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
   },
   "email": null,
   "operator": false,
-  "tokenStatus": "ok"
+  "tokenStatus": "ok",
+  "uploadLimits": null,
+  "dataLimits": null
 }",
     ],
   },

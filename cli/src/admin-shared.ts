@@ -115,4 +115,5 @@ export function adminTools({ io, client, emit, json, next }: Session) {
   return { say, asAdmin, refusal, save, reports };
 }
 export type AdminTools = ReturnType<typeof adminTools>;
+export type Save = AdminTools["save"];
 export const flag = (name: string, value?: string) => value === undefined ? [] : [`--${name}=${quote(value)}`];
