@@ -161,10 +161,11 @@ function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode 
   const [twoColumns, setTwoColumns] = useState(data?.twoColumns ?? false);
   const [appearance, setAppearance] = useState<Appearance>("system");
   useEffect(() => Uniwind.setTheme(appearance), [appearance]);
+  const [controlsPlace, setControlsPlace] = useState(sampleData.controlsPlace);
   const [accounts, setAccounts] = useState(data?.accounts ?? sampleData.accounts);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance, controlsPlace, setControlsPlace }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {
