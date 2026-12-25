@@ -64,33 +64,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     expect(await page.$(".comment-panel .comment-error")).toBeNull();
   });
 
-  it("keeps a late version conflict out of the next discussion", async () => {
-    const first = api.add("u-ada", "First"), second = api.add("u-ben", "Second");
-    api.alter(first, detail => { detail.permissions.canAssociateResult = true; });
-    await open();
-    await page.locator(`.comment-summary[data-thread-id="${first}"]`).click();
-    await page.locator(".thread-options").click();
-    await page.locator(".comment-result-open").click();
-    await page.waitForSelector('.comment-result option[value="v1"]');
-    // The menu rises above a dialog, so it hides while its own dialog is open.
-    expect(await page.$eval(".thread-menu", node => getComputedStyle(node).visibility)).toBe("hidden");
-    const save = api.hold(({ path, method }) => method === "PATCH" && path.endsWith(`/${first}/result`), 409);
-    await page.select(".comment-result select", "v1");
-    await save.arrived;
-    await page.keyboard.press("Escape");
-    await page.waitForSelector(".comment-result", { hidden: true });
-    await page.keyboard.press("Escape");
-    await page.waitForSelector(".thread-menu", { hidden: true });
-    await page.locator('[aria-label="All comments"]').click();
-    await page.locator(`.comment-summary[data-thread-id="${second}"]`).click();
-    const refused = page.waitForResponse(reply => reply.url().endsWith(`/${first}/result`) && reply.status() === 409);
-    save.release();
-    await (await refused).buffer();
-    await painted();
-    expect(await text(".comment-body")).toBe("Second");
-    expect(await page.$(".comment-error")).toBeNull();
-  });
-
   it("moves the keyboard into a discussion that opens, and back to its row", async () => {
     const id = api.add("u-ben", "Open me from the keyboard");
     await open();
@@ -272,30 +245,35 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     expect(await page.$eval(".comment-search", field => (field as HTMLInputElement).value)).toBe("rail");
   });
 
-  it("filters and clears the filters", async () => {
+  it("filters by words and by answers, and offers the answers only when there are some", async () => {
     api.add("u-ben", "Budget figures", { minutesAgo: 2 });
     const answered = api.add("u-cleo", "Chart colours");
-    api.alter(answered, detail => { Object.assign(detail.thread, { resultVersionId: "v2", resultVersionNumber: 2 }); });
     await open();
     await showsRow("Budget figures");
+    expect(await page.$(".comment-chips")).toBeNull();
+    api.alter(answered, detail => { Object.assign(detail.thread, { resultVersionId: "v2", resultVersionNumber: 2 }); });
+    await comeBack();
+    await page.waitForSelector(".comment-chips ::-p-text(Answered)");
     await page.locator('[aria-label="Search"]').click();
     await page.type(".comment-search", "budget");
     await expect.poll(rows).toEqual(["Budget figures"]);
     await page.locator('[aria-label="Close search"]').click();
     await expect.poll(rows).toHaveLength(2);
-    await page.locator('[aria-label="List options"]').click();
-    await page.waitForSelector('.comment-list-menu option[value="u-ben"]');
-    await page.select('.comment-list-menu select:has(option[value="u-ben"])', "u-ben");
-    await expect.poll(rows).toEqual(["Budget figures"]);
-    await page.keyboard.press("Escape");
-    await page.waitForSelector(".comment-list-menu", { hidden: true });
-    expect(await text(".comment-filter-summary span")).toBe("Ben");
-    await press("Clear filters");
-    await expect.poll(rows).toHaveLength(2);
-    expect(await focused()).not.toBe("body");
     await page.locator(".comment-chips ::-p-text(Answered)").click();
     await expect.poll(rows).toEqual(["Chart colours"]);
     expect(await text(".comment-summary-answer")).toBe("Answered in version 2");
+    await page.locator(".comment-chips ::-p-text(Answered)").click();
+    await expect.poll(rows).toHaveLength(2);
+  });
+
+  it("keeps the menu of the list to order, place, pins and reading marks", async () => {
+    api.add("u-ben", "Budget figures", { minutesAgo: 2 });
+    await open();
+    await showsRow("Budget figures");
+    await page.locator('[aria-label="List options"]').click();
+    await page.waitForSelector(".comment-list-menu");
+    expect(await page.$$eval(".comment-list-menu :is(label, button)", nodes => nodes.map(node => node.firstChild!.nodeType === 3 ? node.firstChild!.textContent : node.textContent)))
+      .toEqual(["Sort order", "Panel position", "Show pins on the page"]);
   });
 
   it("keeps the totals while the list is filtered, and says how many match", async () => {
@@ -303,7 +281,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
     api.add("u-cleo", "Chart colours");
     await open();
     await showsRow("Budget figures");
-    await page.locator(".comment-chips ::-p-text(Mentions)").click();
+    await page.locator('[aria-label="Search"]').click();
+    await page.type(".comment-search", "nowhere");
     await page.waitForSelector(".comment-empty");
     expect(await text(".comment-matching")).toBe("0 of 2");
     expect(await text(".comment-tabs button:first-child")).toBe("Open2");

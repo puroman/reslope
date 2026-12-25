@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup as render } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
-import { noFilters } from "@reslope/ui/comments/core/view";
+import { openOnes } from "@reslope/ui/comments/core/view";
 import { CommentBody } from "@reslope/ui/comments/comment-body";
 import { ThreadView } from "@reslope/ui/comments/thread-view";
 import { DiscussionList } from "@reslope/ui/comments/discussion-list";
@@ -20,8 +20,8 @@ function preview(surface: string, excerpt: string) {
   } as unknown as CommentThreadDetail;
   const idle = vi.fn();
   if (surface === "list") return render(createElement(DiscussionList, {
-    feed: {} as never, state: { drawn: true, busy: false, hasMore: false, problem: null } as never, counts: null, rows: [detail], filters: noFilters,
-    options: { versions: [], shares: [], authors: [] }, filePath: "index.html", shownVersion: "v1", unread: new Set<string>(), onChoose: idle, onResolve: idle }));
+    feed: {} as never, state: { drawn: true, busy: false, hasMore: false, problem: null } as never, counts: null, rows: [detail], filters: openOnes,
+    options: { versions: [], shares: [] }, filePath: "index.html", shownVersion: "v1", unread: new Set<string>(), onChoose: idle, onResolve: idle }));
   const actions = { edit: idle, remove: idle, react: idle, locate: idle, toggleResolved: idle, moreReplies: idle };
   return render(createElement(ThreadView, { detail, actions, busy: false, endpoint: "/api/v1/artifacts/test/comments" }));
 }

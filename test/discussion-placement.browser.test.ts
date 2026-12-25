@@ -569,11 +569,12 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(await desk.page().$$eval(".comment-summary", rows => rows.length)).toBe(5);
   });
 
-  it("keeps the pins that a filter leaves out, only fainter", async () => {
+  it("keeps the pins that a search leaves out, only fainter", async () => {
     comment("On the heading");
     await desk.open();
     await desk.page().waitForSelector("[data-pin]");
-    await desk.page().locator(".comment-chips ::-p-text(Mentions)").click();
+    await desk.page().locator('[aria-label="Search"]').click();
+    await desk.page().type(".comment-search", "nowhere");
     await desk.page().waitForSelector(".comment-pin[data-faint] [data-pin]");
     await desk.page().locator('[aria-label="Close comments"]').click();
     await desk.page().waitForSelector(".comment-pin:not([data-faint]) [data-pin]");
