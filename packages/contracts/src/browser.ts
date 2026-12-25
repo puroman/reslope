@@ -108,12 +108,8 @@ export interface ArtifactMetadata {
   status?: import("./artifact-status").ArtifactStatus;
   discussion?: ReaderDiscussion;
   dataLevel?: "admin" | "owner";
-  canFork?: boolean;
-  forkNeedsLogin?: boolean;
-  forkData?: boolean;
   dataCopyAllowed?: boolean;
   liveSetup?: true;
-  editorAction?: "edit" | "new-version";
   publicCard?: { description: string | null; imageKey: string | null };
   version: { id: string };
 }
@@ -139,7 +135,6 @@ export type BrowserShare =
     mode: "view" | "comment" | "edit";
     version: { id: string };
     publicCard: boolean;
-    forkNeedsLogin?: boolean;
     cardImageKey?: string | null;
     discussion?: ReaderDiscussion;
   }

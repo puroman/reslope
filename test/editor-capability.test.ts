@@ -94,7 +94,7 @@ describe("Opening the editor", () => {
   });
 });
 
-describe("Carrying the decision from the API to the screen", () => {
+describe("Carrying the decision to the API", () => {
   const source = (path: string) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
   const loader = source("src/lib/editor-page.ts");
 
@@ -118,10 +118,8 @@ describe("Carrying the decision from the API to the screen", () => {
     }
   });
 
-  it("requires the server flag in the editor props shared by single pages and folders", () => {
+  it("answers with the server flag for single pages and folders", () => {
     expect(loader).toContain("canEdit: allowed");
     expect(source("packages/contracts/src/editor.ts")).toMatch(/^\s+canEdit: boolean;$/m);
-    expect(source("apps/web/src/editor-page.tsx")).toContain("<Editor {...data.editor.source}");
-    expect(source("packages/ui/editor/editor.tsx")).toContain("if (!canEdit) return (");
   });
 });

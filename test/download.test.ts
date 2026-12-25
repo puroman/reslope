@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { withShareContext } from "@reslope/ui/editor/links";
 import { downloadSite } from "@reslope/ui/reader/download";
 
-function editor(href = "https://example.com/s/test/edit?share=grant") {
+function browser(href = "https://example.com/s/test") {
   const node = {
     download: "", href: "", click: vi.fn(), remove: vi.fn(), setAttribute: vi.fn(),
     src: "", hidden: false, referrerPolicy: "", onload: undefined as (() => void) | undefined,
@@ -23,7 +22,7 @@ afterEach(() => {
 
 describe("Saving bytes from the application", () => {
   it("sends the selected version and both headers, then saves the named archive", async () => {
-    const { node, save, append, later } = editor();
+    const { node, save, append, later } = browser();
     const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     const reply = new Response(new Uint8Array([80, 75]), {
       headers: { "content-disposition": "attachment; filename*=UTF-8''saved%20version.zip" },
@@ -47,16 +46,16 @@ describe("Saving bytes from the application", () => {
     expect(revoke).toHaveBeenCalledWith("blob:file");
   });
 
-  it("uses the editor share for the current version and supplies a missing filename", async () => {
-    const { node } = editor();
+  it("asks for the current version and supplies a missing filename", async () => {
+    const { node } = browser();
     const request = vi.fn().mockResolvedValue(new Response("zip"));
-    await downloadSite((url, init) => request(withShareContext(String(url)), init), "test", undefined);
-    expect(request.mock.calls[0][0]).toBe("/api/v1/artifacts/test/download?delivery=direct&share=grant");
+    await downloadSite(request, "test", undefined);
+    expect(request.mock.calls[0][0]).toBe("/api/v1/artifacts/test/download?delivery=direct");
     expect(node.download).toBe("test.zip");
   });
 
   it("falls back to the slug if the suggested filename cannot be decoded", async () => {
-    const { node } = editor();
+    const { node } = browser();
     const headers = { "content-disposition": "attachment; filename*=UTF-8''bad%zz" };
     await downloadSite(async () => new Response("zip", { headers }), "notes", undefined);
     expect(node.download).toBe("notes.zip");
@@ -66,7 +65,7 @@ describe("Saving bytes from the application", () => {
     [403, JSON.stringify({ error: "No export permission" }), "No export permission"],
     [502, "gateway error", "Download failed (502)"],
   ] as const)("shows the error for HTTP %i without saving the response", async (status, body, message) => {
-    const { node, save } = editor();
+    const { node, save } = browser();
     const request = async () => new Response(body, { status });
     await expect(downloadSite(request, "test", undefined)).rejects.toThrow(message);
     expect(node.click).not.toHaveBeenCalled();
@@ -74,7 +73,7 @@ describe("Saving bytes from the application", () => {
   });
 
   it("does not save a file if the request itself fails", async () => {
-    const { create } = editor();
+    const { create } = browser();
     const offline = async () => { throw new Error("Offline"); };
     await expect(downloadSite(offline, "test", undefined)).rejects.toThrow();
     expect(create).not.toHaveBeenCalled();
@@ -85,13 +84,13 @@ describe("Letting the browser handle a storage URL", () => {
   it.each([
     "javascript:alert(1)", "https://user:secret@bucket.example/file", "not an address", undefined,
   ])("refuses %j before creating a frame", async url => {
-    const { create } = editor();
+    const { create } = browser();
     await expect(downloadSite(async () => Response.json({ url }), "test", undefined)).rejects.toThrow();
     expect(create).not.toHaveBeenCalled();
   });
 
   it("makes one request and treats a frame load as an error page", async () => {
-    const { node, create, append, later, save } = editor("https://app.example/");
+    const { node, create, append, later, save } = browser("https://app.example/");
     const url = "https://bucket.example/original?signature=test";
     const request = vi.fn().mockResolvedValue(Response.json({ url, expiresIn: 300 }));
     vi.stubGlobal("fetch", request);

@@ -1,5 +1,5 @@
 import type { BrowserAccount } from "@reslope/contracts/browser";
-import { Bell, ChevronDown, LayoutGrid, LogIn, LogOut, ShieldCheck, User2, type LucideIcon } from "lucide-react";
+import { ChevronDown, LayoutGrid, LogIn, LogOut, ShieldCheck, User2, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "./account/classes";
 import { cn } from "./cn";
@@ -120,7 +120,6 @@ export default function AccountButton({ account, variant, configured, path, hasS
       {item("/?scope=owned", LayoutGrid, t("My sites"))}
       {item("/account", User2, t("Account"))}
       {item("/me/sharing", User2, t("Sharing preferences"))}
-      {item("/notifications", Bell, t("Notification center"))}
       {isAdmin && item("/admin", ShieldCheck, t("Admin"))}
       <div className="p-1"><ThemeMenuChoices /></div>
       {!localOwner && <>

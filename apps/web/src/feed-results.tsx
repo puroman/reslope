@@ -28,10 +28,10 @@ const rowActions = cn(
   "group-focus-within/row:[&>:not([aria-pressed=true],[data-popup-open],[data-persist])]:opacity-100",
 );
 
-export function FeedResults({ view, items, actions, tagGroups, toggleTag, selected, selectionBox, removeRecent, canPin }: {
+export function FeedResults({ view, items, actions, tagGroups, toggleTag, selected, selectionBox, removeRecent, ownLibrary }: {
   view: FeedView; items: Item[]; actions: ReturnType<typeof useFeedItemActions>; tagGroups: string[];
   toggleTag: (tag: string) => void; selected: readonly string[];
-  canPin: boolean; removeRecent?: (slug: string) => void;
+  ownLibrary: boolean; removeRecent?: (slug: string) => void;
   selectionBox: (item: Item) => ReactNode;
 }) {
   const { t, locale, request } = useUi();
@@ -49,9 +49,9 @@ export function FeedResults({ view, items, actions, tagGroups, toggleTag, select
     const reason = unavailable && t(unavailable === "taken_down" ? "Taken down" : "No longer available");
     const label = t("Remove from view history");
     const menu = unavailable && removeRecent ? <Tooltip label={label}><Button variant={table ? "ghost" : "glass"} size={table ? "xs" : "sm"} iconOnly compactTouch={!table} data-persist
-      aria-label={label} onClick={() => removeRecent(slug)}><X aria-hidden="true" /></Button></Tooltip> : actions.render(item, canPin, table ? "row" : "card");
+      aria-label={label} onClick={() => removeRecent(slug)}><X aria-hidden="true" /></Button></Tooltip> : actions.render(item, ownLibrary, table ? "row" : "card");
     const share = !unavailable && item.permissions?.canManageSharing ? (anchor: HTMLElement) => actions.share(item, anchor) : undefined;
-    const pin = canPin && !unavailable ? () => void actions.togglePin(item) : undefined;
+    const pin = ownLibrary && !unavailable ? () => void actions.togglePin(item) : undefined;
     const isSelected = selected.includes(slug);
     if (table) return <tr key={slug} className="group/row data-selected:bg-accent" data-artifact-id={slug} data-slug={slug} data-selected={isSelected || undefined}>
       <th scope="row"><span className="flex min-w-0 items-center gap-2">

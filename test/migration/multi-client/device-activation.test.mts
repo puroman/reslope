@@ -31,7 +31,7 @@ for (const mount of ["", "/migration"]) {
     await page.locator(account).click();
     await page.waitForSelector('nav[aria-label="Settings"] a[href$="/account?tab=tokens"][aria-current="page"]', { visible: true });
 
-    await openPage(page, publicUrl + "/notifications");
+    await openPage(page, publicUrl + "/account?tab=uploads");
     await openPage(page, activation);
     await page.waitForSelector('::-p-aria([name="Fixture Owner"][role="button"])', { visible: true });
     assert.equal(await page.$eval("main h1", el => el.textContent), "Allow this session to publish as you?");
@@ -50,6 +50,6 @@ for (const mount of ["", "/migration"]) {
     assert.equal(await page.$eval(code, el => el.value), usedCode);
     assert.equal(await page.$eval(allow, el => el.disabled), false);
     await page.locator('main ::-p-aria([name="Go back"][role="button"])').click();
-    await page.waitForFunction(expected => location.href === expected, {}, publicUrl + "/notifications");
+    await page.waitForFunction(expected => location.href === expected, {}, publicUrl + "/account?tab=uploads");
   });
 }
