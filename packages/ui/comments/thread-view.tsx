@@ -139,7 +139,7 @@ export function ThreadHeader({ detail, source, at, count, busy, menu, onStep, on
 }) {
   const t = useT(), { permissions, thread } = detail;
   const resolved = thread.resolution.status === "resolved";
-  return <header className={cn("flex flex-none items-center gap-0.5 border-b border-border p-1.5", touchRow, onBack && "comment-panel-header min-h-12 touch-none py-0 pe-18 in-data-[mode=float]:cursor-grab in-data-[mode=sheet]:min-h-10.5 in-data-[mode=sheet]:pt-0.5")}>
+  return <header className={cn("flex flex-none items-center gap-0.5 border-b border-border p-1.5", touchRow, onBack && "comment-panel-header min-h-12 touch-none py-0 pe-(--panel-tools) in-data-[mode=float]:cursor-grab in-data-[mode=sheet]:min-h-10.5 in-data-[mode=sheet]:pt-0.5")}>
     {onBack && <Button variant="ghost" size="sm" iconOnly aria-label={t("All comments")} onClick={onBack}><ArrowLeft /></Button>}
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Previous comment")} title={`${t("Previous comment")} (P)`} disabled={at < 1} onClick={() => onStep(-1)}><ChevronUp /></Button>
     <Button variant="ghost" size="sm" iconOnly aria-label={t("Next comment")} title={`${t("Next comment")} (N)`} disabled={at < 0 || at >= count - 1} onClick={() => onStep(1)}><ChevronDown /></Button>

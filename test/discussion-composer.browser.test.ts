@@ -610,7 +610,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
       const phone = width === 390, all = () => page.locator('[aria-label="All comments"]').click();
       const enter = async (query: string) => {
         await open(query);
-        if (phone) await page.locator('[aria-label="Expand comments"]').click();
+        if (phone) await page.locator('.activity-grabber').click();
       };
       await page.goto("about:blank");
       const mine = api.add("u-ada", "The summary should lead with the result.", { minutesAgo: 4 });

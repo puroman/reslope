@@ -143,7 +143,7 @@ export function ListHeading({ view, searching, onSearch, add, menu }: {
   menu: ReactNode;
 }) {
   const t = useT();
-  return <div className="comment-panel-heading flex min-h-10 items-center justify-between gap-2 pe-16.5 sm:pe-14.5">
+  return <div className="comment-panel-heading flex min-h-10 items-center justify-between gap-2 pe-[calc(var(--panel-tools)-var(--space-3))]">
     <h2 className={cn("m-0", headingText)}>{t("Comments")}</h2>
     <div className={cn("flex", touchRow)}>
       {add}

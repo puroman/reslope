@@ -738,7 +738,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
 
   it.skipIf(!process.env.PLACEMENT_SHOTS)("takes screenshots", async () => {
     await desk.photograph(process.env.PLACEMENT_SHOTS!, async shot => {
-      const page = desk.page(), full = () => page.$eval('[aria-label="Expand comments"]', node => { (node as HTMLElement).click(); }).catch(() => {});
+      const page = desk.page(), full = () => page.$eval('.activity-grabber[aria-expanded=false]', node => { (node as HTMLElement).click(); }).catch(() => {});
       await page.goto("about:blank");
       await link(comment("Gone", { quote: "Removed sentence" }));
       await expect.poll(notices, { timeout: 8000 }).toEqual([LOST]);

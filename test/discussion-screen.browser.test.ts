@@ -520,7 +520,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Discussion list and thread in the brow
       for (let n = 1; n <= 6; n++) api.add(n % 2 ? "u-ben" : "u-cleo", `Review note ${n}: check the figures in section ${n}.`, { minutesAgo: 60 * n, version: n > 4 ? "v1" : "v2" });
       await page.reload();
       await page.waitForSelector(".comment-more");
-      if (phone) await page.locator('[aria-label="Expand comments"]').click();
+      if (phone) await page.locator('.activity-grabber').click();
       await shot("list");
       await page.locator('[aria-label="Search"]').click();
       await page.type(".comment-search", "section 2");
