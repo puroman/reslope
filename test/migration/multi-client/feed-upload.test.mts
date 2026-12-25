@@ -54,7 +54,7 @@ for (const mount of mounts) {
     }
     await pickFile();
     await page.locator(uploadButton("Cancel")).click();
-    await page.waitForSelector(confirmation, { hidden: true });
+    await page.waitForSelector(".ds-scrim", { hidden: true });
     assert.equal(writes, 0);
     await pickFile();
     await page.locator(uploadButton("Upload")).click();
