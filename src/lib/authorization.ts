@@ -15,7 +15,7 @@ import { activeAdmins, memberRole, recordRbacAudit, requireTenantManager, tenant
 import type { RbacQuery } from "@/lib/rbac-store";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { canReadSite } from "@/lib/share";
-import { auditor, personalTokenId, requirePower } from "@/lib/token-powers";
+import { auditor, personalTokenId, requirePeopleScope, requirePower } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 const identifier = z.string().min(1).max(200);
@@ -217,11 +217,12 @@ export async function authorizationSubjects(request: Request, target: Resource) 
   if (new URL(request.url).searchParams.get("type") === "tenant") {
     return { subjects: await rbacQuery("SELECT id,name FROM tenants WHERE id=$1", [tenantId]) };
   }
+  requirePeopleScope(session);
   const { term, offset, next } = page(request);
-  const rows = await rbacQuery(`SELECT u.id,u.display_name,u.email FROM tenant_members m JOIN users u ON u.id=m.user_id
+  const rows = await rbacQuery(`SELECT u.id,u.display_name,CASE WHEN u.email_verified THEN u.email END AS email FROM tenant_members m JOIN users u ON u.id=m.user_id
      WHERE m.tenant_id=$1 AND u.disabled_at IS NULL AND u.guest_since IS NULL
        AND (LOWER(COALESCE(u.display_name,'')) LIKE LOWER($2) ESCAPE '!'
-         OR LOWER(COALESCE(u.email,'')) LIKE LOWER($2) ESCAPE '!')
+         OR (u.email_verified AND LOWER(COALESCE(u.email,'')) LIKE LOWER($2) ESCAPE '!'))
      ORDER BY u.id LIMIT 51 OFFSET $3`, [tenantId, term, offset]);
   return { subjects: rows.slice(0, 50), nextCursor: next(rows) };
 }

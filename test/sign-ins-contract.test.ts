@@ -116,6 +116,9 @@ it("requires the right sign-in for each operation and reports the reason for ref
   for (const who of refused) errors.push(await call(who, "POST", "tokens", { name: "Laptop" }, 401));
   errors.push(await call({ cookie, origin }, "POST", "tokens", { name: "x".repeat(81) }, 400));
   errors.push(await call({ cookie, origin }, "POST", "tokens", { name: "x".repeat(4096) }, 413));
+  const declared = request("/api/v1/me/tokens", { cookie, origin, "content-length": "999999999" }, "POST", { name: "Laptop" });
+  errors.push(await (await app.request(declared)).json());
+  for (const tooLarge of errors.slice(-2)) expect(tooLarge).toEqual({ error: "The request body exceeds 4096 bytes", limitBytes: 4096 });
   expectFields("Errors for folders and sign-ins", errors);
 });
 
