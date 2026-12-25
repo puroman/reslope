@@ -12,11 +12,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 18 | 0 | 16 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
-| Comments, likes, notifications | 3 | 0 | 22 |
+| Comments, likes, notifications | 5 | 0 | 20 |
 | Shared data and live connectors | 9 | 3 | 7 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 136 | 10 | 82 |
+| **All** | 138 | 10 | 80 |
 
 ## Signing in and accounts
 
@@ -219,8 +219,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Find people to mention | reader | Not yet |  |
 | Like or unlike, see likes | reader | Not yet |  |
 | See versions, likes and comments as one history | reader | Not yet |  |
-| Read my notifications | signed-in person | Not yet |  |
-| Mark notifications read | signed-in person | Not yet |  |
+| Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` |  |
+| Mark notifications read | signed-in person | `reslope notifications mark-read --all` |  |
 
 ## Shared data and live connectors
 

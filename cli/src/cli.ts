@@ -21,6 +21,7 @@ import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTa
   type Changes, type Link } from "./link.js";
 import { deleting, filing } from "./library.js";
 import { asking, loginStart, loginWait } from "./login.js";
+import { notifying } from "./notifications.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { allowPowers, empower, ending, parsePowers, powerList, powersLine, type Power } from "./powers.js";
 import { signIns } from "./sign-ins.js";
@@ -1543,6 +1544,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   sharedData(s);
   uploading(s);
   signIns(s);
+  notifying(s);
   administration(s);
   program.command("rename", { hidden: true }).description(t("Change a site's title")).argument("<slug>").argument("<title>")
     .action(async (slug: string, title: string) => {

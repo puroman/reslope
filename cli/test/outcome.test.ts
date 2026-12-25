@@ -116,6 +116,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "tokens create": { args: ["Backup", "--out", "NEW"], refused: 3, missing: none },
   "apps list": { refused: 3, missing: none },
   "apps disconnect": { args: ["app_1", "--yes"], refused: 3, missing: none },
+  "notifications list": { refused: 3, missing: none },
+  "notifications mark-read": { args: ["--all"], refused: 3, missing: none },
   "data ls": { args: ["SLUG"], refused: 3, missing: 1 },
   "data get": { args: ["SLUG", "docs/one"], refused: 3, missing: 1 },
   "data query": { args: ["SLUG", "docs"], refused: 3, missing: 1 },
