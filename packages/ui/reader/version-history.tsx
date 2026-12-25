@@ -1,8 +1,8 @@
 import { useEffect, useState, type AnchorHTMLAttributes, type ComponentType, type MouseEventHandler } from "react";
-import { Check, Loader2, Upload } from "lucide-react";
+import { Check, Upload } from "lucide-react";
 import type { ReaderVersion } from "@reslope/contracts/browser";
 import { cn } from "../cn";
-import { Banner, Button, ButtonLink } from "../design";
+import { Banner, Button, ButtonLink, Waiting } from "../design";
 import { relTime } from "../rel-time";
 import { useUi } from "../runtime";
 import { nextPlace, type VersionPlace } from "../upload/use-upload";
@@ -18,7 +18,7 @@ type Version = ReaderVersion & { number: number; actor?: { name: string | null; 
 export function useVersions(slug: string, open: string, wanted: boolean, share?: string) {
   const { t, request } = useUi();
   const list = useSiteData<{ versions: Version[]; currentVersionId: string | null }>(request,
-    wanted ? `/api/v1/artifacts/${encodeURIComponent(slug)}/versions?activity` : undefined, t("Failed to load"), { share, live: true });
+    wanted ? `/api/v1/artifacts/${encodeURIComponent(slug)}/versions?activity` : undefined, t("Could not load the versions."), { share, live: true });
   const { data, reload } = list, fresh = data?.versions.some(({ id }) => id === open) ? data : undefined;
   const stale = Boolean(data) && !fresh;
   useEffect(() => { if (stale) void reload(); }, [stale, open, reload]);
@@ -26,9 +26,11 @@ export function useVersions(slug: string, open: string, wanted: boolean, share?:
 }
 
 /** One list: a line opens its version. Below it, what this person may do with the one that is open. */
-export default function VersionHistory({ slug, list: { fresh: data, error, reload }, selected, href, Link, onChoose, onUpload, uploading, onRestoring, onRestored, mayRestore }: {
+export default function VersionHistory({ slug, list: { fresh: data, error, reload, again }, expected = 3, selected, href, Link, onChoose, onUpload, uploading, onRestoring, onRestored, mayRestore }: {
   slug: string;
   list: ReturnType<typeof useVersions>;
+  /** How many versions there are, as far as the page knows. */
+  expected?: number;
   selected: string;
   href: (version: Version) => string;
   Link: ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>;
@@ -53,7 +55,7 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
     setBusy(true);
     onRestoring?.(true);
     setProblem("");
-    const failure = await call(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/rollback`, t("Failed to restore"), { method: "POST", body: { versionId: version.id }, signal: answerInTime() })
+    const failure = await call(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/rollback`, t("Could not restore this version."), { method: "POST", body: { versionId: version.id }, signal: answerInTime() })
       .then(() => undefined, (error: Error) => error.message);
     setBusy(false);
     onRestoring?.(false);
@@ -65,9 +67,8 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
     window.dispatchEvent(new Event(OFFICIAL_CHANGED));
     onRestored(version.number);
   }
-  const failure = problem || error?.message;
   return <div className="version-list grid gap-3">
-    {!data && !error && <p className={cn("m-0 flex items-center gap-2 px-2", smallText)} role="status"><Loader2 size={14} className="spin" /> {t("Loading…")}</p>}
+    {!data && !error && <Waiting rows={Math.min(expected, 7)} />}
     {versions.length > 0 && <div className="-mx-2 max-h-[min(24rem,50dvh)] overflow-y-auto overscroll-contain px-0.5 sm:-mx-1.5">
       {versions.map(version => <ButtonLink key={version.id} component={Link} variant="menu" className="ver-row py-1.5 aria-[current=true]:not-hover:bg-transparent" href={href(version)} onClick={onChoose}
         aria-current={version === shown ? "true" : undefined}>
@@ -79,11 +80,11 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
         {version === shown && <Check size={16} aria-hidden="true" />}
       </ButtonLink>)}
     </div>}
-    {failure && <Banner tone="danger" announce="assertive">{failure}</Banner>}
+    {problem ? <Banner tone="danger" announce="assertive">{problem}</Banner> : error && <Banner tone="danger" announce="assertive" again={again}>{error.message}</Banner>}
     {(onUpload || (older && mayRestore)) && <div className="-mx-3 grid gap-2 border-t border-border px-3 pt-3 max-sm:-mx-5 max-sm:px-5">
       {older && mayRestore && <>
         <p className={cn("m-0", smallText)}>{t("This adds version {n}. The other versions stay.", { n: place?.number ?? "?" })}</p>
-        <Button size={size} variant="primary" disabled={busy} onClick={() => void restore(shown)}>{busy && <Loader2 size={14} className="spin" aria-hidden="true" />}{t("Restore version {n}", { n: shown.number })}</Button>
+        <Button size={size} variant="primary" disabled={busy} busy={busy} onClick={() => void restore(shown)}>{t("Restore version {n}", { n: shown.number })}</Button>
       </>}
       {onUpload && <Button size={size} disabled={busy || uploading || !place} onClick={() => onUpload(place!)}><Upload size={16} aria-hidden="true" />{t("Upload new version")}</Button>}
     </div>}

@@ -3,7 +3,7 @@ import type { Translator } from "@reslope/contracts/i18n";
 import { power } from "@reslope/ui/account/token-powers";
 import { Banner, Button, ButtonLink, Field, FocusCard, Input, Row, Rows } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
-import { CircleAlert, CircleCheck, Loader2, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { focusActions, focusFeedback, focusStack } from "./focus-classes";
@@ -34,10 +34,10 @@ async function submitCode(endpoint: string, code: string, t: Translator, powers?
       case 401:
       case 403: return { state: "ready", error: t("Reload this page and sign in again.") };
       case 404: return { state: "ready", error: t("This code is wrong, expired or already used.") };
-      default: return { state: "ready", error: t("Something went wrong. Please try again.") };
+      default: return { state: "ready", error: t("Could not allow the program. Try again.") };
     }
   } catch {
-    return { state: "ready", error: t("Could not reach the server. Please try again.") };
+    return { state: "ready", error: t("Could not reach the server. Try again.") };
   }
 }
 
@@ -71,9 +71,7 @@ function PowersCard({ powers, account, pending, onBack, onAllow, t }: {
       </Banner>
       <div className={focusActions}>
         <Button autoFocus disabled={pending} onClick={onBack} size="lg" variant="ghost">{t("Back")}</Button>
-        <Button disabled={pending} aria-busy={pending} type="submit" size="lg" variant="primary">
-          {pending && <Loader2 className="spin" aria-hidden="true" size={14} />} {t("Allow")}
-        </Button>
+        <Button disabled={pending} busy={pending} type="submit" size="lg" variant="primary">{t("Allow")}</Button>
       </div>
     </form>
   </FocusCard>;
@@ -121,9 +119,7 @@ export function DeviceActivationPage({ identity, basename, initialCode, t }: Dev
           aria-invalid={Boolean(error)} value={code} onChange={event => setCode(event.currentTarget.value)} />
       </Field>
       <div className={focusFeedback}>{error && <span role="alert">{error}</span>}</div>
-      <Button disabled={disabled} aria-busy={pending} type="submit" size="lg" variant="primary">
-        {pending && <Loader2 className="spin" aria-hidden="true" size={14} />} {t("Allow")}
-      </Button>
+      <Button disabled={disabled} busy={pending} type="submit" size="lg" variant="primary">{t("Allow")}</Button>
     </form>
   </FocusCard>;
 }

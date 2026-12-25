@@ -1,17 +1,16 @@
 import {
-  Component, lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState,
-  type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject,
+  useEffect, useId, useLayoutEffect, useRef, useState,
+  type CSSProperties, type KeyboardEvent, type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { SmilePlus } from "lucide-react";
 import { COMMENT_EMOJI, type CommentReaction } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
-import { Pressable } from "../design";
+import { Button, Pressable, Waiting } from "../design";
 import { overlaySurface, smallText } from "../design/overlay";
 import { besideAvatar, messageTool } from "./classes";
 import { useT } from "./locale";
 
-const FullEmojiPicker = lazy(() => import("./full-emoji-picker"));
 const reactionClass = cn("inline-flex min-h-8 items-center gap-1 rounded-full border border-border px-2 tabular-nums hover:bg-accent disabled:cursor-default sm:min-h-6",
   "aria-pressed:border-ring aria-pressed:bg-(--color-accent-subtle)");
 /* The button stands at the right edge, so its tooltip goes to the left. */
@@ -114,15 +113,18 @@ function EmojiMenu({ id, trigger, mine, close, choose }: {
       {COMMENT_EMOJI.map(emoji => <Pressable key={emoji} className={emojiClass} aria-label={emoji} aria-pressed={mine.includes(emoji)} onClick={() => choose(emoji)}>{emoji}</Pressable>)}
       <Pressable className={emojiClass} aria-label={t("More emoji")} aria-expanded={full} onClick={() => setFull(true)}><SmilePlus size={20} /></Pressable>
     </div>
-    {full && <LoadFailure message={t("Could not load emoji. Reload the page, or use a shortcut.")}>
-      <Suspense fallback={<p role="status" className={cn("m-0 grid place-items-center", fullHeight, smallText)}>{t("Loading emoji…")}</p>}><FullEmojiPicker onSelect={choose} /></Suspense>
-    </LoadFailure>}
+    {full && <AllEmoji choose={choose} />}
   </div>;
 }
 
 /** The full emoji set is a separate download; without it the shortcuts still work. */
-class LoadFailure extends Component<{ message: string; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError = () => ({ failed: true });
-  render() { return this.state.failed ? <p role="alert" className="m-0 p-2 text-sm/5">{this.props.message}</p> : this.props.children; }
+function AllEmoji({ choose }: { choose: (emoji: string) => void }) {
+  const t = useT();
+  const [picker, setPicker] = useState<typeof import("./full-emoji-picker") | "failed" | null>(null);
+  const load = () => import("./full-emoji-picker").then(setPicker, () => setPicker("failed"));
+  useEffect(() => { void load(); }, []);
+  if (!picker) return <Waiting rows={6} className={cn("overflow-hidden px-2", fullHeight)} />;
+  if (picker !== "failed") return <picker.default onSelect={choose} />;
+  return <p role="alert" className="m-0 flex items-center justify-between gap-2 p-2 text-sm/5">{t("Could not load the emoji.")}
+    <Button size="xs" onClick={() => { setPicker(null); void load(); }}>{t("Try again")}</Button></p>;
 }

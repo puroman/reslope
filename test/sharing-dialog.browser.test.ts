@@ -123,7 +123,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(api.writes().map(call => call.body!.roleId)).toEqual(["viewer", "viewer"]);
     api.refuse(409, saves);
     await pick('button[aria-label="Access for Ben Cole"]', "Can edit");
-    await shows("Access unavailable");
+    await shows("Could not show who can open this artifact.");
     expect(await page.$(".unified-members")).toBeNull();
     await button("Try again").click();
     await page.waitForSelector('button[aria-label="Access for Ben Cole"]');
@@ -171,7 +171,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await choose("Private");
     api.setup({ main: { revision: 8 } });
     await button("Change access").click();
-    await shows("Access unavailable");
+    await shows("Could not show who can open this artifact.");
     expect(await page.$(LEVEL)).toBeNull();
     expect(api.writes()).toHaveLength(1);
   });
@@ -188,7 +188,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
       expect.soft(await disabled()).toBe(true);
       api.refuse(500, readsLink);
       await refresh();
-      await shows("Access unavailable");
+      await shows("Could not show who can open this artifact.");
       expect(await disabled()).toBe(true);
     } finally { read.release(); }
   });
@@ -197,11 +197,11 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await open();
     api.refuse(500, readsLink);
     await refresh();
-    await shows("Access unavailable");
+    await shows("Could not show who can open this artifact.");
     const read = api.hold(readsLink);
     await button("Try again").click();
     await read.arrived;
-    expect(await text()).toContain("Checking who can open this…");
+    expect(await text()).toContain("Loading…");
     expect(await text()).not.toContain("Members of this workspace");
     read.release();
     await page.waitForSelector(LEVEL);
@@ -218,7 +218,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(await text()).not.toMatch(guesses);
     api.refuse(500, reads);
     await refresh();
-    await shows("Access unavailable");
+    await shows("Could not show who can open this artifact.");
     for (const read of held) read.release();
     expect(await text()).not.toMatch(guesses);
     await button("Copy link").click();
@@ -349,7 +349,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await read.arrived;
     try {
       await shows("No answer from the server. The change may have been saved, so check who has access now.");
-      expect(await text()).toContain("Checking who can open this…");
+      expect(await text()).toContain("Loading…");
       expect(await text()).not.toMatch(/Members of this|remain in effect|Could not change/);
       expect(await page.$eval('button[aria-label="Close"]', node => node.matches(":disabled"))).toBe(false);
     } finally { save.release(); read.release(); }

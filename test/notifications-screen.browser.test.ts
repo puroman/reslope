@@ -63,7 +63,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Notifications in the browser", () => {
     await open();
     await page.waitForSelector("[role=alert]");
     api.arrive("Dana");
-    await click("Retry");
+    await click("Try again");
     await shows("Dana", "Ada", "Ben", "Cleo", "hidden");
     await click("Mark all read");
     await page.waitForFunction(() => !document.querySelector(".notification-read button"));
@@ -88,7 +88,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Notifications in the browser", () => {
     api.refuse(500, list);
     await click("Load more");
     await page.waitForSelector("[role=alert]");
-    await click("Retry");
+    await click("Try again");
     await shows("Ada", "Ben", "Cleo");
   });
 
@@ -100,8 +100,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Notifications in the browser", () => {
     await page.waitForSelector("[role=alert]");
     await idle();
     expect(await rows()).toEqual([]);
-    await click("Retry");
+    await click("Try again");
     await shows("Ada", "Ben");
+  });
+
+  it("says that a mark failed, keeps the list and marks on Try again", async () => {
+    await open();
+    await shows("Ada", "Ben", "Cleo", "hidden");
+    api.refuse(500, mark);
+    await page.locator(".notification-read button").click();
+    await page.waitForSelector("[role=alert]");
+    expect(await page.$eval("[role=alert]", node => node.textContent)).toBe("Could not mark it as read.");
+    await shows("Ada", "Ben", "Cleo", "hidden");
+    await click("Try again");
+    await page.waitForFunction(() => !document.querySelector("[role=alert]"));
+    await idle();
+    expect(api.unread()).toEqual(["Ben"]);
   });
 
   it("applies a mark that finishes after the filter was changed", async () => {

@@ -74,9 +74,9 @@ export function SharePage({ page, basename, t }: { page: Extract<ShellPage, { pa
   }
   if (share.kind === "passcode") {
     const messages = {
-      wrong: t("Incorrect passcode. Please try again."),
-      empty: t("Please enter the passcode."),
-      slow: t("Too many attempts. Please try again later."),
+      wrong: t("Incorrect passcode. Try again."),
+      empty: t("Enter the passcode."),
+      slow: t("Too many attempts. Try again later."),
       unavailable: t("The service is temporarily unavailable."),
     };
     return <FocusCard title={t("Enter the passcode")}

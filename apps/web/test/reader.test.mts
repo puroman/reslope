@@ -329,7 +329,7 @@ test("a restore or a new name without an answer gives the dialog back", async t 
   await page.locator(readerItem("Versions")).click();
   await page.locator(".version-list ::-p-text(Restore version 2)").click();
   await page.waitForSelector(".version-list button:disabled");
-  await page.waitForSelector(".version-list [role=alert] ::-p-text(Failed to restore)");
+  await page.waitForSelector(".version-list [role=alert] ::-p-text(Could not restore this version.)");
   await page.locator('.ds-popover [aria-label="Close"]').click();
   await page.waitForSelector(".version-list", { hidden: true });
   await openReaderMore(page);
@@ -350,10 +350,10 @@ test("a restore without a connection leaves the artifact on the screen", async t
   await page.waitForSelector(".version-list ::-p-text(Restore version 2)");
   await page.setOfflineMode(true);
   await page.locator(".version-list ::-p-text(Restore version 2)").click();
-  await page.waitForSelector(".version-list [role=alert] ::-p-text(Failed to restore)");
+  await page.waitForSelector(".version-list [role=alert] ::-p-text(Could not restore this version.)");
   await new Promise(resolve => setTimeout(resolve, 500));
   assert.ok(await page.$('[data-artifact-version="ver-prior"] .fs-frame'));
-  assert.ok(await page.$(".version-list [role=alert] ::-p-text(Failed to restore)"));
+  assert.ok(await page.$(".version-list [role=alert] ::-p-text(Could not restore this version.)"));
 });
 
 test("a list from before the open version is not shown when it cannot be read again", async t => {
@@ -370,7 +370,7 @@ test("a list from before the open version is not shown when it cannot be read ag
   });
   await page.evaluate(() => window.dispatchEvent(new Event("reslope:official-changed")));
   await page.waitForSelector('[data-artifact-version="ver-new"]');
-  await page.waitForSelector(".version-list [role=alert] ::-p-text(Try again later)");
+  await page.waitForSelector(".version-list [role=alert] ::-p-text(Could not load the versions.)");
   assert.equal(await page.$(".ver-row"), null);
 });
 

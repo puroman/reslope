@@ -113,7 +113,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     api.refuse(503, isPost, 2);
     await send();
     const alerts = () => page.$$eval('[role="alert"]', nodes => nodes.map(node => [node.textContent, node.closest(".comment-composer") !== null]));
-    const once = [["Could not save or load comments. Try again. Your draft is preserved. Retry", true]];
+    const once = [["Could not save the change. Your draft is preserved. Try again", true]];
     await page.waitForSelector(".comment-composer .comment-error");
     expect(await alerts()).toEqual(once);
     // A new element is announced again when the next attempt fails as well.
@@ -448,7 +448,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Composer and drafts in the browser", (
     api.refuse(503, isUpload);
     await attach("one.png");
     await page.waitForSelector('.comment-upload-pending [role="alert"]');
-    await press("Retry");
+    await press("Try again");
     await attached(1);
     await attach("two.png", "three.png", "four.png", "five.png");
     await attached(4);

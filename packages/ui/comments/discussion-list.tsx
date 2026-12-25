@@ -3,7 +3,7 @@ import { Check, CircleCheck, ListFilter, MessageCircle, Search, X } from "lucide
 import type { CommentThreadDetail } from "@reslope/contracts/discussions/contracts";
 import type { Translator } from "@reslope/contracts/i18n";
 import { cn } from "../cn";
-import { Avatar, Button, Checkbox, Dot, Input, Popover, Pressable, Select } from "../design";
+import { Avatar, Button, Checkbox, Dot, EmptyState, Input, Popover, Pressable, Select } from "../design";
 import { smallText } from "../design/overlay";
 import { bodyText, headingText, inlineLink, quietText, touchRow } from "./classes";
 import { CommentHighlight } from "./comment-highlight";
@@ -232,15 +232,15 @@ const DiscussionRow = memo(function DiscussionRow({ detail, options, filePath, s
   </div>;
 });
 
-export function LoadMore({ feed, state, waitingLabel }: { feed: DiscussionFeed; state: FeedState; waitingLabel?: boolean }) {
+export function LoadMore({ feed, state }: { feed: DiscussionFeed; state: FeedState }) {
   const t = useT();
   // The button stays focusable while it works, so the keyboard keeps its place in the list.
-  return state.hasMore && <Button className="comment-more mt-2 w-full" aria-disabled={state.loading || undefined} onClick={async event => {
+  return state.hasMore && <Button className="comment-more mt-2 w-full" busy={state.loading} aria-disabled={state.loading || undefined} onClick={async event => {
     if (state.loading) return;
     const list = event.currentTarget.closest<HTMLElement>(".comment-panel-content");
     await feed.loadMore();
     if (!feed.getState().hasMore) list?.focus({ preventScroll: true });
-  }}>{t(waitingLabel && state.loading ? "Loading comments…" : "Load more comments")}</Button>;
+  }}>{t("Load more comments")}</Button>;
 }
 
 const EMPTY = {
@@ -268,11 +268,9 @@ export function DiscussionList({ feed, state, counts, rows, filters, options, fi
       <p className={cn("comment-matching m-0 tabular-nums", quietText)} role="status">{t("{n} of {total}", { n: matching, total: all })}</p>}
     {rows.map(detail => <DiscussionRow key={detail.thread.id} detail={detail} options={options} filePath={filePath} shownVersion={shownVersion} query={filters.search}
       unread={unread.has(detail.thread.id)} selected={detail.thread.id === selectedId} busy={state.busy} onChoose={onChoose} onResolve={onResolve} />)}
-    {!rows.length && !state.problem && state.drawn && state.access?.canRead && <div className={cn("comment-empty px-4 py-10 text-center text-(--color-text-secondary)", bodyText)}>
-      <MessageCircle size={20} className="mx-auto mb-2 text-muted-foreground" />
-      <h3 className={cn("mt-0 mb-1 text-foreground", headingText)}>{t(title)}</h3>
-      <p className="m-0">{closed && title === EMPTY.all[0] ? closed : t(hint)}</p>
+    {!rows.length && !state.problem && state.drawn && state.access?.canRead && <div className="comment-empty">
+      <EmptyState heading="h3" icon={<MessageCircle size={20} />} title={t(title)}>{closed && title === EMPTY.all[0] ? closed : t(hint)}</EmptyState>
     </div>}
-    <LoadMore feed={feed} state={state} waitingLabel />
+    <LoadMore feed={feed} state={state} />
   </div>;
 }

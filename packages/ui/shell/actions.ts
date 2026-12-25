@@ -44,7 +44,7 @@ export function useSiteActions(io: Services) {
       flash(t("Saved as a new site"));
       io.navigate(open(result.slug));
     } catch (failure) {
-      flash(failure instanceof Error && failure.message ? failure.message : t("Failed to save a copy"));
+      flash(failure instanceof Error && failure.message ? failure.message : t("Could not save a copy."));
     } finally { active.current = false; copying(null); }
   }
   async function rename(id: string, title: string, previous: string) {
@@ -53,13 +53,13 @@ export function useSiteActions(io: Services) {
       const headers = { "content-type": "application/json" };
       const result = await io.request(endpoint(id), { method: "PATCH", headers, body: JSON.stringify({ title }) });
       const data = await result.json().catch(() => null);
-      if (!result.ok) throw new Error(data?.error || t("Failed to rename"));
+      if (!result.ok) throw new Error(data?.error || t("Could not rename the artifact."));
       flash(t("Renamed"));
       io.refresh();
-    } catch (failure) { flash(failure instanceof Error ? failure.message : t("Failed to rename")); }
+    } catch (failure) { flash(failure instanceof Error ? failure.message : t("Could not rename the artifact.")); }
   }
   async function confirmDelete() {
-    if (pending || !deleteRequest) throw new Error(t("Failed to delete"));
+    if (pending || !deleteRequest) throw new Error(t("Could not delete the artifact."));
     const id = deleteRequest.slug;
     deleting(id);
     try {
@@ -68,7 +68,7 @@ export function useSiteActions(io: Services) {
       io.forgetRecent?.(id);
       flash(t("Deleted"));
       io.refresh();
-    } catch { throw new Error(t("Failed to delete")); }
+    } catch { throw new Error(t("Could not delete the artifact.")); }
     finally { deleting(null); }
   }
   return { copyLink, rename, fork, forking, toast, flash, pending, deleteRequest, confirmDelete,
