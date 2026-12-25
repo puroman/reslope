@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const app = dirname(dirname(fileURLToPath(import.meta.url)));
-// The first is in the screen that shows the states, the second only in the sample data.
+// The first is the id of every state, the second only in the sample data.
 const markers = ["sample-state:", "studio.example.test"];
 
 it("leaves the sample states out of the release bundles", { timeout: 180_000 }, async () => {
-  const samples = await Promise.all(["state.tsx", "data.ts"].map(name => readFile(join(app, "src/samples", name), "utf8")));
+  const samples = await Promise.all(["marker.ts", "data.ts"].map(name => readFile(join(app, "src/samples", name), "utf8")));
   for (const marker of markers) assert.ok(samples.join("").includes(marker), `${marker} is no longer in src/samples`);
   const output = await mkdtemp(join(tmpdir(), "reslope-release-"));
   try {

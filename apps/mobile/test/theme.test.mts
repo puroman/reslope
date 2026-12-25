@@ -29,17 +29,17 @@ async function compile(platform: string): Promise<Compiled> {
 }
 
 // The colors of `native.css` as a phone gets them.
-const shared = { light: { foreground: "#18181b", primary: "#18181b", ring: "#23988f" }, dark: { foreground: "#f4f4f5", primary: "#fafafa", ring: "#75ded4" } };
+const shared = { light: { foreground: "#18181b", primary: "#18181b", ring: "#23988f", "accent-text": "#006d66" }, dark: { foreground: "#f4f4f5", primary: "#fafafa", ring: "#75ded4", "accent-text": "#75ded4" } };
 const shadows = { light: ["#09090b1a", "#09090b0f"], dark: ["#00000080", "#0000004d"] };
 // Each system's own colors.
 const own = {
   ios: {
-    light: { background: "#fcfcfc", card: "#ffffff", popover: "#ffffff", muted: "#f7f7f7", "bg-active": "#e4e4e7", sheet: "#ffffff", "text-disabled": "#70707a" },
-    dark: { background: "#000000", card: "#111112", popover: "#111112", muted: "#0a0a0b", "bg-active": "#27272a", sheet: "#111112", "text-disabled": "#83838f" },
+    light: { background: "#fcfcfc", card: "#ffffff", popover: "#ffffff", muted: "#f7f7f7", "bg-active": "#e4e4e7", sheet: "#ffffff", grouped: "#f2f2f6", tone: "#ffffff", "text-disabled": "#70707a" },
+    dark: { background: "#000000", card: "#111112", popover: "#111112", muted: "#0a0a0b", "bg-active": "#27272a", sheet: "#111112", grouped: "#0a0a0b", tone: "#111112", "text-disabled": "#83838f" },
   },
   android: {
-    light: { background: "#f7f9fa", card: "#ffffff", popover: "#ffffff", muted: "#ebeff1", "bg-active": "#e1e6e8", sheet: "#f1f4f5", "text-disabled": "#6b6b74" },
-    dark: { background: "#121316", card: "#1e1f23", popover: "#1e1f23", muted: "#121316", "bg-active": "#33353a", sheet: "#1e1f23", "text-disabled": "#858590" },
+    light: { background: "#f7f9fa", card: "#ffffff", popover: "#ffffff", muted: "#ebeff1", "bg-active": "#e1e6e8", sheet: "#f1f4f5", grouped: "#f7f9fa", tone: "#e8ebec", "text-disabled": "#6b6b74" },
+    dark: { background: "#121316", card: "#1e1f23", popover: "#1e1f23", muted: "#121316", "bg-active": "#33353a", sheet: "#1e1f23", grouped: "#121316", tone: "#2b2d31", "text-disabled": "#858590" },
   },
 };
 
