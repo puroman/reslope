@@ -24,11 +24,12 @@ async function fields(request: Request): Promise<Record<string, unknown>> {
 const text = (value: unknown) => typeof value === "string" ? value : "";
 
 /** Whether this browser session has the role that a power needs. Each use of the token checks it again. */
-async function holds(request: Request, userId: string, scope: TokenScope) {
+async function holds(request: Request, userId: string, scope: TokenScope): Promise<boolean> {
   switch (scope) {
     case "sign-ins": return true;
     case "workspaces": return administersAnyTenant(userId);
-    case "admin": case "artifacts": return (await resolveAdmin(request))?.kind === "user"; // The operator's secret is not this person's role.
+    case "admin": return (await resolveAdmin(request))?.kind === "user"; // The operator's secret is not this person's role.
+    case "artifacts": return await holds(request, userId, "admin") || holds(request, userId, "workspaces");
   }
 }
 

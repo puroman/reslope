@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **An administrator of a workspace can change who can open the artifacts in it with a token, as in the browser.** It takes the power `artifacts` and a reason, and each use is recorded. ([details](docs/API.md#administer-a-server))
+
 ### Changed
 
 - **Questions about roles answer "not found" for an artifact you cannot open and a workspace you do not administer.** Before, the answer differed from that for an ID that does not exist.
