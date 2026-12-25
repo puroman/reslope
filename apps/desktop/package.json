@@ -16,6 +16,7 @@
     "keeper:test": "bun test --timeout 60000 ./keeper/keeper.test.mts",
     "parts": "bun parts/pack.mjs && bun test --timeout 60000 ./parts/parts.test.mts",
     "package": "bun parts/pack.mjs && bun package/package.mjs && bun test --timeout 60000 ./package/package.test.mts",
+    "installers": "bun package/installers.mjs && bun test --timeout 60000 ./package/installers.test.mts",
     "test:local": "bun test --timeout 60000 ./parts/library.test.mts ./parts/electron.test.mts"
   },
   "dependencies": {
