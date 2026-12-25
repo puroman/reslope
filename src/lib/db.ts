@@ -17,6 +17,7 @@ export interface Database {
   committedQuery: RbacQuery;
   /** One at a time across every replica. Functions called by `work` join it; a nested one throws. */
   rbacTransaction<T>(work: (q: RbacQuery) => Promise<T>): Promise<T>;
+  inRbacTransaction(): boolean;
   /** Runs beside others, except those with the same `lock`. Only `q` is part of it. */
   transaction<T>(work: (q: RbacQuery) => Promise<T>, lock?: string): Promise<T>;
   /** One at a time for each site's files. */
@@ -80,6 +81,11 @@ export const rbacQuery: RbacQuery = async (...query) => {
 };
 export const committedQuery: RbacQuery = async (...query) => (await database()).committedQuery(...query);
 export const rbacTransaction: Database["rbacTransaction"] = async work => (await database()).rbacTransaction(work);
+/** Part of the open `rbacTransaction`, or one of its own. */
+export const joinTransaction: Database["rbacTransaction"] = async work => {
+  const db = await database();
+  return db.inRbacTransaction() ? work(db.rbacQuery) : db.rbacTransaction(work);
+};
 export const transaction: Database["transaction"] = async (...work) => (await database()).transaction(...work);
 export const contentTransaction: Database["contentTransaction"] = async (...work) => (await database()).contentTransaction(...work);
 export const siteDataTransaction: Database["siteDataTransaction"] = async (...work) => (await database()).siteDataTransaction(...work);

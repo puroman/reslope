@@ -150,8 +150,9 @@ it("allows editors to view status and refuses agent credentials and cross-site o
     for (const token of [personal, mcp, cli]) {
       const authorization = "Bearer " + token;
       await status(await f.request("GET", "/connectors", undefined, { authorization, cookie: "" }));
-      expect((await f.request(method, path, body, { authorization, cookie: "" })).status).toBe(401);
-      expect((await f.request(method, path, body, { authorization })).status).toBe(401);
+      const refused = method === "DELETE" && token === personal ? 403 : 401; // It names the scope that is missing.
+      expect((await f.request(method, path, body, { authorization, cookie: "" })).status).toBe(refused);
+      expect((await f.request(method, path, body, { authorization })).status).toBe(refused);
     }
     expect((await f.request(method, path, body, { origin: "null" })).status).toBe(401);
     expect((await f.request(method, path, body, { origin: "https://untrusted.test" })).status).toBe(401);
