@@ -1,0 +1,33 @@
+import { join, resolve } from "node:path";
+import { app } from "electron";
+import { fetchIn } from "../network";
+import { createLibrary, domain } from "./library";
+import { createLog } from "./log";
+import { Ended, watch } from "./watch";
+
+/** The browser session of the library on this computer. It has nothing of any server. */
+export const partition = "persist:this-computer";
+
+/** Has to run before the app is ready. Otherwise Chromium first asks for the library at ::1, and another program could answer there and get the proof. */
+export const keepNamesHere = () => app.commandLine.appendSwitch("host-resolver-rules", `MAP *.${domain} 127.0.0.1`);
+
+/** The proof opens the session once. Neither it nor what the network says about the request goes into an error. */
+async function open(address: string, proof: string) {
+  const answer = await fetchIn(partition)(address + "/api/v1/auth/local-session", { method: "POST", credentials: "include", redirect: "error", headers: { authorization: "Bearer " + proof } })
+    .catch(() => null);
+  if (!answer?.ok) throw new Ended("failed", `The library did not open the app's session (${answer?.status ?? "no answer"})`);
+}
+
+/** The library on this computer, with the programs in `parts`. Nothing runs before `start`. */
+export function createLocal(parts: string, data: string, changed: () => void) {
+  const log = createLog(join(data, "this-computer.log")), say = (text: string) => log.write("app", text);
+  const local = watch(createLibrary({ parts: resolve(parts), folder: join(data, "library"), log, open }), { say, changed });
+  return {
+    ...local,
+    log: log.path,
+    async stop() {
+      await local.stop();
+      await log.written();
+    },
+  };
+}
