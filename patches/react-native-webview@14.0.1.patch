@@ -97,10 +97,10 @@ index 0000000000000000000000000000000000000000..c6c301f06ec1ef760b848d4be39fa1d9
 +}
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt b/android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..efac0d22615af9165c366df6996d8ee5cacbb53f
+index 0000000000000000000000000000000000000000..46cf4d48ec403fb3c8147351d252a60007b4a78b
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/PageEdges.kt
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,94 @@
 +package com.reactnativecommunity.webview
 +
 +import android.graphics.Bitmap
@@ -167,14 +167,16 @@ index 0000000000000000000000000000000000000000..efac0d22615af9165c366df6996d8ee5
 +    } }
 +  }
 +
-+  /** The color that most of one line of the page has, or null if it is not on the screen now. */
++  /** The color of one line of the page: the one at both ends, which is the page's own beside a card, or else the one that most of it has.
++      Null if the page is not on the screen now. */
 +  private fun row(at: IntArray, y: Int, then: (String?) -> Unit) {
 +    val window = window
 +    if (window == null || !web.isAttachedToWindow || !web.isShown || web.width == 0) return then(null)
 +    val line = Bitmap.createBitmap(32, 1, Bitmap.Config.ARGB_8888)
 +    runCatching {
 +      PixelCopy.request(window, Rect(at[0], at[1] + y, at[0] + web.width, at[1] + y + 1), line, { result ->
-+        val color = (0 until line.width).map { line.getPixel(it, 0) }.groupingBy { it }.eachCount().maxBy { it.value }.key
++        val points = (0 until line.width).map { line.getPixel(it, 0) }
++        val color = if (points.first() == points.last()) points.first() else points.groupingBy { it }.eachCount().maxBy { it.value }.key
 +        then(if (result == PixelCopy.SUCCESS) "#%06x".format(color and 0xffffff) else null)
 +      }, main)
 +    }.onFailure { then(null) }
