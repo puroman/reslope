@@ -7,10 +7,12 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Added
 
 - **A personal token can end itself, cancel an upload and read your notifications over the API.** Before, this needed a browser or an agent. An app's token can also cancel an upload and read notifications, and mark them as read if it may write. ([details](docs/API.md#public-addresses), [#174](https://github.com/puroman/reslope/issues/174))
+- **Scripts can rely on the addresses that administer a server.** Those for its state, its log, its accounts, and taking down, deleting and recovering artifacts are now part of the public API, so their documented fields stay. ([details](docs/API.md#administer-a-server), [#204](https://github.com/puroman/reslope/issues/204))
 
 ### Fixed
 
 - **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))
+- **The administrator log shows a changed default workspace.** It says who changed it, for whom, and the old and new workspace. Before, only the workspace's own record had it. ([#207](https://github.com/puroman/reslope/issues/207))
 
 ## 0.3.4 (2026-12-25)
 

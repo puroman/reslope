@@ -3,6 +3,7 @@ import { disableUser } from "@/lib/admin";
 import * as teams from "@/lib/application/account/organisations";
 import { rbacQuery } from "@/lib/db";
 import { getUser } from "@/lib/db-accounts";
+import * as logs from "@/lib/db-admin";
 import { createId } from "@/lib/metadata-model";
 import * as access from "@/lib/rbac-access";
 import { putTenantAdmin } from "@/lib/role-bindings";
@@ -220,6 +221,34 @@ it("a failed audit leaves the original default and no extra membership", async (
   await expect(teams.changeDefaultTenant(consoleRequest(), id, team)).rejects.toThrow("Log offline");
   expect((await getUser(id))?.tenantId).toBe("init");
   expect(await membership(id, team)).toEqual([]);
+});
+
+it("the server's log says who changed whose default workspace, from which to which", async () => {
+  const desk = await signIn(), { id } = await signIn();
+  const team = await openOffice((await signIn()).id);
+  vi.stubEnv("RESLOPE_ADMIN_EMAILS", desk.email);
+  const move = async (tenantId: string, who: Credentials) => expect((await patchDefault(id, tenantId, who)).status).toBe(200);
+  await move(team, { ...desk.headers, "x-real-ip": "192.0.2.7" });
+  await move(team, desk.headers);
+  const entry = { action: "user.default_tenant.change", targetKind: "user", targetId: id };
+  expect(await logs.listAdminLog({ targetId: id })).toMatchObject([
+    { ...entry, actorKind: "user", actorUserId: desk.id, reason: `init to ${team}, joined as a member`, ip: "192.0.2.7" },
+  ]);
+  await move("init", operator);
+  expect(await logs.listAdminLog({ targetId: id })).toHaveLength(2);
+  expect(await logs.listAdminLog({ targetId: id })).toContainEqual(expect.objectContaining({ ...entry, actorKind: "token", actorUserId: null, reason: `${team} to init` }));
+  const kept = await rbacQuery("SELECT tenant_id, actor_id, reason FROM rbac_audit WHERE target_id=$1 AND action=$2 AND tenant_id=$3", [id, entry.action, team]);
+  expect(kept).toEqual([{ tenant_id: team, actor_id: desk.id, reason: JSON.stringify({ previousTenantId: "init", tenantId: team, membershipAdded: true }) }]);
+});
+
+it("a default workspace stays as it was when the server's log cannot be written", async () => {
+  const { id } = await signIn();
+  const team = await openOffice((await signIn()).id);
+  vi.spyOn(logs, "insertAdminLog").mockRejectedValueOnce(new Error("Log offline"));
+  await expect(teams.changeDefaultTenant(consoleRequest(), id, team)).rejects.toThrow("Log offline");
+  expect((await getUser(id))?.tenantId).toBe("init");
+  expect(await membership(id, team)).toEqual([]);
+  expect(await rbacQuery("SELECT id FROM rbac_audit WHERE target_id=$1", [id])).toEqual([]);
 });
 
 it("moving a disabled account preserves both revocations and allows cleanup of its old membership", async () => {
