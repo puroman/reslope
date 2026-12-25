@@ -4,6 +4,14 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Breaking changes
+
+- **Changing several artifacts at once in the library is gone.** In a terminal, `reslope access set`, `reslope set --folder` and `reslope delete` take several artifacts.
+- **The card menu no longer has "Artifact status", "Upload new version", "Save a copy" and "Download".** Use `reslope lifecycle set`, `reslope update`, `reslope fork` and `reslope export`. The reader's menu still uploads and downloads. "Copy link" is in Share, and an installation without accounts keeps "Save a copy".
+- **Choosing the official version in the library or while uploading is gone.** Use `reslope versions official`, or `--official` when you publish.
+- **The filters for format, sharing, drafts and retired artifacts are gone from the library.** Their old addresses still work, and the title then says that the list is filtered. Your own drafts and retired artifacts always show in All and Yours. In a terminal, `reslope find` has all these filters.
+- **The theme button beside the title is gone.** The theme is in your account menu.
+
 ### Added
 
 - **Organize your library from the command line.** `reslope folders` creates, renames and deletes folders, and saves them to a file and brings them back. `reslope pins` lists, adds and removes pins. `reslope set` files several artifacts at once, and `reslope delete` deletes several after a question. ([details](cli/README.md#find-and-file-work))
@@ -13,6 +21,20 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Change who can open several artifacts at once, and what new ones start with, from the command line.** `reslope access set` shows first how each artifact changes, then changes all of them or none; `access show` says where the access of each comes from. `reslope defaults` shows, sets and clears the access of your new artifacts; existing ones keep theirs. ([details](cli/README.md#change-several-artifacts-at-once))
 - **Find what the website's library finds from the command line.** `reslope find` filters by folder, kind, pins, access and what others share with you, and sorts by title. In a search, `--current` leaves out retired and replaced work and drafts of other people; your own drafts stay, marked as such. `find --collection` opens a shared folder or library by its link, also without signing in. ([details](cli/README.md#filter-your-library))
 - **See and end what can act for you, from the command line.** `reslope tokens` lists your personal tokens, ends them, and makes one for another program after you approve it in the browser. `reslope apps` lists and disconnects connected apps, `reslope connectors disconnect` removes the key of a Live connector, and `reslope notifications` shows your notifications and marks them as read. ([details](cli/README.md#your-tokens-apps-and-notifications))
+
+### Changed
+
+- **The library is much simpler.** The sidebar has search, six places, your folders and one closed group of tags. A card shows its picture, title, who can open it, whose it is and when it changed. Its "…" menu has Share, Pin, Move to folder and Delete. Everything else about an artifact is in the reader or a command away. Old addresses with filters still open.
+- **The list is a real choice now, also on a phone.** It replaces the table and the feed. Display has Grid, List, Recently updated and Title A–Z.
+- **Before an upload you see who will be able to open it.** One sentence follows your own sharing default, or that of your shared library.
+- **Without an account you see only the places that work without one.** The sidebar has Public and no longer leads to a sign-in page.
+
+### Fixed
+
+- **The shortcuts in the library have the names of your own keyboard.** Outside macOS it says Ctrl K instead of ⌘K.
+- **A long title or server name no longer breaks the top of the library.** On a phone, "Public" was cut to "P…", and a server name could turn the text around it to the other direction.
+- **"Clear filters" also clears a tag.** Before, a search inside a tag stayed in it.
+- **Back in the browser returns to the place before in the library.** Before, a place, folder or tag from the sidebar replaced the one you came from.
 
 ## 0.3.5 (2026-12-25)
 

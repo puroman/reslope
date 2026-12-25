@@ -34,7 +34,7 @@ for (const mount of mounts) {
     const postPath = basePath + "/api/v1/artifacts";
     const [created] = await Promise.all([
       page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === postPath),
-      page.locator('::-p-aria([name="Confirm upload"][role="dialog"]) ::-p-aria([name="Upload"][role="button"])').click(),
+      page.locator('::-p-aria([name="Upload this file?"][role="dialog"]) ::-p-aria([name="Upload"][role="button"])').click(),
     ]);
     assert.ok(created.ok());
     const headers = created.request().headers();

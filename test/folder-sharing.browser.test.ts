@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { folderSharingApi } from "./fixtures/folder-sharing-api";
 import { openScreen } from "./fixtures/screen";
 
-describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing in the browser", () => {
+describe.skipIf(!process.env.E2E_CHROME)("Folder, move and default sharing in the browser", () => {
   const api = folderSharingApi();
   let screen: Awaited<ReturnType<typeof openScreen>>, page: Page;
 
@@ -160,70 +160,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move, bulk and default sharing
     await shows("2 artifacts will follow these settings");
     await button("Move and update").click();
     await shows("closed, saved 1");
-  });
-
-  it("changes only what was chosen for the selected sites", async () => {
-    await open("bulk");
-    await ready("fieldset.sharing-audiences");
-    expect(await submitDisabled()).toBe(true);
-    await page.select("select", "false");
-    await button("Apply to 2 sites").click();
-    await shows("saved 1");
-    expect(bodies().slice(-2)).toEqual([undefined, "preview-1"].map(confirmation => ({ slugs: ["pricing", "report"], changes: { comments: false }, expectedSnapshot: "snapshot-1", ...(confirmation && { confirmation }) })));
-  });
-
-  it("asks before opening the sites to anyone and lists them in Discover only when told to", async () => {
-    await open("bulk");
-    await ready("fieldset.sharing-audiences");
-    await page.click('input[value="anyone"]');
-    await shows("One site will use custom settings");
-    await button("Apply to 2 sites").click();
-    await shows("0 of 2 sites already listed in Discover");
-    await button("Back").click();
-    await page.waitForSelector('[role="alertdialog"]', { hidden: true });
-    await button("Apply to 2 sites").click();
-    await page.waitForSelector('[role="alertdialog"] input');
-    await page.click('[role="alertdialog"] input');
-    await shows("2 sites will be listed in Discover");
-    await button("Allow access and list").click();
-    await shows("saved 1");
-    expect(bodies().filter(body => body!.confirmation)).toMatchObject([{ changes: { audience: "anyone", listInDiscover: true } }]);
-  });
-
-  it("shows a mixed Discover checkbox when only some sites are listed, and leaves those listings alone", async () => {
-    api.setup({ sites: [{ policy: { audience: "public", comments: true } }] });
-    await open("bulk");
-    await ready("fieldset.sharing-audiences");
-    await page.click('input[value="anyone"]');
-    await button("Apply to 2 sites").click();
-    await shows("1 of 2 sites already listed in Discover");
-    const mixed = () => page.$eval('[role="alertdialog"] input', node => (node as HTMLInputElement).indeterminate);
-    expect(await mixed()).toBe(true);
-    await button("Allow access").click();
-    await shows("saved 1");
-    expect(bodies().at(-1)!.changes).toEqual({ audience: "anyone" });
-  });
-
-  it("keeps the choice and asks for a refresh when the sites changed or the result is unknown", async () => {
-    await open("bulk");
-    await ready("fieldset.sharing-audiences");
-    await page.click('input[value="login"]');
-    api.changeElsewhere();
-    await button("Apply to 2 sites").click();
-    await shows("Sharing settings changed. Refresh before applying your changes.");
-    expect(await submitDisabled()).toBe(true);
-    await button("Refresh current settings").click();
-    await ready("button[type=submit]");
-    api.refuse(503, ({ body }) => Boolean(body?.confirmation));
-    await button("Apply to 2 sites").click();
-    await shows("Could not confirm whether sharing was updated.");
-    await button("Refresh current settings").click();
-    await ready("button[type=submit]");
-    expect(await page.$eval('input[value="login"]', node => (node as HTMLInputElement).checked)).toBe(true);
-    api.refuse(403, () => true);
-    await button("Apply to 2 sites").click();
-    await button("Close and update selection").click();
-    await shows("closed, saved 0");
   });
 
   it("saves personal defaults and stops saying so once they are edited again", async () => {
