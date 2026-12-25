@@ -574,6 +574,26 @@ it("uses the new tokens once after a weekly renewal, so that the old one stops w
   expect(replay.status).toBe(400);
 });
 
+it.each(["undelivered", refusing(503)] as const)("tries again the next day when the first use of renewed tokens fails, and then the old ones have ended (%#)", async fault => {
+  const { server, app, ada, connection } = await one();
+  const replay = async (refresh_token: string) => (await server.handle(new Request(server.baseUrl + "/oauth/token", { method: "POST",
+    body: new URLSearchParams({ grant_type: "refresh_token", client_id: "reslope-app", refresh_token }) }))).status;
+  later(8 * day);
+  server.fault = on("/api/v1/auth/me", fault);
+  expect(await app.keepAlive(connection.id)).toEqual({ ok: true, value: undefined });
+  server.fault = undefined;
+  later(day);
+  const { refreshToken } = (await app.connections.readTokens(connection.id))!;
+  expect(await app.keepAlive(connection.id)).toEqual({ ok: true, value: undefined });
+  expect(renewals()).toHaveLength(2);
+  later(day);
+  await app.keepAlive(connection.id);
+  expect(renewals()).toHaveLength(2);
+  expect(await app.open(connection.id)).toMatchObject({ ok: true });
+  expect(await approvals(ada)).toHaveLength(1);
+  expect(await replay(refreshToken!)).toBe(400);
+});
+
 it("renews once when a session and the weekly renewal are due together", async () => {
   const { app, connection } = await one();
   later(8 * day);
