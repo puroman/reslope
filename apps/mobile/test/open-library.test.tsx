@@ -155,6 +155,24 @@ it("drops the answer to an address that was edited meanwhile", async () => {
   assert.deepEqual([found, announced], [["Team"], []]);
 });
 
+for (const [how, leave] of [
+  ["another screen opens over it", async () => window.dispatchEvent(new window.Event("leave"))],
+  ["it goes away", async () => root.render(null)],
+] as [string, () => Promise<unknown>][]) {
+  it(`drops the answer when ${how}`, async () => {
+    for (const answer of [team, { problem: "unreachable", address: "team.example.test" }] as Checked[]) {
+      await act(async () => root.render(null));
+      await draw();
+      await type("team.example.test");
+      await press();
+      await act(leave);
+      await asked.at(-1)!.answer(answer);
+    }
+    assert.equal(asked.length, 2);
+    assert.deepEqual([found, announced], [[], []]);
+  });
+}
+
 it("goes on with an address without encryption only once the person allows it", async () => {
   const address = "http://team.example.test";
   await refuse("insecure", address);

@@ -17,8 +17,11 @@ export const allowsHttp = () => settings.allowsHttp;
 
 export function setAllowsHttp(on: boolean) {
   settings = { ...settings, allowsHttp: on };
-  // A phone without space cannot keep it. Then it holds until the app is closed.
-  try { file.write(JSON.stringify(settings)); } catch { /* See above. */ }
+  try { file.write(JSON.stringify(settings)); } catch {
+    // A phone without space cannot keep a yes, which then holds until the app is closed. But an earlier yes must not
+    // come back after a no, and without a file the answer is no.
+    if (!on) file.remove();
+  }
   for (const listener of listeners) listener();
 }
 

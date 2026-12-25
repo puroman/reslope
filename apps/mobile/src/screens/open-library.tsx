@@ -1,5 +1,6 @@
 import type { Found } from "@reslope/connections/check";
-import { useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Problem } from "@/data";
@@ -30,10 +31,12 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
   const address = typed.trim();
   const ready = address !== "" && !asking && (problem?.problem !== "insecure" || allowsHttp);
 
-  const drop = () => {
+  const drop = useCallback(() => {
     question.current = undefined;
     setAsking(false);
-  };
+  }, []);
+  // Whoever has left this screen wants no answer from it any more.
+  useFocusEffect(useCallback(() => drop, [drop]));
   const submit = async () => {
     // A second tap can come before the button is drawn as disabled.
     if (!ready || question.current) return;
