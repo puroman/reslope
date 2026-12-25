@@ -68,6 +68,8 @@ for (const mount of mounts) {
       const menu = '[role=menu][id=' + JSON.stringify(menuId) + ']';
       const open = await page.waitForSelector(menu + ' ::-p-aria([name="Open"][role="menuitem"])', { visible: true });
       assert.equal(await open!.evaluate(el => (el as HTMLAnchorElement).href), direct);
+      assert.deepEqual(await page.$$eval(menu + " [role=menuitem]", items => items.map(item => item.textContent)), ["Open", "Copy link"],
+        "Download here would ask for the current version without the link");
       await page.keyboard.press("Escape");
       await page.waitForSelector(trigger + "[aria-expanded=false]");
       await page.locator(link + " .ds-card-title").click();

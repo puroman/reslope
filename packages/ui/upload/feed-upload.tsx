@@ -37,8 +37,9 @@ export function UploadButton() {
 }
 
 /** Publishes new pages: the state of an upload and what is shown about it. It stays mounted around the library,
-    while its buttons come and go with each view. `closed` is for a visitor who cannot publish: nothing takes a drop. */
-export function FeedUpload({ write, published, closed, renderJob, children }: PublishActions & { closed?: boolean; renderJob: (versionId: string) => ReactNode; children: ReactNode }) {
+    while its buttons come and go with each view. `closed` is for a visitor who cannot publish: nothing takes a drop.
+    What a `guest` uploads is always private. */
+export function FeedUpload({ write, published, closed, guest, renderJob, children }: PublishActions & { closed?: boolean; guest?: boolean; renderJob: (versionId: string) => ReactNode; children: ReactNode }) {
   const { t, path } = useUi();
   const [uploads] = useState(() => browserUploads(write, t, path("/")));
   const [asking, setAsking] = useState<Picked | null>(null);
@@ -92,7 +93,7 @@ export function FeedUpload({ write, published, closed, renderJob, children }: Pu
       {problem && <ProblemNotice problem={problem} />}
     </aside>, document.body)}
 
-    {asking && <UploadConfirmation content={asking} onClose={agreed => { setAsking(null); if (agreed) void send(asking); }} />}
+    {asking && <UploadConfirmation content={asking} guest={guest} onClose={agreed => { setAsking(null); if (agreed) void send(asking); }} />}
     {previous && <ConfirmDialog title={t("Previous upload found")}
       body={t("This browser cannot verify whether the selected file matches the previous submitted upload. View that task, or upload the selected file as a new task.")}
       confirmLabel={t("View previous task")} cancelLabel={t("Upload selected file")}

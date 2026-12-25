@@ -11,19 +11,21 @@ import { sizeOf, type Picked } from "./core/files";
 
 type Audience = SharingPolicy["audience"];
 const READERS: Record<Audience, string> = {
-  private: "Only you will be able to open it.",
-  tenant: "Members of your organization will be able to open it.",
-  login: "Everyone who signs in will be able to open it.",
+  private: "Only you and workspace administrators will be able to open it.",
+  tenant: "Members of this workspace will be able to open it.",
+  login: "Signed-in users will be able to open it.",
   anyone: "Anyone with the link will be able to open it.",
   passcode: "Anyone with the link and the passcode will be able to open it.",
   public: "Everyone will be able to find and open it.",
 };
 
-/** Who can open the next upload: a shared library decides first, then the person's own default. */
-function useNextAudience() {
+/** Who can open the next upload: a shared library decides first, then the person's own default.
+    Without an account the server decides and does not say, so nothing is promised. */
+function useNextAudience(guest: boolean) {
   const { json } = useUi();
-  const [audience, setAudience] = useState<Audience | "unknown">();
+  const [audience, setAudience] = useState<Audience | undefined>(guest ? "private" : undefined);
   useEffect(() => {
+    if (guest) return;
     let current = true;
     const preferences = "/api/v1/me/sharing/preferences";
     async function read(): Promise<Audience> {
@@ -32,18 +34,18 @@ function useNextAudience() {
       if (library.enabled) return library.policy.audience;
       return (await json<{ policy: SharingPolicy }>(`${preferences}?tenantId=${encodeURIComponent(defaultTenant.id)}`)).policy.audience;
     }
-    read().catch(() => "unknown" as const).then(next => { if (current) setAudience(next); });
+    read().then(next => { if (current) setAudience(next); }, () => {});
     return () => { current = false; };
-  }, [json]);
+  }, [json, guest]);
   return audience;
 }
 
 /** Asks before a new page is uploaded. Closing it any other way than with the upload button gives false. */
-export function UploadConfirmation({ content, onClose }: { content: Picked; onClose: (agreed: boolean) => void }) {
+export function UploadConfirmation({ content, guest = false, onClose }: { content: Picked; guest?: boolean; onClose: (agreed: boolean) => void }) {
   const { t } = useUi();
   const [open, setOpen] = useState(true);
   const agreed = useRef(false);
-  const audience = useNextAudience();
+  const audience = useNextAudience(guest);
   const { files, folder } = content;
   const name = folder?.name ?? (files.length === 1 ? files[0].path : countText(t, files.length, "{n} file", "{n} files"));
   return <Dialog open={open} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current); }}
@@ -57,7 +59,6 @@ export function UploadConfirmation({ content, onClose }: { content: Picked; onCl
       <span className="grid min-w-0"><span className="font-medium wrap-anywhere">{name}</span>
         <small className={cn("text-muted-foreground", smallText)}>{fmtBytes(sizeOf(content))}</small></span>
     </div>
-    <p className="m-0 min-h-5 text-(--color-text-secondary)" role="status">
-      {audience && t(audience === "unknown" ? "You can change who can open it in Share." : READERS[audience])}</p>
+    <p className="m-0 min-h-5 text-(--color-text-secondary)" role="status">{audience && t(READERS[audience])}</p>
   </Dialog>;
 }

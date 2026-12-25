@@ -26,6 +26,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The shortcuts in the library have the names of your own keyboard.** Outside macOS it says Ctrl K instead of ⌘K.
 - **A long title or server name no longer breaks the top of the library.** On a phone, "Public" was cut to "P…", and a server name could turn the text around it to the other direction.
 - **"Clear filters" also clears a tag.** Before, a search inside a tag stayed in it.
+- **Back in the browser returns to the place before in the library.** Before, a place, folder or tag from the sidebar replaced the one you came from.
 
 ### Removed
 
@@ -36,7 +37,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Changing several artifacts at once in the library is gone.** In a terminal, repeat `reslope access`, `reslope set` or `reslope delete` for each artifact.
 - **The card menu no longer has "Artifact status", "Upload new version", "Save a copy" and "Download".** Use `reslope lifecycle set`, `reslope update`, `reslope fork` and `reslope export`. The reader's menu still uploads and downloads. "Copy link" is in Share, and an installation without accounts keeps "Save a copy".
 - **Choosing the official version in the library or while uploading is gone.** Use `reslope versions official`, or `--official` when you publish.
-- **The filters for format, sharing, drafts and retired artifacts are gone from the library.** Their old addresses still work. In a terminal, use `reslope find`.
+- **The filters for format, sharing, drafts and retired artifacts are gone from the library.** Their old addresses still work, and the title then says that the list is filtered. Your own drafts and retired artifacts always show in All and Yours.
 - **The theme button beside the title is gone.** The theme is in your account menu.
 
 ## 0.3.4 (2026-12-25)

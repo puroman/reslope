@@ -8,19 +8,20 @@ import { useUi } from "./runtime";
 type ItemLink = ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { slug: string; href: string }>;
 
 /** The one menu of a card. It offers what it gets a callback for. */
-export default function FeedActionsMenu({ slug, href, title, SiteLink, request, pinned, folderId, folders, onShare, onCopy, onPin, onFork, onFile, onDelete }: {
+export default function FeedActionsMenu({ slug, href, title, SiteLink, request, pinned, folderId, folders, download, onShare, onCopy, onPin, onFork, onFile, onDelete }: {
   slug: string; href: string; title: string; SiteLink: ItemLink; request: typeof fetch;
   pinned: boolean; folderId: string | null; folders: readonly { id: string; name: string }[];
   onShare?: (anchor: HTMLElement) => void; onPin?: () => void; onFile?: (folderId: string | null) => void; onDelete?: () => void;
-  /** Without an account the menu also opens, copies the link and downloads. */
-  onCopy?: () => void; onFork?: () => void;
+  /** Without an account the menu also opens, copies the link and downloads. A download is always the current version,
+      so `download` is off for an earlier one and for a link that someone shared. */
+  onCopy?: () => void; download: boolean; onFork?: () => void;
 }) {
   const { t } = useUi();
   const trigger = useRef<HTMLButtonElement>(null);
   const [moving, setMoving] = useState(false);
-  const [download, setDownload] = useState(0);
+  const [downloads, setDownloads] = useState(0);
   const downloadHost = useRef<HTMLSpanElement>(null);
-  useEffect(() => { if (download) downloadHost.current?.querySelector("button")?.click(); }, [download]);
+  useEffect(() => { if (downloads) downloadHost.current?.querySelector("button")?.click(); }, [downloads]);
   return <>
     <Menu align="end" className="w-54 max-sm:w-60" onOpenChange={open => { if (open) setMoving(false); }}
       trigger={<Button ref={trigger} variant="ghost" size="sm" iconOnly compactTouch aria-label={t("Actions for {title}", { title })}><Ellipsis aria-hidden="true" /></Button>}>
@@ -37,7 +38,7 @@ export default function FeedActionsMenu({ slug, href, title, SiteLink, request, 
           {onCopy && <>
             <MenuLinkItem label={t("Open")} icon={<ArrowUpRight />} href={href} render={<SiteLink slug={slug} href={href} />} />
             <MenuItem label={t("Copy link")} icon={<Link2 />} onClick={onCopy} />
-            <MenuItem label={t("Download")} icon={<Download />} onClick={() => setDownload(count => count + 1)} />
+            {download && <MenuItem label={t("Download")} icon={<Download />} onClick={() => setDownloads(count => count + 1)} />}
           </>}
           {onFork && <MenuItem label={t("Save a copy")} icon={<Copy />} onClick={onFork} />}
           {onShare && <MenuItem label={t("Share")} icon={<UserPlus />} onClick={() => trigger.current && onShare(trigger.current)} />}
@@ -47,7 +48,7 @@ export default function FeedActionsMenu({ slug, href, title, SiteLink, request, 
         </>}
       </MenuGroup>
     </Menu>
-    {download > 0 && <span ref={downloadHost} className="sr-only" inert aria-hidden="true">
+    {downloads > 0 && <span ref={downloadHost} className="sr-only" inert aria-hidden="true">
       <SiteDownload slug={slug} request={request} />
     </span>}
   </>;

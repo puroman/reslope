@@ -168,6 +168,7 @@ function directory(sites: ListedSite[], url: URL) {
     sort: url.searchParams.get("sort") ?? "updated",
     kind: url.searchParams.get("kind") ?? "all",
     tags: url.searchParams.getAll("tag"),
+    includeDrafts: url.searchParams.has("include_drafts"), includeRetired: url.searchParams.has("include_retired"),
     scope: "public",
   };
   const filtered = sites.filter(site => site.title.toLowerCase().includes(query.q.toLowerCase()) &&
