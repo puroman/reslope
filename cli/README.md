@@ -1016,11 +1016,14 @@ reslope logout --powers                    # ends them; you stay signed in
 | --- | --- | --- |
 | `admin` | Every command of `admin` and `workspace`. That includes [downloading anybody's artifact](#download-anybodys-artifact) and [changing who can open it](#change-who-can-open-anybodys-artifact), for a reason that is recorded | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
 | `workspaces` | `workspace show`, `rename`, `defaults`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
+| `artifacts` | [`admin artifacts access`](#change-who-can-open-anybodys-artifact) for the artifacts in the workspaces you administer, for a reason that is recorded. For an administrator of the server it reaches every artifact on it, and `admin` includes it | An administrator of a workspace or of the server |
 | `sign-ins` | [`tokens list`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
 
 - **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
   powers you have and the new ones together, so `--allow sign-ins` does not take `admin` away. The command says so before the
   browser opens. The new token then replaces the old one. To leave a power out, run `logout --powers` first.
+- **`workspaces` does not include `artifacts`.** Ask for both with `--allow workspaces,artifacts`. That needs a server with the feature
+  `workspace-admin-sharing`. An older one gives `artifacts` only together with `admin`, and the command says so before it opens anything.
 - **Acting on anybody's artifact came later.** A sign-in with `admin` that was approved before, or while the server was too old,
   does everything else. `admin artifacts export` and `access` then exit with 3, and `login --allow admin` adds them: `whoami` shows
   them as `artifacts`.
@@ -1161,8 +1164,9 @@ reslope admin artifacts access links update SLUG LINK_ID --expires 7 --reason "L
 reslope admin artifacts access links revoke SLUG LINK_ID --reason "Leaked link"
 ```
 
-Only an administrator of the server can do this. The commands work like the everyday `reslope access`, with the same previews, questions
-and exit codes, for one artifact at a time.
+An administrator of the server can do this for every artifact, and an administrator of a workspace, after `reslope login --allow artifacts`,
+for the artifacts in it. The commands work like the everyday `reslope access`, with the same previews, questions and exit codes, for one
+artifact at a time.
 
 - **The reason is required** each time, 1 to 500 characters. The server records it with every request about the artifact before it
   answers, also when you only look, use `--dry-run` or are refused. The artifact's owner sees what was done and the reason, but not who
@@ -1177,6 +1181,9 @@ and exit codes, for one artifact at a time.
   can open a new link, with `--policy` or `--to`: only the everyday command makes a public link without being told.
 - **Roles** are for members of the artifact's workspace, for the whole workspace or for everyone. An artifact without an owner has none:
   `admin artifacts set-owner` gives it one first.
+- **As an administrator of a workspace** you name the artifact by its slug. The server does not send the title, so `title` is `null`. `--to`
+  takes the confirmed address of a member, or a user ID. An artifact in another workspace, a deleted one and one that never existed all
+  give the same `not_found`.
 - **While it is taken down,** only the operator token can change this or see who has a role. With a personal sign-in, `show` then gives
   `null` for `roles` and `roleCount`, if the artifact has an owner. `admin artifacts restore` ends that.
 - **Not here:** what a role allows, since when somebody has it, `follow` and `stop`. `links update --version-id` with `--dry-run` cannot
