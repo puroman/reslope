@@ -119,7 +119,7 @@ it("only the owner and the operator token touch the role admin, and that is said
   for (const args of [["grant", slug, "--to", "bo@example.com", "--role", "admin"], ["grant", slug, "--to", "cy@example.com", "--role", "viewer"], ["revoke", slug, "--from", "cy@example.com"]])
     expect(await editor(...args), args.join(" ")).toMatchObject({ code: 1, out: "", err: expect.stringContaining("only its owner can give, change or remove the role admin") });
   expect(writes(server)).toEqual([]);
-  expect((await as(server)("grant", slug, "--to", ben, "--role", "admin", "--yes", "--json")).value).toMatchObject({ before: "editor", after: "admin", effects: expect.arrayContaining([expect.stringContaining("only the owner can take the role away")]) });
+  expect((await as(server)("grant", slug, "--to", ben, "--role", "admin", "--yes", "--json")).value).toMatchObject({ before: "editor", after: "admin", gained: [expect.stringMatching(/read, close and delete the comments on every independent link, also on ended ones/), "find it in access managed"], effects: expect.arrayContaining([expect.stringMatching(/only its owner can[^]*operator token[^]*on the website/)]) });
   server.state.accounts = [{ id: account("bo@example.com"), email: "bo@example.com", emailVerified: true } as typeof server.state.accounts[number]];
   expect((await as(server, { token: undefined })("grant", slug, "--to", "bo@example.com", "--role", "admin", "--yes", "--json")).value).toMatchObject({ after: "admin", effects: expect.arrayContaining([expect.stringContaining("does not say here what else")]) });
 });
@@ -138,16 +138,20 @@ it("the owner has no role, and transfer is named", async ({ server }) => {
 
 it("access revoke says what can still let the person in, and never promises more", async ({ server }) => {
   const slug = await publish(server, [one("editor"), one("viewer", "bo@example.com")]), dry = async (from: string) => (await as(server)("revoke", slug, "--from", from, "--dry-run", "--json")).value.effects.join("\n") as string;
-  expect(await dry(ben)).toMatch(/No other role of theirs was found[^]*private[^]*Administrators of its workspace and of the server keep/);
+  expect(await dry(ben)).toMatch(/^This role no longer allows: [^\n]*\nAdministrators of its workspace and of the server keep/);
   await new ReslopeClient({ baseUrl: server.url, token: server.token(ann) }).createShare(slug, { policy: "public" });
   open(server, slug, "login");
   expect(await dry(ben)).toMatch(/main link also lets them open and edit it: signed-in people[^]*Independent links that can still let people in: 1/);
   open(server, slug, "passcode");
   server.state.mainLinks.get(slug)!.passcode = "ABC234";
   server.state.mainLinks.get(slug)!.roles!.push({ id: "role_ws", subject_type: "tenant", role: "commenter" });
-  expect(await dry(ben)).toMatch(/also have the role commenter[^]*knows the passcode/);
+  expect(await dry(ben)).toMatch(/This role stays: commenter for everyone in the workspace "Design"\.[^]*knows the passcode/);
   expect(await dry(ben)).not.toContain("ABC234");
-  expect(await dry("workspace")).toMatch(/Roles of single people stay: 2/);
+  expect(await dry("workspace")).toMatch(/Roles of single people stay: 2\.\nThe main link stays too: /);
+  open(server, slug, "login");
+  expect(await dry("workspace")).toContain("The main link stays too, and whoever it lets in can also edit when signed in, except guests: signed-in people");
+  server.state.mainLinks.get(slug)!.viewerAccess = "view";
+  expect(await dry("workspace")).toContain("The main link stays too: signed-in people");
   server.state.requests = [];
 
   const asked: string[] = [];
@@ -156,6 +160,13 @@ it("access revoke says what can still let the person in, and never promises more
   expect([roles(server, slug), writes(server)]).toEqual([[[account("bo@example.com"), "viewer"], ["tenant", "commenter"]], ["DELETE"]]);
   for (const from of [ben, "everyone"]) expect((await as(server)("revoke", slug, "--from", from, "--yes", "--json")).value).toMatchObject({ changed: false, before: null, after: null });
   expect(writes(server)).toEqual(["DELETE"]);
+});
+
+it("access revoke names the role for everyone that a former member keeps, where the server names nothing", async ({ server }) => {
+  const slug = await publish(server, [one("editor"), { subject_type: "everyone", role: "viewer" }]);
+  server.state.people = server.state.people.map(row => row.email === ben ? { ...row, gone: true } : row);
+  const { effects } = (await as(server)("revoke", slug, "--from", ben, "--dry-run", "--json")).value;
+  expect(effects.slice(1)).toEqual(["This role stays: viewer for everyone.", expect.stringContaining("Administrators of")]);
 });
 
 it("taking my own role away is said before the question", async ({ server }) => {
@@ -219,7 +230,8 @@ it("access roles, managed, people search and audit only read", async ({ server }
   const { value } = await as(server)("roles", slug, "--json");
   expect(value.roles.map((row: { role: string; to: string[] }) => [row.role, row.to])).toEqual([...["viewer", "commenter", "editor"].map(role => [role, ["person", "workspace", "everyone"]]), ["admin", ["person", "workspace"]]]);
   const editor = await as(server, { token: server.token(ben) })("roles", slug);
-  expect(editor.out).toMatch(/^viewer \(for person, workspace, everyone\): open it\n[^]*edit it, give and remove the roles[^]*The role admin: only its owner/);
+  expect(editor.out).toMatch(/^viewer \(for person, workspace, everyone\): open it\n[^]*edit it, give and remove the roles[^]*guests and people without an account can only read[^]*The role admin: only its owner/);
+  expect((await as(server)("roles", slug)).out).toMatch(/\nadmin \([^\n]*comments on every independent link[^\n]*access managed\n[^]*The role admin: only its owner/);
 
   const first = await as(server)("managed", "--json");
   expect([first.value.artifacts.map((row: { slug: string }) => row.slug), first.value.nextCursor, first.err]).toEqual([[slug, others[0]], "2", expect.stringContaining("access managed --cursor=2 --json")]);

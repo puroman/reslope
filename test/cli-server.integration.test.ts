@@ -1343,7 +1343,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
     // The workspace has a role as well, so the person keeps that one.
     await mine("access", "grant", slug, "--to", "workspace", "--role", "viewer", "--yes");
-    expect((await mine("access", "revoke", slug, "--from", member, "--yes")).effects).toContainEqual(expect.stringContaining("They also have the role viewer"));
+    expect((await mine("access", "revoke", slug, "--from", member, "--yes")).effects).toContainEqual(expect.stringContaining("This role stays: viewer for everyone in the workspace"));
     expect(await can()).toEqual([true, false, false]);
     expect(await mine("access", "revoke", slug, "--from", "workspace", "--yes")).toMatchObject({ who: { kind: "workspace", name: "Fixture Team" }, before: "viewer", after: null });
     expect([await can(), await mine("access", "revoke", slug, "--from", member, "--yes")]).toEqual([[false, false, false], expect.objectContaining({ changed: false })]);
