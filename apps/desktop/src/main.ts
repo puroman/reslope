@@ -683,8 +683,8 @@ async function start() {
       { role: "editMenu" },
       { label: t("View"), submenu: [
         page(t("Reload page"), "CmdOrCtrl+R", server => server.reload(), () => !!shown && !covered),
-        page(t("Back"), mac ? "Cmd+[" : "Alt+Left", () => history()?.goBack(), () => !!history()?.canGoBack()),
-        page(t("Forward"), mac ? "Cmd+]" : "Alt+Right", () => history()?.goForward(), () => !!history()?.canGoForward()),
+        page(t("Back"), mac ? "Cmd+[" : "Alt+Left", server => server.step(-1), () => !!history()?.canGoBack()),
+        page(t("Forward"), mac ? "Cmd+]" : "Alt+Right", server => server.step(1), () => !!history()?.canGoForward()),
         line,
         page(t("Open in browser"), undefined, server => {
           const address = server.address();

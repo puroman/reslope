@@ -179,6 +179,8 @@ const actions = {
   /** What each menu offers: its items with a tick, those that are off, and their keys. */
   menus: () => Object.fromEntries(Menu.getApplicationMenu().items.map(({ label, role, submenu }) => [role ?? label, submenu.items.filter(({ type }) => type !== "separator")
     .map(({ label, role, enabled, checked, accelerator }) => [label || role, enabled ? "" : "off", checked ? "ticked" : "", accelerator ?? ""].filter(Boolean).join(" "))])),
+  /** Whether the app's own page and its menu bar are there. Before its load begins, a page is not loading either. */
+  ready: () => !!views[0]?.getURL() && !views[0].isLoading() && actions.labels("File").includes("Add server…"),
   labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
   /** File > Close window. On macOS the system does what the item says, so this is its method. */
@@ -218,7 +220,20 @@ const actions = {
   reloadAfterAnswer: ms => { afterAnswer = () => setTimeout(actions.menu, ms, "View", "Reload page"); },
   prepared: () => prepared,
   unreadAsked: () => unreadAsked,
-  /** Goes one page back and, some time later, forward again. By place, because Chromium passes over pages that no person has clicked in. */
+  /** Chooses Back and, some time later, Forward: in the menu, or with the buttons at the side of a mouse. */
+  async pressBackAndForward(view, ms, mouse) {
+    const input = views[view].debugger;
+    if (mouse && !input.isAttached()) input.attach();
+    const press = (label, button) => {
+      if (!mouse) return actions.menu("View", label);
+      // Chromium does not always answer when the page changes meanwhile.
+      for (const type of ["mousePressed", "mouseReleased"]) input.sendCommand("Input.dispatchMouseEvent", { type, x: 5, y: 5, button, clickCount: 1 }).catch(() => {});
+    };
+    press("Back", "back");
+    await new Promise(done => setTimeout(done, ms));
+    press("Forward", "forward");
+  },
+  /** Goes one page back and, some time later, forward again. Past the app, as a script of a page could. By place, because Chromium passes over pages that no person has clicked in. */
   backAndForward: (view, ms) => {
     const history = views[view].navigationHistory, place = history.getActiveIndex();
     let arrived = false;
