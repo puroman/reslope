@@ -93,10 +93,9 @@ it("renders the same locator continuation for MCP, CLI, and HTTP", () => {
   });
 });
 
-it("preserves connection settings in read continuations", () => {
-  expect(renderRetrievalCliCall(recovery, {
-    base: "https://other.example", tenant: "team", shareToken: "share-example", json: true,
-  })).toBe(`reslope --base='https://other.example' --tenant=team --share-token=share-example --json read sample --at='${at}'`);
+it("preserves connection settings in read continuations, but never prints a share token", () => {
+  const settings = { base: "https://other.example", tenant: "team", shareToken: "share-example", json: true };
+  expect(renderRetrievalCliCall(recovery, settings)).toBe(`reslope --base='https://other.example' --tenant=team --json read sample --at='${at}'`);
 });
 
 it("renders library and artifact grep with the requested case and scope", () => {

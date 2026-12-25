@@ -154,7 +154,7 @@ describe("retrieval transport parity", () => {
           }, (baseUrl, cliToken) => new ReslopeClient({ baseUrl, token: cliToken, fetch: api, retries: 0 }));
           expect(code, err.join("\n")).toBe(0);
           expect(err.at(-1)).toContain("--cursor=");
-          expect(err.at(-1)).toContain(`--base='${origin}'`);
+          expect(err.at(-1)).toContain(`--base=${origin} `);
           expect(err.at(-1)).toContain("--json");
           return out.join("\n");
         },

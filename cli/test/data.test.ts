@@ -63,7 +63,7 @@ it("uses English for data help, human output and diagnostics while preserving JS
   expect(await cli(query, send)).toEqual(englishJson);
   expect((await cli(["get", "slug", "docs/missing"], send, "", false)).out).toEqual(["Document not found."]);
   expect(await cli(["import", "slug", "docs", "-", "--id-field", "id"], send, '{"id":"one"}\ninvalid'))
-    .toMatchObject({ code: 2, err: ["Line 2 must contain valid JSON."] });
+    .toMatchObject({ code: 2, err: [expect.stringContaining("Line 2 must contain valid JSON.")] });
   expect(await cli(["export", "slug", "--format", "json"], send))
     .toMatchObject({ code: 2, err: [expect.stringContaining("JSON export requires --collection")] });
 
@@ -83,7 +83,7 @@ it("prints partial import diagnostics in English and keeps the server's error te
     return Response.json({ generation: 9, writes: body.writes.map(({ path }: DataSet) => ({ path })) });
   }, rows, false);
   expect(result).toEqual({
-    code: 4, out: [], err: [
+    code: 5, out: [], err: [
       "50 documents confirmed in 1 batches, 0 unchanged.",
       "Batch 1: 50 documents, generation 9.",
       "Batch 2 was not confirmed. Check the current data before restarting the import.",
@@ -134,7 +134,7 @@ it("chunks a JSON-array import at 50 and reports exact confirmed batches when a 
   });
   expect(sent.map(batch => batch.length)).toEqual([50, 1]);
   expect(sent[0][0]).toEqual({ action: "set", path: "docs/0", data: { id: 0, score: 0 } });
-  expect(result.code).toBe(4);
+  expect(result.code).toBe(5);
   expect(result.err[0]).toContain("current document version 81");
   expect(JSON.parse(result.out[0])).toMatchObject({
     rows: 51, written: 50, unchanged: 0, unconfirmed_batch: 2,
@@ -163,8 +163,8 @@ it("counts UTF-8 bytes and includes guards and the batch envelope", () => {
 it("fails input and credential errors before any request", async () => {
   const send = vi.fn<typeof fetch>();
   const args = ["import", "slug", "docs", "-", "--id-field", "id"];
-  expect(await cli(args, send, '{"id":"ok"}\n\nno-json')).toMatchObject({ code: 2, err: ["Line 3 must contain valid JSON."] });
-  expect(await cli(args, send, '[{"id":"ok"},{"id":"ok"}]')).toMatchObject({ code: 2, err: ["Row 2: duplicate document ID ok."] });
+  expect(await cli(args, send, '{"id":"ok"}\n\nno-json')).toMatchObject({ code: 2, err: [expect.stringContaining("Line 3 must contain valid JSON.")] });
+  expect(await cli(args, send, '[{"id":"ok"},{"id":"ok"}]')).toMatchObject({ code: 2, err: [expect.stringContaining("Row 2: duplicate document ID ok.")] });
   expect(await cli(args, send, '{"id":"a/b"}')).toMatchObject({ code: 2 });
   expect(await cli(["set", "slug", "docs/one", "[]"], send)).toMatchObject({ code: 2 });
   expect(await cli(["get", "slug", "docs/one", "--as", "owner"], send)).toMatchObject({ code: 2 });

@@ -1,5 +1,5 @@
 import { Host, Icon as NativeIcon } from "@expo/ui";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { useColors, type Colors } from "@/theme";
 import { icons, type IconName } from "./icons";
 
@@ -19,7 +19,8 @@ export function Icon({ name, size = 24, color = "foreground", label }: IconProps
   return (
     <View accessible={!hidden} accessibilityRole="image" accessibilityLabel={label} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? "no-hide-descendants" : "yes"}>
       <Host style={{ width: size, height: size }} pointerEvents="none">
-        <NativeIcon name={icons[name]} size={size} color={colors[color]} />
+        {/* An SF Symbol is drawn larger than its size, a Material Symbol exactly as large. */}
+        <NativeIcon name={icons[name]} size={Platform.OS === "ios" ? size * 0.8 : size} color={colors[color]} style={{ width: size, height: size }} />
       </Host>
     </View>
   );
