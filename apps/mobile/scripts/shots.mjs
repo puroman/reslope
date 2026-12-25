@@ -27,14 +27,19 @@ function sample(snapshot) {
 
 async function tap(device, { state, button, item }) {
   let rect;
-  JSON.parse(await device("snapshot", "--json", "--raw"), (_, value) => {
+  // A page in a web view comes later than the app's own parts.
+  for (const end = Date.now() + 10_000; !rect && Date.now() < end; await pause(300)) JSON.parse(await device("snapshot", "--json", "--raw"), (_, value) => {
     // The page around a button can have its name too, so the smallest one that is drawn is the button.
     if (value?.label === button && value.rect?.width > 0 && value.rect.height > 0 && !(rect?.width * rect?.height <= value.rect.width * value.rect.height)) rect = value.rect;
     return value;
   });
   if (!rect) throw new Error(`"${state}" has no button "${button}"`);
   await device("press", ...[rect.x + rect.width / 2, rect.y + rect.height / 2].map(at => String(Math.round(at))));
-  await device("wait", `label="${item}"`, "5000").catch(() => { throw new Error(`"${state}": a tap on "${button}" did not bring "${item}"`); });
+  // `wait` gets no answer while a page waits for its dialog.
+  for (const end = Date.now() + 5000; !(await device("snapshot", "--json", "--raw")).includes(JSON.stringify(item)); await pause(300)) {
+    if (Date.now() > end) throw new Error(`"${state}": a tap on "${button}" did not bring "${item}"`);
+  }
+  await pause(500);
 }
 
 async function shoot(system, command, states, out) {
@@ -72,7 +77,7 @@ async function shoot(system, command, states, out) {
 const size = async path => { const head = await readFile(path); return [head.readUInt32BE(16), head.readUInt32BE(20)]; };
 
 /** What the state `reader-dialog` shows: a page that asks something when its button is pressed. */
-const asking = `<!doctype html><meta name="viewport" content="width=device-width"><style>body { margin: 24px 20px; font: 16px/24px system-ui; } button { font: inherit; }</style>
+const asking = `<!doctype html><meta name="viewport" content="width=device-width"><style>body { margin: 72px 20px; font: 16px/24px system-ui; } button { font: inherit; }</style>
 <h1>Q3 revenue review</h1><p>Net revenue closed at $4.82M, 9% above plan.</p><button onclick="confirm('Remove this row from the plan?')">Remove row</button>`;
 
 /** Both pictures at the same scale: one CSS pixel is one point of the phone. */

@@ -236,9 +236,11 @@ const others = {
   async loop() {
     await state("first-typing", "--relaunch");
     await load("");
-    let answered = 0;
-    // The app shows five or six of the 20, and a tap can miss one.
-    for (let count = 0; count < 10; count++) if (await answer()) answered++;
+    let answered = 0, quiet = 0;
+    // The app shows five of the 20, and a tap can miss one.
+    for (const end = Date.now() + 40_000; answered < 9 && !(answered && quiet > 3) && Date.now() < end; await pause(300)) {
+      if (await answer()) { answered++; quiet = 0; } else quiet++;
+    }
     const back = (await look()).find(({ text }) => text === "Back");
     if (back) await press(back);
     await pause(1500);
