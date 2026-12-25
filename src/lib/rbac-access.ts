@@ -125,7 +125,7 @@ export async function creationTenant(user: string | null, requested?: string) {
     if (tenant !== ANONYMOUS_TENANT && await memberRole(tenant, user)) return tenant;
     throw new EditForbiddenError("Active tenant membership required to create artifacts");
   }
-  if (requested && requested !== ANONYMOUS_TENANT) throw new EditForbiddenError("Anonymous artifacts belong to the anonymous tenant");
+  if (requested && requested !== ANONYMOUS_TENANT) throw new EditForbiddenError("Only a signed-in member can publish in a workspace. Leave the workspace out, or sign in");
   if (!await tenantActive(ANONYMOUS_TENANT)) throw new EditForbiddenError("Tenant is disabled");
   return ANONYMOUS_TENANT;
 }
