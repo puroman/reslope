@@ -9,16 +9,29 @@
     "platforms": ["ios", "android"],
     "icon": "./assets/icon.png",
     "ios": {
-      "bundleIdentifier": "dev.reslope.app"
+      "bundleIdentifier": "dev.reslope.app",
+      "infoPlist": {
+        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true },
+        "NSLocalNetworkUsageDescription": "Reslope needs this to open a server on your own network."
+      }
     },
     "android": {
       "package": "dev.reslope.app",
+      "allowBackup": false,
+      "permissions": ["android.permission.INTERNET"],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-android.png",
         "backgroundColor": "#18171a"
       }
     },
     "plugins": [
+      "./plugins/cleartext.cjs",
       "expo-router",
       ["expo-navigation-bar", { "enforceContrast": false }],
       ["expo-splash-screen", {

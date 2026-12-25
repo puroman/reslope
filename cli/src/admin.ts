@@ -91,7 +91,7 @@ export function administration(session: Session) {
   admin.command("log").description(t("Show what administrators did on this server, newest first"))
     .option("--target <id>", t("only this account (user ID or email address), or this artifact or maintenance task (ID as the log shows it)"))
     .option("--limit <n>", t("how many entries (1-500, default 100)"), range(500, "limit must be an integer from 1 to 500"))
-    .addHelpText("after", t("The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is always recorded with that workspace; servers up to 0.3.3 do not show it here."))
+    .addHelpText("after", t("The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is always recorded with that workspace; older servers do not show it here."))
     .action(({ target, limit = 100 }: { target?: string; limit?: number }) => asAdmin(async c => {
       if (target !== undefined && !target.trim()) usage("--target needs an ID or an email address");
       const targetId = target?.includes("@") ? (await account(c, target)).id : target?.trim();
