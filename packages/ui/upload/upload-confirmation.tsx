@@ -59,6 +59,6 @@ export function UploadConfirmation({ content, guest = false, onClose }: { conten
       <span className="grid min-w-0"><span className="font-medium wrap-anywhere">{name}</span>
         <small className={cn("text-muted-foreground", smallText)}>{fmtBytes(sizeOf(content))}</small></span>
     </div>
-    <p className="m-0 min-h-5 text-(--color-text-secondary)" role="status">{audience && t(READERS[audience])}</p>
+    <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{audience && t(READERS[audience])}</p>
   </Dialog>;
 }

@@ -27,7 +27,7 @@ const MOST_ITEMS = Math.max(...DIRECTORY_PAGE_SIZES);
 function publicListing({ sites, total, query }: ExplorePage): Presentation {
   const items = sites.slice(0, MOST_ITEMS).map(({ slug, title, kind, updatedAt, thumbnailVersion, status }) =>
     ({ id: slug, title, kind, updatedAt, thumbnailVersion, status, visibility: "public" as const }));
-  return { items, total, query: { ...query, folder: "all", sharing: "all" } };
+  return { items, total, query: { ...query, scope: "public", folder: "all", sharing: "all" } };
 }
 
 function accountListing({ sites, total, query, viewer, folders, tagCounts, permissions, cards }: FeedPage): Presentation {
