@@ -3,9 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Connection } from "@reslope/connections";
-import { createSignIn, type Outcome } from "@reslope/connections/sign-in";
+import { createRequests, RequestError } from "@reslope/connections/requests";
+import { createSignIn, type Outcome, type Send } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
-import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
+import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, powerMonitor, safeStorage, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
 import { createCleanUp, type Ending } from "./clean-up";
@@ -21,6 +22,7 @@ import { checkServer, shortAddress, type Found } from "./servers/check";
 import { createServers } from "./servers/list";
 import { createSignInFlow, type Target } from "./sign-in/flow";
 import { fileStore } from "./store";
+import { createUnread, type Answer } from "./unread";
 
 const t = translatorFor("en");
 const isolated: WebPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true };
@@ -42,6 +44,20 @@ async function start() {
   const removed = cleanUp.left().filter(([, ending]) => ending === "remove").map(([id]) => id);
   const servers = await createServers(nameOf, fileStore(join(data, "servers.json")), secrets, removed);
   const signIn = createSignIn({ connections: servers.kept, platform });
+  /** What the app itself asks for an account goes through its browser session, as what its page asks does. */
+  const requests = createRequests({ connections: servers.kept, network: { send: (id, url, init) => fetchIn(partition({ id }, true))(url, init) }, signIn: {
+    openSession: async (id, send) => openSession({ id, baseUrl: (await servers.kept.get(id))?.baseUrl ?? "" }, send),
+    signOut: signIn.signOut,
+  } });
+  const unread = createUnread({
+    accounts: async () => {
+      const list = (await servers.kept.list()).filter(({ id, account }) => account.subject && !cleanUp.get(id) && !expired.has(id));
+      const signedIn = await Promise.all(list.map(({ id }) => secrets.has(id)));
+      return list.filter((_, index) => signedIn[index]);
+    },
+    ask: askUnread,
+    changed: () => void state().then(ownView.sendState),
+  });
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
 
   const views = new Map<string, ServerView>();
@@ -68,6 +84,8 @@ async function start() {
     cover: async on => {
       covered = on;
       arrange();
+      // The menu and Settings say what is new.
+      if (on) void unread.look(true);
     },
     open: async id => {
       if (await servers.open(id)) await update();
@@ -212,10 +230,10 @@ async function start() {
     return "found" in result ? "ready" : result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : "down";
   }
 
-  async function openSession({ id, baseUrl }: Connection) {
+  async function openSession({ id, baseUrl }: Pick<Connection, "id" | "baseUrl">, send: Send = fetchIn(partition({ id }, true))) {
     const retryAfter = secondsToWait(baseUrl);
     if (retryAfter) return { ok: false, reason: "busy", retryAfter } as const;
-    return heed(baseUrl, await signIn.openSession(id, fetchIn(partition({ id }, true))));
+    return heed(baseUrl, await signIn.openSession(id, send));
   }
 
   /** What a page of this server can count on. Null without a person. */
@@ -252,6 +270,23 @@ async function start() {
     }
   }
 
+  /** Asks for the list behind the bell of this account, only the unread ones. That marks nothing as read. */
+  async function askUnread(id: string, baseUrl: string): Promise<Answer> {
+    try {
+      const answer = await requests.fetchFor(id)(baseUrl + "/api/v1/notifications?unread=1", { signal: AbortSignal.timeout(15_000) });
+      const page = answer.ok ? await answer.json() : null;
+      return Array.isArray(page?.items) ? { count: page.items.length, more: !!page.nextCursor } : null;
+    } catch (error) {
+      const failure = error instanceof RequestError ? error.failure : null;
+      if (failure?.reason === "busy") return failure;
+      // The app finds out here that a sign-in has ended, also of an account that nobody opens.
+      if (failure?.reason === "signed-out" || failure?.reason === "wrong-account") {
+        if (await sessionOf(id) === "expired") ownView.sendState(await state());
+      } else if (await reached(baseUrl) === "down") throw error;
+      return null;
+    }
+  }
+
   async function keepSignedIn() {
     for (const { id, account } of await servers.kept.list()) if (account.subject && !cleanUp.get(id)) void signIn.keepAlive(id);
   }
@@ -267,7 +302,8 @@ async function start() {
     const entries = await servers.entries(), at = flow.server() ?? (await servers.current())?.baseUrl ?? "";
     const accounts = await Promise.all(entries.map(async entry => {
       const { id } = entry, person = (await servers.kept.get(id))?.account.subject;
-      return { ...entry, signedIn: person ? !cleanUp.get(id) && !expired.has(id) && await secrets.has(id) : undefined };
+      const signedIn = person ? !cleanUp.get(id) && !expired.has(id) && await secrets.has(id) : undefined;
+      return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubles.get(shownId) ?? null;
     return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, signingIn: flow.state(), mac,
@@ -353,6 +389,8 @@ async function start() {
     setMenu((await servers.entries()).map(entry => entry.title));
     arrange();
     ownView.sendState(await state());
+    // Also about the account that the person has just left, and may have read in.
+    void unread.look(true);
   }
 
   /** Shows a server that was just added or signed in to. */
@@ -391,7 +429,7 @@ async function start() {
 
   /** On the server, which is asked once, and here in any case, also if the keychain does not open. */
   async function endSignIn(id: string) {
-    await signIn.signOut(id);
+    await requests.signOut(id);
     await secrets.remove(id);
     const stored = session.fromPartition(partition({ id }, true));
     await stored.clearStorageData({ storages: ["cookies"] });
@@ -422,7 +460,7 @@ async function start() {
       }
     }
     await stored.closeAllConnections();
-    if (await servers.kept.get(id)) await signIn.signOut(id);
+    if (await servers.kept.get(id)) await requests.signOut(id);
     view?.webContents.close();
     // What the page wrote just before its end can arrive after the first clearing.
     do await stored.clearData(); while ((await stored.cookies.get({})).length);
@@ -499,6 +537,9 @@ async function start() {
 
   window.contentView.addChildView(ownView.view);
   window.on("resize", arrange);
+  window.on("focus", () => void unread.look());
+  powerMonitor.on("suspend", () => unread.sleep(true));
+  powerMonitor.on("resume", () => unread.sleep(false));
   // On Linux no view has the keyboard after the window was minimised.
   window.on("restore", () => front().webContents.focus());
   // Without a window this app is about to end, and a new one starts then.
@@ -518,6 +559,7 @@ async function start() {
   });
   for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
+  unread.start();
   await Promise.all([ownView.load(), update(), keepSignedIn()]);
 }
 
