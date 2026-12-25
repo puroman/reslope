@@ -32,8 +32,8 @@ it("a quote that stands in the page once becomes a place, without the words besi
   server.state.textPage = 7;
   const add = async (quote: string) => { expect(await cli("add", slug, "Unit?", "--quote", quote, "--json")).toMatchObject({ code: 0, value: { file: "index.html", versionId: version.id, passage: quote.trim().replace(/\s+/g, " ") } }); return last(server).anchor; };
   expect(await add("High  water\nat six")).toEqual({ kind: "html", schemaVersion: 1, filePath: "index.html", selector: "html>body:nth-of-type(1)", viewport: { width: 1, height: 1 }, quote: { exact: "High water at six", prefix: "", suffix: "" } });
-  // The server's text has a space where a tag was, and the page has none. A quote can go on in the next paragraph.
-  expect((await add("water, at noon. High")).quote).toEqual({ exact: "water, at noon. High", prefix: "", suffix: "" });
+  // A quote can go on in the next paragraph.
+  expect((await add("at noon. High")).quote).toEqual({ exact: "at noon. High", prefix: "", suffix: "" });
   // This is only in the title of the tab.
   const hidden = await cli("add", slug, "Unit?", "--quote", "Tab title");
   expect(hidden).toMatchObject({ code: 0, out: expect.stringContaining("the website cannot mark it") });
@@ -42,9 +42,13 @@ it("a quote that stands in the page once becomes a place, without the words besi
 it("a quote that is not there, stands there twice, is empty or too long writes nothing", async ({ server }) => {
   const { slug } = await fixture(server), quote = (text: string) => comments(server)("add", slug, "x", "--quote", text, "--json");
   expect(await quote("low water")).toMatchObject({ code: 1, value: undefined, error: { code: "quote_not_found" } });
-  for (const text of ["Lo w water", "Highwater", "atnoon"]) expect(await quote(text), text).toMatchObject({ code: 1, error: { code: "quote_not_found" } });
+  for (const text of ["Lo w water", "Highwater", "atnoon", "water, at noon", "water , at noon"]) expect(await quote(text), text).toMatchObject({ code: 1, error: { code: "quote_not_found" } });
   const twice = await quote("Low water");
   expect(twice).toMatchObject({ code: 2, value: undefined, error: { code: "usage", message: expect.stringMatching(/2 times[^]*longer quote[^]*…Tab title Tide table Low water , at noon[^]*six\. Low water again/) } });
+  // The page may show the second one without the space that the server puts after "cost".
+  const { slug: costs } = await new ReslopeClient({ baseUrl: server.url, token: server.token(ann) }).createPaste("<p>Total cost. <b>Total cost</b>.</p>", "Costs");
+  server.state.requests = [];
+  expect(await comments(server)("add", costs, "x", "--quote", "Total cost.")).toMatchObject({ code: 2, err: expect.stringContaining("2 times") });
   for (const text of [" ", "x".repeat(2001)]) expect(await quote(text)).toMatchObject({ code: 2 });
   expect(sent(server)).toEqual([]);
 });

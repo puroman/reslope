@@ -119,10 +119,11 @@ async function findQuote(c: ReslopeClient, slug: string, versionId: string, file
     text += page.text;
     at = page.next;
   }
-  // The server puts a space where a tag was, also in "Tide</b>,". So the text may have one more beside a sign, but never inside a word.
+  // The server puts a space where a tag was: "Tide ," can be "Tide</b>," on the page. Nobody can tell it from a real one, so such a passage counts, but it is not taken.
+  // Nor is a quote copied from that text, with a space before a comma, a full stop or a bracket.
   const pattern = new RegExp(exact.split(" ").map(word => word.match(/[\p{L}\p{M}\p{N}_]+|[^]/gu)!.map(escaped).join("\\s*")).join("\\s+"), "g"), found: [start: number, end: number][] = [];
   for (let match; (match = pattern.exec(text)); pattern.lastIndex = match.index + 1) found.push([match.index, match.index + match[0].length]);
-  if (!found.length) throw new CliError(t("Nothing was written. The text of {file} does not have this passage. Write it as the page shows it, with the same capital letters and punctuation.", { file }), EXIT.failed, { code: "quote_not_found" });
+  if (/ (?:[,)]|\.(?!\S))/.test(exact) || !found.some(([start, end]) => text.slice(start, end).replace(/\s+/g, " ") === exact)) throw new CliError(t("Nothing was written. The text of {file} does not have this passage. Write it as the page shows it, with the same capital letters and punctuation. Leave out punctuation next to bold words and links: the server sees a space there.", { file }), EXIT.failed, { code: "quote_not_found" });
   if (found.length > 1) usage([t("{file} has this passage {n} times. Give a longer quote, also across paragraphs. The title in the browser tab counts too:", { file, n: found.length }),
     ...found.slice(0, 5).map(([start, end]) => "  …" + oneLine(text.slice(Math.max(0, start - 40), end + 40).replace(/\s+/g, " ").trim()) + "…"), ...found.length > 5 ? ["  …"] : []].join("\n"));
   return { exact, prefix: "", suffix: "" };

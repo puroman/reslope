@@ -236,7 +236,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
     // The passage comes back, and the code of the reader finds exactly these words with it.
     // The reader leaves out the button, and the text of the server has it.
-    for (const quote of ["High water at six", "Low water, at noon.", "Unique words", "words High", "Low water at"]) {
+    for (const quote of ["High water at six", "at noon.", "Unique words", "words High", "Low water at"]) {
       const { threadId, passage } = await comments("team", "add", slug, "Unit?", "--file", "index.html", "--quote", quote), { anchor, context } = await read(threadId);
       expect([passage, context.excerpt]).toEqual([quote, quote]);
       const { window } = new JSDOM(source);
@@ -247,6 +247,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     }
     expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "Tide table")).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("2 times") });
     expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "tide")).toMatchObject({ code: 1, value: undefined });
+    expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "water, at noon")).toMatchObject({ code: 1, value: undefined });
     const point = await comments("team", "add", slug, "Here", "--file", "chart.png", "--at", "40,25");
     expect((await read(point.threadId)).anchor).toEqual({ kind: "image", schemaVersion: 1, filePath: "chart.png", region: { kind: "point", point: { x: .4, y: .25 } } });
     expect((await read((await comments("team", "add", slug, "Old", "--file", "guide.pdf", "--page", "2")).threadId)).context).toMatchObject({ excerpt: "Page 2 of 3", rendition: { filePath: "guide.pdf" } });
