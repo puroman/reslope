@@ -316,6 +316,39 @@ and `--status open|resolved` as needed. Managers can use `--aggregate` with `--s
 `continuation.messagesCursor` from context to `comments read --cursor`, then follow the top-level
 `nextCursor` until it runs out.
 
+### Write, answer and close comments
+
+```bash
+reslope comments add SLUG "The second chart has no unit"
+reslope comments add SLUG "Wrong date" --file pages/june.html   # a page of a folder; otherwise the first page
+reslope comments reply SLUG THREAD "Done in version 5"
+git log -1 --format=%B | reslope comments reply SLUG THREAD -   # the text from standard input
+reslope comments edit SLUG THREAD MESSAGE "Done in version 6"
+reslope comments resolve SLUG THREAD THREAD                     # or reopen
+reslope comments react SLUG THREAD MESSAGE 👍                   # --remove takes it back
+reslope comments delete SLUG THREAD MESSAGE --dry-run           # what would go, and what stays
+```
+
+`comments list --json` has the thread IDs and `comments read` the message IDs. What you write appears under your name, so the
+operator token cannot do it. The text is plain, has at most 10,000 characters, and an @name in it mentions nobody.
+
+- **No comment twice.** If the answer of the server is lost, `add` and `reply` exit with 1, say that the comment may have been
+  written, and name the command that shows it. To repeat safely, give your own `--request-id UUID`: the same command with the same ID
+  never writes a second comment. After a new version, `add` with an old ID exits with 4 and writes nothing.
+- **Who hears of it.** Reslope tells nobody about a new thread. An answer gives a notification in Reslope to everybody who follows the
+  thread, except you. Whoever writes in a thread follows it, unless they chose not to.
+- **Changed meanwhile.** `edit`, `delete`, `resolve` and `reopen` read first. If somebody changed the message or thread before the
+  change arrives, they exit with 4 and change nothing. What is already so stays, with `"changed": false`.
+- **`edit`** is for your own messages. Images stay, and so does each mention whose @name is still in the text; `mentionsRemoved` names the others.
+- **`delete`** shows author, date and first line, and asks. Elsewhere than in a terminal, and with `--json`, it needs `--yes`. You can delete your own
+  messages, and any message if you edit or run the artifact. Text, images and mentions go for good. People still see
+  that a comment was deleted, by whom it was written and when. If it was the first message, the thread and its answers stay, but the
+  passage and the place it was about go too.
+- **`resolve` and `reopen`** take several threads, for whoever started them or edits or runs the artifact. Each is changed on its own.
+  Exit code 5: some failed, and each is named with the reason.
+- **Discussion of a separate link.** `add --share-id ID` writes there if you manage the links. Whoever only has the link passes its token
+  with `--share-token` or `RESLOPE_SHARE_TOKEN`.
+
 ### Choose who may comment
 
 ```bash

@@ -173,15 +173,15 @@ author | Collect open comments as one request for an agent | GET /api/v1/artifac
 reader | Read a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}, GET /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments read | reslope_comment_read
 reader | Read the exact context of a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/agent-context | comments context | reslope_comment_context
 reader | Download an image from a comment | GET /api/v1/artifacts/{slug}/comments/attachments/{id} | gap | reslope_comment_image
-reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | gap | -
+reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | comments add --file --share-id --request-id | -
 reader | Comment on an exact place: a quote, a point in a picture, a page of a PDF | POST /api/v1/artifacts/{slug}/comments | gap | -
-reader | Reply | POST /api/v1/artifacts/{slug}/comments/{threadId}/messages | gap | reslope_comment_result
-reader | Edit my message | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | gap | -
-reader | Delete a message | DELETE /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | gap | -
-reader | Resolve or reopen a thread | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/status | gap | reslope_comment_status
+reader | Reply | POST /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments reply --request-id | reslope_comment_result
+reader | Edit my message | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments edit | -
+reader | Delete a message | DELETE /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments delete --yes --dry-run | -
+reader | Resolve or reopen a thread | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/status | comments resolve, comments reopen | reslope_comment_status
 editor | Link the version that answers a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/result, PATCH /api/v1/artifacts/{slug}/comments/{threadId}/result | gap | reslope_comment_result
 reader | Attach or discard an image | POST /api/v1/artifacts/{slug}/comments/attachments, DELETE /api/v1/artifacts/{slug}/comments/attachments/{id} | gap | -
-reader | React to a message | PUT /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions | gap | -
+reader | React to a message | PUT /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions | comments react --remove | -
 reader | Follow or unfollow a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}/subscription, POST /api/v1/artifacts/{slug}/comments/{threadId}/subscription | gap | -
 reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comments/unread, POST /api/v1/artifacts/{slug}/comments/unread | gap | -
 reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | gap | -

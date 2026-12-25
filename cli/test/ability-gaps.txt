@@ -50,15 +50,9 @@ Count comments, by place, author and version | comments summary SLUG
 What may I do in this discussion | access explain SLUG
 Collect open comments as one request for an agent | comments handoff SLUG
 Download an image from a comment | comments image
-Start a thread | comments add SLUG TEXT
 Comment on an exact place: a quote, a point in a picture, a page of a PDF | comments add --quote --at --page
-Reply | comments reply
-Edit my message | comments edit
-Delete a message | comments delete
-Resolve or reopen a thread | comments resolve, comments reopen
 Link the version that answers a comment | comments result
 Attach or discard an image | comments add --image FILE
-React to a message | comments react
 Follow or unfollow a thread | comments follow, comments unfollow
 See unread comments, mark them read | comments unread, comments mark-read
 Find people to mention | comments add --mention EMAIL

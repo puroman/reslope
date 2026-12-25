@@ -12,11 +12,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 18 | 0 | 16 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
-| Comments, likes, notifications | 5 | 0 | 20 |
+| Comments, likes, notifications | 11 | 0 | 14 |
 | Shared data and live connectors | 9 | 3 | 7 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 145 | 10 | 73 |
+| **All** | 151 | 10 | 67 |
 
 ## Signing in and accounts
 
@@ -205,15 +205,15 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Read a thread | reader | `reslope comments read` | `reslope_comment_read` |
 | Read the exact context of a comment | reader | `reslope comments context` | `reslope_comment_context` |
 | Download an image from a comment | reader | Not yet | `reslope_comment_image` |
-| Start a thread | reader | Not yet |  |
+| Start a thread | reader | `reslope comments add --file --share-id --request-id` |  |
 | Comment on an exact place: a quote, a point in a picture, a page of a PDF | reader | Not yet |  |
-| Reply | reader | Not yet | `reslope_comment_result` |
-| Edit my message | reader | Not yet |  |
-| Delete a message | reader | Not yet |  |
-| Resolve or reopen a thread | reader | Not yet | `reslope_comment_status` |
+| Reply | reader | `reslope comments reply --request-id` | `reslope_comment_result` |
+| Edit my message | reader | `reslope comments edit` |  |
+| Delete a message | reader | `reslope comments delete --yes --dry-run` |  |
+| Resolve or reopen a thread | reader | `reslope comments resolve`, `reslope comments reopen` | `reslope_comment_status` |
 | Link the version that answers a comment | editor | Not yet | `reslope_comment_result` |
 | Attach or discard an image | reader | Not yet |  |
-| React to a message | reader | Not yet |  |
+| React to a message | reader | `reslope comments react --remove` |  |
 | Follow or unfollow a thread | reader | Not yet |  |
 | See unread comments, mark them read | reader | Not yet |  |
 | Find people to mention | reader | Not yet |  |

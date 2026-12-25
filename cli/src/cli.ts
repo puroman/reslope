@@ -17,6 +17,7 @@ import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, 
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
 import { filteredFind, filterOptions, type Filters } from "./find-filters.js";
+import { commentWriting } from "./comments-write.js";
 import { jsonText, oneLine, t } from "./i18n.js";
 import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
   type Changes, type Link } from "./link.js";
@@ -1188,7 +1189,7 @@ function reading({ program, client, out, err, emit, json, page, shareNotice }: S
         } else if (r.truncated) err(`(truncated: ${r.chars} characters in total; raise --max-chars to see more)`);
       });
     });
-  const comments = program.command("comments").description(t("Read feedback and exact context before updating the same artifact; never marks comments read"));
+  const comments = program.command("comments").description(t("Read and write comments: read feedback and its exact context before updating the same artifact, answer it and resolve it. No command here marks comments as read"));
   const feedback = (value: unknown) => out(JSON.stringify(value, null, json() ? undefined : 2));
   comments.command("list").argument("<slug>").description(t("Defaults to current version/current entrance; explicit aggregate requires management access"))
     .option("--version-id <id>", t("exact comment version")).option("--share-id <id>", t("filter one discussion in aggregate mode"))
@@ -1545,6 +1546,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   reading(s);
   sharing(s);
   managing(s);
+  commentWriting(s);
   sharedData(s);
   uploading(s);
   signIns(s);
