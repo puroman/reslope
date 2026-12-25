@@ -479,7 +479,7 @@ it("tells in Settings how the library is, where its data is and how much space i
   process.kill(server(), "SIGKILL");
   await says(`${name} stopped`, 25_000);
   await says(/This disk has [\d.]+ [GM]B left\. Nothing can be saved/);
-  await until(async () => await focused() === "Restart", "Restart has lost the keyboard");
+  assert.equal(await focused(), "Restart");
   await press("Show data folder");
   await until(() => app.shown.length === 3, "The folder is not shown");
   await app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);

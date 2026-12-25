@@ -328,7 +328,11 @@ let facts: LibraryFacts | null = null;
 async function learn() {
   facts = await app.library();
   // A form keeps what was typed in it.
-  if (screen !== "add") draw();
+  if (screen === "add") return;
+  const pressed = document.activeElement?.closest("button")?.textContent;
+  draw();
+  // Another number makes the screen a new one, and the keyboard goes on at the same button.
+  if (pressed && document.activeElement === document.body) [...document.querySelectorAll("button")].find(({ textContent }) => textContent === pressed)?.focus();
 }
 const size = (bytes: number) => bytes >= 1e9 ? t("{size} GB", { size: (bytes / 1e9).toFixed(1).replace(".0", "") }) : t("{size} MB", { size: Math.round(bytes / 1e6) });
 
