@@ -195,6 +195,7 @@ test("SSR uses the account feed privately and shows a visitor the Public view wi
   assert.equal(visitor.status, 200);
   const publicHtml = await visitor.text();
   assert.match(publicHtml, /Public field guide/);
+  assert.doesNotMatch(publicHtml, /data-ui-action="upload"/, "a visitor without an account cannot upload");
   assert.doesNotMatch(publicHtml, /Sample Member|Team planning notes|synthetic-private-user-id/);
   assert.ok(api.requests.filter(request => !request.path.endsWith("/feed")).every(request =>
     request.cookie === undefined && request.protocol === undefined && request.authorization === undefined));
