@@ -337,6 +337,8 @@ describe("Giving up an upload", () => {
     await open(other);
     // Even the same answer in another account is outside this cancellation.
     await rbacQuery("UPDATE publish_operations SET result=$1 WHERE owner_key=$2", [JSON.stringify(first), "u:" + other.id]);
+    // The clock of the server that took the key can be ahead of the one that opened the upload.
+    await rbacQuery("UPDATE publish_operations SET expires_at=expires_at+60000 WHERE owner_key=$1", ["u:" + owner.id]);
     expect(await cancel(first.versionId, owner.headers)).toEqual([200, true]);
     expect(await open(owner)).not.toEqual(first);
     expect(await open(owner, secondKey)).toEqual(second);
