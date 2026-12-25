@@ -76,9 +76,9 @@ async function shoot(system, command, states, out) {
 /** Width and height in a PNG's header. */
 const size = async path => { const head = await readFile(path); return [head.readUInt32BE(16), head.readUInt32BE(20)]; };
 
-/** What the state `reader-dialog` shows: a page that asks something when its button is pressed. */
+/** The artifact in the states of the reader: a page with a button that asks something, and a link that leads nowhere. */
 const asking = `<!doctype html><meta name="viewport" content="width=device-width"><style>body { margin: 72px 20px; font: 16px/24px system-ui; } button { font: inherit; }</style>
-<h1>Q3 revenue review</h1><p>Net revenue closed at $4.82M, 9% above plan.</p><button onclick="confirm('Remove this row from the plan?')">Remove row</button>`;
+<h1>Q3 revenue review</h1><p>Net revenue closed at $4.82M, 9% above plan.</p><button onclick="confirm('Remove this row from the plan?')">Remove row</button><p><a href="next.html">Next page</a></p>`;
 
 /** Both pictures at the same scale: one CSS pixel is one point of the phone. */
 async function pair(state, mode, system, points, { prototypes, out }) {
@@ -127,7 +127,7 @@ for (const name of ["app", "prototype"]) await mkdir(join(folders.out, name), { 
 await readdir(folders.prototypes); // Stops here if the folder is mistyped.
 // A run that fails leaves no page with old and new pictures.
 for (const state of states) await rm(join(folders.out, `${state}.html`), { force: true });
-const server = states.includes("reader-dialog") && createServer((_, response) => response.writeHead(200, { "content-type": "text/html" }).end(asking)).listen(47811, "127.0.0.1");
+const server = states.some(state => state.startsWith("reader-")) && createServer(({ url }, response) => response.writeHead(url.endsWith("/") ? 200 : 404, { "content-type": "text/html" }).end(asking)).listen(47811, "127.0.0.1");
 // Waits for both, so that a failure on one does not leave the other in dark mode.
 const runs = await Promise.allSettled(devices.map(async system => [system, await shoot(system, values[system], states, folders.out)]));
 if (server) { server.close(); server.closeAllConnections(); }

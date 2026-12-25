@@ -1,10 +1,11 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
+import { useCallback, useEffect, useRef, type ComponentRef } from "react";
 import { BackHandler, Keyboard, Pressable, TextInput, View } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { Icon } from "./icon";
 import type { IconName } from "./icons";
+import { useKeyboardHeight } from "./keyboard";
 import type { SearchFieldProps } from "./search-field";
 
 const Side = ({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) => (
@@ -16,15 +17,7 @@ const Side = ({ icon, label, onPress }: { icon: IconName; label: string; onPress
 /** Material's search bar in place of the header, which has the button that opens it. The one of Compose does not say what
     the person types and takes no word from the app, so this is a text field with its measures. */
 export function SearchField({ name, open, text, onText, onSend, onClose, children }: SearchFieldProps) {
-  const insets = useSafeAreaInsets(), typed = useRef(""), field = useRef<ComponentRef<typeof TextInput>>(null), [keyboard, setKeyboard] = useState(0);
-  useEffect(() => {
-    // It lies over the page, and its height does not count what the system has below it.
-    const events = [
-      Keyboard.addListener("keyboardDidShow", ({ endCoordinates }) => setKeyboard(endCoordinates.height)),
-      Keyboard.addListener("keyboardDidHide", () => setKeyboard(0)),
-    ];
-    return () => events.forEach(event => event.remove());
-  }, []);
+  const insets = useSafeAreaInsets(), typed = useRef(""), field = useRef<ComponentRef<typeof TextInput>>(null), keyboard = useKeyboardHeight();
   useFocusEffect(useCallback(() => {
     if (!open) return;
     const { remove } = BackHandler.addEventListener("hardwareBackPress", () => { onClose(); return true; });

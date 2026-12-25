@@ -42,7 +42,17 @@ const BackHandler = { addEventListener: (_, back) => { wayBack.push(back); retur
 /** What waits for the keyboard, by the name of the event. */
 globalThis.keyboard = {};
 const Keyboard = { ...web.Keyboard, addListener: (name, told) => { keyboard[name] = told; return { remove: () => { delete keyboard[name]; } }; } };
-mock.module("react-native", () => ({ ...web, BackHandler, Keyboard, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
+/** VoiceOver's own gesture for back, as the page on the screen takes it. An iPhone lays a view that may collapse beside its
+    children, and then the gesture does not come from inside them. */
+const View = ({ onAccessibilityEscape, ...props }) => {
+  useEffect(() => {
+    if (!onAccessibilityEscape || props.collapsable !== false) return;
+    globalThis.voiceOverBack = onAccessibilityEscape;
+    return () => { delete globalThis.voiceOverBack; };
+  }, [onAccessibilityEscape, props.collapsable]);
+  return createElement(web.View, props);
+};
+mock.module("react-native", () => ({ ...web, BackHandler, Keyboard, View, Pressable, TextInput, FlatList, Image, PlatformColor: name => name }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
@@ -130,20 +140,29 @@ const CardLink = ({ children, ...props }) => {
 const Link = Object.assign(props => createElement(props.asChild ? CardLink : TextLink, props), { Trigger: () => null, Menu: () => null, MenuAction: () => null });
 mock.module("expo-router", () => ({
   Link,
-  Stack: { Screen: ({ options: { title, headerLeft } }) => title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title), SearchBar, Toolbar },
+  Stack: { Screen: ({ options: { title, headerLeft, statusBarStyle } }) => { useEffect(() => { if (statusBarStyle) bars.clock = statusBarStyle; }, [statusBarStyle]); return title && createElement(web.Text, { role: "heading" }, headerLeft ? headerLeft({}) : title); }, SearchBar, Toolbar },
   Redirect: ({ href }) => { useEffect(() => { phone.went.push(`redirect ${href}`); }, [href]); return null; },
-  router: Object.fromEntries(["navigate", "dismissTo"].map(way => [way, to => { phone.went.push(`${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
+  router: Object.fromEntries(["navigate", "dismissTo", "back"].map(way => [way, to => { phone.went.push(to === undefined ? way : `${way} ${typeof to === "string" ? to : JSON.stringify(to)}`); }])),
   // A "leave" event stands for another screen that opens over this one, and "back" for its end.
-  useFocusEffect: effect => useEffect(() => {
-    let end = effect();
-    const leave = () => { end?.(); end = undefined; }, back = () => { leave(); end = effect(); };
-    window.addEventListener("leave", leave);
-    window.addEventListener("back", back);
-    return () => { window.removeEventListener("leave", leave); window.removeEventListener("back", back); leave(); };
-  }, [effect]),
+  useFocusEffect: effect => {
+    const behind = useRef(false);
+    useEffect(() => {
+      let end = behind.current ? undefined : effect();
+      const stop = () => { end?.(); end = undefined; };
+      const leave = () => { behind.current = true; stop(); }, back = () => { behind.current = false; stop(); end = effect(); };
+      window.addEventListener("leave", leave);
+      window.addEventListener("back", back);
+      return () => { window.removeEventListener("leave", leave); window.removeEventListener("back", back); stop(); };
+    }, [effect]);
+  },
   useLocalSearchParams: () => Object.fromEntries(new URLSearchParams(window.location.search)),
 }));
-mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
+mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0, useTheme: () => ({ dark: false }) }));
+/** How the clock and Android's buttons are drawn now. */
+globalThis.bars = {};
+const bar = name => ({ style }) => { useEffect(() => { bars[name] = style; }, [style]); return null; };
+mock.module("expo-status-bar", () => ({ StatusBar: bar("clock") }));
+mock.module("expo-navigation-bar", () => ({ NavigationBar: bar("buttons") }));
 mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
 mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null }));
 /** The theme the app asked for last, and the one that what lies behind the pages was made for. */

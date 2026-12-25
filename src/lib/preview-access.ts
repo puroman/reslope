@@ -25,6 +25,7 @@ import { policy } from "@/lib/settings";
 import { canReadVersion, linkVisitor, readableVersionFilter, readAccess, requestShareAccess, shareTokenFromRequest } from "@/lib/share";
 import { mainSharingActive, mainSharingRole } from "@/lib/main-link";
 import { thumbnailCaptureCurrent } from "@/lib/thumbnail-grant";
+import { auditor } from "@/lib/token-powers";
 import type { ShareRow, Site } from "@/lib/types";
 import { readerVersionAllowed } from "@/lib/version-access";
 
@@ -134,7 +135,7 @@ export async function authorizePreview(request: Request, stored: Site, key: stri
   const access = await readAccess(request, site, session);
   const management = await managementRole(request, site, session) ?? (await resolveAdmin(request, session) ? "platform-admin" : null);
   if (management && access !== "admin") {
-    await recordRbacAudit(rbacQuery, site.tenantId, session?.userId ?? null, "site.read", site.id, managementReason(request) ?? "Administrative preview");
+    await recordRbacAudit(rbacQuery, site.tenantId, auditor(session), "site.read", site.id, managementReason(request) ?? "Administrative preview");
   }
   const { source } = await resolveAuthority(resolveViewer(request, session), site), anonId = anonIdFromRequest(request);
   const share = link && readerVersionAllowed(site, versionId, link.versionId) ? link : receipt;

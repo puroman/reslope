@@ -40,6 +40,7 @@ import { checkRateLimit, clientKey, RateLimitError } from "@/lib/ratelimit";
 import { csrfSafe, isSameOrigin } from "@/lib/session";
 import { canReadVersion, requestShareAccess } from "@/lib/share";
 import { editSite } from "@/lib/sites";
+import { auditor } from "@/lib/token-powers";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 type DataCode = "invalid_argument" | "conflict" | "quota_exceeded" | "resource_exhausted" |
@@ -215,7 +216,7 @@ function accessPolicy(request: Request, admission: Admission, asLevel?: DataLeve
 
 async function auditManagement(request: Request, { site, management, session }: Admission, action: string) {
   const reason = managementReason(request);
-  if (management && reason) await recordRbacAudit(rbacQuery, site.tenantId, session?.userId ?? null, action, site.id, reason);
+  if (management && reason) await recordRbacAudit(rbacQuery, site.tenantId, auditor(session), action, site.id, reason);
 }
 
 function limitAnonymousRead(request: Request, admission: Admission) {
@@ -547,12 +548,12 @@ export async function prepareArtifactDataExport(
   if (refreshed.cursorScope !== cursorScope) {
     throw new DataHttpError(503, "unavailable", "Data access changed during export. Retry the request.");
   }
-  const actorId = admission.session.userId;
+  const by = auditor(admission.session);
   const reason = managementReason(request) ?? "Data export";
   return {
     bytes, filename: `${admission.site.slug}-data.${format}`,
     contentType: format === "sqlite" ? "application/vnd.sqlite3" : "application/json",
-    audit: (q: RbacQuery) => recordRbacAudit(q, admission.site.tenantId, actorId, "site.data.export", siteId, reason),
+    audit: (q: RbacQuery) => recordRbacAudit(q, admission.site.tenantId, by, "site.data.export", siteId, reason),
   };
 }
 
@@ -613,7 +614,7 @@ export const restore = dataHandler(async (request, siteId) => {
       if (paths.some(path => !live.canWrite(path))) invalid("Data restore is not allowed by the write rules.");
       const generations = `Restored data generation ${generation} as ${nextGeneration}`;
       const reason = managementReason(request);
-      await recordRbacAudit(q, live.site.tenantId, live.session.userId, "site.data.restore", siteId,
+      await recordRbacAudit(q, live.site.tenantId, auditor(live.session), "site.data.restore", siteId,
         reason ? `${generations}. ${reason}` : generations);
     },
   });

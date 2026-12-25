@@ -23,6 +23,7 @@ export const icons = {
   forward: Icon.select({ ios: "chevron.forward", android: import("@expo/material-symbols/chevron_right.xml") }),
   history: Icon.select({ ios: "clock.arrow.circlepath", android: import("@expo/material-symbols/history.xml") }),
   key: Icon.select({ ios: "key", android: import("@expo/material-symbols/key.xml") }),
+  missing: Icon.select({ ios: ios26 ? "text.page.slash" : "doc.text", android: import("@expo/material-symbols/scan_delete.xml") }),
   more: Icon.select({ ios: "ellipsis", android: import("@expo/material-symbols/more_vert.xml") }),
   "no-answer": Icon.select({ ios: "icloud.slash", android: import("@expo/material-symbols/cloud_off.xml") }),
   notifications: Icon.select({ ios: "bell", android: import("@expo/material-symbols/notifications.xml") }),
