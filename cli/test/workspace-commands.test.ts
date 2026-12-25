@@ -484,6 +484,8 @@ it("artifacts finds any artifact in a workspace for its administrator, 50 at onc
   state.requests = [];
   for (const args of [["--query", "x".repeat(101)], ["--cursor", "-1"]]) expect((await run("design", ...args)).code).toBe(2);
   expect(state.requests).toEqual([]);
+  for (const reply of [{}, { artifacts: [] }, { nextCursor: null }, { artifacts: [], nextCursor: "\u001b[2J" }])
+    expect(await workspace(server, { token, intercept: (_, url) => url.pathname.endsWith("/artifacts") ? Response.json(reply) : undefined })("artifacts", "design", "--json"), JSON.stringify(reply)).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("incomplete answer") } });
   // Bo is only a member, and nobody asks with the everyday sign-in.
   expect(await workspace(server, { token: state.empowered(["workspaces"], "bo@example.com") })("artifacts", "design", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "role_required" } });
   expect(await workspace(server, { token: server.token("ann@example.com") })("artifacts", "design", "--json")).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope" } });

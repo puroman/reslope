@@ -14,10 +14,10 @@ import { ending, placeFor, writePrivate } from "./saved-files.js";
 export function downloading(artifacts: Command, { make, base, io, emit, next }: Session, { asAdmin, save, say }: AdminTools) {
   interface Words { feature: string; old: string; role: string; missing: string; doubt: string }
   /** One request about anybody's artifact, which the server records before it answers. Only its administrators may send one. */
-  async function recorded<T extends object>(slug: string, { feature, old, role, missing, doubt }: Words, need: (keyof T)[], send: (c: ReslopeClient) => Promise<T>) {
+  async function recorded<T extends object>(slug: string, { feature, old, role, missing, doubt }: Words, send: (c: ReslopeClient) => Promise<T>) {
     // Asked without a token, and before the reason leaves this computer.
     if (!(await make(base(), null).features()).includes(feature)) throw new CliError(t(old, { base: base() }), EXIT.failed, { code: "not_supported" });
-    return asAdmin(c => save(() => send(c), { need, next: next("admin log"), doubt: () => doubt + " " + t("Look before you repeat it, because each request is recorded. With the power admin: {command}", { command: next("admin log") }) }).catch(error => {
+    return asAdmin(c => save(() => send(c), { next: next("admin log"), doubt: () => doubt + " " + t("Look before you repeat it, because each request is recorded. With the power admin: {command}", { command: next("admin log") }) }).catch(error => {
       const { status, code } = answer(error) ?? {};
       if (code === "role_required") throw new CliError(role, EXIT.failed, { cause: error, code, denied: false, next: null });
       if (status !== 404) throw error;
@@ -37,7 +37,11 @@ export function downloading(artifacts: Command, { make, base, io, emit, next }: 
         role: t("Only an administrator of the server can list the versions of somebody else's artifact."),
         missing: t("There is no such artifact, it is deleted, or its workspace is disabled."),
         doubt: t("The server may have recorded this look with your reason already."),
-      }, ["versions"], c => c.versionsAsAdmin(slug, reason));
+      }, async c => {
+        const sent = await c.versionsAsAdmin(slug, reason);
+        if (!Array.isArray(sent.versions)) throw new Error(t("The server sent an empty or incomplete answer."));
+        return sent;
+      });
       const effects = [t("The server recorded this look with your reason. The artifact's owner sees both, but not who it was. Administrators see that too.")];
       emit({ slug, currentVersionId, versions, recorded: true, effects }, () => {
         for (const { id, createdAt, source } of versions) io.out([id, when(createdAt), source ?? "", id === currentVersionId ? "current" : ""].map(oneLine).join("\t").trimEnd());
@@ -61,7 +65,7 @@ export function downloading(artifacts: Command, { make, base, io, emit, next }: 
         missing: asked === undefined ? t("There is no such artifact, it is deleted, or its workspace is disabled.")
           : [t("There is no such artifact or version, the artifact is deleted, or its workspace is disabled."), t("The server may have recorded this with your reason already."), t("See its versions: {command}", { command: next("admin artifacts versions --reason=REASON", slug) })].join("\n"),
         doubt: t("No file was saved, but the server may have recorded the download with your reason already."),
-      }, [], async c => {
+      }, async c => {
         const sent = await c.downloadAsAdmin(slug, reason, asked);
         // Such as the page of a gateway.
         if (!sent.versionId || !sent.bytes.length || /^(text\/|application\/json)/i.test(sent.type ?? "")) throw new Error(t("The server did not send an archive."));

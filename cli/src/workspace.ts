@@ -234,7 +234,7 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
 
   reads(workspace.command("show")).description(t("Show a workspace: its numbers, the artifacts changed last, and the latest records of who changed its members, roles and settings"))
     .argument("<workspace>", id)
-    .addHelpText("after", t("The titles of private and deleted artifacts appear here too. A terminal shows the first {shown} artifacts and records, --json up to {sent} of each. A reason can be JSON of the server; it is passed on as text. To find any other artifact: reslope workspace artifacts.", { shown: SHOWN, sent: SENT }))
+    .addHelpText("after", t("The titles of private and deleted artifacts appear here too. A terminal shows the first {shown} artifacts and records, --json up to {sent} of each. A reason can be JSON of the server; it is passed on as text. To find any other artifact that is not deleted: reslope workspace artifacts.", { shown: SHOWN, sent: SENT }))
     .action((name: string) => manage(async (c, rows) => {
       const row = await find(c, rows, name), { sites, audit } = await c.workspace(row.id);
       const artifacts = sites.map(artifactView), records = audit.map(recordView);
@@ -260,7 +260,10 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
       return manage(async (c, rows) => {
         const row = await find(c, rows, name), show = next("workspace show", row.id);
         if (!(await c.features()).includes("workspace-artifacts")) throw new CliError(t("{base} cannot search in one workspace: its version is too old. See the artifacts changed last: {command}", { base: base(), command: show }), EXIT.failed, { code: "not_supported", next: show });
-        const { artifacts: found, nextCursor } = await c.workspaceArtifacts(row.id, { q: query, cursor }), artifacts = found.map(artifactView);
+        const { artifacts: found, nextCursor } = await c.workspaceArtifacts(row.id, { q: query, cursor });
+        // Such as the page of a gateway. It must not read as "none", nor hide that there are more.
+        if (!Array.isArray(found) || nextCursor !== null && !/^\d+$/.test(nextCursor)) throw new CliError(t("The server sent an empty or incomplete answer."), EXIT.failed);
+        const artifacts = found.map(artifactView);
         emit({ workspace: workspaceView(row), artifacts, nextCursor }, () => {
           if (!artifacts.length) say([t(cursor ? "No more artifacts." : query ? "No artifacts match." : "No artifacts.")]);
           for (const artifact of artifacts) io.out(artifactLine(artifact));

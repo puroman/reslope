@@ -3242,7 +3242,7 @@ Arguments:
 
 Options:
   -h, --help  display help for command
-The titles of private and deleted artifacts appear here too. A terminal shows the first 10 artifacts and records, --json up to 200 of each. A reason can be JSON of the server; it is passed on as text. To find any other artifact: reslope workspace artifacts.",
+The titles of private and deleted artifacts appear here too. A terminal shows the first 10 artifacts and records, --json up to 200 of each. A reason can be JSON of the server; it is passed on as text. To find any other artifact that is not deleted: reslope workspace artifacts.",
 }
 `;
 
