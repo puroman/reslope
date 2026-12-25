@@ -326,7 +326,7 @@ library shared as `private` still lists your public artifacts to whoever has its
 | `--audience` | Who can open the artifacts |
 | --- | --- |
 | `private` | Only you, and people whom you gave access |
-| `team` | Members of the workspace of each artifact, except guests. An account without an organization cannot choose it (exit code 2), while `access <slug> team` then means every signed-in person except guests |
+| `team` | Members of the workspace of each artifact, except guests. An account without an organization cannot choose it (exit code 2). `access <slug> team` differs: for an artifact outside the workspace of an organization it means every signed-in person except guests |
 | `login` | Every signed-in person on the server, except guests |
 | `unlisted` | Anyone who has the link, without signing in |
 | `public` | Everybody, and it is listed in Discover |
