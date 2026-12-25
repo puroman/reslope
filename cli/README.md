@@ -36,15 +36,17 @@ server settings can change that. Check the returned URL and access before sharin
 | Setting | First match wins |
 | --- | --- |
 | Server | `--account <name>`, `--base <url>`, `RESLOPE_URL`, saved address |
-| Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts) |
+| Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts). `admin` and `workspace` use its [extra powers](#administer-under-your-own-name) |
 | Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
 | Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
 | Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
 
-Browser sign-in is separate. `logout` removes the local token only. It neither revokes the
-credential on the server nor unsets an environment override.
+Browser sign-in is separate. `logout` forgets the saved tokens and ends them on the server. If the server cannot be
+reached or is too old, they are only forgotten here: the command says until when they still work, exits with 0 and has
+`endedOnServer: false` in `--json`. It never ends or unsets a token in `RESLOPE_TOKEN`.
 
 Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
+`powers` has the extra powers and when they end, as the server says, or is `null`.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
 `unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
 leave operators unidentified. `whoami` exits with code 3 when the server does not accept the token,
@@ -69,7 +71,7 @@ makes it current. Another account on the same server gets its own connection.
 reslope login --base https://your-host.example   # approve as the account you want to add
 reslope accounts                                 # names, accounts, servers; * marks the current one
 reslope accounts use anna@work                   # current for later commands
-reslope accounts remove anna@work                # remove it and forget its token
+reslope accounts remove anna@work                # remove it and end its tokens
 reslope find --account anna@work                 # this call only
 reslope mcp --account anna@work                  # an MCP relay that stays on this account
 ```
@@ -81,10 +83,10 @@ reslope mcp --account anna@work                  # an MCP relay that stays on th
   server, `--base` and linked folders stop and ask for `--account`.
 - **Linked folders:** `push`, `pull` and `status` use the connection for the folder's server, even if
   another server is current. `RESLOPE_URL` and `RESLOPE_TOKEN` turn this off.
-- **`logout`** forgets the token and keeps the connection, so `login` can renew it. `whoami` names
+- **`logout`** ends the tokens and keeps the connection, so `login` can renew it. `whoami` names
   the connection in use.
 - **Storage:** `connections.json` lists connections without tokens. Each token is in
-  `credentials/<id>` with mode 0600.
+  `credentials/<id>` with mode 0600, and one with extra powers beside it in `credentials/<id>.powers`.
 - **Earlier versions:** the first run takes over the stored server and token as the first connection.
   The current connection is also written to `config.json` and `tokens/<host>`, where an earlier
   `reslope` looks.
@@ -506,12 +508,36 @@ reslope data export SLUG -o reviews.sqlite
 - Data managers can export to a new file. SQLite defaults to `<slug>-data.sqlite`. JSON needs
   `--collection` and goes to stdout unless you give `--out`.
 
+## Administer under your own name
+
+An everyday sign-in cannot administer anything, whatever your role. Add the power to it for 30 days:
+
+```bash
+reslope login --allow admin                # a person approves it in the browser
+reslope whoami                             # shows the powers and when they end
+reslope logout --powers                    # ends them; you stay signed in
+```
+
+| `--allow` | What works with it | Who can approve it |
+| --- | --- | --- |
+| `admin` | Every command of `admin` and `workspace` | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
+| `workspaces` | `workspace show`, `rename`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
+| `sign-ins` | No command yet | Everybody, for their own account |
+
+- **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
+  powers you have and the new ones together. The new token then replaces the old one.
+- **A person has to approve,** with the account that is signed in here. An agent can run the command and pass on the link.
+  If another account approves, the new token is ended and nothing is stored.
+- **Everyday commands never use it.** The token is stored beside the everyday one, and only `admin` and `workspace` send it.
+  The server's log names you.
+- **The server checks your role each time.** Without the power a command exits with 3, and `next` is the `login --allow` that
+  helps. Without the role it exits with 1, and the message says who can give it.
+- **It needs a server with the feature `token-scopes`.** `login --allow` says so before it opens anything.
+
 ## Administer a server
 
-These commands need the operator token of the server, its `RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. An
-ordinary personal sign-in does not administer from the command line, whatever its role. A personal token of an
-administrator does if it was [given the power `admin`](../docs/API.md#give-a-token-extra-powers). Accounts with a verified address in
-`RESLOPE_ADMIN_EMAILS` use the administration pages in the browser. The server decides; the commands pass on its refusal.
+These commands need the power `admin` ([see above](#administer-under-your-own-name)), or the operator token of the server, its
+`RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. The server decides; the commands pass on its refusal.
 
 ```bash
 reslope admin status                       # accounts, artifacts, storage, setup, last actions
@@ -758,9 +784,10 @@ reslope admin apply server.yaml --prune --yes
 
 ## Manage workspaces and their members
 
-`workspace list` shows everybody their own workspaces and roles. Everything else needs the operator token, as in
-[Administer a server](#administer-a-server): the server refuses a personal token here, also that of a workspace
-administrator, who uses the browser.
+`workspace list` shows everybody their own workspaces and roles, and an administrator of the server all of them. The rest
+needs [extra powers](#administer-under-your-own-name) or the operator token. With `--allow workspaces`, `show`, `rename`, and
+`members list`, `set` and `remove` work in the workspaces you administer. There, `set` and `remove` find a person only among the
+members. `create`, `disable`, `enable` and `members add` need `--allow admin`.
 
 ```bash
 reslope workspace list
@@ -869,7 +896,7 @@ Every command follows this table.
 | 0 | Done | |
 | 1 | Failed. Also: not found, or not allowed | Read the message |
 | 2 | Wrong usage | Change the command |
-| 3 | Sign in needed: no token, or the server does not accept it | `reslope login`, or replace `RESLOPE_TOKEN` |
+| 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN` |
 | 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
 | 6 | Differences found, only from `admin diff`. A result, so no error is printed | Read the differences |
@@ -883,8 +910,8 @@ Every command follows this table.
   prints a warning on standard error.
 - **An accepted token without a personal account,** such as an operator's, exits with 1 and
   `personal_sign_in_required` where a command needs your own library, for example `folders list`.
-- **A token that may not administer the server** exits with 1 and `administrator_required` in every `admin` command, and in
-  every `workspace` command except `list`.
+- **In `admin` and `workspace` commands,** a sign-in without the power exits with 3 and `insufficient_scope`, and a person without the
+  role with 1 and `role_required`. A server from before the extra powers says neither: then it is 1 and `administrator_required`.
 - **`operation_in_progress` exits with 1.** The same publication is still being finished, so nothing changed
   meanwhile.
 - **`push` exits with 5 if it saved the artifact but could not write `.reslope.json`.** The message says how
@@ -902,7 +929,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `administrator_required`, `invalid_file`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `invalid_file`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and

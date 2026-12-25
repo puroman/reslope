@@ -6,7 +6,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
-| Signing in and accounts | 7 | 4 | 7 |
+| Signing in and accounts | 10 | 4 | 6 |
 | Publishing and editing | 20 | 0 | 11 |
 | Finding and reading | 11 | 3 | 17 |
 | Versions and status | 4 | 0 | 2 |
@@ -16,7 +16,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 106 | 10 | 109 |
+| **All** | 109 | 10 | 108 |
 
 ## Signing in and accounts
 
@@ -24,7 +24,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | Sign in on this machine (a person approves in the browser) | anyone | `reslope login` |  |
 | Sign out, forget the stored token | anyone | `reslope logout` |  |
-| End this sign-in on the server too | signed-in person | Not yet |  |
+| End this sign-in on the server too | signed-in person | `reslope logout` |  |
+| Add powers to a sign-in for 30 days, to administer from the command line | signed-in person | `reslope login --allow` |  |
+| End only these powers | signed-in person | `reslope logout --powers` |  |
 | See who is signed in | anyone | `reslope whoami` | `reslope_connection` |
 | See my upload and data limits | signed-in person | `reslope whoami` | `reslope_connection` |
 | List connections on this machine | anyone | `reslope accounts list` |  |

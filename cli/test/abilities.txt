@@ -10,7 +10,9 @@
 ## Signing in and accounts
 anyone | Sign in on this machine (a person approves in the browser) | POST /api/v1/device/start, POST /api/v1/device/poll | login | -
 anyone | Sign out, forget the stored token | - | logout | -
-signed-in person | End this sign-in on the server too | DELETE /api/v1/me/tokens/current | gap | -
+signed-in person | End this sign-in on the server too | DELETE /api/v1/me/tokens/current | logout | -
+signed-in person | Add powers to a sign-in for 30 days, to administer from the command line | POST /api/v1/device/start | login --allow | -
+signed-in person | End only these powers | DELETE /api/v1/me/tokens/current | logout --powers | -
 anyone | See who is signed in | GET /api/v1/auth/me | whoami | reslope_connection
 signed-in person | See my upload and data limits | GET /api/v1/auth/me | whoami | reslope_connection
 anyone | List connections on this machine | - | accounts list | -

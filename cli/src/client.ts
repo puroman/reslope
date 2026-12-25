@@ -157,12 +157,12 @@ export interface DeviceStart {
 export type DevicePoll =
   | { status: "pending" }
   | { status: "expired" }
-  | { status: "approved"; token: string; user: { email?: string; id?: string } };
+  | { status: "approved"; token: string; user: { email?: string; id?: string }; scopes?: string[]; expiresAt?: number | null };
 
 export interface Folder { id: string; name: string; createdAt: number }
 /** For the shared data of one artifact. */
 export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations: number }
-export interface Me { operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
+export interface Me { token?: { scopes?: string[]; expiresAt?: number | null }; operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
 
 /**
  * Why the server does not accept a token, or null when it does. Undefined when it does not say: servers before 0.2.0
@@ -414,7 +414,19 @@ export class ReslopeClient {
       if (error instanceof ApiError && error.status === 401) return error.code ?? "token_rejected";
     }
   }
-  deviceStart() { return this.post<DeviceStart>("/api/v1/device/start"); }
+  /** Extra powers need the feature `token-scopes`. */
+  deviceStart(ask?: { name: string; scopes: string[] }) { return this.post<DeviceStart>("/api/v1/device/start", ask); }
+  /** Ends the token of this client on the server. False if it may still work there. */
+  async endToken() {
+    const signal = AbortSignal.timeout(15_000);
+    try {
+      // Without the feature, the address would mean a token with the ID "current".
+      const { features } = await this.request<{ features?: string[] }>("GET", "/api/v1/instance", { retry: false, mcp: { signal } });
+      if (!features?.includes("token-sign-out")) return false;
+      await this.request("DELETE", "/api/v1/me/tokens/current", { retry: false, mcp: { signal } });
+      return true;
+    } catch (error) { return error instanceof ApiError && error.status === 401 && !!error.code?.startsWith("token_"); }
+  }
   devicePoll(device_code: string) { return this.post<DevicePoll>("/api/v1/device/poll", { device_code }); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
   private preflight() {

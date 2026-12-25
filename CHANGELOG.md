@@ -18,6 +18,8 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Keep the configuration of a server in a file.** `reslope admin export` writes settings, tag groups, workspaces and members as YAML, `reslope admin diff` shows where a file and the server differ, and `reslope admin apply` brings the server to the file. It removes nobody, unless you add `--prune`: then members and tag groups that you deleted from the file go from the server too. They need the operator token. ([details](cli/README.md#the-configuration-as-a-file))
 - **See why an upload failed, and try it again without sending the files.** `reslope uploads` lists the folders and archives you submitted, shows one with the reason it failed, retries it, or gives it up. `uploads operation` finds a publication by its key, and `uploads handoff` lets a machine without your credentials send an archive. `reslope whoami` also shows the limits for uploads and data. ([details](cli/README.md#look-after-an-upload))
 
+- **Administer from the command line under your own name.** After `reslope login --allow admin` and your approval in the browser, `reslope admin` and `reslope workspace` work for 30 days without the operator token. `--allow workspaces` is for the workspaces you administer. `reslope logout` now also ends the sign-in on the server. ([details](cli/README.md#administer-under-your-own-name))
+
 ### Changed
 
 - **Share is one short dialog.** Add people, give each one role, and choose who can open the link and whether they can view or edit. Before the link opens to more or fewer people, the dialog says what changes, and "Stop all sharing" names everyone who loses it. While access can't be loaded, no level is shown.
