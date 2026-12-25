@@ -444,7 +444,7 @@ Arguments:
 
 Options:
   -h, --help  display help for command
-Exit codes: 0 no differences, 6 differences, 2 the file is wrong; then every problem is named with its place. What the file does not mention is not a difference: it is listed as only on the server. The file has names and email addresses of members, but no secret: no token, passcode, key or address of a link.",
+Exit codes: 0 no differences, 6 differences, 2 the file is wrong; then every problem is named with its place. What the file does not mention is not a difference: it is listed as only on the server. The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link.",
   "reslope admin export": "Usage: reslope admin export [options]
 
 Write the settings, tag groups, workspaces and members of the server as YAML.
@@ -455,7 +455,7 @@ Options:
                 standard output)
   --force       replace the file if it exists
   -h, --help    display help for command
-The file has names and email addresses of members, but no secret: no token, passcode, key or address of a link. A setting is null when the environment decides. With --json the same content is one JSON value; with --out too, the file is YAML and the answer names it.",
+The file has names of workspaces and email addresses of members. In signInDomains and signInEmails it also has the domains and addresses that are allowed to sign in, also of people without an account. It has no secret: no token, passcode, key or address of a link. A setting is null when the environment decides. With --json the same content is one JSON value; with --out too, the file is YAML and the answer names it.",
   "reslope admin log": "Usage: reslope admin log [options]
 
 Show what administrators did on this server, newest first

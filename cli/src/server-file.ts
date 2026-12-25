@@ -4,6 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { invalid, items, readSettings } from "./admin-config.js";
+import { groupNormal } from "./admin-server.js";
 import type { AdminAccount, AdminSetting, ReslopeClient, TagGroup } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { CliError, EXIT } from "./outcome.js";
@@ -42,7 +43,7 @@ export async function readServer(c: ReslopeClient): Promise<ServerState> {
     const found = await outline(c), { groups } = await c.tagGroups(), workspaces: FileWorkspace[] = [];
     for (const row of found.workspaces) {
       const { members } = await c.members(row.id);
-      workspaces.push({ ...row, members: members.map(({ user_id: id, email, role }) => ({ id, email, role })).sort(byId) });
+      workspaces.push({ ...row, members: members.map(({ user_id: id, email, role }) => ({ id, email: email?.trim() ? email : null, role })).sort(byId) });
     }
     if (JSON.stringify(await outline(c)) === JSON.stringify(found)) return { ...found, tagGroups: groups.map(({ name, label }) => ({ name, label })), workspaces };
   }
@@ -91,6 +92,9 @@ function notes() {
   return { problems, note(place: string, message: string) { problems.push(oneLine(place + ": " + message)); } };
 }
 
+/** YAML reads 1e-400 as 0 and 010 as 10, and rounds long numbers. So the source must have exactly these digits after the key. */
+const plain = (source: string, key: string, value: unknown) => Number.isSafeInteger(value)
+  && new RegExp(`(?:^|[{,])\\s*["']?${key.replace(/\W/g, "\\$&")}["']?\\s*:\\s*${value}(?=[\\s,}\\]#]|$)`, "m").test(source);
 const isMap = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 /** Reads a file without asking the server. Without `file` it cannot be read at all. */
 export function parseFile(source: string): { file?: Given; problems: string[] } {
@@ -118,7 +122,7 @@ export function parseFile(source: string): { file?: Given; problems: string[] } 
   }
 
   const { version, server, revision, settings, tagGroups, workspaces } = map(document, "", ["version", "server", "revision", "settings", "tagGroups", "workspaces"]);
-  if (version !== 1) note("version", version === undefined ? t("is missing. This command reads version 1") : t("must be 1. This command reads no other version"));
+  if (version !== 1 || !plain(source, "version", 1)) note("version", version === undefined ? t("is missing. This command reads version 1") : t("must be 1. This command reads no other version"));
   const url = text(server, "server");
   if (url !== undefined && !URL.canParse(url)) note("server", t("must be the address of a server"));
   if (settings !== undefined && !isMap(settings)) note("settings", t("must be a map"));
@@ -135,7 +139,12 @@ export function parseFile(source: string): { file?: Given; problems: string[] } 
   }
   const file: Given = {
     server: url !== undefined && URL.canParse(url) ? address(url) : undefined, revision: text(revision, "revision"),
-    settings: isMap(settings) ? Object.entries(settings).map(([key, value]) => ({ place: "settings." + key, key, value })) : undefined,
+    settings: isMap(settings) ? Object.entries(settings).flatMap(([key, value]) => {
+      const place = "settings." + key;
+      if (typeof value !== "number" || value >= 0 && plain(source, key, value)) return [{ place, key, value }];
+      note(place, t("must be a whole number in plain digits, such as 30, and not above {max}", { max: Number.MAX_SAFE_INTEGER }));
+      return [];
+    }) : undefined,
     tagGroups: list(tagGroups, "tagGroups", (item, place) => {
       const row = map(item, place, ["name", "label"]), whole = isMap(item);
       return { place, name: text(row.name, place + ".name", whole), label: text(row.label, place + ".label", whole) };
@@ -166,6 +175,14 @@ export function matchFile(file: Given, state: ServerState, accounts: AdminAccoun
     return !first;
   }
 
+  const spelling = (stored: string) => t("write it as the server stores it: {stored}", { stored });
+
+  function entry(item: unknown, place: string, seen: Map<string, string>) {
+    if (typeof item !== "string" || !item) note(place, t("must be text"));
+    else if (/[\s,]/.test(item)) note(place, t("has white space or a comma. Write each value as its own entry"));
+    else if (item !== item.toLowerCase()) note(place, spelling(item.toLowerCase()));
+    else if (once(seen, [item], place)) return true;
+  }
   function setting(key: string, value: unknown, place: string): SettingValue | undefined {
     const row = state.kinds.find(row => row.key === key);
     if (!row) return void note(place, t("this server has no such setting. It has: {names}", { names: state.kinds.map(row => row.key).join(", ") }));
@@ -175,17 +192,18 @@ export function matchFile(file: Given, state: ServerState, accounts: AdminAccoun
       return void note(place, t("must be one of: {options}", { options: [...row.options ?? [], "null"].join(", ") }));
     }
     if (row.kind === "int") {
-      // YAML would have changed a higher number already.
-      if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return value;
-      return void note(place, t("must be null or a whole number, not below 0 and not above {max}", { max: Number.MAX_SAFE_INTEGER }));
+      // parseFile has looked at the digits.
+      if (typeof value === "number") return value;
+      return void note(place, t("must be null or a whole number, without quotes"));
     }
-    if (Array.isArray(value) && value.every(item => typeof item === "string" && item.trim() && !item.includes(","))) return entries(value.join(","));
-    note(place, t("must be null or a list of texts without commas"));
+    if (!Array.isArray(value)) return void note(place, t("must be null or a list"));
+    const seen = new Map<string, string>();
+    return value.filter((item, i): item is string => !!entry(item, `${place}[${i}]`, seen)).sort();
   }
 
   const people = new Map(accounts.map(row => [row.id, row]));
   function person({ place, id, email }: GivenMember): AdminAccount | undefined {
-    const wanted = email?.trim().toLowerCase();
+    const wanted = email?.toLowerCase();
     if (id !== undefined) {
       const found = people.get(id);
       if (!found) return void note(place + ".id", t("no account has the ID {id}", { id }));
@@ -200,13 +218,16 @@ export function matchFile(file: Given, state: ServerState, accounts: AdminAccoun
   }
 
   function workspace({ place, id, slug, name, disabled, members }: GivenWorkspace, seen: Map<string, string>): MatchedWorkspace {
-    const same = (row: FileWorkspace) => row.slug.toLowerCase() === slug?.toLowerCase();
-    const found = state.workspaces.find(row => id === undefined ? same(row) : row.id === id), holder = state.workspaces.find(same);
-    if (id === ANONYMOUS || slug === ANONYMOUS) note(place, t("the workspace {id} holds the artifacts without an owner. It cannot be changed, so it does not belong in a file", { id: ANONYMOUS }));
-    else if (id !== undefined && slug !== undefined && (found ? !same(found) : holder)) note(place, t("the ID {id} and the slug {slug} do not belong together: on the server it is {workspace}", { id, slug, workspace: `${(found ?? holder)!.id}, ${(found ?? holder)!.slug}` }));
+    // The server compares slugs in this form. An old one can be stored in another.
+    const normal = (slug?: string) => slug?.trim().toLowerCase();
+    const holder = slug === undefined ? undefined : state.workspaces.find(row => row.slug === slug) ?? state.workspaces.find(row => normal(row.slug) === normal(slug));
+    const found = id === undefined ? holder : state.workspaces.find(row => row.id === id), stored = holder?.slug ?? normal(slug);
+    if (id === ANONYMOUS || normal(slug) === ANONYMOUS) note(place, t("the workspace {id} holds the artifacts without an owner. It cannot be changed, so it does not belong in a file", { id: ANONYMOUS }));
+    else if (id !== undefined && slug !== undefined && found !== holder) note(place, t("the ID {id} and the slug {slug} do not belong together: on the server it is {workspace}", { id, slug, workspace: `${(found ?? holder)!.id}, ${(found ?? holder)!.slug}` }));
+    else if (slug !== stored) note(place + ".slug", spelling(stored!));
     else {
       const names = { id: found?.id ?? id, slug: found?.slug ?? slug };
-      once(seen, [...names.id === undefined ? [] : ["id " + names.id], ...names.slug === undefined ? [] : ["slug " + names.slug.toLowerCase()]], place);
+      once(seen, Object.entries(names).flatMap(([key, name]) => name === undefined ? [] : [key + " " + name]), place);
     }
     const inside = new Map<string, string>();
     return { place, id: found?.id ?? id, slug: found?.slug ?? slug, name, disabled, found, members: members?.flatMap(row => {
@@ -215,10 +236,17 @@ export function matchFile(file: Given, state: ServerState, accounts: AdminAccoun
     }) };
   }
 
+  /** Whether the name is spelled as it is stored, or as it would be. */
+  function groupName(name: string, place: string) {
+    if (state.tagGroups.some(row => row.name === name)) return true;
+    const normal = groupNormal(name);
+    if (normal === name) return true;
+    note(place + ".name", normal === null ? t("must have 1 to 24 letters, digits, - and _") : spelling(normal));
+  }
   const groups = new Map<string, string>(), spaces = new Map<string, string>();
   const matched: Matched = {
     settings: file.settings?.flatMap(({ place, key, value }) => { const found = setting(key, value, place); return found === undefined ? [] : [{ place, key, value: found }]; }),
-    tagGroups: file.tagGroups?.flatMap(({ place, name, label }) => name !== undefined && once(groups, [name], place) && label !== undefined ? [{ place, name, label }] : []),
+    tagGroups: file.tagGroups?.flatMap(({ place, name, label }) => name !== undefined && groupName(name, place) && once(groups, [name], place) && label !== undefined ? [{ place, name, label }] : []),
     workspaces: file.workspaces?.map(row => workspace(row, spaces)),
   };
   return { matched, problems };

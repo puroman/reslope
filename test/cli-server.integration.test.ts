@@ -670,10 +670,9 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const { workspace: { id } } = await workspace("create", "ledger", "Ledger", "--admin", collaborator.id);
     await workspace("members", "add", id, team.id);
     await admin("config", "set", "auditRetentionDays=400", "signInDomains=b.example.test,a.example.test", "--yes");
-    for (const args of [["export"], ["diff", page]]) expect((await reslope("owner", "admin", ...args)).value).toBeUndefined();
-    expect(await reslope("owner", "admin", "export")).toMatchObject({ code: 1, err: expect.stringContaining("administrator_required") });
 
     const { revision } = await admin("export", "--out", file), content = await admin("export");
+    for (const args of [["export"], ["diff", file]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
     expect(content).toMatchObject({ version: 1, server: server!.base, revision, settings: { createPolicy: null, auditRetentionDays: 400, signInDomains: ["a.example.test", "b.example.test"] } });
     expect(content.workspaces.map((row: { id: string }) => row.id)).toEqual(expect.arrayContaining(["init", id]));
     const text = readFileSync(file, "utf8"), index = content.workspaces.findIndex((row: { id: string }) => row.id === id), members = content.workspaces[index].members;
