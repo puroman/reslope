@@ -102,7 +102,7 @@ it.each([
   expect(host.querySelector("header")!.textContent).toBe(`Approve Reslope on this ${device}?` +
     "The app gets full access to your account: it can read, publish and comment as you. You are signed in as Hana. You can revoke this in Settings.");
   expect(host.querySelector(".ds-banner[data-tone=warning]")!.textContent)
-    .toBe(`Allow only if you pressed "Sign in" in the Reslope app yourself just now. Otherwise deny: ${other}`);
+    .toBe(`Allow only if you started signing in from the Reslope app yourself just now. Otherwise deny: ${other}`);
   const buttons = [...host.querySelectorAll("button")];
   expect(buttons.map(button => [button.textContent, button.type, button.dataset.variant])).toEqual([
     ["Allow", "submit", "primary"], ["Deny", "submit", "secondary"], ["Switch account", "button", "ghost"],
@@ -125,11 +125,14 @@ it("keeps the list of permissions for another app that uses the same name", asyn
 
 it("signs out before another account signs in, and says when that failed", async () => {
   const fetch = vi.fn(async () => new Response(null, { status: 503 }));
+  const assign = vi.fn();
   vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("location", { pathname: "/team/oauth/authorize", search: "?state=a", hash: "", assign });
   await show(h(AuthorizationPage, { basename, t, result: own }));
   await act(async () => host.querySelector<HTMLButtonElement>("button[type=button]")!.click());
   expect(fetch).toHaveBeenCalledExactlyOnceWith("/team/api/v1/auth/logout", expect.objectContaining({ method: "POST" }));
   expect(host.querySelector("[role=alert]")!.textContent).toBe("Could not sign out. Please try again.");
+  expect(assign).not.toHaveBeenCalled();
 });
 
 it("keeps the encoded device code across login without offering approval before sign-in", async () => {
