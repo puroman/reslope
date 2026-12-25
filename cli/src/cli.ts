@@ -406,13 +406,13 @@ function limitLines({ uploadLimits: files, dataLimits: data }: ReturnType<typeof
 
 function identity(session: Session) {
   const { program, base, client, choose, chosen, context, make, noServer, io, out, err, emit, json } = session;
-  /** The token that a renewed connection had still works: another machine may use a copy, so it is not ended. Undefined if the server refuses it already. */
+  /** The token that a renewed connection had is not ended: another machine may use a copy. Undefined if the server refuses it already. `confirmed` is false if the server did not say. */
   async function stillWorks(baseUrl: string, token: string, connection: string) {
     const me = await make(baseUrl, token).setContext(context()).me().catch((error: unknown) => error instanceof ApiError && error.status === 401 ? null : undefined);
     if (me === null || me && !me.user) return;
     const id = me?.token?.id ?? null;
     // Not by the options of this call: another account than the one in --account may have approved.
-    return { id, next: id && ["reslope", "--account=" + quote(connection), "tokens revoke", quote(id)].join(" ") };
+    return { confirmed: !!me, id, next: id && ["reslope", "--account=" + quote(connection), "tokens revoke", quote(id)].join(" ") };
   }
   program.command("login")
     .description(t("Sign in once on this machine (device authorisation in the browser); stores the publish token"))
@@ -431,7 +431,8 @@ function identity(session: Session) {
       const { result: { email, connection, earlier }, gone } = await ending(session, gone => interruptible(session, c.baseUrl, () => loginWait(c, start, { onPoll: () => err("."), identify, gone })));
       if (gone.length) err("The extra powers of this connection are removed: they were not approved by this account, or the server did not say which account this is.");
       const earlierSignIn = earlier ? await stillWorks(c.baseUrl, earlier, connection) : undefined;
-      if (earlierSignIn) err(t("The earlier sign-in of this connection still works on the server, because another machine may use a copy of it. If none does, end it: {how}", { how: earlierSignIn.next ?? tokensPage(c.baseUrl) }));
+      if (earlierSignIn) err(t(earlierSignIn.confirmed ? "The earlier sign-in of this connection still works on the server, because another machine may use a copy of it. If none does, end it: {how}"
+        : "The earlier sign-in of this connection was not ended, and the server did not say whether it still works. To see and end it: {how}", { how: earlierSignIn.next ?? tokensPage(c.baseUrl) }));
       emit({ signedIn: true, email, baseUrl: c.baseUrl, connection, ...earlierSignIn && { earlierSignIn } }, () => {
         out(t("Current connection: {name}", { name: oneLine(connection) }));
         out(`Signed in as ${oneLine(email ?? "(unknown email)")} on ${c.baseUrl}. Token stored.`);
