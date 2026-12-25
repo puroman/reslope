@@ -8,14 +8,17 @@ import { RouterLink } from "./router-link";
 
 const GUIDE = "https://github.com/puroman/reslope/blob/main/docs/CLI-ADMIN.md";
 
+/** The two pages that the administrator of one workspace used, and the powers that do the same. */
+const WORKSPACE_POWERS: Record<string, string> = { "/tenants": "workspaces", "/authorization": "workspaces,artifacts" };
+
 /** What the addresses of the former administration pages open. SECURITY: the same for everybody, so it does not tell who is an administrator. */
 export function AdministrationPage() {
   const { t } = useUi();
-  const workspaces = useLocation().pathname.startsWith("/tenants");
+  const powers = WORKSPACE_POWERS[useLocation().pathname.replace(/\/$/, "")];
   return <FocusCard title={t("Administration is in the command line")} glyph={<Terminal size={20} />}
-    description={workspaces ? t("The administrator of a workspace signs in with this command.") : t("An administrator signs in with this command.")}>
+    description={powers ? t("The administrator of a workspace signs in with this command.") : t("An administrator signs in with this command.")}>
     <div className={focusStack}>
-      <CommandBlock command={"reslope login --allow " + (workspaces ? "workspaces" : "admin")} copyLabel={t("Copy the command")} />
+      <CommandBlock command={"reslope login --allow " + (powers ?? "admin")} copyLabel={t("Copy the command")} />
       <ButtonLink className="w-full" variant="primary" size="lg" component={RouterLink} href="/">{t("Back to the library")}</ButtonLink>
       <ButtonLink className="w-full" variant="ghost" size="lg" href={GUIDE} target="_blank" rel="noopener">{t("Read the guide")}</ButtonLink>
     </div>

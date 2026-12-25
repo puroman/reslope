@@ -18,13 +18,13 @@ for (const mount of ["", "/migration"]) {
     page.setDefaultTimeout(12_000);
     /** The page is the same for everybody, so it tells nobody who is an administrator. */
     async function checkPages() {
-      for (const route of ["/admin", "/admin/users", "/admin/tenants/init", "/tenants", "/authorization"]) {
+      for (const [route, powers] of [["/admin"], ["/admin/users"], ["/admin/tenants/init"], ["/tenants", "workspaces"], ["/authorization", "workspaces,artifacts"]]) {
         const response = await openPage(page, publicUrl + route);
         assert.match(response!.headers()["cache-control"], /private, no-store/, route);
         assert.match(response!.headers()["x-robots-tag"], /noindex/, route);
         await page.waitForFunction(() => !document.getElementById("web-state"));
         assert.equal(await page.$eval("main#main", el => (el as HTMLElement).innerText.replace(/\s+/g, " ")),
-          `Administration is in the command line ${route === "/tenants" ? "The administrator of a workspace signs in with this command. reslope login --allow workspaces" : "An administrator signs in with this command. reslope login --allow admin"} Copy Back to the library Read the guide`, route);
+          `Administration is in the command line ${powers ? "The administrator of a workspace" : "An administrator"} signs in with this command. reslope login --allow ${powers ?? "admin"} Copy Back to the library Read the guide`, route);
       }
     }
     await checkPages();
