@@ -11,7 +11,9 @@
     "test": "bun test ./test/rules.test.mts ./test/servers.test.mts ./test/clean-up.test.mts ./test/style.test.mts ./test/flow.test.mts ./test/sidebar.test.mts ./test/unread.test.mts",
     "test:electron": "bun test --timeout 60000 ./test/electron.test.mts ./test/sign-in.test.mts",
     "postgres": "sh postgres/build.sh && bun run postgres:test",
-    "postgres:test": "bun test --timeout 60000 ./postgres/postgres.test.mts"
+    "postgres:test": "bun test --timeout 60000 ./postgres/postgres.test.mts",
+    "keeper": "sh keeper/build.sh && bun run keeper:test",
+    "keeper:test": "bun test --timeout 60000 ./keeper/keeper.test.mts"
   },
   "dependencies": {
     "@reslope/client": "0.0.0",
