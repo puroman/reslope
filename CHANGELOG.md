@@ -9,15 +9,19 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Back, Forward and "Open in browser" in the menu bar of the desktop app.** The menu bar can also close the window, opens the documentation and marks the server on the screen. F6 goes from the page to the strip at the top and back. ([details](apps/desktop/README.md))
 - **The desktop app opens where you left it.** The window comes back in its place and size, and the strip and the app's own screens follow the theme that you choose in the interface. ([#211](https://github.com/puroman/reslope/issues/211))
 
-### Changed
-
-- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name.
-
 ### Fixed
 
 - **"Try again" in the desktop app keeps your page.** If the server was down or busy for a moment, an open dialog or a half-written form is still there afterwards. The app also says when the server still can't be reached. ([#301](https://github.com/puroman/reslope/issues/301), [#116](https://github.com/puroman/reslope/issues/116))
 - **The desktop app says what it waits for and what went wrong.** A new sign-in shows at once that an earlier one is still ending. There are messages for a server that answers with an error, a list of servers that cannot be saved, and one that was damaged. ([#124](https://github.com/puroman/reslope/issues/124))
 - **On Linux the strip of the desktop app moves the window.** The menu item "Zoom", which did nothing there, is gone, and zooming with Settings open no longer changes the page behind it. ([#117](https://github.com/puroman/reslope/issues/117), [#118](https://github.com/puroman/reslope/issues/118))
+
+## 0.3.7 (2026-12-25)
+
+Visitors who open an artifact without signing in see the name the author signs in with, or no name.
+
+### Changed
+
+- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name. Comments, mentions, notifications, likes and versions name people by the same rule. A name is never an email address.
 
 ## 0.3.6 (2026-12-25)
 
