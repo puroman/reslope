@@ -136,7 +136,7 @@ it("replaces only its block in AGENTS.md, in any encoding and with any line ends
 it("changes nothing in AGENTS.md if the block is not clear, also with --force", async ({ server }) => {
   serve(server);
   const file = join(project, "AGENTS.md"), one = block("v0", server.url), [begin] = one.split("\n"), end = "<!-- /reslope -->";
-  for (const text of [begin + "\nmine\n", "mine\n" + end + "\n", one + one, end + "\n" + begin + "\n", one.replace(end, end + " mine"), one.replace("-->\n", "--> mine\n"), Buffer.from("# Mine", "utf16le")]) {
+  for (const text of [begin + "\nmine\n", "mine\n" + end + "\n", one + one, end + "\n" + begin + "\n", one.replace(end, end + " mine"), one.replace("-->\n", "--> mine\n"), Buffer.from("# Mine", "utf16le"), Buffer.from("\ufeff\u6211\u7684", "utf16le")]) {
     writeFileSync(file, text);
     expect(await agent(server, "agents", "--write", "--force"), String(text)).toMatchObject({ code: 2, value: undefined, error: { code: "unclear_block" } });
     expect(readFileSync(file).equals(Buffer.from(text))).toBe(true);
@@ -150,6 +150,7 @@ it("writes nothing when the answer is not what was asked for", async ({ server }
     ["claude", "skill.zip", page], ["agents", "AGENTS.md", page], ["cursor", "cursor-rule.mdc", page],
     ["claude", "skill.zip", { type: "text/html", body: zipOf(good) }], ["claude", "skill.zip", { type: "application/zip", body: "no archive" }],
     ["claude", "skill.zip", zip({ ...good, "other/SKILL.md": "x" })], ["claude", "skill.zip", zip({ ...good, "reslope/../../out.md": "x" })], ["claude", "skill.zip", zip({ ...good, "reslope/.hidden": "x" })],
+    ["claude", "skill.zip", zip({ ...good, "reslope/big.md": "0".repeat(11_000_000) })], ["claude", "skill.zip", zip({ ...good, "reslope/skill.md": "x" })],
     ["claude", "skill.zip", zip({ "reslope/other.md": "x" })], ["claude", "skill.zip", zip({ "reslope/SKILL.md": "<html>" })],
     ["agents", "AGENTS.md", { type: "text/markdown", body: "# Sign in" }], ["agents", "AGENTS.md", { type: "text/markdown", body: "# More\n" + block("v1", server.url) }], ["cursor", "cursor-rule.mdc", { type: "text/markdown", body: "# Sign in" }],
   ];

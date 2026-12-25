@@ -62,9 +62,15 @@ export async function localFiles(dir: string, packages: boolean): Promise<LocalF
   return files;
 }
 
-export function unzip(zip: Uint8Array): ZipEntries {
+/** `limit`: the most bytes that all files together may take. It is checked before a file is unpacked, and none gets longer than the archive says. */
+export function unzip(zip: Uint8Array, limit = Infinity): ZipEntries {
   const entries: ZipEntries = new Map();
-  for (const [name, bytes] of Object.entries(unzipSync(zip))) {
+  let total = 0;
+  const filter = ({ originalSize }: { originalSize: number }) => {
+    if ((total += originalSize) > limit) throw new Error(t("The files in the ZIP are too large"));
+    return true;
+  };
+  for (const [name, bytes] of Object.entries(unzipSync(zip, { filter }))) {
     if (name.endsWith("/")) continue;
     const relpath = safeRelativePath(name, true);
     if (entries.has(relpath)) throw new Error(t("Duplicate ZIP path: {relpath}", { relpath }));

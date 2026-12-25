@@ -1385,7 +1385,7 @@ reslope setup agent agents --write       # the block in AGENTS.md of this folder
 - **`--out DIR`** writes into another folder: `DIR/reslope/`, `DIR/AGENTS.md` or `DIR/reslope.mdc`. **`--dry-run`** shows what
   `--write` or `--out` would do, with the version that is there and the new one.
 - **Your text stays.** In `AGENTS.md` only the block between `<!-- reslope skill_version:` and `<!-- /reslope -->` is
-  replaced, or added at the end. If a mark is missing or there are two blocks, the exit code is 2 (`unclear_block`), and nothing changes.
+  replaced, wherever these two lines stand, or added at the end. If a mark is missing or there are two blocks, the exit code is 2 (`unclear_block`), and nothing changes.
 - **A skill or rule that you changed is not replaced:** exit code 2 (`changed_by_hand`). The same goes for an older one that
   another program wrote, because nobody can tell whether it was changed. `--force` replaces it. What `setup agent` wrote is noted in `setup.json` in the settings directory.
 - **It never asks.** `--write` or `--out` is enough. What is up to date stays as it is (`"changed": false`).
