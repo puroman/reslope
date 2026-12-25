@@ -16,12 +16,12 @@ import { answer, CliError, describe, EXIT, usage } from "./outcome.js";
 export const proofFor = (baseUrl: string) => ({ cookie: storedProof(baseUrl), keep: (cookie: string) => keepProof(baseUrl, cookie) });
 
 /** The commands and groups that do nothing without an account. */
-const ACCOUNT = new Set(["login", "logout", "whoami", "accounts", "claim", "transfer", "folders", "pins", "tokens", "apps", "notifications", "admin", "workspace", "mcp"]);
+const ACCOUNT = new Set(["login", "logout", "whoami", "accounts", "claim", "transfer", "folders", "pins", "tokens", "apps", "notifications", "admin", "workspace", "mcp", "defaults", "connectors disconnect"]);
 /** Refuses what --anonymous would have to ignore. */
 export function checkAnonymous(command: string, action: Command, { account, tenant }: { account?: string; tenant?: string }) {
   if (account !== undefined) usage("--anonymous works without an account, so leave out --account. Name the server with --base");
   if (tenant !== undefined) usage("--anonymous works without an account, and so without a workspace: leave out --tenant");
-  if (ACCOUNT.has(command.split(" ")[0])) usage(t("reslope {command} needs an account, so it takes no --anonymous. Nothing was sent.", { command }));
+  if (ACCOUNT.has(command) || ACCOUNT.has(command.split(" ")[0])) usage(t("reslope {command} needs an account, so it takes no --anonymous. Nothing was sent.", { command }));
   if (action.opts().visibility !== undefined) usage("The server takes --visibility only with an account. Leave it out, and open the artifact afterwards with reslope access SLUG unlisted --anonymous");
 }
 
@@ -35,10 +35,11 @@ export async function made({ next }: Session, c: ReslopeClient, { slug }: { slug
   if (!c.anonymous) return;
   if (c.otherProof) throw new CliError(t("{slug} was published, but the server connected it to another proof than the one on this computer. The one here was not replaced, because it opens what you published before. So {slug} cannot be changed or added to an account from here.", { slug }), EXIT.partly, { code: "other_proof" });
   // Asked again: when a publication is repeated, the server sends the answer of the first time.
-  const [{ visibility, expiresAt }, mayChange] = await Promise.all([c.getSite(slug).then(({ site }) => site, (): SiteInfo["site"] => ({})),
-    c.permissions(slug).then(({ permissions }) => permissions.canEditContent === true, () => null)]), claim = next("claim", slug);
+  const [now, mayChange] = await Promise.all([c.getSite(slug).then(({ site }) => site, (): SiteInfo["site"] => ({})),
+    c.permissions(slug).then(({ permissions }) => permissions.canEditContent === true, () => null)]), claim = next("claim", slug), { expiresAt } = now, visibility = now.access ?? now.visibility;
   const lines = [
-    t(visibility === "private" ? "Only this computer can open it." : visibility === undefined ? "The server did not say who can open it." : visibility === "public" ? "Everybody can open it." : "Anyone with the link can open it.") + " "
+    t(visibility === "private" ? "Only this computer can open it." : visibility === undefined ? "The server did not say who can open it." : visibility === "public" ? "Everybody can open it."
+      : visibility === "unlisted" ? "Anyone with the link can open it." : "Its main link is for: {access}.", { access: visibility ?? "" }) + " "
       + t(mayChange ? "Only this computer can change it, with --anonymous." : mayChange === false ? "The server lets nobody change it without an account." : "The server did not say who can change it."),
     expiresAt ? t("The server deletes it after {date}. A change moves that date.", { date: when(expiresAt) }) : t(expiresAt === null ? "The server has set no date to delete it." : "The server did not say when it deletes it."),
     t("The proof that it is yours is only on this computer. If it is lost, only an administrator can give you the artifact."),
@@ -61,7 +62,7 @@ export async function published({ client, base, next }: Session) {
 }
 
 export function claiming(session: Session) {
-  const { program, make, client, context, chosen, emit, next, confirmation } = session, { say } = adminTools(session);
+  const { program, opened, make, client, context, chosen, emit, next, confirmation } = session, { say } = adminTools(session);
   const list = (slugs: string[]) => slugs.join(", ");
 
   /** Who adds them. No extra power is needed, but it has to be a person of this server. */
@@ -92,6 +93,7 @@ export function claiming(session: Session) {
       if (only && (workspace !== undefined || dryRun || yes)) usage("Say which artifacts: give their slugs, or --all");
       const confirm = only ? undefined : confirmation(yes ?? dryRun), c = client(), user = person(await c.me()), cookie = storedProof(c.baseUrl);
       // One token for all of it, so the account cannot change between the question and the answer.
+      opened.claimed = cookie?.split("=")[1];
       const prover = make(c.baseUrl, chosen().selection!.token).setContext({ anonymous: { cookie } });
       const { sites: waiting } = cookie ? await prover.adoptable().catch(error => {
         if (answer(error)?.status !== 404) throw error;
@@ -115,10 +117,10 @@ export function claiming(session: Session) {
         t("Who can open them stays as it is. Their addresses, separate links, versions and comments stay too."),
         t("Signed-in people who can open one by its main link can then usually edit it too; reslope access SLUG --viewers view changes that."),
         t("They have no date any more after which the server deletes them."),
-        t("The proof on this computer no longer opens them, so use your sign-in, without --anonymous."),
+        t("The proof on this computer no longer counts for them, so use your sign-in, without --anonymous."),
       ];
-      const report = (added: typeof rows, more: object, head: string) => emit({ artifacts: added, workspace: place, account: user.email ?? user.id, alreadyMine, changed: added.length > 0, effects, ...more }, () =>
-        say([head, ...added.map(line), ...added.length ? effects.map(text => "  " + text) : [], ...alreadyMine.length ? [t("Yours already: {slugs}", { slugs: list(alreadyMine) })] : []]));
+      const report = (added: typeof rows, more: object, head: string) => emit({ artifacts: added, workspace: place, account: user.email ?? user.id, alreadyMine, changed: true, effects, ...more }, () =>
+        say([head, ...added.map(line), ...effects.map(text => "  " + text), ...alreadyMine.length ? [t("Yours already: {slugs}", { slugs: list(alreadyMine) })] : []]));
       if (dryRun) return report(rows, { dryRun }, t("Nothing was sent. This would be added to your account:"));
       await confirm([t("Add to your account? Artifacts: {n}", { n: rows.length }), ...rows.map(line), ...effects]);
 
@@ -133,7 +135,9 @@ export function claiming(session: Session) {
       // Without a clear answer, the account itself shows what arrived.
       const clear = Array.isArray(done), has = clear ? done! : await mine(c, slugs).catch(() => []), added = rows.filter(row => has.includes(row.slug)), notAdded = slugs.filter(slug => !has.includes(slug));
       if (!clear && !added.length) throw new CliError(t("The server did not confirm it. Not in your account so far, or not known: {slugs}. You can repeat the command: what is yours already stays as it is.", { slugs: list(notAdded) }), EXIT.failed, { cause: lost, code: "not_confirmed", denied: false, next: look });
-      report(added, { notAdded }, t("Added to your account:"));
-      if (notAdded.length) throw new CliError(t(!clear ? "The server did not confirm these: {slugs}. You can repeat the command: what is yours already stays as it is." : "Not added: {slugs}. They were deleted, taken down or added to another account meanwhile.", { slugs: list(notAdded) }), EXIT.partly, { next: look });
+      // The account does not say in which workspace they are.
+      if (!clear) effects.shift();
+      if (added.length) report(added, { notAdded, ...!clear && { workspace: null } }, t(clear ? "Added to your account:" : "In your account now. The server did not confirm the workspace:"));
+      if (notAdded.length) throw new CliError(t(!clear ? "The server did not confirm these: {slugs}. You can repeat the command: what is yours already stays as it is." : "Not added: {slugs}. They were deleted, taken down or added to another account meanwhile.", { slugs: list(notAdded) }), added.length ? EXIT.partly : EXIT.failed, { code: added.length ? undefined : "not_added", next: look });
     });
 }

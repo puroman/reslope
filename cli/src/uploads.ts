@@ -227,6 +227,8 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
     .addHelpText("after", t("The server keeps a result for seven days, and an upload for six hours. For a key of publish or update, use the same server address, account, --tenant and --share-token. The same key can stand for two publications: one sent under the key as it is, as update --capabilities without files and the API do, and one of files. Both are shown. Keys of reslope data set are not covered."))
     .action(async (key: string) => {
       const c = client(), problems: unknown[] = [];
+      // Looking must not get a first proof, as publishing does.
+      if (c.anonymous && !c.proven) throw new CliError(t("Nothing was published without an account from this computer to {base}.", { base: c.baseUrl }), EXIT.failed, { code: "operation_not_found" });
       const find = (name: string): Promise<Receipt | undefined> => c.operationStatus(name).catch(error => {
         if (answer(error)?.code === "operation_not_found") return undefined;
         throw error;
@@ -313,7 +315,7 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
       const send = `curl --fail-with-body -sS -g -T ${file} -H ${word("X-Upload-Ticket: " + ticket)} ${word(address)}`;
       const publish = next("uploads publish" + (version === undefined ? "" : ` --update=${quote(update!)} --expected-version=${quote(version)}`), id);
       const publishNote = [...existing === undefined ? [] : [t("If the upload was opened for an artifact that exists, add --update SLUG --expected-version ID.")],
-        ...process.env.RESLOPE_TOKEN ? [t("Run it with the same RESLOPE_TOKEN.")] : []].join(" ") || null;
+        ...process.env.RESLOPE_TOKEN && !c.anonymous ? [t("Run it with the same RESLOPE_TOKEN.")] : []].join(" ") || null;
       emit({ id, archiveName: archive, replaces: update ?? null, expectedVersion: version ?? null, maxBytes: answered.maxBytes ?? null, expiresAt, pack, send, publish, publishNote }, () => {
         say([t("Upload {id} waits for {archive}", { id: id!, archive }),
           ...typeof answered.maxBytes === "number" ? [t("At most {size}.", { size: mb(answered.maxBytes) })] : [],
