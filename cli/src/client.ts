@@ -136,6 +136,13 @@ export type DevicePoll =
 export interface Folder { id: string; name: string; createdAt: number }
 export interface Me { operator?: boolean; uploadLimits?: UploadLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
 
+/**
+ * Why the server does not accept a token, or null when it does. Undefined when it does not say: servers before 0.2.0
+ * leave out `operator`, and then an operator's token looks like one that belongs to nobody.
+ */
+export const refusedToken = ({ user, operator }: Pick<Me, "user" | "operator">) =>
+  user || operator ? null : operator === false ? "token_unknown" : undefined;
+
 export class ApiError extends Error {
   override name = "ApiError";
   constructor(readonly status: number, message: string, readonly body: unknown = null) { super(message); }
@@ -322,6 +329,16 @@ export class ReslopeClient {
   private put<T>(path: string, body: object, query?: Query) { return this.request<T>("PUT", path, { body, query }); }
 
   me() { return this.get<Me>("/api/v1/auth/me"); }
+  /** `refusedToken` for the token of this client. The server answers most reads as if the caller had sent none. */
+  async refusal(): Promise<string | null | undefined> {
+    if (!this.authenticated) return;
+    try {
+      const { user, operator } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false }));
+      return refusedToken({ user, operator });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return error.code ?? "token_rejected";
+    }
+  }
   deviceStart() { return this.post<DeviceStart>("/api/v1/device/start"); }
   devicePoll(device_code: string) { return this.post<DevicePoll>("/api/v1/device/poll", { device_code }); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
