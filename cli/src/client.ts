@@ -370,7 +370,7 @@ type Options = {
   first?: true;
   /** The body holds a passcode: it leaves once, for one address, whatever the answer is. Without Origin, which a server behind another address would refuse. */
   secret?: true;
-  /** Is about no single workspace, so it is sent without one. */
+  /** Is about no single workspace, or names it itself, so it goes out without the one of the call. The server reads that only where something is created. */
   anywhere?: true;
 };
 export type PackageInput = { source: "folder" | "archive"; name?: string; directories?: string[] };
@@ -438,7 +438,7 @@ export class ReslopeClient {
   private passcode?: string;
   /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. */
   private before03 = false;
-  private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof; anonymous?: AnonymousProof; findTenant?: (c: ReslopeClient) => Promise<string | undefined> };
+  private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof; anonymous?: AnonymousProof; findTenant?: () => Promise<string | undefined> };
   constructor(private readonly options: ClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.context = options;
@@ -520,10 +520,10 @@ export class ReslopeClient {
       : "This server lets nobody publish without an account. Nothing was published, and your sign-in was not used", { base: this.baseUrl }), { code: "account_required" }, true);
   }
 
-  /** The ID of the workspace that the call names. `findTenant` gets it when the call has another word, before anything else is sent. */
-  private async tenant() {
+  /** The ID of the workspace that the call names. `findTenant` gets it when the call has another word, before any change is sent. */
+  async tenant() {
     const { tenantId, findTenant } = this.context;
-    return findTenant ? findTenant(this) : tenantId;
+    return findTenant ? findTenant() : tenantId;
   }
 
   // Keep body consumption inside the attempt. An interrupted response is uncertain
@@ -631,14 +631,14 @@ export class ReslopeClient {
   private post<T>(path: string, body?: object, query?: Query) { return this.request<T>("POST", path, { body, query }); }
   private put<T>(path: string, body: object, query?: Query) { return this.request<T>("PUT", path, { body, query }); }
 
-  me() { return this.get<Me>("/api/v1/auth/me"); }
+  me() { return this.request<Me>("GET", "/api/v1/auth/me", { anywhere: true }); }
   /** `refusedToken` for the token of this client. The server answers most reads as if the caller had sent none. */
   async refusal() { return (await this.standing()).refused; }
   /** The same, and whether this is the operator token or one with extra powers. */
   async standing(): Promise<{ refused?: string | null; able?: boolean }> {
     if (!this.authenticated) return {};
     try {
-      const { user, operator, token } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false }));
+      const { user, operator, token } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false, anywhere: true }));
       return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length };
     } catch (error) { return error instanceof ApiError && error.status === 401 ? { refused: error.code ?? "token_rejected" } : {}; }
   }
@@ -907,18 +907,18 @@ export class ReslopeClient {
   }
   /** What is shared, and what each of these artifacts of mine follows. At most 100. */
   sharingSummary(slugs: string[] = []) {
-    return this.get<{ states: Record<string, Followed & { policy: FollowedPolicy }>; sharedFolders: string[]; allShared: boolean }>("/api/v1/me/sharing/summary" + (slugs.length ? "?" + new URLSearchParams(slugs.map(slug => ["slug", slug])) : ""));
+    return this.request<{ states: Record<string, Followed & { policy: FollowedPolicy }>; sharedFolders: string[]; allShared: boolean }>("GET", "/api/v1/me/sharing/summary" + (slugs.length ? "?" + new URLSearchParams(slugs.map(slug => ["slug", slug])) : ""), { anywhere: true });
   }
   /** Changes all of them or none, at most 12. Without the `confirmation` of a preview it only answers with that preview. */
   changeAccess(slugs: string[], changes: { audience?: string; comments?: boolean; listInDiscover?: boolean }, confirmation?: string) {
     return this.post<AccessPreview>("/api/v1/me/sharing/batch", { slugs, changes, confirmation });
   }
   /** The workspaces I am in, without disabled ones, and my default one, also if it is disabled. */
-  sharingWorkspaces() { return this.get<{ defaultTenant: { id: string } | null; tenants: { id: string; name: string }[] }>("/api/v1/me/sharing/preferences"); }
-  sharingDefaults(tenantId: string) { return this.get<SharingDefaults>("/api/v1/me/sharing/preferences", { tenantId }); }
+  sharingWorkspaces() { return this.request<{ defaultTenant: { id: string } | null; tenants: { id: string; name: string }[] }>("GET", "/api/v1/me/sharing/preferences", { anywhere: true }); }
+  sharingDefaults(tenantId: string) { return this.request<SharingDefaults>("GET", "/api/v1/me/sharing/preferences", { query: { tenantId }, anywhere: true }); }
   /** Without a policy, the default of the workspace counts again. Sent once: a repeat could undo what somebody changed since. */
   setSharingDefaults(tenantId: string, policy: FollowedPolicy | null) {
-    return this.request<SharingDefaults>("PUT", "/api/v1/me/sharing/preferences", { body: { tenantId, policy }, retry: false });
+    return this.request<SharingDefaults>("PUT", "/api/v1/me/sharing/preferences", { body: { tenantId, policy }, retry: false, anywhere: true });
   }
   pins() { return this.get<{ slugs: string[] }>("/api/v1/me/pins"); }
   /** Sent once: a refused repeat would hide that the first request, whose answer was lost, had pinned it. */
@@ -1207,6 +1207,8 @@ export class ReslopeClient {
       const part = path.startsWith(everyday + "/") ? path.slice(everyday.length) : path.startsWith(ROLES) ? "/bindings" + path.slice(ROLES.length) : "";
       if (!ADMINISTERED.test(method + " " + part)) throw new NotSent(t("An administrator cannot ask for this, so nothing was sent: {path}", { path }));
       await ready();
+      // Also before it, so that a failure is not taken for one of a request with the reason.
+      await this.tenant();
       return send(method, "/api/v1/admin/artifacts/" + enc(slug) + part, { ...opts, headers: managementReasonHeaders(reason), retry: false }, decode).catch(error => {
         if (!isRefusal(error instanceof ApiError ? error.status : undefined)) {
           const note = t("The server may have recorded this with your reason already.");

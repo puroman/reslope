@@ -78,6 +78,8 @@ const terminal: Io = {
 };
 const version = String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
 const marker = "\u0000slug:";
+/** Where a suggested command names the workspace. Many are built before it was looked up, so it is filled in when they are printed. */
+const PLACE = "--tenant=\ue000";
 /** Without the marks, and without a value that is joined to an option that does not exist: it could be a passcode. */
 const plain = (text: string) => text.replaceAll(marker, "").replace(/(unknown option '--[^'=]+)=[^]*?'(?=\n|$)/, "$1'");
 /** Marks a slug that starts with a dash, and a value like an option that is joined to its own: --reason=--dry-run. */
@@ -115,7 +117,8 @@ const capabilityOption = t("version capability declaration as a JSON file; omit 
 function session(place: Io, make: Factory, argv: string[]) {
   const opened: Opened = {};
   /** Also when the server repeats the token of a link, or the proof that `claim` sends. */
-  const hidden = (line: string) => {
+  const hidden = (text: string) => {
+    const id = tenantId(), line = text.replaceAll(" " + PLACE, id ? " --tenant=" + jsonText(oneLine(quote(id))).slice(1, -1) : "");
     const shown = [opened.token, opened.claimed].reduce<string>((text, secret) => secret ? text.replaceAll(secret, "[redacted]") : text, line);
     return used?.anonymous ? used.redact(shown) : shown;
   };
@@ -213,7 +216,11 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     return id === null ? undefined : id ?? wanted();
   }
   async function lookUp(c: ReslopeClient, url: string, name: string) {
-    const rows = await c.workspaces().catch(error => { if (answer(error)?.status !== 401) throw error; });
+    const rows = await c.workspaces().catch(error => {
+      const { exit, code, message: reason } = describe(error);
+      // Without the answer as its cause, so that nobody takes it for one about the change.
+      if (answer(error)?.status !== 401) throw new CliError(t("No change was sent, because the workspace {name} could not be looked up: {reason}", { name, reason }), exit, { code });
+    });
     // The server does not accept the token. It says itself what a visitor may do.
     if (!rows) return name;
     // Until it is found, so that no command repeats it.
@@ -223,10 +230,10 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     return id;
   }
   /** Finds the ID, so that everything sent, stored or suggested keeps it. A link says itself what it opens. */
-  function finding(url: string, token?: string | null) {
+  function finding(c: ReslopeClient, url: string, token?: string | null) {
     const name = wanted(), { shareToken, passcode } = context();
     if (!token || !name || isWorkspaceId(name) || shareToken || passcode || opened.link) return;
-    return { findTenant: (c: ReslopeClient) => {
+    return { findTenant: () => {
       if (!lookups.has(url)) lookups.set(url, lookUp(c, url, name));
       return lookups.get(url)!;
     } };
@@ -250,7 +257,8 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     const { baseUrl: url, token } = current();
     if (required && !token && !anonymous()) throw new CliError("This CLI has no personal credential: run `reslope login` (or set RESLOPE_TOKEN). Browser sign-in does not authenticate the CLI.", EXIT.signIn);
     visiting = visitor;
-    return used = make(url, token).setContext({ ...context(), ...finding(url, token), ...anonymous() && { anonymous: proofFor(url) } });
+    const c = make(url, token);
+    return used = c.setContext({ ...context(), ...finding(c, url, token), ...anonymous() && { anonymous: proofFor(url) } });
   }
   const out = (line: string) => io.out(t(line));
   const err = (line: string) => io.err(t(line));
@@ -268,7 +276,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     };
   }
   const source = (file: string) => file === "-" ? io.stdin() : readFile(file, "utf8");
-  const tenant = () => { const id = tenantId(); return id ? ["--tenant=" + quote(id)] : []; };
+  const tenant = () => tenantId() ? [PLACE] : [];
   /** A follow-up command. It names its server, account and tenant, or that it needs no account, so it reaches the same ones whatever is current by then. */
   function next(command: string, ...operands: string[]) {
     const { connection, baseUrl } = current();

@@ -1023,6 +1023,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const { team, owner } = actors, { workspace: { id } } = await workspace("create", "archive", "Archive", "--admin", owner.id);
     await workspace("members", "add", id, team.id);
     const { slug } = await done("owner", "--tenant", "archive", "publish", page, "--title", "Archive plan");
+    expect(await done(operator, "--tenant", "archive", "admin", "artifacts", "access", "show", slug, "--reason", "Check the sharing")).toMatchObject({ slug });
     // Somebody who is not in it sees no such workspace.
     expect(await reslope("collaborator", "--tenant", "archive", "publish", page)).toMatchObject({ code: 1, err: expect.stringContaining("workspace list") });
     await done("owner", "access", slug, "unlisted");
