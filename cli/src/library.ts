@@ -2,7 +2,8 @@
 import { adminTools, count } from "./admin-shared.js";
 import { store, wrong } from "./admin-file.js";
 import type { Session } from "./cli.js";
-import type { Folder, FolderState, MoveItem, ReslopeClient } from "./client.js";
+import type { Folder, FolderState, ReslopeClient } from "./client.js";
+import { impact, linkStops, linksStay, sharingCommands, sharingTools } from "./folder-sharing.js";
 import { jsonText, oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT, usage } from "./outcome.js";
 
@@ -81,16 +82,8 @@ function parseFolders(text: string) {
     content: { v: 1, folders: [...names].map(([id, name]) => ({ id, name })), assign: file.assign as FolderState["assign"] } };
 }
 
-const audiences: Record<string, string> = { private: "private", tenant: "members of the workspace", login: "signed-in people", anyone: "anyone with the link", public: "public", passcode: "people with the passcode" };
-function sharingChange({ slug, title, before, after, source, sourceName }: MoveItem) {
-  const policy = ({ audience, comments }: MoveItem["before"]) => t(audiences[audience] ?? audience) + ", " + t(comments ? "comments on" : "comments off");
-  const origin = { folder: "from then on it follows the sharing of the folder {name}", all: "from then on it follows the sharing of your whole library", default: "from then on it follows your sharing defaults" }[source];
-  const follows = "; " + t(origin ?? "from then on it follows no folder", { name: `"${sourceName}"` });
-  return oneLine(`  ${slug} "${title}": ${policy(before)} -> ${policy(after)}${follows}`);
-}
-
 export function filing(session: Session) {
-  const { program, io, client, emit, source, next, confirmation } = session, { say, save, look, find, inTurn, changed, line } = tools(session);
+  const { program, io, client, emit, json, source, next, confirmation } = session, shared = tools(session), { say, save, look, find, inTurn, changed, line } = shared, { settle } = sharingTools(session, shared);
   const listing = next.bind(null, "folders list"), sure = t("do it without asking");
   const folders = program.command("folders").description(t("Organize the connected personal account's library; operator credentials have no personal folders"));
   const taken = (folder: Folder) => new CliError(t("You already have a folder with this name: {folder}. Nothing was changed.", { folder: folderText(folder) }), EXIT.failed, { code: "folder_exists" });
@@ -100,13 +93,14 @@ export function filing(session: Session) {
     return name;
   }
 
-  folders.command("list").description(t("List my flat folder labels with stable IDs and how many artifacts each has; save an ID for subsequent moves"))
+  folders.command("list").description(t("List my flat folder labels with stable IDs and how many artifacts each has, and whether it is shared; save an ID for subsequent moves"))
     .action(async () => {
-      const c = client(), [state, artifacts] = await Promise.all([c.listFolders(), mine(c)]), filed = Object.values(state.assign);
-      const rows = state.folders.map(row => ({ ...row, artifactCount: filed.filter(id => id === row.id).length }));
+      const c = client(), [state, artifacts, { sharedFolders, allShared }] = await Promise.all([c.listFolders(), mine(c), c.sharingSummary()]), filed = Object.values(state.assign);
+      const rows = state.folders.map(row => ({ ...row, artifactCount: filed.filter(id => id === row.id).length, shared: sharedFolders.includes(row.id) }));
       const unfiled = [...artifacts.keys()].filter(slug => !Object.hasOwn(state.assign, slug)).length;
-      emit({ scope: "mine", folders: rows, unfiled }, () => say([t("My folders ({n}):", { n: rows.length }),
-        ...rows.map(row => `${row.id}  ${row.name}  (${count(row.artifactCount, "{n} artifact", "{n} artifacts")})`), t("In no folder: {n}", { n: unfiled })]));
+      emit({ scope: "mine", folders: rows, unfiled, libraryShared: allShared }, () => say([t("My folders ({n}):", { n: rows.length }),
+        ...rows.map(row => `${row.id}  ${row.name}  (${count(row.artifactCount, "{n} artifact", "{n} artifacts")}${row.shared ? ", " + t("shared") : ""})`),
+        t("In no folder: {n}", { n: unfiled }), ...allShared ? [t("Your whole library is shared.")] : []]));
     });
 
   folders.command("create").description(t("Create a folder and print its ID. Refuses a name you already have, in upper or lower case"))
@@ -129,27 +123,30 @@ export function filing(session: Session) {
       emit({ folder, changed: true, before }, () => say([t("Renamed the folder {before} to {folder}", { before: folderText(before), folder: folderText(folder) })]));
     });
 
-  folders.command("delete").description(t("Delete a folder. The artifacts in it stay and are in no folder then"))
+  folders.command("delete").description(t("Delete a folder, and stop its sharing. The artifacts in it stay and are in no folder then"))
     .argument("<id>", t("folder ID from folders list")).option("--dry-run", t("show what would happen, and delete nothing")).option("--yes", sure)
-    .addHelpText("after", t("Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The server refuses to delete a shared folder: stop its sharing on the website first."))
+    .addHelpText("after", t("Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. If the folder is shared, it shows first what changes for each artifact, as folders unshare does."))
     .action(async (id: string, { dryRun, yes }: { dryRun?: true; yes?: true }) => {
       const confirm = confirmation(yes ?? dryRun), c = client();
       const inside = ({ assign }: FolderState) => Object.keys(assign).filter(slug => assign[slug] === id).sort();
-      const before = await c.listFolders(), folder = find(before.folders, id), unfiled = inside(before);
-      const effects = [count(unfiled.length, "{n} artifact will be in no folder.", "{n} artifacts will be in no folder."), t("No artifact is deleted, and who can open them stays as it is.")];
-      const report = (deleted: boolean, notChecked?: string) => emit({ folder, deleted, unfiled, effects, dryRun, notChecked }, () => say([
-        ...dryRun ? [t("Nothing was sent. This would happen:")] : [], t("Deleted the folder {folder}", { folder: folderText(folder) }), ...effects.map(text => "  " + text),
-        ...notChecked ? [t("Not checked: {line}", { line: notChecked })] : []]));
-      if (dryRun) return report(false, t("The server refuses this while the folder is shared."));
-      await confirm([t("Delete the folder {folder}?", { folder: folderText(folder) }), ...effects]);
+      const [before, { sharedFolders }] = await Promise.all([c.listFolders(), c.sharingSummary()]), folder = find(before.folders, id), unfiled = inside(before);
+      const stop = (confirmation?: string) => c.changeSharingScope(id, { enabled: false, deleteFolder: true, confirmation });
+      const preview = sharedFolders.includes(id) ? await stop() : undefined, found = preview && await impact(c, preview);
+      const effects = [count(unfiled.length, "{n} artifact will be in no folder.", "{n} artifacts will be in no folder."),
+        ...found ? [t("No artifact is deleted."), linkStops(), linksStay()] : [t("No artifact is deleted, and who can open them stays as it is.")]];
+      const report = (deleted: boolean) => emit({ folder, shared: !!found, deleted, unfiled, ...found?.details, effects, dryRun }, () => say([
+        ...dryRun ? [t("Nothing was changed. This would happen:")] : [], t("Deleted the folder {folder}", { folder: folderText(folder) }), ...found?.lines ?? [], ...effects.map(text => "  " + text)]));
+      if (dryRun) return report(false);
+      await confirm([t(found ? "Stop sharing and delete the folder {folder}?" : "Delete the folder {folder}?", { folder: folderText(folder) }), ...found?.lines ?? [], ...effects]);
       if (!yes) {
         const now = await c.listFolders();
         if (now.folders.find(row => row.id === id)?.name !== folder.name || String(inside(now)) !== String(unfiled))
           throw new CliError("Nothing was deleted. The folder, or what is in it, is not as you saw it any more.", EXIT.changed, { next: listing() });
       }
-      await save(() => c.deleteFolder(id), { need: ["deleted"], ...look(listing()) }).catch(error => {
+      if (preview) await settle(() => stop(preview.confirmation), async () => !(await c.listFolders()).folders.some(row => row.id === id), listing());
+      else await save(() => c.deleteFolder(id), { need: ["deleted"], ...look(listing()) }).catch(error => {
         if (answer(error)?.status !== 409) throw error;
-        throw new CliError(t("The folder {folder} is shared, so it was not deleted. Stop its sharing on the website first: {url}", { folder: folderText(folder), url: c.baseUrl }), EXIT.failed, { cause: error, code: "folder_shared", next: null });
+        throw new CliError("Nothing was deleted. The folder was shared meanwhile, so look again.", EXIT.changed, { cause: error, next: listing() });
       });
       report(true);
     });
@@ -201,6 +198,8 @@ export function filing(session: Session) {
       if (notFiled.length || notCreated.length) throw new CliError(t("Not everything is as the file says. Not filed: {artifacts}. Folders not created: {folders}.", { artifacts: notFiled.length, folders: notCreated.length }), EXIT.partly);
     });
 
+  sharingCommands(session, folders, shared);
+
   const pins = program.command("pins").description(t("Pin artifacts to the top of my library; only I see my pins")), pinned = next.bind(null, "pins list");
   pins.command("list").description(t("List my pinned artifacts, the last pinned first"))
     .action(async () => {
@@ -214,7 +213,7 @@ export function filing(session: Session) {
       const { done, unclear, left, failure } = result, again = done.filter(slug => before.includes(slug));
       const stillPinned = left.filter(slug => before.includes(slug)), notPinned = left.filter(slug => !before.includes(slug));
       emit({ pinned: done, pinnedBefore: again, unclear, stillPinned, notPinned, changed: changed(result) }, () => say([...line("Pinned: {slugs}", done.filter(slug => !again.includes(slug))),
-        ...line("Was pinned already, now pinned again: {slugs}", again), ...line("May be pinned: {slugs}", unclear), ...line("Not reached, still pinned as before: {slugs}", stillPinned), ...line("Not pinned: {slugs}", notPinned)]));
+        ...line("Was pinned already, now pinned again: {slugs}", again), ...line("May be pinned: {slugs}", unclear), ...line("Still pinned as before: {slugs}", stillPinned), ...line("Not pinned: {slugs}", notPinned)]));
       if (failure) throw failure;
     });
   pins.command("remove").description(t("Unpin artifacts. The artifacts stay"))
@@ -228,8 +227,8 @@ export function filing(session: Session) {
       if (failure) throw failure;
     });
 
-  /** Files several artifacts, all or none, and only if nobody gets or loses access by it. */
-  return async function move(slugs: string[], folderId: string | null) {
+  /** Files artifacts, all or none. If that changes how one of them is shared, it says so and needs a yes. */
+  return async function move(slugs: string[], folderId: string | null, { confirm, dryRun }: { confirm?: true; dryRun?: true } = {}) {
     if (slugs.length > MOVED) usage(t("At most {max} artifacts can be moved at once; these are {n}", { max: MOVED, n: slugs.length }));
     const c = client(), preview = await c.moveArtifacts(slugs, folderId).catch(async error => {
       if (answer(error)?.status !== 404) throw error;
@@ -238,18 +237,20 @@ export function filing(session: Session) {
       const artifacts = await mine(c), missing = slugs.filter(slug => !artifacts.has(slug));
       throw new CliError(missing.length ? t("Nothing was moved. Not in your library: {slugs}", { slugs: list(missing) }) : "Nothing was moved. The server did not find one of the artifacts.", EXIT.failed, { cause: error, code: "not_found" });
     });
-    if (typeof preview.confirmation !== "string" || !Array.isArray(preview.items)) throw new CliError("Nothing was moved. The server did not say what the move would change.");
-    if (preview.items.length) throw new CliError([t("Nothing was moved, because it would change how these artifacts are shared:"), ...preview.items.map(sharingChange),
-      t("Move them on the website, where you can confirm that: {url}", { url: c.baseUrl })].join("\n"), EXIT.failed, { code: "sharing_would_change", next: null });
-    const state = await c.listFolders(), folder = folderId === null ? null : find(state.folders, folderId);
-    const alreadyThere = slugs.filter(slug => (Object.hasOwn(state.assign, slug) ? state.assign[slug] : null) === folderId), moved = slugs.filter(slug => !alreadyThere.includes(slug));
-    if (moved.length) await save(async () => { const saved = await c.moveArtifacts(slugs, folderId, preview.confirmation); return saved.applied === true ? saved : undefined; }, look(next("folders export"))).catch(error => {
-      if (answer(error)?.status !== 409) throw error;
-      throw new CliError("Nothing was moved. One of the artifacts, its folder or its sharing changed meanwhile.", EXIT.changed, { cause: error, next: listing() });
-    });
-    emit({ folderId, folder: folder?.name ?? null, moved, alreadyThere, ownedByOthers: preview.excluded, changed: moved.length > 0 }, () => say([
-      ...line(folder ? "Moved to {folder}: {slugs}" : "Moved out of their folders: {slugs}", moved).map(text => t(text, { folder: folder ? folderText(folder) : "" })), ...line("Already there: {slugs}", alreadyThere),
-      ...preview.excluded ? [t("Belonging to other people, so filed only for you: {n}", { n: preview.excluded })] : [], t("Who can open them stays as it is.")]));
+    const { lines, details } = await impact(c, preview), sharing = details.artifacts.length > 0;
+    const state = await c.listFolders(), folder = folderId === null ? null : find(state.folders, folderId), place = { folder: folder ? folderText(folder) : "" };
+    const isThere = ({ assign }: FolderState) => (slug: string) => (Object.hasOwn(assign, slug) ? assign[slug] : null) === folderId;
+    const alreadyThere = slugs.filter(isThere(state)), moved = slugs.filter(slug => !alreadyThere.includes(slug));
+    if (sharing && !dryRun && !confirm) {
+      if (json() || !io.ask) throw new CliError([t("Nothing was moved, because it would change how these artifacts are shared. To move them all the same, add --confirm."), ...lines].join("\n"), EXIT.usage, { code: "sharing_would_change" });
+      await confirmation()([t(folder ? "Move to {folder}: {slugs}?" : "Move out of their folders: {slugs}?", { ...place, slugs: list(moved) }), ...lines, linksStay()]);
+    }
+    if (moved.length && !dryRun) await settle(() => c.moveArtifacts(slugs, folderId, preview.confirmation), async () => slugs.every(isThere(await c.listFolders())), next("folders export"),
+      "Nothing was moved. One of the artifacts, its folder or its sharing changed meanwhile.");
+    emit({ slug: slugs.length === 1 ? slugs[0] : undefined, folderId, folder: folder?.name ?? null, moved, alreadyThere, ownedByOthers: preview.excluded, changed: moved.length > 0, dryRun, ...sharing && { sharing: details } }, () => say([
+      ...dryRun ? [t("Nothing was changed. This would happen:")] : [],
+      ...line(folder ? "Moved to {folder}: {slugs}" : "Moved out of their folders: {slugs}", moved).map(text => t(text, place)), ...line("Already there: {slugs}", alreadyThere),
+      ...preview.excluded ? [t("Belonging to other people, so filed only for you: {n}", { n: preview.excluded })] : [], ...sharing ? [...lines, linksStay()] : [t("Who can open them stays as it is.")]]));
   };
 }
 
