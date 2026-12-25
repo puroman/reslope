@@ -33,6 +33,8 @@ type Page = {
 type Link = Omit<ShareLink, "url" | "status" | "hasPasscode"> & { slug: string; token: string; passcode?: string; revoked?: boolean };
 type Account = Omit<AdminAccount, "isAdmin" | "siteCount" | "byteTotal"> & Partial<AdminAccount> & Record<string, unknown>;
 type Submission = { files: Tree; official?: boolean; title?: string };
+const hashed = (passcode: string) => createHash("sha256").update(passcode.trim().toUpperCase()).digest("hex");
+const admitted = (request: Request, cookie: string, passcode = "") => (request.headers.get("cookie") ?? "").split("; ").includes(`${cookie}=1.${hashed(passcode)}`);
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 function fail(status: number, error: string, fields = {}): never {
   throw json({ error, ...fields }, status);
@@ -207,6 +209,9 @@ export class Library {
   loginEmail: string | null = "dev@example.com";
   loginId = "account_without_email";
   rateLimitNext = 0;
+  /** Passcodes that were sent, and how many more it checks. */
+  guesses = 0;
+  guessesLeft = 10;
   /** What an administrator works with. Only the operator token may. */
   operatorToken = "operator-of-this-server";
   accounts: Account[] = [];
@@ -449,21 +454,52 @@ export class Library {
     return { userId: account?.id ?? null, email, displayName: null, pending: !account };
   }
 
+  /** As in share-reader.ts, share-unlock.ts and main-passcode-unlock.ts of src/lib/application. */
+  private async unlock(request: Request, cookie: string, passcode: string) {
+    this.guesses++;
+    if (this.guessesLeft-- <= 0) fail(429, "Too many requests; please try again later");
+    const { passcode: guess } = await request.json();
+    if (hashed(guess) !== hashed(passcode)) fail(403, "Incorrect passcode");
+    return new Response(JSON.stringify({ ok: true }), { headers: { "set-cookie": `${cookie}=1.${hashed(passcode)}; Path=/; HttpOnly` } });
+  }
+  private async shared(request: Request, url: URL, identity: Identity | undefined, token: string, action?: string) {
+    const link = this.shares.find(row => row.token === token), page = link && this.sites.get(link.slug), live = !!page && !page.deleted && !link!.revoked && (link!.expiresAt === null || link!.expiresAt > Date.now());
+    if (action === "unlock") {
+      if (!live) fail(404, "This link is no longer valid");
+      if (link!.policy !== "passcode") fail(400, "This link does not need a passcode", { code: link!.policy });
+      return this.unlock(request, "ah_pass_" + link!.id, link!.passcode!);
+    }
+    if (!live) return json({ kind: "gone" });
+    const { policy, grants, id, passcode, mode, versionId } = link!, shown = url.searchParams.get("version") ?? versionId ?? current(page!).id;
+    if (["login", "people"].includes(policy) && !identity) return json({ kind: "login" });
+    if (policy === "people" && !grants.some(row => row.email === identity!.email)) return json({ kind: "forbidden" });
+    if (policy === "passcode" && !admitted(request, "ah_pass_" + id, passcode)) return json({ kind: "passcode" });
+    if (versionId && shown !== versionId || !page!.versions.some(row => row.id === shown)) return json({ kind: "gone" });
+    return json({ kind: "read", slug: page!.slug, title: page!.title, artifactKind: page!.kind, mode, version: { id: shown } });
+  }
+
   private async site(request: Request, url: URL, owner: string | null, slug: string, action = "", item?: string) {
     const page = this.sites.get(slug);
     const visitor = owner === null && (request.headers.has("authorization") || !!page?.owner);
     const operator = this.isOperator(request), link = this.shares.find(row => row.token === request.headers.get("x-artifact-share") && row.slug === slug && !row.revoked);
     const everyone = this.mainLinks.get(slug)?.roles?.some(row => row.subject_type === "everyone");
-    if (!page || page.deleted || (visitor && !operator && !link && !everyone && page.visibility === "private")) fail(404, "site not found");
+    const asks = this.followed.get(slug)?.audience === "passcode" ? this.mainLinks.get(slug)?.passcode : undefined, through = link && (link.policy !== "passcode" || admitted(request, "ah_pass_" + link.id, link.passcode));
+    const opens = through || asks !== undefined && admitted(request, "ah_main_site_" + slug, asks);
+    if (!page || page.deleted || !operator && !opens && (visitor && !everyone && page.visibility === "private" || asks !== undefined && !this.can(page, owner).manages)) {
+      // As refuseReader in src/lib/application/site.ts, which only the page of the reader hears.
+      if (page && !page.deleted && !action && url.searchParams.get("controls") === "reader") fail(403, asks ? "Passcode required" : "Access denied", { code: asks ? "main_passcode_required" : "reader_forbidden" });
+      fail(404, "site not found");
+    }
     // A link can be pinned to an earlier version.
     const head = page.versions.find(row => row.id === link?.versionId) ?? current(page);
     const canEdit = owner !== null && (page.owner === owner || page.owner === null);
     const method = request.method;
     const command = method + " " + action;
+    if (link?.versionId && url.searchParams.get("version_id") && url.searchParams.get("version_id") !== link.versionId) fail(404, "site not found");
     const query = url.searchParams, asked = query.get("version_id") ?? query.get("version"), edition = asked ? page.versions.find(row => row.id === asked) : head;
     const paths = Object.keys(edition?.files ?? {});
     switch (command) {
-      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit }, discussion: { siteId: "site_" + slug, filePath: paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(edition ?? fail(404, "site not found")), site: listing(page), sourceAccess: canEdit,
+      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit, canEditContent: canEdit }, discussion: { siteId: "site_" + slug, filePath: paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(edition ?? fail(404, "site not found")), site: listing(page), sourceAccess: canEdit,
         ...(canEdit && { files: paths, content: "", file: "index.html" }) });
       case "GET text": return read(page, query);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(row => ({ ...version(row), ...query.has("activity") && owner !== null && row.by !== undefined && { actor: { name: row.by, own: false } } })).reverse() });
@@ -1347,6 +1383,11 @@ export class Library {
     }
     if (area === "artifacts" && action === "connectors" && tail[1] === "secret") return this.connectorKey(request, identity, id, tail[0]);
     if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
+    if (area === "shares") return this.shared(request, url, identity, id, action);
+    if (area === "artifacts" && action === "main-sharing" && tail[0] === "unlock") {
+      const code = this.followed.get(id)?.audience === "passcode" ? this.mainLinks.get(id)?.passcode : undefined;
+      return code === undefined ? fail(404, "This link does not need a passcode") : this.unlock(request, "ah_main_site_" + id, code);
+    }
     if (area === "collections") return json(this.collections.get(id)?.(identity) ?? { state: "unavailable", items: [] });
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
     if (area === "admin") return this.administer(request, url, identity, id, action, tail[0]);
