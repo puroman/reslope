@@ -6,6 +6,7 @@ import { RequestError } from "@reslope/connections/requests";
 import { fetchFor } from "@/accounts";
 import { keepCover, tidyCovers } from "@/covers";
 import type { Artifact, Folder, Library, Page, Where } from "@/data";
+import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
 import { readBytes } from "@/request";
@@ -66,8 +67,12 @@ export async function readArtifacts(library: Library, page: number, signal: Abor
   const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
   return answer(signal, async stop => {
     const { sites, pinnedSites = [], cards = {}, total, query } = await client.feed({ scope: "feed", page, pageSize, folder, q }, { controls: "cards", signal: stop });
-    // For a folder that is gone the server answers with everything.
-    if (folder && query.folder !== folder) return { pinned: [], items: [], more: false };
+    // For a folder that is gone the server answers with everything or with nothing, and never says so.
+    if (folder && (query.folder !== folder || !total)) {
+      const all = await readFolders(library, stop), gone = all.ok && !all.items.some(({ id }) => id === folder);
+      if (gone) folderGone(folder);
+      return { pinned: [], items: [], more: false, gone };
+    }
     // The pinned ones come with every answer, but only the whole library has a shelf.
     const [pinned, items] = [folder || q ? [] : pinnedSites, sites].map(all => all.filter(({ slug }) => /^[\w-]{1,100}$/.test(slug)).map(site => artifact(site, cards[site.slug])));
     renewOpened(library, [...pinned, ...items]);
