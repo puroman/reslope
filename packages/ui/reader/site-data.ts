@@ -3,13 +3,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export const OFFICIAL_CHANGED = "reslope:official-changed";
 
 type Failure = Error & { status?: number; code?: string };
+/** For a call that keeps its dialog closed to everything else: without an answer, the reader gets the dialog back. */
+export const answerInTime = () => AbortSignal.timeout(30_000);
 const refused = (error?: Failure) => [401, 403, 404].includes(error?.status ?? 0);
 
 /** Calls the server and returns its answer. Fails with the server's own words, or with `failure` when it sent none. */
-export async function call<T>(request: typeof fetch, url: string, failure: string, options: { method?: string; body?: unknown; editToken?: string | null; headers?: Record<string, string> } = {}): Promise<T> {
-  const { method, body, editToken, headers } = options;
+export async function call<T>(request: typeof fetch, url: string, failure: string, options: { method?: string; body?: unknown; signal?: AbortSignal; editToken?: string | null; headers?: Record<string, string> } = {}): Promise<T> {
+  const { method, body, signal, editToken, headers } = options;
   const response = await request(url, {
-    method, cache: "no-store", body: body === undefined ? undefined : JSON.stringify(body),
+    method, signal, cache: "no-store", body: body === undefined ? undefined : JSON.stringify(body),
     headers: { ...headers, ...(body !== undefined && { "content-type": "application/json" }), ...(editToken && { "x-edit-token": editToken }) },
   }).catch(() => null);
   const data = await response?.json().catch(() => null);

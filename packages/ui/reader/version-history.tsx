@@ -6,7 +6,7 @@ import { Banner, Button, ButtonLink } from "../design";
 import { relTime } from "../rel-time";
 import { useUi } from "../runtime";
 import { usePhone } from "../use-phone";
-import { call, OFFICIAL_CHANGED, useSiteData } from "./site-data";
+import { answerInTime, call, OFFICIAL_CHANGED, useSiteData } from "./site-data";
 
 const SOURCE_LABEL: Record<ReaderVersion["source"], string> = { upload: "Uploaded", edit: "Edited", fork: "Forked", rollback: "Restored", build: "Built" };
 const smallText = "text-[13px]/[18px] font-normal text-muted-foreground sm:text-xs/4";
@@ -25,7 +25,7 @@ export function useVersions(slug: string, open: string, wanted: boolean, share?:
 }
 
 /** One list: a line opens its version. Below it, what this person may do with the one that is open. */
-export default function VersionHistory({ slug, list: { data, error }, selected, href, Link, onChoose, onUpload, onRestoring, onRestored, mayRestore }: {
+export default function VersionHistory({ slug, list: { fresh: data, error }, selected, href, Link, onChoose, onUpload, onRestoring, onRestored, mayRestore }: {
   slug: string;
   list: ReturnType<typeof useVersions>;
   selected: string;
@@ -51,12 +51,13 @@ export default function VersionHistory({ slug, list: { data, error }, selected, 
     setBusy(true);
     onRestoring?.(true);
     setProblem("");
-    const failure = await call(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/rollback`, t("Failed to restore"), { method: "POST", body: { versionId: version.id } })
+    const failure = await call(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/rollback`, t("Failed to restore"), { method: "POST", body: { versionId: version.id }, signal: answerInTime() })
       .then(() => undefined, (error: Error) => error.message);
     setBusy(false);
     onRestoring?.(false);
-    if (failure) return setProblem(failure);
+    // Also after a failure: the server may have restored it, and only its answer was lost.
     window.dispatchEvent(new Event(OFFICIAL_CHANGED));
+    if (failure) return setProblem(failure);
     onRestored(version.number);
   }
   const failure = problem || error?.message;
