@@ -16,6 +16,7 @@ import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, 
   type LinkMode, type Me, type ShareLink, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
+import { filteredFind, filterOptions, type Filters } from "./find-filters.js";
 import { jsonText, oneLine, t } from "./i18n.js";
 import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
   type Changes, type Link } from "./link.js";
@@ -133,6 +134,7 @@ Common tasks:
   reslope find                              # my published artifacts
   reslope find quarterly report             # mixed results, labeled by relationship
   reslope find --public                     # explicitly browse the public catalog
+  reslope find --folder FOLDER_ID           # my library by folder, kind, pin or access: find --help
   reslope folders list                      # my folder IDs and names
   reslope set SLUG SLUG --folder FOLDER_ID    # file one or several artifacts
   reslope pins add YOUR_SLUG                 # keep it at the top of my library
@@ -900,7 +902,7 @@ function advised(error: unknown) {
 
 type Find = { limit?: number; public?: boolean; cursor?: string; tag?: string[]; passages?: number; maxChars?: number; includeDrafts?: boolean };
 function library(s: Session) {
-  const { program, emit, out, err, client, context, page: follow } = s;
+  const { program, emit, out, err, client, context, page: follow } = s, filtered = filteredFind(s, statusLabel);
   const label = (row: SiteRow) => {
     const status = statusLabel(row.status);
     return row.title + (status ? " · " + status : "");
@@ -925,11 +927,11 @@ function library(s: Session) {
     if (page.hasMore && page.nextCursor)
       err(follow({ op: "find", args: { scope, limit, cursor: page.nextCursor } }));
   }
-  async function search(words: string[], flags: Find) {
-    const { limit, tag: tags, includeDrafts: include_drafts, passages, maxChars: max_chars, cursor } = flags;
+  async function search(words: string[], flags: Find & Filters) {
+    const { limit, tag: tags, drafts, includeDrafts: include_drafts = drafts, current, passages, maxChars: max_chars, cursor } = flags;
     if (limit && limit > 50) usage("search limit is at most 50; omit keywords to list with a limit up to 200");
     const c = client(false), query = words.join(" ");
-    const result = await c.search(query, limit, tags, include_drafts, { passages, max_chars, cursor });
+    const result = await c.search(query, limit, tags, include_drafts, { passages, max_chars, cursor, ...current && { active_only: true } });
     const results = result.results.map(hit => ({ ...hit, url: c.absolute(hit.url) }));
     emit({ ...result, scope: "discoverable", results }, () => {
       out("Discoverable results (owned, collaborative and other public works; visibility is separate):");
@@ -944,7 +946,7 @@ function library(s: Session) {
       }
     });
     if (result.next) err(follow({ op: "find", args: {
-      limit, tags, include_drafts, passages, max_chars, cursor: result.next, query,
+      limit, tags, include_drafts, passages, max_chars, cursor: result.next, query, ...current && { current },
     } }));
   }
 
@@ -971,17 +973,19 @@ function library(s: Session) {
           : "files: not shown (reading file names and source needs edit access)");
       });
     });
-  program.command("find").description(t("Show my remote artifacts; with keywords, search pages, reports and documents you can read"))
+  filterOptions(program.command("find").description(t("Show my remote artifacts; with keywords, search pages, reports and documents you can read"))
     .argument("[query...]", t("omit for owned/collaborative works; keywords search titles and contents, including team-shared and public works"))
     .option("-n, --limit <n>", t("listing page size without keywords (default 50, max 200); keyword search limit (default 10, max 50)"), resultLimit)
     .option("--cursor <cursor>", t("Continue a previous search or listing"))
     .option("--passages <n>", t("Passages per keyword hit (0–5, default 2)"), Number)
     .option("--max-chars <n>", t("Keyword answer character budget (default 6000)"), Number)
     .option("--public", t("explicit public catalog, not my sites; omit keywords"))
-    .option("--include-drafts", t("Include shared drafts in search"))
-    .option("-t, --tag <tag>", t("only artifacts with this tag (repeatable, e.g. -t project:cloud -t type:report)"), (value: string, previous: string[] = []) => [...previous, value])
+    .addOption(new Option("--include-drafts", t("Compatibility alias: use --drafts")).hideHelp())
+    .option("-t, --tag <tag>", t("only artifacts with this tag (repeatable, e.g. -t project:cloud -t type:report)"), (value: string, previous: string[] = []) => [...previous, value]))
+    .addHelpText("after", t("The filters --folder to --sort list your library, with words looked for in the title only. Tags of the same group are alternatives there, and in a search all must fit. Combined filters must all fit; a combination that the server would ignore stops with exit code 2."))
     .addHelpText("after", t("Without keywords, lists one newest-first page (default 50, max 200) and prints the --cursor command for the next page on stderr. Personal lists require a personal account. Empty lists do not mean signed out. Failures never fall back silently: use whoami to diagnose, or find --public to explicitly view public works. Keyword results retain relationship labels independently of visibility."))
-    .action(async (words: string[], flags: Find) => {
+    .action(async (words: string[], flags: Find & Filters) => {
+      if (await filtered(words, flags)) return;
       const { tag, cursor, maxChars, passages } = flags;
       if (!words.length && (passages !== undefined || maxChars !== undefined || (cursor && tag?.length)))
         usage("Passages, character budget and search continuation require keywords");

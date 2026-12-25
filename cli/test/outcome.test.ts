@@ -1,3 +1,4 @@
+import { administrator } from "./administrator.js";
 import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
@@ -490,4 +491,24 @@ it("prints help as one JSON value and leaves --version alone", async ({ dir }) =
 it("treats an address that is not http or https as wrong usage", async ({ dir }) => {
   for (const base of ["ftp://example.org", "not an address"])
     expect(await strict(terminal(), "--base", base, "info", "bay")).toMatchObject({ code: 2, error: { code: "usage", message: expect.stringContaining("Base URL"), next: "reslope info --help" } });
+});
+
+it("tells apart a shared folder that is gone, needs a sign-in, or has nothing for me, and never asks another server", async ({ server }) => {
+  const find = (token: string | null, link: string) => {
+    vi.stubEnv("RESLOPE_TOKEN", undefined);
+    return administrator(server, { token }, "find")("--collection", link, "--json");
+  };
+  server.state.collections.set("tok_1", identity => ({ state: identity ? "empty" : "login", items: [] }));
+  const ann = server.token("ann@example.com");
+  expect(await find(ann, "tok_1")).toMatchObject({ code: 0, value: { state: "empty", artifacts: [] } });
+  expect(await find(null, "tok_1")).toMatchObject({ code: 3, value: undefined, error: { code: "sign_in_required", next: expect.stringContaining("reslope login") } });
+  expect(await find("ahp_unknown", "tok_1")).toMatchObject({ code: 3, value: undefined, error: { code: "token_unknown" } });
+  for (const token of [ann, null]) expect(await find(token, "tok_gone")).toMatchObject({ code: 1, value: undefined, error: { code: "collection_unavailable" } });
+  server.state.requests = [];
+  for (const link of ["https://other.example/c/tok_secret", server.url + "/s/tok_secret", server.url.replace("http:", "https:") + "/c/tok_secret", "other.example/c/tok_secret"]) {
+    const { code, error } = await find(ann, link);
+    expect([code, error.code]).toEqual([2, "usage"]);
+    expect(error.message).not.toContain("tok_secret");
+  }
+  expect(server.state.requests).toEqual([]);
 });

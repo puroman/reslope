@@ -968,6 +968,56 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await reslope(operator, "folders", "sharing", "all")).toMatchObject({ code: 1, value: undefined });
   });
 
+  it("finds one artifact by folder, pin, kind, draft and access, and opens a shared folder by its link", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), slugs: string[] = [];
+    for (const title of ["Found tide one", "Found tide two"]) slugs.push((await mine("publish", page, "--title", title)).slug);
+    const [first, second] = slugs, find = async (...args: string[]) => (await mine("find", "Found tide", ...args)).artifacts.map((row: { slug: string }) => row.slug);
+    const { folder: { id } } = await mine("folders", "create", "Found tides");
+    for (const slug of slugs) await mine("access", slug, "private");
+    await mine("set", first, "--folder", id);
+    await mine("pins", "add", first);
+    expect(await mine("find", "--folder", id)).toMatchObject({ total: 1, next: null, artifacts: [{ slug: first, relationship: "owned", pinned: true, access: "private", folder: { id, name: "Found tides" } }] });
+    expect(await find("--unfiled")).toEqual([second]);
+    expect(await find("--pinned")).toEqual([first]);
+    expect(await find("--kind", "page", "--sort", "title")).toEqual(slugs);
+    expect(await find("--kind", "document")).toEqual([]);
+    expect((await mine("find", "--private", "--limit", "1", "--sort", "title")).nextCursor).toBe("1");
+    expect(await reslope("collaborator", "find", "--folder", "fld_nowhere")).toMatchObject({ code: 1, value: undefined });
+
+    await mine("access", second, "team");
+    expect([await find("--shared"), await find("--private")]).toEqual([[second], [first]]);
+    const theirs = async (...args: string[]) => (await done("team", "find", "Found tide", "--shared-with-me", ...args)).artifacts;
+    expect(await theirs()).toMatchObject([{ slug: second, relationship: "shared", authorName: "Fixture Collaborator" }]);
+    await database!.pool.query("UPDATE sites SET draft=TRUE WHERE slug=$1", [second]);
+    expect(await theirs()).toEqual([]);
+    expect(await theirs("--drafts")).toMatchObject([{ slug: second, status: { draft: true } }]);
+    expect(await find("--shared")).toEqual([second]);
+
+    // Of five with the same word and tag, only the oldest is no draft. All of them are mine.
+    const zephyrs: string[] = [];
+    for (let i = 0; i < 5; i++) zephyrs.push((await mine("publish", page, "--title", "Zephyr " + i)).slug);
+    for (const slug of zephyrs) await mine("tags", slug, "zephyr");
+    await database!.pool.query("UPDATE sites SET draft=TRUE WHERE slug=ANY($1)", [zephyrs.slice(1)]);
+    for (const query of [["Zephyr"], ["-t", "zephyr"]]) {
+      const { results } = await mine("find", ...query, "--current");
+      expect(Object.fromEntries(results.map((row: { slug: string; status: { draft?: boolean } }) => [row.slug, !!row.status.draft]))).toEqual(Object.fromEntries(zephyrs.map((slug, i) => [slug, i > 0])));
+    }
+    await mine("access", zephyrs[1], "team");
+    expect((await done("team", "find", "Zephyr", "--current")).results).toEqual([]);
+    await mine("lifecycle", "set", zephyrs[0], "retired");
+    expect((await mine("find", "Zephyr", "--current")).results.map((row: { slug: string }) => row.slug)).not.toContain(zephyrs[0]);
+
+    const open = (caller: Caller, link: string, ...args: string[]) => reslope(caller, "find", "--collection", link, ...args), visitor = { token: "" };
+    const { link } = await mine("folders", "share", id, "--audience", "login", "--yes");
+    expect(await open("team", link)).toMatchObject({ code: 0, value: { state: "ready", name: "Found tides", owner: "Fixture Collaborator", artifacts: [{ slug: first }] } });
+    expect(await open(visitor, link)).toMatchObject({ code: 3, value: undefined });
+    await mine("folders", "share", id, "--audience", "unlisted", "--yes");
+    expect(await open(visitor, link)).toMatchObject({ code: 0, value: { state: "ready", artifacts: [{ slug: first }] } });
+    expect(await open(visitor, link, "nothing")).toMatchObject({ code: 0, value: { state: "ready", artifacts: [] } });
+    await mine("folders", "delete", id, "--yes");
+    expect(await open("team", link)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("collection_unavailable") });
+  });
+
   it("opens and closes several artifacts at once, and a changed default leaves existing ones alone", async () => {
     const mine = (...args: string[]) => done("collaborator", ...args), publish = async (title: string): Promise<string> => (await mine("publish", page, "--title", title)).slug;
     const first = await publish("Several tides one"), second = await publish("Several tides two"), foreign = (await done("owner", "publish", page, "--title", "Several tides foreign")).slug;
