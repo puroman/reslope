@@ -176,23 +176,40 @@ it("follows no redirect to another host with the token or the reason", async ({ 
 });
 
 it("asks once, and says after a lost or broken answer that it may be recorded", async ({ dir, server }) => {
-  const { slug } = await private_(server), folder = join(dir, "out"), out = join(folder, "x.zip");
+  const { slug, id } = await private_(server), folder = join(dir, "out"), out = join(folder, "x.zip");
   mkdirSync(folder);
   const cut = () => new Response(new ReadableStream({ start(stream) { stream.enqueue(Buffer.from("PK")); stream.error(new TypeError("terminated")); } }), { headers: { "x-artifact-version": "ver_1" } });
   const lost = (_: string, url: URL) => { if (url.pathname.endsWith("/download")) throw new TypeError("connection lost"); };
   const instead = (answer: () => Response) => ({ intercept: (_: string, url: URL) => url.pathname.endsWith("/download") ? (calls++, answer()) : undefined });
   let calls = 0;
   const cases: [string, Parameters<typeof administrator>[1]][] = [["lost", { after: lost }], ["cut off", instead(cut)], ["503", instead(() => new Response("", { status: 503 }))], ["no version", instead(() => new Response("<h1>Hello</h1>"))],
-    ["another version", instead(() => new Response("PK", { headers: { "x-artifact-version": "ver_other" } }))]];
+    ["another version", instead(() => new Response("PK", { headers: { "x-artifact-version": "ver_other" } }))], ["empty version", instead(() => new Response("PK", { headers: { "x-artifact-version": "" } }))],
+    ["a page", instead(() => new Response("<h1>Hello</h1>", { headers: { "x-artifact-version": id, "content-type": "text/html" } }))], ["nothing", instead(() => new Response("", { headers: { "x-artifact-version": id, "content-type": "application/zip" } }))],
+    ["a redirect elsewhere", instead(() => new Response(null, { status: 307, headers: { location: "https://other.example/x.zip" } }))]];
   for (const [name, options] of cases) {
     calls = 0;
     server.state.reasons = [];
-    const { code, error, err } = await operator(server, options)(slug, "--version-id", server.state.sites.get(slug)!.versions[0].id, "--out", out, "--json");
+    const { code, error, err } = await operator(server, options)(slug, "--version-id", id, "--out", out, "--json");
     expect({ code, error }, name).toMatchObject({ code: 1, error: { message: expect.stringMatching(/may have recorded the download/), next: `reslope --base=${server.url} admin log` } });
     expect(err, name).not.toContain(REASON);
     expect(calls + server.state.reasons.length, name).toBe(1);
     expect(readdirSync(folder), name).toEqual([]);
   }
+});
+
+it("does not ask again at the address of an older server, and needs no name from the server", async ({ dir, server }) => {
+  const { slug, id } = await private_(server), asked: string[] = [];
+  const answers = (answer: () => Response) => operator(server, { intercept: (_, url) => { if (url.pathname.endsWith("/download")) { asked.push(url.pathname); return answer(); } } });
+  expect(await answers(() => new Response("", { status: 404 }))(slug, "--out", join(dir, "x.zip"), "--json")).toMatchObject({ code: 1, error: { code: "not_found" } });
+  expect(asked).toEqual([`/api/v1/admin/artifacts/${slug}/download`]);
+  await inside(dir, async () => {
+    expect((await answers(() => new Response("PK", { headers: { "x-artifact-version": id } }))(slug, "--json")).value).toMatchObject({ file: slug + ".zip", originalName: null });
+    // Some disks do not tell these names apart.
+    writeFileSync("PAGE.TAR", "mine");
+    expect(await answers(() => new Response("PK"))("page", "--json")).toMatchObject({ code: 2 });
+    expect(await answers(() => new Response("PK"))(slug, "--out", "folder/", "--json")).toMatchObject({ code: 2, error: { message: expect.stringContaining("names a folder") } });
+  });
+  expect(asked).toHaveLength(2);
 });
 
 it("says that it is recorded when the file cannot be written in the end", async ({ dir, server }) => {

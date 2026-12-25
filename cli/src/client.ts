@@ -360,6 +360,7 @@ type Query = Record<string, string | number | boolean | undefined>;
 type Options = {
   query?: Query; body?: object; receipt?: string; retry?: false; chunk?: boolean;
   mcp?: RequestInit;
+  /** Holds a reason, which leaves once, for one address. */
   headers?: Record<string, string>;
   /** Asks for the first proof or has it, so it does not wait for one. */
   first?: true;
@@ -399,7 +400,7 @@ function decoded(value?: string) { try { return value && decodeURIComponent(valu
 
 const downloaded = async (res: Response) => {
   const name = /filename\*=UTF-8''([^;\s]+)/i.exec(res.headers.get("content-disposition") ?? "")?.[1];
-  return { bytes: await bytesOf(res), versionId: res.headers.get("x-artifact-version"), name: decoded(name) };
+  return { bytes: await bytesOf(res), versionId: res.headers.get("x-artifact-version"), name: decoded(name), type: res.headers.get("content-type") };
 };
 
 function form(mode: "file" | "zip", name: string, bytes: Uint8Array, official?: boolean, capabilities?: CapabilityDeclaration, title?: string, draft?: boolean) {
@@ -567,7 +568,7 @@ export class ReslopeClient {
           res = await send(destination.href, request);
         }
         // No route answered, so nothing ran and the call can be sent again.
-        if (res.status === 404 && request === init && !opts.secret && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
+        if (res.status === 404 && request === init && !opts.secret && !opts.headers && url.pathname !== address(true).pathname && !res.headers.has(API_VERSION_HEADER)) {
           this.before03 = true;
           url = address();
           attempt--;
