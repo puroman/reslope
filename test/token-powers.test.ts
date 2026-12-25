@@ -56,6 +56,7 @@ const opened = {
     "DELETE /api/v1/admin/artifacts/:slug", "POST /api/v1/admin/artifacts/:slug/owner", "GET /api/v1/admin/tag-groups", "POST /api/v1/admin/tag-groups",
     "DELETE /api/v1/admin/tag-groups", "GET /api/v1/admin/tenants/availability", "GET /api/v1/admin/users", "PATCH /api/v1/admin/users/:id",
     "PATCH /api/v1/admin/users/:id/tenant", "POST /api/v1/tenants"],
+  artifacts: ["GET /api/v1/admin/artifacts/:slug/download"],
 };
 /** Open to every token, and `admin` shows more: every workspace, and that its person administers the server. */
 const fuller = ["GET /api/v1/tenants", "GET /api/v1/auth/me"];
@@ -79,7 +80,7 @@ function calls(binding: string, user: string): Call[] {
     ...["PATCH", "DELETE"].map(method => ({ name: `${method} /api/v1/authorization/bindings/:id?`, method, path: "/api/v1/authorization/bindings/" + binding, data: { expectedRevision: 99, ...(method === "PATCH" && { roleId: "tenant-admin" }) } })),
   ];
 }
-const refusal = ({ text }: Answer) => /"code":"(insufficient_scope|role_required)","scope":"(sign-ins|workspaces|admin)"/.exec(text)?.slice(1).join(" ");
+const refusal = ({ text }: Answer) => /"code":"(insufficient_scope|role_required)","scope":"(sign-ins|workspaces|admin|artifacts)"/.exec(text)?.slice(1).join(" ");
 
 type Roles = { workspace?: boolean; server?: boolean; own?: boolean; reason?: boolean };
 it.each<[string, Roles]>([
@@ -100,9 +101,9 @@ it.each<[string, Roles]>([
   };
   /** What a token with these scopes hears about an operation behind `scope`. Undefined: it is let in. */
   const expected = (scope: string, scopes: string[]) => {
-    if (scope !== "sign-ins" && server && scopes.includes("admin")) return undefined;
+    if (["workspaces", "admin"].includes(scope) && server && scopes.includes("admin")) return undefined;
     if (!scopes.includes(scope)) return "insufficient_scope " + scope;
-    return scope === "sign-ins" || (scope === "workspaces" && workspace) ? undefined : "role_required " + scope;
+    return scope === "sign-ins" || (scope === "workspaces" && workspace) || (scope === "artifacts" && server) ? undefined : "role_required " + scope;
   };
   const list = calls(String(binding), ben.id), seen = new Set<string>();
   expect(list.length).toBeGreaterThan(160);
