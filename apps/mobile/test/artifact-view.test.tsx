@@ -48,6 +48,7 @@ it("tells the library exactly this", async () => {
     allowFileAccess: false,
     allowFileAccessFromFileURLs: false,
     allowUniversalAccessFromFileURLs: false,
+    allowsInlineMediaPlayback: true,
     allowsProtectedMedia: false,
     enableApplePay: false,
     geolocationEnabled: false,
@@ -102,7 +103,7 @@ it("passes on a web link that a person tapped, and no other", async () => {
 });
 
 for (const event of ["onContentProcessDidTerminate", "onRenderProcessGone"] as const) {
-  it(`says that a page stopped and tries again (${event})`, async () => {
+  it(`says that a page stopped and opens it again (${event})`, async () => {
     await draw();
     await act(async () => (webView.told[event] as () => void)());
     assert.equal(page(), null);

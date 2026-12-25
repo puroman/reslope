@@ -1,6 +1,7 @@
 // Takes pictures of sample states on running devices and puts them beside the prototype's. README.md has the command.
 import { execFile } from "node:child_process";
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
@@ -70,6 +71,10 @@ async function shoot(system, command, states, out) {
 /** Width and height in a PNG's header. */
 const size = async path => { const head = await readFile(path); return [head.readUInt32BE(16), head.readUInt32BE(20)]; };
 
+/** What the state `reader-dialog` shows: a page that asks something when its button is pressed. */
+const asking = `<!doctype html><meta name="viewport" content="width=device-width"><style>body { margin: 24px 20px; font: 16px/24px system-ui; } button { font: inherit; }</style>
+<h1>Q3 revenue review</h1><p>Net revenue closed at $4.82M, 9% above plan.</p><button onclick="confirm('Remove this row from the plan?')">Remove row</button>`;
+
 /** Both pictures at the same scale: one CSS pixel is one point of the phone. */
 async function pair(state, mode, system, points, { prototypes, out }) {
   const file = `${state}-${mode}-${system}.png`;
@@ -117,8 +122,10 @@ for (const name of ["app", "prototype"]) await mkdir(join(folders.out, name), { 
 await readdir(folders.prototypes); // Stops here if the folder is mistyped.
 // A run that fails leaves no page with old and new pictures.
 for (const state of states) await rm(join(folders.out, `${state}.html`), { force: true });
+const server = states.includes("reader-dialog") && createServer((_, response) => response.writeHead(200, { "content-type": "text/html" }).end(asking)).listen(47811, "127.0.0.1");
 // Waits for both, so that a failure on one does not leave the other in dark mode.
 const runs = await Promise.allSettled(devices.map(async system => [system, await shoot(system, values[system], states, folders.out)]));
+if (server) { server.close(); server.closeAllConnections(); }
 for (const { reason } of runs) if (reason) throw reason;
 const taken = runs.map(({ value }) => value);
 for (const state of states) console.log(await page(state, taken, folders));

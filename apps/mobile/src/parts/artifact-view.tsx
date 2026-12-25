@@ -4,13 +4,14 @@ import { AccessibilityInfo, Pressable, Text, View } from "react-native";
 import { WebView, type WebViewProps } from "react-native-webview";
 import { t } from "@/i18n";
 import { allowsHttp } from "@/settings";
+import { Icon } from "./icon";
 
 interface Props {
   /** The server's address for the preview, `/api/preview/…`. The page can move only within its folder. */
   address: string;
   /** A person tapped a link that leads elsewhere, always http or https. The page chose the address, so ask before opening it. */
   onLink: (address: string) => void;
-  /** The system ended the page. The view says so itself and offers to try again. */
+  /** The system ended the page. The view says so itself and offers to open it again. */
   onStop?: () => void;
 }
 
@@ -29,6 +30,8 @@ const locked: WebViewProps = {
   allowFileAccess: false,
   allowFileAccessFromFileURLs: false,
   allowUniversalAccessFromFileURLs: false,
+  // A video stays in its place in the page.
+  allowsInlineMediaPlayback: true,
   // Nothing of the phone.
   allowsProtectedMedia: false,
   enableApplePay: false,
@@ -60,7 +63,7 @@ export function ArtifactView({ address, onLink, onStop }: Props) {
   const [stopped, setStopped] = useState<string>();
   const touched = useRef(-Infinity);
   const touch = () => { touched.current = Date.now(); };
-  if (!uri || stopped === uri) return <Stopped onRetry={() => setStopped(undefined)} />;
+  if (!uri || stopped === uri) return <Stopped onOpen={() => setStopped(undefined)} />;
   const stop = () => {
     setStopped(uri);
     AccessibilityInfo.announceForAccessibilityWithOptions(t("This page stopped"), { queue: true });
@@ -103,17 +106,19 @@ function preview(address: string) {
   return url?.pathname.includes("/api/preview/") && !url.username && !("problem" in readAddress(url.origin, allowsHttp())) ? url.href : undefined;
 }
 
-function Stopped({ onRetry }: { onRetry: () => void }) {
+function Stopped({ onOpen }: { onOpen: () => void }) {
   return (
-    <View className="flex-1 items-center justify-center gap-4 bg-background px-5">
-      <Text accessibilityRole="header" className="text-center text-xl font-semibold text-foreground">{t("This page stopped")}</Text>
+    <View className="flex-1 items-center justify-center bg-background px-7 pt-6 pb-14">
+      <View className="size-13 items-center justify-center rounded-[14px] bg-bg-active"><Icon name="stopped" /></View>
+      <Text accessibilityRole="header" className="mt-4 text-center text-[20px]/[27px] font-semibold text-foreground">{t("This page stopped")}</Text>
+      <Text className="mt-2.5 text-center text-base text-text-secondary">{t("Your phone closed it, usually to free memory. What you typed in it may be lost.")}</Text>
       <Pressable
         accessibilityRole="button"
         android_ripple={{ borderless: false }}
-        className="min-h-12 justify-center overflow-hidden rounded-full bg-primary px-6 ios:active:opacity-80"
-        onPress={onRetry}
+        className="mt-6 min-h-12.5 items-center justify-center self-stretch overflow-hidden rounded-full bg-primary px-4.5 ios:active:opacity-80"
+        onPress={onOpen}
       >
-        <Text className="text-base font-medium text-primary-foreground">{t("Try again")}</Text>
+        <Text className="text-base font-medium text-primary-foreground">{t("Open again")}</Text>
       </Pressable>
     </View>
   );
