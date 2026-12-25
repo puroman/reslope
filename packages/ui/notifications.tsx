@@ -2,12 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, Check, Inbox } from "lucide-react";
 import type { NotificationItem, NotificationPage } from "@reslope/contracts/notifications";
 import { cn } from "./cn";
-import { Avatar, Banner, Button, Dialog, Dot, EmptyState, Segmented, Skeleton, Tooltip } from "./design";
+import { Avatar, Banner, Button, Dialog, Dot, EmptyState, Segmented, Tooltip, Waiting } from "./design";
 import { smallText } from "./design/overlay";
 import { relTime } from "./rel-time";
 import { useUi } from "./runtime";
 
-/* A placeholder takes the room of a row, so the list does not jump when it arrives. */
 const rowClass = "grid min-h-30 items-start border-b border-border px-4 py-3 wrap-anywhere";
 const columnsClass = "grid-cols-[auto_minmax(0,1fr)_auto] justify-items-start gap-3";
 const detailClass = cn("text-muted-foreground", smallText);
@@ -71,10 +70,10 @@ function useInbox() {
   const [filter, setFilter] = useState<Filter>("all");
   const [page, setPage] = useState<NotificationPage & { filter: Filter } | null>(null);
   const [busy, setBusy] = useState(true);
-  const [failed, setFailed] = useState<{ filter: Filter; after: Cursor } | null>(null);
+  const [failed, setFailed] = useState<{ text: string; again: () => void } | null>(null);
   const latest = useRef(0);
 
-  const read = useCallback(async (filter: Filter, after: Cursor = null) => {
+  const read = useCallback(async function read(filter: Filter, after: Cursor = null) {
     const turn = ++latest.current;
     const query = new URLSearchParams({ ...(filter === "unread" && { unread: "1" }), ...(after && { before: String(after.time), id: after.id }) });
     setBusy(true);
@@ -84,7 +83,7 @@ function useInbox() {
     setBusy(false);
     if (answer) return setPage(old => ({ ...answer, filter, items: [...after && old ? old.items : [], ...answer.items] }));
     setPage(old => old?.filter === filter ? old : null);
-    setFailed({ filter, after });
+    setFailed({ text: "Could not load the notifications.", again: () => void read(filter, after) });
   }, [json]);
   useEffect(() => { void (async () => { await read("all"); })(); }, [read]);
 
@@ -93,6 +92,7 @@ function useInbox() {
     const turn = latest.current, through = page?.items[0]?.createdAt ?? page?.nextCursor?.time ?? 0;
     const marked = (item: NotificationItem) => id ? item.id === id : item.createdAt <= through;
     setBusy(true);
+    setFailed(null);
     const done = await json("/api/v1/notifications", { method: "POST", body: id ? { id } : { through } }).then(() => true, () => false);
     if (done) {
       window.dispatchEvent(new Event(MARKED));
@@ -102,20 +102,19 @@ function useInbox() {
     }
     if (turn !== latest.current) return;
     setBusy(false);
-    if (!done) setFailed({ filter, after: null });
+    if (!done) setFailed({ text: "Some notifications may not be marked as read.", again: () => void mark(id) });
   }
 
   return {
-    filter, page, busy, mark,
+    filter, page, busy, failed, mark,
     choose(next: Filter) { if (next !== filter) { setFilter(next); void read(next); } },
     more: page?.nextCursor ? () => void read(filter, page.nextCursor) : undefined,
-    retry: failed ? () => void read(failed.filter, failed.after) : undefined,
   };
 }
 
 function NotificationList() {
   const { t } = useUi();
-  const { filter, page, busy, mark, choose, more, retry } = useInbox();
+  const { filter, page, busy, mark, choose, more, failed } = useInbox();
   return <div className="flex min-h-0 flex-col">
     <div className="notification-filters flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
       <Segmented aria-label={t("Filter notifications")} value={filter} onValueChange={value => choose(value as Filter)}
@@ -125,8 +124,8 @@ function NotificationList() {
       </Button>
     </div>
     <div className="notification-list min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]" aria-busy={busy}>
-      {retry && <Banner tone="danger" announce="assertive" actions={<Button size="sm" onClick={retry}>{t("Retry")}</Button>}>{t("Could not load notifications.")}</Banner>}
-      {!page && busy && <div role="status" aria-label={t("Loading…")}>{[0, 1, 2].map(row => <Placeholder key={row} />)}</div>}
+      {failed && <Banner again={failed.again}>{t(failed.text)}</Banner>}
+      {!page && busy && <Waiting picture className="grid gap-18 px-4 pt-3" />}
       {page && !page.items.length && !more && <div className="notification-empty grid min-h-90 place-items-center">
         <EmptyState heading="h3" icon={<Inbox size={20} />} title={t(filter === "unread" ? "No unread notifications" : "You're all caught up")}>
           {t("Follow a discussion to receive new replies here.")}
@@ -157,11 +156,4 @@ function Entry({ item }: { item: Extract<NotificationItem, { available: true }> 
     </div>
     <span className="flex min-w-2 pt-2">{!item.readAt && <Dot />}</span>
   </a>;
-}
-
-function Placeholder() {
-  return <div className={cn(rowClass, columnsClass)}>
-    <Skeleton width="var(--control-md)" height="var(--control-md)" />
-    <div className="grid w-full gap-2">{["80%", "55%", "35%"].map(width => <Skeleton key={width} width={width} />)}</div>
-  </div>;
 }

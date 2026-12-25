@@ -126,6 +126,8 @@ const removing = ["purge-deleted", "expire-anonymous", "prune-audit", "sweep-upl
 it("maintenance asks for every task that removes something, and names what goes and which setting decides", async ({ server }) => {
   const { state } = server, admin = administrator(server), asked: string[] = [];
   for (const task of removing) for (const stopped of [await admin("maintenance", "run", task), await asking(server)("maintenance", "run", task, "--json")]) expect(stopped, task).toMatchObject({ code: 2, out: "", err: expect.stringContaining("--yes") });
+  // Only what the command accepts is offered.
+  for (const task of removing) expect((await admin("maintenance", "run", task, "--json")).error.message.includes("--dry-run"), task).toBe(task === "reconcile");
   for (const task of ["everything", ""]) expect((await admin("maintenance", "run", task, "--yes")).code).toBe(2);
   expect(state.requests).toEqual([]);
   for (const task of removing) expect(await asking(server, undefined, asked)("maintenance", "run", task), task).toMatchObject({ code: 0, err: "" });

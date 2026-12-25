@@ -39,7 +39,7 @@ test("Passcode forms and approvals work under the desktop app's page policy", as
   const share = await request(`/artifacts/${slug}/shares`, "POST", { policy: "passcode", mode: "view" });
   const main = await request(`/artifacts/${slug}/main-sharing`, "PUT", { action: "custom", policy: { audience: "passcode", comments: true } });
   for (const { name, path, passcode, message, slow } of [
-    { name: "share", path: "/v/" + share.token, passcode: share.passcode, message: "Incorrect passcode. Please try again.", slow: "Too many attempts. Please try again later." },
+    { name: "share", path: "/v/" + share.token, passcode: share.passcode, message: "Incorrect passcode. Try again.", slow: "Too many attempts. Try again later." },
     { name: "main", path: "/s/" + slug, passcode: main.passcode, message: "Incorrect passcode", slow: "Too many attempts. Try again later." },
   ]) {
     const guest = await browser.createBrowserContext();
