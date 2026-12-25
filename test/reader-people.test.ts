@@ -64,13 +64,16 @@ it("shows nobody to a visitor, a guest or an account of another workspace", asyn
   expect(await card(eve.headers)).toEqual({ author: "Ada Lind", people: [] });
 });
 
-it("heads a shared collection with the name its owner has for everybody", async () => {
-  const { ada } = await start(), token = "c".repeat(32);
+it("heads a shared collection with the name its owner has for everybody, or for colleagues", async () => {
+  const { ada, eve } = await start(), token = "c".repeat(32);
   await rbacQuery(`INSERT INTO sharing_scopes (id, owner_id, token, audience, comments, updated_at) VALUES ($1, $2, $3, 'public', 0, $4)`,
     [createId("scope"), ada.id, token, Date.now()]);
-  const owner = () => made("GET", "/api/v1/collections/" + token);
+  const owner = (headers?: Headers) => made("GET", "/api/v1/collections/" + token, headers);
   await name(ada, "ada.login", null);
   expect(await owner()).toMatchObject({ state: "ready", owner: null });
+  expect(await owner(eve.headers)).toMatchObject({ state: "ready", owner: "ada.login" });
+  await leaves(eve);
+  expect(await owner(eve.headers)).toMatchObject({ state: "ready", owner: null });
   await upsertUser({ authProvider: "test", providerSubject: mailbox(ada), email: ada.email, emailVerified: true, displayName: "Ada Lind", publicDisplayName: "Ada Lind" });
   expect(await owner()).toMatchObject({ state: "ready", owner: "Ada Lind" });
 });
