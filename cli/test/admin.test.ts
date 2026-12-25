@@ -40,9 +40,10 @@ it("log shows entries newest first, of one target, and says when older ones may 
 
   // By ID as the server stores it, or by the address of an account.
   for (const target of [ann.id, "ann@example.com"]) expect((await admin("log", "--target", target, "--json")).value).toMatchObject({ target: ann.id, entries: [{ action: "user.disable" }] });
-  // The log knows an artifact by its ID, so an empty answer for a slug says where the ID is.
-  expect(await admin("log", "--target", "q3-report", "--json")).toMatchObject({ code: 0, value: { entries: [] }, err: expect.stringContaining(`reslope --base=${server.url} admin artifacts list --query=q3-report --json`) });
-  expect((await admin("log", "--target", "site_none", "--json")).err).toBe("");
+  // The log knows an artifact by its ID. A word without entries can be a slug, but also a task, the settings or the tags.
+  for (const word of ["q3-report", " q3-report ", "sweep-uploads", "tags"])
+    expect(await admin("log", "--target", word, "--json")).toMatchObject({ code: 0, value: { entries: [] }, err: `If ${word.trim()} is the slug of an artifact, name its ID instead. To find it: reslope --base=${server.url} admin artifacts list --query=${word.trim()} --json` });
+  for (const id of ["site_none", " site_none ", "usr_none"]) expect((await admin("log", "--target", id, "--json")).err).toBe("");
   expect(await admin("log", "--target", "nobody@example.com", "--json")).toMatchObject({ code: 1, error: { code: "not_found" } });
 
   const full = await admin("log", "--target", "ann@example.com", "--limit", "1", "--json");
