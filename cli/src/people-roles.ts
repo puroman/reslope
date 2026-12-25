@@ -29,6 +29,9 @@ const inWords = (codes: string[]) => {
   const known = Object.keys(allows).filter(code => allows[code] && codes.includes(code)).map(code => t(allows[code]));
   return codes.every(code => Object.hasOwn(allows, code)) ? known : [...known, t("something that this version of the program does not know")];
 };
+/** What a role allows. The permissions of admin and editor are the same, but the server also asks for the role itself (`managesShareDiscussions` and `manageable` there). */
+const powers = (role?: { id: RoleId; permissions: string[] }) => !role ? [] : [...inWords(role.permissions), ...role.id !== "site-admin" ? []
+  : [t("read, close and delete the comments on every independent link, also on ended ones, without having the link"), t("find it in access managed")]];
 
 /** One row of a list. A name cannot start a new field. */
 const cells = (...fields: string[]) => fields.map(oneLine).join("\t").trimEnd();
@@ -41,7 +44,7 @@ const whoView = ({ kind, id, name, email }: Who) => ({ kind: kinds[kind], id, na
 /** The address comes first: anybody can choose a name that looks like the address of somebody else. On one line, because an error can have several. */
 function whoText({ kind, id, name, email }: Who) {
   if (kind === "everyone") return t("everyone");
-  if (kind === "tenant") return name === null ? t("everyone in its workspace") : t("everyone in the workspace {name}", { name: `"${name}"` });
+  if (kind === "tenant") return name === null ? t("everyone in its workspace") : t("everyone in the workspace {name}", { name: `"${oneLine(name)}"` });
   return oneLine([email, name && name !== email ? `"${name}"` : "", id && `(${id})`].filter(Boolean).join(" "));
 }
 /** An address has an @, an ID has none. */
@@ -116,12 +119,12 @@ export function peopleAndRoles(session: Session) {
     const inherited = other?.inheritedRole, texts: string[] = [];
     if (inherited === "owner") texts.push(t("They own the artifact, so they can do everything with it in any case."));
     else if (inherited === "tenant-admin") texts.push(t("They administer its workspace, so on the website they can open and change it in any case."));
-    else if (inherited) texts.push(t("They also have the role {role}, because its workspace or everyone has it.", { role: ourRole(inherited) }));
+    else if (inherited && !leaving) texts.push(t("They also have the role {role}, because its workspace or everyone has it.", { role: ourRole(inherited) }));
     if (other?.opensMainLink) texts.push(t(edits ? "The main link also lets them open and edit it: {audience}." : "The main link also lets them open it: {audience}.", { audience: main }));
     if (who.kind === "user" && !other) texts.push(t("The server does not say here what else lets them in. The main link is for: {audience}.", { audience: main }));
     if (!leaving) return texts;
-    if (who.kind !== "user") texts.push(t("Roles of single people stay: {n}. The main link stays too: {audience}.", { n: own, audience: main }), ...bindings.filter(row => row.subject.type !== "user" && row.subject.type !== who.kind).map(row => t("This role stays: {role} for {who}.", { role: ourRole(row.roleId), who: whoText(holder(row)) })));
-    else if (other && !texts.length) texts.push(t("No other role of theirs was found, and the main link does not name them: {audience}.", { audience: main }));
+    if (who.kind !== "user") texts.push(t("Roles of single people stay: {n}.", { n: own }), t(edits ? "The main link stays too, and whoever it lets in can also edit when signed in, except guests: {audience}." : "The main link stays too: {audience}.", { audience: main }));
+    texts.push(...bindings.filter(row => row.subject.type !== "user" && row.subject.type !== who.kind).map(row => t("This role stays: {role} for {who}.", { role: ourRole(row.roleId), who: whoText(holder(row)) })));
     if (audience === "passcode") texts.push(t("Whoever knows the passcode can still open it."));
     if (links) texts.push(t("Independent links that can still let people in: {n}. See them: {command}", { n: links, command: next("access links list", slug) }));
     return [...texts, t("Administrators of its workspace and of the server keep their access.")];
@@ -136,10 +139,10 @@ export function peopleAndRoles(session: Session) {
     if (!found.canManageAdmins && [had, role].includes("admin")) refuse(slug, adminOnly());
     const [{ roles: offered }, link] = await Promise.all([c.roles(siteId, who.kind), c.mainLink(slug)]).catch(refused(slug));
     if (id && !offered.some(row => row.id === id)) refuse(slug, t("the server does not let you give the role {role} to {who}.", { role: role!, who: whoText(who) }));
-    const codes = (role?: string | null) => offered.find(row => row.id === role)?.permissions ?? [], [old, now] = [codes(before?.roleId), codes(id)];
-    const gained = inWords(now.filter(code => !old.includes(code))), lost = inWords(old.filter(code => !now.includes(code))), effects = [
+    const [old, now] = [before?.roleId, id].map(role => powers(offered.find(row => row.id === role)));
+    const gained = now.filter(power => !old.includes(power)), lost = old.filter(power => !now.includes(power)), effects = [
       ...gained.length ? [t("This role newly allows: {list}.", { list: gained.join(", ") })] : [], ...lost.length ? [t("This role no longer allows: {list}.", { list: lost.join(", ") })] : [],
-      ...role === "admin" ? [t("An admin finds the artifact in access managed, and only the owner can take the role away.")] : [],
+      ...role === "admin" ? [t("The role admin: {why}", { why: adminOnly() })] : [],
       ...!role ? [] : who.kind === "tenant" ? [t("It is for all members of the workspace, now and later, except guests.")]
         : who.kind === "everyone" ? [t("It is for everybody with an account on this server, except guests. Guests and people without an account can open and read it.")] : [],
       ...!lost.length || !viewerId ? [] : who.id === viewerId ? [t("This is your own role. You may not be able to open the artifact after this, or to take it back.")]
@@ -169,7 +172,7 @@ export function peopleAndRoles(session: Session) {
 
   changing(access.command("grant").description(t("Give a role on an artifact to a person, its workspace or everyone, or change the one they have")).argument("<slug>", slugText)
     .requiredOption("--to <whom>", t("email address or user ID of a member of its workspace, or workspace, or everyone"), whom).addOption(new Option("--role <role>", t("what they may do: see access roles SLUG")).choices(roles).makeOptionMandatory()))
-    .addHelpText("after", t("The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL. Only the owner can give the role admin.") + " " + asks)
+    .addHelpText("after", t("The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL. Only the owner or the operator token can give the role admin here.") + " " + asks)
     .action(async (slug: string, { to, role, ...flags }: Flags & { to: string; role: Role }) => {
       const kind = group(to);
       if (kind === "everyone" && role === "admin") usage("The role admin is for people or for the workspace, not for everyone");
@@ -204,11 +207,11 @@ export function peopleAndRoles(session: Session) {
       mayChange(slug, panel);
       const lists = await Promise.all(all.map(async kind => ({ kind, offered: (await c.roles(panel.siteId, kind)).roles }))).catch(refused(slug));
       const rows = roles.flatMap(role => {
-        const giving = lists.flatMap(({ kind, offered }) => offered.filter(row => ourRole(row.id) === role).map(row => ({ kind: kinds[kind], allows: inWords(row.permissions) })));
+        const giving = lists.flatMap(({ kind, offered }) => offered.filter(row => ourRole(row.id) === role).map(row => ({ kind: kinds[kind], allows: powers(row) })));
         return giving.length ? [{ role, to: giving.map(row => row.kind), allows: giving[0].allows }] : [];
       });
       emit({ slug, roles: rows }, () => say([...rows.map(({ role, to, allows }) => t("{role} (for {to}): {allows}", { role, to: to.map(word => t(word)).join(", "), allows: allows.join(", ") })),
-        t("With a role for everyone, people without an account can only read."), ...panel.canManageAdmins ? [] : [t("The role admin: {why}", { why: adminOnly() })]]));
+        t("With a role for everyone, guests and people without an account can only read."), t("The role admin: {why}", { why: adminOnly() })]));
     });
 
   access.command("managed").description(t("List the artifacts that I own or where I have the role admin")).argument("[text...]", t("words in the title, in this order")).option("--cursor <cursor>", t("continue after a page: its nextCursor"), checkCursor)
