@@ -454,7 +454,7 @@ describe("the page of a library", () => {
     assert.equal(document.querySelector("[role=progressbar]")!.getAttribute("aria-label"), "Loading…");
     answer.resolve();
     await wait();
-    assert.match(text(), /Nothing here yetPublish from your agent, or share a file to Reslope from another app\./);
+    assert.match(text(), /Nothing here yetPublish from your agent, or in the browser at team\.example\.test\.$/);
   });
 
   it("says that the server cannot be reached, and tries again", async () => {
@@ -568,6 +568,40 @@ describe("the page of a library", () => {
     await act(async () => { openLibrary(sam.id); await settled(); });
     assert.deepEqual([phone.went, text()], [["dismissTo /"], ""]);
     window.history.replaceState(null, "", "/");
+  });
+
+  it("says that a folder was deleted elsewhere, takes it out of the list, and leads back", async () => {
+    sites.alex = [site("a")];
+    const harbour = { id: "f1", name: "Harbour" }, legal = { id: "f2", name: "Legal" };
+    folders.alex = { folders: [harbour, legal], assign: { a: "f1" } };
+    await add("alex");
+    window.history.replaceState(null, "", "/?id=f1&name=Harbour");
+    await draw();
+    await tab("Folders");
+    folders.alex = { folders: [legal], assign: {} };
+    const rows = () => [...document.querySelectorAll("[role=button]")].map(each => each.getAttribute("aria-label")).filter(name => /artifacts?$/.test(name!));
+    assert.deepEqual(rows(), ["Harbour, 1 artifact", "Legal, 0 artifacts"]);
+    page = <><Start /><FolderScreen /></>;
+    await draw();
+    assert.match(text(), /“Harbour” was deletedIts artifacts are still in your library, under All\.Back to the library$/);
+    assert.deepEqual(rows(), ["Legal, 0 artifacts"]);
+    phone.went.length = 0;
+    await press("Back to the library");
+    assert.deepEqual(phone.went, ["dismissTo /"]);
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("claims nothing about an empty folder if the person's folders do not come", async () => {
+    sites.alex = [site("a")];
+    const alex = await add("alex");
+    const read = () => readArtifacts(alex, 0, never, { folder: "f1" });
+    const { fetch } = phone;
+    phone.fetch = (address, init) => address.includes("/folders") ? Promise.reject(new Error("No route")) : fetch(address, init);
+    assert.deepEqual(await read(), { ok: true, pinned: [], items: [], more: false, gone: false });
+    phone.fetch = fetch;
+    assert.deepEqual(await read(), { ok: true, pinned: [], items: [], more: false, gone: true });
+    folders.alex = { folders: [{ id: "f1", name: "Harbour" }], assign: {} };
+    assert.deepEqual(await read(), { ok: true, pinned: [], items: [], more: false, gone: false });
   });
 
   it("rounds the first row and the last one, and has no last one as long as more can come", async () => {

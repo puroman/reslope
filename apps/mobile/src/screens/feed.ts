@@ -16,6 +16,8 @@ export interface Feed<T> {
   long: boolean;
   /** The person asked for the list again and waits. */
   refreshing: boolean;
+  /** The folder was deleted, so there will be none. */
+  gone?: boolean;
   /** Why there is no list. */
   problem?: "offline" | "refused";
   /** The next page did not come. It is only asked for again when the person says so. */
@@ -77,7 +79,7 @@ export function createFeed<T>(read: (page: number, signal: AbortSignal) => Promi
       loadedAt = Date.now();
       said = answer;
       known?.();
-      show({ next: answer.more ? 1 : undefined, long: false, refreshing: false, problem: undefined, stuck: false, round: feed.round + 1 });
+      show({ next: answer.more ? 1 : undefined, gone: answer.gone, long: false, refreshing: false, problem: undefined, stuck: false, round: feed.round + 1 });
     }
     if (wanted || !feed.items.length) void more();
   }
