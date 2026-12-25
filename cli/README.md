@@ -44,7 +44,7 @@ server settings can change that. Check the returned URL and access before sharin
 Browser sign-in is separate. `logout` removes the local token only. It neither revokes the
 credential on the server nor unsets an environment override.
 
-Use `reslope whoami --json` to diagnose access. Never publish a test artifact to identify a token.
+Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
 `unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
 leave operators unidentified. `whoami` exits with code 3 when the server does not accept the token,
@@ -397,6 +397,46 @@ processes.
 Library clients should persist the key before
 `client.withOperation(key, () => client.createPaste(html))`. Inspect `client.operationStatus(key)`
 and `client.uploadStatus(versionId)`.
+
+## Look after an upload
+
+```bash
+reslope uploads list                         # what you submitted, and what failed
+reslope uploads status UPLOAD_ID --wait
+reslope uploads retry UPLOAD_ID              # without sending the files again
+reslope uploads cancel UPLOAD_ID --dry-run
+reslope uploads operation YOUR_KEY           # the --operation-key of publish or update
+```
+
+- **`list`** has the last 50 folders and archives that were submitted, until they expire. An upload that is still open is not
+  in it. `status` works for both.
+- **`status`** gives `uploading`, `queued`, `processing`, `failed` or `completed`. It exits with 0 for each of them. With
+  `--wait` it exits with 1 if the upload failed, and with 5 if the content was published but its access or description was not saved.
+- **`retry`** works for a failed upload with `"retryable": true`. For any other it exits with 1 and says why. `--no-wait` returns at once.
+- **`cancel`** gives up an open or failed upload. Its files are deleted for good, and no artifact changes. It asks first; without a
+  terminal it needs `--yes`. An upload that the server is working on, or that is published, cannot be cancelled. On an older server
+  the command exits with 1 and sends nothing.
+- **`operation`** answers `running`, `retryable` (nothing is published yet, so repeat the same command) or `completed` with the
+  artifact. If an upload belongs to the key, it is shown too: a failed one keeps its key `running`. Give the same `--base`, account,
+  `--tenant` and `--share-token` as `publish`.
+- If the answer to a change is lost, the error code is `not_confirmed` and `next` is the command that shows what happened.
+
+### Send an archive from another machine
+
+```bash
+reslope uploads handoff report.tar.gz        # prints two commands for the other machine
+reslope uploads status UPLOAD_ID             # has it arrived?
+reslope uploads publish UPLOAD_ID --title "Weekly report"
+```
+
+`handoff` opens an upload for one archive and prints the commands that pack a folder and send it. They need a POSIX shell, and the
+other machine has to reach the server at the address you use here. The ticket in the second command is a credential for this one
+upload. It works once, for 15 minutes, and is printed nowhere else, so do not save the output or paste it into a chat. A transfer
+that fails uses it up. `handoff --upload UPLOAD_ID` gives a new one, which replaces an unused one. With `--json` the commands are `pack`, `send` and `publish`.
+
+Nothing is published until you run `uploads publish`. It takes `--title`, `--description`, `--visibility`, `--draft` and
+`--official`, and the same default access as `publish`. To replace an artifact, use `handoff --update SLUG`; the printed `publish`
+command then has the `--update` and `--expected-version` it needs. For shared links or capabilities, use `access links create` and `update` afterwards.
 
 ## Shared artifact data
 
