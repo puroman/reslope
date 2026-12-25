@@ -46,7 +46,10 @@ function operator(server: FakeServer, options?: Options) {
 /** A terminal of Ann, who administers the server and is signed in here with these extra powers. */
 async function ann(server: FakeServer, scopes?: string[], baseUrl = server.url, send: typeof fetch = fetch) {
   server.state.administrators.add(ANN);
-  const token = server.token(ANN), me = { id: "account_" + ANN, email: ANN }, name = await signedIn(baseUrl, token, me), power = scopes && server.state.empowered(scopes, ANN);
+  return signedInAs(server, ANN, scopes, baseUrl, send);
+}
+async function signedInAs(server: FakeServer, email: string, scopes?: string[], baseUrl = server.url, send: typeof fetch = fetch) {
+  const token = server.token(email), me = { id: "account_" + email, email }, name = await signedIn(baseUrl, token, me), power = scopes && server.state.empowered(scopes, email);
   if (power) {
     const { connections } = JSON.parse(readFileSync(join(process.env.RESLOPE_CONFIG_DIR!, "connections.json"), "utf8"));
     await keepPowers(connections.at(-1).id, { baseUrl, token, userId: me.id }, { token: power, scopes: scopes!, expiresAt: Date.now() + 86_400_000 });
@@ -411,4 +414,253 @@ it("an everyday command does not take dots for an identifier, because that leads
   server.state.requests = [];
   for (const odd of ["..", "."]) expect(await cli("access", "links", "revoke", slug, odd)).toMatchObject({ code: 1, error: { message: expect.stringContaining("is no identifier") } });
   expect(server.state.requests).toEqual([]);
+});
+
+/** What the server has in its two lists, and says to nobody else. */
+const listed = (server: FakeServer) => server.state.requests.map(({ path }) => path).filter(path => ["/api/v1/admin/artifacts", "/api/v1/admin/users"].includes(path));
+const takeDown = (server: FakeServer, slug: string) => { server.state.takenDown.add(slug); Object.assign(server.state.sites.get(slug)!.admin!, { takenDownAt: 5, takenDownReason: "x" }); };
+
+/** Dora administers the workspace of Bob's artifact and another one, but not the server. `scopes` are the powers that she is signed in with here. */
+async function dora(server: FakeServer, scopes: string[] | null = ["workspaces", "artifacts"]) {
+  const { slug, page } = await bobs(server), { state } = server, DORA = "dora@example.com", account = person(DORA, { memberships: [] });
+  state.features = [...state.features, "workspace-admin-sharing"];
+  state.workspaces.push({ id: "ws_design", slug: "design", name: "Design", disabledAt: null }, { id: "ws_studio", slug: "studio", name: "Studio", disabledAt: null }, { id: "ws_other", slug: "other", name: "Other", disabledAt: null });
+  state.accounts.push(account as (typeof state.accounts)[number]);
+  for (const id of ["ws_design", "ws_studio"]) state.join(state.accounts.at(-1)!, id, true);
+  const { cli, access, name } = await signedInAs(server, DORA, scopes ?? undefined);
+  state.requests = [];
+  /** Whatever she is told has to be something that she can do. */
+  const checked = async (words: string, to: string, ...args: string[]) => {
+    const result = await access(words, to, ...args), text = JSON.stringify(result);
+    expect(text).not.toMatch(/admin artifacts (list|restore|undelete|set-owner|export)|admin users|admin log/);
+    expect(listed(server)).toEqual([]);
+    return result;
+  };
+  return { slug, page, cli, access: checked, name, account: state.accounts.at(-1)! };
+}
+
+it("lets an administrator of a workspace see and change who can open an artifact in it, without the lists of the server", async ({ server }) => {
+  const { slug, access } = await dora(server), { state } = server, roles = () => (state.mainLinks.get(slug)?.roles ?? []).map(({ subject_type, user, role }) => [subject_type, user, role]);
+  expect(await access("show", slug)).toMatchObject({ code: 0, value: { slug, title: "Tide", owner: { email: BOB }, mainLink: { audience: "private" }, roles: [], roleCount: 0, links: [] } });
+  expect(asked(server, slug).sort()).toEqual(["GET main-sharing", "GET shares", "GET sharing"]);
+  expect(await access("set", slug, "--audience", "login", "--dry-run")).toMatchObject({ code: 0, value: { title: "Tide", dryRun: true, openToMore: true } });
+  expect(asked(server, slug)).toEqual(["GET main-sharing"]);
+  expect(state.followed.get(slug)).toMatchObject({ audience: "private" });
+  expect(await access("set", slug, "--audience", "login", "--yes")).toMatchObject({ code: 0, value: { changed: true, after: { audience: "login" } } });
+  expect(await access("set", slug, "--viewers", "view", "--yes")).toMatchObject({ code: 0, value: { changed: true } });
+  expect(state.followed.get(slug)).toMatchObject({ audience: "login" });
+  asked(server, slug);
+
+  // The address becomes an account as in the share panel.
+  expect(await access("grant", slug, "--to", CARA.toUpperCase(), "--role", "viewer", "--yes")).toMatchObject({ code: 0, value: { title: "Tide", before: null, after: "viewer", who: { id: CARA_ID, email: CARA } } });
+  // One look at the artifact, one at the people, one for the address. None is made twice.
+  expect(asked(server, slug)).toEqual(["GET main-sharing", "GET sharing", "GET sharing", "POST bindings"]);
+  expect(await access("grant", slug, "--to", CARA_ID, "--role", "editor", "--yes")).toMatchObject({ code: 0, value: { before: "viewer", after: "editor" } });
+  expect(await access("grant", slug, "--to", "workspace", "--role", "viewer", "--yes")).toMatchObject({ code: 0, value: { who: { kind: "workspace", id: "ws_design" } } });
+  expect(asked(server, slug)).toEqual(["GET main-sharing", "GET sharing", expect.stringMatching(/^PATCH bindings\//), "GET main-sharing", "GET sharing", "POST bindings"]);
+  expect(roles()).toEqual([["user", CARA_ID, "editor"], ["tenant", undefined, "viewer"]]);
+  for (const who of [CARA, "workspace"]) expect(await access("revoke", slug, "--from", who, "--yes")).toMatchObject({ code: 0, value: { changed: true, after: null } });
+  expect(roles()).toEqual([]);
+
+  const { value } = await access("links create", slug, "--policy", "public"), { id } = value.share;
+  expect(await access("links update", slug, id, "--label", "x", "--dry-run")).toMatchObject({ code: 0, value: { changed: true } });
+  expect(await access("links update", slug, id, "--label", "x")).toMatchObject({ code: 0 });
+  expect((await access("links list", slug)).value.links).toMatchObject([{ id, label: "x" }]);
+  expect(await access("links revoke", slug, id)).toMatchObject({ code: 0 });
+  expect(asked(server, slug).length).toBeGreaterThan(0);
+});
+
+it("does not claim that an address it cannot find is no member, and leaves an ID to the server", async ({ server }) => {
+  const { slug, access } = await dora(server), { state } = server, grant = (to: string) => access("grant", slug, "--to", to, "--role", "viewer", "--yes");
+  state.people.push({ id: "usr_eve", name: "Eve", email: "eve@example.com", confirmed: false } as (typeof state.people)[number]);
+  for (const who of ["eve@example.com", "nobody@example.com"]) {
+    const result = await grant(who);
+    expect(result, who).toMatchObject({ code: 1, error: { code: "not_found", message: expect.stringMatching(/could not be found for this sign-in[^]*only confirmed addresses[^]*user ID[^]*links create --to=EMAIL --reason=REASON/) } });
+    expect(result.error.message).not.toMatch(/no active member|only its members/);
+  }
+  expect(await access("grant", slug, "--to", "usr_nobody", "--role", "viewer", "--dry-run")).toMatchObject({ code: 0, value: { dryRun: true, notChecked: expect.stringContaining("this ID") } });
+  expect((await access("grant", slug, "--to", CARA, "--role", "viewer", "--dry-run")).value).not.toHaveProperty("notChecked");
+  expect(await grant("usr_nobody")).toMatchObject({ code: 1, error: { code: "forbidden", message: expect.stringContaining("no active member") } });
+  expect(await grant("usr_eve")).toMatchObject({ code: 0 });
+  expect(await grant(BOB)).toMatchObject({ code: 1, error: { code: "is_owner" } });
+  expect(state.mainLinks.get(slug)!.roles).toMatchObject([{ user: "usr_eve" }]);
+});
+
+it("gives no role by an address that two accounts can have, also when the server cut its answer", async ({ server }) => {
+  const { slug, access } = await dora(server), { state } = server, grant = () => access("grant", slug, "--to", CARA, "--role", "viewer", "--yes"), people = [...state.people];
+  // Whoever chooses the address as a name comes up in the same search.
+  const more = (n: number, email: (i: number) => string) => Array.from({ length: n }, (_, i) => ({ id: "usr_more" + i, name: CARA, email: email(i) }) as (typeof state.people)[number]);
+  for (const added of [more(1, () => CARA), more(9, i => `x${i}@example.com`)]) {
+    state.people = [...people, ...added];
+    expect(await grant()).toMatchObject({ code: 2, error: { code: "several_accounts", message: expect.stringContaining("user ID") } });
+  }
+  expect(state.mainLinks.get(slug)?.roles ?? []).toEqual([]);
+  state.people = [...people, ...more(8, i => `x${i}@example.com`)];
+  expect(await grant()).toMatchObject({ code: 0, value: { who: { id: CARA_ID } } });
+});
+
+it("takes the workspace from the artifact, also when another one has the same name", async ({ server }) => {
+  const { slug, page, access } = await dora(server), { state } = server, grant = (role: string, ...more: string[]) => access("grant", slug, "--to", "workspace", "--role", role, ...more);
+  state.workspaces.find(({ id }) => id === "ws_studio")!.name = "Design";
+  page.admin = { tenantId: "ws_studio" };
+  for (const more of ["--dry-run", "--yes"]) expect(await grant("viewer", more), more).toMatchObject({ code: 0, value: { before: null, after: "viewer", who: { kind: "workspace", id: "ws_studio" } } });
+  expect(state.mainLinks.get(slug)!.roles).toMatchObject([{ subject_type: "tenant", tenant: "ws_studio" }]);
+  // Of a role that is there, the server says whose it is.
+  state.mainLinks.get(slug)!.roles![0].tenant = "ws_of_the_role";
+  for (const role of ["viewer", "editor"]) expect(await grant(role, "--yes"), role).toMatchObject({ code: 0, value: { before: "viewer", after: role, who: { kind: "workspace", id: "ws_of_the_role" } } });
+});
+
+it("serves an administrator of the server who has only the power artifacts, for every artifact", async ({ server }) => {
+  const { slug, page } = await bobs(server), { state } = server;
+  state.features = [...state.features, "workspace-admin-sharing"];
+  state.workspaces.push({ id: "ws_design", slug: "design", name: "Design", disabledAt: null }, { id: "ws_mine", slug: "mine", name: "Design", disabledAt: null });
+  state.accounts.push(person(ANN, { memberships: [] }) as (typeof state.accounts)[number]);
+  state.join(state.accounts.at(-1)!, "ws_mine", true);
+  const { access } = await ann(server, ["artifacts"]);
+  expect(await access("show", slug)).toMatchObject({ code: 0, value: { title: "Tide", owner: { email: BOB } } });
+  expect(await access("grant", slug, "--to", "workspace", "--role", "viewer", "--yes")).toMatchObject({ code: 0, value: { who: { id: "ws_design" } } });
+  // Cara is a member there, but the server searches only in workspaces that Ann belongs to.
+  expect(await access("grant", slug, "--to", CARA, "--role", "viewer", "--yes")).toMatchObject({ code: 1, error: { code: "not_found", message: expect.stringContaining("could not be found for this sign-in") } });
+  expect(await access("grant", slug, "--to", CARA_ID, "--role", "viewer", "--yes")).toMatchObject({ code: 0 });
+  page.admin = { tenantId: "ws_mine" };
+  expect(await access("show", slug)).toMatchObject({ code: 0 });
+  expect(listed(server)).toEqual([]);
+});
+
+it("changes the main link and the links of an artifact without an owner, and refuses only roles", async ({ server }) => {
+  const { slug, page, access } = await dora(server);
+  page.owner = null;
+  expect(await access("show", slug)).toMatchObject({ code: 0, value: { title: "Tide", owner: null, roles: [], roleCount: 0 } });
+  expect(await access("set", slug, "--audience", "login", "--yes")).toMatchObject({ code: 0, value: { changed: true } });
+  expect(await access("links create", slug, "--policy", "public")).toMatchObject({ code: 0 });
+  for (const args of [["grant", "--to", CARA, "--role", "viewer", "--yes"], ["revoke", "--from", CARA, "--yes"]]) {
+    const { code, error } = await access(args[0], slug, ...args.slice(1));
+    expect({ code, error }).toMatchObject({ code: 1, error: { code: "no_owner", message: expect.stringMatching(/only an artifact with an owner has roles[^]*main link and its independent links work without one/) } });
+    expect(error).not.toHaveProperty("next");
+  }
+});
+
+for (const [command, ...args] of [["grant", "--to", CARA_ID, "--role", "editor"], ["revoke", "--from", CARA_ID]]) it(`says that the role ended when it ends before the change is sent: ${command}`, async ({ server }) => {
+  const { slug } = await dora(server), { state } = server;
+  state.mainLinks.set(slug, { revision: 0, roles: [{ id: "b1", subject_type: "user", role: "viewer", user: CARA_ID }] } as never);
+  const send: typeof fetch = (input, init) => {
+    if (["PATCH", "DELETE"].includes(init?.method ?? "")) state.workspaceAdmins.clear();
+    return fetch(input, init);
+  };
+  const { access } = await signedInAs(server, "dora@example.com", ["artifacts"], server.url, send);
+  const { code, error } = await access(command, slug, ...args, "--yes");
+  expect({ code, error }).toMatchObject({ code: 1, error: { code: "role_required", message: expect.stringContaining("administers neither the server nor a workspace") } });
+  expect(error).not.toHaveProperty("next");
+  expect(state.mainLinks.get(slug)!.roles).toMatchObject([{ role: "viewer" }]);
+});
+
+it("keeps the first failure when it cannot find out who asks", async ({ server }) => {
+  const { slug } = await dora(server);
+  const send: typeof fetch = async (input, init) => String(input).endsWith("/api/v1/auth/me") ? new Response("{}", { status: 500 }) : fetch(input, init);
+  const { access } = await signedInAs(server, "dora@example.com", ["artifacts"], server.url, send);
+  expect(await access("links revoke", slug, "share_none")).toMatchObject({ code: 1, error: { message: "error 404: share not found" } });
+  takeDown(server, slug);
+  expect(await access("links create", slug, "--policy", "public")).toMatchObject({ code: 1, error: { message: expect.stringContaining("taken down by an administrator") } });
+});
+
+it("stops before a change when the server does not say which artifact it is", async ({ server }) => {
+  const { slug } = await dora(server);
+  const send: typeof fetch = async (input, init) => {
+    const answer = await fetch(input, init);
+    if (init?.method !== "GET" || !String(input).endsWith("/main-sharing")) return answer;
+    const { artifact, ...link } = await answer.json();
+    expect(artifact).toBeDefined();
+    return Response.json(link, { headers: answer.headers });
+  };
+  const { access } = await signedInAs(server, "dora@example.com", ["artifacts"], server.url, send);
+  for (const [command, ...args] of [["show"], ["set", "--audience", "login", "--yes"], ["grant", "--to", CARA_ID, "--role", "viewer", "--yes"]])
+    expect(await access(command, slug, ...args)).toMatchObject({ code: 1, error: { code: "not_supported" } });
+  expect(asked(server, slug).filter(call => !call.startsWith("GET "))).toEqual([]);
+});
+
+it("answers the same for an artifact of another workspace, a deleted one and none", async ({ server }) => {
+  const { slug, page, access } = await dora(server), { state } = server;
+  for (const args of [["show"], ["set", "--audience", "login", "--yes"], ["set", "--viewers", "view", "--dry-run"], ["grant", "--to", CARA, "--role", "viewer", "--yes"], ["grant", "--to", "workspace", "--role", "viewer", "--yes"], ["revoke", "--from", "everyone", "--yes"], ["links list"], ["links create", "--policy", "public"], ["links revoke", "share_1"]]) {
+    const run = async (to: string) => JSON.parse(JSON.stringify(await access(args[0], to, ...args.slice(1))).replaceAll(to, "SLUG"));
+    Object.assign(page, { deleted: false, admin: { tenantId: "ws_other" } });
+    const other = await run(slug);
+    Object.assign(page, { deleted: true, admin: { tenantId: "ws_design" } });
+    const [deleted, none] = [await run(slug), await run("nowhere")];
+    expect(other, args.join(" ")).toMatchObject({ code: 1, error: { code: "not_found" } });
+    expect(other.error, args.join(" ")).not.toHaveProperty("next");
+    expect([deleted, none], args.join(" ")).toEqual([other, other]);
+  }
+  expect(state.adminLog).toEqual([]);
+});
+
+it("says what is missing: the power, the role, or a newer server", async ({ server }) => {
+  const { slug, access, name, account, cli } = await dora(server, ["workspaces"]), { state } = server;
+  expect(await access("show", slug)).toMatchObject({ code: 3, error: { code: "insufficient_scope", next: `reslope --account=${name} login --allow artifacts`, message: expect.not.stringContaining("--allow admin") } });
+  // Only what the server can do, and without a token.
+  expect(state.requests.map(({ path, auth }) => [path, auth])).toEqual([["/api/v1/instance", null]]);
+  // Nobody can tell here whether a sign-in without powers, or whose powers have ended, belongs to one of the server or of a workspace.
+  expect(await cli("logout", "--powers")).toMatchObject({ code: 0 });
+  expect(await access("show", slug)).toMatchObject({ code: 3, error: { message: expect.stringMatching(/administrator of the artifact's workspace can use \S+ \S+ login --allow artifacts[^]*administrator of the server can use \S+ \S+ login --allow admin/) } });
+  vi.stubEnv("RESLOPE_TOKEN", state.empowered(["artifacts"], "dora@example.com"));
+  expect(await access("show", slug)).toMatchObject({ code: 0 });
+  state.reasons = [];
+  state.workspaceAdmins.clear();
+  for (const args of [["show"], ["links list"], ["set", "--audience", "login", "--yes"]])
+    expect(await access(args[0], slug, ...args.slice(1))).toMatchObject({ code: 1, error: { code: "role_required", message: expect.stringMatching(/administers neither the server nor a workspace\. An administrator of the workspace/) } });
+  state.workspaceAdmins.add("ws_design " + account.id);
+  state.reasons = [];
+  state.features = state.features.filter(feature => feature !== "admin-sharing");
+  expect(await access("show", slug)).toMatchObject({ code: 1, error: { code: "not_supported" } });
+  expect(state.reasons).toEqual([]);
+  expect(state.followed.get(slug)).toMatchObject({ audience: "private" });
+});
+
+it("names the same power again when it has ended", async ({ server }) => {
+  const { slug, access, name } = await dora(server, ["artifacts"]);
+  for (const row of server.state.tokens.values()) if (row.scopes) row.ended = "token_expired";
+  expect(await access("show", slug)).toMatchObject({ code: 3, error: { code: "token_expired", next: `reslope --account=${name} login --allow artifacts`, message: expect.not.stringContaining("--allow admin") } });
+  expect(server.state.adminLog).toEqual([]);
+});
+
+it("advises the power artifacts only where the server gives it to administrators of a workspace", async ({ server }) => {
+  const { slug, access, name, cli } = await dora(server, ["workspaces"]), { state } = server, admin = `reslope --account=${name} login --allow admin`;
+  state.features = state.features.filter(feature => feature !== "workspace-admin-sharing");
+  const without = async () => {
+    const result = await access("show", slug);
+    expect(result).toMatchObject({ code: 3, error: { next: admin } });
+    expect(result.error.message).not.toContain("--allow artifacts");
+  };
+  await without();
+  await cli("logout", "--powers");
+  await without();
+  vi.stubEnv("RESLOPE_TOKEN", state.empowered(["artifacts"], "dora@example.com"));
+  const { code, error } = await access("links list", slug);
+  expect({ code, error }).toMatchObject({ code: 1, error: { code: "role_required", message: expect.stringContaining("RESLOPE_ADMIN_EMAILS") } });
+  expect(error.message).not.toContain("nor a workspace");
+});
+
+it("tells an administrator of a workspace that it is taken down, and never that nobody has a role", async ({ server }) => {
+  const { slug, access } = await dora(server);
+  takeDown(server, slug);
+  server.state.mainLinks.set(slug, { revision: 0, roles: [{ id: "b1", subject_type: "user", role: "editor", user: CARA_ID }] } as never);
+  expect(await access("show", slug)).toMatchObject({ code: 0, value: { title: "Tide", takenDown: true, owner: { id: "account_" + BOB }, roles: null, roleCount: null, mainLink: { audience: "private" } } });
+  for (const args of [["set", "--audience", "login", "--dry-run"], ["grant", "--to", CARA, "--role", "viewer", "--yes"], ["show", "--cursor", "2"], ["links create", "--policy", "public"]]) {
+    const { code, error } = await access(args[0], slug, ...args.slice(1));
+    expect({ code, error }, args.join(" ")).toMatchObject({ code: 1, error: { code: "taken_down", message: expect.stringMatching(/has taken \S+ down[^]*Only an administrator of the server can end it/) } });
+    expect(error, args.join(" ")).not.toHaveProperty("next");
+  }
+  // Its record already says so, so the people are not looked at for it.
+  asked(server, slug);
+  await access("set", slug, "--audience", "login", "--dry-run");
+  expect(asked(server, slug)).toEqual(["GET main-sharing"]);
+});
+
+it("changes nothing for an administrator of the server when administrators of workspaces can do it too", async ({ server }) => {
+  const { slug } = await bobs(server), { access, cli } = await ann(server, ["admin", "artifacts"]), { state } = server;
+  const run = async () => { state.requests = []; return [await access("show", slug), await access("grant", slug, "--to", CARA, "--role", "viewer", "--dry-run"), await access("set", "nowhere", "--audience", "login", "--yes"), await cli("admin", "artifacts", "list")]; };
+  const before = await run();
+  expect(before[0]).toMatchObject({ value: { title: "Tide" } });
+  state.features = [...state.features, "workspace-admin-sharing"];
+  expect(await run()).toEqual(before);
+  expect(state.requests.some(({ path }) => path === "/api/v1/admin/artifacts")).toBe(true);
 });
