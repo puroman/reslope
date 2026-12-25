@@ -370,7 +370,10 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       const renewed = await renew(found.connection);
       if (!renewed.ok) return renewed;
       // Until the new tokens are used once, the server would accept the old one again.
-      await ask(platform.send, found.connection.baseUrl, "/api/v1/auth/me", { credentials: "omit", headers: { authorization: "Bearer " + renewed.value.accessToken } });
+      const used = await ask(platform.send, found.connection.baseUrl, "/api/v1/auth/me",
+        { credentials: "omit", headers: { authorization: "Bearer " + renewed.value.accessToken } });
+      // Makes them due at once, so that the next call renews and tries again.
+      if (used?.status !== 200) await connections.refresh(id, async tokens => ({ ...tokens, expiresAt: Date.now() - week }));
       return done(undefined);
     }),
 
