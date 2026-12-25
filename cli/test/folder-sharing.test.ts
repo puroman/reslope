@@ -48,7 +48,7 @@ it("share shows every change first, names what was set by hand, and sends the co
   expect(await reply("no")("share", "fld_a", "--audience", "login")).toMatchObject({ code: 1, err: "Nothing was changed." });
   expect([scope(server), changes(server)]).toEqual([undefined, 2]);
   expect(asked[0]).toMatch(new RegExp(`^Share the folder "Atlases" \\(fld_a\\): signed-in people, comments on\\?\\nArtifacts whose access or comments change: 3\\. Open to more people than before: 2\\.\\nSet by hand before, which this replaces \\(2\\):\\n`));
-  expect(asked[0]).toContain(`  ${plain} "Plain": private, comments on (follows your sharing defaults) -> signed-in people, comments on (follows the folder "Atlases"); open to more people`);
+  expect(asked[0]).toContain(`  ${plain} "Plain": private, comments on (from your sharing defaults) -> signed-in people, comments on (follows the folder "Atlases"); open to more people`);
   expect(asked[0]).toMatch(/Not included[^\n]*: 1\n[^]*can usually edit it too[^]*put into the folder follow it too/);
   expect(asked[0]).not.toMatch(controls);
 
@@ -91,7 +91,7 @@ it("unshare shows what follows then, also when that is more open, and a new star
   server.state.sharingDefault = { audience: "anyone", comments: false };
   const { out } = await cli("unshare", "fld_a", "--dry-run");
   expect(out).toMatch(/^Nothing was changed\. This would happen:\nStop sharing the folder[^]*stops working for good/);
-  expect(out).toContain(`${plain} "Plain": members of the workspace "Design", comments on (follows the folder "Atlases") -> anyone with the link, comments off (follows your sharing defaults); open to more people`);
+  expect(out).toContain(`${plain} "Plain": members of the workspace "Design", comments on (follows the folder "Atlases") -> anyone with the link, comments off (from your sharing defaults); open to more people`);
   expect(out).not.toMatch(/private/);
   expect(scope(server)!.enabled).toBe(true);
   expect((await cli("unshare", "fld_a", "--yes", "--json")).value).toMatchObject({ changed: true, shared: false, audience: null, link: null, before: { audience: "team", link }, openToMore: 3 });

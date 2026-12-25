@@ -652,8 +652,10 @@ export class ReslopeClient {
   /** The workspaces I am in, without disabled ones, and my default one, also if it is disabled. */
   sharingWorkspaces() { return this.get<{ defaultTenant: { id: string } | null; tenants: { id: string; name: string }[] }>("/api/v1/me/sharing/preferences"); }
   sharingDefaults(tenantId: string) { return this.get<SharingDefaults>("/api/v1/me/sharing/preferences", { tenantId }); }
-  /** Without a policy, the default of the workspace counts again. */
-  setSharingDefaults(tenantId: string, policy: FollowedPolicy | null) { return this.put<SharingDefaults>("/api/v1/me/sharing/preferences", { tenantId, policy }); }
+  /** Without a policy, the default of the workspace counts again. Sent once: a repeat could undo what somebody changed since. */
+  setSharingDefaults(tenantId: string, policy: FollowedPolicy | null) {
+    return this.request<SharingDefaults>("PUT", "/api/v1/me/sharing/preferences", { body: { tenantId, policy }, retry: false });
+  }
   pins() { return this.get<{ slugs: string[] }>("/api/v1/me/pins"); }
   /** Sent once: a refused repeat would hide that the first request, whose answer was lost, had pinned it. */
   pin(slug: string) { return this.request<{ pinned: boolean }>("PUT", "/api/v1/me/pins/" + enc(slug), { body: {}, retry: false }); }
