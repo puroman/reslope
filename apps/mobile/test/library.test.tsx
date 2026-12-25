@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { act } from "react";
+import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AccessibilityInfo, Platform } from "react-native";
 import { accountsNow, loadAccounts, openLibrary, signOut, useAccounts } from "../src/accounts.ts";
@@ -579,6 +579,19 @@ describe("the page of a library", () => {
       assert.deepEqual(ends(), [left, [0], [left - 1]]);
     }
     window.history.replaceState(null, "", "/");
+  });
+
+  it("keeps the room below the rows when the last page has come, and has none there with a single page", async () => {
+    sites.alex = Array.from({ length: 25 }, (_, n) => site(`s${n}`));
+    await add("alex");
+    await draw();
+    const room = () => (lists.list.ListFooterComponent as ReactElement<{ className: string }> | undefined)?.props.className, waiting = room();
+    assert.match(waiting!, /min-h-18/);
+    await act(async () => { lists.list.onEndReached!(null as never); await settled(); });
+    assert.deepEqual([document.querySelectorAll("article").length, document.querySelector("[role=progressbar]"), room()], [25, null, waiting]);
+    sites.alex.length = 24;
+    await pull();
+    assert.equal(room(), undefined);
   });
 
   /** Chooses in the menu of a card, which is found by the start of what a screen reader says. */

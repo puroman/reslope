@@ -33,7 +33,7 @@ const stay = { minIndexForVisible: 0 };
 /** A list from a library with everything that can happen to it: it loads, it is empty, it does not come, its end does not come. */
 export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, quiet, wide, ...list }: ListProps<T>) {
   const top = useTopSpace(), space = useScrollSpace(), colors = useColors();
-  const { pinned, items, next, refreshing, problem, stuck, missed, refresh, more, moreAgain, scrolled } = feed;
+  const { pinned, items, next, long, refreshing, problem, stuck, missed, refresh, more, moreAgain, scrolled } = feed;
   const [read, setRead] = useState(0);
   const [away, setAway] = useState(false);
   const pull = <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} colors={[colors["accent-text"]]} progressBackgroundColor={colors.card} />;
@@ -65,9 +65,10 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, qui
               {empty.text && <Text className="mt-1.5 text-center text-[15px]/[21px] text-text-secondary">{empty.text}</Text>}
             </View>
           )}</>}
-          ListFooterComponent={next === undefined ? undefined : (
+          // It keeps its place after the last page. Without it the list is shorter until the new rows are drawn, and what is on the screen moves.
+          ListFooterComponent={next === undefined && !long ? undefined : (
             <View className="min-h-18 items-center justify-center pt-5.5">
-              {stuck ? (
+              {next === undefined ? null : stuck ? (
                 <Pressable accessibilityRole="button" onPress={() => void moreAgain()} className="min-h-12 flex-row flex-wrap items-center justify-center gap-x-1.5 active:opacity-60">
                   <Text className="text-base text-text-secondary">{t("The rest didn’t load.")}</Text>
                   <Text className="text-base font-medium text-foreground">{t("Try again")}</Text>
