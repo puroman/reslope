@@ -21,6 +21,10 @@ export interface Library {
   expired: boolean;
 }
 
+/** Light, dark, or what the phone has. */
+export const appearances = ["system", "light", "dark"] as const;
+export type Appearance = (typeof appearances)[number];
+
 /** Half of an emoji: a long text is cut anywhere, and with one it cannot be part of an address. */
 export const half = /[\uD800-\uDFFF]/gu;
 
@@ -139,13 +143,16 @@ export interface Data {
   /** The person has opened this one, or searched for this word. */
   rememberOpened(library: Library, artifact: Artifact): void;
   rememberWord(library: Library, word: string): void;
-  /** Opens a page of a server in the phone's own browser. */
+  /** Opens a page in the phone's own browser. */
   openInBrowser(baseUrl: string, page?: string): void;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
   /** The setting "Library layout": two columns with small pictures, and not one with large ones. */
   twoColumns: boolean;
   setTwoColumns(on: boolean): void;
+  /** The setting "Appearance". */
+  appearance: Appearance;
+  setAppearance(appearance: Appearance): void;
   /** The setting "Allow unencrypted servers". */
   allowsHttp: boolean;
   setAllowsHttp(on: boolean): void;

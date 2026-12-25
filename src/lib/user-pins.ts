@@ -1,4 +1,4 @@
-import { rbacQuery } from "@/lib/db";
+import { joinTransaction, rbacQuery } from "@/lib/db";
 import { getSiteBySlug } from "@/lib/db-sites";
 import { canReadSite } from "@/lib/share";
 import type { Session, SiteParticipant } from "@/lib/types";
@@ -57,28 +57,33 @@ export async function importLocalPins(
   request: Request,
   session: Session,
   slugs: readonly string[],
-  now = Date.now(),
+  save: typeof joinTransaction = joinTransaction,
 ): Promise<string[]> {
   const unique = [...new Set(slugs.filter((s) => typeof s === "string" && s.trim().length > 0))].slice(
     0,
     MAX_IMPORT_PINS,
   );
-  let offset = 0;
+  const now = Date.now(), readable: string[] = [];
   for (const slug of unique) {
     const site = await getSiteBySlug(slug);
     if (!site || site.deletedAt) continue;
     if (!(await canReadSite(request, site, session))) continue;
-    await rbacQuery(
-      `INSERT INTO user_site_pins(user_id, site_id, pinned_at)
-       VALUES($1, $2, $3)
-       ON CONFLICT(user_id, site_id) DO NOTHING`,
-      [session.userId, site.id, now - offset],
-    );
-    offset += 1;
+    readable.push(site.id);
   }
+  await save(async (q) => {
+    for (const [offset, id] of readable.entries()) {
+      await q(
+        `INSERT INTO user_site_pins(user_id, site_id, pinned_at)
+         SELECT $1, s.id, $3 FROM sites s WHERE s.id=$2
+         ON CONFLICT(user_id, site_id) DO NOTHING`,
+        [session.userId, id, now - offset],
+      );
+    }
+  });
   return listPinnedSlugs(session.userId);
 }
 
+/** Only for readers who may see the people of the workspace: see `peopleTenants`. */
 export async function loadSiteParticipants(
   siteIds: readonly string[],
 ): Promise<Record<string, SiteParticipant[]>> {
@@ -86,16 +91,16 @@ export async function loadSiteParticipants(
   if (!clean.length) return {};
   const placeholders = clean.map((_, i) => `$${i + 1}`).join(",");
   const rows = await rbacQuery(
-    `SELECT site_id, user_id, role_rank, display_name, email, avatar_url
+    `SELECT site_id, user_id, role_rank, display_name, avatar_url
      FROM (
-       SELECT s.id AS site_id, s.owner_id AS user_id, 1 AS role_rank, u.display_name, u.email, u.avatar_url
+       SELECT s.id AS site_id, s.owner_id AS user_id, 1 AS role_rank, u.display_name, u.avatar_url
        FROM sites s
        JOIN users u ON u.id = s.owner_id
        WHERE s.id IN (${placeholders}) AND s.owner_id IS NOT NULL
 
        UNION ALL
 
-       SELECT a.site_id, a.actor_user_id AS user_id, 2 AS role_rank, u.display_name, u.email, u.avatar_url
+       SELECT a.site_id, a.actor_user_id AS user_id, 2 AS role_rank, u.display_name, u.avatar_url
        FROM audit_log a
        JOIN users u ON u.id = a.actor_user_id
        WHERE a.site_id IN (${placeholders})
@@ -104,7 +109,7 @@ export async function loadSiteParticipants(
 
        UNION ALL
 
-       SELECT cs.site_id, m.author_user_id AS user_id, 3 AS role_rank, u.display_name, u.email, u.avatar_url
+       SELECT cs.site_id, m.author_user_id AS user_id, 3 AS role_rank, u.display_name, u.avatar_url
        FROM comment_spaces cs
        JOIN comment_threads t ON t.space_id = cs.id
        JOIN comment_messages m ON m.thread_id = t.id
@@ -130,8 +135,7 @@ export async function loadSiteParticipants(
     if (set.has(userId)) continue;
     set.add(userId);
     const displayName = typeof row.display_name === "string" && row.display_name.trim() ? row.display_name.trim() : null;
-    const email = typeof row.email === "string" && row.email.trim() ? row.email.trim() : null;
-    const name = displayName ?? (email ? email.split("@")[0] : "Member");
+    const name = displayName ?? "Member";
     const rank = Number(row.role_rank);
     const role: SiteParticipant["role"] = rank === 1 ? "author" : rank === 2 ? "committer" : "commenter";
     if (!bySite[siteId]) bySite[siteId] = [];

@@ -73,7 +73,7 @@ it("keeps a folder that has nothing but empty folders in it", () => {
 it("keeps one-file folders distinct from standalone documents", () => {
   const report = new File(["pdf"], "report.pdf");
   expect(packageFor(pickedFiles([report]))).toBeUndefined();
-  expect(packageFor(pickedFiles([report], true))).toEqual({ source: "folder", directories: [] });
+  expect(packageFor(pickedFolder([{ path: "report.html", file: report }]))).toEqual({ source: "folder", directories: [] });
   expect(packageFor(pickedFiles([new File(["x"], "random.bin")]))).toEqual({ source: "folder", directories: [] });
   expect(packageFor(pickedFiles([report, new File(["x"], "index.html")]))).toEqual({ source: "folder", directories: [] });
 });

@@ -13,7 +13,7 @@ import { ANONYMOUS_TENANT, INIT_TENANT, type ResourceRole, type TenantRole } fro
 import type { RbacQuery } from "@/lib/rbac-store";
 import { putTenantAdmin } from "@/lib/role-bindings";
 import { resolveSession } from "@/lib/session";
-import { auditor, personalTokenId, requirePower, type Auditor } from "@/lib/token-powers";
+import { auditor, personalTokenId, requirePower, tokenHas, type Auditor } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 export async function tenantActive(id: string) {
@@ -36,6 +36,20 @@ export async function memberRoles(tenant: string, users: string[]) {
 
 export async function memberRole(tenant: string, user: string) {
   return (await memberRoles(tenant, [user])).get(user) ?? null;
+}
+
+/** The workspaces whose people this account may see: its own ones, and none for a guest or without signing in. */
+export async function peopleTenants(session: Pick<Session, "userId" | "guest"> | null): Promise<Set<string>> {
+  if (!session || session.guest || await isGuestUser(session.userId)) return new Set();
+  const rows = await rbacQuery(`SELECT m.tenant_id FROM authorization_tenant_members m
+    JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL JOIN tenants t ON t.id=m.tenant_id AND t.disabled_at IS NULL
+    WHERE m.user_id=$1`, [session.userId]);
+  return new Set(rows.map(row => String(row.tenant_id)));
+}
+
+/** The column over `u` with the name of a person that this account may see beside the artifact. */
+export async function nameColumn(session: Pick<Session, "userId" | "guest"> | null, { tenantId }: Pick<Site, "tenantId">) {
+  return (await peopleTenants(session)).has(tenantId) ? "u.display_name" : "u.public_display_name";
 }
 
 export async function administersAnyTenant(user: string) {
@@ -61,10 +75,17 @@ async function administrator(request: Request, tenant: string, session: Session 
   return await memberRole(tenant, session.userId) === "admin" ? "tenant-admin" : null;
 }
 
+/** What the power `artifacts` of a personal token is worth for the artifacts of a workspace. */
+export async function artifactPower(session: Session | null, tenant: string): Promise<ResourceRole | null> {
+  if (!session || !await tokenHas(session, "artifacts")) return null;
+  if (await tokenAdmin(session, "artifacts")) return "platform-admin";
+  return await memberRole(tenant, session.userId) === "admin" ? "tenant-admin" : null;
+}
+
 export async function managementRole(request: Request, site: Site, session: Session | null): Promise<ResourceRole | null> {
   if (!managementReason(request)) return null;
-  if (administers(request, site.id) && await tokenAdmin(session, "artifacts")) return "platform-admin";
-  return administrator(request, site.tenantId, session);
+  const given = administers(request, site.id) ? await artifactPower(session, site.tenantId) : null;
+  return given ?? administrator(request, site.tenantId, session);
 }
 
 /** What `administrator` is for a browser, for a personal token. Only the management of a workspace asks here, never access to an artifact. */

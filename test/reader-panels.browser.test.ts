@@ -59,7 +59,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     const unusable = await failure();
     await page.reload(); await page.locator("[data-ui-action=download]").click();
     await page.setOfflineMode(true);
-    expect([unusable, await failure()]).toEqual([["Failed to download"], ["Failed to download"]]);
+    expect([unusable, await failure()]).toEqual([["Could not start the download."], ["Could not start the download."]]);
   });
 
   it("shows each version with its author, its age and how it was made, and marks the open and the official one", async () => {
@@ -132,11 +132,54 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader panels in the browser", () => {
     await expect.poll(() => page.evaluate(() => document.body.dataset.note)).toBe(" closed");
   });
 
+  it("shows a placeholder only after a short wait, and no word for it", async () => {
+    const slow = hold();
+    answers["GET /versions"] = { ...answers["GET /versions"] as Answer, wait: slow.wait };
+    await page.evaluateOnNewDocument(() => {
+      const seen: Record<string, number> = {};
+      const look = () => {
+        const waiting = document.querySelector('.version-list [role="status"]');
+        if (waiting) seen.there ??= performance.now();
+        if (waiting?.checkVisibility({ visibilityProperty: true })) seen.visible ??= performance.now();
+        requestAnimationFrame(look);
+      };
+      look();
+      Object.assign(window, { seen });
+    });
+    await open("history");
+    await page.waitForFunction(() => (window as unknown as { seen: { visible?: number } }).seen.visible);
+    const { there, visible } = await page.evaluate(() => (window as unknown as { seen: Record<string, number> }).seen);
+    expect(visible - there).toBeGreaterThan(100);
+    expect(await page.$$eval(".version-list *", nodes => nodes.filter(node => /Loading/.test(node.textContent!) && node.children.length === 0).map(node => node.className))).toEqual(["sr-only"]);
+    slow.release();
+    await page.waitForSelector(".ver-row");
+    expect(await page.$('.version-list [role="status"]')).toBeNull();
+  });
+
+  it("loads again on Try again, and keeps the versions that were there", async () => {
+    const good = answers["GET /versions"] as Answer, bad = { status: 500, body: { error: "Request failed" } };
+    answers["GET /versions"] = nth => nth === 1 || nth === 3 ? bad : good;
+    await open("history");
+    await page.waitForSelector(alert);
+    expect(await text(alert)).toEqual(["Could not load the versions."]);
+    await press("Try again");
+    await page.waitForSelector(".ver-row");
+    expect(await page.$(alert)).toBeNull();
+    await page.evaluate(() => { window.dispatchEvent(new Event("reslope:official-changed")); });
+    await page.waitForSelector(alert);
+    expect(await text(".ver-row")).toHaveLength(2);
+    await press("Try again");
+    await page.waitForFunction(() => !document.querySelector('[role="alert"]'));
+    await expect.poll(() => asked.length).toBe(4);
+    expect(await text(".ver-row")).toHaveLength(2);
+  });
+
   it("removes the history when access ends", async () => {
     await openHistory();
     answers["GET /versions"] = { status: 403, body: { error: "No access" } };
     await page.evaluate(() => { window.dispatchEvent(new Event("reslope:official-changed")); });
     await page.waitForSelector(alert);
     expect([await text(alert), await text(".ver-row")]).toEqual([["No access"], []]);
+    expect(await text("main button")).toEqual(["Upload new version"]);
   });
 });

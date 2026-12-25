@@ -33,10 +33,7 @@ export function pickedFolder(files: PickedFile[], directories: string[] = []): P
 }
 
 /** Files from a file input. */
-export function pickedFiles(list: Iterable<File>, folder = false): Picked {
-  const files = Array.from(list, file => ({ path: file.webkitRelativePath || file.name, file }));
-  return folder ? pickedFolder(files) : { files };
-}
+export const pickedFiles = (list: Iterable<File>): Picked => ({ files: Array.from(list, file => ({ path: file.name, file })) });
 
 /** Files from a drop. A folder with an unreadable file is refused, because it would be published incomplete. */
 export async function droppedFiles(transfer: Pick<DataTransfer, "items" | "files">, t: Translator): Promise<Picked> {

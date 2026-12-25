@@ -30,12 +30,12 @@ export function FolderControls({ folder, local, onSaved, onDeleted }: {
     try {
       if (local) {
         const next = renameFolder(parseFolders(readLocal(FOLDERS_KEY)), folder.id, name);
-        if (!writeLocal(FOLDERS_KEY, serializeFolders(next))) throw new Error(t("Failed to load"));
+        if (!writeLocal(FOLDERS_KEY, serializeFolders(next))) throw new Error(t("Could not rename the folder."));
       } else await json(`/api/v1/me/folders/${encodeURIComponent(folder.id)}`, { method: "PATCH", body: { name } });
       close();
       onSaved();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t("Failed to load"));
+      setError(failure instanceof Error ? failure.message : t("Could not rename the folder."));
     } finally { setBusy(false); }
   }
   async function remove() {

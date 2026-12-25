@@ -34,6 +34,12 @@ export async function assertSessionCurrent(q: RbacQuery, session: Credential | n
   if (!account || !active) throw new AuthError("The credential has expired or been revoked");
 }
 
+/** Saves something of the person's own in one transaction, if their sign-in still holds then. */
+export const commitSignedIn = <T>(session: Credential, work: (q: RbacQuery) => Promise<T>) => rbacTransaction(async q => {
+  await assertSessionCurrent(q, session);
+  return work(q);
+});
+
 export async function currentSite(q: RbacQuery, id: string, lock: boolean) {
   const suffix = lock && config.dbDriver === "postgres" ? " FOR UPDATE" : "";
   const [row] = await q("SELECT * FROM sites WHERE id=$1 AND deleted_at IS NULL" + suffix, [id]);

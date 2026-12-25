@@ -29,12 +29,12 @@ function filenameOf(response: Response) {
   try { return encoded && decodeURIComponent(encoded); } catch { /* A broken name is no name. */ }
 }
 
-/** Downloads a version, or the current one. Fails with the server's words, or with none when it sent nothing usable. */
+/** Downloads a version, or the current one. Fails with the server's words when it refuses, or with none when it broke. */
 export async function downloadSite(request: typeof fetch, slug: string, version: string | undefined, headers: HeadersInit = {}, onTransferError?: () => void) {
   const query = new URLSearchParams({ ...(version && { version }), delivery: "direct" });
   const response = await request(`/api/v1/artifacts/${encodeURIComponent(slug)}/download?${query}`, { headers, cache: "no-store" }).catch(() => null);
   if (!response) throw new Error();
-  if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || `Download failed (${response.status})`);
+  if (!response.ok) throw new Error(response.status < 500 && (await response.json().catch(() => null))?.error || "");
   if (response.headers.get("content-type")?.includes("application/json")) downloadAddress((await response.json().catch(() => null))?.url, onTransferError);
   else downloadBlobFile(await response.blob(), filenameOf(response) || `${slug}.zip`);
 }

@@ -515,6 +515,18 @@ it("gives an artifact only to the named account when several have verified the a
   expect(await owner()).toBe(twin.id);
 });
 
+it("does not give an artifact to a guest", async () => {
+  const { admin, recipient, claim, owner } = await recovery(), [, domain] = admin.email.split("@");
+  vi.stubEnv("RESLOPE_ALLOWED_EMAIL_DOMAINS", domain);
+  vi.stubEnv("RESLOPE_GUEST_SIGN_IN", "1");
+  await rbacQuery("UPDATE users SET guest_since=1 WHERE id=$1", [recipient.id]);
+  const refused = await claim(admin.headers);
+  expect([refused.status, await refused.json()]).toMatchObject([403, { error: "Artifacts cannot be transferred to a guest account" }]);
+  expect(await owner()).toBeNull();
+  await rbacQuery("UPDATE users SET guest_since=NULL WHERE id=$1", [recipient.id]);
+  expect((await claim(admin.headers)).status).toBe(200);
+});
+
 it("a listed administrator cannot assign a site through an ordinary personal token", async () => {
   const { admin, claim } = await recovery(false);
   expect((await claim(await personalToken(admin.id))).status).toBe(403);
