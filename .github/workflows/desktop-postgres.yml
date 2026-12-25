@@ -9,6 +9,10 @@ on:
       - scripts/archive/**
       - scripts/local-server.mjs
       - scripts/runtime-notices.mjs
+      # The server reads these from its folder.
+      - src/content/**
+      - public/**
+      - skills/**
       # New versions of Bun, sharp or pdf.js.
       - package.json
       - bun.lock
