@@ -93,9 +93,9 @@ async function enterAddress(address = server.address) {
   await press("Continue");
 }
 /** Waits until the app has opened the browser once more than `count` times. */
-async function browserOpens(count = 0) {
+async function browserOpens(count = 0, title = "Finish signing in in your browser") {
   await eventually(() => opened.length, count + 1);
-  await eventually(() => shows("h1"), "Finish signing in in your browser");
+  await eventually(() => shows("h1"), title);
   return opened.at(-1)!;
 }
 const redirectOf = (address: string) => {
@@ -226,6 +226,15 @@ it("keeps the page and its open dialog when a request in the background finds th
   await pause(500);
   assert.match(await reading(1), /Upload this file\?[^]*kept\.html/);
   assert.equal(await shows("h1"), null);
+});
+
+it("keeps the page when the person comes back to the window just after the session ended", async () => {
+  await quiet();
+  await endSession();
+  await ask("run", 1, `void (window.kept = window.dispatchEvent(new Event("focus")))`);
+  await quiet();
+  assert.equal(await ask("run", 1, "window.kept"), true);
+  assert.match(await reading(1), /Upload this file\?[^]*kept\.html/);
 });
 
 it("says that an upload failed when the session ended just before it, and takes the next one", async () => {
@@ -574,6 +583,97 @@ it("signs out while the server cannot be reached, and asks it nothing about that
   assert.deepEqual(asked(), before);
 });
 
+/** Lets the server say something else about itself, and take back addresses that it does not know then. */
+const pretend = (instance: object, ...unknown: string[]) => server.answerInstead((path, response) => {
+  if (path !== "/api/v1/instance" && !unknown.includes(path)) return false;
+  return !!response.writeHead(unknown.includes(path) ? 404 : 200, { "content-type": "application/json" }).end(JSON.stringify({ displayName: "Reslope", signInEnabled: true, ...instance }));
+});
+const tooOld = "The server has to be on version 0.3.1 or newer. Ask the person who runs it to update it. Until then, use it in your browser.";
+const tooNew = "Update the app. Until then, use the server in your browser.";
+
+it("signs in to a server that reports itself as release 0.3.1 does, and shows its library without a warning", async () => {
+  await startFresh();
+  // It names the version of its API, and neither its release nor its features.
+  pretend({ apiVersions: ["1"] });
+  try {
+    await signIn();
+    assert.equal(await shows(".row"), `O owner@team.example.test ${host()}`);
+    await press("Open Reslope");
+    await showsPage(1, "Owned 13");
+    assert.equal(await personIn(1), "owner@team.example.test");
+    assert.equal(await shows("h1"), null);
+    assert.ok(ofApp("/api/v1/auth/app-session").some(({ method, status }) => method === "GET" && status === 405), "The app did not find out what the server can do");
+  } finally { server.answerInstead(null); }
+});
+
+it("says which side is too old when a person opens a server or signs in to it, and opens no browser", async () => {
+  await startFresh();
+  await signIn();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  const session = ["/api/v1/auth/me", "/api/v1/auth/app-session"], count = opened.length;
+  for (const [instance, title, text] of [
+    [{ release: "0.2.4" }, "This server runs an older Reslope", tooOld],
+    [{ apiVersions: ["2"], release: "9.0.0", features: ["app-session"] }, "This app is too old for this server", tooNew],
+  ] as const) {
+    await quiet();
+    pretend(instance, ...session);
+    try {
+      await ask("run", 1, "void location.reload()");
+      await eventually(() => shows("h1"), title);
+      assert.equal(await shows(".card > p"), text);
+    } finally { server.answerInstead(null); }
+    await press("Try again");
+    await eventually(() => shows("h1"), null);
+    await showsPage(1, "Owned 13");
+  }
+  await pressSignOut();
+  await eventually(() => shows("h1"), "Signed out of Reslope");
+  for (const [instance, title, text] of [
+    [{ release: "0.2.4" }, "This server runs Reslope 0.2.4", tooOld],
+    [{ apiVersions: ["2"], features: ["app-session"] }, "This app is too old for this server", tooNew],
+    [{ apiVersions: ["1"], features: ["app-session"], signInEnabled: false }, "Sign-in isn’t set up on this server",
+      "Ask the person who runs the server to set up sign-in."],
+  ] as const) {
+    pretend(instance, "/api/v1/auth/app-session");
+    try {
+      await press("Sign in");
+      await eventually(() => shows("h1"), title);
+      assert.equal(await shows(".card > p"), text);
+      await press("Back");
+      await eventually(() => shows("h1"), "Signed out of Reslope");
+    } finally { server.answerInstead(null); }
+  }
+  assert.equal(opened.length, count);
+});
+
+it("does not call a server too old while a proxy answers 404 in its place", async () => {
+  await startFresh();
+  const owner = server.browser("owner"), token = "/oauth/token";
+  await enterAddress();
+  const back = await owner.approve(await browserOpens());
+  let refused = 0;
+  server.answerInstead((path, response) => path === token && !refused++ && !!response.writeHead(404).end("Not found"));
+  try {
+    await fetch(back);
+    await eventually(() => shows("h1"), `No answer from ${host()}`);
+    await press("Try again");
+    await fetch(await owner.approve(await browserOpens(1)));
+    await eventually(() => shows("h1"), "Signed in to Reslope");
+  } finally { server.answerInstead(null); }
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await quiet();
+  server.answerInstead((_path, response) => !!response.writeHead(404).end("Not found"));
+  try {
+    await ask("run", 1, "void location.reload()");
+    await eventually(() => shows("h1"), "This server can’t be reached.");
+  } finally { server.answerInstead(null); }
+  await press("Try again");
+  await eventually(() => shows("h1"), null);
+  await showsPage(1, "Owned 13");
+});
+
 it("says that the person signed out only if they did, also after a sign-in that did not work out", async () => {
   await startFresh();
   const owner = await signIn(), session = "/api/v1/auth/app-session", expired = "Sign in to Reslope again", signedOut = "Signed out of Reslope";
@@ -636,8 +736,8 @@ it("shows the newest state when an answer about an older one arrives late", asyn
   try {
     await start("--late-answer");
     await eventually(async () => (await ask("steps")).some(({ step }: { step: string }) => step === "late answer"), true);
-    await pause(200);
-    assert.equal(await shows("h1"), "This server can’t be reached.");
+    // The message before it can be an earlier one, and then the server has not answered yet.
+    await eventually(() => shows("h1"), "This server can’t be reached.");
   } finally { server.answerInstead(null); }
 });
 
@@ -746,7 +846,7 @@ it("leaves nothing of a sign-in that was cancelled while its session opens", asy
 
 it("does not go to a server whose sign-in was cancelled before its session opened", async () => {
   const other = createServer((_request, response) => response.writeHead(200, { "content-type": "application/json" })
-    .end(JSON.stringify({ displayName: "Other", signInEnabled: false, apiVersions: ["1"] })));
+    .end(JSON.stringify({ displayName: "Other", signInEnabled: false, apiVersions: ["1"], features: ["app-session"] })));
   const otherAddress = await listen(other), session = "/api/v1/auth/app-session";
   const shown = () => JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).currentId;
   try {
@@ -844,7 +944,7 @@ it("starts no sign-in to a server that was removed meanwhile", async () => {
     await press("Sign in");
     await eventually(() => held.length, 1);
     await press("Remove");
-    await eventually(() => shows(".dialog h2"), "Remove Reslope?");
+    await eventually(() => shows(".dialog h2"), "Remove this Reslope account?");
     await press("Remove");
     await eventually(() => shows("h1"), "Welcome to Reslope");
     held[0].writeHead(400, { "content-type": "application/json" }).end('{"error":"invalid_grant"}');
@@ -995,4 +1095,371 @@ it("follows no redirect with a token", async () => {
     server.answerInstead(null);
     elsewhere.close();
   }
+});
+
+const emails = ["owner@team.example.test", "collaborator@team.example.test"];
+/** Shows an account, as a person does in the menu bar. View 1 is the owner's and view 2 the collaborator's. */
+async function show(view: number, wait = true) {
+  await ask("menu", "Servers", "Reslope · " + emails[view - 1]);
+  if (wait) await eventually(() => shows(".switch"), "Reslope " + emails[view - 1]);
+}
+/** Signs in to the server with one account, then adds the other. Returns their browsers. */
+async function startWithTwo() {
+  await startFresh();
+  const owner = await signIn(), other = server.browser("collaborator");
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await fetch(await other.approve(await addAccount()));
+  await eventually(() => shows("h1"), "Signed in to Reslope");
+  await press("Open Reslope");
+  await eventually(() => shows(".switch"), "Reslope " + emails[1]);
+  await showsPage(2, "Collaborator handoff");
+  return [owner, other];
+}
+/** Opens Settings from wherever the app is. */
+async function openSettings() {
+  await ask("menu", "Servers", "Add server");
+  await ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
+  await eventually(() => shows("h1"), "Settings");
+}
+/** Starts a sign-in to another account. Returns the address for the browser. */
+async function addAccount() {
+  const count = opened.length;
+  await openSettings();
+  await press("Add account on " + host());
+  return browserOpens(count, "Add another account on Reslope");
+}
+/** The accounts in Settings, with what each says and offers. */
+const accounts = () => ask("run", 0, `[...document.querySelectorAll(".row")].map(row => [...row.querySelectorAll("b, small, .btn:not(.icon)")].map(({ innerText }) => innerText).join(" "))`);
+const signedInRow = " Signed in Open Sign out", signedOutRow = " Signed out Sign in";
+
+it("keeps two accounts on one server apart, and says which one is shown", async () => {
+  await startWithTwo();
+  assert.deepEqual([await personIn(1), await personIn(2)], emails);
+  assert.ok(!(await reading(2)).includes("Owned 13"));
+  await ask("run", 1, `{ localStorage.draft = sessionStorage.draft = "mine"; document.cookie = "draft=mine"; void caches.open("mine"); indexedDB.open("mine"); }`);
+  const left = (view: number) => ask("run", view, `(async () => [localStorage.draft, sessionStorage.draft, document.cookie.includes("draft"), await caches.has("mine"), (await indexedDB.databases()).some(({ name }) => name === "mine")])()`);
+  await eventually(() => left(1), ["mine", "mine", true, true, true]);
+  assert.deepEqual(await left(2), [null, null, false, false, false]);
+  await ask("key", 2, "1", [process.platform === "darwin" ? "meta" : "control"]);
+  await eventually(() => shows(".switch"), "Reslope " + emails[0]);
+  // The address is there already, so this goes to the account that is shown.
+  await show(2);
+  await enterAddress();
+  await eventually(() => shows(".switch"), "Reslope " + emails[1]);
+  assert.equal(listed().length, 2);
+});
+
+it("sends an upload and a comment under the account that made them, also while the person switches and a session is renewed", async () => {
+  await startWithTwo();
+  const ids: string[] = [];
+  for (const view of [1, 2]) ids.push((await ask("run", view, `fetch("/api/v1/auth/me").then(answer => answer.json())`)).user.id);
+  // The sample artifacts have no files, and a comment needs one.
+  const page = await ask("run", 1, `(async () => {
+    const { slug, versionId } = await fetch("/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Shared", mode: "folder", files: [{ path: "index.html", content: "<h1>Shared</h1>" }] }) }).then(answer => answer.json());
+    await fetch("/api/v1/artifacts/" + slug + "/sharing", { method: "PUT", headers: { "content-type": "application/json" }, body: '{"visibility":"team"}' });
+    const { discussion: { siteId } } = await fetch("/api/v1/artifacts/" + slug + "?view=metadata&controls=reader").then(answer => answer.json());
+    return { slug, versionId, siteId };
+  })()`);
+  const place = `/api/v1/artifacts/${page.slug}/comments`, scope = { entry: { kind: "main" }, siteId: page.siteId, versionId: page.versionId };
+  const before = server.calls.length, rounds = 4;
+  server.delay("/api/v1/auth/app-session", 300);
+  try {
+    for (let round = 0; round < rounds; round++) {
+      // Both sessions are lost, and both accounts send while the app opens new ones.
+      await quiet();
+      if (round % 2) for (const view of [1, 2]) await ask("loseCookies", view);
+      for (const view of [1, 2]) {
+        await show(view, false);
+        await ask("run", view, `{
+          const send = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(answer => answer.status);
+          (window.sent ??= []).push(send("/api/v1/uploads", { title: "From ${view}" }), send("${place}", { clientRequestId: crypto.randomUUID(), body: "From ${view}, ${round}",
+            anchor: { filePath: "index.html", schemaVersion: 1, kind: "document" }, scope: ${JSON.stringify(scope)} }));
+        }`);
+      }
+    }
+    for (const view of [1, 2]) assert.deepEqual(await ask("run", view, "Promise.all(window.sent)"), Array(rounds * 2).fill(201));
+  } finally { server.delay(null); }
+  const sent = server.calls.slice(before).filter(({ method, path }) => method === "POST" && ["/api/v1/uploads", place].includes(path));
+  for (const id of ids) assert.equal(sent.filter(({ headers }) => headers["reslope-account"] === id).length, rounds * 2);
+  assert.equal(sent.length, rounds * 4);
+  // The server's own record of who wrote what.
+  const { items } = await ask("run", 1, `fetch("${place}?versionId=${scope.versionId}").then(answer => answer.json())`);
+  const written = items.map(({ messages }: { messages: { items: { authorUserId: string; content: { body: string } }[] } }) => messages.items[0].authorUserId + " " + messages.items[0].content.body);
+  assert.deepEqual(written.sort(), ids.flatMap((id, at) => Array.from({ length: rounds }, (_, round) => `${id} From ${at + 1}, ${round}`)).sort());
+});
+
+for (const [ending, killed] of [["a sign-out", false], ["a sign-out", true], ["a removal", false], ["a removal", true]] as const) {
+  it(`leaves the other account signed in after ${ending} and ${killed ? "a crash" : "a restart"}`, async () => {
+    const [owner, other] = await startWithTwo(), out = ending === "a sign-out", mine = await owner.connections(), theirs = await other.connections();
+    if (killed) server.answerInstead(path => path === "/oauth/revoke");
+    try {
+      if (out) await ask("run", 2, `void fetch("/api/v1/auth/logout", { method: "POST" })`);
+      else {
+        await ask("key", 2, ",", [process.platform === "darwin" ? "meta" : "control"]);
+        await press("Remove Reslope · " + emails[1]);
+        await eventually(() => shows(".dialog").then(text => text?.includes(emails[1])), true);
+        await press("Remove");
+        await eventually(() => ask("run", 0, "document.querySelectorAll('.row').length"), 1);
+        await press("Back to Reslope");
+      }
+      await eventually(() => shows(".switch"), "Reslope " + emails[out ? 1 : 0]);
+      if (out || killed) await eventually(leftToDo, true);
+      assert.equal(await personIn(1), emails[0]);
+      if (killed) await kill();
+      else {
+        await eventually(kept, 1);
+        await stop();
+      }
+    } finally { server.answerInstead(null); }
+    await start();
+    await eventually(kept, 1);
+    if (out) {
+      await eventually(() => shows("h1"), "Signed out of Reslope");
+      assert.match(await shows(), /collaborator@team\.example\.test stays in the menu\./);
+      await show(1);
+    } else await eventually(() => shows(".switch"), "Reslope " + emails[0]);
+    // The view of the account that is shown first after the start is the first one.
+    const view = out ? 2 : 1;
+    await showsPage(view, "Owned 13");
+    assert.equal(await personIn(view), emails[0]);
+    await eventually(async () => (await other.connections()).length, theirs.length - 1);
+    assert.equal((await owner.connections()).length, mine.length);
+    assert.equal(listed().length, out ? 2 : 1);
+    if (!out) return;
+
+    // Signing in again is for the account on the screen, although the other one still is signed in.
+    await show(2);
+    const count = opened.length;
+    await press("Sign in");
+    await fetch(await other.approve(await browserOpens(count)));
+    await eventually(() => shows("h1"), "Signed in to Reslope");
+    await press("Open Reslope");
+    await eventually(() => shows(".switch"), "Reslope " + emails[1]);
+    await showsPage(1, "Collaborator handoff");
+    assert.deepEqual([await personIn(1), await personIn(2), listed().length], [emails[1], emails[0], 2]);
+  });
+}
+
+it("gives an uploaded page no cookie, storage, person or message, whichever account shows it", async () => {
+  await startWithTwo();
+  server.answerInstead((path, response) => path === "/api/preview/curious/" && !!response.writeHead(200, { "content-type": "text/html" }).end(`<script>
+    const heard = [], attempt = async read => { try { return await read(); } catch { return "refused"; } };
+    const channel = Object.assign(new BroadcastChannel("curious"), { onmessage: ({ data }) => heard.push(data) });
+    setInterval(async () => {
+      channel.postMessage("hello from " + location.hash);
+      parent.postMessage({ heard, cookie: await attempt(() => document.cookie), storage: await attempt(() => JSON.stringify(localStorage)),
+        me: await attempt(() => fetch("/api/v1/auth/me", { credentials: "include" }).then(answer => answer.text())) }, "*");
+    }, 100);
+  </script>`));
+  try {
+    for (const view of [1, 2]) await ask("run", view, `{
+      new BroadcastChannel("curious").onmessage = ({ data }) => (window.overheard ??= []).push(data);
+      addEventListener("message", ({ data }) => { if (data?.heard) window.told = data; });
+      void document.body.append(Object.assign(document.createElement("iframe"), { sandbox: "allow-scripts", src: "/api/preview/curious/#${view}" }));
+    }`);
+    for (const view of [1, 2]) await eventually(() => ask("run", view, "!!window.told"), true);
+    await pause(1000);
+    for (const view of [1, 2]) {
+      assert.deepEqual(await ask("run", view, "[window.told, window.overheard ?? null]"), [{ heard: [], cookie: "refused", storage: "refused", me: "refused" }, null]);
+    }
+  } finally { server.answerInstead(null); }
+});
+
+it("shows every account in Settings, and adds one that is there already only once", async () => {
+  const [owner] = await startWithTwo(), rows = [emails[0] + signedInRow, emails[1] + signedInRow], there = "You’re already signed in as " + emails[0];
+  await openSettings();
+  await eventually(accounts, rows);
+  assert.equal(await shows("section .sec"), `Reslope ${host()} Add account`);
+  await owner.signIn();
+  const mine = await owner.connections(), ids = listed().map(({ id }) => id);
+
+  let address = await addAccount();
+  assert.equal(new URL(address).searchParams.get("switch_account"), "1");
+  await fetch(await owner.approve(address));
+  await eventually(() => shows("h1"), there);
+  await eventually(owner.connections, mine);
+  const count = opened.length;
+  await press("Try another account");
+  address = await browserOpens(count, "Add another account on Reslope");
+  await fetch(await owner.approve(address));
+  await eventually(() => shows("h1"), there);
+  await press("Open Reslope");
+  await eventually(() => shows(".switch"), "Reslope " + emails[0]);
+  assert.equal(await personIn(1), emails[0]);
+
+  // The server ends the sign-in, and the app has not noticed yet.
+  for (const { id } of await owner.connections()) await owner.disconnect(id);
+  await fetch(await owner.approve(await addAccount()));
+  await eventually(() => shows("h1"), `Your sign-in as ${emails[0]} has ended`);
+  const before = opened.length;
+  await press("Sign in again");
+  address = await browserOpens(before);
+  assert.match(await shows(), new RegExp(`as ${emails[0]}`));
+  await fetch(await owner.approve(address));
+  await eventually(() => shows("h1"), "Signed in to Reslope");
+  await openSettings();
+  await eventually(accounts, rows);
+  assert.deepEqual(listed().map(({ id }) => id), ids);
+});
+
+it("says what is wrong when the server cannot be asked to sign the person in again", async () => {
+  const [owner] = await startWithTwo(), session = "/api/v1/auth/app-session";
+  await owner.signIn();
+  for (const { id } of await owner.connections()) await owner.disconnect(id);
+  for (const [status, title] of [[500, "This server can’t be reached."], [429, "Reslope is busy"]] as const) {
+    await fetch(await owner.approve(await addAccount()));
+    await eventually(() => shows("h1"), `Your sign-in as ${emails[0]} has ended`);
+    const count = opened.length;
+    server.answerInstead((path, response) => path === session && !!response.writeHead(status, { "retry-after": "2" }).end("{}"));
+    try {
+      await press("Sign in again");
+      await eventually(() => shows("h1"), title);
+      assert.deepEqual([await shows(".switch"), opened.length], ["Reslope " + emails[0], count]);
+    } finally { server.answerInstead(null); }
+    await pause(2000);
+  }
+  await press("Try again");
+  await eventually(() => shows("h1"), "Sign in to Reslope again");
+});
+
+it("keeps a new account when an earlier attempt to sign in again gives up while its session opens", async () => {
+  await startFresh();
+  const owner = await signIn(), other = server.browser("collaborator"), session = "/api/v1/auth/app-session";
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await owner.signIn();
+  await other.signIn();
+  const theirs = (await other.connections()).length;
+  for (const { id } of await owner.connections()) await owner.disconnect(id);
+  await fetch(await owner.approve(await addAccount()));
+  await eventually(() => shows("h1"), `Your sign-in as ${emails[0]} has ended`);
+  const count = opened.length, before = ofApp(session).length, held: ServerResponse[] = [];
+  // The first request waits until the test ends it, and the next one gets its answer late.
+  server.answerInstead((path, response) => path === session && !held.length && !!held.push(response));
+  server.delay(session, 3000);
+  try {
+    await press("Sign in again");
+    await eventually(() => held.length, 1);
+    await press("Try another account");
+    await fetch(await other.approve(await browserOpens(count, "Add another account on Reslope")));
+    await eventually(() => ofApp(session).length, before + 2);
+    held[0].writeHead(500).end();
+    await eventually(() => shows("h1"), "Signed in to Reslope");
+    assert.match(await shows(), new RegExp(emails[1]));
+  } finally {
+    server.answerInstead(null);
+    server.delay(null);
+  }
+  await eventually(kept, 2);
+  assert.deepEqual(listed().map(({ account }) => account.email), emails);
+  assert.equal((await other.connections()).length, theirs + 1);
+});
+
+it("leaves the first account as it is when adding another one does not work out", async () => {
+  await startFresh();
+  const owner = await signIn(), other = server.browser("collaborator"), session = "/api/v1/auth/app-session";
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await owner.signIn();
+  await other.signIn();
+  const mine = await owner.connections(), theirs = await other.connections(), list = listed();
+  async function unchanged() {
+    await eventually(other.connections, theirs);
+    await eventually(listed, list);
+    await eventually(kept, 1);
+    assert.deepEqual([await owner.connections(), await personIn(1), leftToDo()], [mine, emails[0], false]);
+  }
+  let address = await addAccount();
+  assert.equal((await fetch(redirectOf(address) + "?code=1&state=wrong")).status, 404);
+  assert.equal(await shows("h1"), "Add another account on Reslope");
+  await fetch(await other.approve(address, "deny"));
+  await eventually(() => shows("h1"), "Sign-in wasn’t approved");
+  assert.match(await shows(), /Nothing was added\./);
+  await unchanged();
+  const count = opened.length;
+  await press("Try again");
+  address = await browserOpens(count, "Add another account on Reslope");
+  await press("Cancel");
+  await eventually(() => listens(address), null);
+  await eventually(() => shows("h1"), null);
+  await unchanged();
+
+  // The person has approved, and cancels while the session opens.
+  const back = await other.approve(await addAccount()), held: ServerResponse[] = [];
+  server.answerInstead((path, response) => path === session && !!held.push(response));
+  try {
+    await fetch(back);
+    await eventually(() => held.length > 0, true);
+    await press("Cancel");
+    server.answerInstead((path, response) => path === session && !!response.destroy());
+    for (const response of held) response.destroy();
+    await eventually(kept, 1);
+  } finally { server.answerInstead(null); }
+  await unchanged();
+  await stop();
+  await start();
+  await showsPage(1, "Owned 13");
+  await unchanged();
+});
+
+it("signs one account out in Settings, and signs in to it again after a restart", async () => {
+  const [owner, other] = await startWithTwo(), named = "Reslope · " + emails[0];
+  await owner.signIn();
+  await other.signIn();
+  const mine = await owner.connections(), theirs = await other.connections(), rows = [emails[0] + signedOutRow, emails[1] + signedInRow];
+  await openSettings();
+  await press("Sign out of " + named);
+  await eventually(() => shows(".dialog .body"), `Sign out of Reslope? ${emails[0]} ${host()} The artifacts stay on the server. The account stays in the menu.`);
+  await press("Cancel");
+  await eventually(accounts, [emails[0] + signedInRow, rows[1]]);
+  assert.equal(await shows(".dialog"), null);
+  await press("Sign out of " + named);
+  await press("Sign out");
+  await eventually(accounts, rows);
+  assert.equal(await ask("run", 0, "document.activeElement.ariaLabel"), "Sign in to " + named);
+  await eventually(kept, 1);
+  await eventually(async () => (await owner.connections()).length, mine.length - 1);
+  assert.deepEqual([await other.connections(), await personIn(2), listed().length], [theirs, emails[1], 2]);
+  assert.deepEqual(await ask("jar", 1), []);
+
+  await stop();
+  await start();
+  await showsPage(1, "Collaborator handoff");
+  await openSettings();
+  await eventually(accounts, rows);
+  const count = opened.length;
+  await press("Sign in to " + named);
+  const address = await browserOpens(count);
+  assert.match(await shows(), new RegExp(`as ${emails[0]}`));
+  await fetch(await owner.approve(address));
+  await eventually(() => shows("h1"), "Signed in to Reslope");
+  await openSettings();
+  await eventually(accounts, [emails[0] + signedInRow, rows[1]]);
+});
+
+it("removes one account and then the last one, and the server with it", async () => {
+  const [owner, other] = await startWithTwo();
+  await owner.signIn();
+  await other.signIn();
+  const mine = await owner.connections(), theirs = await other.connections();
+  await openSettings();
+  await press("Remove Reslope · " + emails[0]);
+  await eventually(async () => (await shows(".dialog"))?.startsWith(`Remove this Reslope account? ${emails[0]} ${host()} `), true);
+  assert.match(await shows(".dialog"), /Your other accounts stay\./);
+  await press("Remove");
+  await eventually(accounts, [emails[1] + signedInRow]);
+  assert.equal(await ask("run", 0, "document.activeElement.ariaLabel"), "Open Reslope");
+  await eventually(() => listed().map(({ account }) => account.email), [emails[1]]);
+  assert.deepEqual([(await owner.connections()).length, await other.connections(), await personIn(2)], [mine.length - 1, theirs, emails[1]]);
+  await press("Remove Reslope");
+  assert.match(await shows(".dialog"), /It is the only account on Reslope here, so the server leaves the app too\./);
+  await press("Remove");
+  await eventually(listed, []);
+  assert.equal(await shows("section"), null);
+  await press("Back");
+  await eventually(() => shows("h1"), "Welcome to Reslope");
+  await eventually(kept, 0);
+  assert.deepEqual([(await other.connections()).length, leftToDo(), await ask("jar", 2)], [theirs.length - 1, false, []]);
 });

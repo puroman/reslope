@@ -70,11 +70,21 @@ async function publishContent(request: Request, input: PublicationInput, dispatc
   if (!options) resolveUploadTarget(files.map(({ path }) => safeRelativePath(path)));
 
   // Starting the upload is an operation of its own: with the caller's key it would answer the publication.
-  const headers = new Headers(request.headers), key = headers.get("idempotency-key");
-  if (key) headers.set("idempotency-key", sha256(`${key}:inline-fallback-start`));
-  const starting = copyRequestContext(request, new Request(request.url, { headers, signal: request.signal }));
-  const { versionId } = await callApi(starting, "upload_start", { body: { title, slug, package: options } }, dispatch);
-  const upload = await callApi(request, "upload_status", { versionId }, dispatch);
+  const key = request.headers.get("idempotency-key");
+  const open = async (startKey?: string, tries = 1): Promise<Result> => {
+    const headers = new Headers(request.headers);
+    if (startKey) headers.set("idempotency-key", startKey);
+    const starting = copyRequestContext(request, new Request(request.url, { headers, signal: request.signal }));
+    const { versionId } = await callApi(starting, "upload_start", { body: { title, slug, package: options } }, dispatch);
+    try { return await callApi(request, "upload_status", { versionId }, dispatch); }
+    catch (error) {
+      const gone = error instanceof ApplicationResponseError && error.data.code === "upload_not_found";
+      // An earlier try stopped, and its upload has expired. Every repeat finds the next one under the same key.
+      if (!startKey || !gone || tries === 5) throw error;
+      return open(sha256(`${startKey}:${versionId}`), tries + 1);
+    }
+  };
+  const upload = await open(key ? sha256(`${key}:inline-fallback-start`) : undefined), versionId = upload.versionId as string;
   if (upload.status !== "uploading") return upload;
 
   // Two paths can name one file, and the last one counts. A receipt is stale once its file is sent again.

@@ -15,12 +15,15 @@ export const platform: Platform = {
 export const fetchIn = (partition: string): Send => (url, init) =>
   session.fromPartition(partition).fetch(url, { ...init, cache: "no-store", bypassCustomProtocolHandlers: true });
 
-/** Whether the app can sign in to a server, and the server's release if it says one. */
+/** Whether the app can sign in to a server, and the server's release if it says one. Of the two, either can be too old for the other. */
 export async function askSignIn(baseUrl: string) {
   const client = createArtifactClient({ baseUrl, fetch: (async (url: URL) => {
     const { status, body } = await read(url.href);
     return new Response(body, { status });
   }) as typeof fetch });
-  const instance = await client.instance();
-  return { can: await client.appSignIn(instance, "computer"), release: instance.release };
+  const instance = await client.instance(), { apiVersions, release } = instance;
+  if (apiVersions && !apiVersions.includes("1")) return { can: "too-new" as const };
+  const can = await client.appSignIn(instance, "computer");
+  // The interface needs a server of the same age, also where nobody signs in.
+  return { can: can === "off" && !await client.hasFeature(instance, "app-session") ? "too-old" as const : can, release };
 }

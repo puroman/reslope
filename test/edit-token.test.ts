@@ -4,7 +4,7 @@ import { POST as copy } from "@/lib/application/fork";
 import { POST as restore } from "@/lib/application/rollback";
 import { DELETE as remove, GET as details, PATCH as rename } from "@/lib/application/site";
 import { GET as catalogue, POST as publish } from "@/lib/application/site-collection";
-import { getSiteBySlug } from "@/lib/db-sites";
+import { getSiteBySlug, listAudit } from "@/lib/db-sites";
 import { createEditToken } from "@/lib/metadata-model";
 import { createSite, listVersions } from "@/lib/sites";
 
@@ -195,4 +195,15 @@ it("omits both token field spellings from every listed site", async () => {
   expect(sites.length).toBeGreaterThan(0);
   for (const site of sites) expect(site.editToken).toBeUndefined();
   checkRedaction(sites, link.editToken);
+});
+
+it("accepts a save from a page whose browser editor was open before the editor was removed", async () => {
+  const link = await create("Timetable");
+  const change = { content: body("Evening"), method: "visual" };
+  const save = (headers: Record<string, string>) => edit(json(collection + "/" + link.slug + "/edit", change, headers), context(link.slug));
+  const { id } = (await getSiteBySlug(link.slug))!;
+  expect((await save({})).status).toBe(403);
+  expect((await listAudit(id)).map(row => row.action)).not.toContain("edit");
+  expect((await save(header(link.editToken))).status).toBe(200);
+  expect((await listAudit(id)).find(row => row.action === "edit")).toMatchObject({ method: "visual" });
 });

@@ -1,11 +1,9 @@
 import { defaultTreeAdapter, parse } from "parse5";
 import { dataRuntimeBootstrap } from "@/lib/artifact-data-runtime";
 import { commentPreviewBootstrap, commentPreviewInvocation } from "@/lib/comment-bridge";
-import { EDITOR_MARK, editorBootstrapScript } from "@/lib/editor-bootstrap";
 import { previewCanvasBootstrap } from "@/lib/preview-canvas";
 import { previewInteractionBootstrap } from "@/lib/preview-interaction";
 import { previewLocationBootstrap } from "@/lib/preview-location";
-import { insertAtPageStart, pageStart as contentStart } from "@reslope/contracts/editor/preview-policy";
 import { navigationScript } from "./navigation";
 
 /** Never add allow-same-origin: the missing origin is what keeps an artifact away from the reader's session. */
@@ -19,6 +17,26 @@ export function viewingPolicy(connectSrc: readonly string[] = [], packaged = fal
 
 const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ENTITIES[char]);
+
+// HTML's own whitespace. `\s` would add characters, such as a non-breaking space, that open the body.
+const SPACE = String.raw`\t\n\f\r `;
+const ATTRIBUTES = String.raw`(?:[${SPACE}]+[^${SPACE}"'<>/=]+(?:[${SPACE}]*=[${SPACE}]*(?:"[^"]*"|'[^']*'|[^${SPACE}"'=<>${"`"}]+))?)*[${SPACE}]*>`;
+const BEFORE_CONTENT = new RegExp(String.raw`[${SPACE}]+|<!--(?:-?>|[^]*?(?:--!?>|$))|<[!?][^>]*>|<html${ATTRIBUTES}`, "iy");
+const HEAD_TAG = new RegExp(`<head${ATTRIBUTES}`, "iy");
+
+/**
+ * The earliest point where injected markup is part of the page and still runs before everything the
+ * page brings. A `<head>` counts only where a browser would honour it, so one inside a template,
+ * a comment or a script cannot move the injection to a place where it stays inert.
+ */
+function contentStart(html: string): { at: number; inHead: boolean } {
+  // A browser drops one byte order mark, but only as the very first character.
+  let at = html.startsWith("\uFEFF") ? 1 : 0;
+  for (BEFORE_CONTENT.lastIndex = at; BEFORE_CONTENT.test(html); at = BEFORE_CONTENT.lastIndex);
+  HEAD_TAG.lastIndex = at;
+  const inHead = HEAD_TAG.test(html);
+  return { at: inHead ? HEAD_TAG.lastIndex : at, inHead };
+}
 
 /** Adds markup ahead of everything the page brings. A page that never writes a head tag gets it before its doctype. */
 export function insertInHead(html: string, markup: string): string {
@@ -69,7 +87,7 @@ export function packageLocationScript(directory: boolean, reader: string): strin
   return script(`(${announceLocation})(${directory},${JSON.stringify(reader).replaceAll("<", "\\u003c")});`);
 }
 
-export function runtimeScript(readerBinding?: string, reader = "*", database = true, composer?: string): string {
+function runtimeScript(readerBinding?: string, reader = "*", database = true, composer?: string): string {
   return readerBinding && reader !== "*" ? dataRuntimeBootstrap(reader, readerBinding, database, composer) : script(`(${offerNothing})();`);
 }
 
@@ -99,10 +117,6 @@ export function framePage(html: string, { root, mount, reader, path, base = root
   return insertInHead(html,
     pageStart(base, mount) + previewInteractionBootstrap() + (composer ? "" : commentPreviewBootstrap(...comment)) + previewCanvasBootstrap(reader) +
     previewLocationBootstrap() + runtimeScript(readerBinding, reader, database, composer));
-}
-
-export function frameEditor(html: string, base: string, mount: string, nonce: string, readerBinding?: string, reader?: string): string {
-  return insertAtPageStart(html, `${pageStart(base, mount)}<script ${EDITOR_MARK}>${editorBootstrapScript(nonce)}</script>${runtimeScript(readerBinding, reader)}`);
 }
 
 /** Completes an entry page written without a doctype or root element. Returns null for a page that has either. */

@@ -168,6 +168,8 @@ let slow: (() => void)[] | null = null;
 const apiCalls: string[] = [];
 /** Servers without any sign-in. The app adds them without the browser. */
 const open = new Set<string>();
+/** What servers of another age say about themselves. */
+const ages = new Map<string, object>([["old", {}], ["dated", { release: "0.2.4" }], ["future", { apiVersions: ["2"], release: "9.0.0", features: ["app-session"] }]]);
 const installations = createServer((request, response) => {
   apiCalls.push(request.url!);
   const path = pathOf(request), at = path.indexOf("/api/"), [, place] = path.split("/");
@@ -180,9 +182,9 @@ const installations = createServer((request, response) => {
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
   if (place === "web") return response.end("<!doctype html>");
-  if (place === "old") return sendJson(response, { displayName: place, signInEnabled: true });
+  if (ages.has(place)) return sendJson(response, { displayName: place, signInEnabled: !open.has(place), ...ages.get(place) });
   // Release 0.3.0 cannot sign in an app, and does not say which release it is.
-  if (place === "before") return sendJson(response, answerApi(place, [], "/api/v1/instance"));
+  if (place === "before") return sendJson(response, { ...answerApi(place, [], "/api/v1/instance"), signInEnabled: !open.has(place) });
   const wait = held.get(place), answer = () => sendJson(response, { ...answerApi(place, [], "/api/v1/instance"), signInEnabled: !open.has(place), release: "0.4.0", features: ["app-session"] });
   if (wait && ++wait.asked > 2) return void wait.answers.push(answer);
   answer();
@@ -448,6 +450,9 @@ it("keeps the reader when an upload tries to leave it", async () => {
   assert.deepEqual(strays, []);
 });
 
+const oldText = "The server has to be on version 0.3.1 or newer. Ask the person who runs it to update it. Until then, use it in your browser.";
+const newText = "Update the app. Until then, use the server in your browser.";
+
 it("explains why an address cannot be added", async () => {
   await click(".switch");
   assert.deepEqual(await ask("order"), [1, 0], "The menu is above the server");
@@ -459,6 +464,8 @@ it("explains why an address cannot be added", async () => {
     [installationsAddress + "/large", "This isn’t a Reslope server"],
     [installationsAddress + "/old", "This server runs an older Reslope"],
     [installationsAddress + "/before", "This server runs an older Reslope"],
+    [installationsAddress + "/dated", "This server runs Reslope 0.2.4"],
+    [installationsAddress + "/future", "This app is too old for this server"],
     [installationsAddress + "/moved", installationsAddress.replace("http://", "") + "/moved sends you to another address"],
     // Port 9 is one that Chromium refuses to use.
     ["http://127.0.0.1:9", "No answer from 127.0.0.1:9"],
@@ -469,8 +476,16 @@ it("explains why an address cannot be added", async () => {
     await type(address);
     await click(".btn.primary");
     await eventually(() => shows(".msg b"), title);
+    if (/older|0\.2\.4/.test(title)) assert.equal(await shows(".msg span"), oldText);
+    if (/too old/.test(title)) assert.equal(await shows(".msg span"), newText);
   }
   assert.equal(arrived.length, before, "The app followed a redirect");
+  // Without any sign-in, release 0.3.0 is just as old.
+  open.add("before");
+  await type(installationsAddress + "/before");
+  await click(".btn.primary");
+  await eventually(() => shows(".msg b"), "This server runs an older Reslope");
+  open.delete("before");
   await click(".btn.ghost", "Cancel");
   await eventually(() => ask("order"), [0, 1]);
 });
@@ -913,9 +928,9 @@ it("keeps a click and the focus when a message arrives in between", async () => 
     await pause(100);
     assert.equal(await focus(), "Remove Team");
     await ask("mouse", 0, "mouseReleased", ...point);
-    await eventually(() => shows("#remove"), "Remove Team?");
+    await eventually(() => shows("#asks"), "Remove Team?");
     await click(".dialog .btn", "Cancel");
-    await eventually(() => shows("#remove"), null);
+    await eventually(() => shows("#asks"), null);
   }
 });
 
@@ -936,7 +951,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "check", "copyAddress", "cover", "onShow", "onState", "open", "openBrowser", "remove", "retry", "signIn", "signInAgain", "state", "stopSignIn"]);
+  assert.deepEqual(own, ["add", "addAccount", "check", "copyAddress", "cover", "onShow", "onState", "open", "openBrowser", "remove", "retry", "signIn", "signInAgain", "signOut", "state", "stopSignIn"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -969,7 +984,7 @@ it("removes a server and what the app stored for it", async () => {
   // Each time after the page's process has ended, and again for the cookie that came late.
   await eventually(() => ask("cleared"), [true, true]);
   await eventually(() => ask("cookies", 1), 0);
-  await eventually(() => ask("run", 0, "document.activeElement.innerText.trim()"), "Add server");
+  await eventually(() => ask("run", 0, "document.activeElement.ariaLabel"), "Open Studio");
   await click(".back");
 
   // This one has closed itself, so there is no view left to clear.
@@ -997,12 +1012,49 @@ it("keeps both buttons in view when a server with a long address is removed", as
   await startWithServers("/project".repeat(62));
   await makeSmall();
   await ask("key", 2, ",", [modifier]);
+  await eventually(() => shows("h1"), "Settings");
+  await ask("run", 0, `document.querySelector("[aria-label='Remove Team']").scrollIntoView({ block: "center" })`);
   await click("[aria-label='Remove Team']");
   await eventually(() => ask("run", 0, "document.querySelectorAll('.dialog .btn').length"), 2);
   assert.deepEqual(await outOfReach(".dialog .btn"), []);
   // The end of the text can still be read.
   await ask("run", 0, "document.querySelector('.dialog li:last-child').scrollIntoView({ block: 'end' })");
   assert.deepEqual(await outOfReach(".dialog .btn, .dialog li:last-child span"), []);
+});
+
+it("says when a server in the list has become too old or too new, and opens it again once it fits", async () => {
+  await startWithServers();
+  for (const [age, title, text] of [["old", "This server runs an older Reslope", oldText], ["future", "This app is too old for this server", newText]]) {
+    ages.set("Studio", ages.get(age)!);
+    await ask("run", 2, "void location.reload()");
+    await eventually(() => shows("h1"), title);
+    assert.equal(await shows(".card > p"), text);
+    await click(".btn.primary", "Try again");
+    await eventually(() => shows("h1"), title);
+    // The other servers stay within reach.
+    await switchTo(1, "Team", 0, 1);
+    await click(".switch");
+    await click(".conn", "Studio");
+    await eventually(() => shows("h1"), title);
+    ages.delete("Studio");
+    await click(".btn.primary", "Try again");
+    await eventually(() => ask("order"), [0, 2]);
+    await showsPage(2, home);
+  }
+});
+
+it("says that a server has no sign-in when somebody wants to add an account there", async () => {
+  await startWithServers();
+  open.add("Studio");
+  const before = opened.length;
+  await click(".switch");
+  await click(".menu button", "Settings");
+  await click(`[aria-label="Add account on ${installationsAddress.replace("http://", "")}/Studio"]`);
+  await eventually(() => shows("h1"), "Sign-in isn’t set up on this server");
+  assert.equal(await shows(".card > p"), "Ask the person who runs the server to set up sign-in.");
+  assert.equal(opened.length, before);
+  await click(".btn", "Back");
+  await eventually(() => ask("order"), [0, 2]);
 });
 
 it("fits long names on every screen of a sign-in", async () => {
@@ -1014,9 +1066,11 @@ it("fits long names on every screen of a sign-in", async () => {
   const state = await ask("run", 0, "reslope.state()");
   assert.equal(state.signingIn.name, name);
   const titles = new Set<string>();
-  for (const step of ["waiting", "finishing", "done", "declined", "expired", "timed-out", "wrong-account", "offline", "busy", "too-old", "storage", "off"]) {
+  for (const step of ["waiting", "finishing", "done", "declined", "expired", "timed-out", "wrong-account", "already-signed-in", "ended", "offline", "busy", "too-old", "too-new", "storage", "off"]) {
     for (const expected of [undefined, account]) {
-      await ask("sendState", { ...state, busyUntil: Date.now() + 600_000, signingIn: { ...state.signingIn, step, expected, account, release: "0.3.0" } });
+      const there = { id: "Team", ended: step === "ended" };
+      await ask("sendState", { ...state, busyUntil: Date.now() + 600_000,
+        signingIn: { ...state.signingIn, step: there.ended ? "already-signed-in" : step, expected, another: !expected, there, account, release: "0.3.0" } });
       await pause(50);
       titles.add(await shows("h1"));
       await ask("run", 0, "document.querySelector('.acts').scrollIntoView({ block: 'end' })");
@@ -1027,10 +1081,110 @@ it("fits long names on every screen of a sign-in", async () => {
     }
   }
   // Declined, expired and timed out share one title.
-  assert.equal(titles.size, 10);
+  assert.equal(titles.size, 14);
   await click(".btn", "Back");
   await eventually(() => ask("order"), [0, 2]);
   assert.deepEqual(readList(), ["Team", "Studio"]);
+});
+
+it("tells several accounts on one server apart, also with long names in the smallest window", async () => {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  const long = "W".repeat(60), end = "a".repeat(80), host = installationsAddress.replace("http://", "");
+  const rows: [path: string, name: string, account?: object][] = [
+    ["Team", "Team", { subject: "1", email: "ann@example.test" }], ["Studio", "Studio"], ["Team", "Team", { subject: "2", email: "ben@example.test" }],
+    ["other", "Team", { subject: "1", displayName: "Guest" }], ["other", "Team", { subject: "2", displayName: "Guest" }],
+    [long, long, { subject: "1", email: end + "1@example.test" }], [long, long, { subject: "2", email: end + "2@example.test" }],
+    ["Quiet", "Quiet", { subject: "1" }], ["Quiet", "Quiet", { subject: "2" }],
+  ];
+  const connections = rows.map(([path, label, account = {}], index) => ({ id: String(index), baseUrl: `${installationsAddress}/${path}`, allowInsecureHttp: true, label, account, createdAt: 1 }));
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({ version: 1, currentId: "0", connections }));
+  await startAgain();
+  await makeSmall();
+  const text = (selector: string) => ask("run", 0, `[...document.querySelectorAll(${JSON.stringify(selector)})].map(element => element.innerText)`);
+  /** What sticks out of its box, and what a person cannot read at all. */
+  const spoiled = () => ask("run", 0, `[...document.querySelectorAll(".strip, .strip *, .menu, .menu *")]
+    .filter(element => element.clientWidth && element.scrollWidth > element.clientWidth && getComputedStyle(element).textOverflow !== "ellipsis" || element.matches("b, span, small") && element.getBoundingClientRect().width < 30)
+    .map(({ className, tagName, innerText }) => tagName + "." + className + " " + innerText)`);
+  await eventually(() => ask("labels", "Servers").then(labels => labels.slice(0, 9)), [
+    `Team · ${host}/Team · ann@example.test`, `Team · ${host}/Team · ben@example.test`, "Studio", `Team · ${host}/other · Guest`, `Team · ${host}/other · Guest (2)`,
+    `${long} · ${end}1@example.test`, `${long} · ${end}2@example.test`, "Quiet · Unnamed account", "Quiet · Unnamed account (2)",
+  ]);
+  for (const [place, strip] of [[1, ["Team", host + "/Team", "ann@example.test"]], [2, ["Team", host + "/Team", "ben@example.test"]], [3, ["Studio", host + "/Studio"]],
+    [5, ["Team", host + "/other", "Guest (2)"]], [9, ["Quiet", "Unnamed account (2)"]], [7, [long, end + "2@example.test"]]] as [number, string[]][]) {
+    await ask("key", 0, String(place), [modifier]);
+    await eventually(() => text(".switch > :not(svg)"), strip);
+    assert.deepEqual([await spoiled(), await outOfReach(".switch, .switch svg")], [[], []], String(place));
+  }
+  // What the strip cuts off is in its tooltip.
+  assert.ok(await ask("run", 0, `[...document.querySelectorAll(".switch b, .switch span")].every(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth)`));
+  assert.equal(await ask("run", 0, `document.querySelector(".switch").title`), `${long} · ${host}/${long} · ${end}2@example.test`);
+  await click(".switch");
+  await eventually(() => text(".server b"), ["Team", "Team", long, "Quiet"]);
+  assert.deepEqual(await text(".conn .what"), ["ann@example.test", "ben@example.test", "Studio\n" + host + "/Studio", "Guest", "Guest (2)", end + "1@example.test", end + "2@example.test", "Unnamed account", "Unnamed account (2)"]);
+  assert.deepEqual(await spoiled(), []);
+  // Nothing of an account is cut off, because two of them can differ at the end.
+  assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".under .what span")].filter(({ scrollWidth, clientWidth, scrollHeight, clientHeight }) => scrollWidth > clientWidth || scrollHeight > clientHeight).length`), 0);
+  assert.equal(await focus(), `${long} · ${end}2@example.test`);
+  await ask("run", 0, "void (document.querySelector('.menu').scrollTop = 0)");
+  await click(".conn", "ben@example.test");
+  await eventually(() => text(".switch > :not(svg)"), ["Team", host + "/Team", "ben@example.test"]);
+
+  // In Settings each server stands once, with all of its accounts.
+  await ask("key", 0, ",", [modifier]);
+  await eventually(() => text("section h3"), ["Team", "Studio", "Team", long, "Quiet"]);
+  assert.deepEqual(await text(".row b"), ["ann@example.test", "ben@example.test", "No account", "Guest", "Guest (2)", end + "1@example.test", end + "2@example.test", "Unnamed account", "Unnamed account (2)"]);
+  assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll(".page, .page *")].filter(({ scrollWidth, clientWidth }) => clientWidth && scrollWidth > clientWidth).map(({ className, tagName }) => tagName + "." + className)`), []);
+  const labels = await ask("run", 0, `[...document.querySelectorAll("section button")].map(({ ariaLabel }) => ariaLabel)`) as string[];
+  assert.deepEqual([labels.includes(null!), new Set(labels).size], [false, labels.length], "Two buttons have the same name");
+  for (let row = 0; row < rows.length; row++) {
+    await ask("run", 0, `document.querySelectorAll(".row")[${row}].scrollIntoView({ block: "center" })`);
+    assert.deepEqual(await outOfReach(`[data-id="${row === 1 ? 2 : row === 2 ? 1 : row}"] button`), [], String(row));
+  }
+  for (const [id, about] of [["2", "Team account? ben@example.test"], ["8", "Quiet account? Unnamed account (2)"], ["6", `${long} account? ${end}2@example.test`]]) {
+    await ask("run", 0, `document.querySelector('[data-id="${id}"] .icon').click()`);
+    assert.ok((await shows(".dialog"))!.startsWith("Remove this " + about), id);
+    assert.deepEqual(await outOfReach(".dialog .btn"), []);
+    await click(".dialog .btn", "Cancel");
+    assert.equal(await ask("run", 0, `document.activeElement.closest(".row").dataset.id`), id);
+  }
+  // After a removal the page stays where it is, and the focus goes to the next row.
+  const place = () => ask("run", 0, `[document.querySelector(".scroll").scrollTop, document.activeElement.closest(".row")?.dataset.id]`);
+  await ask("run", 0, `document.querySelector('[data-id="3"]').scrollIntoView({ block: "center" })`);
+  const [top] = await place();
+  assert.ok(top > 100, String(top));
+  await ask("run", 0, `document.querySelector('[data-id="3"] .icon').click()`);
+  assert.equal(await ask("run", 0, `document.querySelector(".scroll").scrollTop`), top);
+  await click(".btn.danger", "Remove");
+  await eventually(() => text("[data-id='3']"), []);
+  assert.deepEqual(await place(), [top, "4"]);
+});
+
+it("removes the server on the screen when another one looks the same", async () => {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  const servers = ["one", "two"], host = installationsAddress.replace("http://", "");
+  // Nobody has the tokens of these two, so both ask for a sign-in, with the same words.
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({ version: 1, currentId: "one", connections: servers.map(id =>
+    ({ id, baseUrl: `${installationsAddress}/${id}`, allowInsecureHttp: true, label: "Team", account: { subject: "1", email: "ann@example.test" }, createdAt: 1 })) }));
+  await startAgain();
+  const card = () => ask("run", 0, "document.querySelector('main')?.innerText");
+  const texts = new Set<string>();
+  for (const place of [1, 2, 1, 2, 1]) {
+    await ask("key", 0, String(place), [modifier]);
+    await eventually(() => shows(".switch span"), `${host}/${servers[place - 1]}`);
+    await eventually(() => shows("h1"), "Sign in to Team again");
+    texts.add(await card());
+    await click(".btn", "Remove");
+    await eventually(() => shows(".dialog .lead + .lead"), `${host}/${servers[place - 1]}`);
+    await click(".dialog .btn", "Cancel");
+    await eventually(() => shows(".dialog"), null);
+    assert.equal(await focus(), "Remove");
+  }
+  assert.equal(texts.size, 1);
+  await click(".btn", "Remove");
+  await click(".btn.danger", "Remove");
+  await eventually(() => JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).connections.map(({ id }: { id: string }) => id), ["two"]);
 });
 
 /** The control that has the focus in the app's own view. */

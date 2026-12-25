@@ -1,18 +1,23 @@
-import { createConnections, memoryStores, type Connection, type ConnectionStore, type SecretStore } from "@reslope/connections";
+import { createConnections, memoryStores, type Account, type Connection, type ConnectionStore, type SecretStore } from "@reslope/connections";
 import { shortAddress, type Found } from "./check";
 
-/** One line of the switcher. */
-export interface Entry { id: string; name: string; address: string; account?: string; current: boolean; saved: boolean }
+/** One line of the switcher. `title` tells it from all others in one line of text, and `shared` says that the server is there with another account too. */
+export interface Entry { id: string; name: string; address: string; account?: string; title: string; shared: boolean; current: boolean; saved: boolean }
+
+/** The accounts of one server stand together, so that every menu has one order and the number keys follow it. */
+const together = (list: Connection[]) => [...Map.groupBy(list, item => item.baseUrl).values()].flat();
 
 /** The servers in the switcher: those kept between starts, then those added for this run only. The app still clears what it stored for `removed` ones. */
-export async function createServers(store: ConnectionStore, secrets: SecretStore = memoryStores().secrets, removed: string[] = []) {
+export async function createServers(nameOf: (account: Account) => string | undefined, store: ConnectionStore, secrets: SecretStore = memoryStores().secrets, removed: string[] = []) {
   const kept = createConnections({ store, secrets });
   const forThisRun = createConnections(memoryStores());
   /** Removed, while the app still clears what it stored for them. */
   const leaving = new Set(removed);
 
-  const connections = async () => [...await kept.list(), ...await forThisRun.list()].filter(({ id }) => !leaving.has(id));
-  const keptAt = async (baseUrl: string) => (await kept.list()).find(item => item.baseUrl === baseUrl && !leaving.has(item.id));
+  const connections = async () => together([...await kept.list(), ...await forThisRun.list()].filter(({ id }) => !leaving.has(id)));
+  /** The accounts on a server, the one that is shown first. */
+  const keptAt = async (baseUrl: string) => (await kept.list()).filter(item => item.baseUrl === baseUrl && !leaving.has(item.id))
+    .sort((a, b) => Number(b.id === currentId) - Number(a.id === currentId));
   const isKept = async (id: string) => !!await kept.get(id);
 
   const last = await kept.current();
@@ -26,9 +31,9 @@ export async function createServers(store: ConnectionStore, secrets: SecretStore
     return connection;
   }
 
-  /** Opens a server that is in the list for good. The same address is never listed twice, so one of this run is `replaced`, as by `remove`. */
+  /** Opens a server that is in the list for good. One of this run at the same address is `replaced`, as by `remove`. Other accounts on the server stay. */
   async function settle({ id, baseUrl }: Connection) {
-    const opened = !!await open(id), temporary = opened && (await connections()).find(item => item.baseUrl === baseUrl && item.id !== id);
+    const opened = !!await open(id), temporary = opened && (await forThisRun.list()).find(item => item.baseUrl === baseUrl && !leaving.has(item.id));
     if (temporary) leaving.add(temporary.id);
     return { opened, replaced: temporary ? temporary.id : undefined };
   }
@@ -43,10 +48,17 @@ export async function createServers(store: ConnectionStore, secrets: SecretStore
     current: async () => (await connections()).find(item => item.id === currentId) ?? null,
 
     entries: async (): Promise<Entry[]> => {
-      const ids = new Set((await kept.list()).map(item => item.id));
-      return (await connections()).map(item => ({
-        id: item.id, name: item.label, address: shortAddress(item), account: item.account.email ?? item.account.displayName, current: item.id === currentId, saved: ids.has(item.id),
-      }));
+      const ids = new Set((await kept.list()).map(item => item.id)), list = await connections(), seen = new Map<string, number>();
+      return list.map(item => {
+        const { id, baseUrl, label: name } = item, address = shortAddress(item), others = list.filter(other => other.id !== id);
+        let account = nameOf(item.account);
+        const same = seen.get(baseUrl + " " + account) ?? 0, shared = others.some(other => other.baseUrl === baseUrl);
+        seen.set(baseUrl + " " + account, same + 1);
+        // Two guests can have the same name, or none.
+        if (account && same) account += ` (${same + 1})`;
+        const title = [name, others.some(other => other.label === name && other.baseUrl !== baseUrl) && address !== name && address, shared && (account ?? address)];
+        return { id, name, address, account, title: title.filter(Boolean).join(" · "), shared, current: id === currentId, saved: ids.has(id) };
+      });
     },
 
     /** Opens the server in the place that a number key stands for, counted from 1. */
@@ -57,11 +69,11 @@ export async function createServers(store: ConnectionStore, secrets: SecretStore
 
     /** Keeps a server and opens it. */
     add: async ({ baseUrl, allowInsecureHttp, name }: Found) =>
-      settle(await keptAt(baseUrl) ?? await kept.add({ baseUrl, allowInsecureHttp, label: name })),
+      settle((await keptAt(baseUrl))[0] ?? await kept.add({ baseUrl, allowInsecureHttp, label: name })),
 
     addForThisRun: async (baseUrl: string) => {
       const added = await forThisRun.add({ baseUrl });
-      const known = await keptAt(added.baseUrl);
+      const [known] = await keptAt(added.baseUrl);
       if (known) await forThisRun.remove(added.id);
       else await forThisRun.rename(added.id, shortAddress(added));
       return open((known ?? added).id);
