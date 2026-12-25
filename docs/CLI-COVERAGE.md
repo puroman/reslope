@@ -8,7 +8,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 16 | 4 | 0 |
 | Publishing and editing | 28 | 0 | 4 |
-| Finding and reading | 26 | 2 | 2 |
+| Finding and reading | 28 | 2 | 0 |
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 33 | 0 | 1 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
@@ -16,7 +16,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 16 | 3 | 0 |
 | Workspaces | 13 | 0 | 0 |
 | Running the server | 26 | 0 | 1 |
-| **All** | 205 | 9 | 13 |
+| **All** | 207 | 9 | 11 |
 
 ## Signing in and accounts
 
@@ -107,8 +107,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Save the picture that chats show for a link | reader | `reslope preview --save --for` |  |
 | Open an artifact or version in the browser, or print its address | reader | `reslope open --version-id --print` |  |
 | Read through a share link | reader | `reslope --share-token` | `reslope_read` |
-| Open a share link from its address alone: what it is, what it allows | reader | Not yet |  |
-| Read through a passcode (main link or share link) | reader | Not yet |  |
+| Open a share link from its address alone: what it is, what it allows | reader | `reslope info ADDRESS` |  |
+| Read through a passcode (main link or share link) | reader | `reslope info --passcode-file`, `reslope read --passcode-file`, `reslope export --passcode-file`, `reslope pull --passcode-file`, `reslope comments list --passcode-file` |  |
 | List a shared folder or library by its link | reader | `reslope find --collection` |  |
 | Wait for a new version, or for a change of the data | reader | `reslope versions wait --after --data --timeout` |  |
 | What may I do with this artifact, and why | reader | `reslope access explain` |  |

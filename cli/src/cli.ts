@@ -26,6 +26,7 @@ import { jsonText, oneLine, t } from "./i18n.js";
 import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
   type Changes, type Link } from "./link.js";
 import { deleting, filing } from "./library.js";
+import { linkRights, missing, readingLinks, unlock, wordsOf, type Opened } from "./read-link.js";
 import { asking, loginStart, loginWait } from "./login.js";
 import { notifying } from "./notifications.js";
 import { peopleAndRoles } from "./people-roles.js";
@@ -73,6 +74,8 @@ const terminal: Io = {
 };
 const version = String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
 const marker = "\u0000slug:";
+/** Without the marks, and without a value that is joined to an option that does not exist: it could be a passcode. */
+const plain = (text: string) => text.replaceAll(marker, "").replace(/(unknown option '--[^'=]+)=[^]*?'(?=\n|$)/, "$1'");
 /** Marks a slug that starts with a dash, and a value like an option that is joined to its own: --reason=--dry-run. */
 export function protectDashSlugs(args: string[]) {
   let options = true;
@@ -123,7 +126,11 @@ const resultLimit = range(200, "limit must be an integer from 1 to 200");
 const pageLimit = range(100, "limit must be 1-100");
 const capabilityOption = t("version capability declaration as a JSON file; omit to inherit, use {} to clear");
 
-function session(io: Io, make: Factory, argv: string[]) {
+function session(place: Io, make: Factory, argv: string[]) {
+  const opened: Opened = {};
+  /** Also when the server repeats the token of a link. */
+  const hidden = (line: string) => opened.token ? line.replaceAll(opened.token, "[redacted]") : line;
+  const io: Io = { ...place, out: line => place.out(hidden(line)), err: line => place.err(hidden(line)) };
   const end = argv.indexOf("--"), asked = argv.slice(0, end < 0 ? undefined : end).includes("--json");
   const program = new Command("reslope")
     .version(version, "-v, --version", t("print the CLI version"))
@@ -133,7 +140,7 @@ function session(io: Io, make: Factory, argv: string[]) {
     .option("--tenant <id>", t("destination tenant (or RESLOPE_TENANT)"))
     .option("--share-token <token>", t("share context (or RESLOPE_SHARE_TOKEN)"))
     .option("--json", t("machine-readable output"))
-    .configureOutput({ writeOut: (s) => { if (reportsJson()) printed += s; else io.out(s.replace(/\n$/, "")); }, writeErr: (s) => { if (!reportsJson()) io.err(s.replace(/\n$/, "").replaceAll(marker, "")); } })
+    .configureOutput({ writeOut: (s) => { if (reportsJson()) printed += s; else io.out(s.replace(/\n$/, "")); }, writeErr: (s) => { if (!reportsJson()) io.err(plain(s.replace(/\n$/, ""))); } })
     .exitOverride()
     .addHelpText("after", `
 Common tasks:
@@ -157,6 +164,7 @@ Common tasks:
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope access people YOUR_SLUG            # who has a role on it; access grant and revoke change that
   reslope info YOUR_SLUG                     # version and file names
+  reslope info ADDRESS                       # what a link opens and allows, or what is missing
   reslope open YOUR_SLUG                     # in the browser; --print only shows the address
   reslope versions diff YOUR_SLUG            # what the newest version changed
   reslope versions wait YOUR_SLUG            # until there is a new version
@@ -188,20 +196,21 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       }
     }
     const name = action.name();
-    const words = [name];
-    for (let group = action.parent; group && group !== program; group = group.parent) words.unshift(group.name());
+    const command = wordsOf(action);
     // The parser gives an option of a group to the group, wherever it stands, and no command in the group reads it there.
     for (let group = action.parent; group && group !== program; group = group.parent) for (const option of group.options) if (group.getOptionValue(option.attributeName()) !== undefined)
-      usage(t("{flag} does nothing with {command}, so nothing was sent. It is for one artifact: reslope {group} SLUG {flag} VALUE, for example --viewers view", { flag: option.long!, command: words.join(" "), group: group.name() }));
+      usage(t("{flag} does nothing with {command}, so nothing was sent. It is for one artifact: reslope {group} SLUG {flag} VALUE, for example --viewers view", { flag: option.long!, command, group: group.name() }));
     await takeOver();
-    if (name !== "login" && name !== "accounts" && action.parent?.name() !== "accounts") await choose({ stored: name === "logout", command: words.join(" ") });
+    if (name !== "login" && name !== "accounts" && action.parent?.name() !== "accounts") await choose({ stored: name === "logout", command });
   });
   const json = () => !!program.opts().json;
   /** Also when the arguments could not be read to the end. */
   const reportsJson = () => json() || asked;
   const context = () => ({
     tenantId: program.opts().tenant ?? process.env.RESLOPE_TENANT,
-    shareToken: program.opts().shareToken ?? process.env.RESLOPE_SHARE_TOKEN,
+    // An address says itself which link it is.
+    shareToken: opened.token ?? (opened.link ? undefined : program.opts().shareToken ?? process.env.RESLOPE_SHARE_TOKEN),
+    passcode: opened.passcode, proof: opened.proof,
   });
   function noServer(): never {
     throw new CliError("No base URL: pass --base https://your-reslope, set RESLOPE_URL, or run `reslope login --base <url>` once", EXIT.usage, { code: "no_server" });
@@ -249,9 +258,11 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   /** The command for the next page. */
   const page = (call: RetrievalCall, flags: { filesWithMatches?: boolean } = {}) =>
     next(renderRetrievalCliCall(call, { ...flags, json: json() }).replace(/^reslope /, ""));
-  /** A share token is a secret, so a follow-up command cannot contain it. */
-  const shareNotice = () => program.opts().shareToken === undefined ? undefined
-    : t("That command needs the share token too: set RESLOPE_SHARE_TOKEN to it first.");
+  /** A share token is a secret, so a follow-up command cannot contain it. The passcode is not stored. */
+  const shareNotice = () => [
+    ...(opened.token ?? program.opts().shareToken ?? process.env.RESLOPE_SHARE_TOKEN) === process.env.RESLOPE_SHARE_TOKEN ? [] : [t("That command needs the share token too: set RESLOPE_SHARE_TOKEN to it first.")],
+    ...opened.proof ? [t("It needs the passcode again: add --passcode-file.")] : [],
+  ].join(" ") || undefined;
   const login = () => ["reslope login --base", quote(current().baseUrl), ...tenant()].join(" ");
   /** Signing in does not help while RESLOPE_TOKEN is set. */
   const signIn = () => process.env.RESLOPE_TOKEN || !selection ? undefined : login();
@@ -293,16 +304,19 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   async function succeeded() {
     const token = visiting ? await verdict() : undefined;
     if (token?.code) io.err(token.notice);
+    if (opened.notice) io.err(opened.notice);
     return 0;
   }
-  async function failed(error: unknown) {
+  async function failed(first: unknown) {
+    const error = running ? await missing(first, used, wordsOf(running), { opened, context }) : first;
     const commander = error instanceof CommanderError, reason = commander && error.code;
     if (commander && error.exitCode === 0) {
       if (printed) io.out(reason === "commander.version" ? printed.trimEnd() : JSON.stringify({ help: printed }));
       return 0;
     }
     let { exit, code, message, next, denied, told } = describe(error);
-    message = message.replaceAll(marker, "");
+    message = plain(message);
+    if (message && opened.notice) message += "\n" + opened.notice;
     if (commander) {
       [exit, code] = [EXIT.usage, "usage"];
       // Commander has printed its own message, unless --json keeps it for the error below.
@@ -328,8 +342,8 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     if (exit === EXIT.signIn && (next === undefined || token?.code)) next = signIn();
     if (code === "usage") next ??= named().help;
     const look = next === undefined ? lookAfter(error) : undefined;
-    if (look) {
-      next = look;
+    if (look || next && [EXIT.failed, EXIT.changed].includes(exit as 1) && (opened.token || opened.proof)) {
+      next = look ?? next;
       message = [message, shareNotice()].filter(Boolean).join("\n");
     }
     if (!message) await succeeded(); // grep without a match.
@@ -338,7 +352,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
     return exit;
   }
   const chosen = () => ({ selection, unselected });
-  return { io, program, out, err, json, context, base, client, emit, source, next, repair, login, page, shareNotice, choose, chosen, make, noServer, confirmation, succeeded, failed };
+  return { io, program, opened, out, err, json, context, base, client, emit, source, next, repair, login, page, shareNotice, choose, chosen, make, noServer, confirmation, succeeded, failed };
 }
 export type Session = ReturnType<typeof session>;
 
@@ -664,6 +678,7 @@ function linking(s: Session) {
     const link = await readLink(dir) ?? usage(t("{dir} is not linked to an artifact. Link it with reslope push {dir}, or download one with reslope pull <slug>.", { dir }));
     await choose({ folder: link.base });
     sameServer(dir, link);
+    await unlock(s, link.slug);
     return link;
   }
   /** Compares the folder with its record, and the version it is linked to with the server's. */
@@ -774,7 +789,8 @@ function linking(s: Session) {
     .argument("[dir]", t("new or empty folder (default: the slug)"))
     .option("--take-server", t("update a linked folder even if it changed; its own changes are lost"))
     .action(async (slug: string | undefined, dir: string | undefined, flags: { takeServer?: boolean }) => {
-      if (dir === undefined && await inPlace(slug)) return updateInPlace(slug ?? ".", !!flags.takeServer);
+      // An address always means a new folder: a linked one can belong to another server.
+      if (dir === undefined && !s.opened.link && await inPlace(slug)) return updateInPlace(slug ?? ".", !!flags.takeServer);
       if (flags.takeServer) usage("--take-server updates a linked folder: run it there, or name the folder");
       const c = client(false), target = dir ?? slug!;
       const [{ versionId, zip }, info] = await Promise.all([c.export(slug!), c.getSite(slug!)]);
@@ -911,7 +927,7 @@ function advised(error: unknown) {
 
 type Find = { limit?: number; public?: boolean; cursor?: string; tag?: string[]; passages?: number; maxChars?: number; includeDrafts?: boolean };
 function library(s: Session) {
-  const { program, emit, out, err, client, context, page: follow } = s, filtered = filteredFind(s, statusLabel);
+  const { program, emit, out, err, client, context, opened, page: follow } = s, filtered = filteredFind(s, statusLabel);
   const label = (row: SiteRow) => {
     const status = statusLabel(row.status);
     return row.title + (status ? " · " + status : "");
@@ -968,9 +984,12 @@ function library(s: Session) {
       const [info, history, designation] = await Promise.all([c.getSite(slug, opts.versionId), c.listVersions(slug, { authors: true }), c.getOfficial(slug)]);
       if (opts.versionId !== undefined && info.version.id !== opts.versionId) throw new CliError("The server did not show this version");
       const shares = opts.shares ? { shares: (await c.listShares(slug)).shares.map(share => ({ ...share, url: undefined })) } : undefined;
-      const { currentVersionId } = history, versions = history.versions.map(withAuthor), asked = opts.versionId === undefined ? undefined : { ...info.version, author: versions.find(row => row.id === opts.versionId)?.author ?? null };
-      emit({ ...info, ...shares, ...designation, ...asked && { version: asked }, content: undefined, currentVersionId, versions }, () => {
-        out(`${info.title} — ${info.kind} — ${c.absolute(info.url)}`);
+      const { currentVersionId } = history, versions = history.versions.map(withAuthor), asked = opts.versionId === undefined && !opened.link ? undefined : { ...info.version, author: versions.find(row => row.id === info.version.id)?.author ?? null };
+      const link = opened.link && await linkRights(c, opened, info.version.id);
+      emit({ ...info, ...shares, ...designation, ...asked && { version: asked }, content: undefined, currentVersionId, versions, link }, () => {
+        out(oneLine(`${info.title} — ${info.kind} — ${c.absolute(info.url)}`));
+        if (link) out(t(link.kind === "main" ? "address: main link" : "address: separate link") + ", " + t(!link.allows ? "the server does not say what it allows"
+          : link.allows === "view" ? "you can view" : link.allows === "comment" ? "you can view and comment" : "you can view, comment and edit") + (link.signInFirst ? t(" (without a sign-in only view)") : ""));
         const status = statusLabel(info.status);
         if (status) out(status);
         if (info.description) out("description: " + oneLine(info.description));
@@ -1568,6 +1587,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   notifying(s);
   administration(s);
   serverInfo(s);
+  readingLinks(s);
   program.command("rename", { hidden: true }).description(t("Change a site's title")).argument("<slug>").argument("<title>")
     .action(async (slug: string, title: string) => {
       emit(await client().rename(slug, title), r => out(`Renamed ${slug} to ${r.title}`));

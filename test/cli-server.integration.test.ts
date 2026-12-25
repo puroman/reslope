@@ -1439,6 +1439,65 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await mine("access", "explain", slug)).toMatchObject({ owner: true, may: { read: true, edit: false, changeAccess: false } });
   });
 
+  it("opens links by their address and reads with a passcode, without an account", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), text = join(dir, "links.html"), nobody = { token: "" }, base = server!.base;
+    const write = (words: string) => writeFileSync(text, `<h1>${words}</h1>`), file = (name: string, passcode: string) => { writeFileSync(join(dir, name), passcode + "\n"); return join(dir, name); };
+    write("One");
+    const { slug } = await mine("publish", text, "--title", "Link tide"), first = (await mine("info", slug)).version.id;
+    write("Two");
+    await mine("update", slug, text, "--expected-version", first);
+    const main = `${base}/s/${slug}`, wrong = file("links-wrong.txt", "WRONG99"), refusedWith = (code: string) => ({ code: code === "sign_in_required" ? 3 : 1, value: undefined, err: expect.stringContaining(`"code":"${code}"`) });
+
+    await mine("access", slug, "private");
+    expect(await reslope(nobody, "info", main)).toMatchObject(refusedWith("sign_in_required"));
+    expect(await reslope("team", "info", main)).toMatchObject(refusedWith("other_account"));
+    expect(await reslope(nobody, "info", `${base}/s/nowhere`)).toMatchObject(refusedWith("link_unavailable"));
+
+    const { passcode } = await mine("access", "set", slug, "--audience", "passcode", "--show-passcode", "--yes"), code = file("links-main.txt", passcode);
+    expect(await reslope(nobody, "info", main)).toMatchObject(refusedWith("passcode_required"));
+    expect(await reslope(nobody, "read", slug)).toMatchObject(refusedWith("passcode_required"));
+    expect(await reslope(nobody, "read", slug, "--passcode-file", wrong)).toMatchObject(refusedWith("wrong_passcode"));
+    expect(await done(nobody, "info", main, "--passcode-file", code)).toMatchObject({ slug, link: { kind: "main", allows: "view" } });
+    expect((await done(nobody, "read", slug, "--passcode-file", code)).text).toContain("Two");
+    const zip = join(dir, "links.zip"), copy = join(dir, "links-copy");
+    expect((await done(nobody, "export", main, "--out", zip, "--passcode-file", code)).bytes).toBeGreaterThan(0);
+    await done(nobody, "pull", main, copy, "--passcode-file", code);
+    expect(readFileSync(join(copy, "index.html"), "utf8")).toContain("Two");
+    expect(await done(nobody, "status", copy, "--passcode-file", code)).toMatchObject({ state: "same" });
+    const { passcode: newer } = await mine("access", "passcode", slug, "--reset", "--show-passcode", "--yes");
+    expect(await reslope(nobody, "read", main, "--passcode-file", code)).toMatchObject(refusedWith("wrong_passcode"));
+    expect((await done(nobody, "read", main, "--passcode-file", file("links-main.txt", newer))).text).toContain("Two");
+    await mine("access", slug, "private");
+
+    const link = (...args: string[]) => mine("access", "links", "create", slug, ...args), at = ({ token }: { token: string }) => `${base}/v/${token}`;
+    const secret = await link("--policy", "passcode", "--mode", "comment"), own = file("links-own.txt", secret.passcode);
+    expect(await reslope(nobody, "info", at(secret))).toMatchObject(refusedWith("passcode_required"));
+    expect(await reslope(nobody, "info", at(secret), "--passcode-file", wrong)).toMatchObject(refusedWith("wrong_passcode"));
+    expect(await done(nobody, "info", at(secret), "--passcode-file", own)).toMatchObject({ slug, link: { kind: "separate", allows: "comment", signInFirst: true } });
+    expect((await done(nobody, "read", at(secret), "--passcode-file", own)).text).toContain("Two");
+    expect(await done(nobody, "comments", "list", at(secret), "--passcode-file", own)).toMatchObject({ items: [] });
+    expect((await done("team", "read", at(secret), "--passcode-file", own)).text).toContain("Two");
+    const { passcode: replaced } = await mine("access", "links", "update", slug, secret.share.id, "--new-passcode", "--show-passcode");
+    expect(await reslope(nobody, "read", at(secret), "--passcode-file", own)).toMatchObject(refusedWith("wrong_passcode"));
+    expect((await done(nobody, "read", at(secret), "--passcode-file", file("links-own.txt", replaced))).text).toContain("Two");
+
+    const pinned = await link("--policy", "passcode", "--version-id", first), pin = file("links-pin.txt", pinned.passcode);
+    expect(await done(nobody, "info", at(pinned), "--passcode-file", pin)).toMatchObject({ version: { id: first } });
+    expect((await done(nobody, "read", at(pinned), "--passcode-file", pin)).text).toContain("One");
+    const { version: { id: second } } = await mine("info", slug);
+    expect(await reslope(nobody, "info", `${at(pinned)}?version=${second}`, "--passcode-file", pin)).toMatchObject(refusedWith("link_unavailable"));
+
+    const people = await link("--to", "team@team.example.test"), { rows: [{ email }] } = await database!.pool.query("SELECT email FROM users WHERE id=$1", [actors.team.id]);
+    await mine("access", "links", "update", slug, people.share.id, "--add", email);
+    expect(await reslope(nobody, "info", at(people))).toMatchObject(refusedWith("sign_in_required"));
+    expect(await reslope("guest", "info", at(people))).toMatchObject(refusedWith("other_account"));
+    expect(await done("team", "info", at(people))).toMatchObject({ slug, link: { kind: "separate", allows: "view" } });
+    await mine("access", "links", "revoke", slug, people.share.id);
+    expect(await reslope("team", "info", at(people))).toMatchObject(refusedWith("link_unavailable"));
+    const open = await link("--policy", "public");
+    expect(await reslope(nobody, "read", at(open), "--passcode-file", own)).toMatchObject({ code: 0, err: expect.stringContaining("was not used") });
+  }, 60_000);
+
   it("access explain works through independent links, for the operator token and without an account", async () => {
     const mine = (...args: string[]) => done("collaborator", ...args), text = join(dir, "explain.html"), write = (words: string) => writeFileSync(text, `<h1>${words}</h1>`);
     write("One");
