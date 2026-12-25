@@ -6,6 +6,7 @@ import { accountsNow, loadAccounts, openLibrary, signInTo, useAccounts } from ".
 import AddServer from "../src/app/add-server.tsx";
 import Start from "../src/app/index.tsx";
 import SettingsPage from "../src/app/settings.tsx";
+import Welcome from "../src/app/welcome.tsx";
 import { checkServer, connections, requests } from "../src/connections.ts";
 import { DataProvider } from "../src/data.ts";
 import { setAllowsHttp, useAllowsHttp } from "../src/settings.ts";
@@ -160,7 +161,7 @@ describe("several accounts", () => {
 
 describe("the pages", () => {
   let root: Root;
-  const pages = { "/": Start, "/settings": SettingsPage, "/add-server": AddServer };
+  const pages = { "/": Start, "/welcome": Welcome, "/settings": SettingsPage, "/add-server": AddServer };
   function App({ at }: { at: keyof typeof pages }) {
     const accounts = useAccounts(), allowsHttp = useAllowsHttp(), Page = pages[at];
     return accounts && <DataProvider value={{ checkServer, signIn: signInTo, accounts, openLibrary, allowsHttp, setAllowsHttp }}><Page /></DataProvider>;
@@ -179,6 +180,8 @@ describe("the pages", () => {
 
   it("goes from the address to the library and says once who is signed in", async () => {
     await draw();
+    assert.deepEqual(phone.went.splice(0), ["redirect /welcome"]);
+    await draw("/welcome");
     const input = document.querySelector("input")!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(input, "team.example.test");
@@ -189,6 +192,8 @@ describe("the pages", () => {
       ? new Response(JSON.stringify({ displayName: "Team", signInEnabled: true, apiVersions: ["1"], features: ["app-session", "app-sign-in-phone", "preview-address"] })) : other(address, init);
     await press("Continue");
     await act(async () => { while (!accountsNow()!.current) await new Promise(done => setTimeout(done, 5)); });
+    assert.deepEqual(phone.went, ["redirect /"]);
+    await draw();
     assert.match(text(), /Signed in to Team/);
   });
 

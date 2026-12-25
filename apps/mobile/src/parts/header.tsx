@@ -23,7 +23,7 @@ interface HeaderProps {
 export function Header({ title, menu, onCancel, buttons = [] }: HeaderProps) {
   const { width } = useWindowDimensions();
   // The header does not hold its left side back, so a long name would lie under the buttons.
-  const maxWidth = width - 48 - 56 * buttons.length;
+  const maxWidth = width - 120 - 56 * buttons.length;
   return (
     <>
       <Stack.Screen options={{ headerShown: true, title, ...(menu && { headerTitle: "", headerLeft: () => <Menu {...menu} maxWidth={maxWidth} /> }) }} />
