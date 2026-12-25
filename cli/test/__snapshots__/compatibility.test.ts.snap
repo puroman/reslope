@@ -2480,9 +2480,8 @@ Options:
                       "private", "team", "login", "unlisted", "public")
   --comments <state>  whether readers may comment; left out, it stays as it is
                       (choices: "on", "off")
-  --viewers <right>   whether signed-in people who can open an artifact through
-                      its main link may edit it; also changes existing artifacts
-                      (choices: "view", "edit")
+  --viewers <right>   whether viewers may edit, and read the source files; also
+                      changes existing artifacts (choices: "view", "edit")
   --dry-run           show what would change, and change nothing
   --yes               do it without asking
   -h, --help          display help for command
@@ -2494,7 +2493,9 @@ Audiences:
   unlisted  anyone who has the link, without signing in
   public    everybody, and it is listed in Discover
 
-It asks if new artifacts would be open to more people, and always for --viewers edit; without a terminal and with --json that needs --yes (otherwise exit code 2). --audience and --comments leave existing artifacts as they are. --viewers changes them at once, except those with a setting of their own. Exit code 4: the defaults changed meanwhile, and nothing was saved. Exit code 5: only the first of two changes was saved.",
+With --viewers edit, viewers may change the content, and read and download the source files. This counts for accounts that the main link lets in by itself (team, login, unlisted, public), not for guests, people who came in with a passcode, or artifacts without an owner.
+
+It asks if new artifacts would be open to more people, if the workspace followed the default of the server until now, and always for --viewers edit; without a terminal and with --json that needs --yes (otherwise exit code 2). --audience and --comments leave existing artifacts as they are. --viewers changes them at once, except those with a setting of their own. Exit code 4: the defaults changed meanwhile, and nothing was saved. Exit code 5: only the first of two changes was saved.",
   "reslope workspace defaults show": "Usage: reslope workspace defaults show [options] <workspace>
 
 Show the access that new artifacts in a workspace start with, and whether
