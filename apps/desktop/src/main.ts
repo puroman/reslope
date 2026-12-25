@@ -172,6 +172,7 @@ async function start() {
       return { ...attempt, finish: async returned => heed(options.baseUrl, await attempt.finish(returned)) };
     } },
     canKeep: secrets.available,
+    unsaved: store.unsaved,
     ask: async ({ baseUrl }) => secondsToWait(baseUrl) ? { can: "busy" } : askSignIn(baseUrl),
     listen: arrive => listen(returned, async address => {
       const right = await arrive(address);
@@ -308,7 +309,7 @@ async function start() {
       return { ...entry, signedIn, expired: signedIn === false && cleanUp.get(id) !== "sign-out", unread: signedIn ? unread.of(id) : undefined };
     }));
     const shownId = entries.find(entry => entry.current)?.id ?? "", trouble = troubles.get(shownId) ?? null;
-    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, signingIn: flow.state(), mac, list: store.fault(),
+    return { servers: accounts, busyUntil: waits.get(at), trouble, sidebar: trouble ? null : views.get(shownId)?.sidebar.state() ?? null, signingIn: flow.state(), mac, damaged: store.damaged(),
       ...(process.platform === "linux" && { keychain: safeStorage.getSelectedStorageBackend() }) };
   }
 

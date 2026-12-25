@@ -24,14 +24,12 @@ export async function replaceFile(path: string, content: string | Buffer) {
   }
 }
 
-/** The file was `damaged` and is set aside, or the last change is `unsaved`. */
-export type ListFault = "damaged" | "unsaved";
-
-/** Keeps the list of servers in one file. It holds addresses and names, and no secrets. `fault` is over with the next change that is saved. */
-export function fileStore(path: string): ConnectionStore & { fault(): ListFault | undefined } {
-  let fault: ListFault | undefined;
+/** Keeps the list of servers in one file. It holds addresses and names, and no secrets. `damaged` says that the file was set aside, until the next change is saved, and `unsaved` how many changes could not be. */
+export function fileStore(path: string): ConnectionStore & { damaged(): boolean; unsaved(): number } {
+  let aside = false, unsaved = 0;
   return {
-    fault: () => fault,
+    damaged: () => aside,
+    unsaved: () => unsaved,
     async read() {
       let json: string;
       try { json = await readFile(path, "utf8"); } catch (error) {
@@ -41,15 +39,15 @@ export function fileStore(path: string): ConnectionStore & { fault(): ListFault 
       if (!damaged(json)) return json;
       // The next change would write over it.
       await rename(path, `${path}.damaged-${randomUUID()}`);
-      fault = "damaged";
+      aside = true;
       return null;
     },
     async write(json) {
       try {
         await replaceFile(path, json);
-        fault = undefined;
+        aside = false;
       } catch (error) {
-        fault = "unsaved";
+        unsaved++;
         throw error;
       }
     },

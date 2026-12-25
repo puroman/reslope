@@ -153,9 +153,9 @@ it("puts a damaged list aside and starts with an empty one", async () => {
     for (const [index, damaged] of ['{"version":1,"connections":[{"id"', "", "null", '{"version":1}'].entries()) {
       await writeFile(path, damaged);
       const store = fileStore(path), servers = await createServers(nameOf, store);
-      assert.deepEqual([await servers.entries(), store.fault()], [[], "damaged"]);
+      assert.deepEqual([await servers.entries(), store.damaged()], [[], true]);
       await servers.add(found("Team"));
-      assert.equal(store.fault(), undefined);
+      assert.equal(store.damaged(), false);
       const aside = (await readdir(folder)).filter(name => name !== "servers.json");
       assert.equal(aside.length, index + 1);
       assert.ok((await Promise.all(aside.map(name => readFile(join(folder, name), "utf8")))).includes(damaged));
@@ -173,7 +173,7 @@ it("does not replace a list that it cannot read", async () => {
     // Nor does a write that fails leave anything behind.
     const store = fileStore(folder);
     await assert.rejects(store.write("{}"));
-    assert.equal(store.fault(), "unsaved");
+    assert.equal(store.unsaved(), 1);
     await assert.rejects(stat(folder + ".next"), { code: "ENOENT" });
     assert.equal(await readFile(newer, "utf8"), '{"version":2}');
   } finally { await rm(folder, { recursive: true }); }

@@ -1,7 +1,6 @@
 import type { Problem } from "../servers/check";
 import type { Entry } from "../servers/list";
 import type { SigningIn } from "../sign-in/flow";
-import type { ListFault } from "../store";
 import type { Unread } from "../unread";
 
 export type Screen = "add" | "servers" | "sign-in";
@@ -24,8 +23,8 @@ export interface State {
   trouble: Trouble | null;
   sidebar: Sidebar;
   signingIn: SigningIn | null;
-  /** What is wrong with the file that keeps the list of servers. */
-  list?: ListFault;
+  /** The file that keeps the list of servers was damaged and set aside. */
+  damaged: boolean;
   /** When the server on the screen takes requests again, if it is busy and said so. */
   busyUntil?: number;
   mac: boolean;
