@@ -121,6 +121,8 @@ const views = [], sessions = [];
 const spoken = [];
 /** With this, the first answer about the state arrives after the next message about it, as can happen when the page is busy. */
 let late = process.argv.includes("--late-answer"), messages = 0;
+/** The messages about the state that the app's own view gets only after the next message about something else. */
+let missed = null;
 app.on("web-contents-created", (_event, contents) => {
   // Pages in a transparent window still count as visible. Nobody at this computer has to see it.
   if (process.platform === "darwin" && !views.length) {
@@ -144,7 +146,11 @@ app.on("web-contents-created", (_event, contents) => {
   contents.send = (...values) => {
     if (values[0] === "state") messages++;
     spoken.push(JSON.stringify(values));
+    if (missed && values[0] === "state") return void missed.push(values);
     send.apply(contents, values);
+    const later = missed ?? [];
+    missed = null;
+    for (const values of later) send.apply(contents, values);
   };
   const view = views.push(contents) - 1;
   sessions.push(contents.session);
@@ -176,6 +182,8 @@ const actions = {
       await input.sendCommand("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" && { text: "\r" }) });
     }
   },
+  /** Asks the app's own view for a screen, as the app does it. */
+  show: screen => views[0].send("show", screen),
   /** Chooses an item of the menu bar. */
   menu: (menu, label) => Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(),
   /** What each menu offers: its items with a tick, those that are off, and their keys. */
@@ -262,6 +270,11 @@ const actions = {
   preload: view => views[view]._getPreloadScript()?.filePath ?? null,
   /** Sends the app's own view the message that the main process sends when something changed. */
   sendState: state => views[0].send("state", state),
+  /** The same with one that is not true any more, as when the main process is still busy with what has changed. */
+  sendOldState: state => {
+    actions.sendState(state);
+    missed = [];
+  },
   async crash(view) {
     const gone = once(views[view], "render-process-gone");
     process.kill(views[view].getOSProcessId(), "SIGKILL");

@@ -1,7 +1,13 @@
 name: Local library of the desktop app
-# Not on every push. The Linux builds run when their own files change, and all of them by hand on main for a release: gh workflow run desktop-postgres.yml
+# Not on every push. The Linux builds run when their own files change, the one for macOS when the packaging does (desktop-mac.yml), and all of them for a release (desktop-release.yml).
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+      runners:
+        type: string
   pull_request:
     paths:
       - apps/desktop/postgres/**
@@ -19,7 +25,7 @@ on:
       # New versions of Bun, sharp or pdf.js.
       - package.json
       - bun.lock
-      - .github/workflows/desktop-postgres.yml
+      - .github/workflows/desktop-*.yml
 permissions:
   contents: read
 jobs:
@@ -27,21 +33,24 @@ jobs:
     strategy:
       matrix:
         # The standard macOS runner is free for a public repository. The larger ones, with "large" in the name, never are.
-        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
-        # GitHub can take longer than half an hour to find a Mac, so no pull request waits for one.
-        exclude:
-          - runner: ${{ github.event_name == 'pull_request' && 'macos-15' || 'none' }}
+        runner: ${{ fromJSON(inputs.runners || github.event_name == 'pull_request' && '["ubuntu-24.04", "ubuntu-24.04-arm"]' || '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Empty, except for a release.
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
       # Reads the version from packageManager in package.json.
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          no-cache: true
       # In an older Ubuntu, because the result needs the C library that it was built with or a newer one.
       - if: runner.os == 'Linux'
         run: |
           mkdir -p apps/desktop/parts/dist
-          docker run --rm -v "$PWD:/reslope" ubuntu:22.04 sh -ec '
+          docker run --rm -v "$PWD:/reslope" ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f sh -ec '
             apt-get update
             apt-get install -y --no-install-recommends gcc libc6-dev make bison flex perl curl ca-certificates bzip2 xz-utils zlib1g-dev libbz2-dev liblzma-dev
             sh /reslope/apps/desktop/postgres/build.sh
@@ -62,7 +71,7 @@ jobs:
         run: |
           bun run --cwd apps/desktop installers
           # Nothing but the packages that this one names is there, so a library that it forgets is missing.
-          docker run --rm -v "$PWD/apps/desktop/package/dist/installers:/in:ro" ubuntu:22.04 sh -ec '
+          docker run --rm -v "$PWD/apps/desktop/package/dist/installers:/in:ro" ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f sh -ec '
             apt-get update
             apt-get install -y --no-install-recommends /in/*.deb
             find /usr/lib/reslope -type f -exec ldd {} + 2>/dev/null | grep "not found" && exit 1 || true'
@@ -71,10 +80,26 @@ jobs:
           (cd apps/desktop && xvfb-run -a bun test --timeout 60000 ./package/installed.test.mts)
           sudo apt-get remove -y reslope
           test ! -e /usr/lib/reslope && test ! -e /etc/apparmor.d/reslope
+      # The check of each push has these tests on Linux only. Those of the sign-in need Docker, which these Macs do not have.
       - if: runner.os == 'macOS'
-        run: bun run --cwd apps/desktop test:local && bun run --cwd apps/desktop package && bun run --cwd apps/desktop installers
-      - uses: actions/upload-artifact@v4
+        run: |
+          swift apps/desktop/test/large-screen.swift
+          bun run --cwd apps/desktop test:local
+          (cd apps/desktop && bun test --timeout 60000 ./test/electron.test.mts ./test/local-screens.test.mts)
+          bun run --cwd apps/desktop package
+      - if: runner.os == 'macOS'
+        name: Install the app from the disk image
+        run: |
+          bun run --cwd apps/desktop installers
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" apps/desktop/package/dist/installers/*.dmg
+          ditto "$RUNNER_TEMP/image/Reslope.app" /Applications/Reslope.app
+          hdiutil detach -quiet "$RUNNER_TEMP/image"
+          (cd apps/desktop && bun test --timeout 60000 ./package/installed.test.mts)
+      # After all tests, so that nobody downloads an app that failed one.
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: postgresql-${{ runner.os }}-${{ runner.arch }}
-          path: apps/desktop/postgres/out/
+          name: installers-${{ runner.os }}-${{ runner.arch }}
+          path: apps/desktop/package/dist/installers/
           if-no-files-found: error
+          compression-level: 0
