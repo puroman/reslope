@@ -299,6 +299,7 @@ async function start() {
         account: async () => (await servers.kept.get(id))?.account.subject,
         signOut: () => endNow(id, "sign-out").noted,
         signIn: () => { if (server.view === front()) ownView.show("sign-in"); },
+        switchAccount: () => { if (server.view === front()) ownView.show("switch-account"); },
         onTrouble: trouble => {
           if (views.get(id) !== server) return;
           if (trouble) troubles.set(id, trouble);

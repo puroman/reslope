@@ -86,6 +86,13 @@ function openServer(id: string) {
   void app.open(id);
 }
 
+/** The person picks one of the accounts on this server. If there is no other one, they add one. */
+function switchAccount() {
+  const server = current();
+  if (server?.shared) toggleMenu(true);
+  else if (server) void signIn(() => app.addAccount(server.id));
+}
+
 function toggleMenu(on: boolean) {
   menu = on;
   draw();
@@ -437,7 +444,7 @@ document.addEventListener("keydown", event => {
   else if (asking) document.querySelector<HTMLElement>(".dialog button")?.click();
   else if (screen) go(null);
 });
-app.onShow(next => go(next));
+app.onShow(next => next === "switch-account" ? switchAccount() : go(next));
 app.onState(next => {
   told++;
   state = next;
