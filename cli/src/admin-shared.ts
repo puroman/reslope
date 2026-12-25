@@ -59,8 +59,10 @@ export function adminTools({ io, client, emit, json, next }: Session) {
     if (!c.authenticated) throw new CliError(who, EXIT.signIn, { next: null });
     try { return await work(c); }
     catch (error) {
-      if (answer(error)?.status !== 401) throw error;
-      const refused = answer(error)!.code ?? await c.refusal();
+      const { status, code } = answer(error) ?? {};
+      const powerless = status === 403 && (code === "insufficient_scope" || code === "role_required");
+      if (status !== 401 && !powerless) throw error;
+      const refused = powerless ? undefined : code ?? await c.refusal();
       const lines = [describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who)];
       throw new CliError(lines.join("\n"), refused ? EXIT.signIn : EXIT.failed, { cause: error, code: refused ?? "administrator_required", denied: false, next: null });
     }
