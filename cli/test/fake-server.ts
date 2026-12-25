@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
-import type { LinkPerson, LiveNextSteps, ShareLink, SiteKind } from "../src/client.js";
+import type { AdminAccount, AdminLogRow, LinkPerson, LiveNextSteps, ShareLink, SiteKind, Workspace } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 type Identity = { id: string; email: string | null };
@@ -18,6 +18,7 @@ type Page = {
   mainPolicy?: string; readerAccess?: boolean; followsSharing?: boolean; opens?: Record<string, unknown>[];
 };
 type Link = Omit<ShareLink, "url" | "status" | "hasPasscode"> & { slug: string; token: string; passcode?: string; revoked?: boolean };
+type Account = Omit<AdminAccount, "isAdmin" | "siteCount" | "byteTotal"> & Partial<AdminAccount> & Record<string, unknown>;
 type Submission = { files: Tree; official?: boolean; title?: string };
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 function fail(status: number, error: string, fields = {}): never {
@@ -118,6 +119,12 @@ export class Library {
   loginEmail: string | null = "dev@example.com";
   loginId = "account_without_email";
   rateLimitNext = 0;
+  /** What an administrator works with. Only the operator token may. */
+  operatorToken = "operator-of-this-server";
+  accounts: Account[] = [];
+  workspaces: Workspace[] = [{ id: "anonymous", name: "Anonymous", disabledAt: null }, { id: "init", name: "Shared", disabledAt: null }];
+  adminLog: AdminLogRow[] = [];
+  runtime = { lines: ["files: local disk"], warnings: [] as string[], errors: [] as string[] };
   liveNextSteps?: (slug: string) => LiveNextSteps;
   private receipts = new Map<string, unknown>();
   private serial = 0;
@@ -357,6 +364,53 @@ export class Library {
     return json({ ...this.save(page, { files, official }), visibility, access: visibility, ...(description !== undefined && { description: page.description }) });
   }
 
+  account(email: string | null, fields: Partial<Account> = {}) {
+    const account: Account = { id: this.key("usr_"), email, emailVerified: true, displayName: null, tenantId: "init", memberships: [{ id: "init", name: "Shared" }],
+      lastLoginAt: null, disabledAt: null, disabledReason: null, avatarUrl: "https://faces.example.test/1.png", authProvider: "oidc", ...fields };
+    this.accounts.push(account);
+    return account;
+  }
+  record(action: string, targetId: string, reason: string | null = null, fields: Partial<AdminLogRow> = {}) {
+    this.adminLog.unshift({ id: this.key("adm_"), createdAt: Date.now(), action, actorKind: "token", actorUserId: null, targetKind: action.split(".")[0], targetId, reason, ip: "192.0.2.7", ...fields });
+  }
+
+  private async administer(request: Request, url: URL, area: string, id?: string, item?: string) {
+    if (request.headers.get("authorization") !== "Bearer " + this.operatorToken) fail(401, "Administrator access required");
+    const query = url.searchParams, limit = Number(query.get("limit") ?? 50), offset = Number(query.get("offset") ?? 0);
+    const live = [...this.sites.values()].filter(page => !page.deleted);
+    const row = (account: Account) => ({ isAdmin: false, siteCount: 0, byteTotal: 0, ...account });
+    if (request.method === "GET") switch (area) {
+      case "overview": return json({ runtime: this.runtime, recent: this.adminLog.slice(0, 20), overview: { users: this.accounts.length, disabledUsers: this.accounts.filter(row => row.disabledAt).length,
+        sites: live.length, anonymousSites: live.filter(page => !page.owner).length, takenDownSites: 0, deletedSites: this.sites.size - live.length, byteTotal: 2048 } });
+      case "log": return json({ entries: this.adminLog.filter(row => !query.get("target") || row.targetId === query.get("target")).slice(0, limit) });
+      case "users": {
+        const q = query.get("q")?.toLowerCase() ?? "", key = ({ storage: "byteTotal", sites: "siteCount" } as const)[query.get("sort") ?? ""] ?? "lastLoginAt";
+        const found = this.accounts.map(row).filter(row => [row.email, row.displayName].some(text => (text ?? "").toLowerCase().includes(q)) && (!query.has("disabled") || row.disabledAt))
+          .sort((a, b) => (b[key] ?? 0) - (a[key] ?? 0) || a.id.localeCompare(b.id));
+        const users = found.slice(offset, offset + limit);
+        return json({ users, total: users.length ? found.length : 0, limit, offset, quota: { sites: 0, bytes: 0 } });
+      }
+    }
+    if (area !== "users" || request.method !== "PATCH") fail(404, "not found");
+    const account = this.accounts.find(row => row.id === id), input = await request.json();
+    if (item === "tenant") {
+      const workspace = this.workspaces.find(row => row.id === input.tenantId && !row.disabledAt && row.id !== "anonymous");
+      if (!account) fail(400, "Unknown account");
+      if (!workspace) fail(400, "Select an enabled workspace for this account");
+      const membershipAdded = !account.memberships.some(row => row.id === workspace.id);
+      if (membershipAdded) account.memberships = [...account.memberships, { id: workspace.id, name: workspace.name }];
+      account.tenantId = workspace.id;
+      return json({ tenantId: workspace.id, membershipAdded });
+    }
+    if (!account) fail(400, "No such user");
+    if (input.disabled && account.isAdmin) fail(400, "Remove the address from RESLOPE_ADMIN_EMAILS before disabling an administrator");
+    if (input.disabled && !input.reason?.trim()) fail(400, "A reason is required");
+    if (input.disabled === (account.disabledAt !== null)) fail(400, input.disabled ? "The account is already disabled" : "The account is not disabled");
+    Object.assign(account, input.disabled ? { disabledAt: Date.now(), disabledReason: input.reason } : { disabledAt: null, disabledReason: null });
+    this.record(input.disabled ? "user.disable" : "user.enable", account.id, input.reason ?? null);
+    return json({ user: account });
+  }
+
   private async route(request: Request, url: URL, identity?: Identity) {
     const { origin, pathname } = url;
     const owner = identity?.id ?? null;
@@ -367,7 +421,7 @@ export class Library {
     switch (request.method + " " + pathname) {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       case "GET /api/v1/auth/me":
-        return json({ oidcEnabled: true, operator: false, user: identity ?? null });
+        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ?? null });
       case "POST /api/v1/device/start": {
         const device_code = this.key("dev_");
         this.grants.set(device_code, { status: "pending", attempts: 0 });
@@ -400,6 +454,8 @@ export class Library {
       return json({ status: "completed", result: this.receipts.get(id) });
     }
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
+    if (area === "admin") return this.administer(request, url, id, action, tail[0]);
+    if (area === "tenants" && request.method === "GET") return json({ tenants: this.workspaces });
     if (area === "artifacts") return this.site(request, url, owner, id, action, tail[0]);
     return fail(404, "not found");
   }

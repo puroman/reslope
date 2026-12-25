@@ -56,6 +56,27 @@ it.each(["email", "account"])("ends a person's access when they are removed by %
   expect(await listGrants(share.id)).toEqual([]);
 });
 
+it("keeps a person who is on a link by address and by account when its people are saved", async () => {
+  const { owner, link } = await fixture(), share = await link({ policy: "people" });
+  const address = createId("late") + "@work.example", other = createId("other") + "@work.example";
+  await invite(send(owner, "POST", { email: address }), share.context);
+  const person = await account(address);
+  await invite(send(owner, "POST", { userId: person.id }), share.context);
+  const before = await listGrants(share.id);
+  expect(before).toHaveLength(2);
+  const save = async (grants: object[]) => expect((await change(send(owner, "PATCH", { grants }), share.context)).status).toBe(200);
+  await save([{ email: address }, { userId: person.id }, { email: other }]);
+  const after = await listGrants(share.id);
+  expect(after).toHaveLength(3);
+  expect(after).toEqual(expect.arrayContaining(before));
+  // Their account still opens the link when its address is another one.
+  await rbacQuery("UPDATE users SET email=$1 WHERE id=$2", [createId("new") + "@work.example", person.id]);
+  expect(await opens(person, share.token)).toBe(true);
+  await save([{ email: other }]);
+  expect(await listGrants(share.id)).toHaveLength(1);
+  expect(await opens(person, share.token)).toBe(false);
+});
+
 it("does not widen a link that is open to more than named people once its owner is a guest", async () => {
   vi.stubEnv("RESLOPE_ALLOWED_EMAIL_DOMAINS", "work.example,partner.example");
   vi.stubEnv("RESLOPE_GUEST_SIGN_IN", "1");

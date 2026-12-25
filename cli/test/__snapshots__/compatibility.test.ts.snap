@@ -87,6 +87,9 @@ Commands:
                                    last seven days, then who opened it and when
   data                             Inspect, write, import, export and restore
                                    shared artifact data
+  admin                            Administer the server: its state, the log of
+                                   administrative actions, and accounts. Needs
+                                   the operator token of the server
   delete <slug>                    Delete a site you own
   mcp                              Run a local MCP server over stdio that
                                    forwards to this server's /mcp with this
@@ -113,6 +116,7 @@ Common tasks:
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
   reslope data ls YOUR_SLUG                  # visible shared data collections
+  reslope admin status                       # run the server: state, log, accounts
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.",
@@ -237,6 +241,105 @@ Make a connection current for later calls
 
 Options:
   -h, --help  display help for command",
+  "reslope admin": "Usage: reslope admin [options] [command]
+
+Administer the server: its state, the log of administrative actions, and
+accounts. Needs the operator token of the server
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  status          Show accounts, artifacts, storage, warnings and errors of the
+                  server's setup, and the last administrative actions
+  log [options]   Show what administrators did on this server, newest first
+  users           Find accounts, disable and enable them, and set their default
+                  workspace
+  help [command]  display help for command",
+  "reslope admin log": "Usage: reslope admin log [options]
+
+Show what administrators did on this server, newest first
+
+Options:
+  --target <id>  only this account (user ID or email address), or this artifact
+                 or maintenance task (ID as the log shows it)
+  --limit <n>    how many entries (1-500, default 100)
+  -h, --help     display help for command
+The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is recorded with that workspace, not here.",
+  "reslope admin status": "Usage: reslope admin status [options]
+
+Show accounts, artifacts, storage, warnings and errors of the server's setup,
+and the last administrative actions
+
+Options:
+  -h, --help  display help for command
+Warnings and errors of the setup do not change the exit code: it is 0 when the server answered. With --json, look at runtime.warnings and runtime.errors.",
+  "reslope admin users": "Usage: reslope admin users [options] [command]
+
+Find accounts, disable and enable them, and set their default workspace
+
+Options:
+  -h, --help                                       display help for command
+
+Commands:
+  list [options]                                   List accounts with their workspaces, number of artifacts, storage, last sign-in and state
+  disable [options] <person>                       Disable an account: end every sign-in, token and connected app of the person, and refuse new ones
+  enable [options] <person>                        Let a disabled account sign in again. Earlier sign-ins, tokens and connected apps stay ended
+  set-workspace [options] <person> <workspace-id>  Set the workspace where new artifacts of an account go when they name no other
+  help [command]                                   display help for command",
+  "reslope admin users disable": "Usage: reslope admin users disable [options] <person>
+
+Disable an account: end every sign-in, token and connected app of the person,
+and refuse new ones
+
+Arguments:
+  person           email address or user ID
+
+Options:
+  --reason <text>  why; the person sees it when they try to sign in, and the log
+                   keeps it
+  --dry-run        show the account and what would happen, and send no change
+  --yes            do it without asking
+  -h, --help       display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Artifacts stay online, with their links. Enabling the account later does not bring the sign-ins, tokens and apps back. The server refuses to disable an administrator (a verified address in RESLOPE_ADMIN_EMAILS) and the only active administrator of a workspace.",
+  "reslope admin users enable": "Usage: reslope admin users enable [options] <person>
+
+Let a disabled account sign in again. Earlier sign-ins, tokens and connected
+apps stay ended
+
+Arguments:
+  person           email address or user ID
+
+Options:
+  --reason <text>  why, for the log
+  --dry-run        show the account and what would happen, and send no change
+  -h, --help       display help for command",
+  "reslope admin users list": "Usage: reslope admin users list [options]
+
+List accounts with their workspaces, number of artifacts, storage, last sign-in
+and state
+
+Options:
+  --query <text>     only accounts with this text in their address or name
+  --sort <order>     last sign-in, storage or number of artifacts, highest first
+                     (default recent) (choices: "recent", "storage",
+                     "artifacts")
+  --disabled         only disabled accounts
+  --limit <n>        accounts per page (1-200, default 50)
+  --cursor <cursor>  nextCursor from the previous page; keep the other options
+  -h, --help         display help for command",
+  "reslope admin users set-workspace": "Usage: reslope admin users set-workspace [options] <person> <workspace-id>
+
+Set the workspace where new artifacts of an account go when they name no other
+
+Arguments:
+  person        email address or user ID
+  workspace-id  ID of the workspace
+
+Options:
+  --dry-run     show the account and what would happen, and send no change
+  -h, --help    display help for command
+The person joins the workspace as a member if they are not in it. Other memberships, roles and existing artifacts stay as they are. Guests can only have the shared workspace, init.",
   "reslope comments": "Usage: reslope comments [options] [command]
 
 Read feedback and exact context before updating the same artifact; never marks
