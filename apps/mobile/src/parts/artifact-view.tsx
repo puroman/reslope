@@ -1,5 +1,5 @@
 import { readAddress } from "@reslope/connections/check";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { AccessibilityInfo, Text, View, type GestureResponderEvent } from "react-native";
 import { WebView, type WebViewProps } from "react-native-webview";
 import { t } from "@/i18n";
@@ -8,10 +8,16 @@ import { Button } from "./button";
 import { Icon } from "./icon";
 
 interface Props {
-  /** The server's address for the preview, `/api/preview/…`. The page can move only within its folder. */
+  /** The server's address for the preview, `/api/preview/…`. The page can move only within its folder. A renewed one for the
+      same `page` loads nothing: the page stays as it is, and only the new folder counts from then on. */
   address: string;
+  /** Which page it is, such as the id of the version. Another one gets a new view. */
+  page: string;
   /** A person tapped a link that leads elsewhere, always http or https. The page chose the address, so ask before opening it. */
   onLink: (address: string) => void;
+  /** The page did not come: `missing` if the server has none at this address, `unreachable` without an answer, or `problem`. The
+      view is empty from then on, until it gets another address or is drawn anew. */
+  onFail: (why: "missing" | "unreachable" | "problem") => void;
   /** The system ended the page. The view says so itself and offers to open it again. */
   onStop?: () => void;
 }
@@ -60,19 +66,56 @@ const locked: WebViewProps = {
     that ended where it began. A page learns of a touch at its start, when the person may only want to scroll. */
 const TAP = { within: 1000, points: 10 };
 
+/** What the first answer may take, in milliseconds. */
+const SLOW = 30_000;
+
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. */
-export function ArtifactView({ address, onLink, onStop }: Props) {
-  const uri = preview(address);
+export function ArtifactView({ address, page, onLink, onFail, onStop }: Props) {
+  const uri = preview(address), key = uri && `${new URL(uri).origin} ${page}`;
   const [stopped, setStopped] = useState<string>();
+  const [failed, setFailed] = useState<string>();
+  if (!uri || stopped === key) return <Stopped onOpen={() => setStopped(undefined)} />;
+  // The system's own page for this would show the address.
+  if (failed === uri) return <View className="flex-1" />;
+  return (
+    <Page
+      // Another page never gets the web view of the one before it.
+      key={key}
+      uri={uri}
+      onLink={onLink}
+      onFail={why => { setFailed(uri); onFail(why); }}
+      onStop={() => {
+        setStopped(key);
+        AccessibilityInfo.announceForAccessibilityWithOptions(t("This page stopped"), { queue: true });
+        onStop?.();
+      }}
+    />
+  );
+}
+
+function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onLink"]; onFail: Props["onFail"]; onStop: () => void }) {
+  const view = useRef<WebView<object>>(null);
+  const [folder, setFolder] = useState({ now: folderOf(uri), before: "" });
+  if (folder.now !== folderOf(uri)) setFolder({ now: folderOf(uri), before: folder.now });
+  /** The only script of the app in a page: its links and files go on under the new address. It gives no answer. */
+  const renew = useCallback(() => {
+    if (!folder.before) return;
+    const [before, now] = [folder.before, folder.now].map(each => JSON.stringify(each));
+    view.current?.injectJavaScript(`try{const base=document.querySelector("base");base.href=base.href.replace(${before},()=>${now})}catch{}void 0`);
+  }, [folder]);
+  useEffect(renew, [renew]);
+
+  const [answered, setAnswered] = useState(false);
+  const late = useEffectEvent(() => onFail("unreachable"));
+  useEffect(() => {
+    if (answered) return;
+    const timer = setTimeout(late, SLOW);
+    return () => clearTimeout(timer);
+  }, [answered]);
+
   const touch = useRef({ inPlace: false, x: 0, y: 0, ended: -Infinity });
   const moved = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
     if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > TAP.points) touch.current.inPlace = false;
-  };
-  if (!uri || stopped === uri) return <Stopped onOpen={() => setStopped(undefined)} />;
-  const stop = () => {
-    setStopped(uri);
-    AccessibilityInfo.announceForAccessibilityWithOptions(t("This page stopped"), { queue: true });
-    onStop?.();
   };
   // The patch adds `dialogTitle`, so the library's types do not know it.
   const title = { dialogTitle: t("Message from this artifact") };
@@ -87,19 +130,28 @@ export function ArtifactView({ address, onLink, onStop }: Props) {
       <WebView
         {...locked}
         {...title}
-        // Another page never gets the web view of the one before it.
-        key={uri}
+        ref={view}
+        // With the patch, a new address here loads nothing. The page is then kept to the folder of that one.
         source={{ uri }}
         onOpenWindow={({ nativeEvent }) => {
           const link = web(nativeEvent.targetUrl);
           if (link && Date.now() - touch.current.ended < TAP.within) onLink(link.href);
         }}
-        onContentProcessDidTerminate={stop}
-        onRenderProcessGone={stop}
+        // Both systems start at a tenth and go on with the first bytes of the answer.
+        onLoadProgress={({ nativeEvent }) => { if (nativeEvent.progress > 0.15) setAnswered(true); }}
+        // A page that was on its way during the renewal still has the old address.
+        onLoad={renew}
+        // Both tell of the page itself, never of a picture or a script in it.
+        onError={() => onFail("unreachable")}
+        onHttpError={({ nativeEvent: { statusCode } }) => onFail(statusCode === 404 || statusCode === 410 ? "missing" : "problem")}
+        onContentProcessDidTerminate={onStop}
+        onRenderProcessGone={onStop}
       />
     </View>
   );
 }
+
+const folderOf = (address: string) => new URL(".", address).href;
 
 /** A web address. One with a name before the host, such as https://reslope.app@evil.test, only means to mislead. */
 function web(address: string) {

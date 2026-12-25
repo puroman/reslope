@@ -1,12 +1,13 @@
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..63dc83c3eec92fc1c7e227324e78ba0cfd219d6e
+index 0000000000000000000000000000000000000000..929c2c1c217bdc8c1a21b13c5eee560c4f335651
 --- /dev/null
 +++ b/android/src/main/java/com/reactnativecommunity/webview/LockedWebView.kt
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,75 @@
 +package com.reactnativecommunity.webview
 +
 +import android.app.AlertDialog
++import android.content.res.Configuration
 +import android.net.Uri
 +import android.os.Handler
 +import android.os.Looper
@@ -50,23 +51,32 @@ index 0000000000000000000000000000000000000000..63dc83c3eec92fc1c7e227324e78ba0c
 +  override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult) = ask(message, result, cancel = false)
 +  override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult) = ask(message, result)
 +  override fun onJsBeforeUnload(view: WebView, url: String, message: String, result: JsResult) = ask(message, result)
-+  override fun onJsPrompt(view: WebView, url: String, message: String, value: String?, result: JsPromptResult) =
-+    ask(message, result, EditText(web.context).apply { isSingleLine = true; setText(value?.take(2000)) })
++  override fun onJsPrompt(view: WebView, url: String, message: String, value: String?, result: JsPromptResult) = ask(message, result, value?.take(2000) ?: "")
 +
 +  private var closed = 0L
 +  private var quick = 0
 +
 +  /** Asks nothing any more after the fifth dialog that came within a second of the one before: a person could never leave the page. */
-+  private fun ask(message: String, result: JsResult, input: EditText? = null, cancel: Boolean = true): Boolean {
++  private fun ask(message: String, result: JsResult, typed: String? = null, cancel: Boolean = true): Boolean {
 +    if (quick < 5) quick = if (SystemClock.uptimeMillis() - closed < 1000) quick + 1 else 0
-+    val dialog = AlertDialog.Builder(web.context).setTitle(web.dialogTitle).setMessage(message.take(if (input == null) 2000 else 300)).setView(input)
++    // The app's own theme would draw a dialog of long ago.
++    val dark = web.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
++    val dialog = AlertDialog.Builder(web.context, if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
++    val input = typed?.let { EditText(dialog.context).apply { isSingleLine = true; setText(it) } }
++    dialog.setTitle(web.dialogTitle).setMessage(message.take(if (input == null) 2000 else 300)).setView(input)
 +      .setOnCancelListener { result.cancel() }.setOnDismissListener { closed = SystemClock.uptimeMillis() }
 +      .setPositiveButton(android.R.string.ok) { _, _ -> if (result is JsPromptResult) result.confirm(input?.text.toString()) else result.confirm() }
 +    if (cancel) dialog.setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
-+    // A refusal takes a second, so that a page that asks without end does not keep the app busy.
-+    if (quick == 5 || !web.isAttachedToWindow) Handler(Looper.getMainLooper()).postDelayed({ result.cancel() }, 1000)
-+    else runCatching { dialog.show() }.onFailure { result.cancel() } // The app is closing.
++    show(dialog, result)
 +    return true
++  }
++
++  /** Only while the page is in front. A sheet of the app is a window of its own and takes the focus away. So does the page's dialog before
++      this one for a moment, so this waits. A refusal takes a second, so that a page that asks without end does not keep the app busy. */
++  private fun show(dialog: AlertDialog.Builder, result: JsResult, tries: Int = 10) {
++    if (tries == 0) result.cancel()
++    else if (quick < 5 && web.hasWindowFocus()) runCatching { dialog.show() }.onFailure { result.cancel() } // The app is closing.
++    else Handler(Looper.getMainLooper()).postDelayed({ show(dialog, result, tries - 1) }, 100)
 +  }
 +}
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebView.java
@@ -95,11 +105,37 @@ index 80c68034b193a47bedb56ca527352de9548e8ac6..2c853a4034dadf8c6f9d02750f7f1c21
      }
  
      protected void evaluateJavascriptWithFallback(String script) {
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
+index 209b85525f0ceadae168b7575de00eafe4dba1d0..46d069f0661d69919f18a4e454e56b50c6bb031c 100644
+--- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
++++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewClient.java
+@@ -194,7 +194,7 @@ public class RNCWebViewClient extends WebViewClient {
+ 
+       if (!topWindowUrl.equalsIgnoreCase(failingUrl)) {
+         // If error is not due to top-level navigation, then do not call onReceivedError()
+-        Log.w(TAG, "Resource blocked from loading due to SSL error. Blocked URL: "+failingUrl);
++        Log.w(TAG, "Resource blocked from loading due to SSL error.");
+         this.onReceivedSubResourceSslError(
+           webView,
+           code,
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
-index f83033b3597a425da159555233bacce250ccfce0..57e7e7db54c75f48eb690093a52883047c658c3d 100644
+index f83033b3597a425da159555233bacce250ccfce0..191d6377c2d649d5becc890f4216b81f04efbf0e 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
-@@ -135,6 +135,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -13,9 +13,12 @@ import android.view.ViewGroup
+ import android.view.WindowManager
+ import android.webkit.CookieManager
+ import android.webkit.DownloadListener
++import android.webkit.ServiceWorkerController
+ import android.webkit.WebSettings
++import android.webkit.WebStorage
+ import android.webkit.WebView
+ import androidx.webkit.WebSettingsCompat
++import androidx.webkit.WebStorageCompat
+ import androidx.webkit.WebViewFeature
+ import com.facebook.react.bridge.ReadableArray
+ import com.facebook.react.bridge.ReadableMap
+@@ -135,6 +138,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
                  )
              }
          })
@@ -107,7 +143,7 @@ index f83033b3597a425da159555233bacce250ccfce0..57e7e7db54c75f48eb690093a5288304
          return RNCWebViewWrapper(context, webView)
      }
  
-@@ -145,7 +146,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -145,7 +149,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
          if (mAllowsFullscreenVideo && activity != null) {
              val initialRequestedOrientation = activity.requestedOrientation
              val webChromeClient: RNCWebChromeClient =
@@ -116,7 +152,7 @@ index f83033b3597a425da159555233bacce250ccfce0..57e7e7db54c75f48eb690093a5288304
                      override fun getDefaultVideoPoster(): Bitmap? {
                          return Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888)
                      }
-@@ -212,7 +213,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -212,7 +216,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
          } else {
              var webChromeClient = webView.webChromeClient as RNCWebChromeClient?
              webChromeClient?.onHideCustomView()
@@ -125,19 +161,25 @@ index f83033b3597a425da159555233bacce250ccfce0..57e7e7db54c75f48eb690093a5288304
                  override fun getDefaultVideoPoster(): Bitmap? {
                      return Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888)
                  }
-@@ -399,6 +400,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -399,6 +403,9 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
              }
              if (source.hasKey("uri")) {
                  val url = source.getString("uri")
++                val open = view.lockedTo != "nothing"
 +                view.lockedTo = Regex("^https?://[^/?#@]+(/[^?#]*(?=/))?").find(url ?: "")?.value?.plus("/") ?: "nothing"
++                if (open) return // A new address for the open page: only its folder changes, and nothing loads.
                  val previousUrl = view.url
                  if (previousUrl != null && previousUrl == url) {
                      return
-@@ -475,6 +477,7 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -475,6 +482,11 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
  
          // Remove all previous cookies
          CookieManager.getInstance().removeAllCookies(null);
 +        CookieManager.getInstance().setAcceptCookie(false)
++        // Nor what a page stored, if something on the way took out the server's policy. Older systems leave its cache.
++        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {}
++        else WebStorage.getInstance().deleteAllData()
++        ServiceWorkerController.getInstance().serviceWorkerWebSettings.blockNetworkLoads = true
  
          // Disable caching
          view.settings.cacheMode = WebSettings.LOAD_NO_CACHE
@@ -191,7 +233,7 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..07db79cec56df390d3a04ae843216efb
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..642b4d6ced6be9c8e811f17d245def2296728b2e 100644
+index 38904266dc37b006274104f4680778ffbfece369..b7d3847a297d3b0e195c13b0f7cd47318b4f51fa 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -145,6 +145,8 @@ @implementation RNCWebViewImpl
@@ -233,7 +275,20 @@ index 38904266dc37b006274104f4680778ffbfece369..642b4d6ced6be9c8e811f17d245def22
    [self resetupScripts:wkWebViewConfig];
  
    if(@available(macos 10.11, ios 9.0, *)) {
-@@ -1210,14 +1215,24 @@ - (void)                    webView:(WKWebView *)webView
+@@ -808,11 +813,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
+ - (void)setSource:(NSDictionary *)source
+ {
+   if (![_source isEqualToDictionary:source]) {
+-    _source = [source copy];
+-
+-    if (_webView != nil) {
+-      [self visitSource];
+-    }
++    _source = [source copy]; // A new address for the open page: only its folder changes, and nothing loads.
+   }
+ }
+ 
+@@ -1210,14 +1211,24 @@ - (void)                    webView:(WKWebView *)webView
  
  #pragma mark - WKNavigationDelegate methods
  
@@ -252,21 +307,23 @@ index 38904266dc37b006274104f4680778ffbfece369..642b4d6ced6be9c8e811f17d245def22
  {
  #if !TARGET_OS_OSX
 -  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"" message:message preferredStyle:UIAlertControllerStyleAlert];
+-  [alert addAction:[UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
 +  if ([self refusesDialog]) return dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ completionHandler(); });
 +  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:[message substringToIndex:MIN(message.length, 2000ul)] preferredStyle:UIAlertControllerStyleAlert];
-   [alert addAction:[UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
++  [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
 +    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
      completionHandler();
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1235,11 +1250,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
+@@ -1235,11 +1246,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
 -  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"" message:message preferredStyle:UIAlertControllerStyleAlert];
+-  [alert addAction:[UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
 +  if ([self refusesDialog]) return dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ completionHandler(NO); });
 +  UIAlertController *alert = [UIAlertController alertControllerWithTitle:_dialogTitle message:[message substringToIndex:MIN(message.length, 2000ul)] preferredStyle:UIAlertControllerStyleAlert];
-   [alert addAction:[UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
++  [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
 +    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
      completionHandler(YES);
    }]];
@@ -275,7 +332,7 @@ index 38904266dc37b006274104f4680778ffbfece369..642b4d6ced6be9c8e811f17d245def22
      completionHandler(NO);
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1260,15 +1278,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
+@@ -1260,15 +1274,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
@@ -286,7 +343,8 @@ index 38904266dc37b006274104f4680778ffbfece369..642b4d6ced6be9c8e811f17d245def22
 -    textField.text = defaultText;
 +    textField.text = [defaultText substringToIndex:MIN(defaultText.length, 2000ul)];
    }];
-   UIAlertAction *okAction = [UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+-  UIAlertAction *okAction = [UIAlertAction actionWithTitle:@"Ok" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
++  UIAlertAction *okAction = [UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
 +    self->_dialogClosed = NSProcessInfo.processInfo.systemUptime;
      completionHandler([[alert.textFields lastObject] text]);
    }];
@@ -296,7 +354,7 @@ index 38904266dc37b006274104f4680778ffbfece369..642b4d6ced6be9c8e811f17d245def22
      completionHandler(nil);
    }];
    [alert addAction:cancelAction];
-@@ -1335,6 +1356,16 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1352,19 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
@@ -304,6 +362,9 @@ index 38904266dc37b006274104f4680778ffbfece369..642b4d6ced6be9c8e811f17d245def22
 +- (BOOL)refuses:(WKNavigationAction *)action
 +{
 +  if (action.targetFrame && !action.targetFrame.isMainFrame) return NO;
++  // A place in the open page loads nothing. That page keeps its old address when it gets a new one.
++  NSArray *to = [action.request.URL.absoluteString componentsSeparatedByString:@"#"], *now = [_webView.URL.absoluteString componentsSeparatedByString:@"#"];
++  if (to.count > 1 && [action.request.HTTPMethod isEqualToString:@"GET"] && [to[0] isEqual:now[0]]) return NO;
 +  NSString *address = _source[@"uri"] ?: @"";
 +  NSRange lock = [address rangeOfString:@"^https?://[^/?#@]+(/[^?#]*(?=/))?" options:NSRegularExpressionSearch];
 +  return lock.location == NSNotFound || ![action.request.HTTPMethod isEqualToString:@"GET"]
@@ -313,7 +374,7 @@ index 38904266dc37b006274104f4680778ffbfece369..642b4d6ced6be9c8e811f17d245def22
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1393,16 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1392,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -330,7 +391,7 @@ index 38904266dc37b006274104f4680778ffbfece369..642b4d6ced6be9c8e811f17d245def22
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1844,6 +1885,7 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1844,6 +1884,7 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
  
  - (void)resetupScripts:(WKWebViewConfiguration *)wkWebViewConfig {
    [wkWebViewConfig.userContentController removeAllUserScripts];
