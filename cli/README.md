@@ -512,6 +512,7 @@ reslope admin export --out server.yaml     # settings, tag groups, workspaces an
 reslope admin diff server.yaml             # exit 0: no differences; 6: differences, listed
 reslope admin apply server.yaml --dry-run  # every step and what it does; sends no change
 reslope admin apply server.yaml --yes      # brings the server to the file; removes nobody
+reslope admin apply server.yaml --prune --dry-run  # also removes members and tag groups that the file leaves out
 ```
 
 - **`status`** exits with 0 when the server answered, also when its setup has warnings or errors. With `--json`,
@@ -675,7 +676,8 @@ workspaces:
 `admin apply FILE` compares as `diff` does and then sends what differs. Without differences it sends nothing, and `changed` is
 `false`. Without `--yes` it shows every step with what it does and asks; elsewhere and with `--json` it exits with 2.
 
-- **It removes nobody and deletes nothing.** What the file does not mention stays as it is, and is listed under `onlyOnServer`.
+- **Without `--prune` it removes nobody and deletes nothing.** What the file does not mention stays as it is, and is listed under
+  `onlyOnServer`.
 - **The whole file is checked first,** and all problems are named with their place (exit 2). A new workspace needs a slug, a name and
   a member with the role `admin`; leave its `id` out. A person is added by their verified address, as in `workspace members add`.
   If several people administer a new workspace, one of them can be without such an address: the workspace is created with that person.
@@ -683,7 +685,7 @@ workspaces:
   checked by the server, for all settings together, before it saves one. `--dry-run` cannot check them, nor whether an
   account is a guest: see `notChecked`.
 - **Order:** the settings in one request, tag groups, then each workspace: create, enable, rename, add members and give roles, take
-  the administrator role away, disable.
+  the administrator role away, remove members (`--prune`), disable. Tag groups are removed (`--prune`) after the others are added.
 - **It stops at the first step that fails, and undoes nothing.** `done`, `failed` and `notDone` list the steps, also when the
   command fails. `failed.maybeSaved` is `true` when the server did not clearly refuse, and `failed.saved` when it even confirmed the
   change, but it was different again right after or could not be checked. Look at `admin diff` before you decide. If nothing was
@@ -696,6 +698,30 @@ workspaces:
   which is in the step `workspace.create`. `differences` has what still differs; after a complete run that is exit 4, because somebody
   else changed it. These fields are `null` if the server could not be read. If the file does not fit the server any more, for example
   because an address moved to another account, `problems` says why, and `differences` and `onlyOnServer` are `null`.
+
+#### Remove what you deleted from the file
+
+```bash
+reslope admin export --out server.yaml --force      # start from the server as it is
+# delete a member or a tag group from the file, commit it, have it reviewed
+reslope admin apply server.yaml --prune --dry-run
+reslope admin apply server.yaml --prune --yes
+```
+
+- **`--prune` removes the members that are missing from the `members` list of a workspace, and the tag groups that are missing from
+  `tagGroups`.** Only where the file has that list: a workspace without `members`, a workspace that is not in the file, and a file
+  without `tagGroups` keep what they have. `members: []` means nobody. It never deletes a workspace, an account or an artifact.
+- **The file needs its `revision`** (otherwise exit 2), and the server has to be in that state (otherwise exit 4). So somebody who was
+  added after the export is never removed by an old file. A run that stopped partway changes the revision too: look at `admin diff`,
+  export again, and make what is left of your change there.
+- **A removal has the consequences of `workspace members remove` and `tag-groups remove`:** roles given to the person on single
+  artifacts of the workspace are gone for good. The question and `--dry-run` begin with the number of people who are removed.
+- **What blocks a removal is found before anything is sent** (exit 2): the workspace is the person's default, they own artifacts in it,
+  no active administrator would be left once the whole file is applied, or the workspace stays disabled.
+- Each member and group is read again just before its removal. If they are gone already, the step has `"changed": false`. If the role,
+  the label or a blocker is new, the run stops there.
+- `peopleRemoved` with `--json` is the number of different people: in a preview those who would be removed, afterwards those who
+  were. It is `null` when the server did not confirm a removal.
 
 ## Manage workspaces and their members
 
