@@ -240,7 +240,7 @@ Options:
   --dry-run      show what would change, and change nothing
   --yes          do it without asking
   -h, --help     display help for command
-The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL. Only the owner can give the role admin. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: the role changed meanwhile, and nothing was saved.",
+The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL. Only the owner or the operator token can give the role admin here. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: the role changed meanwhile, and nothing was saved.",
   "reslope access links": "Usage: reslope access links [options] [command]
 
 Advanced: independent links with their own access and isolated discussion
