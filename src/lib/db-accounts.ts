@@ -10,9 +10,9 @@ import type { OauthAuthorization, OauthClientRecord, OauthConnection, OauthToken
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** The name others may see: never an address or the provider's id. */
-function publicName({ publicDisplayName, providerSubject, email }: UpsertUserInput): string | null {
-  const name = publicDisplayName?.trim();
+/** A name that others may see: never an address or the provider's id. */
+function shownName(value: string | null | undefined, { providerSubject, email }: UpsertUserInput): string | null {
+  const name = value?.trim();
   return name && !name.includes("@") && name !== providerSubject && name.toLowerCase() !== email?.toLowerCase() ? name : null;
 }
 
@@ -34,8 +34,8 @@ export async function upsertUser(input: UpsertUserInput): Promise<User & { creat
          email=excluded.email, email_verified=excluded.email_verified, display_name=excluded.display_name,
          avatar_url=excluded.avatar_url, updated_at=excluded.updated_at, last_login_at=excluded.last_login_at
        RETURNING id`,
-      [newId, authProvider, providerSubject, email, Number(emailVerified), input.displayName ?? null, input.avatarUrl ?? null, now]);
-    if (input.publicDisplayName !== undefined) await q("UPDATE users SET public_display_name=$2 WHERE id=$1", [String(id), publicName(input)]);
+      [newId, authProvider, providerSubject, email, Number(emailVerified), shownName(input.displayName, input), input.avatarUrl ?? null, now]);
+    if (input.publicDisplayName !== undefined) await q("UPDATE users SET public_display_name=$2 WHERE id=$1", [String(id), shownName(input.publicDisplayName, input)]);
     await initializeUserTenant(q, String(id));
     const [row] = await q("SELECT * FROM users WHERE id=$1", [String(id)]);
     return { row, matches };

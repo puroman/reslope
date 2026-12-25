@@ -185,7 +185,7 @@ async function updateThread(
   const updated = await q(`UPDATE comment_threads SET ${columns},revision=revision+1,updated_at=$1 WHERE id=$2 AND revision=$3 RETURNING id`,
     [now, id, expectedRevision, ...Object.values(values)]);
   if (!updated.length) fail(409, "Thread changed; refresh before trying again");
-  const [{ thread }] = await selectThreads(q, "WHERE t.id=$1", [id]);
+  const [{ thread }] = await selectThreads(q, "WHERE t.id=$1", [id], await writer.nameColumn());
   return visibleThread(thread, writer);
 }
 
