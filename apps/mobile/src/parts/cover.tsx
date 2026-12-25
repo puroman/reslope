@@ -34,7 +34,7 @@ export function Cover({ library, artifact, queue, round, small }: CoverProps) {
   }, [slug, cover, address, round, queue]);
   const corners = small ? "rounded-lg android:rounded-[14px]" : "rounded-xl android:rounded-[20px]";
   return (
-    <View className={`overflow-hidden bg-muted ${corners}`} style={{ aspectRatio: small ? 1.6 : 16 / 9.4 }}>
+    <View className={`overflow-hidden bg-muted dark:bg-tone ${corners}`} style={{ aspectRatio: small ? 1.6 : 16 / 9.4 }}>
       {/* The server makes them 16 to 10. The top of a page says most. */}
       {address && <Image source={{ uri: address }} resizeMode="cover" resizeMethod="resize" fadeDuration={0} style={{ width: "100%", aspectRatio: 1.6, backgroundColor: "#ffffff" }} onError={() => setFound({ cover })} />}
       {!address && (asked || !cover) && (
