@@ -7,7 +7,5 @@ Publish without an account, keep the proof, claim it after signing in | publish 
 List and edit what I published without an account | find --anonymous, edit (without an account)
 Get the agent skill, editor rule or project instructions as files | setup agent --write
 Get the set-up for connecting an agent, or the bookmark that publishes a page | setup mcp CLIENT, setup bookmark
-Open a share link from its address alone: what it is, what it allows | info LINK (an address instead of a slug)
-Read through a passcode (main link or share link) | --passcode-file
 Manage someone else's artifact with a reason | --reason TEXT
 Download any artifact with a recorded reason | export SLUG --reason

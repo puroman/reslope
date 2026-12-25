@@ -305,6 +305,18 @@ it("reads a public artifact with a refused token and warns", async ({ server }) 
   expect((await strict(terminal(), "edit", slug, "-", "--file", "index.html", "--expected-version", "ver_1")).code).toBe(3);
 });
 
+it("a link that does not open says what is missing as one error, and a passcode that was not needed leaves one value", async ({ dir, server }) => {
+  const client = owner(server), { slug } = await client.createPaste(html), code = put(dir, "code.txt", "TIDE99"), cli = terminal();
+  const link = async (policy: "public" | "login" | "passcode") => (await client.createShare(slug, { policy, ...policy === "passcode" && { passcode: "TIDE42" } })).url;
+  writeStoredConfig({ baseUrl: server.url });
+  const [open, login, locked] = [await link("public"), await link("login"), await link("passcode")];
+  expect(await strict(cli, "info", login)).toMatchObject({ code: 3, value: undefined, error: { code: "sign_in_required", next: "reslope login --base " + server.url } });
+  expect(await strict(cli, "info", locked)).toMatchObject({ code: 1, value: undefined, error: { code: "passcode_required" } });
+  expect(await strict(cli, "info", locked, "--passcode-file", code)).toMatchObject({ code: 1, value: undefined, error: { code: "wrong_passcode" } });
+  expect(await strict(cli, "info", "https://other.example.test/s/bay")).toMatchObject({ code: 2, value: undefined, error: { code: "usage" } });
+  expect(await strict(cli, "info", open, "--passcode-file", code)).toMatchObject({ code: 0, value: { slug }, err: [expect.stringContaining("was not used")] });
+});
+
 it("whoami reports a refused token on standard output and exits 3", async ({ server }) => {
   signIn(server, badToken);
   const { code, value, error } = await strict(terminal(), "whoami");
