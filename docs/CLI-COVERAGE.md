@@ -6,8 +6,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
-| Signing in and accounts | 6 | 4 | 8 |
-| Publishing and editing | 14 | 0 | 17 |
+| Signing in and accounts | 7 | 4 | 7 |
+| Publishing and editing | 20 | 0 | 11 |
 | Finding and reading | 11 | 3 | 17 |
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 16 | 0 | 18 |
@@ -16,7 +16,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 99 | 10 | 116 |
+| **All** | 106 | 10 | 109 |
 
 ## Signing in and accounts
 
@@ -26,7 +26,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Sign out, forget the stored token | anyone | `reslope logout` |  |
 | End this sign-in on the server too | signed-in person | Not yet |  |
 | See who is signed in | anyone | `reslope whoami` | `reslope_connection` |
-| See my upload and data limits | signed-in person | Not yet | `reslope_connection` |
+| See my upload and data limits | signed-in person | `reslope whoami` | `reslope_connection` |
 | List connections on this machine | anyone | `reslope accounts list` |  |
 | Switch the current connection | anyone | `reslope accounts use` |  |
 | Remove a connection | anyone | `reslope accounts remove` |  |
@@ -57,12 +57,12 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Publish into a chosen workspace | author | `reslope --tenant` | `reslope_publish` |
 | Keep a folder linked: push, pull, status | author | `reslope push`, `reslope pull`, `reslope status` |  |
 | Recover a publication by its operation key | author | `reslope publish --operation-key` | `reslope_operation_status` |
-| Look up the result of an operation key | author | Not yet | `reslope_operation_status` |
-| List my uploads and their failures | author | Not yet |  |
-| See one upload | author | Not yet | `reslope_upload_status` |
-| Retry a failed upload without sending it again | author | Not yet | `reslope_upload_retry` |
-| Cancel an unfinished upload | author | Not yet | `reslope_upload_cancel` |
-| Hand an upload to another machine (one-time ticket) | author | Not yet | `reslope_upload_link`, `reslope_upload_start` |
+| Look up the result of an operation key | author | `reslope uploads operation KEY` | `reslope_operation_status` |
+| List my uploads and their failures | author | `reslope uploads list` |  |
+| See one upload | author | `reslope uploads status ID` | `reslope_upload_status` |
+| Retry a failed upload without sending it again | author | `reslope uploads retry ID` | `reslope_upload_retry` |
+| Cancel an unfinished upload | author | `reslope uploads cancel ID` | `reslope_upload_cancel` |
+| Hand an upload to another machine (one-time ticket) | author | `reslope uploads handoff ARCHIVE_NAME`, `reslope uploads publish ID` | `reslope_upload_link`, `reslope_upload_start` |
 | Rename, set the description | author | `reslope set` | `reslope_update` |
 | Show and replace tags | author | `reslope tags` | `reslope_tags` |
 | Show, set and clear the feed card | author | `reslope preview` | `reslope_set_preview` |

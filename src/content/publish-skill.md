@@ -346,7 +346,7 @@ an HTML entry and the CLI filters ZIP contents during extraction. Add an HTML en
 as a site. Resume by running the identical command against unchanged files. The journal in
 `~/.config/reslope/uploads/` records operation IDs and content hashes without login or management tokens.
 Cross-process recovery needs an authenticated identity. Choose a new `--operation-key <key>` only for an
-intentional second copy.
+intentional second copy. `reslope uploads` shows, retries or cancels an upload and hands one to another machine; see `reslope help uploads --json`.
 
 For MCP `reslope_publish` give exactly one of `html`, `files` or `upload_id`. New inline multi-file submissions
 use packages. Send relative names, never filesystem paths on the server. For a replacement use `reslope_update`
