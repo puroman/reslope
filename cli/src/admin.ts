@@ -1,5 +1,6 @@
 /** `reslope admin`: the state of the server, its log of administrative actions, and its accounts. The other groups, and `reslope workspace`, have their own files. */
 import { Option } from "commander";
+import { administerApply } from "./admin-apply.js";
 import { administerArtifacts } from "./admin-artifacts.js";
 import { administerConfig } from "./admin-config.js";
 import { administerFile } from "./admin-file.js";
@@ -209,5 +210,6 @@ export function administration(session: Session) {
   administerConfig(admin, session, tools);
   administerServer(admin, session, tools);
   administerFile(admin, session, tools, c => search(c, ""));
+  administerApply(admin, session, tools, search);
   administerWorkspaces(session, tools, { account, search });
 }

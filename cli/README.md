@@ -44,7 +44,7 @@ server settings can change that. Check the returned URL and access before sharin
 Browser sign-in is separate. `logout` removes the local token only. It neither revokes the
 credential on the server nor unsets an environment override.
 
-Use `reslope whoami --json` to diagnose access. Never publish a test artifact to identify a token.
+Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
 `unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
 leave operators unidentified. `whoami` exits with code 3 when the server does not accept the token,
@@ -398,6 +398,58 @@ Library clients should persist the key before
 `client.withOperation(key, () => client.createPaste(html))`. Inspect `client.operationStatus(key)`
 and `client.uploadStatus(versionId)`.
 
+## Look after an upload
+
+```bash
+reslope uploads list                         # what you submitted, and what failed
+reslope uploads status UPLOAD_ID --wait
+reslope uploads retry UPLOAD_ID              # without sending the files again
+reslope uploads cancel UPLOAD_ID --dry-run
+reslope uploads operation YOUR_KEY           # the --operation-key of publish or update
+```
+
+- **`list`** has the last 50 folders and archives that were submitted, until they expire. An upload that is still open is not
+  in it. `status` works for both.
+- **`status`** gives `uploading`, `queued`, `processing`, `failed` or `completed`. It exits with 0 for each of them. With
+  `--wait` it exits with 1 if the upload failed, and with 5 if the content was published but its access or description was not
+  saved. Look at the artifact before you set them: somebody may have published a newer version since. `notSaved` is `null` until
+  this is known.
+- **`retry`** works for a failed upload with `"retryable": true`. For any other it exits with 1 and says why. `--no-wait` returns at once.
+- **`cancel`** gives up an open or failed upload. Its files are deleted for good, and no artifact changes. It asks first; without a
+  terminal it needs `--yes`. An upload that the server is working on, or that is published, cannot be cancelled. On an older server
+  the command exits with 1 and sends nothing.
+- **`operation`** gives `publications`: one entry, or two if the key was used for files and also as it is, as
+  `update --capabilities` without files and the API do. Give the same `--base`, account, `--tenant` and `--share-token` as `publish`.
+  If an upload belongs to the key, its state decides. `status` is one of:
+  - `completed`: published, with the `artifact`. `notSaved` is `null` when the server no longer says whether access and description were saved.
+  - `running`, or `failed` with the upload and its reason.
+  - `retryable`: nothing is published yet, so repeat the same command.
+  - `open`: the key only opened an upload, which was not submitted yet.
+  - `unknown`: the upload is gone and may have been published before. Look with `reslope find` before you publish again.
+  - `unavailable`: with the `reason`, for example that the artifact was deleted.
+- If the answer to a change is lost, the error code is `not_confirmed` and `next` is the command that shows what happened.
+
+### Send an archive from another machine
+
+```bash
+reslope uploads handoff report.tar.gz        # prints two commands for the other machine
+reslope uploads status UPLOAD_ID             # has it arrived?
+reslope uploads publish UPLOAD_ID --title "Weekly report"
+```
+
+`handoff` opens an upload for one archive and prints the commands that pack a folder and send it. They need a POSIX shell, and the
+other machine has to reach the server at the address you use here. The ticket in the second command is a credential for this one
+upload. It is good for 15 minutes, or less if the upload itself expires before that, and it is printed nowhere else, so do not save
+the output or paste it into a chat. A transfer that starts uses it up. If sending fails, look with `uploads status` first: the archive
+may have arrived. If nothing has, `handoff --upload UPLOAD_ID` gives a new ticket, which replaces an unused one. The command that
+packs replaces an archive of the same name. With `--json` the commands are `pack`, `send` and `publish`; `publishNote` says what
+`publish` needs besides, or is `null`.
+
+Nothing is published until you run `uploads publish`. It is only for uploads that `handoff` opened. To finish an interrupted
+`publish` or `update`, repeat that command: its files may not all have arrived, and the server does not always notice. It takes `--title`, `--description`, `--visibility`, `--draft` and
+`--official`, and the same default access as `publish`. To replace an artifact, use `handoff --update SLUG`; the printed `publish`
+command then has the `--update` and `--expected-version` it needs. For shared links or capabilities, use `access links create` and `update` afterwards.
+
 ## Shared artifact data
 
 Data remains live across versions. The served version (`--version-id`) and current version must both
@@ -458,6 +510,8 @@ reslope admin preview-key rotate --yes
 reslope admin maintenance run reconcile --dry-run
 reslope admin export --out server.yaml     # settings, tag groups, workspaces and members as a file
 reslope admin diff server.yaml             # exit 0: no differences; 6: differences, listed
+reslope admin apply server.yaml --dry-run  # every step and what it does; sends no change
+reslope admin apply server.yaml --yes      # brings the server to the file; removes nobody
 ```
 
 - **`status`** exits with 0 when the server answered, also when its setup has warnings or errors. With `--json`,
@@ -474,7 +528,7 @@ reslope admin diff server.yaml             # exit 0: no differences; 6: differen
 - **`enable`** lets them sign in again. The ended sign-ins, tokens and connected apps do not come back.
 - **`set-workspace`** decides where new artifacts go when they name no workspace. The person joins it as a member if
   they are not in it. Other memberships, roles and existing artifacts stay. Guests can only have the shared workspace, `init`.
-- **`disable`, `take-down`, `delete`, `set-owner`, `config set`, `config unset`, `tag-groups remove`, `preview-key rotate` and
+- **`disable`, `take-down`, `delete`, `set-owner`, `apply`, `config set`, `config unset`, `tag-groups remove`, `preview-key rotate` and
   every `maintenance run` that removes something ask first.** In a terminal you type `yes`. Elsewhere, and with `--json`,
   they exit with 2 unless you add `--yes`.
 - **`--dry-run`** shows what is there now and what would happen. It cannot check everything: `notChecked` with `--json` names what
@@ -563,7 +617,7 @@ reslope admin diff server.yaml             # exit 0: no differences; 6: differen
 ### The configuration as a file
 
 `admin export` writes what the server has now, so that you can keep it in Git. `admin diff` compares such a file with the
-server. Both only read.
+server. Both only read. `admin apply` changes the server to what the file says.
 
 ```yaml
 version: 1
@@ -615,6 +669,33 @@ workspaces:
   again, the exit code is 4. A change of members or tag groups during the reading is not noticed.
 - The workspace `anonymous` is left out because it cannot be changed. The sharing defaults of workspaces are not in the file:
   the server does not accept the operator token for them ([#174](https://github.com/puroman/reslope/issues/174)).
+
+#### Apply the file
+
+`admin apply FILE` compares as `diff` does and then sends what differs. Without differences it sends nothing, and `changed` is
+`false`. Without `--yes` it shows every step with what it does and asks; elsewhere and with `--json` it exits with 2.
+
+- **It removes nobody and deletes nothing.** What the file does not mention stays as it is, and is listed under `onlyOnServer`.
+- **The whole file is checked first,** and all problems are named with their place (exit 2). A new workspace needs a slug, a name and
+  a member with the role `admin`; leave its `id` out. A person is added by their verified address, as in `workspace members add`.
+  If several people administer a new workspace, one of them can be without such an address: the workspace is created with that person.
+  Nobody can take the role from the last active administrator of a workspace. The limits of numbers and the entries of lists are
+  checked by the server, for all settings together, before it saves one. `--dry-run` cannot check them, nor whether an
+  account is a guest: see `notChecked`.
+- **Order:** the settings in one request, tag groups, then each workspace: create, enable, rename, add members and give roles, take
+  the administrator role away, disable.
+- **It stops at the first step that fails, and undoes nothing.** `done`, `failed` and `notDone` list the steps, also when the
+  command fails. `failed.maybeSaved` is `true` when the server did not clearly refuse, and `failed.saved` when it even confirmed the
+  change, but it was different again right after or could not be checked. Look at `admin diff` before you decide. If nothing was
+  saved, the exit code is that of the failure, otherwise 5. `changed` is `null` when only an uncertain step could have changed something.
+- **`revision`:** if the file has one, would change something, and the server is not in that state any more, nothing is sent and the
+  exit code is 4. A file that already matches the server exits with 0, also with an old `revision`. After exit 4, look at
+  `admin diff`, then export again, or take the line out. **Without a `revision` there is no such check.** It is also exit 4 when
+  something changes while you answer the question.
+- **Afterwards the server is read once more.** Write the new `revision` of the answer into the file, and the ID of a new workspace,
+  which is in the step `workspace.create`. `differences` has what still differs; after a complete run that is exit 4, because somebody
+  else changed it. These fields are `null` if the server could not be read. If the file does not fit the server any more, for example
+  because an address moved to another account, `problems` says why, and `differences` and `onlyOnServer` are `null`.
 
 ## Manage workspaces and their members
 
