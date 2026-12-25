@@ -464,3 +464,46 @@ test("old addresses open the plain reader and keep the share link", async t => {
     assert.equal(source.searchParams.get("__artifact_share"), address.startsWith("/v/") ? "reader-share" : null);
   }
 });
+
+test("the reader says when the artifact's page did not arrive, and never of one that is slow or silent", async t => {
+  const { api, page, open } = await start(t);
+  const banner = ".fs-stage [role=alert]", refused = { status: 502, body: '{"error":"synthetic"}' };
+  const shown = async () => { await page.waitForNetworkIdle({ idleTime: 300 }); return page.$(banner); };
+  const heads = () => api.requests.filter(({ method, path }) => method === "HEAD" && path === "/api/preview/q3/").length;
+  const speaks = "<script>parent.postMessage({ type: 'synthetic' }, '*')</script>";
+
+  // A page that speaks has arrived, whatever its address answers later.
+  api.changePreview(head => head ? refused : { body: speaks });
+  await open("/s/q3", "owner");
+  assert.equal(await shown(), null);
+  // A silent page is there when its address answers.
+  api.changePreview(() => ({ body: "<h1>Silent</h1>" }));
+  await open("/s/q3", "owner");
+  assert.equal(await shown(), null);
+  assert.equal(heads(), 1);
+  // A slow page has not finished, so nobody asks.
+  api.changePreview(head => head ? refused : { body: speaks, wait: 2500 });
+  await open("/s/q3", "owner");
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  assert.equal(await page.$(banner), null);
+  assert.equal(await shown(), null);
+  assert.equal(heads(), 1);
+
+  for (const width of [1280, 390]) {
+    await page.setViewport({ width, height: 800 });
+    api.changePreview(() => refused);
+    await open("/s/q3", "owner");
+    await page.waitForSelector(banner);
+    assert.equal(await page.$eval(".fs-stage .ds-banner", node => (node as HTMLElement).innerText.replace(/\s+/g, " ")), "Could not load the artifact. Try again");
+    // The controls of the reader stay in reach.
+    assert.ok(await page.$eval(".reader-indicator", node => { const { x, y, width, height } = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(x + width / 2, y + height / 2)); }));
+    // A second failure says so again, and then the page arrives.
+    await page.locator(".fs-stage .ds-banner button").click();
+    await page.waitForSelector(banner, { hidden: true });
+    await page.waitForSelector(banner);
+    api.changePreview();
+    await page.locator(".fs-stage .ds-banner button").click();
+    await page.waitForSelector(banner, { hidden: true });
+    assert.equal(await shown(), null);
+  }
+});
