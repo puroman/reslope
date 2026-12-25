@@ -2,7 +2,6 @@ import { config } from "@/lib/config";
 import { PostgresStore } from "@/lib/db-postgres";
 import { SqliteStore } from "@/lib/db-sqlite";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
-import { guardQuery, guardTransaction } from "@/lib/expected-account";
 import type { Row } from "@/lib/metadata-model";
 import type { RbacQuery } from "@/lib/rbac-store";
 import type { AuthorizeSiteDataCommit, SiteDataPointer, UploadSiteDataSnapshot } from "@/lib/site-data-pointer";
@@ -77,24 +76,13 @@ export const clockSql = () => config.dbDriver === "sqlite" ? "CAST(unixepoch('su
 
 export const rbacQuery: RbacQuery = async (...query) => {
   uploadCount("rbac", 1);
-  const db = await database();
-  return guardQuery(db.rbacQuery, work => db.rbacTransaction(work), query);
+  return (await database()).rbacQuery(...query);
 };
 export const committedQuery: RbacQuery = async (...query) => (await database()).committedQuery(...query);
-export const rbacTransaction: Database["rbacTransaction"] = async work => {
-  const db = await database();
-  return guardTransaction(guarded => db.rbacTransaction(guarded), work);
-};
-export const transaction: Database["transaction"] = async (work, lock) => {
-  const db = await database();
-  return guardTransaction(guarded => db.transaction(guarded, lock), work);
-};
+export const rbacTransaction: Database["rbacTransaction"] = async work => (await database()).rbacTransaction(work);
+export const transaction: Database["transaction"] = async (...work) => (await database()).transaction(...work);
 export const contentTransaction: Database["contentTransaction"] = async (...work) => (await database()).contentTransaction(...work);
-export const siteDataTransaction: Database["siteDataTransaction"] = async (siteId, work, skipBusy) => {
-  const db = await database();
-  return guardTransaction(guarded => db.siteDataTransaction(siteId, guarded, skipBusy), work);
-};
-/** One change can hold the writes of several people, so `authorize` looks at each of them again. */
+export const siteDataTransaction: Database["siteDataTransaction"] = async (...work) => (await database()).siteDataTransaction(...work);
 export const lockAndAdvanceSiteDataPointer: Database["lockAndAdvanceSiteDataPointer"] = async (...change) =>
   (await database()).lockAndAdvanceSiteDataPointer(...change);
 

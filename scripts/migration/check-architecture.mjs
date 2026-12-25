@@ -68,7 +68,7 @@ const guardedCore = file => Object.keys(guarded).find(directory => inside(file, 
 /** The database connection and its drivers, with the source files they may import. Each area's queries live in its own `db-<area>.ts`. */
 const driverImports = ["src/lib/config.ts", "src/lib/db.ts", "src/lib/metadata-model.ts", "src/lib/rbac-store.ts", "src/lib/schema.ts", "src/lib/site-data-pointer.ts", "src/lib/upload-timing.ts"];
 const connection = {
-  "src/lib/db.ts": ["src/lib/config.ts", "src/lib/db-postgres.ts", "src/lib/db-sqlite.ts", "src/lib/deferred-work.ts", "src/lib/expected-account.ts", "src/lib/metadata-model.ts", "src/lib/rbac-store.ts", "src/lib/site-data-pointer.ts", "src/lib/upload-timing.ts"],
+  "src/lib/db.ts": ["src/lib/config.ts", "src/lib/db-postgres.ts", "src/lib/db-sqlite.ts", "src/lib/deferred-work.ts", "src/lib/metadata-model.ts", "src/lib/rbac-store.ts", "src/lib/site-data-pointer.ts", "src/lib/upload-timing.ts"],
   "src/lib/db-postgres.ts": [...driverImports, "src/lib/db-postgres-pool.ts", "src/lib/schema-postgres.ts"],
   "src/lib/db-sqlite.ts": [...driverImports, "src/lib/schema-sqlite.ts"],
 };

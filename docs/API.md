@@ -47,16 +47,17 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 
 | Answer | What it means |
 | --- | --- |
-| `401` with `code: "session_ended"` | The request is not signed in as this account. Nothing was published and nothing of yours was changed, so you can repeat the request after signing in again. Small traces can remain, and repeating the request is safe with them: files in an upload that is still open and expires by itself, a view of an artifact you opened, or files without an owner that an administrator's cleanup has already deleted. |
-| `400` with `code: "two_credentials"` | The request carries a token and a session cookie, which can belong to different people. Send one of them. |
+| `401` with `code: "session_ended"` | The request is not signed in as this account. Sign in again and repeat it. A write was refused before it began. A read may have counted as a view. |
+| `400` with `code: "two_credentials"` | The request carries an `Authorization` header and a session cookie, which can belong to different people. Send one of them. |
 | `400` with `code: "account_not_used"` | A code or ticket decides whose account this address works for, not the sign-in. Leave the header out. |
-| Any answer that repeats the header with the same id | The server checked the account, and the request ran as this person. |
-| Any other answer without the header | The server did not check. It may be older than this feature, or the request failed before the check. |
+| Any answer that repeats the header with the same id | The server checked the account before it began. |
+| Any other answer without the header | The server did not check, or the session ended while it worked. It may also be older than this feature. |
 
-- The server checks before it does anything, and again before it saves something to the database. If the session ends after something was saved, you do not get `session_ended`: the request succeeds or fails with another answer. Look at what is there before you repeat it.
+- No request with the header is served as a visitor or as somebody else. If the session ends while the server works, the request finishes as the person who began it or fails.
+- When a write fails in any other way, its outcome is unknown, like after a lost answer. Look at what is there before you repeat it.
 - Leave the header out of `GET /api/v1/auth/me` when you ask who is signed in, and out of `POST /api/v1/auth/app-session`, which opens the session. `POST /api/v1/device/start`, `POST /api/v1/device/poll` and `PUT /api/v1/uploads/<id>/handoff` refuse it with `account_not_used`.
 - The header gives no access. It can only make the server refuse.
-- Addresses outside `/api/v1` ignore it, and so do servers up to 0.3.3. Check for the feature `expected-account`.
+- Send it to `/api/v1` only. Other addresses never repeat it. Servers up to 0.3.3 ignore it, so check for the feature `expected-account`.
 - Without the header nothing changes.
 
 ## Public addresses
