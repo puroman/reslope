@@ -64,8 +64,8 @@ describe("design catalogue", () => {
     for (const name of [
       "pressable", "button", "field", "label", "hint", "input", "textarea", "select", "search",
       "segmented", "tabs", "switch", "checkbox", "chip", "count", "dot", "avatar", "kbd", "tile",
-      "panel", "banner", "progress", "skeleton", "empty", "table", "nav-item", "nav-group", "nav-button", "card",
-      "settings-layout", "settings-section", "rows", "row", "stats", "choice-group",
+      "panel", "banner", "progress", "skeleton", "empty", "nav-item", "nav-group", "nav-button", "card",
+      "rows", "row",
     ]) expect(html).toContain(`ds-${name}`);
   });
 
@@ -145,41 +145,9 @@ describe("design catalogue", () => {
     expect(element(".ds-card-meta").closest("a")).toBeNull();
   });
 
-  it("labels settings rows and puts hints on their controls", async () => {
+  it("shows a settings row that loads at its final size, hidden from a screen reader", async () => {
     await mountGallery();
-    const row = element<HTMLInputElement>('.ds-row [role="switch"]');
-    expect(row.labels?.[0].textContent).toBe("Allow comments");
-    const select = element<HTMLSelectElement>(".ds-row select");
-    expect(select.labels?.[0].textContent).toBe("Who can open new documents");
-    expect(document.getElementById(select.getAttribute("aria-describedby")!)?.textContent).toContain("new documents only");
-    expect(element("nav[aria-label=Settings] [aria-current=page]").textContent).toBe("Sharing preferences");
-    expect(element("h1.ds-settings-title").textContent).toBe("Sharing preferences");
-    expect(element("table[aria-label=Members]").closest(".ds-rows")).toBeTruthy();
-  });
-
-  it("keeps a setting's source and reset in the control column, and loads tables and rows at their final size", async () => {
-    await mountGallery();
-    const input = element<HTMLInputElement>('.ds-row input[type="number"]');
-    expect(input.labels?.[0].textContent).toBe("Storage per account (bytes)");
-    const side = input.closest(".ds-field-side")!;
-    expect(side.querySelector(".ds-row-meta")?.textContent).toBe("console5.0 GBUse environment");
-    expect(input.closest(".ds-row")!.querySelector(".ds-field-copy .ds-hint")?.textContent).toContain("0 = unlimited");
-    const loading = element('table[aria-label="Loading members"]');
-    expect(loading.getAttribute("aria-busy")).toBe("true");
-    expect([...loading.querySelectorAll("thead th")].map(th => th.textContent)).toEqual(["Member", "Role"]);
-    expect(loading.querySelectorAll("tbody tr")).toHaveLength(2);
     expect(element(".ds-row-item[data-loading] .ds-row-title").closest(".ds-row-item")?.getAttribute("aria-hidden")).toBe("true");
-    const nav = element<HTMLAnchorElement>("nav[aria-label=Settings] [aria-current=page]");
-    expect(nav.title).toBe("Sharing preferences");
-  });
-
-  it("selects a choice row from its text", async () => {
-    await mountGallery();
-    const group = element('[role="radiogroup"][aria-label="Inheritance"]');
-    expect(group.querySelector('[role="radio"][aria-checked="true"]')?.closest("label")?.textContent).toContain("Inherit tenant settings");
-    const custom = [...group.querySelectorAll("label")].find(node => node.textContent?.includes("Custom settings"))!;
-    await act(() => custom.click());
-    expect(group.querySelector('[role="radio"][aria-checked="true"]')?.closest("label")?.textContent).toContain("Custom settings");
   });
 
   it("names radios and tabs and reflects their selection", async () => {
@@ -190,12 +158,10 @@ describe("design catalogue", () => {
     expect(element('[role="radio"][aria-label="Table"]').getAttribute("aria-checked")).toBe("true");
     await act(() => button("Private 12").click());
     expect(button("Private 12").getAttribute("aria-selected")).toBe("true");
-    expect(element('[role="tabpanel"]:not([hidden])').textContent).toBe("Private artifacts");
     expect(element('[role="progressbar"]').getAttribute("aria-valuenow")).toBe("62");
     expect(element(".ds-skeleton").getAttribute("aria-hidden")).toBe("true");
     expect(element('[role="img"][aria-label="Sam Kim"]').textContent).toBe("S");
     expect(element('[aria-current="page"]').textContent).toContain("Artifacts");
-    expect(element('table[aria-label="Artifacts"] th[scope="row"]').textContent).toBe("Q3 pricing review");
   });
 
   it("renders overlays through their triggers with named roles", async () => {

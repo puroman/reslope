@@ -8,7 +8,7 @@ import { ConnectAgent } from "@reslope/ui/guide/connect-agent";
 import { useUi } from "@reslope/ui/runtime";
 import NotificationBell from "@reslope/ui/notifications";
 import { SidebarBrand, SidebarToggle, type Rail } from "./sidebar-controls";
-import { bellSize, WorkspaceAccountButton } from "./workspace-layout";
+import { WorkspaceAccountButton } from "./workspace-account-button";
 
 type Shell = {
   rail: Rail;
@@ -38,6 +38,8 @@ const panelClass = cn(
   "max-lg:m-0 max-lg:rounded-none max-lg:border-0 max-lg:shadow-none",
   "motion-safe:[&>:is(.app-head,.app-scroll)]:animate-fade-in",
 );
+/** The bell in the top bar is as tall as the other small buttons there. */
+const bellSize = "[&_.notification-bell]:size-7 [&_.notification-bell]:min-h-7 [&_.notification-bell_svg]:size-4";
 function useShell() {
   const shell = useContext(ShellContext);
   if (!shell) throw new Error("AppHead belongs inside AppShell");

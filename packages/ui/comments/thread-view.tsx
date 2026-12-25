@@ -72,6 +72,7 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
   const number = detail.originalVersion?.number;
   const resolved = thread.resolution.status === "resolved" ? thread.resolution : null;
   const answer = thread.resultVersionId ? thread : null;
+  const answered = thread.resultVersionNumber ? t("Answered in version {n}", { n: thread.resultVersionNumber }) : t("Answered in a linked version");
   const once = (run: () => void) => ({ "aria-disabled": busy || undefined, onClick: () => { if (!busy) run(); } });
 
   return <article className="comment-conversation comment-thread">
@@ -86,7 +87,7 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
     </div>}
     {notices}
     {answer && !resolved && <div className="mt-3 grid gap-2 rounded-[10px] bg-(--color-success-subtle) px-3 py-2">
-      <p className="m-0 flex items-center gap-1.5 text-(--color-text-secondary)"><CircleCheck size={16} className="flex-none text-success" /><b className="font-medium text-success">{answer.resultVersionNumber ? t("Answered in version {n}", { n: answer.resultVersionNumber }) : t("Answered in a linked version")}</b>
+      <p className="m-0 flex items-center gap-1.5 text-(--color-text-secondary)"><CircleCheck size={16} className="flex-none text-success" /><b className="font-medium text-success">{answered}</b>
         {answer.resultAssociation?.actorKind === "agent" && <span>{t("Agent")}</span>}</p>
       <div className="flex flex-wrap gap-2">
         {actions.compare && <Button variant="secondary" size="xs" onClick={actions.compare}>{t("Before and after")}</Button>}
@@ -121,7 +122,7 @@ export function ThreadView({ detail, unreadReplies, elsewhere, userId, busy, end
 
     {resolved && <p className={cn("comment-resolved mt-3 mb-1 flex flex-wrap items-center gap-1", quietText, "text-(--color-text-secondary)")}>
       <Check size={14} />{t("Resolved by {name}", { name: resolved.resolvedByDisplayName || t("Participant") })}
-      {" · "}<time title={new Date(resolved.resolvedAt).toLocaleString(locale)}>{timeAgo(resolved.resolvedAt, t, locale, true)}</time>
+      {" · "}<time title={new Date(resolved.resolvedAt).toLocaleString(locale)}>{timeAgo(resolved.resolvedAt, t, locale, true)}</time>{answer && ` · ${answered}`}{answer?.resultAssociation?.actorKind === "agent" && ` · ${t("Agent")}`}
     </p>}
   </article>;
 }

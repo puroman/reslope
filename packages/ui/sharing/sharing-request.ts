@@ -1,6 +1,5 @@
 import type { ServerFeature } from "@reslope/contracts/features";
 import type { PublicInstance } from "@reslope/contracts/instance";
-import { managementReasonHeaders } from "@reslope/contracts/management-reason";
 
 type Call = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; signal?: AbortSignal };
 
@@ -35,10 +34,3 @@ export function refusedWith(error: unknown, ...statuses: number[]) {
 export function unanswered(error: unknown) {
   return [0, 502, 504].includes((error as { status?: number }).status ?? 0);
 }
-
-/** Sends the reason for a management action along with every request. */
-export const withReason = (request: typeof fetch, reason: string): typeof fetch => (input, init) => {
-  const headers = new Headers(init?.headers);
-  for (const [name, value] of Object.entries(managementReasonHeaders(reason))) headers.set(name, value);
-  return request(input, { ...init, headers });
-};

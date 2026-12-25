@@ -1,10 +1,10 @@
 import { cn } from "@reslope/ui/cn";
 import type { ComponentPropsWithRef, ReactNode } from "react";
 
-/** A raised group of hairline rows, shared by permission lists and settings. A table inside lines up with the rows. */
+/** A raised group of hairline rows, shared by permission lists and settings. */
 export function Rows({ className, ...props }: ComponentPropsWithRef<"div">) {
   return <div {...props} className={cn(
-    "ds-rows overflow-hidden rounded-xl border border-border bg-card text-start shadow-(--shadow-xs) [--ds-table-inset:16px] [--ds-table-last-border:0]",
+    "ds-rows overflow-hidden rounded-xl border border-border bg-card text-start shadow-(--shadow-xs)",
     className,
   )} />;
 }
@@ -30,7 +30,7 @@ export function Row({ title, description, stackOnPhone, children, ...props }: Om
   </div>;
 }
 
-export function SettingsControls({ className, ...props }: ComponentPropsWithRef<"div">) {
+function SettingsControls({ className, ...props }: ComponentPropsWithRef<"div">) {
   return <div {...props} className={cn(
     "ds-row-control flex flex-wrap items-center justify-end gap-2 text-(--color-text-secondary) [&>.ds-control]:min-w-0 [&>.ds-control]:flex-auto",
     className,

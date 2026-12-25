@@ -125,7 +125,7 @@ export function describeRuntime(): RuntimeReport {
   address(report, url);
   const { lines, errors, warnings } = report;
   const { createPolicy, anonymousSites, defaultVisibility, quota, anonSiteTtlMs, oauth } = bootPolicy;
-  lines.push(`create policy: ${createPolicy}; anonymous creators: ${anonymousSites}; default visibility: ${defaultVisibility}; ownership enforced: yes (policy values may be overridden from the console; see /admin/settings)`);
+  lines.push(`create policy: ${createPolicy}; anonymous creators: ${anonymousSites}; default visibility: ${defaultVisibility}; ownership enforced: yes (policy values may be overridden; see reslope admin config get)`);
   if (url && createPolicy === "open") warnings.push("The create policy is open: anyone who can reach the service can upload. Fine for internal use; for public deployments set RESLOPE_CREATE_POLICY=login or token.");
   if (url && !config.defaultVisibilityConfigured) warnings.push(`RESLOPE_DEFAULT_VISIBILITY is not set; new sites default to ${defaultVisibility}. For internal use where links should open directly, set it to public explicitly.`);
   if (createPolicy === "login" && !config.oidcEnabled && !config.localMode) errors.push("RESLOPE_CREATE_POLICY=login needs all three OIDC settings (RESLOPE_OIDC_ISSUER / _CLIENT_ID / _CLIENT_SECRET); otherwise nobody can sign in, so nobody can create sites.");
@@ -137,7 +137,7 @@ export function describeRuntime(): RuntimeReport {
   lines.push("oidc: " + (config.oidcEnabled ? `on (${locationOf(config.oidc.issuer)?.host ?? "(unknown host)"}, callback ${config.oidcRedirectPath})` : "off"));
   const clients = [...oauth.clientHosts];
   const hosts = !clients.length ? "any public https host" : clients.every(clientHost) ? clients.join() : "(invalid host list)";
-  lines.push(`mcp oauth: clients from ${hosts}; dynamic registration ${oauth.dcrEnabled ? "on" : "off"}; extra app schemes ${oauth.appSchemes.size ? [...oauth.appSchemes].join() : "none"} (console-editable; see /admin/settings)`);
+  lines.push(`mcp oauth: clients from ${hosts}; dynamic registration ${oauth.dcrEnabled ? "on" : "off"}; extra app schemes ${oauth.appSchemes.size ? [...oauth.appSchemes].join() : "none"} (change them with reslope admin config set)`);
   const issuers = config.emaTrustedIssuers.length;
   lines.push("claude auto-connect (jwt-bearer): " + (issuers ? `on, ${issuers} trusted issuer${issuers === 1 ? "" : "s"}` : "off"));
   if (issuers && !config.allowedEmailDomains.length) warnings.push("RESLOPE_EMA_TRUSTED_ISSUERS is set but RESLOPE_ALLOWED_EMAIL_DOMAINS is empty; Claude auto-connect refuses every assertion until the team's e-mail domain is set.");
