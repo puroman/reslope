@@ -9,7 +9,7 @@ import { stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type CSSProperties, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
-import { ArrowLeft, Database, Download, Ellipsis, Eye, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
+import { ArrowLeft, Database, Download, Ellipsis, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
 import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
 import VersionUpload from "@reslope/ui/upload/version-upload";
 import { PREVIEW_INTERACTION_EVENT, PREVIEW_SCROLL_EVENT, type ArtifactMetadata, type ReaderVersion } from "@reslope/contracts/browser";
@@ -36,7 +36,6 @@ import { DownloadDialog } from "@reslope/ui/reader/site-download";
 import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
 import { usePhone } from "@reslope/ui/use-phone";
 import SharePanel from "@reslope/ui/sharing/share-panel";
-import ShareViews from "@reslope/ui/sharing/share-views";
 import { useViewerReturnHref } from "@reslope/ui/reader/viewer-navigation";
 
 import { bindPreviewLocation, previewLocationTarget } from "./reader-preview-location";
@@ -64,7 +63,7 @@ function VersionLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>
   return <Link to={href} state={state} {...props} />;
 }
 
-type Surface = "menu" | "versions" | "rename" | "download" | "delete" | "views" | "copying";
+type Surface = "menu" | "versions" | "rename" | "download" | "delete" | "copying";
 
 export function ArtifactPage(props: ArtifactPageProps) {
   return <LucideProvider><ConfirmProvider><ArtifactReader {...props} /></ConfirmProvider></LucideProvider>;
@@ -283,7 +282,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const pick = (next: Surface) => () => setSurface(next);
   /** What closes late takes only itself away, not what the reader opened since. */
   const show = (name: Surface) => (open: boolean) => setSurface(now => open ? name : now === name ? undefined : now);
-  const mayCopy = !shareToken && artifact.dataCopyAllowed !== undefined, mayView = !shareToken && permissions?.canReadAudit;
+  const mayCopy = !shareToken && artifact.dataCopyAllowed !== undefined;
   const menu = <>
     {(level || freshness || Boolean(details?.participants?.length)) && <div role="presentation" className="reader-access grid gap-1.5 px-2 py-1.5">
       {level && <span className="flex items-center gap-2 [&>svg]:flex-none [&>svg]:text-muted-foreground"><AccessIcon size={16} aria-hidden="true" />{level}</span>}
@@ -299,9 +298,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       {permissions?.canRename && <MenuItem label={t("Rename")} icon={<Pencil size={16} />} onClick={pick("rename")} />}
       {permissions?.canDelete && <MenuItem label={t("Delete")} tone="danger" icon={<Trash2 size={16} />} onClick={pick("delete")} />}
     </>}
-    {(liveSetup || mayView || mayCopy) && <Separator />}
+    {(liveSetup || mayCopy) && <Separator />}
     {liveSetup && <MenuItem label={t("Connections")} icon={<Radio size={16} />} onClick={() => setLiveOpen(true)} />}
-    {mayView && <MenuItem label={t("Who opened it")} icon={<Eye size={16} />} onClick={pick("views")} />}
     {mayCopy && <MenuItem label={t("Copying data")} icon={<Database size={16} />} onClick={pick("copying")} />}
   </>;
   const versionList = <VersionHistory slug={slug} list={list} selected={selectedVersion} href={({ id }) => versionHref(id)} Link={VersionLink}
@@ -327,9 +325,6 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={moreTrigger} />}
     {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { void navigate("/"); }} />}
     {surface === "download" && createPortal(<DownloadDialog slug={slug} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}
-    <Dialog title={t("Who opened it")} size="wide" placement="top" open={surface === "views"} onOpenChange={show("views")} finalFocus={moreTrigger}>
-      <div className="min-w-0"><ShareViews slug={slug} managedRequest={request} /></div>
-    </Dialog>
     {phone ? <Dialog title={t("Versions")} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>{versionList}</Dialog>
       : <Popover label={t("Versions")} {...popup} anchor={tools} className={cn("w-85", opaque)} open={surface === "versions"} onOpenChange={show("versions")} finalFocus={moreTrigger}>
         <div className="mb-2 flex items-center justify-between"><h2 className="m-0 ps-0.5 text-[15px]/[22px] font-semibold">{t("Versions")}</h2>
@@ -368,7 +363,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {cloneElement(preview, { ref:null, className:"comparison-frame min-h-0 w-full flex-1 border-0", title:t("Version {n}", { n:v.number ?? "?" }),
           src:path(previewTarget(slug, v.id, "", shareToken)) })}</section>)}</div>
     </NativeDialog>}
-    {sharing && <SharePanel slug={slug} artifactTitle={title} linkPath={exit} visibility={management?.visibility ?? details?.visibility ?? "private"}
+    {sharing && <SharePanel slug={slug} artifactTitle={title} linkPath={exit}
       anchor={sharing} independent={independentShare} refresh={refresh} onClose={() => setSharing(null)} />}
     {discussion && <CommentSession.Provider value={{ auth: { loading: false, oidcEnabled: discussion.oidcEnabled,
       user: discussion.userId ? { id: discussion.userId } : null }, replaceBrowserUrl: replaceUrl }}>

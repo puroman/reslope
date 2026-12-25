@@ -14,6 +14,11 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Manage workspaces and their members from the command line.** `reslope workspace` lists, creates, renames, disables and enables workspaces. `reslope workspace members` adds and removes people and changes their role, and says what blocks a removal. Everybody can list their own workspaces; the rest needs the operator token. ([details](cli/README.md#manage-workspaces-and-their-members))
 - **Keep the configuration of a server in a file.** `reslope admin export` writes settings, tag groups, workspaces and members as YAML, and `reslope admin diff` shows where a file and the server differ. Both need the operator token. ([details](cli/README.md#the-configuration-as-a-file))
 
+### Changed
+
+- **Share is one short dialog.** Add people, give each one role, and choose who can open the link and whether they can view or edit. Before the link opens to more or fewer people, the dialog says what changes, and "Stop all sharing" names everyone who loses it. While access can't be loaded, no level is shown.
+- **The same names for access everywhere.** "Members of this workspace", "Signed-in users" and "Anyone with the link" replace the older words, also in what the API returns as a label.
+
 ### Fixed
 
 - **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))
@@ -26,6 +31,11 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The "Publish this page" bookmark is gone.** Use `reslope publish`, or Upload in the library. A bookmark you still have opens the library and publishes nothing.
 - **Explore is now the library's Public view.** It needs no account, and `/explore` leads there. In a terminal, use `reslope find --public`.
 - **The notification center page is gone.** The bell keeps the same list and now also shows on a phone. In a terminal, `reslope comments list <slug>` shows the comments of an artifact. `/notifications` opens the library.
+- **Share does less, and the command line does the rest.** These left Share:
+  - The forms for separate links: `reslope access links list`, `create`, `update` and `revoke`. Share still says how many there are.
+  - Who may comment: `reslope comments policy`. Share still says "Comments are off".
+  - "Who opened it", also in the reader's menu: `reslope views`.
+  - Listing an artifact publicly: `reslope access <slug> public`. Share still says when it is listed.
 
 ## 0.3.4 (2026-12-25)
 

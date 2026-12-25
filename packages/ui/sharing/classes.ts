@@ -13,12 +13,8 @@ export const hint = cn(small, "m-0");
 export const errorText = cn(smallText, "m-0 text-destructive");
 export const successText = cn(smallText, "m-0 text-success");
 
-export const sectionHeading = cn(small, "m-0 flex items-center gap-2 font-medium");
-
-/** A quiet box inside a dialog, on the surface of a neutral Banner. */
-export const box = "m-0 rounded-[calc(var(--radius)+2px)] border border-border bg-muted p-3";
-/** A setting on the left, its value on the right. */
-export const pair = "flex flex-wrap items-baseline justify-between gap-2";
+/** Over the text of a dialog, a menu is not see-through. */
+export const opaque = "[--blur:none] [--glass-strong:var(--popover)]";
 
 /** The heading of a <details>. A chevron inside turns when it opens. */
 export const disclosure = cn(focusRing,
