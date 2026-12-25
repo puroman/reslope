@@ -25,11 +25,11 @@ export async function createServers(store: ConnectionStore, secrets: SecretStore
     return connection;
   }
 
-  /** Opens a server that is in the list for good. The same address is never listed twice. */
+  /** Opens a server that is in the list for good. The same address is never listed twice, so one of this run is `replaced`, as by `remove`. */
   async function settle({ id, baseUrl }: Connection) {
-    const temporary = (await forThisRun.list()).find(item => item.baseUrl === baseUrl);
+    const opened = !!await open(id), temporary = opened && (await connections()).find(item => item.baseUrl === baseUrl && item.id !== id);
     if (temporary) leaving.add(temporary.id);
-    return open(id);
+    return { opened, replaced: temporary ? temporary.id : undefined };
   }
 
   return {
@@ -66,13 +66,16 @@ export async function createServers(store: ConnectionStore, secrets: SecretStore
       return open((known ?? added).id);
     },
 
-    /** Takes a server out of the list. The first one left becomes the current one. The file keeps it until `forget`, so that a crash cannot leave a sign-in that nothing shows. */
+    /** Takes a server out of the list. The first one left becomes the current one. The file keeps it until `forget`, so that a crash cannot leave a sign-in that nothing shows. False if it is not in the list. */
     remove: async (id: string) => {
+      const known = (await connections()).some(item => item.id === id);
+      if (!known || leaving.has(id)) return false;
       leaving.add(id);
-      if (currentId !== id) return;
+      if (currentId !== id) return true;
       const [next] = await connections();
       if (next) await open(next.id);
       else currentId = null;
+      return true;
     },
 
     /** The end of a removal, after everything else that the app stored for the server is gone. */

@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import type { Connection } from "@reslope/connections";
 import { createSignIn } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
@@ -38,12 +39,16 @@ async function start() {
 
   const views = new Map<string, ServerView>();
   const troubles = new Map<string, Trouble>();
-  /** The ids that were in the list at the last update. */
-  let listed: string[] = [];
+  /** Until when a server wants no more requests for a session, by its address. */
+  const waits = new Map<string, number>();
   let shown: WebContentsView | undefined, covered = false;
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0;
-  /** Servers whose removal still goes on. */
+  /** Removals and sign-outs that still go on. */
   let leaving: Promise<unknown> = Promise.resolve();
+  function leave<T>(work: Promise<T>) {
+    leaving = Promise.allSettled([leaving, work]);
+    return work;
+  }
 
   const window = new BaseWindow({
     width: 1280, height: 860, minWidth: 480, minHeight: 360, title: "Reslope", backgroundColor: background(),
@@ -77,13 +82,9 @@ async function start() {
       const server = found;
       found = null;
       if (server.signIn) return beginSignIn(server);
-      await servers.add(server);
-      await update();
+      await settled(await servers.add(server));
     },
-    remove: async id => {
-      await servers.remove(id);
-      await update();
-    },
+    remove,
     retry: async () => {
       const id = (await servers.current())?.id;
       if (!id) return;
@@ -114,7 +115,7 @@ async function start() {
   const flow = createSignInFlow({
     signIn,
     canKeep: secrets.available,
-    ask: ({ baseUrl }) => askSignIn(baseUrl),
+    ask: async ({ baseUrl }) => secondsToWait(baseUrl) ? { can: "busy" } : askSignIn(baseUrl),
     listen: arrive => listen(returned, async address => {
       const right = await arrive(address);
       if (right) toFront();
@@ -122,15 +123,19 @@ async function start() {
     }),
     openBrowser: address => void shell.openExternal(address),
     changed: () => void state().then(ownView.sendState),
-    finished: async ({ id }, { name }, added) => {
+    open: async (connection, { name }, added) => {
+      const { id } = connection;
       if (added) await servers.kept.rename(id, name);
-      const connection = await servers.kept.get(id);
-      if (!connection) return;
-      await signIn.openSession(id, fetchIn(partition(connection, true)));
-      await servers.settle(connection);
+      const result = await openSession(connection);
+      if (!result.ok) return result;
+      const place = await servers.settle(connection);
+      // Removed or cancelled meanwhile.
+      if (!place.opened) return { ok: false, reason: "signed-out" };
       views.get(id)?.reload();
-      await update();
+      await settled(place);
+      return result;
     },
+    undo: (id, added) => added ? remove(id) : signOut(id),
   });
 
   /** One account on each server for now, so a server that is in the list keeps its person. */
@@ -143,11 +148,21 @@ async function start() {
     void flow.begin(target);
   }
 
+  const secondsToWait = (baseUrl: string) => Math.max(0, Math.ceil(((waits.get(baseUrl) ?? 0) - Date.now()) / 1000));
+
+  async function openSession({ id, baseUrl }: Connection) {
+    const retryAfter = secondsToWait(baseUrl);
+    if (retryAfter) return { ok: false, reason: "busy", retryAfter } as const;
+    const result = await signIn.openSession(id, fetchIn(partition({ id }, true)));
+    if (!result.ok && result.reason === "busy") waits.set(baseUrl, Date.now() + result.retryAfter * 1000);
+    return result;
+  }
+
   /** What a page of this server can count on. Null without a person. */
   async function sessionOf(id: string): Promise<SessionState | null> {
     const connection = await servers.kept.get(id);
     if (!connection?.account.subject) return null;
-    const result = await signIn.openSession(id, fetchIn(partition(connection, true)));
+    const result = await openSession(connection);
     if (result.ok) return result.value.expiresAt ? "renewed" : "ready";
     switch (result.reason) {
       case "busy": case "too-old": case "storage": return result.reason;
@@ -194,15 +209,14 @@ async function start() {
   /** Brings the views, the menu bar and the strip in line with the list. A view that stays is not touched. */
   async function update() {
     const connections = await servers.connections(), current = await servers.current();
-    const gone = listed.filter(id => !connections.some(connection => connection.id === id));
-    listed = connections.map(connection => connection.id);
-    const forgotten = gone.map(forget);
     if (current && !views.has(current.id)) {
       const { id } = current, kept = !!await servers.kept.get(id);
       const server: ServerView = createServerView(isolated, current, partition(current, kept), {
         inFront: () => server.view === front(),
         reached: async () => "found" in await checkServer(current.baseUrl, true, read),
         session: () => sessionOf(id),
+        account: async () => (await servers.kept.get(id))?.account.subject,
+        signOut: () => signOut(id),
         signIn: () => { if (server.view === front()) ownView.show("sign-in"); },
         onTrouble: trouble => {
           if (views.get(id) !== server) return;
@@ -240,12 +254,36 @@ async function start() {
     setMenu(connections.map(connection => connection.label));
     arrange();
     ownView.sendState(await state());
-    leaving = Promise.all([leaving, ...forgotten]);
-    await Promise.all(forgotten);
+  }
+
+  /** Shows a server that was just added or signed in to. */
+  async function settled({ replaced }: Awaited<ReturnType<typeof servers.settle>>) {
+    if (replaced) void leave(forget(replaced));
+    await update();
+  }
+
+  /** Takes a server out of the list at once, then clears all that the app stored for it. */
+  function remove(id: string) {
+    return leave((async () => {
+      if (await servers.remove(id)) await Promise.all([forget(id), update()]);
+    })());
+  }
+
+  /** Ends a person's sign-in on the server and here, also if the keychain does not open. The server stays in the list. False without a person. */
+  function signOut(id: string) {
+    return leave((async () => {
+      if (!(await servers.kept.get(id))?.account.subject) return false;
+      await signIn.signOut(id);
+      await secrets.remove(id);
+      const stored = session.fromPartition(partition({ id }, true));
+      await stored.clearStorageData({ storages: ["cookies"] });
+      await stored.cookies.flushStore();
+      return true;
+    })());
   }
 
   /**
-   * Stops the requests of a removed server, ends the sign-in on the server, closes the page, clears what it stored and deletes the tokens, in this order.
+   * Stops the requests of a removed server, ends the sign-in on the server and deletes the tokens, closes the page, clears what it stored and takes the server off the list, in this order.
    * The page's process ends first, because it can go on writing after the view is closed.
    */
   async function forget(id: string) {

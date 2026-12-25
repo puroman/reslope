@@ -50,6 +50,25 @@ export function mayInterfaceRequest(address: string, server: Server) {
 }
 
 /**
+ * Requests under /api/v1 that ask who is signed in, open the session, or work for the account of a code or ticket. The interface sends the first two
+ * without its cookie, because everyone gets the same answer, and the server would refuse them with an account.
+ */
+const forNobody = /^(GET \/(instance|explore)|GET \/auth\/me|POST \/auth\/app-session|POST \/device\/(start|poll)|PUT \/uploads\/[^/]+\/handoff)$/;
+
+function apiCall(method: string, address: string, { origin, base }: Server) {
+  const url = parse(address), start = base + "/api/v1/";
+  return url && ownAddress(url, origin) && url.pathname.startsWith(start) ? `${method} /${url.pathname.slice(start.length)}` : null;
+}
+
+/** Whether the interface has to say which account a request is for, as docs/API.md describes. */
+export function namesAccount(method: string, address: string, server: Server) {
+  const call = apiCall(method, address, server);
+  return !!call && !forNobody.test(call);
+}
+
+export const isSignOut = (method: string, address: string, server: Server) => apiCall(method, address, server) === "POST /auth/logout";
+
+/**
  * Rule B: where a frame inside the window may go. A frame that shows an upload stays on the server's API, which never answers with a page of the interface.
  * Other frames are embeds inside an uploaded page, such as a video, and follow rule A.
  */

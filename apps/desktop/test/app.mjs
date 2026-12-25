@@ -1,9 +1,9 @@
 // Starts the built app. Links are reported to the test instead of opening the system browser, and the test can look into each view.
 import { once } from "node:events";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { existsSync, watch } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, shell, WebContentsView } from "electron";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, session, shell, WebContentsView } from "electron";
 
 // Not the theme of the computer, so that colours are the same everywhere.
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
@@ -12,7 +12,7 @@ shell.openExternal = async address => { process.send({ opened: address }); };
 clipboard.writeText = text => { process.send({ copied: text }); };
 app.focus = () => note("to the front");
 /** When some things happened, for tests about their order. */
-const steps = [], note = step => steps.push({ step, at: Date.now() });
+const steps = [], note = (step, more) => steps.push({ step, at: Date.now(), ...more });
 /** The keychain of the person at this computer is never used. Linux has a password store for tests, and elsewhere this key takes its place. */
 if (process.platform === "linux") safeStorage.setUsePlainTextEncryption(!process.argv.includes("--no-keychain"));
 else {
@@ -46,7 +46,8 @@ app.on("session-created", session => {
   let late = true;
   session.clearData = async () => {
     cleared.push(ended.has(session));
-    note("cleared");
+    const list = join(app.getPath("userData"), "servers.json");
+    note("cleared", { listed: existsSync(list) ? JSON.parse(readFileSync(list, "utf8")).connections.length : 0 });
     await clear();
     if (late) await session.cookies.set({ url: "http://127.0.0.1", name: "late", value: "1" });
     late = false;
@@ -80,13 +81,6 @@ app.on("session-created", ({ webRequest, protocol }) => {
   };
 });
 for (const fault of ["unhandledRejection", "uncaughtExceptionMonitor"]) process.on(fault, error => process.send({ fault: String(error?.stack ?? error) }));
-/** Notes when the file with a sign-in goes away. */
-const folder = join(app.getPath("userData"), "sign-ins");
-const watchFiles = setInterval(() => {
-  if (!existsSync(folder)) return;
-  clearInterval(watchFiles);
-  watch(folder, (_event, name) => { if (name && !name.endsWith(".next") && !existsSync(join(folder, name))) note("secret deleted"); });
-}, 50);
 /** The app's own view first, then the servers in the order in which they were opened. */
 const views = [], sessions = [];
 /** Everything that the main process and a page said to each other. */
@@ -187,6 +181,8 @@ const actions = {
   jar: async view => (await sessions[view].cookies.get({})).map(({ name, httpOnly, session }) => `${name} ${httpOnly ? "http-only" : ""} ${session ? "session" : "kept"}`),
   /** The person's session cookie gets lost, as after a long time. */
   loseCookies: view => sessions[view].clearStorageData({ storages: ["cookies"] }),
+  /** Puts a cookie where the app sends its sign-in requests from. */
+  plantCookie: url => session.fromPartition("sign-in").cookies.set({ url, name: "planted", value: "1" }),
   closed: view => views[view].isDestroyed(),
   /** The views from back to front, without hidden ones. */
   order: () => BaseWindow.getAllWindows()[0].contentView.children.filter(view => view.getVisible()).map(view => views.indexOf(view.webContents)),

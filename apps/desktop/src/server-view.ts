@@ -1,9 +1,9 @@
 import type { Connection } from "@reslope/connections";
 import { session, WebContentsView, type WebPreferences } from "electron";
 import type { Trouble } from "./app/calls";
-import { guardContents, guardSession } from "./guard";
+import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
-import { destination, mayInterfaceRequest, serverOf } from "./rules";
+import { destination, isSignOut, mayInterfaceRequest, serverOf } from "./rules";
 
 interface Host {
   /** Called with null when the page can be shown. */
@@ -14,6 +14,10 @@ interface Host {
   reached(): Promise<boolean>;
   /** Makes sure that the person of this connection is signed in. Null if it has no person. */
   session(): Promise<SessionState | null>;
+  /** The id of this connection's person. */
+  account(): Promise<string | undefined>;
+  /** Ends the sign-in after the person signed out in the interface. Resolves to false if the connection has no person. */
+  signOut(): Promise<boolean>;
   /** The interface asks for a sign-in, and the connection has no person. */
   signIn(): void;
 }
@@ -28,12 +32,12 @@ export interface ServerView {
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, inFront, reached, session: personsSession, signIn }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, inFront, reached, session: personsSession, account, signOut, signIn }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
   let prepared: { address: string } | null = null;
-  guardSession(own, server, address => address === prepared?.address);
+  guardSession(own, server, address => address === prepared?.address, account);
   serveFiles(own, server);
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
@@ -77,9 +81,14 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (result && result !== "ready" && mine === turn && !contents.isDestroyed()) settle(result);
     return result !== null;
   }
-  own.webRequest.onCompleted(({ statusCode, url, frame }) => {
-    // Only for the interface itself, and not again while the app says what is wrong.
-    if (statusCode === 401 && frame && !frame.parent && mayInterfaceRequest(url, server) && (!trouble || trouble === "loading")) void checkSession();
+  own.webRequest.onCompleted(details => {
+    const { statusCode, method, url, initiatorOrigin } = details;
+    if (!fromInterface(details, server)) return;
+    // Never for an uploaded page, whose origin is always another one. 401 says that the session had ended before.
+    if (initiatorOrigin === server.origin && isSignOut(method, url, server) && (statusCode === 200 || statusCode === 401)) {
+      void signOut().then(person => { if (person && !contents.isDestroyed()) settle("signed-out"); });
+    // Not again while the app says what is wrong.
+    } else if (statusCode === 401 && mayInterfaceRequest(url, server) && (!trouble || trouble === "loading")) void checkSession();
   });
 
   let disarm = () => {};

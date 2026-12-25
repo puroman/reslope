@@ -1,5 +1,5 @@
 import type { Account, Connection } from "@reslope/connections";
-import type { Attempt, Reason, SignIn } from "@reslope/connections/sign-in";
+import type { AppSession, Attempt, Failure, Outcome, Reason, SignIn } from "@reslope/connections/sign-in";
 
 /** The server to sign in to. With a connection, `expected` is the person who has to sign in to it again. */
 export interface Target { baseUrl: string; allowInsecureHttp: boolean; name: string; address: string; connectionId?: string; expected?: string }
@@ -23,17 +23,27 @@ export interface Host {
   /** Whether this computer can keep a sign-in without storing it as plain text. */
   canKeep(): boolean;
   /** What the server can do. Fails if it gives no answer. */
-  ask(target: Target): Promise<{ can: "ready" | "off" | "too-old"; release?: string }>;
+  ask(target: Target): Promise<{ can: "ready" | "off" | "too-old" | "busy"; release?: string }>;
   /** Waits for the browser at an address of this computer. `arrive` says whether the return was the right one. */
   listen(arrive: (returned: string) => Promise<boolean>): Promise<{ address: string; close(): void }>;
   openBrowser(address: string): void;
   changed(): void;
-  /** Runs once the tokens are stored and before the screen says so. */
-  finished(connection: Connection, target: Target, added: boolean): Promise<void>;
+  /** Runs once the tokens are stored: opens the person's session and shows the server. */
+  open(connection: Connection, target: Target, added: boolean): Promise<Outcome<AppSession>>;
+  /** Ends a sign-in whose tokens are stored. A server that it added goes too. */
+  undo(id: string, added: boolean): Promise<unknown>;
 }
 
 const timeLimit = 10 * 60_000;
 export const nameOf = ({ email, displayName }: Account = {}) => email ?? displayName;
+
+/** What the screen says about a failure. */
+function ended(failure: Failure): Partial<SigningIn> {
+  const { reason } = failure;
+  // The connection was removed while the browser was open, or the server took the sign-in back.
+  const step = reason === "signed-out" || reason === "invalid-return" ? "expired" : reason;
+  return { step, ...("account" in failure && { account: nameOf(failure.account) }), ...("release" in failure && { release: failure.release }) };
+}
 
 /** Takes a person through the browser and back, for one server at a time. */
 export function createSignInFlow(host: Host) {
@@ -65,16 +75,19 @@ export function createSignInFlow(host: Host) {
       if (!result || !result.ok && result.reason === "invalid-return") return false;
       mine.close();
       // The browser gets its answer without waiting for the rest.
-      if (result.ok) {
-        const { connection, added } = result.value;
-        void host.finished(connection, target, added).then(() => set({ step: "done", account: nameOf(connection.account), release: server.release }));
-      } else {
-        // The connection was removed while the browser was open.
-        const step = result.reason === "signed-out" ? "expired" : result.reason;
-        set({ step, ...("account" in result && { account: nameOf(result.account) }), ...("release" in result && { release: result.release }) });
-      }
+      if (result.ok) void conclude(result.value);
+      else set(ended(result));
       return true;
     });
+    /** The rest after the approval. Unless all of it works and the person still waits for it, nothing of it stays. */
+    async function conclude({ connection, added }: { connection: Connection; added: boolean }) {
+      const cancelled = new Promise<null>(done => { mine.close = () => done(null); });
+      const opened = now !== mine ? null
+        : await Promise.race([cancelled, host.open(connection, target, added).catch((): Failure => ({ ok: false, reason: "storage" }))]);
+      if (opened?.ok && now === mine) return set({ step: "done", account: nameOf(connection.account), release: server?.release });
+      await host.undo(connection.id, added).catch(() => {});
+      if (opened && !opened.ok) set(ended(opened));
+    }
     const timer = setTimeout(() => {
       mine.close();
       set({ step: "expired" });

@@ -28,8 +28,9 @@ it("lists an address once", async () => {
   const servers = await createServers(memoryStores().store);
   await servers.addForThisRun("https://team.example.test/");
   assert.deepEqual((await servers.entries()).map(({ name, saved }) => [name, saved]), [["team.example.test", false]]);
-  await servers.add(found("Team"));
-  await servers.add(found("Studio"));
+  const temporary = (await servers.current())!.id;
+  assert.deepEqual(await servers.add(found("Team")), { opened: true, replaced: temporary });
+  assert.deepEqual(await servers.add(found("Studio")), { opened: true, replaced: undefined });
   await servers.add(found("Team"));
   await servers.addForThisRun("https://team.example.test");
   assert.deepEqual(await names(servers), ["Team*", "Studio"]);
@@ -39,7 +40,8 @@ it("lists an address once", async () => {
 it("opens the first server left after the current one is removed", async () => {
   const { store } = memoryStores(), servers = await createServers(store);
   const remove = async (id: string) => {
-    await servers.remove(id);
+    assert.equal(await servers.remove(id), true);
+    assert.equal(await servers.remove(id), false, "It is already leaving");
     const listed = await names(servers);
     // Until everything is cleared, the file still has it.
     await servers.forget(id);
