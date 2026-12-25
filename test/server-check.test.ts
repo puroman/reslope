@@ -152,6 +152,19 @@ it.each([
   expect(await checkServer("team.example.test", false, read)).toEqual({ address: "team.example.test", ...expected });
 });
 
+it.each([
+  ["has every feature the app needs", { features: ["app-session", "later-name", "preview-address"], release: "0.3.3" }, undefined],
+  ["lacks one of them", { features: ["app-session"], release: "0.3.3" }, { problem: "old", release: "0.3.3" }],
+  ["lists none, as up to 0.3.2", {}, { problem: "old" }],
+  ["sends something else as the list", { features: "app-session preview-address" }, { problem: "old" }],
+  ["speaks only a later version", { apiVersions: ["2"], features: [] }, { problem: "new" }],
+])("says whether a server is enough for the app when it %s", async (_, said, expected) => {
+  const read = says({ ...instance, ...said }), found = { found: { baseUrl: "https://team.example.test", allowInsecureHttp: false, name: "Team" } };
+  expect(await checkServer("team.example.test", false, read, ["app-session", "preview-address"]))
+    .toEqual(expected ? { address: "team.example.test", ...expected } : found);
+  if (!("apiVersions" in said)) expect(await checkServer("team.example.test", false, read)).toEqual(found);
+});
+
 it("cleans the name that a server chose", async () => {
   const nameOf = async (displayName: string) => {
     const checked = await checkServer("team.example.test", false, says({ ...instance, displayName }));
