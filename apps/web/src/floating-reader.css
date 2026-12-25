@@ -1,19 +1,26 @@
-/* The frame that the reader and the notification view share: a bar over the preview. The artifact always fills the
-   window: bars, panels and sheets lie over it and never move it or change its size. The comments draw into the bar,
-   and data-dock tells the cards and pins what a docked panel covers. */
+/* The frame that the reader and the notification view share. The artifact always fills the window: controls, panels and
+   sheets lie over it and never move it or change its size. Only the notification view has a bar at the top.
+   data-dock tells the cards and pins what a docked panel covers. */
 @layer components {
   .fs-viewer[data-floating] {
+    --header-height: 0px;
+    --dot-hit: 44px;
+    --spot-left: calc(var(--space-3) + env(safe-area-inset-left));
+    --spot-right: calc(var(--space-3) + env(safe-area-inset-right));
+    --spot-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+    /* Where the room for the comments begins. */
+    --reader-top: env(safe-area-inset-top, 0px);
+    background: var(--fs-canvas, var(--color-preview-light));
+  }
+  .fs-viewer[data-floating]:has(> .reader-header) {
     --header-height: calc(var(--space-12) + var(--space-2) + env(safe-area-inset-top));
-    --dot-hit: calc(var(--control-lg) + var(--space-1));
-    --dot-edge: var(--space-2);
+    --reader-top: var(--header-height);
     --reader-left: max(var(--space-2), env(safe-area-inset-left));
     --reader-right: max(var(--space-2), env(safe-area-inset-right));
-    background: var(--fs-canvas, var(--color-preview-light));
-    /* Where the room below the bar begins. The comments hang from it, so they rise when the bar slides away. */
-    --reader-top: var(--header-height);
   }
-  .fs-viewer[data-floating]:has(:where(.reader-header[data-tucked])) { --reader-top: env(safe-area-inset-top, 0px); }
-  .fs-viewer[data-floating]:has(:where(.reader-header[data-tucked] :focus-visible)) { --reader-top: var(--header-height); }
+  /* Notices at the bottom of the window stand above the controls. */
+  :root:has(.reader-indicator, .reader-tools) { --reader-bottom: calc(var(--space-12) + var(--space-3)); }
+  :root:has(.reader-state) { --reader-bottom: calc(var(--space-12) * 2 + var(--space-2)); }
 
   .reader-header {
     position: fixed;
@@ -33,7 +40,7 @@
   .reader-engagement { display: flex; align-items: center; gap: var(--space-1); }
 
   @media (max-width: 720px) {
-    .fs-viewer[data-floating] { --header-height: calc(var(--control-lg) + var(--space-1) + 1px + env(safe-area-inset-top)); }
+    .fs-viewer[data-floating]:has(> .reader-header) { --header-height: calc(var(--control-lg) + var(--space-1) + 1px + env(safe-area-inset-top)); }
     .reader-header { gap: 0; }
     .reader-engagement { gap: 0; min-width: 0; }
   }

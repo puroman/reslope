@@ -37,7 +37,7 @@ export const ToastProvider = BaseToast.Provider;
 export function ToastViewport({ className }: { className?: string }) {
   const { toasts } = useToast();
   const { t } = useUi();
-  return <BaseToast.Viewport className={cn("ds-toast-region fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))] z-(--layer-toast) mx-auto box-border grid w-max grid-cols-[minmax(0,1fr)] max-w-[calc(100%-2rem)] justify-items-center gap-2", className)} aria-label={t("Notifications")}>
+  return <BaseToast.Viewport className={cn("ds-toast-region fixed inset-x-0 bottom-[calc(var(--reader-bottom,0px)+max(1.5rem,env(safe-area-inset-bottom,0px)))] z-(--layer-toast) mx-auto box-border grid w-max grid-cols-[minmax(0,1fr)] max-w-[calc(100%-2rem)] justify-items-center gap-2", className)} aria-label={t("Notifications")}>
     {toasts.map(toast => <Toast key={toast.id} toast={toast} />)}
   </BaseToast.Viewport>;
 }
