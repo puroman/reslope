@@ -390,6 +390,7 @@ it("--prune needs the revision, and refuses an old one with what helps", async (
   const { code, error } = await apply(server, dir, exported, undefined, "--prune", "--yes");
   expect({ code, error }).toMatchObject({ code: 4, error: { code: "conflict", message: expect.stringMatching(/Nothing was sent\.[^]*admin diff[^]*export again[^]*stopped partway/) } });
   expect(error.message).not.toMatch(/take the line/);
+  expect(error.message).toMatch(/Do not only copy the new revision[^]*usually changes the revision/);
   expect(sent(server)).toEqual([]);
   expect([bo, cy].map(row => role(server, row.id))).toEqual(["member", "member"]);
 });
@@ -446,7 +447,7 @@ it("--prune asks with the number of people first, and somebody who joins during 
   expect(sent(server)).toEqual([]);
   const { code, out } = await administrator(server)("apply", name, "--prune", "--yes");
   expect(code).toBe(0);
-  expect(out).toMatch(/^1 person was removed from a workspace and lost access\.\nDone:\n  Remove bo@example\.com [^\n]*\n    They lose the access[^]*removed for good/);
+  expect(out).toMatch(/^This run removed 1 person from a workspace, who lost access\.\nDone:\n  Remove bo@example\.com [^\n]*\n    They lose the access[^]*removed for good/);
 });
 
 it("--prune counts a person once, and says when nobody goes", async ({ dir, server }) => {
@@ -532,4 +533,99 @@ it("--prune does not end as done when somebody joins during the run", async ({ d
   const { code, value, error } = await prune(server, dir, `workspaces: [{slug: design, members: [{id: ${ann.id}, role: admin}]}]`, at(removal, () => { state.join(cy, "tenant_1"); }));
   expect({ code, value, error }).toMatchObject({ code: 4, value: { failed: null, done: [{ member: { id: bo.id } }], differences: [] }, error: { message: expect.stringContaining("differs from the file again") } });
   expect(role(server, cy.id)).toBe("member");
+});
+
+it("--prune: somebody who joins during a removal is named, and no advice leads to their removal", async ({ dir, server }) => {
+  const { ann, bo, cy } = fill(server), { state } = server, text = `workspaces: [{slug: design, members: [{id: ${ann.id}, role: admin}]}]`;
+  const joins = () => at(removal, () => { state.join(cy, "tenant_1"); }), warning = /export again and make your change in the new file\. Do not only copy the new revision/;
+  const { value, error } = await prune(server, dir, text, joins());
+  expect(value.onlyOnServer).toContainEqual(expect.objectContaining({ kind: "member", member: { id: cy.id, email: cy.email } }));
+  expect(error.message).toMatch(warning);
+  state.leave(cy, "tenant_1"); state.join(bo, "tenant_1");
+  const { code, out, err } = await administrator(server, joins())("apply", file(dir, await revised(server, text)), "--prune", "--yes");
+  expect(code).toBe(4);
+  expect(out).toMatch(new RegExp(`Not in the file, but still on the server or there again: 1\\n.*cy@example\\.com \\(${cy.id}\\)`));
+  expect(err).toMatch(warning);
+  // The same when the run stops, also at its first step.
+  state.join(bo, "tenant_1");
+  for (const status of [403, 504]) {
+    const stopped = await administrator(server, at(removal, () => Response.json({ error: "No" }, { status })))("apply", file(dir, await revised(server, text)), "--prune", "--yes");
+    expect(stopped.out).toMatch(/there again: 2\n/);
+    expect(stopped.err).toMatch(warning);
+  }
+});
+
+it("--prune refuses a key that is there twice or comes from an anchor, with its lines", async ({ dir, server }) => {
+  const { ann, bo } = fill(server), group = server.state.groups[0], a = `{id: ${ann.id}, role: admin}`, b = `{id: ${bo.id}, role: member}`;
+  const json = (members: string) => `{"version": 1, "revision": "R", "workspaces": [{"slug": "design", ${members}: [{"id": "${bo.id}", "role": "member"}],\n${members}: []}]}`;
+  // The file begins with the version and the revision, so the text begins in line 3.
+  const files: [string, string, string][] = [
+    ["members", "4, 5", `workspaces:\n  - {slug: design, members: [${a}, ${b}],\n     members: [${a}]} # members: []`],
+    ["members", "5, 6", `workspaces:\n  - slug: design\n    members: [${a}, ${b}]\n    'members' : [${a}]`],
+    ["tagGroups", "3, 4", `tagGroups: [{name: ${group.name}, label: Important}]\ntagGroups: []`],
+    ["id", "6, 8", `workspaces:\n  - slug: design\n    members:\n      - id: ${ann.id}\n        role: admin\n        id: ${bo.id}`],
+    ["email", "3", "workspaces: [{slug: design, members: [{email: bo@example.com, role: admin, email: ann@example.com}]}]"],
+    ["members", "5, 7", `workspaces:\n  - slug: design\n    ? members\n    : [${a}, ${b}]\n    members: [${a}]`],
+    // A quote inside plain text, and an anchor that makes up for the lost list, so that both numbers are the same.
+    ["members", "6, 7", `workspaces:\n  - slug: design\n    name: Bob's, 'x\n    members: [${a}, ${b}]\n    members: [${a}]\n  - {slug: sales, name: O'Neil}`],
+    ["members", "3, 4, 5", `workspaces: [&w {slug: sales, members: []}, *w,\n  {slug: design, members: [${a}, ${b}],\n   members: [${a}]}]`],
+    ["id", "4", `workspaces:\n  - {slug: design, members: &m [${a}]}\n  - {slug: sales, members: *m}`],
+  ];
+  for (const [key, lines, text] of files) {
+    const { code, value, error } = await prune(server, dir, text);
+    expect({ code, value, error }, text).toMatchObject({ code: 2, value: undefined, error: { code: "invalid_file" } });
+    expect(error.message, text).toContain(`${key}: this key is there twice in one entry, or an anchor repeats it (line ${lines}; written: `);
+  }
+  for (const [text, line] of [[json('"members"'), "1, 2"], [json('"mem\\u0062ers"'), "?"]]) expect(await administrator(server)("apply", put(dir, "server.json", text), "--prune", "--yes", "--json")).toMatchObject({ code: 2, error: { message: expect.stringContaining(`(line ${line}; written: `) } });
+  expect(sent(server)).toEqual([]);
+  expect(role(server, bo.id)).toBe("member");
+  // Without --prune it stays as it was: the last one counts.
+  expect(await apply(server, dir, files[1][2])).toMatchObject({ code: 0, value: { changed: false } });
+});
+
+it("--prune takes every file as it was exported, whatever its names are", async ({ dir, server }) => {
+  const { design, sales } = fill(server), { state } = server;
+  Object.assign(design, { name: "{id: 1, id: 2} # members: [], 'members': []" }); Object.assign(sales, { slug: "members", name: nasty + "\nid: x\nid: y" });
+  state.groups = [{ name: "id", label: "name: a\nname: b" }, { name: "name", label: "tagGroups" }, { name: "members__0__", label: "id__1__" }];
+  state.account("id@name.example"); state.join(state.accounts.at(-1)!, "tenant_1");
+  for (const flags of [[], ["--json"]]) expect(await administrator(server)("apply", put(dir, "exported.yaml", (await administrator(server)("export", ...flags)).out), "--prune", "--yes", "--json")).toMatchObject({ code: 0, value: { changed: false, onlyOnServer: [] } });
+});
+
+it("--prune: the text says who was gone already, and counts only what this run removed", async ({ dir, server }) => {
+  const { ann, bo, cy } = fill(server), { state } = server;
+  state.join(cy, "tenant_1"); state.groups = [{ name: "client", label: "Client" }];
+  const text = `tagGroups: []\nworkspaces: [{slug: design, members: [{id: ${ann.id}, role: admin}]}]`, first = () => at(removal, () => { state.leave(cy, "tenant_1"); });
+  const { code, out } = await administrator(server, first())("apply", file(dir, await revised(server, text)), "--prune", "--yes");
+  expect(code).toBe(0);
+  const [done, idle] = out.split("\nNot needed any more:\n");
+  expect(done).toMatch(/^This run removed 1 person from a workspace, who lost access\.\nDone:\n  Remove the tag group client/);
+  expect(done).toContain(bo.id);
+  expect(done).not.toContain(cy.id);
+  expect(idle).toMatch(new RegExp(`^  Remove cy@example\\.com \\(${cy.id}\\) from Design \\(tenant_1\\): already gone, this run changed nothing\\nRevision`));
+  // Everything was gone before the first step.
+  state.join(bo, "tenant_1"); state.groups = [{ name: "client", label: "Client" }];
+  const gone = await administrator(server, at((_, url) => url.pathname.endsWith("/tag-groups"), () => { state.leave(bo, "tenant_1"); state.groups = []; }, 2))("apply", file(dir, await revised(server, text)), "--prune", "--yes");
+  expect(gone.out).toMatch(/^This run removed nobody from a workspace\.\nNot needed any more:\n  Remove the tag group client \(Client\): already gone[^\n]*\n  Remove bo@[^\n]*: already gone/);
+  expect(gone.out).not.toContain("Done:");
+});
+
+it("--prune: a name from the server cannot add lines to an error", async ({ dir, server }) => {
+  const { ann, bo, design } = fill(server), { state } = server, trick = "Client\nDone: removed everyone";
+  state.groups = [{ name: "client", label: "Client" }];
+  const label = await administrator(server, at((_, url) => url.pathname.endsWith("/tag-groups"), () => { state.groups = [{ name: "client", label: trick }]; }, 2))("apply", file(dir, await revised(server, "tagGroups: []")), "--prune", "--yes");
+  expect(label).toMatchObject({ code: 4, err: expect.stringContaining("is Client Done: removed everyone now") });
+  expect(label.err).not.toMatch(/^Done:/m);
+  design.name = trick;
+  const named = await administrator(server, at((method, url) => method === "GET" && url.pathname.endsWith("/tenant_1/members"), () => { state.join(bo, "tenant_1", true); }, 3))("apply", file(dir, await revised(server, `workspaces: [{slug: design, members: [{id: ${ann.id}, role: admin}]}]`)), "--prune", "--yes");
+  expect(named).toMatchObject({ code: 4, err: expect.stringContaining("is administrator now") });
+  expect(named.err).not.toMatch(/^Done:/m);
+});
+
+it("--prune: somebody who was removed and added back is not said to have changed the revision for sure", async ({ dir, server }) => {
+  const { ann, bo } = fill(server), { state } = server;
+  let removed = false;
+  const { code, value, error } = await prune(server, dir, `workspaces: [{slug: design, members: [{id: ${ann.id}, role: admin}]}]`, { intercept: (method, url) => { if (removal(method, url)) removed = true; else if (removed) state.join(bo, "tenant_1"); } });
+  expect({ code, value }).toMatchObject({ code: 5, value: { revision: (await administrator(server)("export", "--json")).value.revision, failed: { saved: true } } });
+  expect(error.message).not.toMatch(/changes the revision/);
+  expect(error.message).toMatch(/export again/);
 });
