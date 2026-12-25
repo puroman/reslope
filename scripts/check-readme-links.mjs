@@ -34,10 +34,13 @@ function* anchors(file) {
   }
 }
 
+// An entry's links start where CHANGELOG.md is.
+const root = resolve(import.meta.dirname, ".."), entries = resolve(root, "changelog");
+const folder = file => dirname(file) === entries ? root : dirname(file);
 const headings = new Map();
 function problem(file, url) {
   const [local, id] = url.split("#");
-  const destination = local ? resolve(dirname(file), decodeURI(local)) : file;
+  const destination = local ? resolve(folder(file), decodeURI(local)) : file;
   const info = statSync(destination, { throwIfNoEntry: false });
   if (!info) return "missing target";
   if (id === undefined) return;
@@ -49,7 +52,7 @@ function problem(file, url) {
 let checked = 0, errors = 0;
 const inputs = process.argv.slice(2);
 for (const name of inputs.length ? inputs : ["README.md"]) {
-  const file = resolve(import.meta.dirname, "..", name);
+  const file = resolve(root, name);
   const before = errors;
   let count = 0;
   for (const href of references(file)) {

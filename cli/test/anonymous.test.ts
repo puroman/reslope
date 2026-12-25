@@ -325,8 +325,8 @@ it("claim refuses what the proof is not for, and a workspace I am not in", async
   await signIn(server);
   const cli = computer(server), unknown = await cli("claim", slug, "nowhere", "--yes", "--json");
   expect([unknown.code, unknown.error.code, unknown.error.message]).toEqual([1, "not_found", expect.stringMatching(/Nothing was sent.*nowhere/)]);
-  const place = await cli("claim", slug, "--workspace", "ws_other", "--yes");
-  expect([place.code, place.err]).toEqual([2, expect.stringMatching(/ws_other[^]*ws_design {2}Design/)]);
+  const place = await cli("claim", slug, "--workspace", "tenant_other", "--yes");
+  expect([place.code, place.err]).toEqual([2, expect.stringMatching(/tenant_other[^]*ws_design {2}Design/)]);
   elsewhere(dir);
   await signIn(server);
   expect((await cli("claim", "--all", "--yes", "--json")).value).toEqual({ artifacts: [], alreadyMine: [], changed: false });
@@ -411,4 +411,24 @@ it("logout says that the proof stays", async ({ server }) => {
   const { value } = await computer(server)("logout", "--json");
   expect(value).toMatchObject({ signedIn: false, withoutAccount: true });
   expect(proof(server)).toMatch(/^reslope_anon=anon_/);
+});
+
+it("claim takes the slug or the ID of the workspace, and sends nothing for an unknown word", async ({ server }) => {
+  const [slug, wind, late] = [await published(server), await published(server, "Wind"), await published(server, "Late")], { state } = server;
+  await signIn(server);
+  state.workspaces.push({ id: "ws_sales", slug: "sales", name: "Sales", disabledAt: null }, { id: "tenant_2", slug: "foreign", name: "Foreign", disabledAt: null });
+  state.join(state.account(email), "ws_sales");
+  const cli = computer(server), lookups = () => calls(server).filter(call => call === "GET /api/v1/tenants").length;
+  for (const word of ["nowhere", "foreign"]) for (const flag of ["--yes", "--dry-run"])
+    expect(await cli("claim", "--all", "--workspace", word, flag, "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "not_found", next: expect.stringMatching(/ workspace list$/), message: expect.stringContaining(`ID or slug ${word}.`) } });
+  expect(state.adopted).toEqual([]);
+  state.requests = [];
+  expect((await cli("claim", slug, "--workspace", "ws_sales", "--yes", "--json")).value).toMatchObject({ workspace: { id: "ws_sales" } });
+  expect(lookups()).toBe(0);
+  expect((await cli("claim", wind, "--workspace", "sales", "--yes", "--json")).value).toMatchObject({ workspace: { id: "ws_sales" } });
+  expect(lookups()).toBe(1);
+  // --tenant names it too, and was looked up already.
+  expect((await cli("--tenant", "sales", "claim", late, "--yes", "--json")).value).toMatchObject({ workspace: { id: "ws_sales" } });
+  expect(lookups()).toBe(2);
+  expect(state.adopted.map(({ tenantId }) => tenantId)).toEqual(["ws_sales", "ws_sales", "ws_sales"]);
 });

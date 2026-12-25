@@ -77,7 +77,10 @@
 @theme {
   --animate-fade-in: fade-in var(--duration-base) var(--ease-out);
   @keyframes fade-in { from { opacity: 0; } }
-  --animate-skeleton: skeleton calc(var(--duration-progress) * 2.4) linear infinite;
+  /* An answer within 150ms shows no placeholder. Its room is taken at once. */
+  --animate-late: late 1ms calc(var(--duration-progress) * .15) backwards;
+  @keyframes late { from { visibility: hidden; } }
+  --animate-skeleton: skeleton calc(var(--duration-progress) * 2.4) linear infinite, var(--animate-late);
   --animate-progress: progress calc(var(--duration-progress) * 1.44) var(--ease-in-out) infinite alternate;
   @keyframes skeleton { to { background-position: -200% 0; } }
   --animate-highlight: highlight calc(var(--duration-spring) * 2) var(--ease-out);

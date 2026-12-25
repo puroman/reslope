@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { allowsHttp, setAllowsHttp, setTwoColumns } from "../src/settings.ts";
+import { allowsHttp, setAllowsHttp, setAppearance, setTwoColumns } from "../src/settings.ts";
 
 let started = 0;
 /** The setting as the app reads it when it starts. */
@@ -11,6 +11,8 @@ afterEach(() => {
   phone.full = false;
   setAllowsHttp(false);
   setTwoColumns(false);
+  setAppearance("system");
+  theme.asked = theme.behind = undefined;
   phone.files.clear();
 });
 
@@ -52,7 +54,27 @@ it("holds a yes that the phone has no space for until the app is closed", async 
 it("keeps the layout beside it, and neither one loses the other", async () => {
   setAllowsHttp(true);
   setTwoColumns(true);
-  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: true, twoColumns: true });
+  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: true, twoColumns: true, appearance: "system" });
   (await start()).setAllowsHttp(false);
-  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: false, twoColumns: true });
+  assert.deepEqual(JSON.parse(phone.files.get("documents/settings.json")!), { allowsHttp: false, twoColumns: true, appearance: "system" });
+});
+
+it("has the person's appearance at once and from the first picture after a restart", async () => {
+  for (const appearance of ["dark", "light"] as const) {
+    setAppearance(appearance);
+    assert.deepEqual(theme, { asked: appearance, behind: appearance });
+    Object.assign(theme, { asked: undefined, behind: undefined });
+    await start();
+    assert.deepEqual(theme, { asked: appearance, behind: appearance });
+  }
+  setAppearance("system");
+  assert.equal(theme.asked, "system");
+});
+
+it("leaves light and dark to the phone unless the file names one of them", async () => {
+  for (const text of ["", "null", "{}", "{\"appearance\":\"system\"}", "{\"appearance\":\"Dark\"}", "{\"appearance\":true}", "{\"appearance\":[\"dark\"]}"]) {
+    phone.files.set("documents/settings.json", text);
+    await start();
+    assert.equal(theme.asked, undefined, text);
+  }
 });
