@@ -34,6 +34,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Fixed
 
+- **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))
 - **A forgotten value no longer swallows the next option on the command line.** With `reslope update SLUG report.pdf --title --official`, `--official` became the title, and the version did not become official. Every command now stops with exit code 2. If a value really looks like an option, write `--title=--official`. ([details](cli/README.md#exit-codes))
 - **`reslope push` saves the description together with `--visibility`.** Before, it was dropped without a word. ([#180](https://github.com/puroman/reslope/issues/180))
 - **Saving the people of a link keeps everybody on it.** Somebody invited by address and by account lost the account entry, so the link could stop opening for them after their address changed. ([#202](https://github.com/puroman/reslope/issues/202))
