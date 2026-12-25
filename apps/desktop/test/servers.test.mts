@@ -44,6 +44,11 @@ it("has the library on this computer in the first place, and never as a server",
   assert.deepEqual(await names(servers = await open(true)), ["This Mac*", "Team", "Studio"]);
   assert.equal((await servers.openAt(2))?.label, "Team");
   assert.deepEqual(await names(servers), ["This Mac", "Team*", "Studio"]);
+  // Any server can have this name too.
+  const titles = async () => (await servers.entries()).map(({ title }) => title);
+  assert.deepEqual(await titles(), ["This Mac", "Team", "Studio"]);
+  await servers.add(found("This Mac", "https://mac.example.test"));
+  assert.deepEqual(await titles(), ["This Mac · Local library", "Team", "Studio", "This Mac"]);
 });
 
 it("lists an address once", async () => {

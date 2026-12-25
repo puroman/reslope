@@ -80,9 +80,12 @@ WebContentsView.prototype.setBackgroundColor = function (colour) {
 let held = null;
 /** How often the app has prepared an answer, and what runs after the next one that it gives. */
 let prepared = 0, afterAnswer = null, emptied = 0;
+/** How often the app itself has asked what is unread, also when its guard stops the request. */
+let unreadAsked = 0;
 app.on("session-created", ({ webRequest, protocol }) => {
   const set = webRequest.onBeforeRequest.bind(webRequest);
   webRequest.onBeforeRequest = listener => set((details, done) => {
+    if (!details.webContentsId && details.url.endsWith("/notifications?unread=1")) unreadAsked++;
     if (held && details.resourceType === "mainFrame") held.push(() => listener(details, done));
     else listener(details, done);
   });
@@ -183,6 +186,7 @@ const actions = {
   /** Chooses "Reload page" some time after the app has answered the next page load. */
   reloadAfterAnswer: ms => { afterAnswer = () => setTimeout(actions.menu, ms, "View", "Reload page"); },
   prepared: () => prepared,
+  unreadAsked: () => unreadAsked,
   /** Goes one page back and, some time later, forward again. By place, because Chromium passes over pages that no person has clicked in. */
   backAndForward: (view, ms) => {
     const history = views[view].navigationHistory, place = history.getActiveIndex();

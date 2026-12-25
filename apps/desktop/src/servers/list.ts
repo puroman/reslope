@@ -67,7 +67,7 @@ export async function createServers(nameOf: (account: Account) => string | undef
       });
       if (!here) return servers;
       const { id, label: name } = here.connection;
-      return [{ id, name, address: here.about, title: name, shared: false, current: id === currentId, saved: true, here: true }, ...servers];
+      return [{ id, name, address: here.about, title: list.some(({ label }) => label === name) ? `${name} · ${here.about}` : name, shared: false, current: id === currentId, saved: true, here: true }, ...servers];
     },
 
     /** Opens the server in the place that a number key stands for, counted from 1. */

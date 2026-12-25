@@ -14,6 +14,8 @@ interface Host {
   onAddress(): void;
   /** The page is the one that people see, without a menu or a screen of the app above it. */
   inFront(): boolean;
+  /** Whether the server has its address now. Only one on this computer can lose it to another program. */
+  there(): boolean;
   /** Whether the server answers, and is neither too old nor too new. */
   reached(): Promise<SessionState>;
   /** Makes sure that the person of this connection is signed in. Null if it has no person. */
@@ -44,12 +46,12 @@ export interface ServerView {
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, inFront, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, inFront, there, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
   let prepared: { address: string } | null = null;
-  guardSession(own, server, address => address === prepared?.address, account, ready);
+  guardSession(own, server, address => address === prepared?.address, account, ready, there);
   serveFiles(own, server);
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
