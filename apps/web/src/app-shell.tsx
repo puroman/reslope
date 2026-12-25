@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
-import { Link } from "react-router";
-import { PanelLeft, Plug } from "lucide-react";
+import { Link, useLocation } from "react-router";
+import { PanelLeft, Settings } from "lucide-react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
 import { cn } from "@reslope/ui/cn";
 import { Button, Count, NavItem, Tile, Tooltip } from "@reslope/ui/design";
+import { ConnectAgent } from "@reslope/ui/guide/connect-agent";
 import { useUi } from "@reslope/ui/runtime";
 import NotificationBell from "@reslope/ui/notifications";
 import { useShortcut, type useFeedRail } from "@reslope/ui/feed/rail-header";
@@ -48,7 +49,8 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, chi
   side: ReactNode;
   children: ReactNode;
 }) {
-  const { t, path, siteName } = useUi();
+  const { t, siteName } = useUi();
+  const { pathname } = useLocation();
   useEffect(() => { for (const mark of ["data-rail-pref", "data-view-pref"]) document.documentElement.removeAttribute(mark); }, []);
   return <ShellContext.Provider value={{ rail, account, hasSessionHint, refreshAuth }}>
     {/* Before first paint, apply the remembered rail state so a collapsed rail never opens and then closes. The desktop app has no HTML to correct. */}
@@ -64,7 +66,10 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, chi
         </div>
         {side}
         <nav className="app-side-foot mt-auto grid gap-0.5 pt-4" aria-label={t("Navigation")}>
-          <NavItem href={path("/for-agents")} icon={<Plug />}>{t("Connect an agent")}</NavItem>
+          {/* Everyone else finds it in the menu under their picture. */}
+          {!account.loading && !account.user && !account.oidcEnabled &&
+            <NavItem href="/account" icon={<Settings />} aria-current={pathname === "/account" ? "page" : undefined}>{t("Settings")}</NavItem>}
+          <ConnectAgent place="sidebar" current={pathname.startsWith("/for-agents")} />
         </nav>
       </aside>
       <main className={panelClass} id="main" tabIndex={-1}>
@@ -84,7 +89,7 @@ export function AccountCluster({ account, hasSessionHint, refreshAuth }: Pick<Sh
   </div>;
 }
 
-export function AppHead({ title, count, menu, actions }: { title: ReactNode; count: ReactNode; menu?: ReactNode; actions: ReactNode }) {
+export function AppHead({ title, count, menu, actions }: { title: ReactNode; count?: ReactNode; menu?: ReactNode; actions?: ReactNode }) {
   const { t } = useUi();
   const { rail, ...account } = useShell();
   const label = t("Toggle sidebar");

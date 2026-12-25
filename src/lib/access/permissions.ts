@@ -44,7 +44,7 @@ export function capabilities(person: Conditions, site: Site, grants: Permission[
   function reason() {
     if (person.suspended) return removed;
     if (allows("site.content.edit")) return null;
-    if (!person.signedIn) return creator ? "Sign in and add this site to your account from your Account page" : login;
+    if (!person.signedIn) return creator ? "Sign in and add this site to your account in Settings" : login;
     return site.ownerId ? noEdit : "This site has no account owner; use the creating browser or ask an administrator to assign ownership";
   }
   return {
