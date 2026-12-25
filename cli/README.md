@@ -303,10 +303,10 @@ reslope export SLUG --with-data -o all.zip   # the files, with the data in .arti
 ```
 
 - Without `--with-data` a copy starts with empty data. With it, the copy gets the shared data that you can read. Values that
-  belong to one person are never copied.
+  belong to one person are never copied. The numbers in the result were counted just before the copy.
 - If the data cannot be copied, nothing is copied and the command says why, for example `data_copy_disabled`. It never makes a
   copy without the data instead.
-- `--data-copy` is for the owner. While it is `on`, which is the default, whoever can open the artifact can copy the data they can read
+- `set --data-copy` is for the owner. It takes one artifact and no other option. While it is `on`, which is the default, whoever can open the artifact can copy the data they can read
   there. `off` counts for the owner too. `fork --check` shows the owner which it is (`othersMayCopy`).
 - `export --with-data` needs the right to manage the data. It writes only to a new file that only you can read, because the file holds what
   people entered. The default name is `<slug>-with-data.zip`. It cannot be combined with `--manifest`.
@@ -319,7 +319,8 @@ reslope transfer SLUG --to bo@example.com --dry-run   # what would happen
 reslope transfer SLUG --to bo@example.com             # asks first; scripts and --json need --yes
 ```
 
-Only the owner can do this, for one artifact at a time. The new owner must be a member of the artifact's workspace who has signed in with this
+Only the owner can do this, signed in as a person, for one artifact at a time. The operator token cannot: it can only give an artifact
+without an owner to an account, with `reslope admin artifacts set-owner`. The new owner must be a member of the artifact's workspace who has signed in with this
 verified address, and no guest. **You cannot take it back:** only the new owner can return it, or an administrator who gives a reason.
 
 | What | Afterwards |

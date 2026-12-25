@@ -1,11 +1,19 @@
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { strFromU8, unzipSync } from "fflate";
-import { expect } from "vitest";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { expect, vi } from "vitest";
 import { administrator, controls, nasty } from "./administrator.js";
 import type { FakeServer } from "./fake-server.js";
 import { it } from "./workspace.js";
 
+/** Runs once a new file is there, before anything is in it. */
+let created: ((file: string) => void) | undefined;
+vi.mock("node:fs/promises", async original => {
+  const fs = await original<typeof import("node:fs/promises")>();
+  const announce = <T>(file: unknown, result: T) => { created?.(String(file)); return result; };
+  return { ...fs, open: async (...args: Parameters<typeof fs.open>) => announce(args[0], await fs.open(...args)),
+    writeFile: async (...args: Parameters<typeof fs.writeFile>) => { await fs.writeFile(...args); if (args[1] === "") announce(args[0], undefined); } };
+});
 const OWNER = "owner@example.com", BO = "bo@example.com";
 type Options = NonNullable<Parameters<typeof administrator>[1]>;
 /** An artifact of `owner` with two versions, and commands as one person. */
@@ -35,14 +43,18 @@ it("fork --with-data copies the data, and says how much and what stays behind", 
   const { me, copies } = await setup(server), { code, value } = await me("fork")("tide", "--with-data", "--json");
   expect({ code, value }).toMatchObject({ code: 0, value: { slug: copies()[0].slug, data: { state: "ready", documents: 3, collections: 2 }, notCopied: expect.stringContaining("belong to one person") } });
   expect(copies()[0].data).toEqual({ documents: 3, collections: 2 });
-  expect((await me("fork")("tide", "--with-data")).out).toMatch(/^Copied tide: http[^]*documents: 3, collections: 2[^]*Not copied: values that belong to one person/);
+  expect((await me("fork")("tide", "--with-data")).out).toMatch(/^Copied tide: http[^]*Counted just before the copy: documents: 3, collections: 2[^]*Not copied: values that belong to one person/);
 });
 
 it("fork --with-data copies nothing when the data cannot come along", async ({ server }) => {
   const { me, page, sent, copies } = await setup(server, { documents: 3, collections: 2, copyOff: true });
   expect(await me("fork")("tide", "--with-data", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "data_copy_disabled", message: expect.stringMatching(/^Nothing was copied\. The owner has turned off/) } });
-  page.data = undefined;
-  expect(await me("fork")("tide", "--with-data", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "no_shared_data", message: expect.stringMatching(/^Nothing was copied\. It has no shared data/) } });
+  // Without documents that this person can copy, the server still says that it is ready.
+  for (const data of [undefined, { documents: 0, collections: 0 }]) {
+    page.data = data;
+    expect(await me("fork")("tide", "--with-data", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "no_shared_data", message: expect.stringMatching(/^Nothing was copied\. It has no shared data/) } });
+    expect(await me("fork")("tide", "--check", "--json")).toMatchObject({ code: 0, value: { canCopyData: false } });
+  }
   expect(sent()).toEqual([]);
   // Turned off, full or broken between the look and the copy.
   page.data = { documents: 1, collections: 1 };
@@ -85,14 +97,15 @@ it("fork --check only looks, and tells the owner whether others may", async ({ s
   expect(sent()).toEqual([]);
 });
 
-it("set --data-copy saves it, alone or with the other changes of one artifact", async ({ server }) => {
+it("set --data-copy saves it for one artifact, and stands alone", async ({ server }) => {
   const { me, as, other, page, sent } = await setup(server);
-  expect(await me("set")("tide", "--data-copy", "off", "--title", "Ebb", "--json")).toMatchObject({ code: 0, value: { title: "Ebb", dataCopy: false } });
+  expect(await me("set")("tide", "--data-copy", "off", "--json")).toMatchObject({ code: 0, value: { slug: "tide", dataCopy: false, means: expect.stringContaining("not even you") } });
   expect(page.data!.copyOff).toBe(true);
-  expect((await me("set")("tide", "--data-copy", "on")).out).toMatch(/copying the data: on\. Whoever can open the artifact can copy the shared data they can read/);
+  expect((await me("set")("tide", "--data-copy", "on")).out).toMatch(/^Copying the data: on\. Whoever can open the artifact can copy the shared data they can read/);
   expect(await as(other, "set")("tide", "--data-copy", "off", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "forbidden", message: expect.stringContaining("Only the owner") } });
   const before = sent().length;
-  for (const args of [["tide", "wind", "--data-copy", "on"], ["tide", "--data-copy", "maybe"], ["..", "--data-copy", "on"], ["tide", "--data-copy", "on", "--folder", "none", "--dry-run"]])
+  for (const args of [["tide", "wind", "--data-copy", "on"], ["tide", "--data-copy", "maybe"], ["..", "--data-copy", "on"], ["tide", "--data-copy", "on", "--dry-run"],
+    ...[["--title", "Ebb"], ["--description", ""], ["--tags", ""], ["--folder", "none"]].map(other => ["tide", "--data-copy", "on", ...other])])
     expect(await me("set")(...args, "--json")).toMatchObject({ code: 2, value: undefined });
   expect(sent()).toHaveLength(before);
 });
@@ -125,6 +138,29 @@ it("export --with-data writes nothing when the data is not in the answer", async
     expect(await me("export", reply("/export", "GET", () => new Response(body)))("tide", "--with-data", "--out", file, "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringMatching(/^Nothing was written/) } });
   page.visibility = "public";
   expect(await as(other, "export")("tide", "--with-data", "--out", file, "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "forbidden" } });
+  expect(existsSync(file)).toBe(false);
+});
+
+it("export --with-data writes only into the file that it made", async ({ dir, server }) => {
+  const { me } = await setup(server), file = join(dir, "tide.zip");
+  // Somebody puts another file, open to everybody, in its place.
+  created = path => { if (path !== file) return; renameSync(file, file + ".moved"); writeFileSync(file, "theirs", { mode: 0o644 }); };
+  try { await me("export")("tide", "--with-data", "--out", file); }
+  finally { created = undefined; }
+  expect(readFileSync(file, "utf8")).toBe("theirs");
+  expect(statSync(file + ".moved").mode & 0o777).toBe(0o600);
+});
+
+it("export --with-data writes nothing when the zip cannot be read to its end", async ({ dir, server }) => {
+  const { me } = await setup(server), file = join(dir, "tide.zip");
+  // A zip64 archive whose second entry lacks the size it refers to. The data comes first.
+  const zip = Buffer.from(zipSync({ ".artifact-data/snapshot.sqlite": strToU8("SQLite"), "index.html": strToU8("new") })), end = zip.length - 22, start = zip.readUInt32LE(end + 16);
+  zip.writeUInt32LE(0xffffffff, zip.lastIndexOf(Buffer.from([0x50, 0x4b, 1, 2])) + 20);
+  const record = Buffer.alloc(56), locator = Buffer.alloc(20);
+  record.writeUInt32LE(0x06064b50, 0); record.writeUInt32LE(2, 32); record.writeUInt32LE(start, 48);
+  locator.writeUInt32LE(0x07064b50, 0); locator.writeUInt32LE(end, 8);
+  const broken = Buffer.concat([zip.subarray(0, end), record, locator, zip.subarray(end)]);
+  expect(await me("export", reply("/export", "GET", () => new Response(broken)))("tide", "--with-data", "--out", file, "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringMatching(/^Nothing was written/) } });
   expect(existsSync(file)).toBe(false);
 });
 
@@ -180,6 +216,18 @@ it("transfer sends nothing to the present owner, and refuses who may not and wha
   expect(state.requests).toEqual([]);
 });
 
+it("transfer is only for the owner, signed in as a person", async ({ server }) => {
+  const { as, other, page, state, sent } = await setup(server);
+  for (const flag of ["--yes", "--dry-run"])
+    expect(await as(state.operatorToken, "transfer")("tide", "--to", OWNER, flag, "--json")).toMatchObject({ code: 2, value: undefined, error: { code: "usage", message: expect.stringContaining("reslope admin artifacts set-owner SLUG EMAIL") } });
+  // Somebody whom the server lets manage it, but who does not own it.
+  page.visibility = "public";
+  const manager = reply("/tide", "GET", () => Response.json({ title: "Tide", permissions: { canDelete: true } }));
+  for (const flag of ["--yes", "--dry-run"])
+    expect(await as(other, "transfer", manager)("tide", "--to", OWNER, flag, "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "forbidden", message: expect.stringContaining("Only its owner can") } });
+  expect(sent()).toEqual([]);
+});
+
 it("transfer passes on why the server refuses", async ({ server }) => {
   const { me, page, state, id } = await setup(server), to = async (email: string) => (await me("transfer")("tide", "--to", email, "--yes", "--json"));
   expect(await to("nobody@example.com")).toMatchObject({ code: 1, value: undefined, error: { code: "user_not_found", message: expect.stringMatching(/^Nothing was handed over\. .*No user with this email/) } });
@@ -187,7 +235,7 @@ it("transfer passes on why the server refuses", async ({ server }) => {
   expect(await to(BO)).toMatchObject({ code: 1, value: undefined, error: { code: "forbidden", message: expect.stringMatching(/^Nothing was handed over\. .*active member of this workspace$/) } });
   expect(page.owner).toBe(id(OWNER));
   page.owner = null;
-  expect(await to(BO)).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("Add anonymous artifacts to your account") } });
+  expect(await to(BO)).toMatchObject({ code: 1, value: undefined, error: { code: "forbidden", message: expect.stringContaining("has to be added to an account first") } });
 });
 
 it("transfer after a lost or strange answer never says done, and names a command that only looks", async ({ server }) => {
