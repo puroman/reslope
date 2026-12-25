@@ -1,6 +1,6 @@
 /** `reslope admin tag-groups`, `admin preview-key` and `admin maintenance`. */
 import { Argument, type Command } from "commander";
-import { readSettings } from "./admin-config.js";
+import { cleaning, invalid, readSettings } from "./admin-config.js";
 import { count, when, type AdminTools } from "./admin-shared.js";
 import type { Session } from "./cli.js";
 import type { PreviewKey, ReslopeClient, TagGroup } from "./client.js";
@@ -125,11 +125,10 @@ function previewKey(admin: Command, { emit, io, confirmation, next }: Session, {
         if (dryRun) return report({ title, before, after: { revision: null, updatedAt: null }, effects, dryRun });
         await confirm([t("Replace the preview key, {key}?", { key: name(before) }), ...effects]);
         const look = next("admin preview-key status");
-        /** The server replaces only the revision that was read, so one comparison tells what happened. */
         const doubt = async () => {
           const now = await c.previewKey().catch(() => undefined), values = { old: before.revision, now: now?.revision ?? "", look };
-          if (!now?.revision) return t("The server did not confirm the change, and its status cannot be read, so nobody knows whether the key was replaced. Look with {look} before you repeat this: if the revision is not {old} any more, the key was replaced.", values);
-          return now.revision === before.revision ? t("The server did not confirm the change. The revision is still {old}, so the key was not replaced. You can repeat the command.", values)
+          if (!now?.revision) return t("The server did not confirm the change, and the revision cannot be read, so nobody knows whether the key was replaced. Look with {look}: if the revision is not {old} any more, it was.", values);
+          return now.revision === before.revision ? t("The server did not confirm the change. The revision was still {old} when it was read, but the first request may still finish. Look again with {look} before you decide.", values)
             : t("The server did not confirm the change, but the revision changed from {old} to {now}: the key was replaced, by this command or by somebody else at the same time. Do not repeat the command, or it is replaced again.", values);
         };
         try { report({ title, before, after: await save(() => c.rotatePreviewKey(before.revision), { need: ["revision", "updatedAt"], doubt }), effects }); }
@@ -152,7 +151,7 @@ interface Task {
   /** Without it the task removes nothing, so nobody is asked. */
   question?: string;
   summary(result: Result): string[];
-  /** How many things failed. They stay, and the next run tries them again. */
+  /** How many things failed. The next run tries them again. */
   failed?(result: Result): number;
   more?(result: Result): boolean;
 }
@@ -166,8 +165,8 @@ const tasks: Record<string, Task> = {
     question: "Remove the files of deleted artifacts for good?",
     effects: [
       t("Artifacts that were deleted longer ago than RESLOPE_DELETED_RETENTION_DAYS lose their files, comments and shared data for good. Nobody can recover them after that."),
+      t("A removal that has begun is finished, whatever the setting says now."),
       t("The setup in \"reslope admin status\" shows the number of days, and \"reslope admin artifacts list --state deleted\" the artifacts."),
-      t("One run removes at most 100 artifacts."),
     ],
     summary: ({ purged }) => [count(n(purged), "{n} artifact was removed for good.", "{n} artifacts were removed for good.")],
     failed: ({ errors }) => n(errors), more: ({ purged, errors }) => n(purged) + n(errors) >= 100,
@@ -176,7 +175,7 @@ const tasks: Record<string, Task> = {
     question: "Delete old artifacts without an owner?", setting: "anonSiteTtlDays",
     effects: [
       t("Artifacts that were published without an account, that nobody took over and nobody changed for that long, are deleted."),
-      t("\"admin artifacts undelete\" brings one back until the server starts to remove its files. One run deletes at most 500."),
+      t("\"admin artifacts undelete\" brings one back until the server starts to remove its files."),
     ],
     off: t("It is 0, so nothing is deleted."),
     summary: ({ expired }) => [count(n(expired), "{n} artifact was deleted.", "{n} artifacts were deleted.")], more: ({ expired }) => n(expired) >= 500,
@@ -193,7 +192,7 @@ const tasks: Record<string, Task> = {
   },
   "sweep-uploads": {
     question: "Remove unfinished uploads for good?",
-    effects: [t("Uploads that began more than 6 hours ago and were never published lose their files for good. Whoever still needs one starts it again. An upload that is being published right now stays. No setting decides this.")],
+    effects: [t("Uploads that began more than 6 hours ago and were never published lose their files for good. No setting decides this.")],
     summary: ({ swept }) => [count(n(swept), "{n} unfinished upload was older than 6 hours.", "{n} unfinished uploads were older than 6 hours.")],
   },
   "backfill-text": {
@@ -205,7 +204,7 @@ const tasks: Record<string, Task> = {
     question: "Remove stored files that nothing uses for good?",
     effects: [
       t("Stored files that belong to no artifact, no version and no open upload are removed for good, once they are an hour old. Deleted artifacts that can still be recovered keep theirs."),
-      t("Pictures of comments that nobody can see any more go too, at most 100 in one run: those that were never sent for 7 days, and those of deleted comments. The server does not count them. No setting decides this."),
+      t("Pictures of comments that nobody can see any more go too. The server does not count them. No setting decides this."),
     ],
     summary: result => {
       const { dryRun, scannedVersions, orphanVersions, skippedByGrace, deletedVersions, orphanContentObjects } = result, old = n(orphanVersions) - n(skippedByGrace);
@@ -223,19 +222,23 @@ const PASSES = 40;
 
 function maintenance(admin: Command, { emit, confirmation }: Session, { asAdmin, save, say }: AdminTools) {
   const group = admin.command("maintenance").description(t("Run a maintenance task of the server now"));
-  group.command("run").description(t("Run one task now. The server also runs all of them itself about once an hour, except reconcile"))
+  group.command("run").description(t("Run one task now. The server also runs all of them itself, except reconcile"))
     .addArgument(new Argument("<task>", t("purge-deleted, expire-anonymous, prune-audit, sweep-uploads, backfill-text or reconcile")).choices(Object.keys(tasks)))
     .option("--dry-run", t("only for reconcile: count what would be removed, and remove nothing")).option("--yes", sure())
-    .addHelpText("after", asks() + " " + t("backfill-text removes nothing and does not ask.") + "\n\n" + Object.entries(tasks).map(([name, { effects, setting }]) =>
+    .addHelpText("after", asks() + " " + t("backfill-text removes nothing and does not ask.") + " " + t(cleaning) + "\n\n" + Object.entries(tasks).map(([name, { effects, setting }]) =>
       [name + ":", ...setting ? [t("The setting {setting} decides.", { setting })] : [], ...effects].join(" ")).join("\n"))
     .action((name: string, { dryRun, yes }: Flags) => {
       const task = tasks[name], { question, setting, off, summary, failed, more } = task;
       if (dryRun && name !== "reconcile") usage(t("The server has no preview for {task}, only for reconcile. Nothing was sent. What it does: reslope admin maintenance run --help", { task: name }));
       const confirm = question ? confirmation(yes ?? dryRun) : undefined;
       return asAdmin(async c => {
-        const readDays = async () => setting === undefined ? undefined : (await readSettings(c)).find(row => row.key === setting)?.value;
+        const readDays = async () => {
+          const row = setting === undefined ? undefined : (await readSettings(c)).find(row => row.key === setting);
+          // The logs are safe from a saved value that is not valid. Old artifacts are not: there the environment counts.
+          return row && name === "prune-audit" && invalid(row) ? t("not a valid number of") : row?.value;
+        };
         const days = await readDays();
-        const effects = [...setting === undefined ? [] : [t("The setting {setting} decides: {days} days.", { setting, days: days ?? "?" }) + (days === 0 ? " " + off : "")], ...task.effects];
+        const effects = [...setting === undefined ? [] : [t("The setting {setting} decides: {days} days.", { setting, days: days ?? "?" }) + (days === 0 ? " " + off : typeof days === "string" ? " " + t("Until that is corrected, nothing is removed.") : "")], ...task.effects];
         if (confirm && !dryRun) {
           await confirm([t(question!), ...effects]);
           const now = yes ? days : await readDays();
@@ -243,7 +246,7 @@ function maintenance(admin: Command, { emit, confirmation }: Session, { asAdmin,
         }
         /** `dryRun` is always said for reconcile: what the server does without it is not the same at all its addresses. */
         const once = async () => (await save(() => c.runMaintenance(name, name === "reconcile" ? !!dryRun : undefined), { need: ["result"],
-          doubt: () => question && !dryRun ? t("The server did not confirm the end of the task, so it may have run, in full or in part. You can run it again: what is gone already does not matter to it.") : t("The server did not confirm the end of the task. You can run it again.") })).result;
+          doubt: () => question && !dryRun ? t("The server did not confirm the end of the task, so it may have run, in full or in part, or still be running. You can run it again: what is gone already does not matter to it.") : t("The server did not confirm the end of the task. You can run it again.") })).result;
         const show = (result: Result) => {
           const left = more?.(result) ?? false;
           emit({ task: name, dryRun, effects, result, moreMayRemain: left }, () => say([
@@ -257,7 +260,7 @@ function maintenance(admin: Command, { emit, confirmation }: Session, { asAdmin,
           try { part = await once(); }
           catch (error) {
             show(result);
-            throw new CliError("", EXIT.partly, { cause: error });
+            throw new CliError(t("The text was read only in part, because a later pass failed.") + "\n" + describe(error).message, EXIT.partly, { cause: error });
           }
           // Each pass tries again what failed before, so only the last number counts.
           result = { ...part, indexed: n(result.indexed) + n(part.indexed), skipped: n(result.skipped) + n(part.skipped) };
@@ -265,7 +268,7 @@ function maintenance(admin: Command, { emit, confirmation }: Session, { asAdmin,
         }
         show(result);
         const errors = failed?.(result) ?? 0;
-        if (errors) throw new CliError(count(errors, "{n} item failed and stays as it was. The log of the server has the reason, and the next run tries again.", "{n} items failed and stay as they were. The log of the server has the reason, and the next run tries again."), EXIT.partly);
+        if (errors) throw new CliError([count(errors, "{n} item failed.", "{n} items failed."), ...question ? [t("What failed may already be partly removed and impossible to recover.")] : [], t("The log of the server has the reason, and the next run tries again.")].join(" "), EXIT.partly);
       });
     });
 }

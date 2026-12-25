@@ -515,15 +515,18 @@ reslope admin maintenance run reconcile --dry-run
 
 - **`config get [KEY...]`** shows each value, whether it is saved on the server or comes from the environment, the environment
   variable and its value, the allowed values, and when it was changed. The names come from the server.
-- **`config set KEY=VALUE...`** saves settings. They count before the environment, for everybody and at once; other processes of
-  the same server follow within half a minute. A list has commas between its entries and replaces the old list. `KEY=,` saves
+- **`config set KEY=VALUE...`** saves settings. They count before the environment, for everybody; other processes of
+  the same server follow a little later. A list has commas between its entries and replaces the old list. `KEY=,` saves
   an empty list. `KEY=` exits with 2, because the server would read it as "use the environment again".
 - **`config unset KEY...`** removes saved values, so that the environment variable or its default decides again.
 - **All settings of one call are saved together or none.** A setting that is named twice, or that the server does not have,
   exits with 2.
-- **Both always ask first,** with the old and new values and what they do: what a number of days deletes, what happens to people
-  and apps that are signed in already, and whether a sign-in rule could lock out everybody. Read `effects` with `--json`.
-  The command cannot see the company domains (`RESLOPE_ALLOWED_EMAIL_DOMAINS`), so it warns whenever only they are left.
+- **Both always ask first,** with the old and new values and what they do: what is deleted, who gets or loses access, and
+  whether a sign-in rule could lock out everybody. Read `effects` with `--json`. The command cannot see the company domains
+  (`RESLOPE_ALLOWED_EMAIL_DOMAINS`), so it warns whenever only they are left.
+- **A number of days** does not delete at once. The server cleans up when people use it, at most about once an hour and in
+  portions, so on a quiet server it can take longer. A saved number that is not valid stops the cleaning of logs and
+  notifications; it starts again when you replace or unset it.
 - `changed` says whether the server changed anything, and `changedKeys` which settings. Saving the value that the environment
   has already is a change too: from then on the variable no longer decides.
 
@@ -533,8 +536,10 @@ reslope admin maintenance run reconcile --dry-run
   only removes the filter: the tags stay on the artifacts. A `label` of `null` means that there is no such group.
 - **`preview-key rotate`** ends every preview address in use. People who have an artifact open reload the page; links, passcodes
   and sign-ins stay. **Do not repeat it blindly:** every successful call replaces the key again. If the answer got lost, the
-  command compares the revision and says whether the key was replaced. The secret itself is never shown.
-- **`maintenance run TASK`** runs one task now. The server also runs all of them itself about once an hour, except `reconcile`.
+  command reads the revision again and says what it was; the first request may still finish, so look at `status` before you
+  decide. The secret itself is never shown.
+- **`maintenance run TASK`** runs one task now. The server also runs all of them itself, except `reconcile`: when
+  people use it, at most about once an hour and in portions, so on a quiet server it can take longer.
 
 | Task | What it does | What decides |
 | --- | --- | --- |
@@ -548,7 +553,8 @@ reslope admin maintenance run reconcile --dry-run
 - **Only `reconcile` has `--dry-run`,** because the server has no preview for the others: there it exits with 2 before anything
   is sent. The preview does not count the pictures of comments.
 - `result` with `--json` is the server's own answer. `moreMayRemain` says that another run may find more. If something failed,
-  the exit code is 5.
+  the exit code is 5. What failed in a task that removes something may already be partly removed and impossible to recover. A
+  removal of a deleted artifact that has begun is finished, whatever the setting says now.
 - **Changed meanwhile:** after your `yes` the settings, the group or the number of days are read again. If they are not as you saw
   them, nothing is sent and the exit code is 4. For the key, the server checks the revision itself.
 

@@ -133,8 +133,11 @@ export class Library {
   /** A setting with a saved value has a time. Without one the environment counts. */
   settings: AdminSetting[] = [
     choice("createPolicy", "RESLOPE_CREATE_POLICY", ["open", "login", "token"], "open"),
+    choice("defaultViewerAccess", "RESLOPE_DEFAULT_VIEWER_ACCESS", ["edit", "view"], "edit"),
+    choice("defaultComments", "RESLOPE_DEFAULT_COMMENTS", ["on", "off"], "on"),
     choice("defaultVisibility", "RESLOPE_DEFAULT_VISIBILITY", ["public", "unlisted", "private"], "private"),
     environment("anonSiteTtlDays", "RESLOPE_ANON_SITE_TTL_DAYS", "int", 0),
+    environment("notificationRetentionDays", "RESLOPE_NOTIFICATION_RETENTION_DAYS", "int", 90),
     environment("auditRetentionDays", "RESLOPE_AUDIT_RETENTION_DAYS", "int", 0),
     environment("oauthClientHosts", "RESLOPE_OAUTH_CLIENT_HOSTS", "list", ""),
     choice("oauthDcr", "RESLOPE_OAUTH_DCR", ["on", "off"], "on"),

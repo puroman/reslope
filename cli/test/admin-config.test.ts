@@ -81,6 +81,11 @@ it("set stops before it sends anything when a value cannot be right", async ({ s
   ] as [string[], RegExp][]) expect(await config(server)("set", ...args, "--yes", "--json"), args.join(" ")).toMatchObject({ code: 2, value: undefined, error: { code: "usage", message: expect.stringMatching(message) } });
   expect((await config(server)("unset", "oauthDcr", "oauthDcr", "--yes")).code).toBe(2);
   expect(writes(server)).toEqual([]);
+  // JSON would make null of the first, which returns the setting to the environment.
+  server.state.requests = [];
+  for (const number of ["9".repeat(309), "9007199254740992"])
+    expect(await config(server)("set", "auditRetentionDays=" + number, "createPolicy=login", "--yes", "--json")).toMatchObject({ code: 2, value: undefined, error: { code: "usage", message: expect.stringMatching(/auditRetentionDays: this number is too high/) } });
+  expect(server.state.requests).toEqual([]);
 });
 
 it("a comma saves an empty list, which is not the same as the environment", async ({ server }) => {
@@ -140,6 +145,7 @@ it("sends nothing when a setting changed during the question", async ({ server }
   expect(writes(server)).toEqual([]);
   expect(await during(() => put(server, "createPolicy", { value: "token" }), "set", "createPolicy=token")).toMatchObject({ code: 0, out: expect.stringMatching(/^Nothing changed/) });
   expect(writes(server)).toEqual([]);
+  expect(await during(() => put(server, "oauthClientHosts", { value: "example.org" }), "set", "oauthAppSchemes=zed")).toMatchObject({ code: 4, out: "" });
   // Another setting does not matter.
   expect(await during(() => put(server, "oauthDcr", { value: "off" }), "set", "createPolicy=token")).toMatchObject({ code: 0 });
   expect(setting(server, "oauthDcr").value).toBe("off");
@@ -172,19 +178,61 @@ it("passes on the refusal and says who may", async ({ server }) => {
 });
 
 it("says what the settings do to people, apps and artifacts that are there already", async ({ server }) => {
-  expect(await effects(server, "createPolicy=token")).toMatch(/personal tokens and their connected apps are refused from now on[^]*can still save new versions/);
+  expect(await effects(server, "createPolicy=token")).toMatch(/their tokens and their apps no longer can[^]*can still save new versions/);
   expect(await effects(server, "createPolicy=login")).toMatch(/without an account stops/);
   expect(await effects(server, "anonSiteTtlDays=30")).toMatch(/for 30 days, also those that exist today[^]*undelete/);
-  expect(await effects(server, "auditRetentionDays=90")).toMatch(/older than 90 days for good[^]*does not bring back/);
-  expect(await effects(server, "oauthClientHosts=chatgpt.com")).toMatch(/connected already[^]*within an hour[^]*at most 90 days/);
-  expect(await effects(server, "oauthDcr=off")).toMatch(/for the first time[^]*can connect again/);
-  expect(await effects(server, "oauthAppSchemes=zed")).toMatch(/new schemes/);
-  put(server, "oauthAppSchemes", { value: "zed,windsurf" });
-  expect(await effects(server, "oauthAppSchemes=zed")).toMatch(/removed windsurf\n {2}Programs that return to a scheme that is gone/);
+  for (const [change, text] of [["auditRetentionDays=90", /older than 90 days for good[^]*does not bring them back/], ["notificationRetentionDays=9", /older than 9 days for good/]] as const) {
+    expect(await effects(server, change)).toMatch(text);
+    expect(await effects(server, change)).toMatch(/when people use it, at most about once an hour and in portions, so on a quiet server it can take longer/);
+  }
+  expect(await effects(server, "oauthClientHosts=chatgpt.com")).toMatch(/oauthAppSchemes does not count[^]*connected already may stay/);
+  expect(await effects(server, "oauthDcr=off")).toMatch(/for the first time any more/);
+});
+
+it("says that a publication without an account always takes the default access, and what does not count for it", async ({ server }) => {
+  const visibility = await effects(server, "defaultVisibility=public");
+  expect(visibility).toMatch(/Without an account it always counts; with one, RESLOPE_DEFAULT_AUDIENCE/);
+  expect(visibility).toMatch(/Public means that everybody/);
+  expect(await effects(server, "defaultVisibility=unlisted")).not.toMatch(/Public means/);
+  expect(await effects(server, "defaultComments=off")).toMatch(/does not count for artifacts published without an account/);
+  for (const [value, before] of [["view", "edit"], ["edit", "view"]]) {
+    put(server, "defaultViewerAccess", { value: before });
+    expect(await effects(server, "defaultViewerAccess=" + value)).toMatch(/does not count for artifacts without an owner/);
+  }
+});
+
+it("describes additional app schemes together with the hosts, as both are after the call", async ({ server }) => {
+  const additional = /additional: some editors and apps work without being listed/, none = /does not count while oauthClientHosts has entries/;
+  put(server, "oauthAppSchemes", { value: "vscode,zed" });
+  const removed = await effects(server, "oauthAppSchemes=zed");
+  expect(removed).toMatch(additional);
+  expect(removed).toMatch(/need a removed scheme/);
+  expect(removed).not.toMatch(/added scheme|a day|90 days/);
+  expect(await effects(server, "oauthAppSchemes=vscode,zed,windsurf")).toMatch(/added scheme/);
+  const limited = await effects(server, "oauthClientHosts=example.org", "oauthAppSchemes=windsurf");
+  expect(limited).toMatch(none);
+  expect(limited).not.toMatch(/added scheme|additional/);
+  put(server, "oauthClientHosts", { value: "example.org" });
+  expect(await effects(server, "oauthAppSchemes=windsurf")).toMatch(none);
+  expect(await effects(server, "oauthAppSchemes=windsurf", "oauthClientHosts=,")).toMatch(additional);
+});
+
+it("says what starts when an invalid saved value goes, although the shown value stays", async ({ server }) => {
+  for (const key of ["auditRetentionDays", "notificationRetentionDays"]) {
+    put(server, key, { value: 30, envValue: 30, source: "environment" });
+    for (const args of [["unset", key], ["set", key + "=30"]]) {
+      const { value } = await config(server)(...args, "--dry-run", "--json");
+      expect(value.effects.join("\n"), args.join(" ")).toMatch(/the saved value is not valid and goes\. From now on: 30 \([^]*Nothing was removed while the invalid value was there\. Now it starts again\.[^]*older than 30 days for good/);
+    }
+  }
+  put(server, "auditRetentionDays", { value: 0, envValue: 0, source: "environment" });
+  expect((await config(server)("unset", "auditRetentionDays", "--dry-run", "--json")).value.effects.join("\n")).not.toMatch(/starts again/);
+  put(server, "createPolicy", { value: "open", source: "environment" });
+  expect(await effects(server, "createPolicy=open")).toMatch(/is not valid and goes\. From now on: open \(saved on the server\)\n {2}Everybody who can reach/);
 });
 
 it("says who can no longer sign in, and warns when that is everybody", async ({ server }) => {
-  const lockout = /locks out everybody, also the administrators/, signedIn = /people who are signed in.*refused within about half a minute/;
+  const lockout = /locks out everybody, also the administrators/, signedIn = /people who are signed in can no longer open or change artifacts as themselves\. Their sign-ins and app grants are not removed/;
   // The environment lets one domain in.
   expect(await effects(server, "signInPolicy=restricted")).toMatch(signedIn);
   expect(await effects(server, "signInPolicy=restricted")).not.toMatch(lockout);
@@ -197,8 +245,28 @@ it("says who can no longer sign in, and warns when that is everybody", async ({ 
   expect(await effects(server, "signInDomains=,", "signInEmails=ann@example.com")).not.toMatch(lockout);
   const more = await effects(server, "signInEmails=ann@example.com");
   expect(more).toMatch(/come in as guests/);
-  expect(more).not.toMatch(signedIn);
+  expect(more).not.toMatch(/minute/);
   expect(await effects(server, "signInDomains=other.example")).toMatch(signedIn);
-  expect(await effects(server, "signInPolicy=open")).toMatch(/full member[^]*work again/);
+  expect(await effects(server, "signInPolicy=open")).toMatch(/full member/);
   expect(await effects(server, "createPolicy=token")).not.toMatch(/sign in that/);
+});
+
+it("counts only entries that can match somebody, and warns also when the shown value stays", async ({ server }) => {
+  const lockout = /locks out everybody/, spaced = "a.example b.example";
+  const unset = async (...keys: string[]) => (await config(server)("unset", ...keys, "--dry-run", "--json")).value;
+  put(server, "signInPolicy", { value: "restricted" });
+  put(server, "signInDomains", { value: "a.example,b.example", envValue: spaced });
+  const value = await unset("signInDomains");
+  expect(value).toMatchObject({ settings: [{ value: [spaced] }], before: [{ value: ["a.example", "b.example"] }] });
+  expect(value.effects[0]).toContain(`added ${spaced}; removed a.example, b.example`);
+  expect(value.effects.join("\n")).toMatch(lockout);
+  expect(value.effects.join("\n")).toMatch(/entry with a space in it matches nobody/);
+  // The other way round, two domains come in.
+  put(server, "signInDomains", { value: spaced, envValue: spaced, source: "environment", updatedAt: null });
+  expect((await config(server)("set", "signInDomains=a.example b.example", "--yes", "--json")).value).toMatchObject({ changed: true, settings: [{ value: ["a.example", "b.example"] }], effects: [expect.stringContaining("added a.example, b.example; removed " + spaced), ...Array(3).fill(expect.any(String))] });
+  // Nothing moves, but nobody was and is let in.
+  put(server, "signInDomains", { value: "", envValue: "" });
+  expect((await unset("signInDomains")).effects).toEqual([expect.stringContaining("stays (empty)"), expect.stringMatching(lockout)]);
+  put(server, "signInPolicy", { value: "restricted", envValue: "restricted" });
+  expect((await unset("signInPolicy")).effects.join("\n")).toMatch(lockout);
 });

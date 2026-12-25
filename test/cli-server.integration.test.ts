@@ -416,7 +416,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const guest = async () => (await reslope("guest", "whoami")).code;
     expect(await guest()).toBe(0);
     const { effects } = await admin("config", "set", "signInPolicy=restricted", "--yes");
-    expect(effects.join()).toMatch(/personal tokens and connected apps are refused.*only the company domains are left/);
+    expect(effects.join()).toMatch(/can no longer open or change artifacts as themselves.*only the company domains are left/);
     expect(await guest()).not.toBe(0);
     expect((await reslope("owner", "whoami")).code).toBe(0);
     await admin("config", "set", "signInEmails=Guest@outside.example.test", "--yes");
@@ -482,8 +482,12 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect([existsSync(old), existsSync(fresh), await reads()]).toEqual([false, true, 0]);
 
     for (const task of ["purge-deleted", "expire-anonymous", "prune-audit", "sweep-uploads"]) expect(await run(task, "--yes"), task).toMatchObject({ task, moreMayRemain: false });
-    // The artifacts of the fixture have no files, so their text cannot be read.
-    expect(await reslope(operator, "admin", "maintenance", "run", "backfill-text")).toMatchObject({ code: 5, value: { result: { failed: expect.any(Number) }, moreMayRemain: true }, err: expect.stringContaining("partly_done") });
+    // The artifacts of the fixture have no files, so their text cannot be read. The one that was published can, and that makes a second pass.
+    await database!.pool.query("DELETE FROM site_index WHERE site_id=(SELECT id FROM sites WHERE slug=$1)", [slug]);
+    const { code, value, err } = await reslope(operator, "admin", "maintenance", "run", "backfill-text");
+    expect({ code, err }).toEqual({ code: 5, err: expect.stringContaining("partly_done") });
+    expect([value.result.indexed, value.result.failed, value.moreMayRemain]).toEqual([expect.toSatisfy(n => n >= 1), expect.toSatisfy(n => n >= 1), true]);
+    expect((await admin("log", "--target", "backfill-text")).entries.length).toBeGreaterThanOrEqual(2);
     const { entries } = await admin("log", "--target", "reconcile");
     expect(entries).toHaveLength(1);
   });

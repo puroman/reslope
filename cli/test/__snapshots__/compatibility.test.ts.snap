@@ -385,7 +385,7 @@ Commands:
                              from, the environment variable, the allowed values
                              and the last change
   set [options] <values...>  Save settings on the server. They count before the
-                             environment, for everybody and at once
+                             environment, for everybody
   unset [options] <keys...>  Remove saved values, so that the environment
                              variable or its default decides again
   help [command]             display help for command",
@@ -403,7 +403,6 @@ A value saved on the server counts before the environment variable. "admin confi
   "reslope admin config set": "Usage: reslope admin config set [options] <values...>
 
 Save settings on the server. They count before the environment, for everybody
-and at once
 
 Arguments:
   values      KEY=VALUE; a list has commas between its entries and replaces the
@@ -446,12 +445,11 @@ Options:
 
 Commands:
   run [options] <task>  Run one task now. The server also runs all of them
-                        itself about once an hour, except reconcile
+                        itself, except reconcile
   help [command]        display help for command",
   "reslope admin maintenance run": "Usage: reslope admin maintenance run [options] <task>
 
-Run one task now. The server also runs all of them itself about once an hour,
-except reconcile
+Run one task now. The server also runs all of them itself, except reconcile
 
 Arguments:
   task        purge-deleted, expire-anonymous, prune-audit, sweep-uploads,
@@ -464,14 +462,14 @@ Options:
               nothing
   --yes       do it without asking
   -h, --help  display help for command
-Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. backfill-text removes nothing and does not ask.
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. backfill-text removes nothing and does not ask. The server cleans up when people use it, at most about once an hour and in portions, so on a quiet server it can take longer.
 
-purge-deleted: Artifacts that were deleted longer ago than RESLOPE_DELETED_RETENTION_DAYS lose their files, comments and shared data for good. Nobody can recover them after that. The setup in "reslope admin status" shows the number of days, and "reslope admin artifacts list --state deleted" the artifacts. One run removes at most 100 artifacts.
-expire-anonymous: The setting anonSiteTtlDays decides. Artifacts that were published without an account, that nobody took over and nobody changed for that long, are deleted. "admin artifacts undelete" brings one back until the server starts to remove its files. One run deletes at most 500.
+purge-deleted: Artifacts that were deleted longer ago than RESLOPE_DELETED_RETENTION_DAYS lose their files, comments and shared data for good. Nobody can recover them after that. A removal that has begun is finished, whatever the setting says now. The setup in "reslope admin status" shows the number of days, and "reslope admin artifacts list --state deleted" the artifacts.
+expire-anonymous: The setting anonSiteTtlDays decides. Artifacts that were published without an account, that nobody took over and nobody changed for that long, are deleted. "admin artifacts undelete" brings one back until the server starts to remove its files.
 prune-audit: The setting auditRetentionDays decides. Older entries are removed for good, from the log of the administrators, of the artifacts and of the permissions. Nobody can bring them back.
-sweep-uploads: Uploads that began more than 6 hours ago and were never published lose their files for good. Whoever still needs one starts it again. An upload that is being published right now stays. No setting decides this.
+sweep-uploads: Uploads that began more than 6 hours ago and were never published lose their files for good. No setting decides this.
 backfill-text: The search reads the text of artifacts that it does not know yet. Nothing is removed.
-reconcile: Stored files that belong to no artifact, no version and no open upload are removed for good, once they are an hour old. Deleted artifacts that can still be recovered keep theirs. Pictures of comments that nobody can see any more go too, at most 100 in one run: those that were never sent for 7 days, and those of deleted comments. The server does not count them. No setting decides this.",
+reconcile: Stored files that belong to no artifact, no version and no open upload are removed for good, once they are an hour old. Deleted artifacts that can still be recovered keep theirs. Pictures of comments that nobody can see any more go too. The server does not count them. No setting decides this.",
   "reslope admin preview-key": "Usage: reslope admin preview-key [options] [command]
 
 See the age of the key behind the addresses of previews, and replace it
