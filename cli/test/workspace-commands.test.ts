@@ -376,3 +376,27 @@ it("a token that the server rejects after the list needs a sign-in, and one that
     expect(times, `${status} ${code}`).toBe(asked);
   }
 });
+
+it("members add names exactly one account where the server takes its ID", async ({ server }) => {
+  const { role } = design(server), { state } = server;
+  state.features.push("exact-account");
+  const one = state.account("cy@example.com"), two = state.account("CY@example.com"), silent = state.account("silent@example.com", { emailVerified: false });
+  const add = (options: Parameters<typeof administrator>[1], ...args: string[]) => workspace(server, options)("members", "add", "design", ...args, "--json");
+  expect(await add({}, "cy@example.com")).toMatchObject({ code: 2, error: { code: "several_accounts", message: expect.stringContaining(two.id) } });
+  expect(await add({}, silent.id)).toMatchObject({ code: 1, error: { code: "address_not_verified" } });
+  expect(await add({}, two.id)).toMatchObject({ code: 0, value: { changed: true, member: { userId: two.id, role: "member" } } });
+  expect([role(one.id), role(two.id)]).toEqual([null, "member"]);
+  // The members cannot be read afterwards: nobody else can have been added, so it counts as done.
+  let sent = false;
+  const unread = await add({ intercept: method => { if (method === "PUT") sent = true; else if (sent) return Response.json({}, { status: 500 }); } }, one.id, "--role", "admin");
+  expect(unread).toMatchObject({ code: 0, value: { changed: true, member: { userId: one.id, role: "admin" } } });
+  expect(role(one.id)).toBe("admin");
+});
+
+it("members add adds nobody when the address belongs to another ID by then", async ({ server }) => {
+  const { role } = design(server), { state } = server, cy = state.account("cy@example.com"), other = state.account("other@example.com");
+  state.features.push("exact-account");
+  const moved = await workspace(server, { intercept: method => { if (method === "PUT") { cy.email = "moved@example.com"; other.email = "cy@example.com"; } } })("members", "add", "design", cy.id, "--json");
+  expect(moved).toMatchObject({ code: 4, value: undefined, error: { code: "conflict", message: expect.stringMatching(new RegExp(`${cy.id}.* was not added to this workspace: cy@example.com is not their address`)) } });
+  expect([role(cy.id), role(other.id)]).toEqual([null, null]);
+});

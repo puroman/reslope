@@ -126,6 +126,7 @@ Commands:
                                    but the list needs extra powers (reslope
                                    login --allow) or the operator token of the
                                    server
+  server                           What the server says about itself
   delete [options] <slug...>       Delete artifacts you own. Several are shown
                                    first, and need a yes
   transfer [options] <slug>        Hand an artifact over to a new owner. You
@@ -523,25 +524,25 @@ Find any artifact on the server, take it down, delete it, bring it back, and
 give one without an owner an owner
 
 Options:
-  -h, --help                          display help for command
+  -h, --help                           display help for command
 
 Commands:
-  list [options]                      List artifacts of the whole server with
-                                      their owner, size and state, the last
-                                      changed first
-  take-down [options] <slug>          Take an artifact offline for everybody
-                                      except its owner, people with a role on it
-                                      and administrators. Nothing is removed
-  restore [options] <slug>            End a take-down: the artifact opens again
-                                      for everybody its access allows
-  delete [options] <slug>             Delete an artifact of anybody. It can be
-                                      recovered until the server starts to
-                                      remove its files
-  undelete [options] <slug>           Recover a deleted artifact, until the
-                                      server starts to remove its files
-  set-owner [options] <slug> <email>  Give an artifact without an owner to an
-                                      account. This cannot be undone from here
-  help [command]                      display help for command",
+  list [options]                       List artifacts of the whole server with
+                                       their owner, size and state, the last
+                                       changed first
+  take-down [options] <slug>           Take an artifact offline for everybody
+                                       except its owner, people with a role on
+                                       it and administrators. Nothing is removed
+  restore [options] <slug>             End a take-down: the artifact opens again
+                                       for everybody its access allows
+  delete [options] <slug>              Delete an artifact of anybody. It can be
+                                       recovered until the server starts to
+                                       remove its files
+  undelete [options] <slug>            Recover a deleted artifact, until the
+                                       server starts to remove its files
+  set-owner [options] <slug> <person>  Give an artifact without an owner to an
+                                       account. This cannot be undone from here
+  help [command]                       display help for command",
   "reslope admin artifacts delete": "Usage: reslope admin artifacts delete [options] <slug>
 
 Delete an artifact of anybody. It can be recovered until the server starts to
@@ -584,13 +585,14 @@ Options:
   --dry-run        show the artifact and what would happen, and send no change
   -h, --help       display help for command
 For a deleted artifact, use "admin artifacts undelete".",
-  "reslope admin artifacts set-owner": "Usage: reslope admin artifacts set-owner [options] <slug> <email>
+  "reslope admin artifacts set-owner": "Usage: reslope admin artifacts set-owner [options] <slug> <person>
 
 Give an artifact without an owner to an account. This cannot be undone from here
 
 Arguments:
   slug        slug of the artifact, in full
-  email       address of the new owner
+  person      address of the new owner, or their user ID if the server has the
+              feature exact-account
 
 Options:
   --dry-run   show the artifact and what would happen, and send no change
@@ -1454,7 +1456,7 @@ Options:
   --dry-run         show what would change, and change nothing
   --yes             do it without asking
   -h, --help        display help for command
-New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when its default sharing is restored. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
   "reslope defaults set": "Usage: reslope defaults set [options]
 
 Choose the access that my new artifacts start with
@@ -1476,7 +1478,7 @@ Audiences:
   unlisted  anyone who has the link, without signing in
   public    everybody, and it is listed in Discover
 
-New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when its default sharing is restored. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
   "reslope defaults show": "Usage: reslope defaults show [options]
 
 Show the access that my new artifacts start with, and the default of the
@@ -1485,7 +1487,7 @@ workspace
 Options:
   --workspace <id>  workspace ID (default: your default workspace)
   -h, --help        display help for command
-New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing.",
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when its default sharing is restored.",
   "reslope delete": "Usage: reslope delete [options] <slug...>
 
 Delete artifacts you own. Several are shown first, and need a yes
@@ -1824,7 +1826,7 @@ Options:
   --allow <powers>  add powers for 30 days to the sign-in you have, with commas
                     or repeated: admin, workspaces, sign-ins
   -h, --help        display help for command
---allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace); workspaces (the workspaces you administer: reslope workspace show, rename, and members list, set and remove); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.",
+--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace); workspaces (the workspaces you administer: reslope workspace show, rename, defaults, and members list, set and remove); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.",
   "reslope logout": "Usage: reslope logout [options]
 
 Forget the stored tokens for this server, and end them there
@@ -2115,6 +2117,26 @@ Compatibility alias: use find <keywords>
 Options:
   -n, --limit <n>  maximum results (1-50)
   -h, --help       display help for command",
+  "reslope server": "Usage: reslope server [options] [command]
+
+What the server says about itself
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  info [options]  Show the name, version, ways to sign in and features of the
+                  server. Works without signing in, and sends no token
+  help [command]  display help for command",
+  "reslope server info": "Usage: reslope server info [options]
+
+Show the name, version, ways to sign in and features of the server. Works
+without signing in, and sends no token
+
+Options:
+  --check     also ask whether it is up (/healthz) and ready (/readyz)
+  -h, --help  display help for command
+With --check the exit code is 0 only if both answer well, otherwise 1. Both are at the root of the host, also for a server with a path in its address. "Not reachable from here" is not "down": a gateway can keep them for itself.",
   "reslope set": "Usage: reslope set [options] <slug...>
 
 Change an artifact's title, description, tags, folder or whether others may copy
@@ -2515,10 +2537,13 @@ Commands:
                                        artifacts or publish into it. Nothing is
                                        deleted
   enable [options] <workspace>         Open a disabled workspace again
+  defaults                             The access that new artifacts in a
+                                       workspace start with, and whether viewers
+                                       may edit its artifacts
   members                              List the members of a workspace, add and
                                        remove them, and change their role
   help [command]                       display help for command
-show, rename, and members list, set and remove work with --allow workspaces in the workspaces you administer. create, disable, enable and members add need --allow admin.",
+show, rename, defaults, and members list, set and remove work with --allow workspaces in the workspaces you administer. create, disable, enable and members add need --allow admin.",
   "reslope workspace create": "Usage: reslope workspace create [options] <slug> <name>
 
 Create a workspace with its first administrator. Its slug and ID can never be
@@ -2536,6 +2561,62 @@ Options:
                     no change
   -h, --help        display help for command
 The administrator must have signed in once, and cannot be a guest. If the answer of the server is lost, look at "reslope workspace list" before you repeat the command.",
+  "reslope workspace defaults": "Usage: reslope workspace defaults [options] [command]
+
+The access that new artifacts in a workspace start with, and whether viewers may
+edit its artifacts
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  show <workspace>           Show the access that new artifacts in a workspace
+                             start with, and whether viewers may edit its
+                             artifacts
+  set [options] <workspace>  Choose the access that new artifacts in a workspace
+                             start with, and whether viewers may edit its
+                             artifacts
+  help [command]             display help for command",
+  "reslope workspace defaults set": "Usage: reslope workspace defaults set [options] <workspace>
+
+Choose the access that new artifacts in a workspace start with, and whether
+viewers may edit its artifacts
+
+Arguments:
+  workspace           ID or slug of the workspace, in full
+
+Options:
+  --audience <who>    who can open it; left out, it stays as it is (choices:
+                      "private", "team", "login", "unlisted", "public")
+  --comments <state>  whether readers may comment; left out, it stays as it is
+                      (choices: "on", "off")
+  --viewers <right>   whether viewers may edit, and read the source; also
+                      changes existing artifacts (choices: "view", "edit")
+  --dry-run           show what would change, and change nothing
+  --yes               do it without asking
+  -h, --help          display help for command
+
+Audiences:
+  private   only you, and people whom you gave access
+  team      members of the workspace of each artifact, except guests
+  login     every signed-in person on this server, except guests
+  unlisted  anyone who has the link, without signing in
+  public    everybody, and it is listed in Discover
+
+With --viewers edit, viewers may change the content and read its source. This counts for accounts that the main link lets in by itself (team, login, unlisted, public), not for guests, people who came in with a passcode, or artifacts without an owner. Whoever can open an artifact can download it, with either setting.
+
+It asks if new artifacts would be open to more people, if the workspace followed the default of the server until now, and always for --viewers edit; without a terminal and with --json that needs --yes (otherwise exit code 2). --audience and --comments leave existing artifacts as they are. --viewers changes them at once, except those with a setting of their own. Exit code 4: the defaults changed meanwhile, and nothing was saved. Exit code 5: the first of two changes was saved, and the second was not, or its answer was lost.",
+  "reslope workspace defaults show": "Usage: reslope workspace defaults show [options] <workspace>
+
+Show the access that new artifacts in a workspace start with, and whether
+viewers may edit its artifacts
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+
+Options:
+  -h, --help  display help for command
+Your own defaults, which go first for what you publish, are in: reslope defaults show",
   "reslope workspace disable": "Usage: reslope workspace disable [options] <workspace>
 
 Close a workspace: nobody can open its artifacts or publish into it. Nothing is
@@ -2593,7 +2674,7 @@ Options:
                  "member", "admin")
   --dry-run      show what would happen, and send no change
   -h, --help     display help for command
-Without --role they become a member. The person must have signed in once with a verified address that no other account has, because the server adds by address. Guests cannot be added. Their default workspace stays as it is.",
+Without --role they become a member. The person must have signed in once with a verified address. If several accounts have it, name one by its user ID; a server without the feature exact-account (reslope server info) then adds none of them. Guests cannot be added. Their default workspace stays as it is.",
   "reslope workspace members list": "Usage: reslope workspace members list [options] <workspace>
 
 List members with their role, number of artifacts, default workspace, and what
