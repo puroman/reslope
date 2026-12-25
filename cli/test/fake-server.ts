@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
-import type { LiveNextSteps, SiteKind } from "../src/client.js";
+import type { LinkPerson, LiveNextSteps, ShareLink, SiteKind } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 type Identity = { id: string; email: string | null };
@@ -17,7 +17,7 @@ type Page = {
   officialRevision: number; officialVersionId: string | null;
   mainPolicy?: string; readerAccess?: boolean; followsSharing?: boolean; opens?: Record<string, unknown>[];
 };
-type Link = { policy: string; slug: string; token: string; passcode?: string };
+type Link = Omit<ShareLink, "url" | "status" | "hasPasscode"> & { slug: string; token: string; passcode?: string; revoked?: boolean };
 type Submission = { files: Tree; official?: boolean; title?: string };
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 function fail(status: number, error: string, fields = {}): never {
@@ -70,6 +70,12 @@ function classify(files: Tree): SiteKind {
   }
   if (!paths.some(path => path.endsWith(".html"))) fail(400, "No HTML file found");
   return "folder";
+}
+
+const DAY_MS = 86_400_000;
+function present({ slug, token, passcode, revoked, ...link }: Link): ShareLink {
+  const live = link.expiresAt === null || link.expiresAt > Date.now();
+  return { ...link, hasPasscode: passcode !== undefined, status: revoked ? "revoked" : live ? "live" : "expired" };
 }
 
 const current = (page: Page) => page.versions.at(-1)!;
@@ -191,16 +197,39 @@ export class Library {
     return json({ ...this.save(page, input, "upload", id), editToken: "edit-" + page.slug }, 201);
   }
 
-  private link(page: Page, origin: string, fields: { policy?: string; passcode?: string; expiresInDays?: number; label?: string }) {
-    const { policy = "login", expiresInDays, label = null } = fields;
-    if (!["email", "passcode", "login", "public"].includes(policy)) fail(400, "policy must be one of public / login / email / passcode");
+  private link(page: Page, origin: string, fields: { policy?: ShareLink["policy"]; mode?: ShareLink["mode"]; versionId?: string; passcode?: string; expiresInDays?: number; label?: string }) {
+    const { policy = "login", mode = "view", versionId = null, expiresInDays, label = null } = fields;
+    if (!["people", "passcode", "login", "public"].includes(policy)) fail(400, "policy must be one of public / login / people / passcode");
     if (fields.passcode && policy !== "passcode") fail(400, "A passcode only applies to links with policy=passcode");
-    const token = this.key("shr_");
     const passcode = policy === "passcode" ? fields.passcode ?? "123456" : undefined;
-    const expiresAt = expiresInDays ? Date.now() + expiresInDays * 86_400_000 : null;
-    this.shares.push({ token, policy, passcode, slug: page.slug });
-    return json({ share: { id: this.key("share_"), label, policy, expiresAt }, token,
-      url: origin + "/v/" + token, passcode: fields.passcode ? undefined : passcode }, 201);
+    const link: Link = { id: this.key("share_"), token: this.key("shr_"), slug: page.slug, label, policy, mode, versionId, passcode, createdAt: Date.now(),
+      expiresAt: expiresInDays ? Date.now() + expiresInDays * DAY_MS : null, revision: 0, grants: [] };
+    this.shares.push(link);
+    return json({ share: present(link), token: link.token, url: origin + "/v/" + link.token, passcode: fields.passcode ? undefined : passcode }, 201);
+  }
+
+  private async changeLink(page: Page, link: Link, input: Record<string, any>) {
+    const conflict = (error: string, code: string) => fail(409, error, { code, revision: link.revision });
+    if (link.revoked) conflict("This share has been revoked; create a new link", "share_revoked");
+    if (input.expectedRevision !== undefined && input.expectedRevision !== link.revision) conflict("Share changed; reload it before saving", "share_revision_conflict");
+    const { label = link.label, policy = link.policy, mode = link.mode, versionId = link.versionId, expiresInDays, passcode, grants } = input;
+    if (label?.length > 80) fail(400, "The label is too long (at most 80 characters)");
+    if (versionId !== null && !page.versions.some(row => row.id === versionId)) fail(400, "Version does not belong to this site");
+    if (versionId !== null && mode === "edit") fail(400, "Fixed-version links cannot grant editing");
+    if (passcode && policy !== "passcode") fail(400, "A passcode only applies to links with policy=passcode");
+    if (grants && policy !== "people") fail(400, "A guest list only applies to policy=people");
+    // Before anything is saved: an unknown account refuses the whole change.
+    const people: LinkPerson[] = grants?.map((target: { userId?: string; email?: string }) =>
+      link.grants.find(old => target.userId ? old.userId === target.userId : !old.userId && old.email === target.email) ?? (target.userId ? fail(400, "User not found") : this.person(target.email!))) ?? link.grants;
+    const generated = policy === "passcode" && !passcode && !link.passcode ? "654321" : undefined;
+    if (expiresInDays !== undefined) link.expiresAt = expiresInDays === null ? null : Date.now() + expiresInDays * DAY_MS;
+    Object.assign(link, { label, policy, mode, versionId, grants: people, passcode: policy === "passcode" ? passcode ?? link.passcode ?? generated : undefined, revision: link.revision + 1 });
+    return json({ share: present(link), passcode: generated });
+  }
+
+  private person(email: string): LinkPerson {
+    const account = [...this.tokens.values()].find(row => row.email === email);
+    return { userId: account?.id ?? null, email, displayName: null, pending: !account };
   }
 
   private async site(request: Request, url: URL, owner: string | null, slug: string, action = "", item?: string) {
@@ -217,7 +246,6 @@ export class Library {
         ...(canEdit && { files: Object.keys(head.files), content: "", file: "index.html" }) });
       case "GET text": return read(page, query);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(version) });
-      case "GET shares": return json({ shares: this.shares.filter(link => link.slug === slug).map(link => ({ id: link.token, policy: link.policy })) });
       case "GET official": return json(pointer(page));
       case "POST fork": {
         const copy = { ...page, owner, slug: this.key("copy"), versions: [{ ...head, id: this.key("ver_") }], title: page.title + " (copy)" };
@@ -260,7 +288,15 @@ export class Library {
         return json(select(page, method === "DELETE" ? null : versionId));
       }
     }
+    if (action === "shares" && item) {
+      const link = this.shares.find(row => row.id === item && row.slug === slug);
+      if (!link) fail(404, "share not found");
+      if (method === "PATCH") return this.changeLink(page, link, await request.json());
+      this.shares.splice(this.shares.indexOf(link), 1);
+      return json({ ok: true });
+    }
     switch (command) {
+      case "GET shares": return json({ shares: this.shares.filter(link => link.slug === slug).map(link => ({ ...present(link), url: url.origin + "/v/" + link.token })) });
       case "PATCH ":
         page.title = (await request.json()).title;
         return json({ slug, title: page.title });
@@ -280,12 +316,6 @@ export class Library {
         });
       }
       case "POST shares": return this.link(page, url.origin, await request.json());
-      case "DELETE shares": {
-        const index = this.shares.findIndex(link => link.token === item && link.slug === slug);
-        if (index < 0) fail(404, "share not found");
-        this.shares.splice(index, 1);
-        return json({ ok: true });
-      }
       case "POST rollback": {
         const { versionId } = await request.json();
         const old = page.versions.find(row => row.id === versionId);

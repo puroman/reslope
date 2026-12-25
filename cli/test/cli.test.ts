@@ -154,7 +154,7 @@ it("changes the audience independently of creating and revoking a link", async (
   await json("share", slug);
   expect(await show("visibility", slug, "private")).toContain("not revoked");
   expect(server.state.shares).toHaveLength(1);
-  await json("revoke-share", slug, server.state.shares[0].token);
+  await json("revoke-share", slug, server.state.shares[0].id);
   expect(server.state.shares).toHaveLength(0);
 });
 
