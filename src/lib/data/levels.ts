@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { AuthError, InsufficientScopeError, isAdmin } from "@/lib/auth";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
 import { backgroundShare } from "@/lib/background-session";
@@ -69,6 +70,8 @@ async function admissionSession(request: Request, readOnly?: boolean) {
     if (!session && (publishTokenFromRequest(request) || oauthAccessTokenFromRequest(request))) return undefined;
     await assertSessionCurrent(rbacQuery, session);
   } catch (error) {
+    // No admission would read as "there is no data here". A request for a named account fails instead.
+    if (error instanceof AuthError && request.headers.has(ACCOUNT_HEADER)) throw error;
     if (error instanceof AuthError || error instanceof InsufficientScopeError) return undefined;
     throw error;
   }
