@@ -117,6 +117,16 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "admin preview-key status": { refused: 3, missing: none },
   "admin preview-key rotate": { args: ["--yes"], refused: 3, missing: none },
   "admin maintenance run": { args: ["backfill-text"], refused: 3, missing: none },
+  "workspace list": { refused: 3, missing: none },
+  "workspace show": { args: ["init"], refused: 3, missing: none },
+  "workspace create": { args: ["design", "Design", "--admin", "ann@example.com"], refused: 3, missing: none },
+  "workspace rename": { args: ["init", "Design"], refused: 3, missing: none },
+  "workspace disable": { args: ["init", "--yes"], refused: 3, missing: none },
+  "workspace enable": { args: ["init"], refused: 3, missing: none },
+  "workspace members list": { args: ["init"], refused: 3, missing: none },
+  "workspace members add": { args: ["init", "ann@example.com"], refused: 3, missing: none },
+  "workspace members set": { args: ["init", "ann@example.com", "--role", "admin"], refused: 3, missing: none },
+  "workspace members remove": { args: ["init", "ann@example.com", "--yes"], refused: 3, missing: none },
   "mcp": { refused: "keeps running and answers each call with the reason", missing: none },
   "skill": { refused: 0, missing: none },
 };
@@ -150,7 +160,7 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
     const { code, error, err } = await strict(terminal(), ...name.split(" "), ...fill(dir, server, slug, args));
     expect(code, err.join("\n")).toBe(refused);
     // A personal sign-in does not administer a server, so these commands do not advise it.
-    if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!name.startsWith("admin ") && { next: "reslope login --base " + server.url } });
+    if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!/^(admin |workspace (?!list$))/.test(name) && { next: "reslope login --base " + server.url } });
     else expect(err.join("\n")).toContain("does not accept the stored token");
   });
   if (typeof missing === "number") it(`${name}: an artifact that does not exist exits ${missing}`, async ({ dir, server }) => {

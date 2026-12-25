@@ -1,4 +1,4 @@
-/** `reslope admin`: the state of the server, its log of administrative actions, and its accounts. The other groups have their own files. */
+/** `reslope admin`: the state of the server, its log of administrative actions, and its accounts. The other groups, and `reslope workspace`, have their own files. */
 import { Option } from "commander";
 import { administerArtifacts } from "./admin-artifacts.js";
 import { administerConfig } from "./admin-config.js";
@@ -9,6 +9,7 @@ import type { Session } from "./cli.js";
 import type { AdminAccount, AdminLogRow, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, EXIT, usage } from "./outcome.js";
+import { administerWorkspaces } from "./workspace.js";
 
 /** What an administrator needs of an account. The server sends more. */
 function accountView({ id, email, emailVerified, displayName, isAdmin, tenantId, memberships, siteCount, byteTotal, lastLoginAt, disabledAt, disabledReason }: AdminAccount) {
@@ -206,4 +207,5 @@ export function administration(session: Session) {
   administerArtifacts(admin, session, tools, { account, search });
   administerConfig(admin, session, tools);
   administerServer(admin, session, tools);
+  administerWorkspaces(session, tools, { account, search });
 }

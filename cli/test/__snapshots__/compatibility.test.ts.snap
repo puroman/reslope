@@ -92,6 +92,10 @@ Commands:
                                    settings, tag groups, the preview key and
                                    maintenance. Needs the operator token of the
                                    server
+  workspace                        List workspaces, create, rename, disable and
+                                   enable them, and manage their members. All
+                                   but the list needs the operator token of the
+                                   server
   delete <slug>                    Delete a site you own
   mcp                              Run a local MCP server over stdio that
                                    forwards to this server's /mcp with this
@@ -119,6 +123,7 @@ Common tasks:
   reslope info YOUR_SLUG                     # version and file names
   reslope data ls YOUR_SLUG                  # visible shared data collections
   reslope admin status                       # run the server: state, accounts, artifacts, settings
+  reslope workspace list                     # workspaces, their members and roles
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.",
@@ -1302,6 +1307,169 @@ login
 
 Options:
   -h, --help  display help for command",
+  "reslope workspace": "Usage: reslope workspace [options] [command]
+
+List workspaces, create, rename, disable and enable them, and manage their
+members. All but the list needs the operator token of the server
+
+Options:
+  -h, --help                           display help for command
+
+Commands:
+  list                                 List your workspaces with your role. The
+                                       operator token sees all of them, with
+                                       their numbers of artifacts and accounts
+  show <workspace>                     Show a workspace: its numbers, the
+                                       artifacts changed last, and the latest
+                                       records of who changed its members, roles
+                                       and settings
+  create [options] <slug> <name>       Create a workspace with its first
+                                       administrator. Its slug and ID can never
+                                       be changed
+  rename [options] <workspace> <name>  Change the name of a workspace. Its slug
+                                       and ID stay
+  disable [options] <workspace>        Close a workspace: nobody can open its
+                                       artifacts or publish into it. Nothing is
+                                       deleted
+  enable [options] <workspace>         Open a disabled workspace again
+  members                              List the members of a workspace, add and
+                                       remove them, and change their role
+  help [command]                       display help for command",
+  "reslope workspace create": "Usage: reslope workspace create [options] <slug> <name>
+
+Create a workspace with its first administrator. Its slug and ID can never be
+changed
+
+Arguments:
+  slug              2 to 63 lower-case letters, digits or hyphens, beginning
+                    with a letter; permanent
+  name              name that people see; can be changed
+
+Options:
+  --admin <person>  the first administrator: email address or user ID of an
+                    account
+  --dry-run         say whether the slug is free and what would happen, and send
+                    no change
+  -h, --help        display help for command
+The administrator must have signed in once, and cannot be a guest. If the answer of the server is lost, look at "reslope workspace list" before you repeat the command.",
+  "reslope workspace disable": "Usage: reslope workspace disable [options] <workspace>
+
+Close a workspace: nobody can open its artifacts or publish into it. Nothing is
+deleted
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+
+Options:
+  --dry-run   show what would happen, and send no change
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The built-in workspaces, init and anonymous, cannot be disabled. "reslope workspace enable" ends it.",
+  "reslope workspace enable": "Usage: reslope workspace enable [options] <workspace>
+
+Open a disabled workspace again
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+
+Options:
+  --dry-run   show what would happen, and send no change
+  -h, --help  display help for command",
+  "reslope workspace list": "Usage: reslope workspace list [options]
+
+List your workspaces with your role. The operator token sees all of them, with
+their numbers of artifacts and accounts
+
+Options:
+  -h, --help  display help for command",
+  "reslope workspace members": "Usage: reslope workspace members [options] [command]
+
+List the members of a workspace, add and remove them, and change their role
+
+Options:
+  -h, --help                             display help for command
+
+Commands:
+  list <workspace>                       List members with their role, number of artifacts, default workspace, and what blocks their removal
+  add [options] <workspace> <person>     Add an account to a workspace, as a member or as an administrator
+  set [options] <workspace> <person>     Change the role of a member
+  remove [options] <workspace> <person>  Remove somebody from a workspace, with the roles given to them on single artifacts of it
+  help [command]                         display help for command",
+  "reslope workspace members add": "Usage: reslope workspace members add [options] <workspace> <person>
+
+Add an account to a workspace, as a member or as an administrator
+
+Arguments:
+  workspace      ID or slug of the workspace, in full
+  person         email address or user ID
+
+Options:
+  --role <role>  member or admin (administrator of the workspace) (choices:
+                 "member", "admin")
+  --dry-run      show what would happen, and send no change
+  -h, --help     display help for command
+Without --role they become a member. The person must have signed in once with a verified address that no other account has, because the server adds by address. Guests cannot be added. Their default workspace stays as it is.",
+  "reslope workspace members list": "Usage: reslope workspace members list [options] <workspace>
+
+List members with their role, number of artifacts, default workspace, and what
+blocks their removal
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+
+Options:
+  -h, --help  display help for command",
+  "reslope workspace members remove": "Usage: reslope workspace members remove [options] <workspace> <person>
+
+Remove somebody from a workspace, with the roles given to them on single
+artifacts of it
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+  person      email address or user ID
+
+Options:
+  --dry-run   show what would happen, and send no change
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The server keeps a member whose default workspace this is, who owns artifacts in it, or who is its only active administrator. The command says so first, with what helps.",
+  "reslope workspace members set": "Usage: reslope workspace members set [options] <workspace> <person>
+
+Change the role of a member
+
+Arguments:
+  workspace      ID or slug of the workspace, in full
+  person         email address or user ID
+
+Options:
+  --role <role>  member or admin (administrator of the workspace) (choices:
+                 "member", "admin")
+  --dry-run      show what would happen, and send no change
+  --yes          take the administrator role away without asking
+  -h, --help     display help for command
+With --role member it asks in a terminal, and stops with exit code 2 elsewhere and with --json, unless you add --yes. The only active administrator of a workspace keeps the role.",
+  "reslope workspace rename": "Usage: reslope workspace rename [options] <workspace> <name>
+
+Change the name of a workspace. Its slug and ID stay
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+  name        new name
+
+Options:
+  --dry-run   show what would happen, and send no change
+  -h, --help  display help for command",
+  "reslope workspace show": "Usage: reslope workspace show [options] <workspace>
+
+Show a workspace: its numbers, the artifacts changed last, and the latest
+records of who changed its members, roles and settings
+
+Arguments:
+  workspace   ID or slug of the workspace, in full
+
+Options:
+  -h, --help  display help for command
+The titles of private and deleted artifacts appear here too. A terminal shows the first 10 artifacts and records, --json up to 200 of each. A reason can be JSON of the server; it is passed on as text.",
 }
 `;
 

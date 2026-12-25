@@ -14,9 +14,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Folders, pins, sharing defaults | 2 | 0 | 19 |
 | Comments, likes, notifications | 3 | 0 | 22 |
 | Shared data and live connectors | 8 | 3 | 8 |
-| Workspaces | 0 | 0 | 13 |
+| Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 89 | 10 | 126 |
+| **All** | 99 | 10 | 116 |
 
 ## Signing in and accounts
 
@@ -247,19 +247,19 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
-| List my workspaces | member | Not yet |  |
-| See a workspace: artifacts, latest records | workspace admin | Not yet |  |
-| Rename a workspace | workspace admin | Not yet |  |
-| List members and what blocks their removal | workspace admin | Not yet |  |
-| Add a member | workspace admin | Not yet |  |
-| Change a member's role | workspace admin | Not yet |  |
-| Remove a member | workspace admin | Not yet |  |
+| List my workspaces | member | `reslope workspace list` |  |
+| See a workspace: artifacts, latest records | workspace admin | `reslope workspace show` |  |
+| Rename a workspace | workspace admin | `reslope workspace rename` |  |
+| List members and what blocks their removal | workspace admin | `reslope workspace members list` |  |
+| Add a member | workspace admin | `reslope workspace members add` |  |
+| Change a member's role | workspace admin | `reslope workspace members set --role` |  |
+| Remove a member | workspace admin | `reslope workspace members remove` |  |
 | See the workspace's sharing defaults | workspace admin | Not yet |  |
 | Set the default audience and comments | workspace admin | Not yet |  |
 | See and set whether viewers may edit | workspace admin | Not yet |  |
-| Check whether an identifier is free | server admin | Not yet |  |
-| Create a workspace with its first administrator | server admin | Not yet |  |
-| Disable or enable a workspace | server admin | Not yet |  |
+| Check whether an identifier is free | server admin | `reslope workspace create --dry-run` |  |
+| Create a workspace with its first administrator | server admin | `reslope workspace create --admin` |  |
+| Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable` |  |
 
 ## Running the server
 
