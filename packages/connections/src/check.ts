@@ -18,6 +18,8 @@ export function shortAddress({ baseUrl, allowInsecureHttp }: Address) {
 
 /** A word before a colon is a scheme, unless a port follows: `ftp:/team` has one and `team:8080` has none. */
 const scheme = /^[a-z][a-z\d+.-]*:(?!\d+(?:[/?#]|$))/i;
+/** `https//team` and `ht!tp://team` have a scheme that is written badly. It must not become the name of a server. */
+const badScheme = /^[^./]+\/\//;
 
 /** Takes what people type or paste. Pass `allowInsecureHttp` only if the person agreed to an address without encryption. */
 export function readAddress(text: string, allowInsecureHttp: boolean): Address | { problem: "invalid" | "insecure"; address: string } {
@@ -25,6 +27,7 @@ export function readAddress(text: string, allowInsecureHttp: boolean): Address |
   let read: Address;
   try {
     const bare = !scheme.test(typed);
+    if (bare && badScheme.test(typed)) throw new Error("Invalid server URL");
     read = server(bare ? "http://" + typed : typed, true);
     // A name such as r7k2.localhost has no certificate, but it needs the yes: some systems ask the network where it is.
     if (bare && read.allowInsecureHttp && !new URL(read.baseUrl).hostname.endsWith(".localhost")) read = server("https://" + typed);
