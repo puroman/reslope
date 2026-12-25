@@ -107,9 +107,34 @@ const base = (href: string | undefined) => {
   return element?.href;
 };
 
+const answered = () => act(async () => webView.told.onLoadProgress!({ nativeEvent: { progress: 0.5 } } as never));
+
+it("lets the first load go on when its address is renewed meanwhile, even twice", async () => {
+  const [second, third] = ["key2", "key3"].map(key => `https://team.example.test/api/preview/report~${key}/`);
+  await draw();
+  await draw(second);
+  await draw(third);
+  assert.deepEqual([webView.told.source, webView.scripts, webView.made], [{ uri: address }, [], 1]);
+  await answered();
+  assert.deepEqual([webView.told.source, webView.made], [{ uri: third }, 1]);
+  assert.equal(base(`${address}part/`), `${third}part/`);
+});
+
+it("knows the folder that the page has, however often it was renewed before the page was there", async () => {
+  const [second, third] = ["key2", "key3"].map(key => `https://team.example.test/api/preview/report~${key}/`);
+  await draw();
+  await answered();
+  await draw(second);
+  await draw(third);
+  webView.scripts.length = 0;
+  await act(async () => webView.told.onLoad!({} as never));
+  assert.equal(base(address), third);
+});
+
 it("gives an open page its renewed address, and loads nothing again", async () => {
   const next = "https://team.example.test/api/preview/report~$&'\"key2/", last = "https://team.example.test/api/preview/report~key3/";
   await draw();
+  await answered();
   await act(async () => webView.told.onLoad!({} as never));
   assert.deepEqual(webView.scripts, []);
   await draw(next);
@@ -138,18 +163,21 @@ it("says why a page did not come, and is empty until it gets another address", a
   }
 });
 
-it("takes a page that is a download for a problem, and no download after it", async () => {
-  const download = (downloadUrl: string) => act(async () => webView.told.onFileDownload!({ nativeEvent: { downloadUrl } } as never));
+it("takes a page that is a download for a problem, also one that its server sent on", async () => {
   await draw();
-  // A frame in the page.
-  await download(`${address}file.zip`);
-  assert.deepEqual(fails, []);
-  await act(async () => webView.told.onLoad!({} as never));
-  await download(address);
-  assert.deepEqual(fails, []);
-  await draw(address, "ver_2");
-  await download(address);
+  await act(async () => webView.told.onFileDownload!({ nativeEvent: { downloadUrl: `${address}file.zip` } } as never));
   assert.deepEqual([fails, page()], [["problem"], null]);
+});
+
+it("says only once why a page did not come", async () => {
+  await draw();
+  await act(async () => {
+    const { onHttpError, onFileDownload, onError } = webView.told;
+    onHttpError!({ nativeEvent: { statusCode: 404 } } as never);
+    onFileDownload!({ nativeEvent: { downloadUrl: address } } as never);
+    onError!({} as never);
+  });
+  assert.deepEqual(fails, ["missing"]);
 });
 
 it("takes a page that Android ends without a beginning for a problem", async () => {
@@ -208,6 +236,7 @@ it("keeps the address of a preview to itself", async () => {
     await tap();
     await report(server + secret);
     await report(server.replace("https", "http") + secret);
+    await report(`${server}.${secret}`);
   }
   assert.deepEqual(links, []);
   for (const link of [`${server}/base/a/report`, "https://example.test/api/preview/x/"]) await report(link);
