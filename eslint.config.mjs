@@ -9,7 +9,7 @@ export default defineConfig([
   reactHooks.configs.flat.recommended,
   designEslint(["packages/ui/design/**/*.{ts,tsx}"], { catalogue: true }),
   designEslint(["apps/web/src/**/*.{ts,tsx}", "packages/artifact-host/src/**/*.ts", "packages/ui/*.{ts,tsx}", "packages/ui/!(design)/**/*.{ts,tsx}"]),
-  tailwindEslint(["apps/web/src/**/*.{ts,tsx}", "packages/ui/**/*.{ts,tsx}"]),
+  tailwindEslint(["apps/web/src/**/*.{ts,tsx}", "packages/artifact-host/src/**/*.ts", "packages/ui/**/*.{ts,tsx}"]),
   tailwindEslint(["apps/mobile/src/**/*.tsx"], "apps/mobile/src/global.css"),
   {
     files: ["**/*.{ts,tsx,mts}"],
