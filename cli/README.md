@@ -1166,6 +1166,7 @@ and exit codes, for one artifact at a time.
 - **Passcodes:** `show` only says that there is one. `set --audience passcode` with `--out FILE` or `--show-passcode` sets it, or reads the
   one it has.
 - **Viewers:** `--viewers edit`, `view` or `inherit` says whether signed-in people whom the main link lets in may edit. Give it on its own.
+- **New links:** say who can open one, with `--policy` or `--to`. Only the everyday command makes a public link without being told.
 - **Roles** are for members of the artifact's workspace, for the whole workspace or for everyone. An artifact without an owner has none:
   `admin artifacts set-owner` gives it one first.
 - **While it is taken down,** only the operator token can see or change this. `admin artifacts restore` ends that.
