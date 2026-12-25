@@ -4,9 +4,10 @@ import { useUi } from "../runtime";
 import { AUTH_CHANGE_KEY } from "./session-change";
 
 type Snapshot = {
-  now: number; jobs: Job[]; error: string; pending: string[];
+  /** `unread` says that the newest list did not arrive. The one before stays. */
+  now: number; jobs: Job[]; error: string; unread: boolean; pending: string[];
 };
-const empty: Snapshot = { now: 0, jobs: [], error: "", pending: [] };
+const empty: Snapshot = { now: 0, jobs: [], error: "", unread: false, pending: [] };
 
 function tasks(userId: string | null | undefined, base: string, request: typeof fetch) {
   const scope = userId === undefined ? null : base + ":" + (userId ?? "browser");
@@ -40,9 +41,9 @@ function tasks(userId: string | null | undefined, base: string, request: typeof 
       const { jobs } = await response.json() as { jobs: Job[] };
       if (signal.aborted) return;
       if (!Array.isArray(jobs)) throw new Error();
-      update({ jobs, now: Date.now(), error: "" });
+      update({ jobs, now: Date.now(), error: "", unread: false });
     } catch {
-      if (!signal.aborted) update({ now: Date.now(), error: "Could not check your uploads. They continue in the background." });
+      if (!signal.aborted) update({ now: Date.now(), error: "Could not check your uploads.", unread: true });
     } finally { if (!signal.aborted) read = undefined; }
   }
 

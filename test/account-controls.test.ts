@@ -109,12 +109,13 @@ it.each(["Switch account", "Sign out"])("blocks both actions until %s finishes a
   expect(button("Sign out").disabled || button("Switch account").disabled).toBe(false);
 });
 
-type Answer = { status?: number; body: unknown };
+type Answer = { status?: number; body: unknown } | "none";
 const workspace = { id: "studio", name: "Studio", disabledAt: null };
 const defaults = { policy: { audience: "tenant", comments: true }, tenantPolicy: { audience: "tenant", comments: true }, inherited: true };
 const nothing: Record<string, Answer> = {
   "/uploads/jobs": { body: { jobs: [] } }, "/me/adopt": { body: { sites: [] } }, "/tenants": { body: { tenants: [] } },
-  "/me/sharing/preferences": { body: { defaultTenant: workspace } }, "/me/sharing/preferences?tenantId=studio": { body: defaults },
+  "/me/sharing/preferences": { body: { defaultTenant: workspace, tenants: [workspace] } },
+  "/me/sharing/scopes": { body: { enabled: false } }, "/me/sharing/summary": { body: { sharedFolders: [], allShared: false } }, "/me/sharing/preferences?tenantId=studio": { body: defaults },
   "/me/connections": { body: { connections: [] } }, "/me/tokens": { body: { tokens: [] } },
 };
 
@@ -122,15 +123,20 @@ const nothing: Record<string, Answer> = {
 async function settings(answers: Record<string, Answer> = {}, { account = member as BrowserAccount, requested = null as string | null } = {}) {
   const now = { ...nothing, ...answers }, calls: [string, string, unknown][] = [], reads: string[] = [];
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-  vi.stubGlobal("fetch", vi.fn(async (url: string, { method = "GET", body }: RequestInit = {}) => {
+  const limits: AbortController[] = [];
+  vi.spyOn(AbortSignal, "timeout").mockImplementation(() => { limits.push(new AbortController()); return limits.at(-1)!.signal; });
+  vi.stubGlobal("fetch", vi.fn(async (url: string, { method = "GET", body, signal }: RequestInit = {}) => {
     const route = url.replace("/team/api/v1", "");
     if (method === "GET") reads.push(route);
     else calls.push([method, route, body && JSON.parse(String(body))]);
     const answer = now[method === "GET" ? route : method + " " + route] ?? { status: 404, body: { error: "SQLITE_BUSY" } };
+    if (answer === "none") return new Promise<Response>((_, reject) => { signal?.addEventListener("abort", () => reject(signal.reason)); });
     return Response.json(answer.body, { status: answer.status });
   }));
   await show(h(ThemeProvider, null, h(ConfirmProvider, null, h(Settings, { account, requested, onClaimed: vi.fn() }))));
-  return { calls, reads, change: (more: Record<string, Answer>) => { Object.assign(now, more); } };
+  return { calls, reads, change: (more: Record<string, Answer>) => { Object.assign(now, more); },
+    /** The longest wait for an answer ends. */
+    timeUp: () => act(async () => { for (const limit of limits.splice(0)) limit.abort(new DOMException("Too late", "TimeoutError")); }) };
 }
 const refused = { status: 503, body: { error: "SQLITE_BUSY" } };
 const headings = () => [...host.querySelectorAll("h2")].map(el => el.textContent);
@@ -178,24 +184,26 @@ it("offers the workspace pages to the person who manages one, unless Administrat
   expect(host.querySelector("#workspace")).toBeNull();
 });
 
-it("shows no value and no server text when something cannot be loaded, and tries again", async () => {
+it("says once that something could not be loaded, hides it, and loads everything again", async () => {
   const { change } = await settings(Object.fromEntries(Object.keys(nothing).map(route => [route, refused])));
-  expect(host.querySelector("select, [role=switch]")).toBeNull();
-  expect(host.textContent).not.toContain("SQLITE");
-  for (const text of ["who can open new artifacts", "your apps", "your tokens"]) expect(host.textContent).toContain("Could not load " + text);
-  expect([...host.querySelectorAll("button")].filter(el => el.textContent === "Try again")).toHaveLength(6);
+  expect(headings()).toEqual(["Appearance"]);
+  expect(host.textContent).not.toMatch(/SQLITE|New token/);
+  expect(host.textContent).toContain("Some settings could not be loaded.");
+  expect([...host.querySelectorAll("button")].filter(el => el.textContent === "Try again")).toHaveLength(1);
   change(nothing);
-  await act(async () => { host.querySelector<HTMLButtonElement>("#new-artifacts button")!.click(); });
-  expect(host.querySelector<HTMLSelectElement>("#new-artifacts select")!.value).toBe("inherit");
+  await click("Try again");
+  expect(headings()).toEqual(["Appearance", "New artifacts", "Apps and tokens"]);
+  expect(host.textContent).not.toContain("could not be loaded");
+});
+
+const choose = (value: string) => act(async () => {
+  const select = host.querySelector<HTMLSelectElement>("#new-artifacts select")!;
+  select.value = value;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
 });
 
 it("saves who can open new artifacts at once, and shows no old value after a failure", async () => {
   const { calls, change } = await settings();
-  const choose = (value: string) => act(async () => {
-    const select = host.querySelector<HTMLSelectElement>("#new-artifacts select")!;
-    select.value = value;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  });
   expect(host.textContent).toContain("Workspace default: ");
   change({ "PUT /me/sharing/preferences": { body: { ...defaults, policy: { audience: "private", comments: true }, inherited: false } } });
   await choose("private");
@@ -205,7 +213,105 @@ it("saves who can open new artifacts at once, and shows no old value after a fai
   await choose("inherit");
   expect(calls.at(-1)).toEqual(["PUT", "/me/sharing/preferences", { tenantId: "studio", policy: null }]);
   expect(host.querySelector("#new-artifacts select")).toBeNull();
-  expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("Could not save this setting");
+  expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("Could not save");
+});
+
+it("shows no value after a change without an answer until the server says what is true", async () => {
+  const { change, timeUp } = await settings();
+  change({ "PUT /me/sharing/preferences": "none", "/me/sharing/preferences": "none" });
+  await choose("private");
+  await timeUp();
+  expect(host.querySelector("#new-artifacts select")).toBeNull();
+  expect(host.querySelector("#new-artifacts [role=alert]")?.textContent).toContain("No answer from the server.");
+  await timeUp();
+  expect(host.querySelector("#new-artifacts select")).toBeNull();
+  change(nothing);
+  await click("Try again");
+  expect(host.querySelector<HTMLSelectElement>("#new-artifacts select")!.value).toBe("inherit");
+});
+
+it("offers no choice while a shared library decides, and says when a shared folder does", async () => {
+  await settings({ "/me/sharing/scopes": { body: { enabled: true, policy: { audience: "anyone", comments: true } } } });
+  expect(host.querySelector("#new-artifacts select, #new-artifacts [role=switch]")).toBeNull();
+  expect(host.querySelector("#new-artifacts")!.textContent).toMatch(/Your shared library decides this\..*Anyone with the link/);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await settings({ "/me/sharing/summary": { body: { sharedFolders: ["f1"], allShared: false } } });
+  expect(host.querySelector("#new-artifacts select")).not.toBeNull();
+  expect(host.querySelector("#new-artifacts")!.textContent).toContain("A shared folder decides for what goes into it.");
+});
+
+it("names the workspace only for a person with more than one", async () => {
+  await settings();
+  expect(host.querySelector("#new-artifacts")!.textContent).not.toContain("in Studio");
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await settings({ "/me/sharing/preferences": { body: { defaultTenant: workspace, tenants: [workspace, { ...workspace, id: "other" }] } } });
+  expect(host.querySelector("#new-artifacts")!.textContent).toContain("Who can open them in Studio");
+});
+
+it("has the comments switch only beside an own choice", async () => {
+  await settings();
+  expect(host.querySelector("#new-artifacts [role=switch]")).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await settings({ "/me/sharing/preferences?tenantId=studio": { body: { ...defaults, policy: { audience: "tenant", comments: false }, inherited: false } } });
+  expect(host.querySelector("#new-artifacts [role=switch]")).not.toBeNull();
+  expect(host.querySelector("#new-artifacts")!.textContent).toContain("Comments are off.");
+});
+
+it("shows a guest nothing that the server would refuse", async () => {
+  const { reads } = await settings({ "/me/adopt": { body: { sites: [{ id: "a", slug: "a", title: "Draft" }] } } },
+    { account: { ...member, user: { ...user, guest: true } } });
+  expect(headings()).toEqual(["Appearance", "Apps and tokens"]);
+  expect(reads.filter(route => /sharing|adopt/.test(route))).toEqual([]);
+});
+
+it("says what a token with extra powers may do and when it ends", async () => {
+  const at = Date.UTC(2027, 0, 24, 12);
+  await settings({ "/me/tokens": { body: { tokens: [{ ...token, scopes: ["sign-ins", "admin"], expiresAt: at }, { ...token, id: "plain", name: "Plain", scopes: [], expiresAt: null }] } } });
+  const row = (name: string) => button("Revoke “" + name + "”").closest(".ds-row")!.textContent;
+  expect(row("Preview")).toMatch(/Manage your sign-ins, Manage this server · Ends on 1\/24\/2027/);
+  expect(row("Plain")).not.toMatch(/Manage|Ends/);
+  expect(host.textContent).toContain("These use Reslope as you.");
+});
+
+const name = (value: string) => act(async () => {
+  const input = dialog().querySelector("input")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+});
+
+it("stops waiting for a token or a removal, reads the list again and frees every button", async () => {
+  const { change, timeUp } = await settings();
+  change({ "POST /me/tokens": "none", "/me/tokens": { body: { tokens: [token] } }, "DELETE /me/tokens/example": "none" });
+  await click("New token");
+  await name(token.name);
+  await answer("Create");
+  await timeUp();
+  expect(host.querySelector("#apps [role=alert]")?.textContent).toBe("No answer from the server. The token may have been created. Revoke it if you can’t copy it.");
+  expect(button("New token").disabled || button("Revoke “Preview”").disabled).toBe(false);
+  await click("Revoke “Preview”");
+  await answer("Revoke");
+  await timeUp();
+  expect(host.querySelector("#apps [role=alert]")?.textContent).toContain("No answer from the server.");
+  expect(button("Revoke “Preview”").disabled).toBe(false);
+});
+
+it("keeps a new token on the screen when the list cannot be read, and hides it once revoked", async () => {
+  const { change } = await settings();
+  change({ "POST /me/tokens": { body: { token: "synthetic", id: "example" } }, "/me/tokens": refused, "DELETE /me/tokens/example": { body: { ok: true } } });
+  await click("New token");
+  await name(token.name);
+  await answer("Create");
+  expect(host.textContent).toContain("Copy the token for “Preview” now. It is shown only once.");
+  expect(host.textContent).toContain("synthetic");
+  change({ "/me/tokens": { body: { tokens: [token] } } });
+  await click("Try again");
+  await click("Revoke “Preview”");
+  expect(dialog().textContent).toContain("Token, created ");
+  await answer("Revoke");
+  expect(host.textContent).not.toContain("synthetic");
 });
 
 it("shows a new token once and revokes only the selected row, after a question", async () => {
@@ -213,11 +319,7 @@ it("shows a new token once and revokes only the selected row, after a question",
   const { calls, change } = await settings();
   change({ "POST /me/tokens": { body: { token: sample } }, "/me/tokens": { body: { tokens: [token] } }, "DELETE /me/tokens/example": { body: { ok: true } } });
   await click("New token");
-  await act(async () => {
-    const input = dialog().querySelector("input")!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, token.name);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await name(token.name);
   await answer("Create");
   expect(calls).toEqual([["POST", "/me/tokens", { name: token.name }]]);
   expect(host.textContent.split(sample)).toHaveLength(2);
@@ -250,5 +352,5 @@ it.each([
   ["openid artifacts:write", "Read and change"], ["openid artifacts:read", "Read only"], ["artifacts:write-extra", "Read only"],
 ])("shows a connection with %s as %s", async (scope, access) => {
   await settings({ "/me/connections": { body: { connections: [{ ...app, id: "a", clientHost: null, scope }] } } });
-  expect(host.textContent).toContain("App · " + access + " · ");
+  expect(host.textContent).toMatch(new RegExp("App, connected \\S+ · " + access + " · "));
 });

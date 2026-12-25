@@ -163,6 +163,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move and default sharing in th
   });
 
   it("saves who can open new artifacts at once and can follow the workspace again", async () => {
+    api.setup({ scope: { enabled: false } });
     await open("personal");
     await ready();
     expect(await page.$eval("select", node => node.value)).toBe("inherit");

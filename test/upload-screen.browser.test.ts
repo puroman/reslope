@@ -304,7 +304,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       const answer = (body: unknown) => void request.respond({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
       if (!own || !url.pathname.startsWith("/api/v1/me/sharing/")) void request.continue();
       else if (url.pathname.endsWith("/scopes")) answer(library);
-      else answer(url.searchParams.get("tenantId") === "team a" ? { policy: { audience: own } } : { defaultTenant: { id: "team a" }, policy: { audience: "public" } });
+      else answer(url.searchParams.get("tenantId") === "team a" ? { policy: { audience: own } } : { defaultTenant: { id: "team a", disabledAt: null }, tenants: [], policy: { audience: "public" } });
     });
     const sentence = async (wanted: string) => {
       await page.goto(origin + who);

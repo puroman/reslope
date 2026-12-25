@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { countText } from "@reslope/contracts/i18n";
 import { Banner, Button, ButtonLink, SettingsItem, SettingsRows } from "../design";
 import { PageSection } from "../page-section";
+import { answerInTime } from "../reader/site-data";
 import { useUi } from "../runtime";
 import { useAccountLookup } from "./account-lookup";
 import { AUTH_CHANGE_KEY } from "./session-change";
@@ -10,18 +11,25 @@ type Destination = { id: string; name: string; disabledAt: number | null };
 type Draft = { id: string; slug: string; title: string };
 type Outcome = "saving" | "changed" | "failed" | { added: number };
 
-/** Artifacts made in this browser before signing in. Shown only when there are some, or when that is not certain. */
-export default function ClaimArtifacts({ accountId, opened, onClaimed }: { accountId: string; opened?: boolean; onClaimed: () => void }) {
+export function useBrowserDrafts(accountId: string | undefined) {
+  const { json } = useUi();
+  return useAccountLookup(accountId, useCallback(async () => {
+    const signal = answerInTime();
+    const [{ sites }, { defaultTenant: tenant }] = await Promise.all([
+      json<{ sites: Draft[] }>("/api/v1/me/adopt", { signal }),
+      json<{ defaultTenant: Destination | null }>("/api/v1/me/sharing/preferences", { signal }),
+    ]);
+    return { sites, tenant };
+  }, [json]));
+}
+
+/** Artifacts made in this browser before signing in. Shown only when there are some. */
+export default function ClaimArtifacts({ accountId, drafts, opened, onClaimed }: {
+  accountId: string; drafts: ReturnType<typeof useBrowserDrafts>; opened?: boolean; onClaimed: () => void;
+}) {
   const { json, Link, t } = useUi();
   const [outcome, setOutcome] = useState<Outcome>();
   const pending = useRef(false);
-  const lookup = useAccountLookup(accountId, useCallback(async () => {
-    const [drafts, preferences] = await Promise.all([
-      json<{ sites: Draft[] }>("/api/v1/me/adopt"),
-      json<{ defaultTenant: Destination | null }>("/api/v1/me/sharing/preferences"),
-    ]);
-    return { sites: drafts.sites, tenant: preferences.defaultTenant };
-  }, [json]));
   useEffect(() => {
     function invalidate(event: StorageEvent) {
       if (event.key !== AUTH_CHANGE_KEY) return;
@@ -37,12 +45,14 @@ export default function ClaimArtifacts({ accountId, opened, onClaimed }: { accou
     pending.current = true;
     setOutcome("saving");
     try {
-      const { adopted } = await json<{ adopted: number }>("/api/v1/me/adopt", { method: "POST", body: { accountId, tenantId, siteIds } });
+      const { adopted } = await json<{ adopted: number }>("/api/v1/me/adopt", { method: "POST", body: { accountId, tenantId, siteIds }, signal: answerInTime() });
       if (!pending.current) return;
       setOutcome({ added: adopted });
       onClaimed();
     } catch (cause) {
-      if (pending.current) setOutcome((cause as { status?: number }).status === 409 ? "changed" : "failed");
+      if (!pending.current) return;
+      setOutcome((cause as { status?: number }).status === 409 ? "changed" : "failed");
+      drafts.retry();
     } finally { pending.current = false; }
   }
 
@@ -55,11 +65,8 @@ export default function ClaimArtifacts({ accountId, opened, onClaimed }: { accou
       <ButtonLink component={Link} href="/?scope=owned" size="sm">{t("Open")}</ButtonLink>
     </SettingsItem>
   </SettingsRows></div>);
-  if (lookup.status === "error") return section(<SettingsRows><SettingsItem inline title={t("Could not check for artifacts made in this browser.")}>
-    <Button size="sm" onClick={lookup.retry}>{t("Try again")}</Button>
-  </SettingsItem></SettingsRows>);
-  if (!lookup.value?.sites.length) return null;
-  const { sites, tenant } = lookup.value, usable = tenant && !tenant.disabledAt;
+  if (drafts.error !== undefined || !drafts.value?.sites.length) return null;
+  const { sites, tenant } = drafts.value, usable = tenant && !tenant.disabledAt;
   return section(<>
     {outcome === "failed" && <Banner announce="assertive" tone="danger">{t("Could not add them. Try again.")}</Banner>}
     <SettingsRows><SettingsItem inline title={countText(t, sites.length, "{n} artifact from before you signed in", "{n} artifacts from before you signed in")}

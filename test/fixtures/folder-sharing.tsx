@@ -6,7 +6,7 @@ import { LucideProvider } from "@reslope/ui/design";
 import { UiProvider } from "@reslope/ui/runtime";
 import DefaultSharingSettings from "@reslope/ui/sharing/default-settings";
 import MoveSharingDialog from "@reslope/ui/sharing/move-dialog";
-import NewArtifactAccess from "@reslope/ui/sharing/new-artifact-access";
+import NewArtifactAccess, { useNewArtifactAccess } from "@reslope/ui/sharing/new-artifact-access";
 import ScopeSharingDialog from "@reslope/ui/sharing/scope-dialog";
 import type { SharingPreview } from "@reslope/contracts/sharing-policy";
 
@@ -15,6 +15,10 @@ const words = (text: string, values?: Record<string, string | number>) =>
 const slugs = ["pricing", "report"], folders = [{ id: "f1", name: "Launch" }, { id: "f2", name: "Research" }];
 const known: SharingPreview = { confirmation: "preview-1", excluded: 0, unchanged: 0, items: [{ slug: "pricing", title: "Pricing and plans", tenantName: "Sample Workspace",
   before: { audience: "private", comments: true }, after: { audience: "anyone", comments: true }, source: "folder", sourceName: "Launch", changed: true }] };
+
+function Personal() {
+  return <NewArtifactAccess access={useNewArtifactAccess("sam")} />;
+}
 
 function Screen() {
   const [open, setOpen] = useState(true), [saved, setSaved] = useState(0);
@@ -25,7 +29,7 @@ function Screen() {
     delete: <ScopeSharingDialog folderId="f1" deleting {...actions} />,
     move: <MoveSharingDialog slugs={slugs} folders={folders} initialFolderId={null} {...actions} />,
     dropped: <MoveSharingDialog slugs={slugs.slice(1)} folders={folders} initialFolderId="f1" initialPreview={known} {...actions} />,
-    personal: <NewArtifactAccess accountId="sam" />,
+    personal: <Personal />,
     organization: <DefaultSharingSettings tenantId="t1" />,
   }[location.search.slice(1)];
   return <><output>{open ? "open" : "closed"}, saved {saved}</output>{open && screen}</>;

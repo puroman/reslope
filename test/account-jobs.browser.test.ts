@@ -22,8 +22,12 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
     if (call.path.endsWith("/retry")) return [200, job];
     if (submit(call)) { claimed = true; return [200, { adopted: 1 }]; }
     if (call.path === "/api/v1/me/adopt") return [200, { sites: claimed ? [] : [{ id: "site_draft", slug: "draft", title: "Browser draft" }] }];
-    if (call.path === "/api/v1/me/sharing/preferences") return [200, { defaultTenant: { name: "Studio", id: "studio", disabledAt: null }, policy, tenantPolicy: policy, inherited: true }];
+    if (call.path === "/api/v1/me/sharing/preferences") return [200, { defaultTenant: { name: "Studio", id: "studio", disabledAt: null }, tenants: [], policy, tenantPolicy: policy, inherited: true }];
     if (call.path === "/api/v1/auth/me") return [200, { user: account ? { id: account } : null }];
+    if (call.path === "/api/v1/me/sharing/scopes") return [200, { enabled: false }];
+    if (call.path === "/api/v1/me/sharing/summary") return [200, { sharedFolders: [], allShared: false }];
+    if (call.path === "/api/v1/me/tokens") return [200, { tokens: [] }];
+    if (call.path === "/api/v1/me/connections") return [200, { connections: [] }];
     if (call.path === "/api/v1/me/folders") return [200, { folders: [] }];
     if (call.path === "/api/v1/tenants") return [200, { tenants: [] }];
     return [200, { hasUnread: false }];
@@ -83,7 +87,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
     await page.waitForSelector(row + " button");
     api.refuse(503, list);
     await poll();
-    await page.waitForSelector("#uploads [role=alert]");
+    await page.waitForFunction(() => document.querySelector("main [role=alert]")?.textContent.includes("Some settings could not be loaded."));
     expect(await page.$eval(row, el => el.textContent)).toContain("Research notes");
     status = "processing";
     await page.click(row + " button");
@@ -91,7 +95,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
     status = "completed";
     await poll();
     await page.waitForSelector(row + ' a[href="/s/notes"]');
-    expect(await page.$("#uploads [role=alert]")).toBeNull();
+    expect(await page.$("main [role=alert]")).toBeNull();
   });
 
   it("drops a delayed job result after another tab signs out", async () => {
@@ -105,7 +109,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
     try {
       account = null;
       slow.release();
-      await page.waitForFunction(() => document.querySelector(".session-guard")?.getAttribute("data-state") === "checking");
+// The names of folders beside it belong to the account too.
+      await page.waitForFunction(() => !document.querySelector("#feed-filters"));
       await page.waitForFunction(() => !document.querySelector("[data-job-id]"));
       expect(await page.$(row)).toBeNull();
     } finally { account = "sam"; check.release(); }
