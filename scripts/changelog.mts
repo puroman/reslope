@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 // Joins the files in changelog/ into a new section of CHANGELOG.md and deletes them. `--check` only reads.
+// Stopped half way? `git restore CHANGELOG.md changelog` and run it again.
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -8,10 +9,10 @@ const USAGE = 'Usage: bun run changelog X.Y.Z YYYY-MM-DD "What the release is ab
 
 function readEntries(root: string) {
   const folder = join(root, "changelog");
-  const names = readdirSync(folder).filter(name => name !== "README.md" && !name.startsWith(".")).sort();
+  const names = readdirSync(folder).filter(name => name !== "README.md" && name !== ".DS_Store").sort();
   return names.map(name => {
     const [, section, text] = readFileSync(join(folder, name), "utf8").replaceAll("\r\n", "\n").match(/^### (.+)\n\n(\S[^]*)$/) ?? ["", "", ""];
-    if (!name.endsWith(".md") || !SECTIONS.includes(section) || /^#{1,3} /m.test(text)) {
+    if (!name.endsWith(".md") || !SECTIONS.includes(section) || /^#{2,3} /m.test(text)) {
       throw new Error(`changelog/${name}: a .md file that starts with "### " and one of ${SECTIONS.join(", ")}, then an empty line and the entry`);
     }
     return { path: join(folder, name), section, text: text.trimEnd() };

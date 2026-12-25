@@ -25,11 +25,11 @@ describe("entries for the next release", () => {
   }
 
   it("join into one section, breaking changes first, and leave the released ones alone", () => {
-    const root = project({ "b.md": "### Added\n\n- B.\n", "a.md": "### Added\n\n- A.\n", "c.md": "### Fixed\n\n- C.\n", "d.md": "### Breaking changes\n\n- D.\n",
+    const root = project({ "b.md": "### Added\n\n- B.\n", "a.md": "### Added\n\n- A.\n\n  ```sh\n# Run it\n  ```\n", "c.md": "### Fixed\n\n- C.\n", "d.md": "### Breaking changes\n\n- D.\n",
       "e.md": "### Upgrade steps\n\nBack up.\n", "f.md": "### Upgrade steps\n\n- F.\n" });
     release(root, "0.2.0", "2026-02-02", "Second.");
     expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toBe(old.replace("## 0.1.0", () =>
-      "## 0.2.0 (2026-02-02)\n\nSecond.\n\n### Breaking changes\n\n- D.\n\n### Added\n\n- A.\n- B.\n\n### Fixed\n\n- C.\n\n### Upgrade steps\n\nBack up.\n\n- F.\n\n## 0.1.0"));
+      "## 0.2.0 (2026-02-02)\n\nSecond.\n\n### Breaking changes\n\n- D.\n\n### Added\n\n- A.\n\n  ```sh\n# Run it\n  ```\n- B.\n\n### Fixed\n\n- C.\n\n### Upgrade steps\n\nBack up.\n\n- F.\n\n## 0.1.0"));
     expect(readdirSync(join(root, "changelog"))).toEqual(["README.md"]);
   });
 
@@ -37,6 +37,7 @@ describe("entries for the next release", () => {
     ["an unknown section", { "a.md": "### News\n\n- A.\n" }, old],
     ["no text", { "a.md": "### Added\n\n" }, old],
     ["a second section", { "a.md": "### Added\n\n- A.\n\n### Fixed\n\n- B.\n" }, old],
+    ["a hidden file", { ".a.md": "- A.\n" }, old],
     ["another kind of file", { "a.txt": "### Added\n\n- A.\n" }, old],
     ["a line under Unreleased", {}, old.replace("## 0.1.0", "## Unreleased\n\n- A.\n\n## 0.1.0")],
   ])("are refused with %s, and nothing changes", (_, files, log) => {
