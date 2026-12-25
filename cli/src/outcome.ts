@@ -23,6 +23,10 @@ export class CliError extends Error {
   constructor(message: string, readonly exitCode?: number, readonly detail: Detail = {}) { super(t(message), { cause: detail.cause }); }
 }
 export function usage(message: string): never { throw new CliError(message, EXIT.usage); }
+/** For what a person typed or wrote into a file. */
+export function input<T>(parse: () => T) {
+  try { return parse(); } catch (error) { return usage((error as Error).message); }
+}
 
 export interface Failure { exit: number; code: string; message: string; next?: string | null; denied: boolean; told: boolean }
 

@@ -1073,6 +1073,88 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await mine("folders", "delete", folder.id, "--yes");
   });
 
+  it("changes shared data only where nobody else wrote in between, and shows a connector before its approval", async () => {
+    const declared = join(dir, "live.json"), batch = join(dir, "batch.json"), get = async (path: string) => (await done("owner", "data", "get", slug, path)).document;
+    writeFileSync(declared, JSON.stringify({ db: { rules: [{ path: "closed", write: "admin" }] }, user: { scopes: ["profile"] }, connectors: { prices: { type: "http", host: "api.example.com", every: "1h", auth: { header: "X-Api-Key" }, requests: { all: { get: "/v1/prices", query: { days: 7 }, keep: ["rows"], into: "live/prices" } } } } }));
+    const { slug } = await done("owner", "publish", page, "--title", "Tide " + ++published, "--capabilities", declared), mine = (...args: string[]) => done("owner", "data", args[0], slug, ...args.slice(1));
+    const refused = (caller: Caller, ...args: string[]) => reslope(caller, "data", args[0], slug, ...args.slice(1));
+    await done("owner", "access", slug, "public");
+    expect(await mine("ls")).toMatchObject({ collections: [], updated_at: null });
+    await mine("set", "docs/one", '{"title":"Low tide","sub":{"a":1,"b":2}}');
+    const first = (await get("docs/one")).version;
+
+    // Fields and a text, and a second person who writes in between.
+    expect(await mine("update", "docs/one", '{"sub":{"b":3},"gone":1}')).toMatchObject({ if_version: first, if_version_read: true, writes: [{ version: first + 1 }] });
+    await mine("update", "docs/one", '{"gone":{"__delete__":true}}');
+    await mine("update", "docs/one", "--field", "title", "--old", "Low", "--new", "High");
+    expect((await get("docs/one")).data).toEqual({ title: "High tide", sub: { a: 1, b: 3 } });
+    expect(await refused("owner", "update", "docs/one", "--field", "title", "--old", "Low", "--new", "High")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("exactly one match") });
+    const seen = (await get("docs/one")).version;
+    await done("team", "data", "update", slug, "docs/one", '{"by":"team"}');
+    expect(await refused("owner", "update", "docs/one", '{"by":"owner"}', "--if-version", String(seen))).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining(`now it has version ${seen + 1}`) });
+    expect((await get("docs/one")).data.by).toBe("team");
+    const once = ["update", "docs/one", '{"n":1}', "--if-version", String(seen + 1), "--operation-key", "tide-1"];
+    expect(await mine(...once)).toEqual(await mine(...once));
+    expect((await get("docs/one")).version).toBe(seen + 2);
+
+    // All or nothing, also when the team writes between the preview and the batch.
+    await mine("set", "docs/a~b:c@d", '{"odd":true}');
+    const odd = (await get("docs/a~b:c@d")).version, write = (rows: object[]) => writeFileSync(batch, JSON.stringify(rows));
+    write([{ action: "set", path: "docs/new", data: { n: 1 } }, { action: "update", path: "docs/a~b:c@d", data: { odd: false }, if_version: odd }, { action: "delete", path: "docs/one" }]);
+    expect(await mine("batch", batch, "--dry-run")).toMatchObject({ saved: 2, deleted: [{ path: "docs/one", version: seen + 2 }], dryRun: true });
+    await done("team", "data", "update", slug, "docs/a~b:c@d", '{"by":"team"}');
+    expect(await refused("owner", "batch", batch, "--yes")).toMatchObject({ code: 4, value: undefined });
+    expect([await get("docs/new"), (await get("docs/one")).version]).toEqual([null, seen + 2]);
+    write([{ action: "set", path: "docs/one", data: {} }]);
+    expect(await refused("owner", "batch", batch)).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("There is a document at docs/one already") });
+    write([{ action: "set", path: "docs/new", data: { n: 1 } }, { action: "str_replace", path: "docs/one", data: { field: "title", old: "High", new: "Low" }, if_version: seen + 2 }]);
+    expect(await mine("batch", batch)).toMatchObject({ saved: 2, deleted: [] });
+
+    // A reservation refuses the reservation of somebody else, and nothing else.
+    expect(await mine("acquire", "docs/job", '{"by":"owner"}', "--for", "10m")).toMatchObject({ acquired: true, if_version_read: false });
+    expect(await refused("team", "acquire", "docs/job")).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("reserved") });
+    expect(await mine("acquire", "docs/job", "--for", "1m")).toMatchObject({ acquired: true, if_version_read: true });
+    await done("team", "data", "update", slug, "docs/job", '{"by":"team"}');
+    expect((await get("docs/job")).data).toEqual({ by: "team" });
+
+    const { profiles } = await done("owner", "data", "profiles", slug);
+    expect(profiles.map((row: { name: string }) => row.name)).toEqual(expect.arrayContaining([expect.any(String), expect.any(String)]));
+    expect((await mine("profiles", profiles[0].id, "u_nobody")).profiles).toEqual([profiles[0], { id: "u_nobody", name: null }]);
+    expect(await done(operator, "data", "profiles", slug)).toEqual({ slug, profiles: null });
+
+    // Who may not write, and what is not there.
+    await mine("set", "closed/one", "{}");
+    for (const [caller, path] of [["team", "closed/one"], [operator, "docs/job"]] as const) for (const args of [["update", path, '{"x":1}'], ["delete", path, "--yes"], ["acquire", path]])
+      expect(await refused(caller, ...args), args.join(" ")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("does not let you write there") });
+    expect(await refused("owner", "delete", "docs/one", "docs/none", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("no document at docs/none") });
+
+    // Deleted for everybody, and back with an earlier state.
+    const { generation, snapshots } = await mine("snapshots"), changed = (await mine("ls")).updated_at;
+    expect(snapshots.length).toBeGreaterThan(1);
+    expect(await mine("delete", "docs/one", "docs/a~b:c@d", "--yes")).toMatchObject({ documents: [{ path: "docs/one" }, { path: "docs/a~b:c@d" }], generation: generation + 1 });
+    expect([await get("docs/one"), await get("docs/a~b:c@d")]).toEqual([null, null]);
+    expect((await mine("ls")).updated_at).toBeGreaterThanOrEqual(changed);
+    await mine("restore", String(generation), "--if-generation", String(generation + 1));
+    expect((await get("docs/one")).data).toMatchObject({ title: "Low tide" });
+
+    const { connectors, approval } = await done("owner", "connectors", "show", slug, "prices");
+    expect(connectors).toMatchObject([{ name: "prices", state: "needs_key", host: "api.example.com", keyStored: false, declaration: { every: "1h", auth: { header: "X-Api-Key" }, requests: { all: { get: "/v1/prices", query: { days: 7 }, into: "live/prices" } } } }]);
+    expect(approval).toContain(`/s/${slug}?panel=live`);
+    const { pool } = database!;
+    await pool.query(`INSERT INTO site_connectors (site_id, name, host, sealed, wrapped_key, key_version, hint, added_by, added_at, state)
+      SELECT id, 'prices', 'api.example.com', 'x', 'x', 'x', 'wxyz', $2, '2026-01-01T00:00:00.000Z', 'live' FROM sites WHERE slug=$1
+      ON CONFLICT (site_id, name) DO UPDATE SET sealed=excluded.sealed, hint=excluded.hint, added_by=excluded.added_by, added_at=excluded.added_at`, [slug, actors.owner.id]);
+    const stored = await done("owner", "connectors", "show", slug);
+    expect(stored.connectors[0].keyStored).toBe(true);
+    expect(JSON.stringify(stored)).not.toMatch(new RegExp("wxyz|" + actors.owner.id));
+    expect(await reslope("team", "connectors", "show", slug)).toMatchObject({ code: 1, value: undefined });
+
+    await done(operator, "admin", "artifacts", "take-down", slug, "--reason", "Client data", "--yes");
+    expect((await refused("owner", "update", "docs/one", '{"x":1}')).code).toBe(1);
+    const plain = await publish();
+    expect(await reslope("owner", "data", "delete", plain, "docs/one", "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("has no shared data") });
+  }, 60_000);
+
   it("shares a folder, moves an artifact out and in, and stops the sharing", async () => {
     // This person has no sharing defaults of their own, so what follows nothing is private.
     const mine = (...args: string[]) => done("collaborator", ...args), slugs: string[] = [];
@@ -1297,6 +1379,70 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
     await done(operator, "admin", "artifacts", "take-down", slug, "--reason", "Test", "--yes");
     expect(await done(operator, "access", "explain", slug)).toMatchObject({ may: { read: true }, comments: null });
+  });
+
+  it("access grant and revoke decide what a second person can do", async () => {
+    const mine = (...args: string[]) => done("collaborator", ...args), slug: string = (await mine("publish", page, "--title", "Role tide")).slug, { owner, team, collaborator } = actors;
+    await mine("access", slug, "private");
+    const path = "/api/v1/artifacts/" + slug, member = "member@team.example.test";
+    const send = (account: FeedAccount, method: string, to: string, body: object) => fetch(server!.base + to, { method, headers: { "content-type": "application/json", authorization: "Bearer " + actors[account].token }, body: JSON.stringify(body) });
+    /** Whether the second person can open it, edit it and share it. */
+    const can = async () => {
+      const seen = await get("team", path + "/permissions"), { permissions = {} } = seen.ok ? await seen.json() : {};
+      return [(await get("team", path)).status === 200, !!permissions.canEditContent, !!permissions.canManageGrants];
+    };
+    expect(await can()).toEqual([false, false, false]);
+    expect((await mine("access", "roles", slug)).roles.map((row: { role: string; to: string[] }) => [row.role, row.to.length])).toEqual([["viewer", 3], ["commenter", 3], ["editor", 3], ["admin", 2]]);
+    expect(await mine("access", "grant", slug, "--to", member, "--role", "viewer", "--dry-run")).toMatchObject({ dryRun: true, before: null, after: "viewer" });
+    expect(await can()).toEqual([false, false, false]);
+    expect(await mine("access", "grant", slug, "--to", member.toUpperCase(), "--role", "viewer", "--yes")).toMatchObject({ changed: true, who: { kind: "person", id: team.id, email: member }, gained: expect.arrayContaining(["open it"]) });
+    expect(await can()).toEqual([true, false, false]);
+    expect(await reslope("team", "access", "grant", slug, "--to", "owner@team.example.test", "--role", "viewer", "--yes")).toMatchObject({ code: 1, value: undefined });
+    expect(await done("team", "access", "people", slug)).toMatchObject({ addressesShown: false, owner: { id: collaborator.id, email: null }, roles: [{ id: team.id, email: null, role: "viewer", since: null }] });
+    expect(await mine("access", "grant", slug, "--to", team.id, "--role", "editor", "--yes")).toMatchObject({ before: "viewer", after: "editor", gained: expect.arrayContaining(["edit it"]) });
+    expect(await can()).toEqual([true, true, true]);
+    expect(await mine("access", "grant", slug, "--to", team.id, "--role", "editor", "--yes")).toMatchObject({ changed: false });
+
+    // An editor gives roles too, but not the role admin.
+    expect(await done("team", "access", "grant", slug, "--to", "owner@team.example.test", "--role", "commenter", "--yes")).toMatchObject({ changed: true, who: { id: owner.id } });
+    expect(await reslope("team", "access", "grant", slug, "--to", "owner@team.example.test", "--role", "admin", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("only its owner") });
+    expect(await done("team", "audit", slug)).toMatchObject({ records: [] });
+    for (const to of ["guest@outside.example.test", "ember@team.example.test", "nobody@team.example.test"])
+      expect(await reslope("collaborator", "access", "grant", slug, "--to", to, "--role", "viewer", "--yes"), to).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_a_member") });
+    expect(await reslope("collaborator", "access", "grant", slug, "--to", "collaborator@team.example.test", "--role", "viewer", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("transfer") });
+    expect(await reslope("guest", "access", "people", slug)).toMatchObject({ code: 1, value: undefined });
+    // The operator token is no member, and still gives the role to exactly this person.
+    expect(await done(operator, "access", "grant", slug, "--to", member, "--role", "admin", "--yes")).toMatchObject({ before: "editor", after: "admin", who: { id: team.id, email: member } });
+    expect((await done("team", "access", "managed", "Role tide")).artifacts).toMatchObject([{ slug, title: "Role tide" }]);
+    expect((await mine("access", "people", slug)).roles).toMatchObject([{ id: team.id, email: member, role: "admin", since: expect.any(Number) }, { id: owner.id, role: "commenter" }]);
+
+    // An address that nobody has confirmed is not taken for the person.
+    const { pool } = database!, confirmed = (yes: boolean) => pool.query("UPDATE users SET email_verified=$2 WHERE id=$1", [team.id, yes]);
+    await confirmed(false);
+    for (const caller of ["collaborator", operator] as const) expect(await reslope(caller, "access", "grant", slug, "--to", member, "--role", "viewer", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("address_not_verified") });
+    expect(await reslope("collaborator", "access", "revoke", slug, "--from", member, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("address_not_verified") });
+    await confirmed(true);
+
+    // The workspace has a role as well, so the person keeps that one.
+    await mine("access", "grant", slug, "--to", "workspace", "--role", "viewer", "--yes");
+    expect((await mine("access", "revoke", slug, "--from", member, "--yes")).effects).toContainEqual(expect.stringContaining("This role stays: viewer for everyone in the workspace"));
+    expect(await can()).toEqual([true, false, false]);
+    expect(await mine("access", "revoke", slug, "--from", "workspace", "--yes")).toMatchObject({ who: { kind: "workspace", name: "Fixture Team" }, before: "viewer", after: null });
+    expect([await can(), await mine("access", "revoke", slug, "--from", member, "--yes")]).toEqual([[false, false, false], expect.objectContaining({ changed: false })]);
+    const visitor = async () => (await fetch(server!.base + path + "?view=reader")).status;
+    expect(await visitor()).toBe(404);
+    await mine("access", "grant", slug, "--to", "everyone", "--role", "editor", "--yes");
+    expect([await visitor(), await can()]).toEqual([200, [true, true, true]]);
+
+    // A change that was shown before somebody else made another one is refused by the server.
+    const { rows: [role] } = await pool.query("SELECT id, revision FROM role_bindings WHERE subject_type='everyone' AND resource_site_id=(SELECT id FROM sites WHERE slug=$1)", [slug]);
+    expect((await send("collaborator", "PATCH", "/api/v1/authorization/bindings/" + role.id, { roleId: "viewer", expectedRevision: Number(role.revision) })).ok).toBe(true);
+    await expect(new ReslopeClient({ baseUrl: server!.base, token: collaborator.token }).changeRole(role.id, "editor", Number(role.revision))).rejects.toMatchObject({ status: 409 });
+
+    expect((await done("team", "people", "search", "fixture ow")).people).toMatchObject([{ id: owner.id }]);
+    await done(operator, "admin", "artifacts", "take-down", slug, "--reason", "Test", "--yes");
+    expect(await reslope("collaborator", "access", "revoke", slug, "--from", "everyone", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("taken down") });
+    expect((await mine("audit", slug)).records).toMatchObject([{ action: "artifact.take_down", reason: "Test" }]);
   });
 
   it("admin apply --prune removes the member and the tag group that were deleted from the file", async () => {

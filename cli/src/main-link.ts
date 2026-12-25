@@ -19,7 +19,7 @@ const origins: Record<string, string> = { manual: "set by hand", folder: "follow
 const termsText = ({ policy, source, sourceName }: Terms) => `${policyText(policy)} (${t(origins[source] ?? source, { name: `"${sourceName}"` })})`;
 const view = ({ policy, source, sourceName }: Terms) => ({ audience: ourWord(policy.audience), comments: policy.comments, source, sourceName });
 const byHand = (policy: Terms["policy"]): Terms => ({ policy, source: "manual", sourceName: null });
-const cannotChange = "it is taken down, or your role or this sign-in does not allow changes";
+export const cannotChange = "it is taken down, or your role or this sign-in does not allow changes";
 
 /** Before anything is sent. The server makes the passcode, so the file itself can only be written after the change. */
 async function checkPlace({ out, showPasscode }: PasscodePlace) {
@@ -31,7 +31,7 @@ async function checkPlace({ out, showPasscode }: PasscodePlace) {
   await reachable(dirname(out), constants.W_OK);
 }
 /** Says in our own words why the server does not let me see it. */
-const refused = (slug: string) => (error: unknown): never => {
+export const refused = (slug: string) => (error: unknown): never => {
   const { status, code } = answer(error) ?? {};
   const why = status === 404 ? "it is not there, or you cannot open it" : status === 410 ? "an administrator has taken it down" : status === 403 && code !== "insufficient_scope" ? "you may not manage who can open it" : undefined;
   throw why ? new CliError(`${slug}: ${t(why)}`, undefined, { cause: error }) : error;
@@ -154,7 +154,7 @@ export function mainLinkCommands({ client, context, emit, next, confirmation }: 
       emit({ slug, title, may, why, owner, roles, comments, mainLink: link ? { ...view(link), independentLinks: link.links, roles: link.members } : { audience: ourWord(audience) } }, () => say([`${slug} "${title}"`, ...why,
         ...Object.entries(may).map(([key, allowed]) => `  ${t(words[key as keyof typeof may])}: ${t(allowed === null ? "the server does not say" : allowed ? "yes" : "no")}`),
         t(!comments ? "Comments: the server does not say." : comments.write ? "Comments: you can read and write them." : comments.read ? "Comments: you can read them, but not write any." : "Comments: you do not see them."),
-        t("Main link: {terms}", { terms: link ? termsText(link) : audienceText(audience) }), ...link ? [t("Independent links: {links}. People and groups with a role: {members}.", { links: link.links, members: link.members })] : []]));
+        t("Main link: {terms}", { terms: link ? termsText(link) : audienceText(audience) }), ...link ? [t("Independent links: {links}. People and groups with a role: {members}. See them: {command}", { links: link.links, members: link.members, command: next("access people", slug) })] : []]));
     });
 
   /** `access set SLUG --audience passcode`. */

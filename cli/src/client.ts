@@ -6,7 +6,7 @@ import { API_VERSION_HEADER, previousApiPath } from "./api-paths.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomUUID } from "node:crypto";
 import type {
-  DataCollection, DataDescription, DataExportOptions, DataGet, DataPage, DataReadOptions, DataReadRequest,
+  DataCollection, DataDescription, DataExportOptions, DataGet, DataPage, DataProfiles, DataReadOptions, DataReadRequest,
   DataRestore, DataSnapshots, DataWriteRequest, DataWriteResult,
 } from "./data-contract.js";
 import { t } from "./i18n.js";
@@ -221,14 +221,26 @@ export interface MainLinkChange {
 }
 /** What I may do with an artifact. `sources` are my roles and through whom I have them. */
 export interface Effective { permissions: Partial<Record<"canEditContent" | "canManageSharing" | "canManageGrants" | "canManageAdmins" | "canReadAudit" | "canReadSource" | "canDelete", boolean>>; sources: { subject_type: string; role: string }[] }
+export type RoleId = "viewer" | "commenter" | "editor" | "site-admin";
+type RoleSubject = { type: "user" | "tenant" | "everyone"; id?: string };
+/** `email` is only there if the person has confirmed it, and only for whoever may change roles. */
+export interface RolePerson { id: string; name: string | null; email: string | null }
+/** What somebody has besides a role of their own. */
+export interface OtherAccess { inheritedRole: RoleId | "owner" | "tenant-admin" | null; opensMainLink: boolean }
+export interface RoleRow { id: string; subject: RoleSubject; subjectName: string | null; roleId: RoleId; revision: number; person: RolePerson | null; access: OtherAccess | null }
+/** The Share dialog. `owner` and `bindings` are only there for whoever may see the people of the artifact. */
+export interface SharePanel {
+  siteId: string; viewerId: string | null; owner: RolePerson | null; audience: string; canManageMembers: boolean; canManageAdmins: boolean;
+  bindings: RoleRow[]; bindingCount: number; nextCursor: string | null;
+}
 /** For the shared data of one artifact. */
 export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations: number }
 /** A personal token as its owner sees it: never the secret. */
 export interface TokenRow { id: string; name: string; createdAt: number; lastUsedAt: number | null; scopes: string[]; expiresAt: number | null }
 /** An app that works for me. `clientHost` is where its description comes from; without one it chose its own name. */
 export interface AppRow { id: string; clientName: string; clientHost: string | null; scope: string; connectedAt: number; lastUsedAt: number | null }
-/** `addedAt` is null when no key or connection is stored. The rest of the answer has the whole declaration. */
-export interface ConnectorKey { name: string; host: string; state: string; addedAt: number | null }
+/** `addedAt` is null when no key or connection is stored. The answer also has `hint`, the last characters of the key, and `addedBy`: never show them. */
+export interface ConnectorKey extends Partial<ConnectorStatus> { name: string; host: string; state: string; addedAt: number | null; declaration?: Record<string, unknown>; stoppedReason?: string | null }
 /** Without `available`, the discussion cannot be opened any more, and the texts are missing. */
 export type Notification = { id: string; createdAt: number; readAt: number | null } & ({ available: false } | {
   available: true; threadId: string; messageId: string; author: string | null; agent: boolean; mentioned: boolean; excerpt: string;
@@ -329,6 +341,8 @@ export type OpenUpload = UploadStatus & Partial<UploadSummary> & { status: "uplo
 export interface UploadTicket { headers: Record<string, string>; archiveName: string; maxBytes: number; expiresAt: string }
 type PackageFailure = (job: PackageJob) => Error;
 const enc = encodeURIComponent;
+const ROLES = "/api/v1/authorization/bindings";
+const artifact = (resourceId: string) => ({ resourceType: "site", resourceId });
 const site = (slug: string) => "/api/v1/artifacts/" + enc(slug);
 const session = (id: string) => "/api/v1/uploads/" + enc(id);
 const filePath = (id: string, name: string) => session(id) + "/files/" + safeRelativePath(name, true).split("/").map(enc).join("/");
@@ -388,6 +402,8 @@ export class ReslopeClient {
     let message = "HTTP " + status;
     if (status === 413 && !body) message = t("The request body was refused (413); check the gateway limit or use file uploads. The response did not confirm whether the application ran");
     if ([408, 502, 503, 504, 524].includes(status)) message = t("Upload service unavailable or timed out (HTTP {status}); rerun the same command to resume", { status });
+    // The server says "not found" here too, and only this header tells the two apart.
+    if (res.headers.get("x-artifact-runtime-db-disabled") === "1") body = { ...body, error: t("This artifact has no shared data. Both the version you asked for and the current one have to declare it") };
     const own = typeof body?.message === "string" && "hint" in body ? body.message : body?.error, explained = typeof own === "string";
     return new ApiError(status, explained ? own : message, body, explained && own !== "");
   }
@@ -678,7 +694,7 @@ export class ReslopeClient {
     return this.look<{ versions: VersionRow[]; currentVersionId: string }>(site(slug) + "/versions", signal, { activity: authors ? 1 : undefined });
   }
   /** When the shared data that this caller may read last changed. */
-  dataFreshness(slug: string, signal?: AbortSignal) { return this.look<{ updatedAt: number | null }>(site(slug) + "/data/freshness", signal); }
+  dataFreshness(slug: string, { versionId: version_id, signal }: { versionId?: string; signal?: AbortSignal } = {}) { return this.look<{ updatedAt: number | null }>(site(slug) + "/data/freshness", signal, { version_id }); }
   pause(ms: number) { return (this.options.sleep ?? delay)(ms); }
   /** Ends when the server announces one of these events, and also when it closes the connection or refuses it. */
   announced(slug: string, shown: string, events: string[], signal: AbortSignal): Promise<void> {
@@ -789,15 +805,15 @@ export class ReslopeClient {
     return this.post<DataRestore>(site(slug) + "/data/restore", { generation, if_generation }, { version_id, as_level });
   }
   dataRead<T extends DataReadRequest>(slug: string, body: T, version_id?: string) {
-    return this.post<T extends { action: "get" } ? DataGet : DataPage>(site(slug) + "/data/read", body, { version_id });
+    return this.post<T extends { action: "get" } ? DataGet : T extends { action: "profiles" } ? DataProfiles : DataPage>(site(slug) + "/data/read", body, { version_id });
   }
   dataWrite(slug: string, body: DataWriteRequest, options: { versionId?: string; operationKey?: string } = {}) {
     const receipt = options.operationKey ?? randomUUID();
     if (!/^[!-~]{1,256}$/.test(receipt)) throw new Error(t("The data operation key must contain 1–256 printable ASCII characters without spaces."));
-    const writes = body.action === "batch" ? body.writes : [body];
     return this.request("POST", site(slug) + "/data/write", { body, receipt, query: { version_id: options.versionId } }, async res => {
-      const data = await res.json() as DataWriteResult;
-      if (!(Number.isSafeInteger(data?.generation) && data.generation > 0 && Array.isArray(data.writes) &&
+      const data = await res.json() as DataWriteResult, reserving = body.action === "acquire";
+      const writes = body.action === "batch" ? body.writes : reserving && data?.acquired === false ? [] : [body];
+      if (reserving === (typeof data?.acquired !== "boolean") || !(Number.isSafeInteger(data?.generation) && data.generation > 0 && Array.isArray(data.writes) &&
         data.writes.length === writes.length && writes.every((w, i) => w.path === data.writes[i]?.path)))
         throw new Error(t("The server did not return a valid artifact data write result."));
       return data;
@@ -841,10 +857,30 @@ export class ReslopeClient {
   /** Sent once: a repeat could undo what somebody changed since. */
   changeMainLink(slug: string, change: MainLinkChange): Promise<Pick<MainLink, "policy" | "source" | "sourceName" | "passcode">> { return this.mainSharing("PUT", slug, change); }
   permissions(slug: string) { return this.get<Pick<Effective, "permissions">>(site(slug) + "/permissions"); }
-  effective(siteId: string) { return this.get<Effective>("/api/v1/authorization/effective", { resourceType: "site", resourceId: siteId }); }
+  effective(siteId: string) { return this.get<Effective>("/api/v1/authorization/effective", artifact(siteId)); }
   commentPermissions(slug: string, versionId: string, shareId?: string) { return this.get<Record<"canRead" | "canCreate" | "canResolveAny" | "canModerate", boolean>>(site(slug) + "/comments/permissions", { versionId, shareId }); }
-  /** `owner` is only there for whoever may see the people of the artifact. */
-  sharePanel(slug: string) { return this.get<{ siteId: string; viewerId: string | null; owner: { id: string } | null; audience: string; canManageMembers: boolean }>(site(slug) + "/sharing", { panel: 1 }); }
+  sharePanel(slug: string, cursor?: string) { return this.get<SharePanel>(site(slug) + "/sharing", { panel: 1, cursor }); }
+  /** At most 10 members of its workspace whose name or confirmed address begins like this. Nobody for the operator token. */
+  shareMembers(slug: string, q: string) { return this.get<{ members: { person: RolePerson; access: OtherAccess }[] }>(site(slug) + "/sharing", { panel: 1, q }); }
+  /** The same roles as in the panel, with their dates. */
+  roleDates(siteId: string, cursor?: string) { return this.get<{ bindings: { id: string; createdAt: number; updatedAt: number }[]; nextCursor: string | null }>(ROLES, { ...artifact(siteId), cursor }); }
+  /** The roles that I can give, and what each allows. */
+  roles(siteId: string, subjectType: RoleSubject["type"]) { return this.get<{ roles: { id: RoleId; permissions: string[] }[] }>("/api/v1/authorization/roles", { ...artifact(siteId), subjectType }); }
+  /** Active members of its workspace, without guests, whose name or address contains this. The address need not be confirmed. */
+  candidates(siteId: string, q: string, cursor?: string) { return this.get<{ subjects: { id: string; display_name: string | null; email: string | null }[]; nextCursor: string | null }>("/api/v1/authorization/subjects", { ...artifact(siteId), q, cursor }); }
+  workspaceOf(siteId: string) { return this.get<{ subjects: { id: string; name: string }[] }>("/api/v1/authorization/subjects", { ...artifact(siteId), type: "tenant" }); }
+  /** Each change of a role is sent once: a repeat could undo what somebody changed since. */
+  giveRole(siteId: string, subject: RoleSubject, roleId: RoleId) { return this.request<Pick<RoleRow, "id" | "roleId">>("POST", ROLES, { body: { resource: { type: "site", id: siteId }, subject, roleId }, retry: false }); }
+  changeRole(id: string, roleId: RoleId, expectedRevision: number) { return this.request<Pick<RoleRow, "id" | "roleId">>("PATCH", ROLES + "/" + enc(id), { body: { roleId, expectedRevision }, retry: false }); }
+  async removeRole(id: string, expectedRevision: number): Promise<{ ok?: true }> {
+    const { ok } = await this.request<{ ok?: unknown }>("DELETE", ROLES + "/" + enc(id), { body: { expectedRevision }, retry: false });
+    return ok === true ? { ok } : {};
+  }
+  /** 50 at once: my own ones and those where I have the role admin. All for the operator token. */
+  managed(q?: string, cursor?: number) { return this.get<{ resources: { slug: string; name: string; tenant_id: string }[]; nextCursor: string | null }>("/api/v1/authorization/resources", { type: "site", q, cursor }); }
+  /** At most 10 people of my workspaces whose name or confirmed address begins like this. */
+  searchPeople(q: string) { return this.get<{ users: { id: string; displayName: string | null; email: string | null }[] }>("/api/v1/users/search", { q }); }
+  adminActivity(slug: string) { return this.get<{ entries: { id: string; action: string; at: number; reason: string | null }[]; truncated: boolean }>(site(slug) + "/admin-activity"); }
   getVisibility(slug: string) { return this.get<VisibilityResult>(site(slug) + "/sharing"); }
   setVisibility(slug: string, visibility: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { visibility }); }
   setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility }); }

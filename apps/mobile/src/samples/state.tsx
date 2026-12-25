@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DataProvider, useData, type Data, type Library as Shown, type Problem } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
-import { sampleData, servers, studio, team } from "@/samples/data";
+import { library, sampleData, servers, studio, team } from "@/samples/data";
 import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
 import { Reader } from "@/samples/over";
@@ -42,6 +42,9 @@ const two = { accounts: { libraries: [team, studio], current: team } };
 /** Not in the prototype. */
 const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supplies, shared library" }) };
 
+const never = new Promise<never>(() => {});
+const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
+
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
   "first-address": { screen: <OpenLibrary /> },
@@ -76,6 +79,13 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-unconfirmed": { screen: <Leaving />, tap: ["Sign out", "Open in browser"], data: { accounts: { ...only(studio), left: { name: "Team", baseUrl: team.baseUrl, confirmed: false } } } },
   "accounts-unreadable": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "now" } } },
   "accounts-newer": { screen: <Unreadable />, data: { accounts: { libraries: [], unreadable: "newer" } } },
+  "library-feed": { screen: <Current /> },
+  "library-empty": { screen: <Current />, data: { readArtifacts: async () => ({ ok: true, more: false, pinned: [], artifacts: [] }) } },
+  "library-loading": { screen: <Current />, data: { readArtifacts: () => never } },
+  "library-noanswer": { screen: <Current />, ...answer("offline") },
+  "library-problem": { screen: <Current />, ...answer("refused") },
+  // Short, so that the end is on the screen.
+  "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], artifacts: library("team").artifacts.slice(-1) } } },
   "reader-controls": { screen: <Reader dark={false} /> },
   "reader-controls-over-dark": { screen: <Reader dark /> },
   "reader-more": { screen: <Reader dark={false} />, tap: ["More", "Unpin"] },

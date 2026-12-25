@@ -504,7 +504,7 @@ describe("the pages", () => {
     assert.deepEqual(rows(), [["Studioalex@example.test", "false"], ["Teamalex@example.test", "false"], ["Teamsam@example.test", "true"]]);
     await press("Studio");
     assert.deepEqual(rows().map(([, on]) => on), ["true", "false", "false"]);
-    assert.equal([...document.querySelectorAll("[role=heading], [role=header], h1")].at(-1)!.textContent, "Studio");
+    assert.equal(document.querySelector("nav")!.firstChild!.textContent, "Studio");
     assert.doesNotMatch(text(), /Signed in/);
     await press("Teamsam");
     assert.doesNotMatch(text(), /Signed in/);
