@@ -218,7 +218,7 @@ To try it from the source, name a list of your own: `bun run --cwd apps/desktop 
 
 ### For a release
 
-After the tag, on `main`:
+After the tag and before the release of that tag is published, on `main`:
 
 ```sh
 gh workflow run desktop-release.yml -f tag=v0.4.0

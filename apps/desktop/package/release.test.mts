@@ -46,7 +46,8 @@ it("builds a release with free computers, pinned actions and no secrets, and sta
     const text = readFileSync(join(root, ".github/workflows", name), "utf8"), { on, permissions, jobs } = Bun.YAML.parse(text) as Workflow, release = name === "desktop-release.yml";
     if (release) assert.deepEqual(Object.keys(on), ["workflow_dispatch"]);
     assert.deepEqual(permissions, { contents: "read" }, name);
-    assert.doesNotMatch(text, /secrets[.[:]/, name);
+    assert.doesNotMatch(text, /\bsecrets\b|pull_request_target|self-hosted/, name);
+    for (const [image, digest] of text.matchAll(/\bubuntu:[\w.]+(@sha256:[0-9a-f]{64})?/g)) assert.ok(digest, `${name}: ${image}`);
     for (const [runner] of text.matchAll(/\b(ubuntu|macos|windows)-[\w.-]+/g)) assert.ok(["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"].includes(runner), `${name}: ${runner}`);
     for (const [title, job] of Object.entries(jobs)) {
       // Only the last job may write, and it runs nothing from the repository.
@@ -54,6 +55,8 @@ it("builds a release with free computers, pinned actions and no secrets, and sta
       assert.deepEqual(job.permissions, writes ? { contents: "write" } : undefined, title);
       if (writes) assert.ok(!job.steps!.some(({ uses, run }) => uses?.includes("checkout") || run?.includes("bun ")), title);
       for (const { uses } of [job, ...job.steps ?? []]) if (uses) assert.match(uses, /^\.\/|@[0-9a-f]{40}$/, title);
+      // A shell would run what somebody has typed there.
+      for (const { run } of job.steps ?? []) assert.doesNotMatch(run ?? "", /\$\{\{\s*inputs/, title);
     }
   }
 });
