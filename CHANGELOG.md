@@ -6,6 +6,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Added
 
+- **Scripts can rely on the addresses that administer a server.** Those for its state, its log, its accounts, and taking down, deleting and recovering artifacts are now part of the public API, so their documented fields stay. ([details](docs/API.md#administer-a-server), [#204](https://github.com/puroman/reslope/issues/204))
 - **An app can make sure that a request is for the right account.** With the header `Reslope-Account`, the server refuses a request whose session has ended or belongs to someone else, instead of publishing it for nobody. ([details](docs/API.md#say-which-account-a-request-is-for), [#178](https://github.com/puroman/reslope/issues/178))
 - **`rslp` is a short second name for `reslope` on the command line.** It has the same commands, connections and output. ([details](cli/README.md#from-checkout-to-first-report))
 - **You can choose who may comment, and see who opened an artifact, from the command line.** `reslope comments policy` turns comments off or limits them to signed-in people or members. `reslope views` shows the opens of the last seven days, then who and when. ([details](cli/README.md#choose-who-may-comment))
@@ -20,6 +21,7 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Fixed
 
 - **`reslope push` saves the description together with `--visibility`.** Before, it was dropped without a word. ([#180](https://github.com/puroman/reslope/issues/180))
+- **The administrator log shows a changed default workspace.** It says who changed it, for whom, and the old and new workspace. Before, only the workspace's own record had it. ([#207](https://github.com/puroman/reslope/issues/207))
 
 ## 0.3.3 (2026-12-24)
 
