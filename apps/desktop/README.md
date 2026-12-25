@@ -137,4 +137,6 @@ bun run --cwd apps/desktop postgres
 
 It takes the source from postgresql.org, compares its SHA-256, keeps only the files the app needs and puts the archive in `postgres/out`, with its SHA-256 beside it and all licences inside. You need a C compiler, `make`, `bison`, `flex`, `perl`, `curl` and `xz`. The test unpacks the archive elsewhere, makes a database, asks it something over its socket and stops it.
 
-The result needs macOS 12, or a Linux with glibc 2.35. For a new release of PostgreSQL, change the version and the SHA-256 at the top of `postgres/build.sh`. GitHub builds the archives for macOS and Linux when a pull request changes these files, or by hand for a release: `gh workflow run desktop-postgres.yml`.
+The result needs macOS 12, or a Linux with glibc 2.34, such as RHEL 9, Debian 12 or Ubuntu 22.04. Built on a newer system, it can need a newer glibc. For a new release of PostgreSQL, change the version and the SHA-256 at the top of `postgres/build.sh`.
+
+When a pull request changes these files, GitHub builds the two archives for Linux in Ubuntu 22.04 and tests them. The one for macOS is made on a Mac with the command above, because GitHub can take very long to find a Mac. For a release, `gh workflow run desktop-postgres.yml` on `main` makes all three.
