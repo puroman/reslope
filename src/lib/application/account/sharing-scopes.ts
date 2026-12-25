@@ -1,6 +1,7 @@
 import { canSelectOrganization, type ScopePreview, type ScopeSettings, type SharingPreview } from "@reslope/contracts/sharing-policy";
 import { z } from "zod";
 import { errorResponse, privateJson } from "@/lib/api-http";
+import { readableTo } from "@/lib/application/account/filing";
 import { commitSharing, followedPolicySchema, sharingSession } from "@/lib/application/sharing-input";
 import { requirePermission } from "@/lib/authz";
 import { config } from "@/lib/config";
@@ -9,7 +10,6 @@ import { isGuestUser } from "@/lib/guest";
 import { followedSharing, setMainLink } from "@/lib/main-link";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { changeScope, countExcluded, moveSites, readScope, sitesInScope, type ScopeContext } from "@/lib/sharing/scopes";
-import { canReadSite } from "@/lib/share";
 import type { Session } from "@/lib/types";
 
 const changeSchema = z.object({
@@ -24,7 +24,7 @@ const contextFor = (request: Request, q: RbacQuery, session: Session): ScopeCont
   ownerIsGuest: () => isGuestUser(session.userId, q),
   followed: (site, moved) => followedSharing(q, site, moved),
   assertMayShare: async site => { await requirePermission(request, site, "site.sharing.manage", session, false); },
-  mayRead: site => canReadSite(request, site, session),
+  mayRead: readableTo(request, session),
   setMainLink: (site, policy, origin) => setMainLink(q, site, policy, origin, session.userId),
 });
 
