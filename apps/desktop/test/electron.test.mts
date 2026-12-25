@@ -509,7 +509,7 @@ it("draws every page from the app's files, and asks the server for its API only"
   await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
   await goTo(2, "/Studio/for-agents");
   await showsPage(2, "This page opens in your browser.");
-  for (const [step, text] of [["back", "guide of Studio"], ["back", "Display"], ["back", home], ["forward", "Display"], ["forward", "guide of Studio"], ["forward", "This page opens in your browser."]]) {
+  for (const [step, text] of [["back", "guide of Studio"], ["back", "Public"], ["back", home], ["forward", "Public"], ["forward", "guide of Studio"], ["forward", "This page opens in your browser."]]) {
     const count = loads.length, address = await ask("address", 2);
     await ask("run", 2, `void history.${step}()`);
     await eventually(async () => await ask("address", 2) !== address, true);
