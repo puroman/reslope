@@ -328,6 +328,15 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.click("main button[type=submit]");
     await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Allowed");
     assert.deepEqual(api.approvals.at(-1).scopes, ["sign-ins", "workspaces", "admin"]);
+    await page.goto(api.apiUrl + "/activate?code=ABCD-1234");
+    const named = (name: string) => page.waitForFunction(name => document.querySelector("main header b")?.textContent === name, { timeout: 10_000 }, name);
+    await named("Sample Member");
+    await page.waitForNetworkIdle();
+    const [mine] = (await page.cookies(api.apiUrl)).filter(({ value }) => value === "member");
+    await page.setCookie({ ...mine, value: "admin" });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await named("Sample Administrator");
+    await page.setCookie(mine);
 
     await page.goto(api.apiUrl + "/?scope=public");
     await page.waitForFunction(() => !document.getElementById("web-state"));

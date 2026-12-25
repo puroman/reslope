@@ -18,8 +18,9 @@ export function Collection({ token, basename, t, signInEnabled }: {
   return <CollectionView key={token} token={token} params={params} t={t} Link={RouterLink} SiteLink={ArtifactLink} homeHref="/"
     apiUrl={mountedPath(basename, `/api/v1/collections/${encodeURIComponent(token)}`)}
     accountSlot={<AccountCluster account={account} refreshAuth={refreshAuth} />}
+    /* An empty folder is only shown to somebody who is signed in, also when the account cannot be read. */
     closed={state => state === "unavailable" ? <LinkGone t={t} />
       : !account.loading && <NoAccess title={t("Nothing here that you can open")} opens={t("Sign in with your account to open this folder.")}
-        identity={account} basename={basename} t={t} />}
+        identity={state === "empty" && account.error ? { ...account, oidcEnabled: false } : account} basename={basename} t={t} />}
     setParams={(next, replace) => navigate(next, { replace, preventScrollReset: true })} />;
 }

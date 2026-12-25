@@ -77,7 +77,7 @@ it.each([
     requestId: "pending-request", returnKind, returnHost: "app.example.org",
   };
   await show(h(AuthorizationPage, { basename, t, result }));
-  for (const copy of [warning, "registered application", user.email, "revoke it in Settings", destination, "Read", "Change", "Identity", "Email", "constructor"]) {
+  for (const copy of [warning, "registered application", user.email, "revoke this in Settings", destination, "Read", "Change", "Identity", "Email", "constructor"]) {
     expect(host.textContent).toContain(copy);
   }
   const form = host.querySelector("form")!;

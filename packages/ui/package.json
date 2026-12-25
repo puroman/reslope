@@ -133,6 +133,7 @@
     "./feed/use-recent-shelf": "./feed/visits.ts",
     "./feed/rail-header": "./feed/rail-header.tsx",
     "./account/claim-artifacts": "./account/claim-artifacts.tsx",
+    "./account/switch-account": "./account/switch-account.ts",
     "./tenants/tenant-detail": "./tenants/tenant-detail.tsx",
     "./tenants/tenant-form-dialog": "./tenants/tenant-form-dialog.tsx",
     "./tenants/tenant-members": "./tenants/tenant-members.tsx",

@@ -11,6 +11,7 @@ import { WorkspaceLayout } from "./workspace-layout";
 import { FolderSync } from "./folder-sync";
 import { HomeLink } from "./home-link";
 import { BrowserAnalyticsMount } from "./browser-analytics";
+import { useWorkspaceAccount } from "./use-workspace-account";
 import { WelcomeNotice } from "./welcome-notice";
 import { adminNav } from "./admin-routes";
 import { AdminPage } from "./admin-page";
@@ -32,6 +33,11 @@ function isAccountPage(data: ShellPage): data is Extract<ShellPage, { page: Acco
   return isAccountRoute(data.page);
 }
 
+/** Loads the page again once another account is signed in, so that an approval never names somebody else. */
+function AccountWatch({ signInEnabled }: { signInEnabled: boolean }) {
+  useWorkspaceAccount(signInEnabled);
+  return null;
+}
 
 export function Shell() {
   const data = useLoaderData<ShellPage>();
@@ -78,7 +84,10 @@ export function Shell() {
       </FeedWorkspace> : data.page === "collection" ? <Collection token={data.token} basename={base} t={t}
         signInEnabled={Boolean(data.instance?.signInEnabled)} /> : data.page === "main-passcode" ? <MainPasscodePage page={data} basename={base} t={t} />
         : recovery ? <ReaderRecoveryPage page={recovery} basename={base} t={t} /> : <main id="main" tabIndex={-1}>
-        {data.page === "activate" && <DeviceActivationPage key={data.code} identity={data.identity} initialCode={data.code} basename={base} t={t} />}
+        {data.page === "activate" && <>
+          <AccountWatch signInEnabled={data.identity.oidcEnabled} />
+          <DeviceActivationPage key={data.code} identity={data.identity} initialCode={data.code} basename={base} t={t} />
+        </>}
         {data.page === "authorize" && <AuthorizationPage result={data.authorization} basename={base} t={t} />}
         {data.page === "share" && <SharePage page={data} basename={base} t={t} />}
         {data.page === "artifact" && <ArtifactPage key={JSON.stringify([data.artifact.slug, data.artifact.management?.viewerId])}
