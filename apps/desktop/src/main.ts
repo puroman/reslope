@@ -29,6 +29,9 @@ const day = 86_400_000;
 /** What shows before a page has drawn anything: `--background` in tokens.css. */
 const background = () => nativeTheme.shouldUseDarkColors ? "#000000" : "#fcfcfc";
 
+// Without the system's own spell checker, Chromium loads a dictionary for each language from a Google server, even with the checker off.
+if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages([]));
+
 async function start() {
   const { values } = parseArgs({ options: { server: { type: "string" } }, strict: false });
   await app.whenReady();
