@@ -1111,7 +1111,7 @@ reslope admin apply server.yaml --prune --dry-run  # also removes members and ta
 - **`status`** exits with 0 when the server answered, also when its setup has warnings or errors. With `--json`,
   look at `runtime.warnings` and `runtime.errors`.
 - **`log`** shows the newest entries first, at most 500, and has no pages. It says when older entries may exist
-  (`olderMayExist`). `--target` takes a user ID, an email address, or the ID of an artifact or maintenance task as the log
+  (`olderMayExist`). `--target` takes a user ID, an email address, or the ID of an artifact, workspace or maintenance task as the log
   shows it. A change of a default workspace is always recorded with that workspace; older servers do not show it here.
   With `--json`, an entry also has the network address it came from.
 - **A person** is an email address or a user ID. The address has to match in full; upper and lower case are the same. If
