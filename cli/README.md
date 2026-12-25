@@ -456,6 +456,8 @@ reslope admin tag-groups remove client --yes
 reslope admin preview-key status
 reslope admin preview-key rotate --yes
 reslope admin maintenance run reconcile --dry-run
+reslope admin export --out server.yaml     # settings, tag groups, workspaces and members as a file
+reslope admin diff server.yaml             # exit 0: no differences; 6: differences, listed
 ```
 
 - **`status`** exits with 0 when the server answered, also when its setup has warnings or errors. With `--json`,
@@ -557,6 +559,56 @@ reslope admin maintenance run reconcile --dry-run
   removal of a deleted artifact that has begun is finished, whatever the setting says now.
 - **Changed meanwhile:** after your `yes` the settings, the group or the number of days are read again. If they are not as you saw
   them, nothing is sent and the exit code is 4. For the key, the server checks the revision itself.
+
+### The configuration as a file
+
+`admin export` writes what the server has now, so that you can keep it in Git. `admin diff` compares such a file with the
+server. Both only read.
+
+```yaml
+version: 1
+server: "https://artifacts.example.com"
+revision: "5f2c…"             # a hash of the exported content
+settings:
+  createPolicy: login
+  signInDomains:
+    - partner.example
+  auditRetentionDays: null    # the environment decides
+tagGroups:
+  - name: project
+    label: Project
+workspaces:
+  - id: tenant_1
+    slug: design
+    name: Design
+    disabled: false
+    members:
+      - id: usr_1
+        email: anna@example.com
+        role: admin
+```
+
+- **The file has names and email addresses of members, but no secret:** no token, passcode, key or address of a link.
+  `--out FILE` writes a new file that only you can read. A file that exists needs `--force`, otherwise the command exits with 2.
+- **`diff`** exits with 0 without differences, with 6 if there are some, and with 2 if the file is wrong. Each entry of
+  `differences` with `--json` has its `place`, such as `workspaces[2].members[0].role`, and the value of the `file` and of the
+  `server`. For a group, workspace or member, `null` on the server means that it is not there.
+- **What the file does not mention is not a difference.** It is listed under `onlyOnServer`. A group, workspace or member that is
+  only in the file is a difference.
+- `serverChanged` says whether the server is still as it was at the export, by `revision`. Without a `revision` in the
+  file it is `null`.
+- **A file can be written by hand,** as YAML or JSON. Only `version` is required. The ID of a person counts; an address
+  alone must belong to exactly one account. For a workspace the ID or the slug is enough. An ID that does not belong to the
+  address or slug beside it is an error.
+- **A wrong file is refused as a whole.** All problems are named at once, each with its place: unknown keys, wrong types, entries
+  that are there twice, unknown settings and people, or another server. A key that is there twice in the same map is not noticed:
+  the last one counts.
+- A saved setting that the server cannot use is `null` in the file. `export` warns on standard error, and `diff` lists it under
+  `invalidSettings`.
+- The settings and the list of workspaces are read again at the end. If they moved, everything is read once more; if they move
+  again, the exit code is 4. A change of members or tag groups during the reading is not noticed.
+- The workspace `anonymous` is left out because it cannot be changed. The sharing defaults of workspaces are not in the file:
+  the server does not accept the operator token for them ([#174](https://github.com/puroman/reslope/issues/174)).
 
 ## Manage workspaces and their members
 
@@ -674,7 +726,7 @@ Every command follows this table.
 | 3 | Sign in needed: no token, or the server does not accept it | `reslope login`, or replace `RESLOPE_TOKEN` |
 | 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
-| 6 | Differences found. Reserved, no command uses it yet | |
+| 6 | Differences found, only from `admin diff`. A result, so no error is printed | Read the differences |
 
 - **An option that needs a value never takes the next option as its value.** `--reason --dry-run` exits with 2. If a value
   really looks like an option, join the two: `--reason=--dry-run`.
@@ -704,7 +756,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `administrator_required`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `administrator_required`, `invalid_file`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and
