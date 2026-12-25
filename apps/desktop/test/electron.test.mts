@@ -487,12 +487,14 @@ const reading = (view: number) => ask("run", view, "document.body.innerText").ca
 const showsPage = (view: number, text: string) => eventually(async () => (await reading(view)).includes(text), true);
 /** On the start page of a server, without an account. */
 const home = "Sign in to see the artifacts shared with you.";
+/** The public artifacts of a server, which need no account. */
+const publicList = "/Studio/?scope=public";
 /** Goes to an address as a script of the interface does. */
 const goTo = (view: number, address: string) => ask("run", view, `void location.assign(${JSON.stringify(address)})`);
 
 it("draws every page from the app's files, and asks the server for its API only", async () => {
   await startWithServers();
-  await goTo(2, "/Studio/explore");
+  await goTo(2, publicList);
   await showsPage(2, "guide of Studio");
   await ask("run", 2, `void document.querySelector('main a[href="/Studio/s/guide"]').click()`);
   await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
@@ -501,7 +503,7 @@ it("draws every page from the app's files, and asks the server for its API only"
   await eventually(() => ask("run", 2, `document.querySelector("main iframe")?.title ?? ""`), "Preview of guide of Studio");
   await goTo(2, "/Studio/for-agents");
   await showsPage(2, "This page opens in your browser.");
-  for (const [step, text] of [["back", "guide of Studio"], ["back", "Recently updated"], ["back", home], ["forward", "Recently updated"], ["forward", "guide of Studio"], ["forward", "This page opens in your browser."]]) {
+  for (const [step, text] of [["back", "guide of Studio"], ["back", "Display"], ["back", home], ["forward", "Display"], ["forward", "guide of Studio"], ["forward", "This page opens in your browser."]]) {
     const count = loads.length, address = await ask("address", 2);
     await ask("run", 2, `void history.${step}()`);
     await eventually(async () => await ask("address", 2) !== address, true);
@@ -531,13 +533,13 @@ async function triesAgain(view: number, text: string) {
 
 it("never shows a page that came from the server", async () => {
   await startWithServers();
-  await goTo(2, "/Studio/explore");
+  await goTo(2, publicList);
   await showsPage(2, "guide of Studio");
   // The server's API, and addresses beside this server.
   for (const address of ["/Studio/api/v1/instance", "/Team/", "/"]) {
     await goTo(2, address);
     await pause(300);
-    assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
+    assert.equal(await ask("address", 2), installationsAddress + publicList);
     await showsPage(2, "guide of Studio");
   }
   // The app has not prepared an answer for this load, so it is not sent.
@@ -580,17 +582,17 @@ it("shows the last page when several load at once", async () => {
   await ask("hold", true);
   await goTo(2, "/Studio/s/guide");
   await eventually(() => ask("answering", 2), true);
-  await goTo(2, "/Studio/explore");
+  await goTo(2, publicList);
   await pause(200);
   assert.equal(await ask("answering", 2), true, "The end of the first load took the answer of the second");
   await ask("hold", false);
   await showsPage(2, "guide of Studio");
-  assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
+  assert.equal(await ask("address", 2), installationsAddress + publicList);
   // It starts when the first one has its answer and is about to arrive.
   for (const ms of [0, 0, 0, 0, 1, 1, 2, 3, 4, 8]) {
     const count = loads.length;
     await ask("reloadAfterAnswer", ms);
-    await goTo(2, "/Studio/explore");
+    await goTo(2, publicList);
     await until(() => loads.length > count, 5000);
     await pause(150);
     await eventually(() => ask("loading", 2), false);
@@ -612,7 +614,7 @@ it("shows the last page when several load at once", async () => {
 
 it("never leaves its answer to a page load open", async () => {
   await startWithServers();
-  await goTo(2, "/Studio/explore");
+  await goTo(2, publicList);
   await showsPage(2, "guide of Studio");
   const answering = (expected: boolean, ms?: number) => eventually(() => ask("answering", 2), expected, ms);
   /** Presses Back, and keeps the load from getting its answer. */
@@ -632,7 +634,7 @@ it("never leaves its answer to a page load open", async () => {
   await ask("hold", false);
   await answering(false, 2000);
   await showsPage(2, "guide of Studio");
-  assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
+  assert.equal(await ask("address", 2), installationsAddress + publicList);
   // Its page ends.
   await pendingBack();
   await ask("crash", 2);
@@ -700,7 +702,7 @@ it("opens a page of the server in the browser only for the link that a person pr
   };
   const expected: string[] = [];
   for (const [address, opens] of [["/Studio/oauth/authorize?client_id=app", true], ["/Studio/activate?code=ABCD-EFGH", true], ["/Studio/for-agents/reference", true],
-    ["/Studio/activated", false], ["/Studio/api/v1/instance", false], ["/Studio/explore", false], ["/activate", false], ["/Team/activate", false]] as const) {
+    ["/Studio/activated", false], ["/Studio/api/v1/instance", false], ["/Studio/account", false], ["/activate", false], ["/Team/activate", false]] as const) {
     if (opens) expected.push(address.split("?")[0]);
     assert.deepEqual(await press(address), expected, address);
   }
