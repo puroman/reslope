@@ -9,6 +9,7 @@ import { BadRequestError } from "@/lib/errors";
 import { packageJobContext } from "@/lib/package-job-context";
 import { packageJobStatus, readablePackageJob } from "@/lib/package-jobs";
 import type { PackageProgress } from "@/lib/package-processing";
+import { giveUpFailedJob } from "@/lib/packages/jobs";
 import { getUploads, safeRelativePath } from "@/lib/storage";
 import { assertUploadComplete, claimUpload, discardUploadSession, getUploadSession, ownerKeyFor, recordUploadedFile, type UploadSession } from "@/lib/upload-session";
 import { refusesContent, uploadBusy } from "@/lib/uploads";
@@ -139,7 +140,8 @@ export async function cancelUpload(request: Request, id: string) {
   const upload = await open(id, key);
   // Only inside the context can an upload be claimed that has a job, here a failed one.
   return packageJobContext.run({ versionId: id, lease: "", publicationEffects: false }, () => claimUpload(upload, async () => {
-    await rbacTransaction(assertIdle); // Waits for a submission that is still being saved. No later one gets past the claim.
+    // Waits for a submission that is still being saved. No later one gets past the claim, and a retry comes first or not at all.
+    await rbacTransaction(async q => { await giveUpFailedJob(q, id, key); await assertIdle(); });
     if (!await discardUploadSession(id)) throw uploadBusy();
     return { cancelled: true };
   }));
