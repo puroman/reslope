@@ -32,7 +32,7 @@ const scopeOf = (row: Row): CommentScope => ({
   entry: row.kind === "main" ? { kind: "main" } : { kind: "share", shareId: String(row.share_id) },
 });
 
-/** Checks each discussion space once per request, however many notifications point into it. */
+/** Checks each discussion space once per page, however many notifications point into it. */
 function spaceAccess(inbox: Inbox) {
   const spaces = new Map<string, Promise<Site | null>>();
   return (row: Row) => {
@@ -43,7 +43,7 @@ function spaceAccess(inbox: Inbox) {
   };
 }
 
-/** Loads what a notification shows. Call it only with messages whose space passed the access check. */
+/** Loads what a notification shows. Check the access afterwards: a text that was read later could be one that the person may no longer see. */
 async function messageContent(q: RbacQuery, messageIds: string[]): Promise<Map<string, Row>> {
   if (!messageIds.length) return new Map();
   const rows = await q(
@@ -86,16 +86,16 @@ function present(row: Row, site: Site | null, content: Row | undefined, tenants:
 export async function listNotifications(
   inbox: Inbox, { unread = false, before }: { unread?: boolean; before?: NotificationCursor } = {},
 ): Promise<NotificationPage> {
-  const open = spaceAccess(inbox), tenants = await inbox.peopleTenants();
   for (let cursor = before; ;) {
     const rows = await inbox.q(
       `SELECT ${ENTRY} ${INBOX} ${unread ? UNREAD : ""} ${cursor ? "AND (n.created_at<$3 OR (n.created_at=$3 AND n.id<$4))" : ""}
       ORDER BY n.created_at DESC,n.id DESC LIMIT ${PAGE + 1}`,
       [...owned(inbox), ...(cursor ? [cursor.time, cursor.id] : [])],
     );
+    const content = await messageContent(inbox.q, rows.slice(0, PAGE).filter(row => row.deleted_at == null).map(row => String(row.message_id)));
+    const open = spaceAccess(inbox), tenants = await inbox.peopleTenants();
     const page: { row: Row; site: Site | null }[] = [];
     for (const row of rows.slice(0, PAGE)) page.push({ row, site: row.deleted_at == null ? await open(row) : null });
-    const content = await messageContent(inbox.q, page.filter(entry => entry.site).map(({ row }) => String(row.message_id)));
     const items = page.map(({ row, site }) => present(row, site, content.get(String(row.message_id)), tenants))
       .filter(item => !unread || item.available);
     const last = page.at(-1)?.row;
