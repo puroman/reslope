@@ -36,7 +36,7 @@ server settings can change that. Check the returned URL and access before sharin
 | Setting | First match wins |
 | --- | --- |
 | Server | `--account <name>`, `--base <url>`, `RESLOPE_URL`, saved address |
-| Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts). `admin` and `workspace` use its [extra powers](#administer-under-your-own-name) |
+| Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts). `admin`, `workspace`, and [what shows or ends your sign-ins](#your-tokens-apps-and-notifications) use its [extra powers](#administer-under-your-own-name) |
 | Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
 | Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
 | Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
@@ -533,6 +533,7 @@ also lists files.
 - `reslope update <slug> --capabilities <file> --expected-version <id>` reuses server files.
 - `reslope connectors status <slug>` shows results and schedules.
 - `reslope connectors run <slug> <name>` refreshes an approved connector.
+- `reslope connectors disconnect <slug> <name>` [removes its stored key or connection](#your-tokens-apps-and-notifications).
 
 If your installed CLI lacks these commands, build this checkout or use HTTP or MCP as described
 under Live in `/for-agents.md`.
@@ -705,19 +706,54 @@ reslope logout --powers                    # ends them; you stay signed in
 | --- | --- | --- |
 | `admin` | Every command of `admin` and `workspace` | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
 | `workspaces` | `workspace show`, `rename`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
-| `sign-ins` | No command yet | Everybody, for their own account |
+| `sign-ins` | [`tokens list`, `tokens revoke`, `apps`, `connectors disconnect`](#your-tokens-apps-and-notifications). `admin` does not include it | Everybody, for their own account |
 
 - **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
-  powers you have and the new ones together. The new token then replaces the old one.
+  powers you have and the new ones together, so `--allow sign-ins` does not take `admin` away. The command says so before the
+  browser opens. The new token then replaces the old one. To leave a power out, run `logout --powers` first.
 - **A person has to approve,** with the account that is signed in here. An agent can run the command and pass on the link.
   If another account approves, the new token is ended and nothing is stored.
-- **Everyday commands never use it.** The token is stored beside the everyday one, and only `admin` and `workspace` send it.
+- **Everyday commands never use it.** The token is stored beside the everyday one, and only the commands in the table send it.
   `workspace list` sends it only with `admin`. The server's log names you.
 - **It belongs to you.** If somebody else signs in to this connection, or the server does not say who did, `login` ends the
   extra powers.
 - **The server checks your role each time.** Without the power a command exits with 3, and `next` is the `login --allow` that
   helps. Without the role it exits with 1, and the message says who can give it.
 - **It needs a server with the feature `token-scopes`.** `login --allow` says so before it opens anything.
+
+## Your tokens, apps and notifications
+
+```bash
+reslope login --allow sign-ins             # once, for tokens list and revoke, apps, and connectors disconnect
+reslope tokens list
+reslope tokens create "Nightly backup" --out backup.token
+reslope tokens revoke TOKEN_ID --dry-run
+reslope apps list
+reslope apps disconnect APP_ID --yes
+reslope connectors disconnect SLUG NAME --yes
+reslope notifications list --unread
+reslope notifications mark-read --all
+```
+
+- **`tokens list`** marks the tokens that this connection uses (`usedHere` in `--json`: `sign-in`, `extra-powers` or, if it is
+  set, `RESLOPE_TOKEN`). If the server does not say which they are, `usedHere` is missing.
+- **`tokens revoke`** ends tokens at once and for good. It refuses the everyday sign-in of this connection: `logout` ends that
+  one. The extra powers of this connection go last, and are then forgotten here too. With `RESLOPE_TOKEN` set, it knows only
+  that token as its own, not the stored sign-in.
+- **`tokens create`** makes a token for another program. A person approves it in the browser, with the account that is signed in
+  here. It needs no extra powers and gets none: it does what your everyday sign-in does, until you end it. The token goes only
+  into the new file, which only you can read, for example for `RESLOPE_TOKEN="$(cat backup.token)"`. An existing file is
+  refused before the browser opens. If another account approves or the file cannot be written, the token is ended.
+- **`apps`** shows what each connected app may do: `read`, `change` or `full`, which is everything you can do in the browser. The
+  host stands before the name. An app without a `host` chose its name itself, and the list says so.
+- **`connectors disconnect`** is for the owner of the artifact. The connector stops until its owner connects it again in the
+  browser. Data that it brought stays. A key stays valid at the other service until you end it there.
+- **`notifications`** works with the everyday sign-in, on a server with the feature `token-notifications`. Listing marks nothing
+  as read. `mark-read --all` marks what is there when it looks, so one that arrives meanwhile stays unread.
+- **Questions:** `tokens revoke`, `apps disconnect` and `connectors disconnect` ask in a terminal. Elsewhere and with `--json`
+  they need `--yes`.
+- **A lost answer** is never reported as done, and neither is "not found" (404): look at the list then. Several tokens, apps or
+  notifications go one by one, up to the first that fails (exit code 5), and `--json` has what is certain, unclear and left.
 
 ## Administer a server
 
@@ -1095,7 +1131,7 @@ Every command follows this table.
   prints a warning on standard error.
 - **An accepted token without a personal account,** such as an operator's, exits with 1 and
   `personal_sign_in_required` where a command needs your own library, for example `folders list`.
-- **In `admin` and `workspace` commands,** a sign-in without the power exits with 3 and `insufficient_scope`, and a person without the
+- **In commands that need [extra powers](#administer-under-your-own-name),** a sign-in without the power exits with 3 and `insufficient_scope`, and a person without the
   role with 1 and `role_required`. If the powers ended or were revoked, it is 3 too. `administrator_required` with 1 means that
   the server accepts the token in `RESLOPE_TOKEN` but says neither, as servers from before the extra powers do. There,
   `login --allow` exits with 1 and `not_supported`.
@@ -1116,7 +1152,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and

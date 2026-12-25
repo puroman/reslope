@@ -6,7 +6,7 @@ import type { Session } from "./cli.js";
 import type { ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
-import type { Power } from "./powers.js";
+import { covers, type Power } from "./powers.js";
 
 /** Who may, by the power that a command needs. */
 const who: Record<Power, string> = {
@@ -15,8 +15,9 @@ const who: Record<Power, string> = {
   "sign-ins": "A person can allow it with {command} in the browser.",
 };
 /** Who can give the role that is missing. */
-const giver = { "admin": "This account does not administer the server. Whoever runs the server can add its verified address to RESLOPE_ADMIN_EMAILS.",
-  "workspaces": "This account does not administer the workspace. An administrator of the workspace or of the server can give it that role." };
+const giver: Record<Power, string> = { "admin": "This account does not administer the server. Whoever runs the server can add its verified address to RESLOPE_ADMIN_EMAILS.",
+  "workspaces": "This account does not administer the workspace. An administrator of the workspace or of the server can give it that role.",
+  "sign-ins": "Only the owner of the artifact can do this." };
 /** The most rows the server sends at once, and the most characters it searches for. */
 export const PAGE = 200;
 export const searchText = (text: string | null) => text?.slice(0, PAGE) ?? "";
@@ -65,8 +66,8 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
 
   /** Why a command that needs this power was refused. With RESLOPE_TOKEN set, a new sign-in would not be used, so there is no `next`. */
   async function refusal(c: ReslopeClient, error: unknown, power: Power) {
-    const { status, code, body } = answer(error)!, { connection, token } = chosen().selection!, scope = (body as { scope?: string } | null)?.scope;
-    if (code === "role_required") return new CliError([describe(error).message, t(giver[scope === "workspaces" ? scope : "admin"])].join("\n"), EXIT.failed, { cause: error, code, denied: false, next: null });
+    const { status, code, body } = answer(error)!, { connection, token } = chosen().selection!, scope = (body as { scope?: string } | null)?.scope ?? "";
+    if (code === "role_required") return new CliError([describe(error).message, t(giver[Object.hasOwn(giver, scope) ? scope as Power : "admin"])].join("\n"), EXIT.failed, { cause: error, code, denied: false, next: null });
     const scoped = code === "insufficient_scope", { refused, able } = code?.startsWith("token_") ? { refused: code } : scoped ? {} : await c.standing();
     // Not the token but the change was refused, like removing the last administrator. Or nobody can tell.
     if (status === 403 && !scoped && (able || refused === undefined)) return error;
@@ -75,12 +76,12 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
     const allow = next("login --allow " + power), lines = [scoped ? t("This token was not given the power {power}.", { power }) : describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who[power], { command: allow })];
     if (process.env.RESLOPE_TOKEN && (scoped || refused)) lines.push(t("RESLOPE_TOKEN goes first: replace it, or unset it to use a sign-in."));
     return new CliError(lines.join("\n"), refused || scoped ? EXIT.signIn : EXIT.failed,
-      { cause: error, code: refused ?? (scoped ? code : "administrator_required"), denied: false, next: (refused || scoped) && !process.env.RESLOPE_TOKEN ? allow : null });
+      { cause: error, code: refused ?? (scoped ? code : power === "sign-ins" ? "personal_sign_in_required" : "administrator_required"), denied: false, next: (refused || scoped) && !process.env.RESLOPE_TOKEN ? allow : null });
   }
   /** Runs a command that needs a power. The token is the one with extra powers, or RESLOPE_TOKEN; the everyday sign-in is never sent. Only the server decides who may. */
   async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>, power: Power = "admin") {
     const c = client(false, false), { selection } = chosen();
-    if (!process.env.RESLOPE_TOKEN && !(selection!.empowered && [power, "admin"].some(name => selection!.powers!.scopes.includes(name)))) {
+    if (!process.env.RESLOPE_TOKEN && !(selection!.empowered && covers(selection!.powers!.scopes, power))) {
       const allow = next("login --allow " + power), signedIn = c.authenticated;
       throw new CliError([t(signedIn ? "This sign-in has no extra powers for this command, or they have ended." : "This command needs a sign-in with extra powers. Sign in first: {login}", { login: login() }), t(who[power], { command: allow })].join("\n"),
         EXIT.signIn, { code: signedIn ? "insufficient_scope" : "sign_in_required", next: signedIn ? allow : login() });

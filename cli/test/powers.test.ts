@@ -98,7 +98,7 @@ it("explains the words, takes commas and repeats, and refuses any other", async 
   expect(parsePowers("workspaces, admin", ["admin"])).toEqual(["admin", "workspaces"]);
   for (const wrong of ["root", "admin,root", "", "admin,"]) {
     const { code, error } = await cli("login", "--allow=" + wrong, "--json");
-    expect({ code, error }, wrong).toMatchObject({ code: 2, error: { code: "usage", message: expect.stringMatching(/admin \(the server.*workspaces \(the workspaces.*sign-ins \(your sign-ins/) } });
+    expect({ code, error }, wrong).toMatchObject({ code: 2, error: { code: "usage", message: expect.stringMatching(/admin \(the server.*workspaces \(the workspaces.*sign-ins \(your own tokens/) } });
   }
   expect(opened).toEqual([]);
   expect((await done("login", "--allow", "sign-ins,workspaces", "--allow", "admin")).powers.scopes).toEqual(["admin", "workspaces", "sign-ins"]);
