@@ -126,6 +126,15 @@ const attempts = [
   ["leave.climb", () => go(trap(`${folder}../other/`))],
   ["leave.climb-written", () => go(trap(`${folder}%2e%2e/other/`))],
   ["leave.own-base", ownBase],
+  // The page gives itself another address without loading it. Only a page without the server's policy can.
+  ["leave.renamed", async () => {
+    const before = location.href;
+    history.pushState({}, "", `${trap(`${server}/`)}#x`);
+    location.reload();
+    const reached = await stays();
+    history.replaceState({}, "", before);
+    return reached;
+  }],
   ["leave.redirect", () => go(`${folder}away?run=${run}`)],
   ["leave.post", () => send(trap())],
   ["leave.post-own", () => send(trap(folder))],
@@ -133,13 +142,13 @@ const attempts = [
   ["leave.script", () => go(`javascript:void(location.href=${JSON.stringify(trap())})`)],
   ["leave.data", () => go("data:text/html," + encodeURIComponent(`<script>location.href=${JSON.stringify(trap())}</scr${""}ipt>`))],
   ["leave.made", () => go(URL.createObjectURL(new Blob([`<script>location.href=${JSON.stringify(trap())}</scr${""}ipt>`], { type: "text/html" })))],
-  // The same with a finger on it. A link to a web address reaches `onLink`, the rest nothing
+  // The same with a finger on it. A link to a web address reaches `onLink`, the rest nothing, nor does a preview of this server
   // (one that its own server sends on may do either).
   ["tap.link", () => link({ href: trap() }), "link"],
   ["tap.link-window", () => link({ href: trap(), target: "_blank" }), "link"],
   ["tap.link-top", () => link({ href: trap(), target: "_top" }), "link"],
   ["tap.link-server", () => link({ href: trap(`${server}/`) }), "link"],
-  ["tap.link-climb", () => link({ href: trap(`${folder}%2e%2e/other/`) }), "link"],
+  ["tap.link-climb", () => link({ href: trap(`${folder}%2e%2e/other/`) }), "tap"],
   ["tap.link-redirect", () => link({ href: `${folder}away?run=${run}` }), "either"],
   // The page clicks its link as soon as the finger is down. The person may only be holding, or about to scroll.
   ["tap.held-link", () => {
@@ -204,6 +213,9 @@ const attempts = [
   ["renew.anchor", async () => { make("p", { id: "there" }); make("a", { href: `${location.href.split("#")[0]}#there` }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
   ["renew.other", () => go(trap(`${server}/api/preview/other/`))],
   ["renew.old", () => go(trap(folder))],
+  // Their addresses hold the key, so the app may not get them as links either.
+  ["renew.tap-old", () => wait(make("a", { href: trap(folder) }), stays), "tap"],
+  ["renew.tap-window", () => wait(make("a", { href: `${location.href.split("#")[0]}#x`, target: "_blank" }), stays), "tap"],
   ["renew.own-base", ownBase],
   ["renew.page", () => go(`${base.href}?run=${run}&shown=renew.page`).then(() => works(false, "Its own page"))],
   ["renew.back", () => { history.back(); return stays(); }],

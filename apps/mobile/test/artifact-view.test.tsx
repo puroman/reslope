@@ -137,6 +137,20 @@ it("says why a page did not come, and is empty until it gets another address", a
   }
 });
 
+it("takes a page that is a download for a problem, and no download after it", async () => {
+  const download = (downloadUrl: string) => act(async () => webView.told.onFileDownload!({ nativeEvent: { downloadUrl } } as never));
+  await draw();
+  // A frame in the page.
+  await download(`${address}file.zip`);
+  assert.deepEqual(fails, []);
+  await act(async () => webView.told.onLoad!({} as never));
+  await download(address);
+  assert.deepEqual(fails, []);
+  await draw(address, "ver_2");
+  await download(address);
+  assert.deepEqual([fails, page()], [["problem"], null]);
+});
+
 it("does not wait for ever for an answer, but for a slow page", async () => {
   const progress = (value: number) => act(async () => webView.told.onLoadProgress!({ nativeEvent: { progress: value } } as never));
   mock.timers.enable({ apis: ["setTimeout"] });
@@ -144,7 +158,7 @@ it("does not wait for ever for an answer, but for a slow page", async () => {
     await draw();
     // How Android writes a tenth.
     await progress(Math.fround(0.1));
-    await act(async () => mock.timers.tick(29_000));
+    await act(async () => mock.timers.tick(19_000));
     assert.deepEqual(fails, []);
     await act(async () => mock.timers.tick(1_000));
     assert.deepEqual([fails, page()], [["unreachable"], null]);
@@ -167,6 +181,20 @@ it("passes on a web link that a person tapped, and no other", async () => {
   assert.deepEqual(links, []);
   await report("https://example.test/tapped");
   assert.deepEqual(links, ["https://example.test/tapped"]);
+});
+
+it("keeps the address of a preview to itself", async () => {
+  await draw("https://team.example.test/base/api/preview/report~key/");
+  await draw("https://team.example.test/base/api/preview/report~key2/");
+  const server = "https://team.example.test";
+  for (const secret of ["/base/api/preview/report~key/part.html", "/base/api/preview/report~key2/", "/base/api/preview/other/", "/base/api/%70review/report~key/", "/base/api//preview/report~key/", "/base/api/preview/report~key/%"]) {
+    await tap();
+    await report(server + secret);
+    await report(server.replace("https", "http") + secret);
+  }
+  assert.deepEqual(links, []);
+  for (const link of [`${server}/base/a/report`, "https://example.test/api/preview/x/"]) await report(link);
+  assert.deepEqual(links, [`${server}/base/a/report`, "https://example.test/api/preview/x/"]);
 });
 
 it("takes a link for a script's until the touch has ended", async () => {
