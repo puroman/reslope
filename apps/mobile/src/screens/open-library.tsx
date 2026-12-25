@@ -1,10 +1,11 @@
 import type { Found } from "@reslope/connections/check";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Problem } from "@/data";
 import { t } from "@/i18n";
+import { Button } from "@/parts/button";
 import { Notice, type NoticeProps } from "@/parts/notice";
 import { SwitchCard } from "@/parts/switch";
 
@@ -14,10 +15,14 @@ interface Props {
   /** Said about that address from the start, with the keyboard closed. */
   initialProblem?: Problem;
   onFound?: (server: Found) => void;
+  /** The server was found and the person is signing in to it. */
+  signingIn?: boolean;
+  /** The person has a library and adds another one. The page has a header with a title then. */
+  adding?: boolean;
 }
 
-/** The first screen of a new installation: it asks for the server's address, and says at once if the app cannot use it. */
-export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Props) {
+/** The first screen of a new installation and the page "Add server": it asks for the server's address, and says at once if the app cannot use it. */
+export function OpenLibrary({ initialAddress = "", initialProblem, onFound, signingIn, adding }: Props) {
   const { top, bottom } = useSafeAreaInsets();
   const { checkServer, allowsHttp, setAllowsHttp } = useData();
   const [typed, setTyped] = useState(initialAddress);
@@ -29,8 +34,9 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
   const notice = problem && words(problem);
   const wrong = notice?.kind === "problem";
   const address = typed.trim();
-  const action = asking ? t("Checking…") : wrong ? t("Try again") : t("Continue");
-  const ready = address !== "" && !asking && (problem?.problem !== "insecure" || allowsHttp);
+  const busy = asking || signingIn === true;
+  const action = signingIn ? t("Signing in…") : asking ? t("Checking…") : wrong ? t("Try again") : t("Continue");
+  const ready = address !== "" && !busy && (problem?.problem !== "insecure" || allowsHttp);
 
   const drop = useCallback(() => {
     question.current = undefined;
@@ -59,20 +65,26 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
     AccessibilityInfo.announceForAccessibilityWithOptions(`${title}. ${text}`, { queue: true });
   };
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="px-5" contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <View style={{ paddingTop: top + (typing ? 24 : problem ? 36 : 64) }}>
-        <View className="mb-5.5 size-14 items-center justify-center rounded-[13px] bg-primary dark:bg-[#27272a]">
-          <View className="size-8 rounded-full border-7 border-brand" />
-        </View>
-        <Text accessibilityRole="header" className="text-[28px]/[34px] font-semibold tracking-[-0.56px] text-foreground">{t("Open your library")}</Text>
-        <Text className="mt-2 text-base text-text-secondary">{t("Enter the address you use for Reslope in the browser.")}</Text>
+    <ScrollView className="flex-1 bg-background" contentInsetAdjustmentBehavior={adding ? "automatic" : "never"} contentContainerClassName="px-5" contentContainerStyle={{ paddingBottom: bottom + 24 }} keyboardShouldPersistTaps="handled"
+      // Under a header the field is high enough, and this would push the text above it out of sight.
+      automaticallyAdjustKeyboardInsets={!adding}>
+      <View style={{ paddingTop: adding ? 8 : top + (typing ? 24 : problem ? 36 : 64) }}>
+        {!adding && (
+          <>
+            <View className="mb-5.5 size-14 items-center justify-center rounded-[13px] bg-primary dark:bg-[#27272a]">
+              <View className="size-8 rounded-full border-7 border-brand" />
+            </View>
+            <Text accessibilityRole="header" className="mb-2 text-[28px]/[34px] font-semibold tracking-[-0.56px] text-foreground">{t("Open your library")}</Text>
+          </>
+        )}
+        <Text className="text-base text-text-secondary">{t("Enter the address you use for Reslope in the browser.")}</Text>
       </View>
       <TextInput
         accessibilityLabel={t("Server address")}
         // React Native has no way to mark a field as wrong, so a screen reader hears why.
         accessibilityHint={wrong ? notice.title : undefined}
         // The thicker border takes its pixel from the padding. An outline that appears on focus resets the padding on Android.
-        className={`mt-8 rounded-[14px] border bg-card px-3.5 text-[16px] text-foreground focus:border-2 focus:px-[13px] ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
+        className={`${adding ? "mt-4" : "mt-8"} rounded-[14px] border bg-card px-3.5 text-[16px] text-foreground focus:border-2 focus:px-[13px] ios:min-h-12 android:min-h-14 android:rounded-lg android:bg-transparent ${wrong ? "border-destructive" : "border-border-field focus:border-ring"}`}
         placeholder="team.example.test"
         placeholderTextColorClassName="accent-muted-foreground"
         cursorColorClassName="accent-ring"
@@ -82,7 +94,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
         autoCapitalize="none"
         autoComplete="url"
         autoCorrect={false}
-        autoFocus={initialAddress !== "" && !initialProblem}
+        autoFocus={initialAddress !== "" && !initialProblem && !signingIn}
         inputMode="url"
         enterKeyHint="go"
         value={typed}
@@ -110,21 +122,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
           />
         </View>
       )}
-      <Pressable
-        accessibilityRole="button"
-        // Without it, Android names the button "busy" while it asks, and an iPhone reads the spinner first.
-        accessibilityLabel={action}
-        android_ripple={{ borderless: false }}
-        aria-busy={asking}
-        className="mt-4 min-h-12.5 flex-row items-center justify-center gap-2.5 overflow-hidden rounded-full bg-primary px-4.5 disabled:opacity-64 ios:active:opacity-80"
-        disabled={!ready}
-        // Without this, Android dims the label a second time.
-        needsOffscreenAlphaCompositing
-        onPress={submit}
-      >
-        {asking && <ActivityIndicator colorClassName="accent-primary-foreground" />}
-        <Text className="text-base font-medium text-primary-foreground">{action}</Text>
-      </Pressable>
+      <View className="mt-4"><Button label={action} busy={busy} disabled={!ready} onPress={submit} /></View>
     </ScrollView>
   );
 }
