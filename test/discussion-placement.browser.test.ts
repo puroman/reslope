@@ -95,6 +95,15 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(api.count(({ path }) => path.endsWith("/comments/missing"))).toBe(1);
   });
 
+  it("still says that the list did not load after the linked comment is closed", async () => {
+    const id = comment("On the first page");
+    for (let call = 0; call < 3; call++) api.refuse(503, ({ path }) => path.endsWith("/comments/aggregate"));
+    await link(id);
+    await opened("On the first page");
+    await desk.page().locator('[aria-label="All comments"]').click();
+    await desk.page().waitForSelector(".comment-panel .comment-error button", { timeout: 2000 });
+  });
+
   it("points at the comment a link names, on the page that is open", async () => {
     await link(comment("On the first page"));
     await opened("On the first page");

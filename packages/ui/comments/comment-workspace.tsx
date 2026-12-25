@@ -340,7 +340,8 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (!selected || changing()) return;
     const { id } = selected.thread;
     if (composer.getState().target?.kind !== "create") composer.leave();
-    feed.clearProblem();
+    // What failed in the thread goes with it. A list that never loaded still has to say so.
+    if (state.drawn) feed.clearProblem();
     feed.select(null);
     setDeleting(null);
     dismissInitial();
