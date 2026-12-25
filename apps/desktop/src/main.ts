@@ -553,7 +553,7 @@ async function start() {
   function setMenu(entries: Entry[]) {
     const open = (screen: Screen) => () => ownView.show(screen);
     const settings: MenuItemConstructorOptions = { label: t("Settings…"), accelerator: "CmdOrCtrl+,", registerAccelerator: false, click: open("servers") };
-    /** Not while a menu or a screen of the app is above the page. */
+    /** Not while a menu or a screen of the app is above the page. "Reload page" also works while the app says what is wrong with the page. */
     const inFront = () => front() === shown;
     pageItems = [];
     const page = (label: string, accelerator: string | undefined, act: (server: ServerView) => void, can = () => !!shown): MenuItemConstructorOptions => {
@@ -576,7 +576,7 @@ async function start() {
       { role: "fileMenu", submenu: mac ? [add, line, close] : [add, line, settings, line, close, { role: "quit" }] },
       { role: "editMenu" },
       { label: t("View"), submenu: [
-        page(t("Reload page"), "CmdOrCtrl+R", server => server.reload()),
+        page(t("Reload page"), "CmdOrCtrl+R", server => server.reload(), () => !!shown && !covered),
         page(t("Back"), mac ? "Cmd+[" : "Alt+Left", () => history()?.goBack(), () => !!history()?.canGoBack()),
         page(t("Forward"), mac ? "Cmd+]" : "Alt+Right", () => history()?.goForward(), () => !!history()?.canGoForward()),
         line,

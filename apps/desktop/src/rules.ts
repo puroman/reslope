@@ -86,6 +86,10 @@ export function mayNavigate(address: string, server: Server, from: string) {
 
 /** The only pages of the server that the browser shows: the guide for agents, and the approval of another program or device. */
 const inBrowser = ["/for-agents", "/for-agents/reference", "/oauth/authorize", "/activate"];
+/** The path as the interface's router reads it: without slashes at the end, and with encoded letters like plain ones. */
+function route(path: string) {
+  try { return path.split("/").map(part => decodeURIComponent(part).replaceAll("/", "%2F")).join("/").replace(/\/+$/, ""); } catch { return path; }
+}
 
 /**
  * Rule B: what happens when the window itself wants to go somewhere on the server. It never goes there: the app opens a page of the interface from its own files,
@@ -98,7 +102,7 @@ export function destination(address: string, { origin, base }: Server): "page" |
   // The interface also tries this address by itself, without a person.
   if (path === "/api/auth/login") return url.searchParams.has("silent") ? null : url.searchParams.has("switch_account") ? "switch-account" : "sign-in";
   if (/^\/(api|oauth\/decision)(\/|$)/.test(path)) return null;
-  return inBrowser.includes(path) && !url.hash ? "browser" : "page";
+  return inBrowser.includes(route(path)) ? "browser" : "page";
 }
 
 /** Rule B: whether the menu bar may open the address of the window in the browser. The pages for an approval have a code in their address, and a button of their own. */
