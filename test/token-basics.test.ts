@@ -8,7 +8,7 @@ import { rbacQuery } from "@/lib/db";
 import { getPublishToken, insertPublishToken, revokePublishToken } from "@/lib/db-accounts";
 import { getUploadSessionRow } from "@/lib/db-uploads";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
-import { runNextPackageJob } from "@/lib/package-jobs";
+import { dropExpiredPackageJobs, runNextPackageJob } from "@/lib/package-jobs";
 import { takeJob } from "@/lib/packages/jobs";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { getPublisher } from "@/lib/storage";
@@ -375,15 +375,32 @@ describe("Giving up an upload", () => {
       expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [title])).toHaveLength(1);
     });
 
-    it("are never published under a key whose earlier try was submitted, also when nothing is left of it", async () => {
+    it.each(["failed", "never ran", "published"])("are published once when the job of an earlier try %s and has expired", async end => {
       const { title, uploads, publish, expire } = await publication();
       expect((await publish()).status).toBe(202);
+      const [first] = await uploads();
+      if (end === "failed") await fail(first);
+      if (end === "published") expect(await runNextPackageJob()).toBe(true);
       await expire();
-      await rbacQuery("DELETE FROM package_jobs WHERE version_id=$1", [(await uploads())[0]]);
-      for (const _ of [1, 2]) expect(brief(await publish())).toEqual([409, "idempotency_conflict"]);
-      expect(await uploads()).toHaveLength(1);
-      expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [title])).toEqual([]);
+      await rbacQuery("UPDATE package_jobs SET expires_at=1 WHERE version_id=$1", [first]);
+      await dropExpiredPackageJobs();
+      const again = await publish();
+      expect(again.json.versionId === first).toBe(end === "published");
+      expect(await runNextPackageJob()).toBe(end !== "published");
+      expect((await publish()).json).toMatchObject({ versionId: again.json.versionId, slug: expect.any(String) });
+      expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [title])).toHaveLength(1);
     });
+  });
+
+  it("leaves a key to a later attempt when the job of an earlier one has expired", async () => {
+    const { headers } = await member(), { id } = await upload(headers, pack), key = randomUUID(), lease = randomUUID();
+    await submit(id, { ...headers, "idempotency-key": key });
+    const [{ payload }] = await rbacQuery("SELECT payload FROM package_jobs WHERE version_id=$1", [id]);
+    await rbacQuery("UPDATE publish_operations SET lease=$1 WHERE id=$2", [lease, JSON.parse(String(payload)).operation.id]);
+    await rbacQuery("UPDATE package_jobs SET expires_at=1 WHERE version_id=$1", [id]);
+    await dropExpiredPackageJobs();
+    expect(await rbacQuery("SELECT version_id FROM package_jobs WHERE version_id=$1", [id])).toEqual([]);
+    expect(await rbacQuery("SELECT state FROM publish_operations WHERE lease=$1", [lease])).toEqual([{ state: "running" }]);
   });
 
   it("preserves a completed publication even if a failed job still names its lease", async () => {
