@@ -16,6 +16,8 @@ const server = createServer((request, response) => {
   sendJson(response, answerApi("Library", ["first"], known && path === "/api/v1/feed" ? "/api/v1/explore" : path, known ? { id: "local", name: "Local", email: "" } : null));
 });
 server.listen(Number(port), "127.0.0.1", () => writeSync(3, JSON.stringify({ proof }) + "\n"));
+// The app has ended without a word, for example because a test has.
+process.stdin.resume().on("end", () => process.exit(0));
 process.on("SIGTERM", () => {
   if (!existsSync(join(process.argv[2], "hold-end"))) process.exit(0);
   // Its port is free at once, and it ends later, as the real one can.

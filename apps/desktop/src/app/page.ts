@@ -328,12 +328,10 @@ let facts: LibraryFacts | null = null;
 async function learn() {
   facts = await app.library();
   // A form keeps what was typed in it.
-  if (screen === "add") return;
-  const pressed = document.activeElement?.closest("button")?.textContent;
-  draw();
-  // Another number makes the screen a new one, and the keyboard goes on at the same button.
-  if (pressed && document.activeElement === document.body) [...document.querySelectorAll("button")].find(({ textContent }) => textContent === pressed)?.focus();
+  if (screen !== "add") draw();
 }
+/** The person has turned on the opening at login. If it is still off then, macOS has not allowed it. */
+let wanted = false;
 const size = (bytes: number) => bytes >= 1e9 ? t("{size} GB", { size: (bytes / 1e9).toFixed(1).replace(".0", "") }) : t("{size} MB", { size: Math.round(bytes / 1e6) });
 
 /** The library on this computer in Settings. */
@@ -342,22 +340,23 @@ function librarySection({ id, name }: Account) {
   const [title, about] = now.is === "running" ? [t("The library is running"), t("Since {time}", { time: moment(now.since) })]
     : now.is === "starting" ? [t("The library is starting…"), t("This usually takes a few seconds.")]
     : now.is === "stopped" ? [ran(now.reason) ? t("The library stopped at {time}", { time: moment(now.at) }) : t("The library is not running"), reasons[now.reason]]
-    : facts ? [t("The library is not running"), t("It starts when you open it.")] : [t("No library yet"), t("Open it to set it up.")];
-  const row = (key: string, title: Child, about: Child, ...rest: Child[]) => h("div", { class: "row", "data-id": key }, h("div", { class: "main wrap" }, h("b", {}, title), h("small", {}, about)), ...rest);
-  const login = facts?.login;
+    : facts?.folder ? [t("The library is not running"), t("It starts when you open it.")] : [t("No library yet"), t("Open it to set it up.")];
+  const row = (key: string, title: Child, about: Child, ...rest: Child[]) => h("div", { class: "row", "data-id": key }, h("div", { class: "main wrap whole" }, h("b", {}, title), h("small", {}, about)), ...rest);
+  const { login, folder, used, free } = facts ?? {};
+  const space = [used !== undefined && t("{size} used", { size: used < 1e6 ? t("Less than 1 MB") : size(used) }), free !== undefined && t("{size} free on this disk", { size: size(free) })];
   return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h2", {}, name), h("p", {}, t("Your library on this computer. It works without a server and without internet.")))),
     h("div", { class: "rows" },
       row(id, h("span", {}, h("i", { class: "light " + now.is, "aria-hidden": "true" }), title), about,
-        (facts || now.is === "stopped") && button(t("Show log"), "btn sm", () => void app.showLog(), { "data-first": true }),
+        (folder || now.is === "stopped") && button(t("Show log"), "btn sm", () => void app.showLog(), { "data-first": true }),
         now.is === "off" ? button(t("Open"), "btn sm", () => openServer(id), { "aria-label": t("Open {name}", { name }), "data-first": true })
           : button(t("Restart"), now.is === "stopped" ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" })),
-      facts && row("folder", facts.folder, t("{used} used, {free} free on this disk", { used: facts.used < 1e6 ? t("Less than 1 MB") : size(facts.used), free: size(facts.free) }), button(state.mac ? t("Show in Finder") : t("Show in folder"), "btn sm", () => void app.showFolder())),
-      state.mac && row("login", t("Open Reslope when you log in"), login === "approval" ? t("macOS asks for your approval first.")
+      folder && row("folder", folder, space.filter(Boolean).join(", "), button(state.mac ? t("Show in Finder") : t("Show in folder"), "btn sm", () => void app.showFolder())),
+      state.mac && row("login", t("Open Reslope when you log in"), login === "approval" ? t("macOS asks for your approval first.") : login === "off" && wanted ? t("macOS has not allowed this. Look under Login Items in System Settings.")
         : t("The library runs while Reslope runs. Closing the window keeps it running, quitting stops it."),
       login === "approval" && button(t("Open System Settings"), "btn sm", () => void app.approveLogin()),
-      h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(!!login && login !== "off"), "aria-label": t("Open Reslope when you log in"), disabled: !login,
-        click: () => void app.openAtLogin(login === "off").then(learn) }))),
-    facts && h("p", { class: "note" }, t("Include the data folder in your backups. Quit Reslope before you copy it by hand.")));
+      h("button", { type: "button", class: "sw", role: "switch", "aria-checked": String(!!login && login !== "off"), "aria-label": t("Open Reslope when you log in"), disabled: !login || login === "off" && !folder,
+        click: () => void app.openAtLogin(wanted = login === "off").then(learn) }))),
+    folder && h("p", { class: "note" }, t("Include the data folder in your backups. Quit Reslope before you copy it by hand.")));
 }
 
 /** With the other reasons it did not run, so there is no time to tell. */
@@ -371,8 +370,8 @@ function hereScreen() {
     const when = !ran(reason) ? "" : restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time });
     return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, t("{name} stopped", { name })),
       h("p", { "data-say": true }, [reasons[reason], when, t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
-      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), button(t("Show log"), "btn", () => void app.showLog()), facts && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
-      reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, (facts ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "") + t("Nothing can be saved in the library until it runs.")))));
+      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), button(t("Show log"), "btn", () => void app.showLog()), facts?.folder && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
+      reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, (facts?.free !== undefined ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "") + t("Nothing can be saved in the library until it runs.")))));
   }
   const { first = false, step = "folder", restart = 0 } = now?.is === "starting" ? now : {};
   const steps = [
@@ -570,6 +569,8 @@ function draw() {
   countDown();
   // Also in the parts on the screen, which then stay, with the focus and a click that has just begun.
   for (const part of [document, ...parts]) markNews(part);
+  /** The same button in a new part. Two servers have the same ones, so the row and the whole name count. */
+  const named = (button: Element) => (button.closest<HTMLElement>("[data-id]")?.dataset.id ?? "") + " " + (button.ariaLabel ?? button.textContent);
   const rows = () => [...document.querySelectorAll<HTMLElement>(".row[data-id]")], focused = document.activeElement;
   const top = document.querySelector(".scroll")?.scrollTop ?? 0, at = rows().findIndex(row => row.contains(focused)), id = rows()[at]?.dataset.id;
   const old = [...document.body.children].filter(part => part !== said);
@@ -581,10 +582,11 @@ function draw() {
   const words = [...document.querySelectorAll("[data-say]")].map(({ textContent }) => textContent).join(". ");
   if (said.textContent !== words) said.textContent = words;
   // Settings stays where it was, also when a row changes or goes.
-  if (name === "servers" && name === drawn) {
-    document.querySelector(".scroll")!.scrollTop = top;
-    const buttons = (rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1)))?.querySelectorAll("button") ?? [];
-    if (at >= 0 && document.activeElement === document.body) ([...buttons].find(({ ariaLabel }) => ariaLabel === focused?.ariaLabel) ?? buttons[0])?.focus();
+  if (name === "servers" && name === drawn) document.querySelector(".scroll")!.scrollTop = top;
+  // And the keyboard goes on at the same button, or in the same row, or in the next one.
+  if (name === drawn && focused instanceof HTMLButtonElement && document.activeElement === document.body) {
+    const row = at < 0 ? undefined : rows().find(row => row.dataset.id === id) ?? rows().at(Math.min(at, rows().length - 1));
+    ([...document.querySelectorAll("button")].find(button => named(button) === named(focused)) ?? row?.querySelector("button"))?.focus();
   }
   const cover = menu || !!screen;
   if (cover !== covered) void app.cover(covered = cover);

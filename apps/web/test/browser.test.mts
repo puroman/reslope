@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import type { ElementHandle } from "puppeteer-core";
+import type { ElementHandle, HTTPRequest } from "puppeteer-core";
 import { hideReader, openChromium, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
@@ -997,4 +997,92 @@ test("Searching keeps the place of an old address", { timeout: 30_000 }, async t
   const { page } = await openLibrary(t, "?tab=public");
   await page.type("input[type=search]", "team");
   await page.waitForFunction(() => location.search === "?scope=public&q=team");
+});
+
+test("a part of the library that cannot be loaded leaves the one on the screen", { timeout: 60_000 }, async t => {
+  const { page, at, origin } = await openLibrary(t, "");
+  const banner = "[role=alert]", again = async () => { await page.locator(".ds-banner button").click(); };
+  const seen = () => page.evaluate(() => ({ heading: document.querySelector("h1")!.textContent, address: location.search,
+    current: document.querySelector("#feed-filters [aria-current]")?.textContent.replace(/\d+$/, ""), items: document.querySelectorAll(".lib-item").length,
+    alert: document.querySelector("[role=alert]")?.textContent, step: history.state?.idx }));
+  const settled = async () => { await page.waitForSelector(banner); return seen(); };
+  await at("All", "");
+  const before = await seen();
+  assert.ok(before.items > 0);
+  assert.equal(before.current, "All");
+  const failed = { ...before, alert: "Could not load that part of the library." };
+
+  await page.setOfflineMode(true);
+  await page.click("#feed-scope-pinned");
+  assert.deepEqual(await settled(), failed);
+  // A second failure keeps the page as well.
+  await again();
+  await page.waitForNetworkIdle();
+  assert.deepEqual(await seen(), failed);
+  await page.setOfflineMode(false);
+  await again();
+  await at("Pinned", "?scope=pinned");
+  assert.equal(await page.$(banner), null);
+  assert.equal((await seen()).current, "Pinned");
+
+  // Back without a connection, and then with one, ends where it would have ended.
+  await page.setOfflineMode(true);
+  await page.goBack();
+  const stayed = await settled();
+  assert.deepEqual([stayed.heading, stayed.address, stayed.current], ["Pinned", "?scope=pinned", "Pinned"]);
+  // A second failure does not turn the step back into a new one.
+  await again();
+  await page.waitForNetworkIdle();
+  assert.deepEqual(await seen(), stayed);
+  await page.setOfflineMode(false);
+  await again();
+  await at("All", "");
+  await page.goForward();
+  await at("Pinned", "?scope=pinned");
+
+  // What was typed stays when its search fails.
+  await page.setOfflineMode(true);
+  await page.type("input[type=search]", "team");
+  await settled();
+  const typed = () => page.$eval("input[type=search]", input => (input as HTMLInputElement).value);
+  assert.equal(await typed(), "team");
+  await again();
+  await page.waitForNetworkIdle();
+  assert.equal(await typed(), "team");
+  await page.setOfflineMode(false);
+  await again();
+  await page.waitForFunction(() => location.search === "?scope=pinned&q=team");
+  assert.equal(await typed(), "team");
+  // An emptied field stays empty, as "Try again" asks for the whole section.
+  await page.waitForFunction(() => !document.querySelector(".ds-banner"));
+  await page.setOfflineMode(true);
+  await page.click("input[type=search]", { count: 3 });
+  await page.keyboard.press("Backspace");
+  await settled();
+  assert.equal(await typed(), "");
+  await page.setOfflineMode(false);
+  await again();
+  await page.waitForFunction(() => location.search === "?scope=pinned");
+
+  // Whoever is refused, or sent to another sign-in, does not go on seeing the list.
+  for (const answer of [{ status: 403, contentType: "text/plain", body: "Forbidden" }, { status: 403, contentType: "application/vnd.reslope.shell+json", body: "" },
+    { status: 200, contentType: "text/html", body: "<h1>Sign in</h1>" }]) {
+    await page.goto(origin + "/");
+    await page.waitForFunction(() => !document.getElementById("web-state"));
+    await page.setRequestInterception(true);
+    const answers = (request: HTTPRequest) => void (request.url().includes("scope=pinned") ? request.respond(answer) : request.continue());
+    page.on("request", answers);
+    await page.click("#feed-scope-pinned");
+    await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
+    assert.equal(await page.$(".lib-item"), null);
+    page.off("request", answers);
+    await page.setRequestInterception(false);
+  }
+
+  // Another kind of page has nothing to keep, and neither has a first visit.
+  await page.goto(origin + "/for-agents");
+  await page.waitForFunction(() => !document.getElementById("web-state"));
+  await page.setOfflineMode(true);
+  await page.evaluate(() => { history.pushState({ idx: 1 }, "", "/"); dispatchEvent(new PopStateEvent("popstate", { state: { idx: 1 } })); });
+  await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
 });

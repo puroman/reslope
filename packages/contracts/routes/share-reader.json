@@ -37,10 +37,19 @@
         "security": [
           {},
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
@@ -135,8 +144,7 @@
                     "url": {
                       "type": "string"
                     }
-                  },
-                  "additionalProperties": false
+                  }
                 }
               }
             }
@@ -166,6 +174,9 @@
           },
           "429": {
             "description": "Too many passcode attempts."
+          },
+          "413": {
+            "description": "Request exceeds 4096 bytes."
           }
         }
       }
@@ -183,7 +194,9 @@
             "description",
             "artifactKind",
             "version",
-            "publicCard"
+            "publicCard",
+            "mode",
+            "status"
           ],
           "properties": {
             "kind": {
@@ -217,8 +230,7 @@
                 "id": {
                   "type": "string"
                 }
-              },
-              "additionalProperties": false
+              }
             },
             "publicCard": {
               "type": "boolean",
@@ -264,9 +276,15 @@
             },
             "status": {
               "$ref": "#/components/schemas/ArtifactStatus"
+            },
+            "mode": {
+              "enum": [
+                "view",
+                "comment",
+                "edit"
+              ]
             }
-          },
-          "additionalProperties": false
+          }
         },
         {
           "type": "object",
