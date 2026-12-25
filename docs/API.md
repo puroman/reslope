@@ -19,7 +19,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | Name | What you can rely on |
 | --- | --- |
 | `admin-download` | `GET /api/v1/admin/artifacts/<slug>/download` gives an administrator any artifact for a recorded reason, also with a personal token that has the scope `artifacts` |
-| `admin-sharing` | `/api/v1/admin/artifacts/<slug>/` also has `sharing`, `main-sharing`, `shares` and `bindings`: an administrator sees and changes who can open any artifact, for a recorded reason. A personal token needs the scope `artifacts` |
+| `admin-sharing` | At `sharing`, `main-sharing`, `shares` and `bindings` under `/api/v1/admin/artifacts/<slug>/` an administrator sees and changes who can open any artifact, for a recorded reason. A personal token needs the scope `artifacts` |
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
@@ -227,7 +227,11 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `PATCH /api/v1/admin/users/<id>/tenant` | Set somebody's default workspace |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>` | Take any artifact down, bring it back or delete it |
 | `GET /api/v1/admin/artifacts/<slug>/download` | Download any artifact, with a reason |
-| `GET, PUT /api/v1/admin/artifacts/<slug>/sharing` and [more](#administer-a-server) | See and change who can open any artifact, with a reason |
+| `GET, PUT /api/v1/admin/artifacts/<slug>/sharing` | See and change who can open any artifact, with a reason |
+| `GET, POST /api/v1/admin/artifacts/<slug>/shares` | Its separate share links |
+| `PATCH, DELETE /api/v1/admin/artifacts/<slug>/shares/<shareId>` | Change or revoke one |
+| `GET, POST /api/v1/admin/artifacts/<slug>/bindings` | Roles given on it |
+| `PATCH, DELETE /api/v1/admin/artifacts/<slug>/bindings/<id>` | Change or remove one |
 
 ## Give a token extra powers
 
@@ -249,7 +253,7 @@ All addresses start with `/api/v1`.
 
 ## Administer a server
 
-These are the details of the last eight rows above. The OpenAPI file has the type of every field.
+These are the details of the last twelve rows above. The OpenAPI file has the type of every field.
 
 **Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an active account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. An administrator can also use a personal token with the [scope `admin`](#give-a-token-extra-powers), and to download or share any artifact with `artifacts`. Other personal tokens and tokens of apps are refused, also those of an administrator.
 
@@ -436,6 +440,8 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 
 Only the web app uses these. They can change in any release. If you need one, [open an issue](https://github.com/puroman/reslope/issues) and we can make it public.
 
+- `GET, PUT /api/v1/admin/artifacts/<slug>/main-sharing`
+- `POST, DELETE /api/v1/admin/artifacts/<slug>/shares/<shareId>/grants`
 - `POST /api/v1/admin/maintenance`
 - `GET, POST /api/v1/admin/preview-key`
 - `GET, PUT /api/v1/admin/settings`

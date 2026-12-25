@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { folderSharingApi } from "./fixtures/folder-sharing-api";
 import { openScreen } from "./fixtures/screen";
 
-describe.skipIf(!process.env.E2E_CHROME)("Folder, move and default sharing in the browser", () => {
+describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default sharing in the browser", () => {
   const api = folderSharingApi();
   let screen: Awaited<ReturnType<typeof openScreen>>, page: Page;
 
@@ -23,114 +23,59 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move and default sharing in th
   const text = () => page.$eval("body", node => node.textContent!);
   const ready = (selector = "select") => page.waitForSelector(`${selector}:not(:disabled)`);
   const bodies = () => api.writes().map(call => call.body);
+  const confirmed = () => bodies().filter(body => body!.confirmation);
   const audience = async (value: string) => { await ready(); await page.select("select", value); };
   const submitDisabled = () => page.$eval("button[type=submit]", node => (node as HTMLButtonElement).disabled);
 
-  it("reviews a new audience before it applies to the folder, and keeps the choice on Back", async () => {
-    await open("folder");
-    await ready();
-    expect(await submitDisabled()).toBe(true);
-    await audience("anyone");
-    await button("Save").click();
-    await shows("Review sharing changes");
-    await shows("2 artifacts will follow these settings");
-    await button("Back").click();
-    await ready();
-    expect(await page.$eval("select", node => node.value)).toBe("anyone");
-    await button("Save").click();
-    await button("Save changes").click();
-    await shows("Sharing settings updated");
-    expect(bodies().at(-1)).toEqual({ folderId: "f1", enabled: true, policy: { audience: "anyone", comments: true }, confirmation: "preview-1" });
-    await shows("open, saved 1");
-  });
-
-  it("saves a change that needs no review at once, unless the folder changed meanwhile", async () => {
-    await open("folder");
-    await ready();
-    await page.click('[role="switch"], input[type="checkbox"]');
-    await button("Save").click();
-    await shows("Sharing settings updated");
-    expect(bodies().map(body => body!.confirmation)).toEqual([undefined, "preview-1"]);
-    api.changeElsewhere();
-    await page.click('[role="switch"], input[type="checkbox"]');
-    await button("Save").click();
-    await shows("Review sharing changes");
-    expect(bodies()).toHaveLength(3);
-  });
-
-  it("stops sharing with the saved settings, not with a choice that was never saved", async () => {
-    await open("folder");
-    await audience("anyone");
-    await page.click('summary[aria-label="More sharing options"]');
-    await button("Stop folder sharing").click();
-    await shows("The folder link stops working for good.");
-    await shows("Restoring defaults does not mean private.");
-    await button("Continue").click();
-    await button("Stop and restore").click();
-    await shows("closed, saved 1");
-    for (const body of bodies()) expect(body).toMatchObject({ enabled: false, policy: { audience: "tenant", comments: true } });
-  });
-
-  it("calls the first step of stopping all-sites sharing Continue, because it only opens the review", async () => {
-    await open("all");
-    await ready();
-    await page.click('summary[aria-label="More sharing options"]');
-    await button("Stop library sharing").click();
-    await shows("The library link stops working for good.");
-    await shows("Stop library sharing?");
-    await ready("button[type=submit]");
-    const label = () => page.$eval("button[type=submit]", node => node.textContent);
-    expect(await label()).toBe("Continue");
-    await button("Continue").click();
-    await shows("2 artifacts will follow these settings");
-    expect(await label()).toBe("Stop and restore");
-    expect(bodies()).toMatchObject([{ folderId: null, enabled: false }]);
-    await button("Stop and restore").click();
-    await shows("closed, saved 1");
-    expect(bodies().at(-1)).toMatchObject({ folderId: null, enabled: false, confirmation: "preview-1" });
-  });
-
-  it("deletes a folder only after a review", async () => {
+  it("deletes a folder that is not shared in one step and says nothing about sharing", async () => {
+    api.setup({ scope: { enabled: false } });
     await open("delete");
-    await shows("They stay in your library, in no folder.");
-    await button("Continue").click();
+    await shows("Launch");
+    await shows("The artifacts are not deleted. They stay in your library, in no folder.");
+    expect(await text()).not.toMatch(/link|private|will have|Continue/i);
     await button("Delete folder").click();
     await shows("closed, saved 1");
-    expect(bodies()).toMatchObject([{ enabled: false, deleteFolder: true }, { enabled: false, deleteFolder: true, confirmation: "preview-1" }]);
+    expect(confirmed()).toEqual([{ folderId: "f1", enabled: false, deleteFolder: true, confirmation: "preview-1" }]);
   });
 
-  /** SHARING_SHOTS=<folder> saves the first step of the three confirmations. */
-  it.runIf(process.env.SHARING_SHOTS)("saves screenshots", async () => {
-    for (const width of [1280, 390]) for (const theme of ["light", "dark"]) for (const name of ["folder", "all", "delete"]) {
-      await page.setViewport({ width, height: width === 390 ? 844 : 800 });
-      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: "reduce" }]);
-      await open(name);
-      if (name !== "delete") {
-        await page.locator('summary[aria-label="More sharing options"]').click();
-        await button(name === "folder" ? "Stop folder sharing" : "Stop library sharing").click();
-      }
-      await shows("Restoring defaults does not mean private.");
-      await page.waitForSelector("button[type=submit]:not(:disabled)");
-      await page.screenshot({ path: `${process.env.SHARING_SHOTS}/${{ folder: "stop", all: "stop-all" }[name] ?? name}-${width}-${theme}.png` as `${string}.png` });
-    }
-  }, 60_000);
-
-  it("shows the folder link for copying by hand when the clipboard refuses", async () => {
-    await page.evaluateOnNewDocument(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("no")) } }); });
-    await open("folder");
-    await button("Copy link").click();
-    await shows("Copy failed. Select and copy the link.");
-    expect(await page.$eval('input[aria-label="Sharing link"]', node => (node as HTMLInputElement).value)).toBe(`${screen.origin}/c/folder-token`);
-  });
-
-  it("does not save an organization audience that this person can no longer choose", async () => {
-    api.setup({ scope: { canSelectOrganization: false, enabled: false } });
-    await open("all");
-    await ready();
-    expect(await page.$eval("select", node => [node.value, node.options.length])).toEqual(["", 4]);
+  it("shows what deleting a shared folder changes before the button works", async () => {
+    // StrictMode asks twice.
+    const previews = [0, 1].map(() => api.hold(({ method }) => method === "POST"));
+    await open("delete");
+    await Promise.all(previews.map(({ arrived }) => arrived));
     expect(await submitDisabled()).toBe(true);
-    await audience("login");
-    expect(await submitDisabled()).toBe(false);
+    for (const { release } of previews) release();
+    await ready("button[type=submit]");
+    expect(await text()).toMatch(/2 artifacts will have this access.*The folder link stops working for good\. Others may still be able to open the artifacts/s);
+    await page.click("summary");
+    expect(await page.$$eval("tbody tr", rows => rows.map(row => row.textContent))).toEqual([
+      expect.stringMatching(/Pricing and plans.*Members of this workspace.*Signed-in users/), expect.stringMatching(/Quarterly report/)]);
+    expect(confirmed()).toEqual([]);
+    await button("Delete folder").click();
+    await shows("closed, saved 1");
+    expect(confirmed()).toHaveLength(1);
+  });
+
+  it("asks again with the new preview when the folder changed after the first one", async () => {
+    api.setup({ scope: { enabled: false } });
+    await open("delete");
+    await ready("button[type=submit]");
+    api.changeElsewhere({ enabled: true, name: "Launch 2" });
+    await button("Delete folder").click();
+    await shows("Something changed in the meantime. Check again before you delete the folder.");
+    await shows("Launch 2");
+    await shows("The folder link stops working for good.");
+    await shows("open, saved 0");
+    await button("Delete folder").click();
+    await shows("closed, saved 1");
+    expect(confirmed().map(body => body!.confirmation)).toEqual(["preview-1", "preview-2"]);
+  });
+
+  it("does not offer to delete a folder without a preview", async () => {
+    for (let call = 0; call < 2; call++) api.refuse(503, ({ method }) => method === "POST");
+    await open("delete");
+    await shows("Refused");
+    expect(await submitDisabled()).toBe(true);
   });
 
   it("says what a move changes before it happens, also out of a folder", async () => {
@@ -161,7 +106,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Folder, move and default sharing in th
     api.changeElsewhere();
     await button("Move and update").click();
     await shows("Settings changed. Review the new preview.");
-    await shows("2 artifacts will follow these settings");
+    await shows("2 artifacts will have this access");
     await button("Move and update").click();
     await shows("closed, saved 1");
   });
