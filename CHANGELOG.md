@@ -31,6 +31,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The list is a real choice now, also on a phone.** It replaces the table and the feed. Display has Grid, List, Recently updated and Title A–Z.
 - **Before an upload you see who will be able to open it.** One sentence follows your own sharing default, or that of your shared library.
 - **Without an account you see only the places that work without one.** The sidebar has Public and no longer leads to a sign-in page.
+- **The desktop app says which side is too old.** If a server is older than 0.3.1 or needs a newer app, you see that and what to do, also for a server that is already in your list. ([details](apps/desktop/README.md))
 
 ### Fixed
 

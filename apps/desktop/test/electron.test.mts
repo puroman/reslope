@@ -168,6 +168,8 @@ let slow: (() => void)[] | null = null;
 const apiCalls: string[] = [];
 /** Servers without any sign-in. The app adds them without the browser. */
 const open = new Set<string>();
+/** What servers of another age say about themselves. */
+const ages = new Map<string, object>([["old", {}], ["dated", { release: "0.2.4" }], ["future", { apiVersions: ["2"], release: "9.0.0", features: ["app-session"] }]]);
 const installations = createServer((request, response) => {
   apiCalls.push(request.url!);
   const path = pathOf(request), at = path.indexOf("/api/"), [, place] = path.split("/");
@@ -180,9 +182,9 @@ const installations = createServer((request, response) => {
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
   if (place === "web") return response.end("<!doctype html>");
-  if (place === "old") return sendJson(response, { displayName: place, signInEnabled: true });
+  if (ages.has(place)) return sendJson(response, { displayName: place, signInEnabled: !open.has(place), ...ages.get(place) });
   // Release 0.3.0 cannot sign in an app, and does not say which release it is.
-  if (place === "before") return sendJson(response, answerApi(place, [], "/api/v1/instance"));
+  if (place === "before") return sendJson(response, { ...answerApi(place, [], "/api/v1/instance"), signInEnabled: !open.has(place) });
   const wait = held.get(place), answer = () => sendJson(response, { ...answerApi(place, [], "/api/v1/instance"), signInEnabled: !open.has(place), release: "0.4.0", features: ["app-session"] });
   if (wait && ++wait.asked > 2) return void wait.answers.push(answer);
   answer();
@@ -448,6 +450,9 @@ it("keeps the reader when an upload tries to leave it", async () => {
   assert.deepEqual(strays, []);
 });
 
+const oldText = "The server has to be on version 0.3.1 or newer. Ask the person who runs it to update it. Until then, use it in your browser.";
+const newText = "Update the app. Until then, use the server in your browser.";
+
 it("explains why an address cannot be added", async () => {
   await click(".switch");
   assert.deepEqual(await ask("order"), [1, 0], "The menu is above the server");
@@ -459,6 +464,8 @@ it("explains why an address cannot be added", async () => {
     [installationsAddress + "/large", "This isn’t a Reslope server"],
     [installationsAddress + "/old", "This server runs an older Reslope"],
     [installationsAddress + "/before", "This server runs an older Reslope"],
+    [installationsAddress + "/dated", "This server runs Reslope 0.2.4"],
+    [installationsAddress + "/future", "This app is too old for this server"],
     [installationsAddress + "/moved", installationsAddress.replace("http://", "") + "/moved sends you to another address"],
     // Port 9 is one that Chromium refuses to use.
     ["http://127.0.0.1:9", "No answer from 127.0.0.1:9"],
@@ -469,8 +476,16 @@ it("explains why an address cannot be added", async () => {
     await type(address);
     await click(".btn.primary");
     await eventually(() => shows(".msg b"), title);
+    if (/older|0\.2\.4/.test(title)) assert.equal(await shows(".msg span"), oldText);
+    if (/too old/.test(title)) assert.equal(await shows(".msg span"), newText);
   }
   assert.equal(arrived.length, before, "The app followed a redirect");
+  // Without any sign-in, release 0.3.0 is just as old.
+  open.add("before");
+  await type(installationsAddress + "/before");
+  await click(".btn.primary");
+  await eventually(() => shows(".msg b"), "This server runs an older Reslope");
+  open.delete("before");
   await click(".btn.ghost", "Cancel");
   await eventually(() => ask("order"), [0, 1]);
 });
@@ -1007,6 +1022,41 @@ it("keeps both buttons in view when a server with a long address is removed", as
   assert.deepEqual(await outOfReach(".dialog .btn, .dialog li:last-child span"), []);
 });
 
+it("says when a server in the list has become too old or too new, and opens it again once it fits", async () => {
+  await startWithServers();
+  for (const [age, title, text] of [["old", "This server runs an older Reslope", oldText], ["future", "This app is too old for this server", newText]]) {
+    ages.set("Studio", ages.get(age)!);
+    await ask("run", 2, "void location.reload()");
+    await eventually(() => shows("h1"), title);
+    assert.equal(await shows(".card > p"), text);
+    await click(".btn.primary", "Try again");
+    await eventually(() => shows("h1"), title);
+    // The other servers stay within reach.
+    await switchTo(1, "Team", 0, 1);
+    await click(".switch");
+    await click(".conn", "Studio");
+    await eventually(() => shows("h1"), title);
+    ages.delete("Studio");
+    await click(".btn.primary", "Try again");
+    await eventually(() => ask("order"), [0, 2]);
+    await showsPage(2, home);
+  }
+});
+
+it("says that a server has no sign-in when somebody wants to add an account there", async () => {
+  await startWithServers();
+  open.add("Studio");
+  const before = opened.length;
+  await click(".switch");
+  await click(".menu button", "Settings");
+  await click(`[aria-label="Add account on ${installationsAddress.replace("http://", "")}/Studio"]`);
+  await eventually(() => shows("h1"), "Sign-in isn’t set up on this server");
+  assert.equal(await shows(".card > p"), "Ask the person who runs the server to set up sign-in.");
+  assert.equal(opened.length, before);
+  await click(".btn", "Back");
+  await eventually(() => ask("order"), [0, 2]);
+});
+
 it("fits long names on every screen of a sign-in", async () => {
   await startWithServers();
   await makeSmall();
@@ -1016,7 +1066,7 @@ it("fits long names on every screen of a sign-in", async () => {
   const state = await ask("run", 0, "reslope.state()");
   assert.equal(state.signingIn.name, name);
   const titles = new Set<string>();
-  for (const step of ["waiting", "finishing", "done", "declined", "expired", "timed-out", "wrong-account", "already-signed-in", "ended", "offline", "busy", "too-old", "storage", "off"]) {
+  for (const step of ["waiting", "finishing", "done", "declined", "expired", "timed-out", "wrong-account", "already-signed-in", "ended", "offline", "busy", "too-old", "too-new", "storage", "off"]) {
     for (const expected of [undefined, account]) {
       const there = { id: "Team", ended: step === "ended" };
       await ask("sendState", { ...state, busyUntil: Date.now() + 600_000,
@@ -1031,7 +1081,7 @@ it("fits long names on every screen of a sign-in", async () => {
     }
   }
   // Declined, expired and timed out share one title.
-  assert.equal(titles.size, 13);
+  assert.equal(titles.size, 14);
   await click(".btn", "Back");
   await eventually(() => ask("order"), [0, 2]);
   assert.deepEqual(readList(), ["Team", "Studio"]);
