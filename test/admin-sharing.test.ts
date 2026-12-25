@@ -151,13 +151,14 @@ it("gives the right to one request, for one artifact, until it is answered", asy
   expect(session?.userId).toBe(ada.id);
   const role = (asked: Request, of = site) => managementRole(asked, of, session);
   let later: Promise<unknown> | undefined;
-  const answered = Promise.withResolvers<void>();
+  let answer = () => {};
+  const answered = new Promise<void>(resolve => { answer = resolve; });
   await administering(request, site.id, async () => {
     expect([await role(request), await role(request, second), await role(ask())]).toEqual(["platform-admin", null, null]);
     expect(await role(new Request(home, { headers }))).toBeNull();
-    later = answered.promise.then(() => role(request));
+    later = answered.then(() => role(request));
   });
-  answered.resolve();
+  answer();
   expect(await later).toBeNull();
   await expect(administering(request, site.id, async () => { throw new Error("Stopped"); })).rejects.toThrow("Stopped");
   expect(await role(request)).toBeNull();
