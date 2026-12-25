@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. It does not show your library yet, only its name. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet.
+The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It does not show your library yet, only its name. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet.
 
 From the repository root, with Bun 1.5:
 
@@ -115,6 +115,14 @@ The person approves the app in the system's browser, as [the page on signing in]
 - **The way back** is `dev.reslope.app:/signed-in`. It is no screen: [`+native-intent.ts`](src/app/+native-intent.ts) names the addresses that may open one from outside, and a new one belongs there. An attempt lives in memory, so after the app was closed the person starts again. The same goes for an approval in a browser tab that the person had left before.
 - **Secrets** are in the phone's secure store and nowhere else, through [`src/secrets.ts`](src/secrets.ts): one entry for the tokens and one for the session of each connection. They stay on this phone and can be read from its first unlock on. An iPhone keeps them when the app is deleted, so a new installation deletes them first.
 - **A request of an account** goes through `createArtifactClient({ baseUrl, fetch: requests.fetchFor(id) })`. It fails with `offline` also when the person has switched off http, so a screen looks at that first.
+
+## Several accounts
+
+A library is one account on one server. [`src/accounts.ts`](src/accounts.ts) keeps the list and which one is on the screen, and `useData()` hands both to the screens.
+
+- **The page of a library has a key** made of its account. Switching throws the page away, so nothing of the earlier account stays and a late answer has nowhere to go. Whatever you load for a library belongs below that key and goes through `requests.fetchFor(id)`.
+- **Another account on a server that is in the list** starts at the server's own choice of accounts, because the browser would take the one it knows. An account that is there already is opened, not added twice.
+- **An account without its secrets**, for example on a new phone, is left out.
 
 ## How it fits the repository
 
