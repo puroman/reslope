@@ -739,5 +739,10 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     write({ version: 1, settings: { createPolicy: null, auditRetentionDays: null, signInDomains: null, oauthClientHosts: null } });
     expect(await admin("apply", file, "--yes")).toMatchObject({ changed: true, done: [{ step: "settings" }], differences: [] });
     await admin("tag-groups", "remove", "foundry", "--yes");
+
+    // The server speaks of a tenant here. These are its own words, so a change of them shows up.
+    write({ version: 1, workspaces: [{ id, members: [{ id: actors.guest.id, role: "member" }] }] });
+    const refused = await reslope(operator, "admin", "apply", file, "--yes");
+    expect(refused).toMatchObject({ code: 1, value: { changed: false, failed: { code: "guest_account", maybeSaved: false } }, err: expect.stringContaining("is a guest account") });
   });
 });

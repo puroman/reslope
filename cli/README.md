@@ -626,21 +626,24 @@ workspaces:
 - **It removes nobody and deletes nothing.** What the file does not mention stays as it is, and is listed under `onlyOnServer`.
 - **The whole file is checked first,** and all problems are named with their place (exit 2). A new workspace needs a slug, a name and
   a member with the role `admin`; leave its `id` out. A person is added by their verified address, as in `workspace members add`.
+  If several people administer a new workspace, one of them can be without such an address: the workspace is created with that person.
   Nobody can take the role from the last active administrator of a workspace. The limits of numbers and the entries of lists are
   checked by the server, for all settings together, before it saves one. `--dry-run` cannot check them, nor whether an
   account is a guest: see `notChecked`.
 - **Order:** the settings in one request, tag groups, then each workspace: create, enable, rename, add members and give roles, take
   the administrator role away, disable.
 - **It stops at the first step that fails, and undoes nothing.** `done`, `failed` and `notDone` list the steps, also when the
-  command fails. `failed.maybeSaved` is `true` when the server did not clearly refuse: then look at `admin diff` before
-  you decide. If nothing was done before, the exit code is that of the failure, otherwise 5. `changed` is `null` when only that
-  uncertain step could have changed something.
-- **`revision`:** if the file has one and the server is not in that state any more, nothing is sent and the exit code is 4. Look at
+  command fails. `failed.maybeSaved` is `true` when the server did not clearly refuse, and `failed.saved` when it even confirmed the
+  change, but it was different again right after or could not be checked. Look at `admin diff` before you decide. If nothing was
+  saved, the exit code is that of the failure, otherwise 5. `changed` is `null` when only an uncertain step could have changed something.
+- **`revision`:** if the file has one, would change something, and the server is not in that state any more, nothing is sent and the
+  exit code is 4. A file that already matches the server exits with 0, also with an old `revision`. After exit 4, look at
   `admin diff`, then export again, or take the line out. **Without a `revision` there is no such check.** It is also exit 4 when
   something changes while you answer the question.
 - **Afterwards the server is read once more.** Write the new `revision` of the answer into the file, and the ID of a new workspace,
   which is in the step `workspace.create`. `differences` has what still differs; after a complete run that is exit 4, because somebody
-  else changed it. These fields are `null` if the server could not be read.
+  else changed it. These fields are `null` if the server could not be read. If the file does not fit the server any more, for example
+  because an address moved to another account, `problems` says why, and `differences` and `onlyOnServer` are `null`.
 
 ## Manage workspaces and their members
 
