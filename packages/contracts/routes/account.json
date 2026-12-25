@@ -3696,7 +3696,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Folders and assignments after import, with counts for this request. Invalid JSON counts as an empty import."
+            "description": "Folders and assignments after import, with counts for this request."
           },
           "401": {
             "description": "A credential with access to this route is required."

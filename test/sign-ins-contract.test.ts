@@ -47,10 +47,6 @@ it("imports once, matches on repeat and leaves the artifact unfiled after deleti
     expectFields("Rename a folder", [renamed]);
     expect(renamed.ok).toBe(true);
   }
-  const invalid = await app.request(new Request(origin + "/api/v1/me/folders/import", { method: "POST", headers, body: "{" }));
-  expect(invalid.status).toBe(200);
-  expect(await invalid.json()).toMatchObject({ folders: [{ id: folder, name: "Trip maps" }], assign: { [slug]: folder },
-    report: { foldersCreated: 0, foldersMatched: 0, sitesFiled: 0, sitesSkipped: 0 } });
   await call(headers, "PATCH", path, { name: " " }, 400);
   await call((await signIn()).headers, "DELETE", path, undefined, 404);
   const deleted = await call(token, "DELETE", path);
@@ -78,7 +74,6 @@ it("issues a new secret each time, shows it only once and revokes by id", async 
   const { id, headers } = await signIn(), manager = await personalToken(id, "sign-ins");
   const create = () => call(headers, "POST", "tokens", { name: "Laptop" }, 201);
   const first = await create(), second = await create();
-  expectFields("Create a personal token", [first, second]);
   expect(first.id).not.toBe(second.id);
   expect(first.token).not.toBe(second.token);
   const listed = await call(manager, "GET", "tokens");

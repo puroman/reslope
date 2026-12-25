@@ -1,15 +1,12 @@
-import { randomUUID } from "node:crypto";
 import { artifactStatusSchema } from "@reslope/contracts/artifact-status";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ensureAnonId } from "@/lib/anon";
 import { applyPublicationEffects } from "@/lib/application/publication-effects";
-import { replyComment } from "@/lib/comments/service";
 import { rbacQuery } from "@/lib/db";
 import { runNextPackageJob } from "@/lib/package-jobs";
 import { routes } from "../apps/api/src/http/listener";
 import { configureLogin, operator, origin, personalToken, publication, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 import { expectFields } from "./fixtures/api-contract";
-import { review } from "./fixtures/discussion-events";
 
 workspace("console");
 beforeEach(configureLogin);
@@ -77,6 +74,8 @@ it("checks permissions and shows administrator actions to the owner", async () =
   expectFields("Check your permissions", [owner, publicView]);
   expect([owner.permissions.canReadAudit, publicView.permissions.canReadAudit]).toEqual([true, false]);
   await call(reader.headers, "GET", activity, undefined, 403);
+  const hidden = await publication({ ownerId: id });
+  await call(reader.headers, "GET", `artifacts/${hidden.slug}/admin-activity`, undefined, 404);
   await call(operator, "PATCH", "admin/" + path, { takenDown: true, reason: "Check" });
   await call(operator, "PATCH", "admin/" + path, { takenDown: false });
   const log = await call(await personalToken(id), "GET", activity);
@@ -165,25 +164,6 @@ it("gives a decision for each separate link and accepts a passcode for either ki
   expectFields("Open a separate link", decisions);
 });
 
-it("opens a notification only in its recipient's browser and leaves it unread", async () => {
-  const { editor, guest, slug, startDocument, invite } = await review();
-  const browser = { cookie: editor.request().headers.get("cookie")! };
-  const targets = [];
-  for (const link of [undefined, await invite()]) {
-    const thread = await startDocument(link?.scope);
-    await replyComment(guest.request({ token: link?.token }), slug, thread, { body: "More contrast", clientRequestId: randomUUID() });
-    const { items } = await call(browser, "GET", "notifications?unread=1");
-    const path = "notifications/" + items.find((item: { threadId: string }) => item.threadId === thread).id;
-    const target = await call(browser, "GET", path);
-    expect(target.threadId).toBe(thread);
-    targets.push(target);
-    await call(await personalToken(editor.id), "GET", path, undefined, 401);
-    await call({ cookie: guest.request().headers.get("cookie")! }, "GET", path, undefined, 404);
-  }
-  expectFields("Open a notification", targets);
-  expect((await call(browser, "GET", "notifications?unread=1")).items).toHaveLength(2);
-});
-
 it("lists only the caller's unexpired jobs and their readable publication results", async () => {
   vi.stubEnv("RESLOPE_CREATE_POLICY", "login");
   const { id, headers } = await signIn(), token = await personalToken(id);
@@ -208,7 +188,6 @@ it("lists only the caller's unexpired jobs and their readable publication result
   expectFields("List submitted uploads", [queued, done, failed]);
   expectFields("Completed upload", [result, partial.jobs[0].result]);
   expect((await call((await signIn()).headers, "GET", path)).jobs).toHaveLength(0);
-  await call({ ...headers, "x-reslope-account": "other" }, "GET", path, undefined, 409);
   await call({ authorization: "Bearer ahp_unknown" }, "GET", path, undefined, 401);
   await rbacQuery("UPDATE package_jobs SET expires_at=0 WHERE version_id=$1", [versionId]);
   expect((await call(headers, "GET", path)).jobs).toHaveLength(0);

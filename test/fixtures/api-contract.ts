@@ -41,8 +41,13 @@ export const typeOf = (value: unknown) => value === undefined ? "missing" : valu
 
 /** Require every documented type to occur, and ignore fields the table does not mention. */
 export function expectFields(heading: string, answers: unknown[]) {
-  const promised = fields(heading);
+  const promised = fields(heading), nullable = new Set(promised.filter(([, types]) => types.includes("null")).map(([field]) => field));
   for (const [field, types] of promised) {
+    const steps = field.split(".");
+    for (let n = 1; n < steps.length; n++) {
+      const parent = steps.slice(0, n).join(".");
+      if (!nullable.has(parent)) expect(answers.flatMap(answer => values(answer, steps.slice(0, n))), heading + ": " + parent).not.toContain(null);
+    }
     const choices = types.every(type => type.startsWith('"'));
     const seen = answers.flatMap(answer => values(answer, field.split("."))).map(value => choices ? JSON.stringify(value) : typeOf(value));
     expect([...new Set(seen)].sort(), heading + ": " + field).toEqual(types);
