@@ -14,6 +14,12 @@ export const app = routes("", new AbortController().signal);
 export type Headers = Record<string, string>;
 export const month = 30 * 86_400_000;
 
+/** The text of an answer. A ZIP loses the times in it, which differ between two downloads of the same files. */
+function timeless(bytes: ArrayBuffer) {
+  const raw = Buffer.from(bytes), zip = raw.toString("latin1");
+  return zip.startsWith("PK\x03\x04") ? zip.replace(/(PK\x03\x04.{6}|PK\x01\x02.{8}).{4}/gs, "$1") : raw.toString();
+}
+
 export async function send(method: string, path: string, headers: Headers = {}, data?: unknown) {
   __resetRateLimitForTests();
   const response = await app.request(home + path, {
@@ -22,7 +28,7 @@ export async function send(method: string, path: string, headers: Headers = {}, 
   });
   // A feed of changes stays open.
   const stream = response.headers.get("content-type")?.startsWith("text/event-stream");
-  const text = stream ? (await response.body!.cancel(), "") : await response.text();
+  const text = stream ? (await response.body!.cancel(), "") : timeless(await response.arrayBuffer());
   await flushAfterResponseForTests();
   return { status: response.status, text, get json() { return JSON.parse(text); } };
 }
