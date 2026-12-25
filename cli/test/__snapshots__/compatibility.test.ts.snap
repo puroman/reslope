@@ -505,9 +505,9 @@ Commands:
                           first
   users                   Find accounts, disable and enable them, and set their
                           default workspace
-  artifacts               Find any artifact on the server, take it down, delete
-                          it, bring it back, and give one without an owner an
-                          owner
+  artifacts               Find any artifact on the server, download it for a
+                          recorded reason, take it down, delete it, bring it
+                          back, and give one without an owner an owner
   config                  Read and change the live settings of the server
   tag-groups              List, add, rename and remove the groups that tags such
                           as project:cloud are sorted into
@@ -538,8 +538,8 @@ Options:
 Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. What the file does not mention stays as it is. The whole file is checked first; then the steps are sent one by one, and it stops at the first that fails. Exit codes: 0 done or nothing to do, 2 the file is wrong, 4 the server changed since the export or meanwhile, 5 something was saved, but not everything. A file with an old revision is refused only if it would change something. The answer lists what is done, what failed and what is not done. Nothing is undone. --prune takes the members out of a workspace whom its list of members in the file does not name, and removes the tag groups that tagGroups does not name. Without such a list everything stays, and it never deletes a workspace, an account or an artifact.",
   "reslope admin artifacts": "Usage: reslope admin artifacts [options] [command]
 
-Find any artifact on the server, take it down, delete it, bring it back, and
-give one without an owner an owner
+Find any artifact on the server, download it for a recorded reason, take it
+down, delete it, bring it back, and give one without an owner an owner
 
 Options:
   -h, --help                           display help for command
@@ -548,6 +548,9 @@ Commands:
   list [options]                       List artifacts of the whole server with
                                        their owner, size and state, the last
                                        changed first
+  export [options] <slug>              Download anybody's artifact into a new
+                                       file, for a reason that the server
+                                       records
   take-down [options] <slug>           Take an artifact offline for everybody
                                        except its owner, people with a role on
                                        it and administrators. Nothing is removed
@@ -575,6 +578,21 @@ Options:
   --yes            do it without asking
   -h, --help       display help for command
 Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. How long a deleted artifact is kept is a setting of the server; the setup in "reslope admin status" shows it. Once the server has started to remove its files, nobody can recover it, although it may still be listed.",
+  "reslope admin artifacts export": "Usage: reslope admin artifacts export [options] <slug>
+
+Download anybody's artifact into a new file, for a reason that the server
+records
+
+Arguments:
+  slug               slug of the artifact, in full
+
+Options:
+  --reason <text>    why; the artifact's owner and the administrators see it
+  --version-id <id>  download this version (default: the current one)
+  -o, --out <file>   a new file that only you can read (default: the slug, with
+                     the ending of the uploaded archive or .zip)
+  -h, --help         display help for command
+You get the archive as it was uploaded, or else a ZIP of the files, without comments and shared data. It also works for a private artifact and for one that is taken down, but not for a deleted one. Each download is recorded before it starts, so the command never repeats one by itself. The owner sees the download and the reason, but not who it was; administrators see that too.",
   "reslope admin artifacts list": "Usage: reslope admin artifacts list [options]
 
 List artifacts of the whole server with their owner, size and state, the last
@@ -1969,7 +1987,7 @@ Options:
   --allow <powers>  add powers for 30 days to the sign-in you have, with commas
                     or repeated: admin, workspaces, sign-ins
   -h, --help        display help for command
---allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace); workspaces (the workspaces you administer: reslope workspace show, rename, defaults, and members list, set and remove); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.",
+--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact, for a reason that is recorded); workspaces (the workspaces you administer: reslope workspace show, rename, defaults, and members list, set and remove); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.",
   "reslope logout": "Usage: reslope logout [options]
 
 Forget the stored tokens for this server, and end them there

@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { promisify } from "node:util";
-import { zipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 // @ts-expect-error jsdom ships no types
 import { JSDOM } from "jsdom";
 import sharp from "sharp";
@@ -38,7 +38,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       RESLOPE_PUBLIC_URL: "http://cli.example.test", RESLOPE_STORAGE_DRIVER: "local", RESLOPE_DATA_DIR: join(dir, "data"),
       RESLOPE_CREATE_POLICY: "open", RESLOPE_DEFAULT_VISIBILITY: "private", RESLOPE_ALLOWED_EMAIL_DOMAINS: "team.example.test",
       RESLOPE_SIGN_IN_POLICY: "open", RESLOPE_RATE_LIMIT: "off", RESLOPE_PUBLISH_API_TOKEN: operator.token,
-      RESLOPE_ADMIN_EMAILS: "boss@team.example.test",
+      RESLOPE_ADMIN_EMAILS: "boss@team.example.test,auditor@team.example.test",
     });
     ({ actors } = await seedFeedFixture(database.pool));
     vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile"));
@@ -1746,7 +1746,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       await ok("login");
       expect(await cli("admin", "status")).toMatchObject({ code: 3, err: expect.stringContaining("login --allow admin") });
       const { powers } = await ok("login", "--allow", "admin");
-      expect(powers).toEqual({ scopes: ["admin"], expiresAt: expect.toSatisfy(at => at > now + 29 * 86_400_000) });
+      expect(powers).toEqual({ scopes: ["admin", "artifacts"], expiresAt: expect.toSatisfy(at => at > now + 29 * 86_400_000) });
       expect(await ok("whoami")).toMatchObject({ email: boss.email, powers });
 
       await ok("admin", "status");
@@ -1758,8 +1758,8 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
       // Asked again for less, the connection keeps what it has. The token before it does not work any more.
       const live = async () => (await database!.pool.query("SELECT scopes FROM publish_tokens WHERE user_id=$1 AND revoked_at IS NULL AND scopes IS NOT NULL", [boss.id])).rows.map((row: { scopes: string }) => row.scopes);
-      expect((await ok("login", "--allow", "workspaces")).powers.scopes).toEqual(["admin", "workspaces"]);
-      expect(await live()).toEqual(["workspaces admin"]);
+      expect((await ok("login", "--allow", "workspaces")).powers.scopes).toEqual(["admin", "workspaces", "artifacts"]);
+      expect(await live()).toEqual(["workspaces admin artifacts"]);
       expect(await ok("logout", "--powers")).toEqual({ powers: null, endedOnServer: true });
       expect(await live()).toEqual([]);
       expect(await cli("admin", "status")).toMatchObject({ code: 3, value: undefined });
@@ -1773,6 +1773,42 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect((await ok("publish", page, "--title", "Tide of the boss")).slug).toEqual(expect.any(String));
       expect(await ok("logout")).toEqual({ signedIn: false, endedOnServer: true });
       expect((await database!.pool.query("SELECT 1 FROM publish_tokens WHERE user_id=$1 AND revoked_at IS NULL", [boss.id])).rows).toEqual([]);
+    } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
+  }, 60_000);
+
+  it("admin artifacts export downloads somebody else's private artifact for a recorded reason, and not with an ordinary sign-in", async () => {
+    const slug = await publish(), file = join(dir, "found.zip"), reason = "Prüfung für die Kundin 🦆", into = (out: string) => ["admin", "artifacts", "export", slug, "--reason", reason, "--out", out], args = into(file);
+    // Another test may have changed what the owner's new artifacts start with.
+    await done("owner", "access", slug, "private");
+    const { boss, cli, ok } = await terminalOf("auditor");
+    try {
+      await ok("login");
+      expect(await cli("export", slug, "-o", file)).toMatchObject({ code: 1, value: undefined });
+      expect(await cli(...args)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("login --allow admin") });
+      expect(await reslope("owner", ...args)).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("insufficient_scope") });
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      expect(existsSync(file)).toBe(false);
+
+      await ok("login", "--allow", "admin");
+      const { value: { versionId, ...saved } } = await cli(...args);
+      expect(saved).toMatchObject({ slug, file, recorded: true, bytes: readFileSync(file).length });
+      expect(Buffer.from(unzipSync(readFileSync(file))["index.html"]).toString()).toBe(readFileSync(page, "utf8"));
+      expect(await cli(...args)).toMatchObject({ code: 2, err: expect.stringContaining("exists already") });
+      const [row] = (await ok("admin", "artifacts", "list", "--query", "Tide " + published)).artifacts, records = async () => (await ok("admin", "log", "--target", row.id)).entries;
+      expect(await records()).toMatchObject([{ action: "artifact.download", actorKind: "user", actorUserId: boss.id, reason }]);
+      const seen = await (await get("owner", `/api/v1/artifacts/${slug}/admin-activity`)).text();
+      expect(seen).toContain(reason);
+      expect(seen).not.toContain(boss.id);
+
+      // The operator token too, by version, also while it is taken down. A deleted one is refused.
+      await artifacts("take-down", slug, "--reason", "Test", "--yes");
+      expect(await done(operator, ...into(join(dir, "second.zip")), "--version-id", versionId)).toMatchObject({ versionId });
+      expect(await reslope(operator, ...into(join(dir, "third.zip")), "--version-id", "ver_none")).toMatchObject({ code: 1, err: expect.stringContaining("not_found") });
+      await artifacts("delete", slug, "--reason", "Test", "--yes");
+      expect(await reslope(operator, ...into(join(dir, "third.zip")))).toMatchObject({ code: 1, err: expect.stringContaining("not_found") });
+      expect((await done(operator, "admin", "log", "--target", row.id)).entries.filter(({ action }: { action: string }) => action === "artifact.download")).toHaveLength(2);
+      vi.stubEnv("RESLOPE_TOKEN", undefined);
+      await ok("logout");
     } finally { vi.stubEnv("RESLOPE_CONFIG_DIR", join(dir, "profile")); }
   }, 60_000);
 
