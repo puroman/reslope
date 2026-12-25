@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Platform } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 import { accountsNow, loadAccounts, openLibrary, signOut, useAccounts } from "../src/accounts.ts";
 import { ago } from "../src/ago.ts";
 import FolderScreen from "../src/app/folder/[id].tsx";
@@ -622,15 +622,19 @@ describe("the page of a library", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("says it over the folders if the person looks at those meanwhile, also if they did not come", async () => {
+  it("says it over the folders if the person looks at those meanwhile, also if they did not come, and speaks once", async () => {
     sites.alex = [site("a")];
     await add("alex");
     await draw();
     away = true;
-    await choose("Title of a", "Pin");
-    await tab("Folders");
+    const { announceForAccessibility } = AccessibilityInfo, spoken: string[] = [];
+    AccessibilityInfo.announceForAccessibility = words => { spoken.push(words); };
+    try {
+      await choose("Title of a", "Pin");
+      for (const name of ["Folders", "All", "Folders"]) await tab(name);
+    } finally { AccessibilityInfo.announceForAccessibility = announceForAccessibility; }
     const said = [...document.querySelectorAll("*")].filter(each => !each.children.length && each.textContent!.startsWith("Couldn’t pin"));
-    assert.deepEqual(said.map(each => each.closest("[aria-hidden=true]")), [null]);
+    assert.deepEqual([said.map(each => each.closest("[aria-hidden=true]")), spoken], [[null], ["Couldn’t pin “Title of a”"]]);
   });
 
   it("shows no pin of one account in another on the same server, also if its answer comes later", async () => {
