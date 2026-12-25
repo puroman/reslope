@@ -146,7 +146,10 @@ mock.module("expo-router", () => ({
 mock.module("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
 mock.module("expo-constants", () => ({ default: { expoConfig: { version: "1.2.3" } } }));
 mock.module("react-native-reanimated", () => ({ default: { View: ({ children }) => createElement("div", null, children) }, FadeInDown: null, FadeOutDown: null }));
-mock.module("uniwind", () => ({ useCSSVariable: names => names.map(name => name.replace("--color-", "")) }));
+/** The theme the app asked for last, and the one that what lies behind the pages was made for. */
+globalThis.theme = { asked: undefined, behind: undefined };
+mock.module("expo-system-ui", () => ({ setBackgroundColorAsync: async () => { theme.behind = theme.asked; } }));
+mock.module("uniwind", () => ({ Uniwind: { setTheme: name => { theme.asked = name; } }, useCSSVariable: names => names.map(name => name.replace("--color-", "")) }));
 
 /** What the web view was told last. */
 globalThis.webView = {};
@@ -183,7 +186,7 @@ mock.module("@expo/ui/swift-ui", () => ({
 mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
   ["accessibilityAddTraits", "accessibilityElement", "accessibilityHidden", "background", "buttonBorderShape", "buttonStyle", "contentShape", "controlSize", "frame", "glassEffect", "labelStyle",
     "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "pickerStyle", "tag", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
-    .concat([["accessibilityLabel", label => ({ "aria-label": label })],
+    .concat([["accessibilityLabel", label => ({ "aria-label": label })], ["accessibilityHint", hint => ({ "aria-description": hint })],
       // A double click stands for dragging the sheet to its full height.
       ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],
        ["shapes", { rectangle: nothing, capsule: nothing }]])));
