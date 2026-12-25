@@ -113,7 +113,8 @@ export function DeviceActivationPage({ identity, basename, initialCode, t }: Dev
     onBack={() => setSubmission({ state: "ready" })} />;
 
   return <FocusCard title={t("Allow this program to publish as you?")}
-    description={insert(name => t("It can read, publish, change and delete artifacts as {name} until you revoke it in Settings. Only allow a code from a program you started yourself, never one somebody sent you.", { name }), <b>{account}</b>)}>
+    description={insert(name => t("It can read, publish, change and delete artifacts as {name} until you revoke it in Settings.", { name }), <b>{account}</b>)}>
+    <Banner icon={<TriangleAlert size={16} />} tone="warning">{t("Only allow a code from a program you started yourself, never one somebody sent you.")}</Banner>
     <form className={focusStack} method="post" onSubmit={authorize}>
       <Field label={t("Code")}>
         <Input required name="user_code" placeholder="XXXX-XXXX" autoComplete="off" spellCheck={false}
