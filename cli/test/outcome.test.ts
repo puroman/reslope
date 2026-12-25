@@ -520,3 +520,12 @@ it("tells apart a shared folder that is gone, needs a sign-in, or has nothing fo
   }
   expect(server.state.requests).toEqual([]);
 });
+
+it("says how to go on when the server knows the publication key with other files", async ({ dir, server }) => {
+  signIn(server);
+  const cli = terminal({ fetch: async (input, init) => (init?.method ?? "GET") === "GET" ? fetch(input, init)
+    : Response.json({ error: "The operation key was reused with different publication arguments", code: "idempotency_conflict" }, { status: 409 }) });
+  const { code, error } = await strict(cli, "publish", put(dir, "page.html", html), "--operation-key", "coast");
+  expect(code).toBe(4);
+  expect(error).toMatchObject({ code: "idempotency_conflict", message: expect.stringMatching(/an upload that was cancelled\. This attempt published nothing\..*reslope uploads operation KEY.*new --operation-key/) });
+});
