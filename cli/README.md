@@ -458,6 +458,8 @@ reslope admin preview-key rotate --yes
 reslope admin maintenance run reconcile --dry-run
 reslope admin export --out server.yaml     # settings, tag groups, workspaces and members as a file
 reslope admin diff server.yaml             # exit 0: no differences; 6: differences, listed
+reslope admin apply server.yaml --dry-run  # every step and what it does; sends no change
+reslope admin apply server.yaml --yes      # brings the server to the file; removes nobody
 ```
 
 - **`status`** exits with 0 when the server answered, also when its setup has warnings or errors. With `--json`,
@@ -474,7 +476,7 @@ reslope admin diff server.yaml             # exit 0: no differences; 6: differen
 - **`enable`** lets them sign in again. The ended sign-ins, tokens and connected apps do not come back.
 - **`set-workspace`** decides where new artifacts go when they name no workspace. The person joins it as a member if
   they are not in it. Other memberships, roles and existing artifacts stay. Guests can only have the shared workspace, `init`.
-- **`disable`, `take-down`, `delete`, `set-owner`, `config set`, `config unset`, `tag-groups remove`, `preview-key rotate` and
+- **`disable`, `take-down`, `delete`, `set-owner`, `apply`, `config set`, `config unset`, `tag-groups remove`, `preview-key rotate` and
   every `maintenance run` that removes something ask first.** In a terminal you type `yes`. Elsewhere, and with `--json`,
   they exit with 2 unless you add `--yes`.
 - **`--dry-run`** shows what is there now and what would happen. It cannot check everything: `notChecked` with `--json` names what
@@ -563,7 +565,7 @@ reslope admin diff server.yaml             # exit 0: no differences; 6: differen
 ### The configuration as a file
 
 `admin export` writes what the server has now, so that you can keep it in Git. `admin diff` compares such a file with the
-server. Both only read.
+server. Both only read. `admin apply` changes the server to what the file says.
 
 ```yaml
 version: 1
@@ -615,6 +617,30 @@ workspaces:
   again, the exit code is 4. A change of members or tag groups during the reading is not noticed.
 - The workspace `anonymous` is left out because it cannot be changed. The sharing defaults of workspaces are not in the file:
   the server does not accept the operator token for them ([#174](https://github.com/puroman/reslope/issues/174)).
+
+#### Apply the file
+
+`admin apply FILE` compares as `diff` does and then sends what differs. Without differences it sends nothing, and `changed` is
+`false`. Without `--yes` it shows every step with what it does and asks; elsewhere and with `--json` it exits with 2.
+
+- **It removes nobody and deletes nothing.** What the file does not mention stays as it is, and is listed under `onlyOnServer`.
+- **The whole file is checked first,** and all problems are named with their place (exit 2). A new workspace needs a slug, a name and
+  a member with the role `admin`; leave its `id` out. A person is added by their verified address, as in `workspace members add`.
+  Nobody can take the role from the last active administrator of a workspace. The limits of numbers and the entries of lists are
+  checked by the server, for all settings together, before it saves one. `--dry-run` cannot check them, nor whether an
+  account is a guest: see `notChecked`.
+- **Order:** the settings in one request, tag groups, then each workspace: create, enable, rename, add members and give roles, take
+  the administrator role away, disable.
+- **It stops at the first step that fails, and undoes nothing.** `done`, `failed` and `notDone` list the steps, also when the
+  command fails. `failed.maybeSaved` is `true` when the server did not clearly refuse: then look at `admin diff` before
+  you decide. If nothing was done before, the exit code is that of the failure, otherwise 5. `changed` is `null` when only that
+  uncertain step could have changed something.
+- **`revision`:** if the file has one and the server is not in that state any more, nothing is sent and the exit code is 4. Look at
+  `admin diff`, then export again, or take the line out. **Without a `revision` there is no such check.** It is also exit 4 when
+  something changes while you answer the question.
+- **Afterwards the server is read once more.** Write the new `revision` of the answer into the file, and the ID of a new workspace,
+  which is in the step `workspace.create`. `differences` has what still differs; after a complete run that is exit 4, because somebody
+  else changed it. These fields are `null` if the server could not be read.
 
 ## Manage workspaces and their members
 
