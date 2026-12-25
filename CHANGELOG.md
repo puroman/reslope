@@ -34,6 +34,7 @@ This file lists the changes people notice in each release: what is new, what is 
 ### Fixed
 
 - **`reslope push` saves the description together with `--visibility`.** Before, it was dropped without a word. ([#180](https://github.com/puroman/reslope/issues/180))
+- **Saving the people of a link keeps everybody on it.** Somebody invited by address and by account lost the account entry, so the link could stop opening for them after their address changed. ([#202](https://github.com/puroman/reslope/issues/202))
 
 ## 0.3.3 (2026-12-24)
 
