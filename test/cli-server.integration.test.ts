@@ -10,11 +10,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { zipSync } from "fflate";
+// @ts-expect-error jsdom ships no types
+import { JSDOM } from "jsdom";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { seedFeedFixture, type FeedAccount } from "../apps/api/test/feed-fixture.mjs";
 import { disposableDatabase, startApi } from "../apps/api/test/fixture.mjs";
 import { run } from "../cli/src/cli";
 import { ReslopeClient } from "../cli/src/client";
+import { bridgeText } from "../src/lib/comment-bridge/text";
+import { buildCommentPdf } from "./fixtures/comment-pdf";
 
 describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line against a real server", () => {
   const operator = { token: randomBytes(24).toString("hex") };
@@ -118,9 +123,9 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const newer = join(dir, "newer.html");
     writeFileSync(newer, "<!doctype html><title>Tide</title><p>Newer table</p>");
     await done("owner", "update", slug, newer, "--expected-version", started.versionId);
-    const apart = await comments("team", "add", slug, "On the link", "--share-token", token);
+    const apart = await comments("team", "add", slug, "On the link", "--share-token=" + token);
     expect(apart).toMatchObject({ versionId: started.versionId, shareId: share.id, file: "index.html" });
-    expect((await comments("team", "list", slug, "--version-id", apart.versionId, "--share-id", share.id, "--share-token", token)).items).toMatchObject([{ threadId: apart.threadId }]);
+    expect((await comments("team", "list", slug, "--version-id", apart.versionId, "--share-id", share.id, "--share-token=" + token)).items).toMatchObject([{ threadId: apart.threadId }]);
     expect((await comments("owner", "add", slug, "On the new one")).versionId).not.toBe(started.versionId);
 
     expect(await reslope(operator, "comments", "add", slug, "Nobody")).toMatchObject({ code: 2, value: undefined });
@@ -204,10 +209,10 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
     // The discussion of a link is apart, and whoever runs the artifact sees it too.
     const { token } = await (await fetch(`${server!.base}/api/v1/artifacts/${slug}/shares`, { method: "POST", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ policy: "login", mode: "comment" }) })).json();
-    const { threadId: apart } = await comments("team", "add", slug, "On the link", "--share-token", token);
-    expect(await comments("team", "summary", slug, "--share-token", token)).toMatchObject({ covers: "link", open: 1 });
-    expect(await comments("team", "handoff", slug, "--share-token", token)).toMatchObject({ threads: [{ threadId: apart }] });
-    expect(ids(await comments("team", "list", slug, "--mentioned", "--share-token", token))).toEqual([]);
+    const { threadId: apart } = await comments("team", "add", slug, "On the link", "--share-token=" + token);
+    expect(await comments("team", "summary", slug, "--share-token=" + token)).toMatchObject({ covers: "link", open: 1 });
+    expect(await comments("team", "handoff", slug, "--share-token=" + token)).toMatchObject({ threads: [{ threadId: apart }] });
+    expect(ids(await comments("team", "list", slug, "--mentioned", "--share-token=" + token))).toEqual([]);
     expect(await comments("owner", "summary", slug)).toMatchObject({ covers: "everything", open: 3 });
 
     await done("owner", "comments", "policy", slug, "members");
@@ -217,6 +222,75 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     for (const args of [["like", slug], ["comments", "unread", slug]]) expect(await reslope("team", ...args), args[0]).toMatchObject({ code: 1, value: undefined });
     await done(operator, "admin", "artifacts", "restore", slug);
   }, 90_000);
+
+  it("comments on an exact place, with pictures, a mention and the version that answers", async () => {
+    const folder = join(dir, "places"), chart = join(folder, "chart.png"), saved = join(dir, "saved.png"), comments = (caller: Caller, ...args: string[]) => done(caller, "comments", ...args);
+    const source = "<!doctype html><html><head><title>Tide table</title></head><body><h1>Tide table</h1><p>Low <b>water</b>, at noon.</p><ul><li>High water at six.<li>Low water at midnight.</ul>";
+    mkdirSync(folder);
+    writeFileSync(join(folder, "index.html"), source);
+    writeFileSync(join(folder, "guide.pdf"), buildCommentPdf(3));
+    writeFileSync(chart, await sharp({ create: { width: 40, height: 20, channels: 3, background: "red" } }).png().toBuffer());
+    const { slug } = await done("owner", "publish", folder, "--title", "Places");
+    await done("owner", "access", "set", slug, "--audience", "login", "--comments", "on", "--yes");
+    const read = async (id: string) => (await comments("owner", "read", slug, id)).thread;
+
+    // The passage comes back, and the code of the reader finds exactly these words with it.
+    for (const quote of ["High water at six", "water, at noon. High", "Low water at"]) {
+      const { threadId, passage } = await comments("team", "add", slug, "Unit?", "--file", "index.html", "--quote", quote), { anchor, context } = await read(threadId);
+      expect([passage, context.excerpt]).toEqual([quote, quote]);
+      const { window } = new JSDOM(source);
+      for (const name of ["document", "Element", "NodeFilter", "getComputedStyle"] as const) vi.stubGlobal(name, name === "getComputedStyle" ? window.getComputedStyle.bind(window) : window[name]);
+      const range = bridgeText().find(window.document.querySelector(anchor.selector)!, anchor.quote);
+      vi.unstubAllGlobals();
+      expect(range?.toString().replace(/\s/g, "")).toBe(quote.replace(/\s/g, ""));
+    }
+    expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "Tide table")).toMatchObject({ code: 2, value: undefined, err: expect.stringContaining("2 times") });
+    expect(await reslope("team", "comments", "add", slug, "x", "--file", "index.html", "--quote", "tide")).toMatchObject({ code: 1, value: undefined });
+    const point = await comments("team", "add", slug, "Here", "--file", "chart.png", "--at", "40,25");
+    expect((await read(point.threadId)).anchor).toEqual({ kind: "image", schemaVersion: 1, filePath: "chart.png", region: { kind: "point", point: { x: .4, y: .25 } } });
+    expect((await read((await comments("team", "add", slug, "Old", "--file", "guide.pdf", "--page", "2")).threadId)).context).toMatchObject({ excerpt: "Page 2 of 3", rendition: { filePath: "guide.pdf" } });
+    expect(await reslope("team", "comments", "add", slug, "x", "--file", "guide.pdf", "--page", "4")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("page does not exist") });
+    const { slug: single } = await done("owner", "publish", join(folder, "guide.pdf"), "--title", "Guide alone");
+    const alone = await comments("owner", "add", single, "x", "--page", "3", "--at", "0,0,100,50");
+    expect((await comments("owner", "read", single, alone.threadId)).thread.context.excerpt).toBe("Page 3 of 3");
+
+    // A picture goes up and comes down as the server keeps it, and a mention arrives.
+    const requestId = crypto.randomUUID(), looking = ["add", slug, "@Fixture Owner, look", "--mention", "OWNER@team.example.test", "--image", chart, "--image", chart, "--request-id", requestId];
+    const { threadId: look, mentioned } = await comments("team", ...looking), told = async () => (await done("owner", "notifications", "list", "--unread")).notifications.filter((row: { threadId: string }) => row.threadId === look);
+    expect(mentioned).toEqual([actors.owner.id]);
+    expect(await reslope("team", "comments", ...looking)).toMatchObject({ code: 4, value: undefined });
+    expect(await told()).toMatchObject([{ mentioned: true, author: "Fixture Team Member", title: "Places", excerpt: "@Fixture Owner, look" }]);
+    const { pool } = database!, kept = async () => (await pool.query("SELECT message_id IS NOT NULL AS used, a.deleted_at IS NOT NULL AS gone FROM comment_attachments a JOIN sites s ON s.id=a.site_id WHERE s.slug=$1 ORDER BY a.created_at", [slug])).rows;
+    expect(await kept()).toEqual([{ used: true, gone: false }, { used: true, gone: false }, { used: false, gone: true }, { used: false, gone: true }]);
+    const several = await reslope("owner", "comments", "image", slug, look, "--out", saved), [image] = /cat_[\w-]+/.exec(several.err)!;
+    expect(several).toMatchObject({ code: 2, value: undefined });
+    expect(await comments("owner", "image", slug, look, image, "--out", saved)).toMatchObject({ imageId: image, type: "image/png", originalName: "chart.png" });
+    expect(await sharp(readFileSync(saved)).metadata()).toMatchObject({ width: 40, height: 20 });
+    expect(await reslope("owner", "comments", "image", slug, look, image, "--out", saved)).toMatchObject({ code: 2, value: undefined });
+    await comments("owner", "reply", slug, look, "@Fixture Team Member, so?", "--mention", actors.team.id, "--image", chart);
+    expect(await reslope("owner", "comments", "add", slug, "@Fixture Guest", "--mention", actors.guest.id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("cannot be mentioned") });
+
+    // The version that answers. A reader sees it and cannot link one.
+    writeFileSync(join(folder, "index.html"), source.replace("six", "seven"));
+    const { versionId: second } = await done("owner", "update", slug, folder, "--expected-version", point.versionId);
+    expect(await comments("owner", "result", slug, look, "--version-id", second)).toMatchObject({ versionId: second, version: 2, linkedBy: actors.owner.id, changed: true });
+    expect(await comments("owner", "result", slug, look, "--version-id", second)).toMatchObject({ changed: false });
+    expect(await comments("team", "result", slug, look)).toMatchObject({ versionId: second, version: 2 });
+    expect(await reslope("team", "comments", "result", slug, look, "--clear")).toMatchObject({ code: 1, value: undefined });
+    expect(await reslope("owner", "comments", "result", slug, look, "--version-id", "ver_none")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("no version with the ID") });
+    expect(await comments("owner", "result", slug, look, "--clear")).toMatchObject({ versionId: null, changed: true });
+
+    // The discussion of a link, without its token: the owner may, a reader may not.
+    const link = async (more: object) => (await (await fetch(`${server!.base}/api/v1/artifacts/${slug}/shares`, { method: "POST", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ policy: "login", mode: "comment", ...more }) })).json()).share.id as string;
+    const pinned = await link({ versionId: point.versionId }), latest = await link({}), viewing = await link({ mode: "view" });
+    const apart = await comments("owner", "add", slug, "For the link", "--share-id", pinned, "--file", "index.html", "--quote", "High water at six", "--image", chart);
+    expect(apart).toMatchObject({ shareId: pinned, versionId: point.versionId, passage: "High water at six" });
+    expect((await comments("owner", "read", slug, apart.threadId)).space).toMatchObject({ versionId: point.versionId, entry: { kind: "share", shareId: pinned } });
+    expect(await comments("owner", "add", slug, "For the link", "--share-id", latest)).toMatchObject({ shareId: latest, versionId: second });
+    for (const [who, id] of [["owner", viewing], ["owner", "shr_none"], ["team", latest]] as const) expect(await reslope(who, "comments", "add", slug, "x", "--share-id", id), id).toMatchObject({ code: 1, value: undefined });
+    await done("owner", "comments", "policy", slug, "off");
+    expect(await reslope("team", "comments", "add", slug, "x", "--image", chart)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Comments may also be off") });
+  }, 120_000);
 
   it("comments policy shows and sets who may comment", async () => {
     // The owner's default is what the artifact follows until somebody sets something on it.
@@ -1448,7 +1522,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await mine("access", slug, "private");
     const link = async (...args: string[]) => (await mine("access", "links", "create", slug, "--policy", "login", ...args)).token;
     const [now, old, view, edit] = [await link("--mode", "comment"), await link("--mode", "comment", "--version-id", first), await link(), await link("--mode", "edit")];
-    const through = (token: string, caller: Caller = "team") => done(caller, "--share-token", token, "access", "explain", slug);
+    const through = (token: string, caller: Caller = "team") => done(caller, "--share-token=" + token, "access", "explain", slug);
     for (const token of [now, old]) expect(await through(token)).toMatchObject({ owner: false, roles: [], why: [expect.stringMatching(/^The independent link of this call/)], may: { read: true, comment: true, edit: false }, comments: { read: true, write: true }, mainLink: { audience: "private" } });
     expect(await through(view)).toMatchObject({ may: { read: true, comment: null }, comments: null });
     expect(await through(edit)).toMatchObject({ may: { comment: true, edit: true }, comments: { write: true } });

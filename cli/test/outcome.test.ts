@@ -132,6 +132,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "comments read": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments context": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments add": { args: ["SLUG", "Blue"], refused: 3, missing: 1 },
+  "comments image": { args: ["SLUG", "thread", "--out", "NEW"], refused: 3, missing: 1 },
+  "comments result": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments reply": { args: ["SLUG", "thread", "Blue"], refused: 3, missing: 1 },
   "comments edit": { args: ["SLUG", "thread", "message", "Blue"], refused: 3, missing: 1 },
   "comments delete": { args: ["SLUG", "thread", "message", "--yes"], refused: 3, missing: 1 },

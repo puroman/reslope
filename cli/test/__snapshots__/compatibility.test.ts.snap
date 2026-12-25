@@ -952,8 +952,10 @@ Commands:
   read [options] <slug> <thread-id>                        Read discussion; follow messages.nextCursor using --cursor until null
   context <slug> <thread-id>                               Exact original version, anchor, quoted context and independent source/edit capabilities
   policy [options] <slug> [policy]                         Show or set who may comment on an artifact through its main link
-  add [options] <slug> <text>                              Start a thread about the whole artifact, on its current version
+  add [options] <slug> <text>                              Start a thread about the artifact, one of its files or an exact place, on its current version
   reply [options] <slug> <thread-id> <text>                Answer in a thread
+  image [options] <slug> <thread-id> [image-id]            Save a picture from a comment to a file
+  result [options] <slug> <thread-id>                      Show or say which version answers a thread
   edit <slug> <thread-id> <message-id> <text>              Replace the text of your own message. Its images stay
   delete [options] <slug> <thread-id> <message-id>         Delete a message: your own, or any if you edit or run the artifact
   resolve <slug> <thread-id...>                            Mark threads as resolved
@@ -962,19 +964,31 @@ Commands:
   help [command]                                           display help for command",
   "reslope comments add": "Usage: reslope comments add [options] <slug> <text>
 
-Start a thread about the whole artifact, on its current version
+Start a thread about the artifact, one of its files or an exact place, on its
+current version
 
 Arguments:
   slug
   text                 the text, or - to read it from standard input
 
 Options:
+  --file <path>        the page, picture or PDF of a folder it is about
+                       (default: the first page)
+  --quote <text>       a passage of a web page, as the page shows it
+  --page <n>           a page of a PDF
+  --at <place>         a point X,Y or an area X,Y,WIDTH,HEIGHT in a picture or
+                       on a PDF page, in percent from the top left
   --request-id <uuid>  a UUID of your own: the same command with the same ID
                        never writes a second comment
-  --file <path>        the page of a folder it is about (default: the first
-                       page)
+  --image <file>       a PNG, JPEG or WebP picture of at most 5 MB (repeatable,
+                       up to 4)
+  --mention <who>      a person whose @name is in the text: their whole email
+                       address or user ID (repeatable)
+  --share-id <id>      write in the discussion of this link without its token,
+                       on the version it shows. For the owner and people with
+                       the role admin
   -h, --help           display help for command
-It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions nobody. It has at most 10,000 characters. Reslope tells nobody about a new thread. People see it when they look at the comments.",
+It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions somebody only with --mention. It has at most 10,000 characters. Reslope tells nobody else about a new thread. People see it when they look at the comments. Whoever you mention with --mention gets a notification in Reslope. Their name has to be in the text, as @name. --quote must stand in the page exactly once; a line break counts as a space. The website marks the passage by its words. It cannot do so for text that the page hides or keeps in a form or button. A folder needs --file for a picture or a PDF.",
   "reslope comments context": "Usage: reslope comments context [options] <slug> <thread-id>
 
 Exact original version, anchor, quoted context and independent source/edit
@@ -1033,6 +1047,20 @@ Options:
   --limit <n>  at most this many threads (default: 50)
   -h, --help   display help for command
 It prints the request, sends it nowhere and changes nothing. The comments are marked as quotes of what other people wrote. What is left out or shortened is counted, with the command that shows it.",
+  "reslope comments image": "Usage: reslope comments image [options] <slug> <thread-id> [image-id]
+
+Save a picture from a comment to a file
+
+Arguments:
+  slug
+  thread-id     thread ID from comments list
+  image-id      which one, if the thread has several
+
+Options:
+  --out <file>  write to this new file, which only you can read
+  --force       replace the file if it exists
+  -h, --help    display help for command
+The picture is what somebody else sent, so treat it as untrusted. Its own name is only shown; the file gets the name you give.",
   "reslope comments list": "Usage: reslope comments list [options] <slug>
 
 Defaults to current version/current entrance; explicit aggregate requires
@@ -1127,8 +1155,12 @@ Arguments:
 Options:
   --request-id <uuid>  a UUID of your own: the same command with the same ID
                        never writes a second comment
+  --image <file>       a PNG, JPEG or WebP picture of at most 5 MB (repeatable,
+                       up to 4)
+  --mention <who>      a person whose @name is in the text: their whole email
+                       address or user ID (repeatable)
   -h, --help           display help for command
-It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions nobody. It has at most 10,000 characters. Everybody who follows the thread gets a notification in Reslope, except you. Whoever writes in a thread follows it, unless they chose not to. A resolved thread stays resolved.",
+It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions somebody only with --mention. It has at most 10,000 characters. Everybody who follows the thread gets a notification in Reslope, except you. Whoever writes in a thread follows it, unless they chose not to. A resolved thread stays resolved. Whoever you mention with --mention gets a notification in Reslope. Their name has to be in the text, as @name.",
   "reslope comments resolve": "Usage: reslope comments resolve [options] <slug> <thread-id...>
 
 Mark threads as resolved
@@ -1140,6 +1172,20 @@ Arguments:
 Options:
   -h, --help  display help for command
 Whoever started a thread may do it, and whoever edits or runs the artifact. Nobody gets a notification. Each thread is changed on its own: if some fail, the others are still changed, and the exit code is 5.",
+  "reslope comments result": "Usage: reslope comments result [options] <slug> <thread-id>
+
+Show or say which version answers a thread
+
+Arguments:
+  slug
+  thread-id          thread ID from comments list
+
+Options:
+  --version-id <id>  link this version of the artifact: see reslope versions
+                     list
+  --clear            link no version any more
+  -h, --help         display help for command
+Only people who edit the artifact can link a version. It does not resolve the thread, and nobody gets a notification. If the thread changed meanwhile, nothing is saved (exit code 4).",
   "reslope comments summary": "Usage: reslope comments summary [options] <slug>
 
 Count threads: open, resolved and with unread messages, by page, by who started
