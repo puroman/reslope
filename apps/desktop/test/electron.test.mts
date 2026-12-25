@@ -378,7 +378,7 @@ const pagesAddress = () => "http://" + pagesName();
 /** Starts the app and waits for its own view. A script sent to a page that is still loading can get lost. */
 async function startAgain(...options: string[]) {
   start(...options);
-  await eventually(() => ask("loading", 0).catch(() => true), false, 45_000);
+  await eventually(() => ask("ready").catch(() => false), true, 45_000);
 }
 /** Starts the app afresh with Team and Studio, so that a page that dies in one test cannot fail the next. View 1 is Team, behind Studio in view 2. */
 async function startWithServers(path = "") {
@@ -663,7 +663,32 @@ it("shows the last page when several load at once", async () => {
   assert.deepEqual(strays, []);
 });
 
-it("shows a page after Back and Forward in quick succession", async () => {
+it("takes both steps when Forward comes while the page of Back is on its way", async () => {
+  await startWithServers();
+  const open = (address: string) => arrives(() => ask("load", 2, installationsAddress + address));
+  await open(publicList);
+  // Around the moment when the page of Back arrives, which is some hundredths of a second after the step.
+  for (let ms = 0; ms < 60; ms += 5) {
+    await open("/Studio/for-agents");
+    const count = loads.length, way = ms % 10 ? "mouse" : "menu";
+    await ask("pressBackAndForward", 2, ms, way === "mouse");
+    assert.ok(await until(() => loads.length > count + 1, 5000), `Only ${loads.length - count} pages arrived, ${ms} ms with the ${way}`);
+    await showsPage(2, "This page opens in your browser.");
+    assert.equal(await ask("address", 2), installationsAddress + "/Studio/for-agents");
+    await eventually(() => ask("loading", 2), false);
+    assert.equal(loads.length, count + 2);
+  }
+  // Two steps back at once.
+  await ask("load", 2, installationsAddress + "/Studio/");
+  await showsPage(2, home);
+  await eventually(() => ask("loading", 2), false);
+  await ask("together", ["menu", "View", "Back"], ["menu", "View", "Back"]);
+  await showsPage(2, "guide of Studio");
+  assert.equal(await ask("address", 2), installationsAddress + publicList);
+  assert.deepEqual(strays, []);
+});
+
+it("loads a page again that Chromium has left empty", async () => {
   await startWithServers();
   // Not by a script of the page, which gets no answer when the app loads the page again.
   const open = (address: string) => arrives(() => ask("load", 2, installationsAddress + address));
@@ -677,12 +702,12 @@ it("shows a page after Back and Forward in quick succession", async () => {
     // The app waits a moment before it loads a page again.
     await pause(300);
     await eventually(() => ask("loading", 2), false);
-    const isList = (await ask("address", 2)).endsWith(publicList);
-    await showsPage(2, isList ? "guide of Studio" : "This page opens in your browser.");
+    // The page of Back can also have arrived before the stop, which then only cuts off what the page asks for. The app cannot see that.
     if (!await ask("emptied")) continue;
     emptied++;
+    assert.equal(await ask("address", 2), installationsAddress + publicList);
+    await showsPage(2, "guide of Studio");
     // Both still work from the page that was loaded again.
-    assert.ok(isList, "Another page than the one of Back was empty");
     for (const [step, text] of [["forward", "This page opens in your browser."], ["back", "guide of Studio"]]) {
       await arrives(() => ask("run", 2, `void history.${step}()`));
       await showsPage(2, text);
@@ -1097,7 +1122,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "addAccount", "check", "copyAddress", "cover", "moveWindow", "onShow", "onState", "open", "openBrowser", "remove", "retry", "signIn", "signInAgain", "signOut", "state", "stopSignIn", "toggleSidebar"]);
+  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "copyAddress", "cover", "library", "moveWindow", "onShow", "onState", "open", "openAtLogin", "openBrowser", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "state", "stopSignIn", "toggleSidebar"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -1643,7 +1668,7 @@ it("has the items of the prototype in the menu bar, and goes back and forward on
   assert.equal(opened.length, count + 2);
 });
 
-it("closes the window from the menu bar", async () => {
+it("quits when the window is closed, except on macOS", { skip: process.platform === "darwin" }, async () => {
   await startWithServers();
   const ended = once(app, "exit");
   await ask("shut").catch(() => {});

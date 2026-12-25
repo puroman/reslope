@@ -18,10 +18,11 @@ function accountView({ id, email, emailVerified, displayName, isAdmin, tenantId,
   return { id, email, emailVerified, displayName, isAdmin, defaultWorkspaceId: tenantId, workspaces: memberships.map(({ id, name }) => ({ id, name })),
     artifactCount: siteCount, storageBytes: byteTotal, lastLoginAt, disabledAt, disabledReason };
 }
-/** The server still says site in the log. */
-export const artifactWord = (text: string) => text.replace(/^site(?=\.|$)/, "artifact");
+const words: Record<string, string> = { site: "artifact", tenant: "workspace" };
+/** The server still says site and tenant in the log. */
+export const logWord = (text: string) => text.replace(/^(site|tenant)(?=\.|$)/, word => words[word]);
 const logView = ({ id, createdAt, action, actorKind, actorUserId, targetKind, targetId, reason, ip }: AdminLogRow) =>
-  ({ id, createdAt, action: artifactWord(action), actorKind, actorUserId, targetKind: artifactWord(targetKind), targetId, reason, ip });
+  ({ id, createdAt, action: logWord(action), actorKind, actorUserId, targetKind: logWord(targetKind), targetId, reason, ip });
 
 function logLine(row: AdminLogRow) {
   const { createdAt, action, actorKind, actorUserId, targetKind, targetId, reason } = logView(row);
@@ -94,7 +95,7 @@ export function administration(session: Session) {
     }));
 
   reads(admin.command("log")).description(t("Show what administrators did on this server, newest first"))
-    .option("--target <id>", t("only this account (user ID or email address), or this artifact or maintenance task (ID as the log shows it)"))
+    .option("--target <id>", t("only this account (user ID or email address), or this artifact, workspace or maintenance task (ID as the log shows it)"))
     .option("--limit <n>", t("how many entries (1-500, default 100)"), range(500, "limit must be an integer from 1 to 500"))
     .addHelpText("after", t("The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is always recorded with that workspace; older servers do not show it here."))
     .action(({ target, limit = 100 }: { target?: string; limit?: number }) => asAdmin(async c => {

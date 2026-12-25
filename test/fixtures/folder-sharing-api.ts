@@ -34,9 +34,9 @@ export function folderSharingApi() {
       const items = body!.folderId === "f1" ? impact(scope.policy, "folder") : [];
       return [200, { confirmation, items, excluded: 0, unchanged: sites.length - items.length }];
     }
-    if (path === "/api/v1/me/sharing/preferences" || path.endsWith("/sharing-defaults")) {
+    if (path === "/api/v1/me/sharing/preferences") {
       if (method === "GET") return [200, { ...defaults, defaultTenant: tenant, tenants: tenant ? [tenant] : [] }];
-      const next = (path.endsWith("/sharing-defaults") ? body : body!.policy) as SharingPolicy | null;
+      const next = body!.policy as SharingPolicy | null;
       defaults = { ...defaults, policy: next ?? defaults.tenantPolicy, inherited: !next };
       return [200, defaults];
     }

@@ -15,7 +15,7 @@ async function signIn(page: Page, publicUrl: string, mount: string, account: Fee
 function browserPost(page: Page, url: any, body: any) {
   return page.evaluate(async ({ url, body }: { url: any; body: any }) => {
     const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    return response.status;
+    return { status: response.status, body: await response.json().catch(() => null) };
   }, { url, body });
 }
 
@@ -44,20 +44,12 @@ for (const mount of ["", "/migration"]) {
     const reconcileUrl = publicUrl + "/api/v1/admin/reconcile";
     const payload = { task: "reconcile", dryRun: true };
 
-    await openPage(owner, publicUrl + "/admin/system");
-    await owner.waitForSelector(".admin-line");
-    const maintenancePost = (request: any) => request.url() === maintenanceUrl && request.method() === "POST";
-    const runButton = (label: string) => owner.locator(`::-p-xpath(//span[contains(@class, "ds-row-title") and text()="${label}"]/ancestor::div[contains(@class, "ds-row-item")][1]//button)`);
-    async function runJob(button: any, resultLabel: any) {
-      const [response] = await Promise.all([
-        owner.waitForResponse(response => maintenancePost(response.request())),
-        button.click(),
-      ]);
-      assert.equal(response.status(), 200, resultLabel);
-      await owner.waitForFunction(label => document.querySelector("[role=status] code")?.textContent.startsWith(label + ": "), {}, resultLabel);
-      return (await response.json()).result;
+    async function runJob(body: object) {
+      const answer = await browserPost(owner, maintenanceUrl, body);
+      assert.equal(answer.status, 200);
+      return answer.body.result;
     }
-    const dry = await runJob(runButton("Reconcile storage (dry run)"), "reconcile (dry run)");
+    const dry = await runJob(payload);
     assert.deepEqual([dry.dryRun, dry.orphanVersions, dry.skippedByGrace, dry.deletedVersions], [true, 2, 1, 0]);
     await access(oldFile);
     assert.equal((await database.pool.query("SELECT count(*)::int AS n FROM admin_log WHERE action='maintenance.reconcile'")).rows[0].n, 0);
@@ -67,8 +59,8 @@ for (const mount of ["", "/migration"]) {
       const member = await outsider.newPage();
       member.setDefaultTimeout(12_000);
       await signIn(member, publicUrl, mount, "collaborator");
-      assert.equal(await browserPost(member, maintenanceUrl, payload), 401);
-      assert.equal(await browserPost(member, reconcileUrl + "?dryRun=1", {}), 401);
+      assert.equal((await browserPost(member, maintenanceUrl, payload)).status, 401);
+      assert.equal((await browserPost(member, reconcileUrl + "?dryRun=1", {})).status, 401);
     } finally {
       await outsider.close();
     }
@@ -81,28 +73,8 @@ for (const mount of ["", "/migration"]) {
     });
     assert.equal(crossOrigin.status, 401);
 
-    const deleteOrphans = runButton("Reconcile storage (delete orphans)");
-    const confirmation = '[role=alertdialog]';
-    let deletionRequests = 0;
-    owner.on("request", request => { if (maintenancePost(request)) deletionRequests++; });
-    const [first] = await Promise.all([
-      Promise.race([
-        owner.waitForSelector(confirmation, { visible: true }).then(() => "confirmation"),
-        owner.waitForRequest(maintenancePost).then(() => "POST"),
-      ]),
-      deleteOrphans.click(),
-    ]);
-    assert.equal(first, "confirmation", "Deleting orphans must ask for confirmation before posting");
     await access(oldFile);
-    await owner.keyboard.press("Escape");
-    await owner.waitForSelector(confirmation, { hidden: true });
-    assert.equal(deletionRequests, 0, "Cancelling must leave storage untouched");
-    await access(oldFile);
-
-    await deleteOrphans.click();
-    await owner.waitForSelector(confirmation, { visible: true });
-    const removed = await runJob(owner.locator(confirmation + ' ::-p-aria([name="Delete orphans"][role="button"])'), "reconcile");
-    assert.equal(deletionRequests, 1);
+    const removed = await runJob({ ...payload, dryRun: false });
     assert.deepEqual([removed.dryRun, removed.orphanVersions, removed.skippedByGrace, removed.deletedVersions], [false, 2, 1, 1]);
     await assert.rejects(access(oldFile), { code: "ENOENT" });
     await access(inFlight);

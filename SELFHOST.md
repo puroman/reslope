@@ -39,7 +39,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://your-server/        # 200
 curl -sS https://your-server/for-agents.md | grep -m1 'Base URL'      # your own address
 ```
 
-Then publish an HTML file in the browser. Open its link in another browser where you are not signed in, and check that it shows only what you expect. `make doctor` shows which database and file storage are in use. **Administration → Overview** shows warnings about the settings.
+Then publish an HTML file in the browser. Open its link in another browser where you are not signed in, and check that it shows only what you expect. `make doctor` shows which database and file storage are in use. `reslope admin status` shows warnings about the settings.
 
 ## Choose storage and previews
 
@@ -133,19 +133,19 @@ Visitors who already have a session at the provider are signed in automatically.
 
 ## Administration
 
-`RESLOPE_ADMIN_EMAILS` names the platform administrators by sign-in address. They get **Administration** in the account menu:
+`RESLOPE_ADMIN_EMAILS` names the platform administrators by sign-in address. They administer from the command line, after `reslope login --allow admin`. [The guide](docs/CLI-ADMIN.md) goes through one whole job.
 
-- Users: usage, default workspace, disabling an account. That also ends its sessions and tokens.
-- Sites: opening any artifact, taking one down, deleting and restoring. Owners can see these actions in the artifact's menu under **Administrator activity**.
-- Tenant management: workspaces and their members.
-- Settings: sign-in, publishing, quotas, retention and agent sign-in. A value saved here wins over `.env` and applies without a restart.
-- System: the administrator log and maintenance jobs.
+- `reslope admin users`: usage, default workspace, disabling an account. That also ends its sessions and tokens.
+- `reslope admin artifacts`: taking any artifact down, deleting, restoring, downloading, and who can open it. Owners can see these actions in the artifact's menu under **Administrator activity**.
+- `reslope workspace`: workspaces, their members and defaults.
+- `reslope admin config`: sign-in, publishing, quotas, retention and agent sign-in. A value saved here wins over `.env` and applies without a restart.
+- `reslope admin status`, `reslope admin log` and `reslope admin maintenance run`: the state of the server, the administrator log and maintenance jobs.
 
 Scripts can use `RESLOPE_PUBLISH_API_TOKEN` as a bearer token with the same rights.
 
 ### Assign an owner
 
-An artifact without an owner was made without an account or with the operator token. In **Administration → Sites**, open its menu, choose **Assign owner** and enter the email address of an existing account. The same from a script:
+An artifact without an owner was made without an account or with the operator token. Give it to an existing account with `reslope admin artifacts set-owner SLUG person@example.com`. The same from a script:
 
 ```bash
 curl -X POST https://your-server/api/v1/admin/artifacts/SLUG/owner \
@@ -246,7 +246,7 @@ To move to a new machine, check out the same revision (see `git=` in `manifest.t
 
 ## Maintenance
 
-About once an hour, a server that gets requests removes what has expired: deleted and unclaimed artifacts, abandoned uploads, old sign-in codes, and records past their [retention](#retention). A server without visitors does nothing until the next request. Administrators can start most of these jobs in **Administration → System**.
+About once an hour, a server that gets requests removes what has expired: deleted and unclaimed artifacts, abandoned uploads, old sign-in codes, and records past their [retention](#retention). A server without visitors does nothing until the next request. Administrators can start most of these jobs with `reslope admin maintenance run`.
 
 **Reconcile storage** finds stored files that no version uses. Do the dry run first. Use it only if the bucket belongs to this installation alone, because files of another one look unused. Files younger than an hour are never removed.
 

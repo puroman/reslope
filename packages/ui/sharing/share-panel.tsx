@@ -31,12 +31,11 @@ export default function SharePanel(props: Props) {
 function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent, linkPath, refresh }: Props) {
   const { t, locale, path } = useUi(), audience = useAudienceText(), toast = useToast();
   const [open, setOpen] = useState(true);
-  const [reason, setReason] = useState("");
   const [asked, setAsked] = useState<{ ask: Ask; revision: number; done?: boolean } | null>(null);
   const [refused, setRefused] = useState(false);
   const [copied, setCopied] = useState<string | false | null>(null);
   const searchRef = useRef<HTMLInputElement>(null), cancelRef = useRef<HTMLButtonElement>(null), body = useRef<HTMLDivElement>(null);
-  const controller = useSharing(slug, open && !independent, reason, refresh);
+  const controller = useSharing(slug, open && !independent, refresh);
   const { sharing, status, load, write, asksPasscode } = controller;
   const panel = sharing?.panel, link = sharing?.link, saving = status === "saving";
 
@@ -89,14 +88,14 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
   // An address that is known to ask for a passcode is never copied without it, also not during a refresh or after a failed one.
   const copyDisabled = asksPasscode && (status !== "ready" || !passcode);
   const address = shareClipboardText(new URL(path(independent?.path ?? linkPath ?? `/s/${encodeURIComponent(slug)}`), window.location.origin).href, passcode, t("Passcode"));
-  const copyNote = passcode ? "Link and passcode copied." : independent || (known && known !== "passcode") ? "Link copied"
+  const copyNote = passcode ? "Copied the link and the passcode." : independent || (known && known !== "passcode") ? "Link copied"
       : known ? "Link copied. People also need the passcode." : "Link copied. If it asks for a passcode, send that too.";
   const footer = asking ? <>
     <Button ref={cancelRef} disabled={saving} onClick={dismiss}>{t("Cancel")}</Button>
     <Button variant={asking.danger ? "danger" : "primary"} disabled={status !== "ready"} busy={saving} onClick={() => void confirm()}>{refused ? t("Try again") : asking.confirm}</Button>
   </> : <>
     <div className="flex w-full flex-wrap items-center gap-2">
-      <p className="unified-footer-status m-0 w-full text-sm/5 empty:hidden" role="status">{copied === false ? t("Automatic copy failed. Select and copy the address below.") : copied && t(copied)}</p>
+      <p className="unified-footer-status m-0 w-full text-sm/5 empty:hidden" role="status">{copied === false ? t("Could not copy. Select the address below and copy it.") : copied && t(copied)}</p>
       {copied === false && !copyDisabled && <Input aria-label={t("Artifact link")} value={address} readOnly onFocus={event => event.currentTarget.select()} />}
       {link && canStopSharing(link) && <Button variant="ghost" className="-ms-2.5 text-(--color-text-secondary)" disabled={saving} onClick={() => start({ kind: "stop" })}>{t("Stop all sharing")}</Button>}
       <Button className="sharing-copy-button ms-auto" variant="primary" disabled={copyDisabled} onClick={() => void copyText(address).then(done => setCopied(done && copyNote))}>
@@ -113,17 +112,16 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
     finalFocus={() => anchor.isConnected ? anchor : document.querySelector<HTMLElement>("h1[tabindex]") ?? true}>
     {asking && <>
       <p className="m-0 text-(--color-text-secondary)">{asking.text}</p>
-      {refused && <Banner tone="danger" announce="assertive">{t("Could not update permissions. Current settings remain in effect.")}</Banner>}
+      {refused && <Banner tone="danger" announce="assertive">{t("Could not save the change. Access is as before.")}</Banner>}
     </>}
     <div ref={body} className={asking ? "hidden" : "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"} aria-busy={status === "loading"}>
-      {independent ? <div><b className="font-medium">{independent.label}</b><p className={hint}>{t("Copying shares this link's access only.")}</p></div>
+      {independent ? <div><b className="font-medium">{independent.label}</b><p className={hint}>{t("You share only what this link allows.")}</p></div>
         : status === "failed" ? <Banner again={() => { setAsked(null); setRefused(false); void load(); }}>{t("Access changed elsewhere or could not be loaded.")}</Banner>
           : !panel ? <><Skeleton height="var(--control-lg)" /><Waiting rows={4} picture /></> : <>
-          {panel.requiresManagementReason && <Reason reason={reason} onReason={setReason} />}
           {!panel.viewerId ? <Banner icon={<LogIn />} actions={<ButtonLink size="sm" target="_blank" rel="noopener noreferrer"
             href={path(`/api/auth/login?return_to=${encodeURIComponent(path(window.location.pathname + window.location.search))}`)}>{t("Sign in")}</ButtonLink>}>
-            {t("Sign in to add people or change link access.")}
-          </Banner> : !panel.canManageMembers && !panel.canManageSharing && !panel.requiresManagementReason && <Banner icon={<ShieldCheck />}>
+            {t("Sign in to change who has access.")}
+          </Banner> : !panel.canManageMembers && !panel.canManageSharing && <Banner icon={<ShieldCheck />}>
             {panel.owner ? t("Only {owner} and people who can edit or manage it can add people or change link access.", { owner: audience.subject({ person: panel.owner, subject: { type: "user" }, subjectName: null }) })
               : t("Only the owner and people who can edit or manage it can add people or change link access.")}
           </Banner>}
@@ -132,15 +130,4 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
         </>}
     </div>
   </Dialog>;
-}
-
-/** A workspace administrator says once why they change someone else's artifact. */
-function Reason({ reason, onReason }: { reason: string; onReason: (reason: string) => void }) {
-  const { t } = useUi(), [draft, setDraft] = useState("");
-  return <Banner title={t("Managing as workspace administrator")} icon={<ShieldCheck />}>
-    {reason ? t("Recorded with each change: {reason}", { reason }) : <form className="flex items-center gap-2" onSubmit={event => { event.preventDefault(); onReason(draft.trim()); }}>
-      <Input value={draft} maxLength={500} onChange={event => setDraft(event.target.value)} aria-label={t("Reason for this change")} placeholder={t("Reason, recorded with each change")} />
-      <Button type="submit" size="sm" disabled={!draft.trim()}>{t("Use reason")}</Button>
-    </form>}
-  </Banner>;
 }

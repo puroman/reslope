@@ -8,7 +8,7 @@ import { NotSent, type AdminAccount, type AdminArtifact, type MainLink, type Res
 import { oneLine, t } from "./i18n.js";
 import { tools } from "./library.js";
 import { linkCommands } from "./links.js";
-import { mainLinks, termsText, termsView, type MainLinkFlags } from "./main-link.js";
+import { mainLinkChanges, mainLinks, termsText, termsView, type MainLinkFlags } from "./main-link.js";
 import { answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { cells, givingRoles, holder, ourRole, person, refuse, whoText, whoView, type Who } from "./people-roles.js";
 import { linkLine, linkView, passcodeOptions } from "./share-links.js";
@@ -20,6 +20,8 @@ export interface Administered {
   mainLink(): Promise<MainLink>;
   /** The one member of its workspace with this address or ID. */
   member(word: string): Promise<Who>;
+  /** What the server can do. Asked without the reason. */
+  features(): Promise<string[]>;
   /** Stops before a change, or its preview, that the server would refuse because the artifact is taken down. */
   changeable(): Promise<void>;
   /** Why nobody can get or lose a role. */
@@ -45,7 +47,7 @@ class Reasoned extends Command {
 const recorded = () => t("The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.");
 /** The everyday follow-up as one that works here. Nobody's reason is repeated. */
 const followUp = (command: string) => !command.startsWith("access ") ? command
-  : "admin artifacts " + command.replace(/^access (explain|people)\b/, "access show").replace(/^access passcode\b/, "access set --audience=passcode") + " --reason=REASON";
+  : "admin artifacts " + command.replace(/^access (explain|people)\b/, "access show") + " --reason=REASON";
 
 export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmin }: AdminTools, { open, account }: Lookup) {
   const { make, base, err } = everyday;
@@ -73,7 +75,7 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
       EXIT.failed, { cause, code: "taken_down", denied: false, next: command });
   }
   const admin: Administered = {
-    artifact, mainLink,
+    artifact, mainLink, features: ready,
     async member(word) {
       if (!await server()) {
         // The server checks an ID itself. An address it finds as in the share panel of the website.
@@ -120,7 +122,7 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
   }, "artifacts")).copyInheritedSettings(artifacts).description(t("See and change who can open anybody's artifact, for a reason that the server records. An administrator of a workspace can do it for the artifacts in it, after reslope login --allow artifacts"));
   artifacts.addCommand(access);
 
-  const { look, set } = mainLinks(session, { say, settle }, admin);
+  const links = mainLinks(session, { say, settle }, admin), { look, set } = links;
   access.command("show").description(t("Show who can open an artifact: its main link, the people with a role, and its independent links without their secret addresses")).argument("<slug>")
     .option("--cursor <cursor>", t("only the next people with a role: the nextCursor of the page before"), panelCursor)
     .action(async (slug: string, { cursor }: { cursor?: string }) => {
@@ -159,6 +161,7 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
       if (audience !== "passcode" && (flags.out !== undefined || flags.showPasscode)) usage("--out and --show-passcode are for --audience passcode");
       await set(slug, { audience: audience === "passcode" ? audience : audience && serverWord(audience), comments }, flags);
     });
+  mainLinkChanges(session, access, { say, settle }, links, admin);
   givingRoles(session, access, admin);
   linkCommands(session, access, admin);
 }

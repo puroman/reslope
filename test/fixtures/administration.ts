@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
 import { closeDbForTests, rbacQuery } from "@/lib/db";
-import { insertPublishToken, upsertUser } from "@/lib/db-accounts";
+import { insertOauthTokens, insertPublishToken, upsertUser } from "@/lib/db-accounts";
 import { createId, type InsertSiteInput } from "@/lib/metadata-model";
 import { insertSiteWithVersion } from "@/lib/publication-service";
-import { hashTokenSecret } from "@/lib/publish-token";
+import { hashTokenSecret, OAUTH_ACCESS_TOKEN_PREFIX } from "@/lib/publish-token";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { mintSession } from "@/lib/session";
 import { __resetStorageForTests } from "@/lib/storage";
@@ -76,6 +76,18 @@ export async function personalToken(userId: string, scopes: string | null = null
   const value = "ahp_" + createId("publisher");
   await insertPublishToken({ userId, id: hashTokenSecret(value), name: "Publisher", createdAt: Date.now(), scopes, expiresAt: scopes ? Date.now() + 60_000 : null });
   return { authorization: "Bearer " + value };
+}
+
+/** An app the person let in, with the scopes it was given. */
+export async function connectApp(userId: string, clientId: string, scope: string) {
+  const now = Date.now(), grantId = createId("grant"), secret = OAUTH_ACCESS_TOKEN_PREFIX + createId("access");
+  const grant = { userId, grantId, clientId, clientName: "Maps", scope, resource: origin + "/api", grantCreatedAt: now,
+    createdAt: now, expiresAt: now + 60_000, absoluteExpiresAt: now + 60_000, lastUsedAt: null, revokedAt: null };
+  await insertOauthTokens([
+    { ...grant, id: createId("refresh"), kind: "refresh" },
+    { ...grant, id: hashTokenSecret(secret), kind: "access" },
+  ]);
+  return { grantId, headers: { authorization: "Bearer " + secret } };
 }
 
 type Publication = Partial<Pick<InsertSiteInput, "ownerId" | "anonOwnerId" | "tenantId" | "title" | "visibility">>;

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openScreen } from "./fixtures/screen";
 import { binding, PEOPLE, sharingApi } from "./fixtures/sharing-api";
 
-const SEARCH = 'input[aria-label="Add people by name or email"]';
+const SEARCH = 'input[aria-label="Add a person by name or email"]';
 const LEVEL = 'button[aria-label^="Who can open the link"]';
 const COPY = ".sharing-copy-button";
 type Call = { method: string; path: string };
@@ -62,7 +62,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(await page.$eval(SEARCH, input => [input.value, input.readOnly])).toEqual(["Ben", false]);
     api.setup({ panel: { bindings: [] } });
     await page.locator(SEARCH).fill("Cleo");
-    await shows("Workspace admin · full access");
+    await shows("Manages the workspace · full access");
     await page.keyboard.press("Enter");
     expect(await page.$eval(SEARCH, input => [input.value, input.readOnly])).toEqual(["Cleo", false]);
     await page.locator(SEARCH).fill("Ada");
@@ -92,7 +92,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await page.type(SEARCH, "Dana");
     await shows("views via link");
     await page.keyboard.press("Enter");
-    await shows("Dana Evans can view.");
+    await shows("Dana Evans can now view.");
     // The grant may be someone else's, so only its own menu can take it away.
     expect(await page.$$eval(".ds-toast button", nodes => nodes.filter(node => node.textContent === "Undo").length)).toBe(0);
     expect(api.writes().map(call => call.body)).toMatchObject([{ subject: { id: "dana" }, roleId: "viewer" }]);
@@ -102,13 +102,13 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
   it("changes, removes and gives back one role, also of someone who was found", async () => {
     await open();
     await pick('button[aria-label="Access for Ben Cole"]', "Can comment");
-    await shows("Ben Cole can comment. Link access unchanged.");
+    await shows("Ben Cole can now comment. The link stays as it is.");
     await page.type(SEARCH, "ben");
     await pick('.unified-result button[aria-label="Access for Ben Cole"]', "Remove");
-    await shows("Removed access for Ben Cole. They can still view through the link.");
+    await shows("Ben Cole is removed. The link still lets them view.");
     await page.waitForSelector('button[aria-label="Add Ben Cole"]');
-    await page.locator('::-p-aria(Undo[role="button"])').filter(node => node.closest(".ds-toast")!.textContent!.includes("Removed")).click();
-    await shows("Undone. Access is back as it was.");
+    await page.locator('::-p-aria(Undo[role="button"])').filter(node => node.closest(".ds-toast")!.textContent!.includes("is removed")).click();
+    await shows("Undone. It is shared as before.");
     expect(api.writes().map(call => [call.method, call.body!.roleId])).toEqual([["PATCH", "commenter"], ["DELETE", undefined], ["POST", "commenter"]]);
   });
 
@@ -117,9 +117,9 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     const saves = ({ method }: Call) => method === "PATCH";
     api.refuse(500, saves);
     await pick('button[aria-label="Access for Ben Cole"]', "Can view");
-    await shows("Could not change access for Ben Cole.");
+    await shows("Could not update Ben Cole.");
     await button("Try again").click();
-    await shows("Ben Cole can view.");
+    await shows("Ben Cole can now view.");
     expect(api.writes().map(call => call.body!.roleId)).toEqual(["viewer", "viewer"]);
     api.refuse(409, saves);
     await pick('button[aria-label="Access for Ben Cole"]', "Can edit");
@@ -237,7 +237,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await button("Try again").click();
     await levelIs("People with the passcode");
     await button("Copy link and passcode").click();
-    await shows("Link and passcode copied.");
+    await shows("Copied the link and the passcode.");
     expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(`${screen.origin}/s/demo\nPasscode: demo`);
     expect(api.writes()).toEqual([]);
   });
@@ -305,7 +305,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     api.refuse(504, ({ path }) => path === "/api/v1/instance");
     await go();
     await yes();
-    await shows("Could not update permissions. Current settings remain in effect.");
+    await shows("Could not save the change. Access is as before.");
     expect(await page.evaluate(() => document.body.textContent)).not.toContain("may have been saved");
     expect(api.writes()).toEqual([]);
     await button("Try again").click();
@@ -336,7 +336,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
       api.refuse(503, saves);
       await go();
       await page.locator("footer button:last-of-type:not(:disabled)").click();
-      await shows("Could not update permissions. Current settings remain in effect.");
+      await shows("Could not save the change. Access is as before.");
       const sent = api.writes().length;
       await button(answer).click();
       await shows("Share “Pricing and plans”");
@@ -360,7 +360,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     try {
       await shows("No answer from the server. The change may have been saved, so check who has access now.");
       await shows("Loading…");
-      expect(await text()).not.toMatch(/Members of this|remain in effect|Could not change/);
+      expect(await text()).not.toMatch(/Members of this|Access is as before|Could not update/);
       expect(await page.$eval('button[aria-label="Close"]', node => node.matches(":disabled"))).toBe(false);
     } finally { save.release(); read.release(); }
     await page.waitForSelector(LEVEL);
@@ -404,7 +404,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await open();
     await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("no")); });
     await button("Copy link").click();
-    await shows("Automatic copy failed. Select and copy the address below.");
+    await shows("Could not copy. Select the address below and copy it.");
     expect(await page.$eval('input[aria-label="Artifact link"]', node => (node as HTMLInputElement).value)).toBe(`${screen.origin}/s/demo`);
   });
 
@@ -476,18 +476,13 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(api.calls.filter(readsLink)).toEqual([]);
   });
 
-  it("asks a workspace administrator for a reason first and sends it with each change", async () => {
+  it("shows a workspace administrator without a role what anybody else sees", async () => {
+    // The server says this about somebody who could change it with a reason, and none was sent.
     api.setup({ panel: { viewerId: "cleo", requiresManagementReason: true } });
     await start();
-    await page.locator('input[aria-label="Reason for this change"]').fill("Access review");
-    expect(await page.$$(`${SEARCH}, ${LEVEL}`)).toEqual([]);
-    await button("Use reason").click();
-    await page.waitForSelector(LEVEL);
-    await shows("Recorded with each change: Access review");
-    await choose("Private");
-    await button("Change access").click();
-    await levelIs("Private");
-    expect(api.writes().map(call => call.reason)).toEqual(["Access review"]);
+    await shows("Only Ada Berg and people who can edit or manage it");
+    expect(await page.$$(`${SEARCH}, ${LEVEL}, [role="radio"], summary, input[aria-label*="eason"]`)).toEqual([]);
+    expect(api.calls.filter(readsLink)).toEqual([]);
   });
 
   it.each([["", "Share"], ["/?filtered", "Yours"]])("returns the keyboard to the button, or to the heading once the button is gone (%s)", async (search, name) => {

@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as PointerPress, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as PointerPress, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { ChevronDown, ChevronUp, PanelLeft, PanelRight, PictureInPicture2, X, type LucideIcon } from "lucide-react";
+import { X } from "lucide-react";
 import { cn } from "../cn";
-import { Button, Menu, MenuRadioGroup, MenuRadioItem, Pressable } from "../design";
+import { Button, Pressable } from "../design";
 import { isLow, useLow, useSheet } from "../use-phone";
 import { bodyText, cardSurface, sheetPlace, touchRow } from "./classes";
 import {
@@ -55,10 +55,6 @@ function follow(press: PointerPress<HTMLElement>, moved: (by: Way, x: number) =>
   target.setPointerCapture(pointerId);
 }
 
-function Tool({ label, icon: Icon, onClick }: { label: string; icon: LucideIcon; onClick: () => void }) {
-  return <Button variant="ghost" size="sm" iconOnly aria-label={label} onClick={onClick}><Icon /></Button>;
-}
-
 /* The panel fills the room under the bar and moves with the same curve when the bar comes and goes. */
 const withBar = "duration-(--duration-base) ease-(--ease-out)";
 const quickly = "in-data-leaving:duration-(--duration-fast)";
@@ -84,6 +80,10 @@ const gripPlace: Record<Edge, string> = {
   e: cn("e right-0", upright), w: cn("w left-0", upright), s: "s inset-x-4 bottom-0 h-2 cursor-ns-resize",
   sw: cn("sw left-0 cursor-nesw-resize", inCorner), se: cn("se right-0 cursor-nwse-resize", inCorner),
 };
+
+/** Where the panel stands, null while it floats, and how to move it. A sheet has no other place. */
+const PanelPlace = createContext<{ side: Side | null; moveTo: (side: Side | null) => void } | null>(null);
+export const usePanelPlace = () => useContext(PanelPlace);
 
 /** Holds the discussions: docked to a side or floating on a wide screen, and a sheet at the bottom of a phone or a low window. */
 export function ActivityPanel({ children, close, thread, typing }: {
@@ -118,10 +118,10 @@ export function ActivityPanel({ children, close, thread, typing }: {
     try { localStorage.setItem(SIZE_KEY, JSON.stringify(size)); } catch { /* The panel keeps its size while the page is open. */ }
   }, [size]);
   /** Moves the panel where the reader wants it, and keeps it there the next time. */
-  function moveTo(next: Side | null) {
+  const moveTo = (next: Side | null) => {
     setSide(next);
     try { localStorage.setItem(SIDE_KEY, next ?? "float"); } catch { /* The panel stays there while the page is open. */ }
-  }
+  };
   useLayoutEffect(() => {
     const watching = new ResizeObserver(() => setContents(root.current?.offsetHeight ?? 0));
     watching.observe(root.current!);
@@ -197,7 +197,7 @@ export function ActivityPanel({ children, close, thread, typing }: {
   return <>
     {sheet && full && <div className={cn("activity-scrim bg-(--color-scrim) transition-opacity starting:opacity-0 in-data-leaving:opacity-0", withBar, quickly, behindClass)} onClick={() => setStep("peek")} />}
     {target && <div className={cn("activity-dock-guide pointer-events-none w-95 bg-(--color-accent-subtle) data-[side=left]:right-auto data-[side=right]:left-auto", behindClass)} data-side={target} />}
-    <div ref={root} className={cn("activity-panel fixed z-(--layer-overlay) flex w-[var(--panel-width,100%)] flex-col overflow-hidden", bodyText, modeClass[mode])} data-mode={mode} data-side={side} data-detent={sheet && typing ? "typing" : step} data-put={floats && put !== null || undefined}
+    <div ref={root} className={cn("activity-panel [--panel-tools:2.75rem] data-[mode=sheet]:[--panel-tools:3.25rem] pointer-coarse:[--panel-tools:3.25rem] fixed z-(--layer-overlay) flex w-[var(--panel-width,100%)] flex-col overflow-hidden", bodyText, modeClass[mode])} data-mode={mode} data-side={side} data-detent={sheet && typing ? "typing" : step} data-put={floats && put !== null || undefined}
       style={{
         "--panel-width": sheet ? undefined : `${side ? docked : box.width}px`,
         "--panel-left": floats ? `${box.left}px` : undefined,
@@ -212,22 +212,13 @@ export function ActivityPanel({ children, close, thread, typing }: {
         if (!grip && (!pressed.closest(".comment-panel-header") || pressed.closest("button, a, input, select, summary, label"))) return;
         if (floats) moveBy(press); else if (sheet && !typing) pullSheet(press, grip);
       }}>
-      {sheet && !typing && <Pressable className="activity-grabber grid h-6 w-full flex-none touch-none place-items-center pointer-coarse:before:top-0 pointer-coarse:before:translate-y-0 focus-visible:-outline-offset-2" aria-label={t("Adjust sheet height")}
+      {sheet && !typing && <Pressable className="activity-grabber grid h-6 w-full flex-none touch-none place-items-center pointer-coarse:before:top-0 pointer-coarse:before:translate-y-0 focus-visible:-outline-offset-2" aria-label={t("Adjust sheet height")} aria-expanded={full}
         // A click without a pointer comes from the keyboard.
         onClick={event => { if (!event.detail) setStep(toggled(step)); }}><span className="h-1 w-10 rounded-full bg-(--color-border-field)" /></Pressable>}
       <div className={cn("activity-tools absolute z-2 flex items-center", touchRow, sheet ? "right-[calc(var(--space-2)+env(safe-area-inset-right))] min-h-10" : "top-2 right-2", sheet && (typing ? "top-0.5" : "top-6.5"))}>
-        {sheet && !typing && <Tool label={t(full ? "Collapse comments" : "Expand comments")} icon={full ? ChevronDown : ChevronUp} onClick={() => setStep(toggled(step))} />}
-        {!sheet && <Menu align="end" trigger={<Button variant="ghost" size="sm" iconOnly aria-label={t("Panel position")}>
-          {side === "left" ? <PanelLeft /> : side ? <PanelRight /> : <PictureInPicture2 />}</Button>}>
-          <MenuRadioGroup value={side ?? "float"} onValueChange={next => moveTo(next === "float" ? null : next)}>
-            <MenuRadioItem value="right" closeOnClick label={t("Right side")} />
-            <MenuRadioItem value="left" closeOnClick label={t("Left side")} />
-            <MenuRadioItem value="float" closeOnClick label={t("Floating")} />
-          </MenuRadioGroup>
-        </Menu>}
-        <Tool label={t("Close comments")} icon={X} onClick={close} />
+        <Button variant="ghost" size="sm" iconOnly aria-label={t("Close comments")} onClick={close}><X /></Button>
       </div>
-      {children}
+      <PanelPlace value={sheet ? null : { side, moveTo }}>{children}</PanelPlace>
       {!sheet && side && <div role="separator" tabIndex={0} className={cn(gripClass, gripPlace[side === "left" ? "e" : "w"])}
         aria-orientation="vertical" aria-label={t("Resize sidebar")}
         aria-valuenow={Math.round(docked)} aria-valuemin={limits.least} aria-valuemax={Math.round(limits.most)}

@@ -6,13 +6,17 @@ import { draftKey, hasContent, type Draft, type DraftStore } from "./core/drafts
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const MOST = 32;
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
-const common = {
-  scope: commentScopeSchema,
+const text = {
   body: z.string().max(COMMENT_LIMITS.body),
   bodyFormat: z.enum(["plain", "lightweight"]).optional(),
   mentions: mentionsSchema.optional(),
   attachments: z.array(commentAttachmentSchema).max(4).optional(),
+};
+const common = {
+  ...text,
+  scope: commentScopeSchema,
   requestId: z.uuid().nullable(),
+  sent: z.strictObject(text).optional(),
   updatedAt: z.number().finite().nonnegative(),
 };
 const stored = z.discriminatedUnion("kind", [
