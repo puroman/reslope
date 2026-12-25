@@ -9,6 +9,13 @@ type Load = (request: Request, page: PageName, identifier?: string, adminView?: 
 
 const parameters = (request: Request) => new URL(request.url).searchParams;
 
+/** Settings has one page now. `tab` opens the section that took the place of an older page. */
+const toSettings = (tab: string): LoaderFunction => ({ request }) => {
+  const query = parameters(request);
+  query.set("tab", tab);
+  return redirect("/account?" + query, 307);
+};
+
 /** Addresses of screens that are gone. People still have links to them. */
 const retiredRoutes: RouteObject[] = [
   { id: "retired-explore", path: "/explore", caseSensitive: true, loader: ({ request }) => {
@@ -17,6 +24,8 @@ const retiredRoutes: RouteObject[] = [
     query.set("scope", "public");
     return redirect("/?" + query, 307);
   } },
+  { id: "sharing-preferences", path: "/me/sharing", caseSensitive: true, loader: toSettings("sharing") },
+  { id: "claim", path: "/me/claim", caseSensitive: true, loader: toSettings("claim") },
   { id: "retired-notifications", path: "/notifications", caseSensitive: true, loader: () => redirect("/", 307) },
   { id: "retired-publish-from-page", path: "/publish-from-page", caseSensitive: true, loader: () => redirect("/", 307) },
   { id: "retired-editor", path: "/s/:slug/edit", caseSensitive: true, loader: ({ request, params }) => {
@@ -38,9 +47,7 @@ export function routes(load: Load): RouteObject[] {
     { id: "authorize", path: "/oauth/authorize", caseSensitive: true, loader: loader("authorize"), Component: Shell },
     { id: "activate", path: "/activate", caseSensitive: true, loader: loader("activate"), Component: Shell },
     { id: "account", path: "/account", caseSensitive: true, loader: loader("account"), Component: Shell },
-    { id: "claim", path: "/me/claim", caseSensitive: true, loader: loader("claim"), Component: Shell },
     { id: "tenants", path: "/tenants", caseSensitive: true, loader: loader("tenants"), Component: Shell },
-    { id: "sharing-preferences", path: "/me/sharing", caseSensitive: true, loader: loader("sharing-preferences"), Component: Shell },
     { id: "authorization", path: "/authorization", caseSensitive: true, loader: loader("authorization"), Component: Shell },
     { id: "notification-target", path: "/notifications/:id", caseSensitive: true, Component: Shell,
       loader: ({ request, params }) => load(request, "notification-target", params.id) },

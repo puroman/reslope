@@ -1,15 +1,15 @@
 import { countText, formatDate, type Locale, type Translator } from "@reslope/contracts/i18n";
 
-export function age(time: number, now: number, locale: Locale, t: Translator) {
+export function age(time: number, now: number, locale: Locale, t: Translator, short = false) {
   let amount = Math.max(0, Math.round((now - time) / 1000));
   if (amount < 60) return t("Just now");
-  for (const [divisor, limit, singular, plural] of [
-    [60, 60, "{n} minute ago", "{n} minutes ago"],
-    [60, 24, "{n} hour ago", "{n} hours ago"],
-    [24, 30, "{n} day ago", "{n} days ago"],
+  for (const [divisor, limit, singular, plural, brief] of [
+    [60, 60, "{n} minute ago", "{n} minutes ago", "{n}m"],
+    [60, 24, "{n} hour ago", "{n} hours ago", "{n}h"],
+    [24, 30, "{n} day ago", "{n} days ago", "{n}d"],
   ] as const) {
     amount = Math.round(amount / divisor);
-    if (amount < limit) return countText(t, amount, singular, plural);
+    if (amount < limit) return short ? t(brief, { n: amount }) : countText(t, amount, singular, plural);
   }
   return formatDate(time, locale);
 }

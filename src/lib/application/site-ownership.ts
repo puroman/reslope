@@ -50,7 +50,7 @@ export async function POST(request: Request, { params }: Context) {
     const view = await getSiteView((await params).slug);
     if (!view) return json({ error: "site not found" }, 404);
     const { site } = view;
-    if (!site.ownerId) throw new EditForbiddenError("Add anonymous sites to your account from your Account page before transferring ownership");
+    if (!site.ownerId) throw new EditForbiddenError("Add anonymous sites to your account in Settings before transferring ownership");
     const session = await resolveSession(request);
     await requirePermission(request, site, "site.owner.transfer", session, false);
     const body = await request.json() as { email?: unknown } | null;
