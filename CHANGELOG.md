@@ -4,12 +4,17 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **`rslp` is a short second name for `reslope` on the command line.** It has the same commands, connections and output. ([details](cli/README.md#from-checkout-to-first-report))
+
 ### Changed
 
 - **The reader shows the artifact and one button.** Press the button for Back, Like, Comments, Share and "…". The artifact never moves, and the button can still be dragged away. It carries a word only for a draft, a retired artifact or an older version.
 - **The "…" menu is one short list.** It says who can open the artifact and offers Versions, Pin, Download, Rename and Delete, as far as you may use them. The time of the last data change is in this menu too.
 - **Versions are one list.** A press opens a version. An older one offers to restore it, for example "Restore version 2", which adds a new version and keeps the others, and the way back to the current one.
 - **Plainer words.** "View history" is now "Who opened it", also in Share. Before you delete an artifact, one sentence says what happens.
+- **Scripts and agents can rely on the exit codes and `--json` of the command line.** Each exit code has one meaning in every command, and a token the server does not accept always gives 3. With `--json`, standard output holds one JSON value or nothing, and an error is one line of JSON on standard error. **If you have scripts:** `grep` and `set` now exit with 1 for an artifact that does not exist, `whoami` exits with 3 for a refused token, commands that need your own library, such as `find` and `folders list`, exit with 1 for an operator token, `data import` exits with 5 when it stops halfway, `update --title --description` exits with 5 when only the title was saved, and `skill --json` and `--help --json` print JSON. ([details](cli/README.md#exit-codes), [#179](https://github.com/puroman/reslope/issues/179))
 - **The desktop app shows its own interface.** It no longer loads web pages from a server. The screens ship with the app, and a server is asked only for data and previews. ([details](apps/desktop/README.md#where-the-interface-comes-from), [#162](https://github.com/puroman/reslope/pull/162))
 
 ### Removed
@@ -21,6 +26,10 @@ This file lists the changes people notice in each release: what is new, what is 
   - Opening the browser editor: `reslope edit`, or `reslope pull` and `reslope push`.
   - Comparing two versions. A comment still shows what it looked like before and after its fix.
   - The phone and tablet sizes, full screen, the presentation view, "Hide controls", the library list and the administrator activity. Your browser does the first ones. An old address with `presentation=1` or `panel=data` opens the reader.
+
+### Fixed
+
+- **`reslope push` saves the description together with `--visibility`.** Before, it was dropped without a word. ([#180](https://github.com/puroman/reslope/issues/180))
 
 ## 0.3.3 (2026-12-24)
 
