@@ -13,10 +13,10 @@ import { normalizeTag } from "./tag-format.js";
 const KINDS = { document: "document", page: "single", files: "folder" } as const;
 /** From packages/contracts/src/catalog/pages.ts and src/lib/directory-query.ts. The server cuts off what is longer, and does not say so. */
 const PAGE = 48, WORDS = 200, TAGS = 10;
-/** The tags as the server reads them. It drops one that it cannot read, and all after the tenth. */
-function readTags(tags: string[] = []) {
+/** The tags as the server reads them. A list drops one that it cannot read, and all after the tenth. */
+export function readTags(tags: string[] = [], max = TAGS) {
   const read = new Set(tags.map(tag => normalizeTag(tag) ?? usage(t("This is not a tag: \"{tag}\"", { tag }))));
-  if (read.size > TAGS) usage(t("At most {max} tags", { max: TAGS }));
+  if (read.size > max) usage(t("At most {max} tags", { max }));
   return [...read];
 }
 

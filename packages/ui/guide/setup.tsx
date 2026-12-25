@@ -1,56 +1,54 @@
-import type { ReactNode } from "react";
+import { Copy } from "lucide-react";
 import { installCommands } from "@reslope/contracts/install-commands";
-import { guideAddress } from "./agent-prompt";
-import GuideLinks from "./guide-links";
-import CommandBlock from "./command-block";
-import { ChevronDown } from "lucide-react";
+import { code } from "../account/classes";
 import { cn } from "../cn";
+import { Button, touchLink } from "../design";
+import { PageSection, pageColumn } from "../page-section";
 import { useUi } from "../runtime";
-import { disclosure } from "../sharing/classes";
-import { touchLink } from "../design/control-classes";
-import { guidePage, guideTitle } from "./classes";
+import { agentPrompt } from "./agent-prompt";
+import CommandBlock, { useCopy } from "./command-block";
 
-const section = "border-t border-border py-3 [&>p]:mt-3 [&>p]:mb-0 [&>p]:text-(--color-text-secondary) [&>.command]:mt-3";
-const heading = cn(disclosure, "text-base/6 font-medium sm:text-sm/5");
+const link = cn(touchLink, "underline underline-offset-3");
 
-function Downloads({ base }: { base: string }) {
+function CopyBox({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
+  const { t } = useUi();
+  const { copy, copied } = useCopy(text);
+  return <div className={cn("command grid gap-3.5 rounded-xl border border-border bg-card p-4", primary ? "justify-items-start" : "items-center sm:grid-cols-[minmax(0,1fr)_auto]")}>
+    <code className={cn(code, "sm:text-[13px]/5")}>{text}</code>
+    <Button variant={primary ? "primary" : "secondary"} className="justify-self-start" onClick={() => void copy()}><Copy aria-hidden="true" />{copied ? t("Copied") : label}</Button>
+    <span role="status" className="sr-only">{copied && t("Copied")}</span>
+    {copied === false && <p role="alert" className="m-0 text-destructive">{t("Could not copy. Select the text and copy it yourself.")}</p>}
+  </div>;
+}
+
+/** The whole guide for people. Agents read `/for-agents.md`. */
+export default function SetupGuide({ base }: { base: string }) {
+  const { path, t, siteName } = useUi();
+  return <div className={pageColumn}>
+    <PageSection id="agent" title={t("Give your agent this prompt")} about={t("It works with every assistant that can open a link. You approve it once.")}>
+      <CopyBox primary text={agentPrompt(base, t, siteName)} label={t("Copy prompt")} />
+    </PageSection>
+    <PageSection id="mcp" title={t("Or add the server address")} about={t("For apps that ask for an MCP server.")}>
+      <CopyBox text={base.replace(/\/$/, "") + "/mcp"} label={t("Copy address")} />
+    </PageSection>
+    {/* The full guide has the command line too, which `#cli` in older links means. */}
+    <p id="cli" className="m-0"><a className={link} href={path("/for-agents/reference")}>{t("Read the full guide")}</a></p>
+  </div>;
+}
+
+/** Commands that install or replace this server's skill and rules. They stand at the end of the full guide. */
+export function Downloads({ base }: { base: string }) {
   const { t } = useUi();
   const commands = installCommands(base);
-  const download = (name: keyof typeof commands, file: string, label: string) => <>
-    <p><a className={touchLink} href={`${base}/for-agents/${file}`}>{label}</a></p>
+  const download = (name: keyof typeof commands, file: string, label: string) => <div className="mb-4 grid gap-2">
+    <a className={cn(link, "justify-self-start")} href={`${base}/for-agents/${file}`}>{label}</a>
     <CommandBlock copyLabel={t("Copy command")} command={commands[name]} />
-  </>;
-  return <details className={section} id="install-skill">
-    <summary className={heading}>{t("Install the skill or rules")}<ChevronDown size={14} aria-hidden="true" /></summary><p>{t("Each file is generated for this deployment and includes its agent policy and skill_version; download it again when the version changes.")}</p>
+  </div>;
+  return <section id="install-skill" className="mt-10">
+    <h2 className="mb-3 text-lg/6.5 font-semibold">{t("Install the skill or rules")}</h2>
     {download("claude", "skill.zip", t("Claude Code skill"))}
     {download("codex", "skill.zip", t("Codex skill (~/.agents/skills)"))}
     {download("agents", "AGENTS.md", t("AGENTS.md block (add to a repository)"))}
     {download("cursor", "cursor-rule.mdc", t("Cursor rule"))}
-    <p>{t("MCP clients that support skills load it from the server as skill://reslope/SKILL.md.")}</p>
-  </details>;
-}
-
-export default function SetupGuide({ children, base }: { children: ReactNode; base: string }) {
-  const { path, t } = useUi();
-  const destinations = [
-    { id: "connection-help", label: t("Authentication and troubleshooting ↓") }, { id: "install-skill", label: t("Install the skill or rules ↓") },
-    { id: "full-guide", label: t("Full publishing guide ↓") }, { id: "file-limits", label: t("Supported files and limits ↓") },
-  ];
-  return <div className={guidePage}>
-    <h1 className={cn(guideTitle, "text-center")}>{t("Let agents publish, find and update work")}</h1><p className="mt-3 mb-8 text-center text-(--color-text-secondary) sm:text-base/6">{t("Choose one way to connect the tools you already use.")}</p>
-    {children}
-    <GuideLinks links={destinations} external={{ label: t("Machine-readable guide ↗"), href: guideAddress(base) }} />
-    <details className={section} id="connection-help">
-      <summary className={heading}>{t("Authentication and troubleshooting")}<ChevronDown size={14} aria-hidden="true" /></summary>
-      {[
-        t("CLI and remote MCP use the same Bearer credentials and account permissions. Configure each client separately. Operator tokens have broad privileges; remote MCP requires authentication for every request."),
-        t("In CLI, an environment token overrides a saved token. Check the server address and stale RESLOPE_TOKEN when authentication fails. CLI logout removes local credentials; revoke a personal token on your Account page to stop its use by every client."),
-        t("A cloud agent cannot reach localhost on your computer. Use a server address reachable from the agent. The browser cannot detect whether the CLI is installed or connected on another machine."),
-        t("CLI and MCP create private artifacts by default. To share the main link, explicitly enable link access. Independent links are an advanced option; existing access rules stay unchanged."),
-      ].map(text => <p key={text}>{text}</p>)}
-    </details>
-    <Downloads base={base} />
-    <details className={section} id="file-limits"><summary className={heading}>{t("Supported files and limits")}<ChevronDown size={14} aria-hidden="true" /></summary><p>{t("HTML, folders, ZIP, PDF and Office documents. Sizes, formats and what a hosted page may do at runtime are set out in the full guide below.")}</p></details>
-    <p id="full-guide" className="m-0 border-t border-border py-5"><a className={touchLink} href={path("/for-agents/reference")}>{t("Full publishing guide")} →</a></p>
-  </div>;
+  </section>;
 }

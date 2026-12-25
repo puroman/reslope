@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
 import type { UploadLimits } from "../src/upload-contract.js";
+import type { CommentMention } from "../src/mention-types.js";
 import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRow, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, Notification, PackageJob, ShareLink, SharedCollection, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
@@ -23,6 +24,8 @@ type Page = {
   officialRevision: number; officialVersionId: string | null;
   /** What an administrator sees and changes. A purged artifact is gone for good. */
   admin?: Partial<AdminArtifact>; purged?: boolean;
+  /** The shared data that whoever can open it can copy, and whether its owner has turned that off. */
+  data?: { documents: number; collections: number; copyOff?: boolean };
   updatedAt?: number; status?: { draft?: boolean; state?: "retired" | "superseded" };
   mainPolicy?: string; readerAccess?: boolean; followsSharing?: boolean; opens?: Record<string, unknown>[];
 };
@@ -120,6 +123,11 @@ const environment = (key: string, env: string, kind: AdminSetting["kind"], value
 const choice = (key: string, env: string, options: string[], value: string) => ({ ...environment(key, env, "enum", value), options });
 
 interface Policy { audience: string; comments: boolean }
+export interface FakeMessage {
+  id: string; author: string; requestId: string; sent: string; body: string | null; revision: number; createdAt: number;
+  format?: "plain" | "lightweight"; mentions: CommentMention[]; images: string[]; reactions: [user: string, emoji: string][];
+}
+export interface FakeThread { id: string; slug: string; scope: Record<string, any>; anchor: Record<string, any>; status: "open" | "resolved"; revision: number; messages: FakeMessage[] }
 export class Library {
   tokens = new Map<string, Identity>();
   grants = new Map<string, Grant>();
@@ -156,7 +164,12 @@ export class Library {
   sharingDefault: Policy = { audience: "private", comments: true };
   /** What each link of a shared folder or library shows to whoever asks. */
   collections = new Map<string, (identity?: Identity) => SharedCollection>();
+  threads: FakeThread[] = [];
+  /** Whoever may read and not write, as with a read-only sign-in. */
+  silenced = new Set<string>();
   organization = true;
+  /** Addresses of accounts that are not in the workspace of any artifact. */
+  outsiders = new Set<string>();
   /** The workspaces of whoever asks, their default one, and their own defaults by workspace. `sharingDefault` is the one of each workspace. */
   memberOf = [{ id: "ws_design", name: "Design" }, { id: "ws_sales", name: "Sales" }];
   home: { id: string; name: string; disabledAt: number | null } | null = { id: "ws_design", name: "Design", disabledAt: null };
@@ -419,23 +432,46 @@ export class Library {
     const method = request.method;
     const command = method + " " + action;
     const query = url.searchParams;
+    // A link can be pinned to an earlier version.
+    const shown = page.versions.find(row => row.id === link?.versionId) ?? head, paths = Object.keys(shown.files);
     switch (command) {
-      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit } }), description: page.description ?? null, version: version(head), site: listing(page), sourceAccess: canEdit,
+      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit }, discussion: { siteId: "site_" + slug, filePath: paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(shown), site: listing(page), sourceAccess: canEdit,
         ...(canEdit && { files: Object.keys(head.files), content: "", file: "index.html" }) });
       case "GET text": return read(page, query);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(version) });
       case "GET official": return json(pointer(page));
+      case "GET fork": {
+        const id = query.get("source_version_id"), { documents, collections, copyOff } = page.data ?? {};
+        if (id && !page.versions.some(row => row.id === id)) fail(404, "site not found");
+        return json({ data: !page.data ? { state: "empty" } : copyOff ? { state: "disabled" } : { state: "ready", documents, collections }, ...page.owner === owner && { allowCopy: !copyOff } });
+      }
+      case "PATCH fork": {
+        if (page.owner !== owner) fail(403, "Only the owner can change data copy settings.");
+        const { allowCopy } = await request.json();
+        page.data = { documents: 0, collections: 0, ...page.data, copyOff: !allowCopy };
+        return json({ allowCopy });
+      }
+      case "POST ownership": {
+        if (!page.owner) fail(403, "Add anonymous sites to your account from your Account page before transferring ownership");
+        if (page.owner !== owner) fail(403, "You do not have permission to perform this action on this report");
+        const { email } = await request.json(), account = [...this.tokens.values()].find(row => row.email?.toLowerCase() === email.toLowerCase());
+        if (!account) fail(404, "No user with this email has signed in here, or the email is unverified", { code: "user_not_found" });
+        if (this.outsiders.has(account.email!)) fail(403, "The new owner must be an active member of this tenant");
+        page.owner = account.id;
+        return json({ ok: true, ownerId: account.id });
+      }
       case "POST fork": {
-        const copy = { ...page, owner, slug: this.key("copy"), versions: [{ ...head, id: this.key("ver_") }], title: page.title + " (copy)" };
+        const { data, source_version_id: id } = JSON.parse(await request.text() || "{}"), source = id ? page.versions.find(row => row.id === id) : head;
+        if (!source) fail(404, "site not found");
+        if (data === "copy" && !page.data) fail(403, "Artifact data is not available to copy.");
+        if (data === "copy" && page.data!.copyOff) fail(403, "The owner has turned off copying data for this site.", { code: "data_copy_disabled" });
+        const copy = { ...page, owner, data: data === "copy" ? page.data : undefined, slug: this.key("copy"), versions: [{ ...source, id: this.key("ver_") }], title: page.title + " (copy)" };
         this.sites.set(copy.slug, copy);
         return json({ ...metadata(copy), editToken: "edit-" + copy.slug });
       }
     }
     if (action === "main-sharing" || action === "permissions" || query.has("panel") || command === "GET comments" && item === "permissions") return this.mainLink(request, page, owner, action, canEdit, link);
-    if (command === "GET comments" && item === "agent-list") {
-      if (request.headers.has("x-artifact-share") && (!link || link.mode === "view" && !this.can(page, owner).manages)) fail(404, "Discussion not found");
-      return json({ scope: { versionId: head.id, entry: link ? { kind: "share", shareId: link.id } : { kind: "main" }, aggregate: false }, items: [], nextCursor: null });
-    }
+    if (action === "comments") return this.discussion(request, url, page, owner, canEdit);
     if (action === "comment-settings") {
       if (!canEdit) fail(404, "Settings not found");
       if (method === "PATCH") {
@@ -454,6 +490,8 @@ export class Library {
         if (method === "PUT") page.description = (await request.json()).description || null;
         return json({ description: page.description ?? null });
       case "preview": {
+        const expected = query.get("expected_preview_revision");
+        if (method !== "GET" && expected !== null && Number(expected) !== (page.preview?.revision ?? 0)) fail(409, "The artifact or feed preview changed. Inspect the current preview before replacing it.", { code: "preview_conflict" });
         if (method === "DELETE") delete page.preview;
         if (method === "PUT") page.preview = { source: Object.keys(await request.json())[0], revision: (page.preview?.revision ?? 0) + 1 };
         const show = !page.preview && query.get("publication_version") === head.id && page.kind !== "document";
@@ -495,7 +533,9 @@ export class Library {
       case "GET export": {
         const asked = query.get("version_id"), edition = asked ? page.versions.find(row => row.id === asked) : head;
         if (!edition) fail(404, "version not accessible");
-        return new Response(new Uint8Array(zipSync(edition.files)), {
+        const withData = query.get("include_data") === "1", extra = withData ? { ".artifact-data/snapshot.sqlite": utf8("SQLite") } : undefined;
+        if (withData && !canEdit) fail(403, "Data manager access required.", { code: "not_granted" });
+        return new Response(new Uint8Array(zipSync({ ...edition.files, ...extra })), {
           headers: { "content-type": "application/zip", "x-artifact-version": edition.id },
         });
       }
@@ -523,6 +563,76 @@ export class Library {
       }
       default: return fail(404, "not found");
     }
+  }
+
+  /** The rules of src/lib/discussions/writes.ts, for whoever has an account. Editors moderate. */
+  private async discussion(request: Request, url: URL, page: Page, owner: string | null, editor: boolean) {
+    const [threadId, part, messageId, last] = url.pathname.split("/comments")[1].split("/").slice(1).map(decodeURIComponent), command = request.method + " " + (part ?? "") + (last ? "/" + last : "");
+    const mine = this.threads.filter(row => row.slug === page.slug), writes = owner !== null && !this.silenced.has(owner), canReply = writes && page.mainPolicy !== "off";
+    const show = ({ id, author, body, revision, createdAt, format, mentions, images, reactions }: FakeMessage, thread: FakeThread) => ({
+      id, isRoot: thread.messages[0].id === id, revision, createdAt, authorUserId: author, authorDisplayName: author.replace(/^account_|@.*$/g, ""),
+      content: body === null ? { state: "deleted" } : { state: "visible", body, ...format === "lightweight" && { format }, ...mentions.length && { mentions } }, attachments: body === null ? [] : images.map(id => ({ id })),
+      reactions: [...new Set(reactions.map(([, emoji]) => emoji))].map(emoji => ({ emoji, count: reactions.filter(row => row[1] === emoji).length, reacted: reactions.some(row => row[0] === owner && row[1] === emoji) })) });
+    const paged = (thread: FakeThread, from = 0, limit = 30) => {
+      const items = thread.messages.slice(from, from + limit);
+      return { items: items.map(row => show(row, thread)), nextCursor: thread.messages.length > from + limit ? String(from + limit) : null,
+        permissions: Object.fromEntries(items.map(row => [row.id, { canEdit: canReply && row.body !== null && row.author === owner, canDelete: row.body !== null && (canReply && row.author === owner || writes && editor) }])) };
+    };
+    const detail = (thread: FakeThread) => {
+      const { permissions: messages, ...rest } = paged(thread), may = writes && editor || canReply && thread.messages[0].author === owner;
+      return { thread: { id: thread.id, revision: thread.revision, anchor: thread.anchor, resolution: { status: thread.status } }, space: thread.scope, messages: rest, permissions: { canReply, canResolve: may, canReopen: may, messages } };
+    };
+    if (command === "GET " && threadId === "agent-list") {
+      const token = request.headers.get("x-artifact-share"), link = this.shares.find(row => row.token === token), shareId = url.searchParams.get("shareId");
+      if (token && (!link || shareId && shareId !== link.id || link.mode === "view" && !this.can(page, owner).manages)) fail(404, "Discussion not found");
+      return json({ scope: { versionId: link?.versionId ?? current(page).id, entry: link ? { kind: "share", shareId: link.id } : { kind: "main" }, aggregate: false }, items: mine.map(row => ({ threadId: row.id })) });
+    }
+    if (request.method !== "GET" && !owner) fail(401, "Sign in to comment");
+    if (page.mainPolicy === "members" && !editor) fail(404, "Discussion not found");
+    const input = request.method === "GET" ? {} : await request.json(), sent = JSON.stringify(input);
+    const repeat = () => {
+      const found = this.threads.flatMap(thread => thread.messages.map(message => ({ thread, message }))).find(({ message }) => message.author === owner && message.requestId === input.clientRequestId);
+      return found && found.message.sent !== sent ? fail(409, "Request ID was already used for different content") : found;
+    };
+    const message = (): FakeMessage => ({ id: this.key("cmsg_"), author: owner!, requestId: input.clientRequestId, sent, body: input.body.trim(), revision: 1, createdAt: Date.now(), format: input.bodyFormat, mentions: input.mentions ?? [], images: [], reactions: [] });
+    if (command === "POST " && !threadId) {
+      if (!canReply) fail(403, "Comment creation is not allowed");
+      const { siteId, versionId } = input.scope, edition = page.versions.find(row => row.id === versionId);
+      if (siteId !== "site_" + page.slug || !edition || !Object.hasOwn(edition.files, input.anchor.filePath)) fail(400, "Comment file does not exist");
+      const earlier = repeat();
+      if (earlier) return json(detail(earlier.thread));
+      const thread: FakeThread = { id: this.key("cth_"), slug: page.slug, scope: input.scope, anchor: input.anchor, status: "open", revision: 1, messages: [message()] };
+      this.threads.push(thread);
+      return json(detail(thread), 201);
+    }
+    const thread = mine.find(row => row.id === threadId) ?? fail(404, "Discussion not found");
+    if (command === "GET ") return json(detail(thread));
+    if (command === "GET messages") return json(paged(thread, Number(url.searchParams.get("cursor")), Number(url.searchParams.get("limit") ?? 30)));
+    if (command === "POST messages") {
+      if (!canReply) fail(403, "Replies are not allowed");
+      const earlier = repeat(), added = earlier?.message ?? message();
+      if (!earlier) thread.messages.push(added);
+      return json(show(added, thread));
+    }
+    if (command === "PATCH status") {
+      if (!detail(thread).permissions.canResolve) fail(403, "Action is not allowed");
+      if (input.expectedRevision !== thread.revision) fail(409, "Thread changed; refresh before trying again");
+      Object.assign(thread, { status: input.status, revision: thread.revision + 1 });
+      return json(detail(thread).thread);
+    }
+    const found = thread.messages.find(row => row.id === messageId) ?? fail(404, "Message not found"), rights = paged(thread, 0, Infinity).permissions[found.id];
+    if (command === "PUT messages/reactions") {
+      if (!canReply) fail(403, "Comment reactions are not allowed");
+      const others = found.reactions.filter(row => row[0] !== owner || row[1] !== input.emoji);
+      if (input.reacted && others.filter(row => row[0] === owner).length >= 12) fail(409, "You can add up to 12 different reactions per message");
+      found.reactions = input.reacted ? [...others, [owner!, input.emoji]] : others;
+      return json(show(found, thread).reactions);
+    }
+    if (!(command === "PATCH messages" ? rights.canEdit : command === "DELETE messages" && rights.canDelete)) fail(403, "Action is not allowed");
+    if (input.expectedRevision !== found.revision) fail(409, "Comment changed; refresh before trying again");
+    // As the server does: what an edit leaves out is lost, except the images.
+    Object.assign(found, { revision: found.revision + 1 }, request.method === "DELETE" ? { body: null, mentions: [], images: [] } : { body: input.body.trim(), mentions: input.mentions ?? [], format: input.bodyFormat ?? "plain" });
+    return json(show(found, thread));
   }
 
   /** Content together with access and a description, as `--visibility` sends it. */
@@ -1078,14 +1188,14 @@ export class Library {
     const known = auth?.startsWith("Bearer ") ? this.tokens.get(auth.slice(7)) : undefined, identity = known?.ended ? undefined : known;
     const key = request.headers.get("idempotency-key");
     // A repeat gets the answer that was saved, with the access of that time. A job answers for itself.
-    const saved = key && request.method === "POST" ? this.receipts.get(key) as { slug?: string; status?: string } | undefined : undefined;
+    const saved = key && request.method === "POST" && !url.pathname.includes("/comments") ? this.receipts.get(key) as { slug?: string; status?: string } | undefined : undefined;
     if (saved && !saved.status) {
       const page = saved.slug === undefined ? undefined : this.sites.get(saved.slug);
       if (saved.slug !== undefined && (!page || page.deleted)) fail(404, "Published artifact is no longer available", { code: "site_not_found" });
       return json(saved);
     }
     const reply = await this.route(request, url, identity);
-    if (key && request.method === "POST" && reply.ok) this.receipts.set(key, await reply.clone().json());
+    if (key && request.method === "POST" && !url.pathname.includes("/comments") && reply.ok) this.receipts.set(key, await reply.clone().json());
     return reply;
   }
 }

@@ -63,7 +63,7 @@ notes. Prompt clients can run `publish-to-team`, `share-with-team`, `iterate-on-
 | Download | Destination |
 | --- | --- |
 | [Skill ZIP](https://reslope.example.com/for-agents/skill.zip) | Unpack `reslope/SKILL.md` and `references/{guide,import}.md` under `~/.claude/skills` for Claude Code or `~/.agents/skills` for Codex, Cursor and similar clients. |
-| [Repository instructions](https://reslope.example.com/for-agents/AGENTS.md) | Replace the block from `<!-- reslope` through `<!-- /reslope -->` in `AGENTS.md`. The installer at `/for-agents` handles replacement. |
+| [Repository instructions](https://reslope.example.com/for-agents/AGENTS.md) | Replace the block from `<!-- reslope` through `<!-- /reslope -->` in `AGENTS.md`. The commands at the end of `/for-agents/reference` handle replacement. |
 | [Cursor rule](https://reslope.example.com/for-agents/cursor-rule.mdc) | Save as `.cursor/rules/reslope.mdc`. |
 
 These carry the local policy and guide version. MCP Skills clients can discover `skill://reslope/SKILL.md` with
@@ -261,6 +261,7 @@ only your filing in flat personal folders. Content, ownership and access stay th
 shared, a 409 asks you to review the sharing changes in the app first. Unknown or inaccessible targets fail
 without a fallback. Report a failed move separately and retry only the move. The CLI also manages folders and
 pins, and files several artifacts at once: see `reslope folders --help`, `reslope pins --help` and `reslope set --help`.
+`reslope fork --help` explains copies with their shared data, and `reslope transfer --help` a new owner.
 
 ## Prepare a release
 
@@ -570,7 +571,7 @@ tags-only update changes only tags. Inspect `newTags` for accidental near-duplic
 
 Finish a new report, prototype or gallery with a visual. Quick uploads can use automatic capture and documents
 use their covers. Prefer one recognizable interaction, the chart that supports the conclusion or a
-before-and-after pair. Keep the artifact's visual identity. The title and description already appear below. Use
+before-and-after pair. Keep the artifact's visual identity. The title already appears below. Use
 only information visible to that audience. See `reslope://preview-skill` and the blank
 `reslope://preview-template`. Check the result at thumbnail size.
 
@@ -1226,8 +1227,8 @@ belongs to `anonymous`.
   policy permits. Account-owned work ignores it. It never proves ownership.
 - Report the credential file location and any `expiresAt` deadline (epoch milliseconds, null for no timer).
   Explain the risk of losing both cookie and management token. Offer to attach unowned work to an account.
-- In the creating browser, sign in, open **My sites**, inspect the claim notice and default publishing
-  workspace, then explicitly confirm adoption. Login alone leaves ownership untouched. The original cookie and
+- In the creating browser, sign in, open **Settings**, check the titles and workspace under **Made in this
+  browser**, then choose **Add to library**. Login alone leaves ownership untouched. The original cookie and
   account session matter. A saved token, browser storage value or share link cannot replace ownership proof.
 - For a lost browser, operator-created work or a historical unowned artifact, give the user the site address and
   intended verified email for an administrator. **Administration → Sites → Assign owner** requires an active

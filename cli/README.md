@@ -240,8 +240,8 @@ the folder. A linked folder only works with the server it was linked on.
   `--max-chars` to trim it. `--file <relpath>` reads an original text file verbatim. Reading a
   report does not grant source access.
 - `export <slug> [--version-id <id>] [-o file]` saves a source ZIP and prints the version ID. It
-  defaults to the latest version. Source reads, exports and `fork <slug>` require editor-level
-  rights. Forking makes a separate copy at a new address.
+  defaults to the latest version. Source reads and exports require editor-level
+  rights. Whoever can open an artifact can [copy it](#copy-an-artifact-with-its-data) with `fork <slug>`.
 - `versions <slug>` lists the version history. `versions restore <slug> <versionId>` restores an
   earlier version as a new current version.
 - `delete <slug>` deletes one artifact without a question. Several are listed first and need a yes, or `--yes`; `--dry-run`
@@ -260,6 +260,29 @@ reslope update k4wey6sCyFcm dist/ --expected-version ver_…
 or DOC. For `update <slug> <path>` match the existing kind. Send one HTML page, the replacement
 document or a rebuilt tree. A one-file HTML folder can also take the original filename if no other
 entries would be lost. Replace an archive as a whole.
+
+#### Publish and file in one command
+
+```bash
+reslope publish report.html --title "Q3 churn" --tag project:cloud --tag type:report \
+  --card '{"headline":"Q3 churn","facts":["Cloud","Q3"]}' --folder fld_EXAMPLE
+```
+
+- **`--tag <tag>`** gives one tag; repeat it for more, up to 20.
+- **`--card <json>`, `--card-png <file>` or `--card-html <file>`** sets the feed card, as `reslope preview` does. A PNG has up to
+  2 MiB, HTML up to 256 KiB. A PDF or Office document keeps its cover and takes no card.
+- **`--folder <id>`** files it in one of your folders. A shared folder is refused with exit code 2 and `sharing_would_change`, because
+  filing there changes who can open the artifact. Publish without `--folder`, then run `reslope set SLUG --folder ID`, which shows the change and asks.
+
+All of it is checked first: with a mistake (exit code 2) or an unknown folder (exit code 1), nothing is published. The server
+checks the fields inside the JSON of a card only when it saves them. With `--json` the answer adds `tags`, `newTags`, `preview`,
+`folderId` and `notSaved`, the list of what was not saved or not confirmed.
+
+If something was not saved, the exit code is 5, the others are saved all the same, and the message has one command for each that finishes it.
+
+**A repeated publication does not replace tags, card or folder,** because somebody may have changed them. It compares them with your
+options (of a card only its kind) and exits with 5 if they differ, with the commands that would set yours. It makes only a card that nobody has ever set.
+This is so with the same `--operation-key`, also on another machine, and without a key when an earlier attempt with the same files was interrupted.
 
 On editable pages or trees, `edit <slug> <path> --file <relpath> --expected-version <id>` replaces
 just that remote file with local UTF-8 text (`-` reads stdin). Content changes require
@@ -292,6 +315,48 @@ somebody changed the status meanwhile, the command exits with 4. You need to man
 
 A tag is one word (`email`) or `group:value`. Only administrators of the server add groups.
 
+### Copy an artifact with its data
+
+```bash
+reslope fork SLUG --check                    # can the shared data be copied, and how much?
+reslope fork SLUG --with-data                # a copy with the shared data, or no copy
+reslope fork SLUG --version-id ver_…         # a copy of an earlier version
+reslope set SLUG --data-copy off             # nobody can copy the data any more; "on" allows it again
+reslope export SLUG --with-data -o all.zip   # the files, with the data in .artifact-data/snapshot.sqlite
+```
+
+- Without `--with-data` a copy starts with empty data. With it, the copy gets the shared data that you can read. Values that
+  belong to one person are never copied. The numbers in the result were counted just before the copy.
+- If the data cannot be copied, nothing is copied and the command says why, for example `data_copy_disabled`. It never makes a
+  copy without the data instead.
+- `set --data-copy` is for the owner. It takes one artifact and no other option. While it is `on`, which is the default, whoever can open the artifact can copy the data they can read
+  there. `off` counts for the owner too. `fork --check` shows the owner which it is (`othersMayCopy`).
+- `export --with-data` needs the right to manage the data. It writes only to a new file that only you can read, because the file holds what
+  people entered. The default name is `<slug>-with-data.zip`. It cannot be combined with `--manifest`.
+- If the answer to `fork` is lost, there may be a copy. Look with `reslope find` first: a repeat makes another one.
+
+### Hand over an artifact
+
+```bash
+reslope transfer SLUG --to bo@example.com --dry-run   # what would happen
+reslope transfer SLUG --to bo@example.com             # asks first; scripts and --json need --yes
+```
+
+Only the owner can do this, signed in as a person, for one artifact at a time. The operator token cannot: it can only give an artifact
+without an owner to an account, with `reslope admin artifacts set-owner`. The new owner must be a member of the artifact's workspace who has signed in with this
+verified address, and no guest. **You cannot take it back:** only the new owner can return it, or an administrator who gives a reason.
+
+| What | Afterwards |
+| --- | --- |
+| Your access | Only what the main link, a separate link or a role gives you |
+| Main link | Stays as it is. If it follows a shared folder or library of yours, it closes: the artifact becomes private |
+| Address, versions, comments, data, separate links, roles of others | Stay |
+| Folder and pins | Belong to each person, so the new owner does not get yours |
+| Connectors | Google Docs and Linear stop until the new owner connects their own account. Others go on with their keys |
+
+If you name the present owner, nothing is sent (`changed: false`). If the answer is lost, `reslope access show SLUG` shows the artifact only
+while it is yours.
+
 ### Work from comments
 
 ```bash
@@ -315,6 +380,41 @@ and `--status open|resolved` as needed. Managers can use `--aggregate` with `--s
 `--all-versions`. Omit `--version-id` for all versions. Pass `messages.nextCursor` from a thread or
 `continuation.messagesCursor` from context to `comments read --cursor`, then follow the top-level
 `nextCursor` until it runs out.
+
+### Write, answer and close comments
+
+```bash
+reslope comments add SLUG "The second chart has no unit"
+reslope comments add SLUG "Wrong date" --file pages/june.html   # a page of a folder; otherwise the first page
+reslope comments reply SLUG THREAD "Done in version 5"
+git log -1 --format=%B | reslope comments reply SLUG THREAD -   # the text from standard input
+reslope comments edit SLUG THREAD MESSAGE "Done in version 6"
+reslope comments resolve SLUG THREAD THREAD                     # or reopen
+reslope comments react SLUG THREAD MESSAGE 👍                   # --remove takes it back
+reslope comments delete SLUG THREAD MESSAGE --dry-run           # what would go, and what stays
+```
+
+`comments list --json` has the thread IDs and `comments read` the message IDs. What you write appears under your name, so the
+operator token cannot do it. The text is plain, has at most 10,000 characters, and an @name in it mentions nobody.
+
+- **No comment twice.** If the answer of the server is lost, `add` and `reply` exit with 1, say that the comment may have been
+  written, and name the command that shows it, on the version it was written to. If you passed a share token, that command needs it
+  too. To repeat safely, give your own `--request-id UUID`: the same command with the same ID never writes a second comment. If the
+  ID was used for another text, file, version or thread, they exit with 4 and write nothing.
+- **Who hears of it.** Reslope tells nobody about a new thread. An answer gives a notification in Reslope to everybody who follows the
+  thread, except you. Whoever writes in a thread follows it, unless they chose not to.
+- **Changed meanwhile.** `edit`, `delete`, `resolve` and `reopen` read first. If somebody changed or deleted the message, or changed the
+  thread, before the change arrives, they exit with 4 and change nothing. What is already so stays, with `"changed": false`.
+- **`edit`** is for your own messages. Images stay, and so do the mentions in the unchanged beginning and end of the
+  text. `mentionsRemoved` names the others.
+- **`delete`** shows author, date and first line, and asks. Elsewhere than in a terminal, and with `--json`, it needs `--yes`. You can delete your own
+  messages, and any message if you edit or run the artifact. Text, images and mentions go for good. People still see
+  that a comment was deleted, by whom it was written and when. If it was the first message, the thread and its answers stay, but the
+  passage and the place it was about go too.
+- **`resolve` and `reopen`** take several threads, for whoever started them or edits or runs the artifact. Each is changed on its own.
+  Exit code 5: some failed, and each is named with the reason.
+- **Discussion of a separate link.** Pass the token of the link with `--share-token` or `RESLOPE_SHARE_TOKEN`. `add` then
+  writes there, on the version the link shows.
 
 ### Choose who may comment
 
@@ -571,6 +671,8 @@ the app only. An ambiguous gateway error gives no such assurance.
    seven days sends the files again only if the server says that the upload is gone and that it has
    no result for the key. If the outcome is unknown, the command publishes nothing and `next` shows
    where to look. While a publication still runs, or the server answers 5xx, repeat it later.
+   `idempotency_conflict` (exit 4) means that the key stands for other files or options, or for an upload that was cancelled:
+   that attempt published nothing. `reslope uploads operation KEY` shows what the key published.
 4. Exit 5 means content was saved. Record the version. For incomplete access or description changes
    repeat the same inputs and key. If `next` is `reslope access SLUG`, look first instead: the access is
    not the one you asked for, or could not be read, and somebody may have changed it. If it is
@@ -1041,8 +1143,8 @@ reslope workspace members remove design ben@example.com --yes
 
 For [remote MCP](../docs/MCP.md), point an authorization-capable client such as ChatGPT or Claude at
 `/mcp` and approve access. No local Bun or CLI is needed. The server requires a Bearer token
-from OAuth, a personal token or an operator credential. Find personal tokens and configuration at
-`/for-agents#mcp` and CLI setup at `/for-agents#cli`.
+from OAuth, a personal token or an operator credential. Create personal tokens in **Settings → Apps and tokens**.
+The MCP address is at `/for-agents`.
 
 ### Local MCP (stdio)
 

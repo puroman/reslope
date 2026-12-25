@@ -7,16 +7,16 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 15 | 4 | 1 |
-| Publishing and editing | 21 | 0 | 11 |
-| Finding and reading | 18 | 3 | 10 |
+| Publishing and editing | 27 | 0 | 5 |
+| Finding and reading | 19 | 3 | 9 |
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 23 | 0 | 11 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
-| Comments, likes, notifications | 6 | 0 | 19 |
+| Comments, likes, notifications | 12 | 0 | 13 |
 | Shared data and live connectors | 9 | 3 | 7 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 152 | 10 | 66 |
+| **All** | 165 | 10 | 53 |
 
 ## Signing in and accounts
 
@@ -48,8 +48,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
 | Publish a file, folder, ZIP or HTML from stdin | author | `reslope publish` | `reslope_publish`, `reslope_upload_start`, `reslope_upload_write` |
-| Publish with tags and a card in the same call | author | Not yet | `reslope_publish` |
-| Publish straight into a folder | author | Not yet |  |
+| Publish with tags and a card in the same call | author | `reslope publish --tag --card --card-png --card-html` | `reslope_publish` |
+| Publish straight into a folder | author | `reslope publish --folder` |  |
 | Publish without an account, keep the proof, claim it after signing in | anyone | Not yet |  |
 | List and edit what I published without an account | anyone | Not yet |  |
 | Replace the content as a new version | author | `reslope update` | `reslope_update` |
@@ -71,10 +71,10 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Show, set and clear the feed card | author | `reslope preview` | `reslope_set_preview` |
 | Delete an artifact | owner | `reslope delete` | `reslope_delete` |
 | Save a copy as my own artifact | reader | `reslope fork` | `reslope_fork` |
-| Copy a chosen version, or copy including its shared data | reader | Not yet | `reslope_fork` |
-| See whether data can be copied, and how much | reader | Not yet |  |
-| Allow or forbid copying the data | owner | Not yet |  |
-| Transfer an artifact to another member | owner | Not yet |  |
+| Copy a chosen version, or copy including its shared data | reader | `reslope fork --version-id --with-data` | `reslope_fork` |
+| See whether data can be copied, and how much | reader | `reslope fork --check` |  |
+| Allow or forbid copying the data | owner | `reslope set --data-copy` |  |
+| Transfer an artifact to another member | owner | `reslope transfer SLUG --to EMAIL` |  |
 | Read the publishing guide | author | `reslope skill` | `reslope_guide` |
 | Get the agent skill, editor rule or project instructions as files | author | Not yet |  |
 | Get the set-up for connecting an agent, or the bookmark that publishes a page | anyone | Not yet |  |
@@ -102,7 +102,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Download a version as ZIP, or its manifest | reader | `reslope export` | `reslope_export` |
 | Download a public artifact without signing in | reader | Not yet |  |
 | Download the original file byte for byte | reader | Not yet |  |
-| Download a version together with its data | editor | Not yet |  |
+| Download a version together with its data | editor | `reslope export --with-data` |  |
 | Save the picture of an artifact, to look at it without a browser | reader | Not yet |  |
 | Save the picture that chats show for a link | reader | Not yet |  |
 | Open an artifact or version in the browser, or print its address | reader | Not yet |  |
@@ -205,15 +205,15 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Read a thread | reader | `reslope comments read` | `reslope_comment_read` |
 | Read the exact context of a comment | reader | `reslope comments context` | `reslope_comment_context` |
 | Download an image from a comment | reader | Not yet | `reslope_comment_image` |
-| Start a thread | reader | Not yet |  |
+| Start a thread | reader | `reslope comments add --file --request-id` |  |
 | Comment on an exact place: a quote, a point in a picture, a page of a PDF | reader | Not yet |  |
-| Reply | reader | Not yet | `reslope_comment_result` |
-| Edit my message | reader | Not yet |  |
-| Delete a message | reader | Not yet |  |
-| Resolve or reopen a thread | reader | Not yet | `reslope_comment_status` |
+| Reply | reader | `reslope comments reply --request-id` | `reslope_comment_result` |
+| Edit my message | reader | `reslope comments edit` |  |
+| Delete a message | reader | `reslope comments delete --yes --dry-run` |  |
+| Resolve or reopen a thread | reader | `reslope comments resolve`, `reslope comments reopen` | `reslope_comment_status` |
 | Link the version that answers a comment | editor | Not yet | `reslope_comment_result` |
 | Attach or discard an image | reader | Not yet |  |
-| React to a message | reader | Not yet |  |
+| React to a message | reader | `reslope comments react --remove` |  |
 | Follow or unfollow a thread | reader | Not yet |  |
 | See unread comments, mark them read | reader | Not yet |  |
 | Find people to mention | reader | Not yet |  |
