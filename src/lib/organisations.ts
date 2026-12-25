@@ -64,7 +64,8 @@ export async function register(store: Changes, id: string, slug: string, name: s
   return { id, slug };
 }
 
-export async function setDefault(store: Changes, user: string, tenantId: string, now: () => number) {
+export async function setDefault(store: Changes, user: string, tenantId: string, now: () => number,
+  log: (change: string) => Promise<void>) {
   const previousTenantId = await store.current(user);
   if (previousTenantId === undefined) throw new BadRequestError("Unknown account");
   if (tenantId !== "init" && await store.guest(user)) throw new BadRequestError("Guests can only publish in the shared workspace");
@@ -75,6 +76,7 @@ export async function setDefault(store: Changes, user: string, tenantId: string,
   if (previousTenantId !== tenantId || membershipAdded) {
     await store.choose(user, tenantId, now());
     await store.audit(tenantId, "user.default_tenant.change", user, JSON.stringify({ previousTenantId, ...result }));
+    await log(`${previousTenantId ?? "none"} to ${tenantId}${membershipAdded ? ", joined as a member" : ""}`);
   }
   return result;
 }

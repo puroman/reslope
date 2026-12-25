@@ -1,4 +1,4 @@
-import type { AdminSiteListItem, AdminUserListItem } from "@reslope/contracts/admin";
+import type { AdminAction as LabelledAdminAction, AdminLogEntry as LabelledLogEntry, AdminSiteListItem, AdminUserListItem } from "@reslope/contracts/admin";
 import type { LifecycleState } from "@reslope/contracts/artifact-status";
 import type { CapabilityDeclaration } from "@reslope/contracts/capabilities";
 import type { DirectoryCardDetails, DirectoryParticipant, DirectorySiteKind, FeedSite } from "@reslope/contracts/directory";
@@ -8,7 +8,10 @@ import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
 import type { Share, SiteOpen, Visibility } from "@reslope/contracts/shares";
 
 export * from "@reslope/contracts/shares";
-export type { AdminActorKind, AdminAction, AdminLogEntry, AdminOverview, AdminSiteState } from "@reslope/contracts/admin";
+export type { AdminActorKind, AdminOverview, AdminSiteState } from "@reslope/contracts/admin";
+/** The web app has no label for the second one yet and shows its name. */
+export type AdminAction = LabelledAdminAction | "user.default_tenant.change";
+export interface AdminLogEntry extends Omit<LabelledLogEntry, "action"> { action: AdminAction }
 
 interface Created { id: string; createdAt: number }
 interface Tracked extends Created { updatedAt: number }
