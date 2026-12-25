@@ -1,5 +1,6 @@
 import { shortAddress, type Found, type Problem as AddressProblem } from "@reslope/connections/check";
 import type { Failure } from "@reslope/connections/sign-in";
+import type { PreviewAddress } from "@reslope/contracts/browser";
 import { createContext, useContext } from "react";
 
 /** Why the app cannot use a server. `off`: nobody can sign in there. */
@@ -92,6 +93,9 @@ export interface Artifact {
     was deleted. */
 export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean; gone?: boolean } | { ok: false; reason: "offline" | "refused" };
 
+/** Why an artifact does not open. `missing`: it is gone, or this person may not see it. `unreachable`: there was no answer. */
+export type Unopened = "missing" | "unreachable" | "problem";
+
 /** A folder in which this person has put artifacts. Everybody has their own. */
 export interface Folder {
   id: string;
@@ -144,8 +148,16 @@ export interface Data {
   /** The person has opened this one, or searched for this word. */
   rememberOpened(library: Library, artifact: Artifact): void;
   rememberWord(library: Library, word: string): void;
+  /** Opens the artifact's page in the app. */
+  openArtifact(artifact: Artifact): void;
+  /** Asks where the web view can load an artifact from: the newest version, or that one. With the `binding` of an earlier answer the
+      page that is open goes on. Whoever has the address can open the artifact until it ends, so it stays in memory: never in a
+      route, a file, a log or in what a person shares. Never throws. */
+  previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): Promise<{ ok: true; address: PreviewAddress } | { ok: false; reason: Unopened }>;
   /** Opens a page in the phone's own browser. */
   openInBrowser(baseUrl: string, page?: string): void;
+  /** Opens a link that an artifact chose, in the system's sheet over the app, which shows the host. */
+  openLink(address: string): void;
   /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
   share(title: string, address: string): void;
   /** The setting "Library layout": two columns with small pictures, and not one with large ones. */

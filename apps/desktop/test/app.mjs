@@ -130,6 +130,8 @@ app.on("web-contents-created", (_event, contents) => {
     window.setOpacity(0);
     window.setIgnoreMouseEvents(true);
   }
+  // In the first moment, while the app's own page still loads.
+  if (process.argv.includes("--quit-at-once") && !views.length) contents.once("did-start-loading", () => app.quit());
   const { handle } = contents.ipc, { send } = contents;
   contents.ipc.handle = (name, answer) => handle.call(contents.ipc, name, async (event, ...values) => {
     const result = await answer(event, ...values);

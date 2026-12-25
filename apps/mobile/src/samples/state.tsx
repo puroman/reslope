@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type ReactElement, type ReactNode } f
 import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Uniwind } from "uniwind";
-import { DataProvider, useData, type Appearance, type Data, type Library as Shown, type Problem } from "@/data";
+import { DataProvider, useData, type Appearance, type Data, type Library as Shown, type Problem, type Unopened } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { library, sampleData, servers, studio, team } from "@/samples/data";
@@ -12,6 +12,7 @@ import { useMarker } from "@/samples/marker";
 import { Reader } from "@/samples/over";
 import { HeaderAndIcons } from "@/samples/parts";
 import { Account } from "@/screens/account";
+import { ArtifactPage } from "@/screens/artifact";
 import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
 import { License, LicenseList } from "@/screens/licenses";
@@ -49,6 +50,12 @@ const two = { accounts: { libraries: [team, studio], current: team } };
 const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supplies, shared library" }) };
 
 const never = new Promise<never>(() => {});
+/** `scripts/shots.mjs` serves the page. */
+const served = "http://127.0.0.1:47811/api/preview/sample/";
+const artifact = <ArtifactPage library={team} slug="q3" title="Q3 revenue review" onBack={() => {}} onLeave={() => {}} />;
+const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
+const preview = (url: string) => ({ previewAddress: async () => ({ ok: true as const, address: { url, versionId: "v1", binding: "sample", expiresAt: Date.now() + 1_800_000 } }) });
+
 const answer = (reason: "offline" | "refused") => ({ data: { readArtifacts: async () => ({ ok: false as const, reason }) } });
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
@@ -113,8 +120,12 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-versions": { screen: <Reader sheet="versions" /> },
   // Without an address there is no page to show either.
   "reader-stopped": { screen: <ArtifactView address="" page="" onLink={() => {}} onFail={() => {}} /> },
-  // `scripts/shots.mjs` serves the page.
-  "reader-dialog": { screen: <ArtifactView address="http://127.0.0.1:47811/api/preview/sample/" page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
+  "reader-artifact": { screen: artifact, data: preview(served) },
+  "reader-missing": unopened("missing"),
+  "reader-unreachable": unopened("unreachable"),
+  "reader-problem": unopened("problem"),
+  "reader-deadlink": { screen: artifact, data: preview(served), tap: ["Next page", "Go to the first page"] },
+  "reader-dialog": { screen: <ArtifactView address={served} page="sample" onLink={() => {}} onFail={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
   "comments-list": { screen: <Reader sheet="half" /> },
   "comments-full": { screen: <Reader sheet="full" /> },
   "header-and-icons": { screen: <HeaderAndIcons /> },

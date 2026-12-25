@@ -1,0 +1,160 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
+import type { Data, Unopened } from "@/data";
+
+const minute = 60_000;
+/** An address lives this long, or shorter if the session ends. It is renewed a little before that, but never at once. */
+const life = 30 * minute, early = 2 * minute, soonest = minute;
+
+type Answer = Awaited<ReturnType<Data["previewAddress"]>>;
+type PreviewAddress = Extract<Answer, { ok: true }>["address"];
+/** Asks for an address: without anything for the version that opens, and with an earlier answer to renew that one. */
+type Ask = (signal: AbortSignal, known?: PreviewAddress) => Promise<Answer>;
+
+export interface Reading {
+  /** Where the page loads from. A renewed one leaves the page as it is. */
+  address?: PreviewAddress;
+  /** The page has begun to come. */
+  shown: boolean;
+  /** The system ended the page, which says so itself. */
+  stopped: boolean;
+  /** Why there is no page. `deadlink`: one is there, but not the one that a link in it leads to. */
+  problem?: Unopened | "deadlink";
+}
+
+/** Keeps one artifact open: its address, for as long as the person reads, and what became of the page. The address is only here, in memory. */
+export function createReading(ask: Ask) {
+  const nothing: Reading = { shown: false, stopped: false };
+  let reading = nothing;
+  let running: AbortController | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let renewAt = Infinity, endsAt = 0;
+  /** The person may not see this version any more, so its links lead nowhere. */
+  let replaced = false;
+  /** The page did not come from a fresh address, and has had its second one. */
+  let again = false;
+  let away = false;
+  const listeners = new Set<() => void>();
+  const set = (next: Reading) => {
+    reading = next;
+    for (const listener of listeners) listener();
+  };
+
+  /** Asks nothing more, and takes no answer that is on its way. */
+  function halt() {
+    running?.abort();
+    running = undefined;
+    clearTimeout(timer);
+  }
+
+  /** Undefined if another question has taken its place. An answer that the phone slept through counts as none. */
+  async function question(known?: PreviewAddress) {
+    halt();
+    const asked = Date.now(), mine = running = new AbortController(), answer = await ask(mine.signal, known);
+    if (mine !== running) return;
+    running = undefined;
+    return Date.now() - asked > minute ? { ok: false as const, reason: "unreachable" as const } : answer;
+  }
+
+  function wait(time: number) {
+    renewAt = Date.now() + time;
+    clearTimeout(timer);
+    timer = setTimeout(() => void renew(), time);
+  }
+
+  function keep({ expiresAt }: PreviewAddress) {
+    const said = expiresAt - Date.now();
+    // Anything else means that the phone's clock is wrong.
+    const left = said > 0 && said <= life ? said : life;
+    endsAt = Date.now() + left;
+    wait(Math.max(soonest, left - early));
+  }
+
+  function fail(problem: Reading["problem"]) {
+    halt();
+    renewAt = Infinity;
+    set({ ...nothing, problem });
+  }
+
+  /** From the first page, with a new address. */
+  async function open() {
+    set(nothing);
+    const answer = await question();
+    if (answer) begin(answer);
+  }
+
+  function begin(answer: Answer) {
+    if (!answer.ok) return fail(answer.reason);
+    keep(answer.address);
+    replaced = false;
+    set({ ...nothing, address: answer.address });
+  }
+
+  async function renew() {
+    const { address } = reading;
+    if (!address || running) return;
+    let answer = await question(replaced ? undefined : address);
+    // Only the newest version may be open to this person, and there is a newer one now.
+    if (!replaced && answer && !answer.ok && answer.reason === "missing") answer = await question();
+    if (!answer) return;
+    if (!answer.ok) return answer.reason === "missing" ? fail("missing") : wait(minute / 2);
+    keep(answer.address);
+    // The person goes on with what is there. The new version comes with the first link that leads nowhere.
+    replaced = answer.address.versionId !== address.versionId;
+    if (!replaced) set({ ...reading, address: answer.address });
+  }
+
+  return {
+    now: () => reading,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    open() {
+      again = false;
+      return open();
+    },
+    shown() {
+      again = false;
+      if (!reading.shown || reading.stopped) set({ ...reading, shown: true, stopped: false });
+    },
+    /** The page can be opened again at the same address. */
+    stopped: () => set({ ...reading, shown: false, stopped: true }),
+    /** The view has no page. A page that the server does not have says little: only a new address tells whether the artifact is there. */
+    async failed(why: Unopened) {
+      if (why !== "missing") return fail(why);
+      const { address, shown } = reading, good = !replaced && Date.now() < endsAt;
+      set(nothing);
+      const answer = await question();
+      if (!answer) return;
+      if (answer.ok && shown && good && answer.address.versionId === address?.versionId) return fail("deadlink");
+      if (answer.ok && !shown && again) return fail("problem");
+      again = true;
+      begin(answer);
+    },
+    leave() { away = true; },
+    /** The person came back to the app. The system may have cut what was loading, and the address may have ended. */
+    comeBack() {
+      if (!away) return;
+      away = false;
+      const { problem, shown, stopped } = reading;
+      if (problem ? problem === "unreachable" : !shown && !stopped) void open();
+      else if (Date.now() >= renewAt) void renew();
+    },
+    stop: halt,
+  };
+}
+
+/** An artifact for as long as its page is on the screen. */
+export function useReading(ask: Ask) {
+  const [reading] = useState(() => createReading(ask));
+  useEffect(() => {
+    void reading.open();
+    const { remove } = AppState.addEventListener("change", state => {
+      if (state === "background") reading.leave();
+      if (state === "active") reading.comeBack();
+    });
+    return () => { remove(); reading.stop(); };
+  }, [reading]);
+  return { ...useSyncExternalStore(reading.subscribe, reading.now), reading };
+}
