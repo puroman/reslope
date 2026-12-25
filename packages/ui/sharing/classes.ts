@@ -4,7 +4,7 @@ import { focusRing, smallText } from "../design/control-classes";
 /* Class lists that several sharing screens repeat. Tailwind's reset is off, so each one brings its own. */
 
 /** One column that never grows past its parent, so a long address is cut instead of widening the sheet. */
-export const stack = "grid min-w-0 grid-cols-[minmax(0,1fr)] content-start";
+const stack = "grid min-w-0 grid-cols-[minmax(0,1fr)] content-start";
 export const fieldset = cn(stack, "m-0 border-0 p-0");
 
 export const small = cn(smallText, "text-(--color-text-secondary)");
