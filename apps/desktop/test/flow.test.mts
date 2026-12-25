@@ -14,7 +14,7 @@ const session = { ok: true, value: { accountId: "1" } } as const;
 
 /** The flow with the real listener and a sign-in that answers what the test says. */
 function setup(result: Finish = { ok: true, value: { connection, added: true } }, more: Partial<Host> = {}) {
-  const seen = { opened: [] as string[], starts: [] as Parameters<Host["signIn"]["start"]>[0][], cancelled: 0, finished: 0, shown: 0, undone: [] as unknown[][], steps: [] as (string | undefined)[] };
+  const seen = { opened: [] as string[], starts: [] as Parameters<Host["signIn"]["start"]>[0][], cancelled: 0, finished: 0, shown: 0, ended: 0, undone: [] as unknown[][], steps: [] as (string | undefined)[] };
   const flow = createSignInFlow({
     signIn: {
       async start(options) {
@@ -24,7 +24,7 @@ function setup(result: Finish = { ok: true, value: { connection, added: true } }
       },
     },
     canKeep: () => true, ask: async () => ({ can: "ready" }), listen: arrive => listen("Welcome back", arrive), openBrowser: address => { seen.opened.push(address); },
-    changed: () => { seen.steps.push(flow.state()?.step); }, open: async () => {
+    hold: (_target, work) => { void work.finally(() => { seen.ended++; }); }, changed: () => { seen.steps.push(flow.state()?.step); }, open: async () => {
       seen.finished++;
       return session;
     }, show: async () => { seen.shown++; }, undo: async (...values) => { seen.undone.push(values); }, ...more,
@@ -108,9 +108,10 @@ it("undoes a sign-in that was cancelled while its session opens", async () => {
     await flow.begin(target);
     await arrive();
     assert.equal(flow.state()?.step, "waiting");
+    assert.equal(seen.ended, 0, "Quitting would not wait for it");
     flow.stop();
     await settled();
-    assert.deepEqual(seen.undone, [["one", added]]);
+    assert.deepEqual([seen.undone, seen.ended], [[["one", added]], 1]);
     answer(session);
     await settled();
     assert.deepEqual([flow.state(), seen.undone.length, seen.shown, seen.steps.includes("done")], [null, 1, 0, false]);

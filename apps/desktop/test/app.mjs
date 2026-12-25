@@ -11,6 +11,7 @@ nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
 shell.openExternal = async address => { process.send({ opened: address }); };
 clipboard.writeText = text => { process.send({ copied: text }); };
 app.focus = () => note("to the front");
+app.relaunch = () => note("starts again");
 /** When some things happened, for tests about their order. */
 const steps = [], note = (step, more) => steps.push({ step, at: Date.now(), ...more });
 /** The keychain of the person at this computer is never used. Linux has a password store for tests, and elsewhere this key takes its place. */
@@ -133,6 +134,8 @@ const actions = {
   /** Chooses an item of the menu bar. */
   menu: (menu, label) => Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(),
   quit: () => app.quit(),
+  /** A click on the app in the Dock. */
+  activate: () => { app.emit("activate", {}, false); },
   theme: source => { nativeTheme.themeSource = source; },
   background: () => BaseWindow.getAllWindows()[0].getBackgroundColor(),
   colour: view => colours.get(BaseWindow.getAllWindows()[0].contentView.children.find(child => child.webContents === views[view])),

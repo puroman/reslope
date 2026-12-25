@@ -4,18 +4,19 @@ import { shortAddress, type Found } from "./check";
 /** One line of the switcher. */
 export interface Entry { id: string; name: string; address: string; account?: string; current: boolean; saved: boolean }
 
-/** The servers in the switcher: those kept between starts, then those added for this run only. */
-export async function createServers(store: ConnectionStore, secrets: SecretStore = memoryStores().secrets) {
+/** The servers in the switcher: those kept between starts, then those added for this run only. The app still clears what it stored for `removed` ones. */
+export async function createServers(store: ConnectionStore, secrets: SecretStore = memoryStores().secrets, removed: string[] = []) {
   const kept = createConnections({ store, secrets });
   const forThisRun = createConnections(memoryStores());
-  let currentId = (await kept.current())?.id ?? null;
-
   /** Removed, while the app still clears what it stored for them. */
-  const leaving = new Set<string>();
+  const leaving = new Set(removed);
 
   const connections = async () => [...await kept.list(), ...await forThisRun.list()].filter(({ id }) => !leaving.has(id));
   const keptAt = async (baseUrl: string) => (await kept.list()).find(item => item.baseUrl === baseUrl && !leaving.has(item.id));
   const isKept = async (id: string) => !!await kept.get(id);
+
+  const last = await kept.current();
+  let currentId = (last && leaving.has(last.id) ? (await connections())[0] : last)?.id ?? null;
 
   async function open(id: string): Promise<Connection | null> {
     const connection = (await connections()).find(item => item.id === id);
@@ -66,7 +67,7 @@ export async function createServers(store: ConnectionStore, secrets: SecretStore
       return open((known ?? added).id);
     },
 
-    /** Takes a server out of the list. The first one left becomes the current one. The file keeps it until `forget`, so that a crash cannot leave a sign-in that nothing shows. False if it is not in the list. */
+    /** Takes a server out of the list. The first one left becomes the current one. The file keeps it until `forget`. False if it is not in the list. */
     remove: async (id: string) => {
       const known = (await connections()).some(item => item.id === id);
       if (!known || leaving.has(id)) return false;
@@ -80,7 +81,7 @@ export async function createServers(store: ConnectionStore, secrets: SecretStore
 
     /** The end of a removal, after everything else that the app stored for the server is gone. */
     forget: async (id: string) => {
-      await (await isKept(id) ? kept : forThisRun).remove(id);
+      for (const list of [kept, forThisRun]) if (await list.get(id)) await list.remove(id);
       leaving.delete(id);
     },
   };
