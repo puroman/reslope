@@ -1,7 +1,7 @@
 /** `reslope admin`: the state of the server, its log of administrative actions, and its accounts. Artifacts have their own file. */
 import { Option } from "commander";
 import { administerArtifacts } from "./admin-artifacts.js";
-import { adminTools, checkCursor, checkReason, count, everyRow, flag, PAGE, size, when } from "./admin-shared.js";
+import { adminTools, checkCursor, checkReason, count, everyRow, flag, PAGE, searchText, size, when } from "./admin-shared.js";
 import { quote, range } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { AdminAccount, AdminLogRow, ReslopeClient } from "./client.js";
@@ -31,10 +31,8 @@ function accountLine({ id, email, emailVerified, displayName, isAdmin, tenantId,
     ...isAdmin ? [t("administrator")] : [], ...disabledAt ? [t("disabled {date}: {reason}", { date: when(disabledAt), reason: disabledReason ?? t("(no reason)") })] : []].map(oneLine).join("\t");
 }
 
-/** Everybody the search finds. */
+/** Everybody the search finds. It takes 200 characters and finds parts of names too, so whoever calls this compares the whole address. */
 const search = (c: ReslopeClient, q: string) => everyRow(page => c.adminUsers({ q, ...page }).then(({ users, total }) => ({ rows: users, total })));
-/** The search takes 200 characters and finds parts of names too, so the whole address is compared here. */
-const searchText = (email: string | null) => email?.slice(0, PAGE) ?? "";
 
 /**
  * What disableUser, enableUser and changeDefaultTenant do on the server, and the code that reads what they save:
@@ -93,7 +91,7 @@ export function administration(session: Session) {
   admin.command("log").description(t("Show what administrators did on this server, newest first"))
     .option("--target <id>", t("only this account (user ID or email address), or this artifact or maintenance task (ID as the log shows it)"))
     .option("--limit <n>", t("how many entries (1-500, default 100)"), range(500, "limit must be an integer from 1 to 500"))
-    .addHelpText("after", t("The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is recorded with that workspace, not here."))
+    .addHelpText("after", t("The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is always recorded with that workspace; servers up to 0.3.3 do not show it here."))
     .action(({ target, limit = 100 }: { target?: string; limit?: number }) => asAdmin(async c => {
       if (target !== undefined && !target.trim()) usage("--target needs an ID or an email address");
       const targetId = target?.includes("@") ? (await account(c, target)).id : target?.trim();
@@ -203,5 +201,5 @@ export function administration(session: Session) {
       report({ title, before, after, effects: joins(membershipAdded) });
     }));
 
-  administerArtifacts(admin, session, tools, account);
+  administerArtifacts(admin, session, tools, { account, search });
 }

@@ -9,6 +9,7 @@ import { answer, CliError, describe, EXIT } from "./outcome.js";
 const who = "From the command line, only the operator token administers a server: put its RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Accounts with a verified address in RESLOPE_ADMIN_EMAILS administer it in the browser.";
 /** The most rows the server sends at once, and the most characters it searches for. */
 export const PAGE = 200;
+export const searchText = (text: string | null) => text?.slice(0, PAGE) ?? "";
 
 export function size(bytes: number) {
   const units = ["B", "KB", "MB", "GB", "TB"];

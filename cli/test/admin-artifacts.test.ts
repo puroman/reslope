@@ -155,7 +155,7 @@ it("asks in a terminal with title, slug and owner, and stops elsewhere before it
   for (const answer of ["", "n", "yesterday"]) for (const command of commands) expect(await answering(answer)(...command)).toMatchObject({ code: 1, out: "", err: "Nothing was changed." });
   expect(writes(server)).toEqual([]);
   expect(asked[0]).toMatch(new RegExp(`^Take down "Ti \\[2Jde" \\(plan\\), owned by ann@example\\.com \\(${ann.id}\\)\\?\\nOnly its owner[^]*not the reason[^]*Type yes to go on: $`));
-  expect(asked[1]).toMatch(/^Delete "Ti \[2Jde" \(plan\), owned by [^]*not even its owner[^]*for a time that the server sets[^]*nobody can recover it/);
+  expect(asked[1]).toMatch(/^Delete "Ti \[2Jde" \(plan\), owned by [^]*not even its owner[^]*for a time that the server sets[^]*until the server starts to remove its files[^]*nobody can recover it, although it may still be listed/);
   expect(asked[2]).toMatch(/^Give "Free" \(free\), without an owner to ann@example\.com \(usr_\w+\)\?\n[^]*cannot be undone from here/);
   for (const question of asked) expect(question).not.toMatch(controls);
 
@@ -218,7 +218,8 @@ it("set-owner gives an artifact without an owner to the account with this verifi
   const { code, value } = await admin("set-owner", "plan", " ANN@example.com ", "--yes", "--json");
   expect({ code, value }).toMatchObject({ code: 0, value: { changed: true, before: { ownerId: null, workspaceId: "anonymous" }, artifact: { ownerId: ann.id, ownerEmail: "Ann@Example.com", ownerName: "Ann", workspaceId: "init", state: "taken-down" } } });
   expect(value.effects).toEqual(preview.value.effects);
-  expect(value.effects.join("\n")).toMatch(/full control[^]*moves to the workspace Shared \(init\)[^]*edit token ends[^]*signed in can also edit it[^]*still taken down[^]*cannot be undone/);
+  expect(value.effects.join("\n")).toMatch(/becomes the owner[^]*moves to the workspace Shared \(init\)[^]*edit token ends[^]*Once it is restored, signed-in people[^]*can also edit it[^]*cannot be undone/);
+  expect(value.effects[0]).toMatch(/still taken down: they can open it now, but edit, share and delete it only after it is restored/);
   expect(row()).toMatchObject({ ownerId: ann.id, tenantId: "init" });
 
   expect(await admin("set-owner", "plan", "ann@example.com", "--yes", "--json")).toMatchObject({ code: 0, value: { changed: false } });
@@ -226,11 +227,13 @@ it("set-owner gives an artifact without an owner to the account with this verifi
   expect(await admin("set-owner", "plan", "bo@example.com", "--yes", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "already_owned", message: expect.stringContaining("Ann@Example.com") } });
   expect(writes(server)).toEqual(["POST artifacts/plan/owner"]);
 
-  // In a workspace, and private: nothing moves, no edit token ends, and nobody else can edit.
+  // In a workspace nothing moves and no edit token ends. The server stores a link for the team as private, so the warning is always there.
   state.workspaces.push({ id: "design", name: "Design", disabledAt: null });
   state.account("cy@example.com", { memberships: [{ id: "design", name: "Design" }] });
   state.artifact("Bay", null, { slug: "bay", tenantId: "design", visibility: "private" });
-  expect((await admin("set-owner", "bay", "cy@example.com", "--yes", "--json")).value.effects.join("\n")).not.toMatch(/moves|edit token|signed in/);
+  const effects = (await admin("set-owner", "bay", "cy@example.com", "--yes", "--json")).value.effects.join("\n");
+  expect(effects).not.toMatch(/moves|edit token|taken down|stays as it is/);
+  expect(effects).toMatch(/full control: they can edit, share and delete it[^]*From now on, signed-in people who can open it through its main link can also edit it, unless the artifact, its workspace or the server/);
 });
 
 it("set-owner refuses an account that the server would refuse or that is not certain", async ({ server }) => {
@@ -241,6 +244,8 @@ it("set-owner refuses an account that the server would refuse or that is not cer
   state.account("far@example.com", { memberships: [{ id: "design", name: "Design" }] });
   state.account("two@example.com");
   state.account("TWO@example.com");
+  const { error } = await admin("set-owner", "plan", "two@example.com", "--yes", "--json");
+  for (const { id } of state.accounts.slice(-2)) expect(error.message).toContain(id);
   for (const [email, code] of [["nobody@example.com", "user_not_found"], ["new@example.com", "user_not_found"], ["left@example.com", "account_disabled"], ["far@example.com", "not_a_member"], ["two@example.com", "several_accounts"]])
     for (const how of ["--yes", "--dry-run"]) expect(await admin("set-owner", "plan", email, how, "--json"), email).toMatchObject({ code: 1, value: undefined, error: { code } });
   expect(writes(server)).toEqual([]);
@@ -280,4 +285,78 @@ it("passes on the refusal and says who may", async ({ server }) => {
     expect(rest.err).not.toContain(personal);
   }
   expect(row()).toEqual(before);
+});
+
+it("sends nothing when state, visibility or workspace changed during the question", async ({ server }) => {
+  const { state } = server, page = () => state.sites.get("plan")!;
+  state.account("ann@example.com", { memberships: [{ id: "init", name: "Shared" }, { id: "design", name: "Design" }] });
+  const down = { takenDownAt: 5, takenDownReason: "Spam" };
+  const during = (fields: object, change: object, ...args: string[]) => {
+    state.artifact("Tide", null, { slug: "plan", ...fields });
+    return artifacts(server, { ask: async () => { Object.assign(page().admin!, change); return "yes"; } })(...args);
+  };
+  for (const command of [["take-down", "plan", "--reason", "Spam"], ["delete", "plan", "--reason", "Spam"], ["set-owner", "plan", "ann@example.com"]]) for (const change of [{ visibility: "unlisted" }, { tenantId: "design" }])
+    expect(await during({}, change, ...command), command[0]).toMatchObject({ code: 4, out: "", err: expect.stringContaining("not as you saw it any more") });
+  for (const command of [["delete", "plan", "--reason", "Spam"], ["set-owner", "plan", "ann@example.com"]]) for (const [from, to] of [[down, { takenDownAt: null, takenDownReason: null }], [{}, down]])
+    expect(await during(from, to, ...command), command[0]).toMatchObject({ code: 4, out: "", err: expect.stringContaining("not as you saw it any more") });
+  // Somebody else did the same meanwhile.
+  expect(await during({}, down, "take-down", "plan", "--reason", "Spam")).toMatchObject({ code: 0, out: expect.stringMatching(/^Nothing changed/) });
+  expect(await during({}, { ownerId: state.accounts[0].id, tenantId: "init" }, "set-owner", "plan", "ann@example.com")).toMatchObject({ code: 0, out: expect.stringMatching(/^Nothing changed/) });
+  expect(writes(server)).toEqual([]);
+});
+
+it("set-owner counts it as theirs only for the one account with the verified address", async ({ server }) => {
+  const { state } = server, old = state.account("ann@example.com", { emailVerified: false }), ann = state.account("ann@example.com"), page = () => state.sites.get("plan")!;
+  state.artifact("Tide", old, { slug: "plan" });
+  const set = (options?: Parameters<typeof artifacts>[1]) => artifacts(server, options)("set-owner", "plan", "ann@example.com", ...options?.ask ? [] : ["--yes", "--json"]);
+  expect(await set()).toMatchObject({ code: 1, value: undefined, error: { code: "already_owned", message: expect.stringContaining(old.id) } });
+  page().owner = null;
+  expect(await set({ intercept: method => { if (method === "POST") page().owner = old.id; } })).toMatchObject({ code: 4, value: undefined, error: { code: "already_owned", message: expect.stringContaining(old.id) } });
+  page().owner = null;
+  expect(await set({ ask: async () => { page().owner = old.id; return "yes"; } })).toMatchObject({ code: 4, out: "", err: expect.stringContaining(old.id) });
+  // The address moved while the server refused: the confirmed account counts, not the address.
+  page().owner = null;
+  expect(await set({ intercept: method => { if (method === "POST") { page().owner = ann.id; ann.email = "moved@example.com"; } } })).toMatchObject({ code: 0, value: { changed: false, artifact: { ownerId: ann.id } } });
+  // After the question another account has verified the address too.
+  ann.email = "ann@example.com";
+  page().owner = null;
+  expect(await set({ ask: async () => { old.emailVerified = true; return "yes"; } })).toMatchObject({ code: 4, out: "", err: expect.stringContaining("2 accounts") });
+  page().owner = ann.id;
+  expect(await set()).toMatchObject({ code: 1, error: { code: "already_owned" } });
+});
+
+it("set-owner reports what the server has afterwards, and succeeds when that cannot be read", async ({ server }) => {
+  const { state } = server, ann = state.account("ann@example.com"), page = () => state.sites.get("plan")!;
+  const set = (after: () => Response | void) => {
+    state.artifact("Tide", null, { slug: "plan", updatedAt: 7 });
+    const start = writes(server).length;
+    return artifacts(server, { intercept: method => method === "GET" && writes(server).length > start ? after() : undefined })("set-owner", "plan", "ann@example.com", "--yes", "--json");
+  };
+  const { value } = await set(() => {});
+  expect(value).toMatchObject({ before: { updatedAt: 7 }, artifact: { ownerId: ann.id, updatedAt: page().admin!.updatedAt } });
+  expect(value.artifact.updatedAt).toBeGreaterThan(7);
+  for (const broken of [() => Response.json({ error: "internal error" }, { status: 500 }), () => { throw new TypeError("connection lost"); }, () => Response.json({ sites: [], total: 0 })])
+    expect(await set(broken)).toMatchObject({ code: 0, value: { changed: true, before: { updatedAt: 7 }, artifact: { ownerId: ann.id, workspaceId: "init", updatedAt: null } } });
+  expect(await set(() => { page().deleted = true; })).toMatchObject({ code: 4, value: undefined, error: { message: expect.stringContaining("was saved, but somebody else") } });
+});
+
+it("says that a deleted artifact may be listed when it cannot be recovered any more", async ({ server }) => {
+  const admin = artifacts(server, { intercept: method => method === "PATCH" ? Response.json({ error: "The site could not be restored" }, { status: 400 }) : undefined });
+  server.state.artifact("Tide", null, { slug: "plan", deletedAt: 5 });
+  expect(await admin("undelete", "plan", "--json")).toMatchObject({ code: 1, value: undefined, error: { message: "error 400: The site could not be restored" } });
+  for (const command of ["list", "delete", "undelete"]) expect((await admin(command, "--help")).out.replace(/\s+/g, " "), command).toMatch(/start(s|ed) to remove its files.*may still be listed/);
+});
+
+it("finds an artifact that somebody recovers between the two lists", async ({ server }) => {
+  const { state } = server;
+  state.artifact("Tide", null, { slug: "plan", deletedAt: 5 });
+  const admin = artifacts(server, { intercept: (_, url) => {
+    if (url.searchParams.get("state") === "deleted") Object.assign(state.sites.get("plan")!, { deleted: false, admin: { slug: "plan" } });
+  } });
+  expect(await admin("undelete", "plan", "--json")).toMatchObject({ code: 0, value: { changed: false, artifact: { state: "live" } } });
+  expect(writes(server)).toEqual([]);
+});
+
+it("suggests a search that the server accepts for a long slug", async ({ server }) => {
+  expect((await artifacts(server)("restore", "0".repeat(201), "--json")).error).toMatchObject({ code: "not_found", next: `reslope --base=${server.url} admin artifacts list --query=${"0".repeat(200)}` });
 });

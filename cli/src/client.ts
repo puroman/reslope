@@ -171,7 +171,7 @@ export interface AdminAccount {
   lastLoginAt: number | null; disabledAt: number | null; disabledReason: string | null;
 }
 /** What an administrative change of an artifact answers. */
-export interface AdminArtifactState { deletedAt: number | null; takenDownAt: number | null; takenDownReason: string | null; updatedAt: number }
+export interface AdminArtifactState { deletedAt: number | null; takenDownAt: number | null; takenDownReason: string | null; updatedAt: number | null }
 export interface AdminArtifact extends AdminArtifactState {
   id: string; slug: string; title: string; kind: string; visibility: string; tenantId: string;
   ownerId: string | null; ownerEmail: string | null; ownerName: string | null; versionCount: number; byteTotal: number;

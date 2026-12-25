@@ -411,7 +411,7 @@ export class Library {
           .filter(row => (row.deletedAt !== null) === (state === "deleted") && (state !== "taken_down" || row.takenDownAt !== null)
             && (query.get("anonymous") !== "1" || !row.ownerId) && (!query.get("owner") || row.ownerId === query.get("owner"))
             && [row.title, row.slug, row.ownerEmail].some(text => text?.toLowerCase().includes(q)))
-          .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
+          .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.id.localeCompare(b.id));
         const sites = found.slice(offset, offset + limit);
         return json({ sites, total: sites.length ? found.length : 0, limit, offset });
       }
@@ -454,7 +454,7 @@ export class Library {
       const tenantId = row.tenantId === "anonymous" ? "init" : row.tenantId;
       if (!owner.memberships.some(member => member.id === tenantId)) fail(403, "The new owner must be an active member of the destination tenant");
       page!.owner = owner.id;
-      page!.admin = { ...page!.admin, tenantId };
+      page!.admin = { ...page!.admin, tenantId, updatedAt: Date.now() };
       this.record("site.assign_owner", row.id, "Assigned owner: " + owner.id);
       return json({ ok: true, ownerId: owner.id });
     }

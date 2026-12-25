@@ -1,6 +1,6 @@
 /** `reslope admin artifacts`: find any artifact, take it down, delete it, bring it back, and give one without an owner an owner. */
 import { Option, type Command } from "commander";
-import { checkCursor, checkReason, count, everyRow, flag, PAGE, size, when, type AdminTools } from "./admin-shared.js";
+import { checkCursor, checkReason, count, everyRow, flag, PAGE, searchText, size, when, type AdminTools } from "./admin-shared.js";
 import { range } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { AdminAccount, AdminArtifact, AdminArtifactState, ReslopeClient } from "./client.js";
@@ -25,7 +25,7 @@ function artifactLine(row: AdminArtifact) {
     ...deletedAt === null ? [] : [t("deleted {date}", { date: when(deletedAt) })],
     ...takenDownAt === null ? [] : [t("taken down {date}: {reason}", { date: when(takenDownAt), reason: takenDownReason ?? t("(no reason)") })],
   ];
-  return [slug, title, ownerName(row), count(versionCount, "{n} version", "{n} versions"), size(byteTotal), t("changed {date}", { date: when(updatedAt) }), states.join(", ") || t("live")].map(oneLine).join("\t");
+  return [slug, title, ownerName(row), count(versionCount, "{n} version", "{n} versions"), size(byteTotal), updatedAt === null ? t("changed just now") : t("changed {date}", { date: when(updatedAt) }), states.join(", ") || t("live")].map(oneLine).join("\t");
 }
 
 /**
@@ -44,24 +44,26 @@ const restored = () => [
 ];
 const deleted = () => [
   t("Nobody can open it any more, not even its owner or an administrator. Its links stop working."),
-  t("Its versions, access, links, comments and shared data are kept for a time that the server sets (see the setup in: reslope admin status). Until then \"admin artifacts undelete\" brings it back."),
-  t("After that the server removes its files, comments and shared data, and nobody can recover it."),
+  t("Its versions, access, links, comments and shared data are kept for a time that the server sets (see the setup in: reslope admin status). \"admin artifacts undelete\" brings it back until the server starts to remove its files."),
+  t("From then on nobody can recover it, although it may still be listed as deleted. Comments and shared data are removed too."),
   t("Nobody gets a message. The reason is only in the log of the administrators."),
 ];
 const recovered = (row: AdminArtifact) => [
   t("It comes back under the same address, with its versions, access, links, comments and shared data."),
   ...row.takenDownAt === null ? [] : [t("It is still taken down, as before it was deleted. \"admin artifacts restore\" ends that.")],
 ];
+/** `row` is the artifact before, with the state it has now. While it is taken down, permissions.ts refuses every write of an account. */
 const owned = (row: AdminArtifact, person: string, workspace: string) => [
-  t("{person} becomes the owner, with full control: they can edit, share and delete it.", { person }),
+  row.takenDownAt === null ? t("{person} becomes the owner, with full control: they can edit, share and delete it.", { person })
+    : t("{person} becomes the owner. It is still taken down: they can open it now, but edit, share and delete it only after it is restored.", { person }),
   ...row.tenantId === ANONYMOUS ? [
     t("It moves to the workspace {workspace}.", { workspace }),
     t("The anonymous author loses control: the edit token ends, and so does the access of the browser it was published from."),
   ] : [],
-  t("Who can open it stays as it is."),
-  // An artifact without an owner has no viewers who edit: viewerEditSql in src/lib/sharing-sql.ts.
-  ...row.visibility === "private" ? [] : [t("From now on, people who can open it and are signed in can also edit it, unless the workspace or the server limits viewers to reading.")],
-  ...row.takenDownAt === null ? [] : [t("It is still taken down.")],
+  t("The settings of its main link and its separate links stay as they are."),
+  // viewerEditSql in src/lib/sharing-sql.ts. Always said: the server stores a link for the team as private, so the list cannot tell.
+  row.takenDownAt === null ? t("From now on, signed-in people who can open it through its main link can also edit it, unless the artifact, its workspace or the server limits viewers to reading.")
+    : t("Once it is restored, signed-in people who can open it through its main link can also edit it, unless the artifact, its workspace or the server limits viewers to reading."),
   t("This cannot be undone from here: the server gives an owner only to an artifact without one."),
 ];
 /** Where artifacts without an owner live, and where they go when they get one. */
@@ -81,7 +83,8 @@ interface Change {
   unchecked?: string;
 }
 
-export function administerArtifacts(admin: Command, session: Session, { asAdmin, save, reports }: AdminTools, account: (c: ReslopeClient, person: string) => Promise<AdminAccount>) {
+export function administerArtifacts(admin: Command, session: Session, { asAdmin, save, reports }: AdminTools,
+  { account, search }: { account: (c: ReslopeClient, person: string) => Promise<AdminAccount>; search: (c: ReslopeClient, q: string) => Promise<AdminAccount[]> }) {
   const { next, repair, confirmation } = session;
   const { changed: report, unchanged, page } = reports("artifact", { view: artifactView, line: artifactLine, name: artifactName });
   const artifacts = admin.command("artifacts").description(t("Find any artifact on the server, take it down, delete it, bring it back, and give one without an owner an owner"));
@@ -93,7 +96,7 @@ export function administerArtifacts(admin: Command, session: Session, { asAdmin,
     .addOption(new Option("--state <state>", t("live (default), taken-down or deleted")).choices(["live", "taken-down", "deleted"]))
     .option("--limit <n>", t("artifacts per page (1-200, default 50)"), range(PAGE, "limit must be an integer from 1 to 200"))
     .option("--cursor <cursor>", t("nextCursor from the previous page; keep the other options"), checkCursor)
-    .addHelpText("after", t("The titles of private artifacts appear here too. \"live\" means everything that is not deleted, so it includes what is taken down; each row shows its own state. \"deleted\" lists what can still be recovered."))
+    .addHelpText("after", t("The titles of private artifacts appear here too. \"live\" means everything that is not deleted, so it includes what is taken down; each row shows its own state. \"deleted\" lists what can be recovered until the server starts to remove its files; it may still be listed after that."))
     .action(({ query, owner, withoutOwner, state, limit = 50, cursor = 0 }: { query?: string; owner?: string; withoutOwner?: true; state?: State; limit?: number; cursor?: number }) => asAdmin(async c => {
       if (owner !== undefined && !owner.trim()) usage("--owner needs an email address or a user ID");
       const ownerId = owner?.includes("@") ? (await account(c, owner)).id : owner?.trim();
@@ -102,10 +105,13 @@ export function administerArtifacts(admin: Command, session: Session, { asAdmin,
         found: "Artifacts {from} to {end} of {total}:", none: "No artifacts match." });
     }));
 
-  /** The search also finds parts of titles, slugs and addresses, so the whole slug is compared here. */
+  /**
+   * The search also finds parts of titles, slugs and addresses, so the whole slug is compared here.
+   * Each list has one state. Somebody can recover the artifact between the two, so the live ones are read again.
+   */
   async function find(c: ReslopeClient, slug: string) {
-    for (const state of ["live", "deleted"] as const) {
-      const rows = await everyRow(page => c.adminArtifacts({ q: slug.slice(0, PAGE), state, ...page }).then(({ sites, total }) => ({ rows: sites, total })));
+    for (const state of ["live", "deleted", "live"] as const) {
+      const rows = await everyRow(page => c.adminArtifacts({ q: searchText(slug), state, ...page }).then(({ sites, total }) => ({ rows: sites, total })));
       const row = rows.find(row => row.slug === slug);
       if (row) return row;
     }
@@ -114,15 +120,21 @@ export function administerArtifacts(admin: Command, session: Session, { asAdmin,
     const slug = name.trim();
     if (!slug) usage("Name the artifact by its slug");
     const row = await find(c, slug);
-    if (!row) throw new CliError(t("No artifact has the slug {slug}. Once the server has removed the files of a deleted artifact, it is not listed any more and cannot come back.", { slug }), EXIT.failed,
-      { code: "not_found", next: next(["admin artifacts list", ...flag("query", slug)].join(" ")) });
+    if (!row) throw new CliError(t("No artifact has the slug {slug}. A deleted artifact whose files the server has removed is not listed any more and cannot come back.", { slug }), EXIT.failed,
+      { code: "not_found", next: next(["admin artifacts list", ...flag("query", searchText(slug))].join(" ")) });
     return row;
   }
-  /** Somebody may take the time to answer. What they said yes to must still be there, with the same owner. */
-  async function sameAgain(c: ReslopeClient, before: AdminArtifact) {
+  /**
+   * Somebody may take the time to answer, and what they said yes to must still be so. `settled` comes first:
+   * it reports an artifact that somebody else has already changed in the same way.
+   */
+  async function stillSo(c: ReslopeClient, before: AdminArtifact, settled: (now: AdminArtifact) => boolean) {
     const now = await find(c, before.slug);
-    if (now?.id === before.id && now.ownerId === before.ownerId) return now;
-    throw new CliError(t("Nothing was changed, because the artifact is not the one you saw any more: {artifact}", { artifact: now ? artifactName(now) : t("the server does not list it") }), EXIT.changed);
+    if (now?.id === before.id) {
+      if (settled(now)) return false;
+      if (stateOf(now) === stateOf(before) && (["ownerId", "visibility", "tenantId"] as const).every(key => now[key] === before[key])) return true;
+    }
+    throw new CliError(t("Nothing was changed. The artifact, or its owner, state, visibility or workspace, is not as you saw it any more: {artifact}", { artifact: now ? artifactLine(now) : t("the server does not list it") }), EXIT.changed);
   }
   function refuseDeleted(row: AdminArtifact, exit: number) {
     if (row.deletedAt === null) return;
@@ -150,7 +162,7 @@ export function administerArtifacts(admin: Command, session: Session, { asAdmin,
       }
       if (confirm) {
         await confirm([t(question!, { artifact: artifactName(before) }), ...effects({ ...before, ...preview(before, reason) })]);
-        if (!yes && settled(await sameAgain(c, before), EXIT.changed)) return;
+        if (!yes && !await stillSo(c, before, now => settled(now, EXIT.changed))) return;
       }
       let after: AdminArtifact;
       try {
@@ -188,31 +200,31 @@ export function administerArtifacts(admin: Command, session: Session, { asAdmin,
       preview: () => ({ takenDownAt: null, takenDownReason: null }), send: (c, slug, reason) => c.setArtifactState(slug, { takenDown: false }, reason),
     }, flags));
 
-  artifacts.command("delete").description(t("Delete an artifact of anybody. It can be recovered until the server removes its files"))
+  artifacts.command("delete").description(t("Delete an artifact of anybody. It can be recovered until the server starts to remove its files"))
     .argument("<slug>", slug).requiredOption("--reason <text>", t("why; only administrators see it, in the log"), checkReason)
     .option("--dry-run", dry).option("--yes", sure)
-    .addHelpText("after", asks + " " + t("How long a deleted artifact is kept is a setting of the server; the setup in \"reslope admin status\" shows it. After that nobody can recover it."))
+    .addHelpText("after", asks + " " + t("How long a deleted artifact is kept is a setting of the server; the setup in \"reslope admin status\" shows it. Once the server has started to remove its files, nobody can recover it, although it may still be listed."))
     .action((name: string, flags: Flags) => change(name, {
       title: t("Deleted"), question: "Delete {artifact}?", from: ["live", "taken-down"], done: ["deleted"], effects: deleted,
       preview: () => ({ deletedAt: Date.now() }), send: (c, slug, reason) => c.deleteAsAdmin(slug, reason!),
     }, flags));
 
-  artifacts.command("undelete").description(t("Recover a deleted artifact, as long as the server has not removed its files"))
+  artifacts.command("undelete").description(t("Recover a deleted artifact, until the server starts to remove its files"))
     .argument("<slug>", slug).option("--reason <text>", t("why, for the log"), checkReason).option("--dry-run", dry)
-    .addHelpText("after", t("It does not matter who deleted it. An artifact that was taken down before comes back taken down."))
+    .addHelpText("after", t("It does not matter who deleted it. An artifact that was taken down before comes back taken down. A deleted artifact may still be listed when it cannot be recovered any more."))
     .action((name: string, flags: Omit<Flags, "reason"> & { reason?: string }) => change(name, {
       title: t("Recovered"), from: ["deleted"], done: ["live", "taken-down"], effects: recovered,
       preview: () => ({ deletedAt: null }), send: (c, slug, reason) => c.setArtifactState(slug, { deleted: false }, reason),
       unchecked: t("The server refuses this once it has started to remove the files."),
     }, flags));
 
+  const verified = async (c: ReslopeClient, email: string) => (await search(c, searchText(email))).filter(row => row.emailVerified && row.email?.toLowerCase() === email.toLowerCase());
   /** The account that the server would take for this address: it has to be the only one that has verified it. */
-  async function recipient(c: ReslopeClient, email: string, row: AdminArtifact) {
-    const accounts = await everyRow(page => c.adminUsers({ q: email.slice(0, PAGE), ...page }).then(({ users, total }) => ({ rows: users, total })));
-    const [person, ...others] = accounts.filter(row => row.emailVerified && row.email?.toLowerCase() === email.toLowerCase());
-    const refuse = (message: string, code: string): never => { throw new CliError(message, EXIT.failed, { code }); };
+  function recipient([person, ...others]: AdminAccount[], email: string, row: AdminArtifact, exit: number) {
+    const refuse = (message: string, code: string): never => { throw new CliError(message, exit, { code }); };
     if (!person) return refuse(t("No account has signed in with the verified address {email}. The new owner has to sign in once first.", { email }), "user_not_found");
-    if (others.length) return refuse(t("{count} accounts have the verified address {email}, and the server does not say which of them would get the artifact. Nothing was changed.", { count: others.length + 1, email }), "several_accounts");
+    if (others.length) return refuse(t("{count} accounts have the verified address {email}: {ids}. The server takes only an address, so nobody can say here which of them gets the artifact. Nothing was changed.",
+      { count: others.length + 1, email, ids: [person, ...others].map(row => row.id).join(", ") }), "several_accounts");
     if (person.disabledAt !== null) return refuse(t("The account {email} ({id}) is disabled.", { email, id: person.id }), "account_disabled");
     const target = row.tenantId === ANONYMOUS ? SHARED : row.tenantId, workspace = person.memberships.find(member => member.id === target);
     if (!workspace) return refuse(t("{email} is not a member of the workspace {id}, where the artifact would be. This adds them, and makes it their default workspace: {command}",
@@ -230,31 +242,41 @@ export function administerArtifacts(admin: Command, session: Session, { asAdmin,
       return asAdmin(async c => {
         const before = await artifact(c, name);
         refuseDeleted(before, EXIT.failed);
-        /** Whether the artifact already belongs to this address. */
-        const theirs = (row: AdminArtifact) => row.ownerId !== null && row.ownerEmail?.toLowerCase() === email.toLowerCase();
         const taken = (row: AdminArtifact, exit: number) => new CliError(t("The artifact already has an owner, and the server does not replace one: {artifact}", { artifact: artifactName(row) }), exit, { code: "already_owned" });
-        if (theirs(before)) return unchanged(before);
-        if (before.ownerId !== null) throw taken(before, EXIT.failed);
-        const { person, workspace } = await recipient(c, email, before), newOwner = oneLine(`${person.email} (${person.id})`);
-        const title = t("Owner set"), effects = owned(before, newOwner, `${workspace.name} (${workspace.id})`);
+        const accounts = await verified(c, email);
+        if (before.ownerId !== null) {
+          if (accounts.length === 1 && accounts[0].id === before.ownerId) return unchanged(before);
+          throw taken(before, EXIT.failed);
+        }
+        const { person, workspace } = recipient(accounts, email, before, EXIT.failed), newOwner = oneLine(`${person.email} (${person.id})`);
+        const title = t("Owner set"), effects = (row: AdminArtifact) => owned(row, newOwner, `${workspace.name} (${workspace.id})`);
+        /** Whether somebody else gave it to the same account. Another owner stays. */
+        const settled = (row: AdminArtifact) => {
+          if (row.ownerId === null) return false;
+          if (row.ownerId !== person.id) throw taken(row, EXIT.changed);
+          unchanged(row);
+          return true;
+        };
         const after = { ...before, tenantId: workspace.id, ownerId: person.id, ownerEmail: person.email, ownerName: person.displayName };
-        if (dryRun) return report({ title, before, after, effects, dryRun, unchecked: t("The server refuses this if the workspace is disabled.") });
-        await confirm([t("Give {artifact} to {person}?", { artifact: artifactName(before), person: newOwner }), ...effects]);
+        if (dryRun) return report({ title, before, after, effects: effects(before), dryRun, unchecked: t("The server refuses this if the workspace is disabled.") });
+        await confirm([t("Give {artifact} to {person}?", { artifact: artifactName(before), person: newOwner }), ...effects(before)]);
         if (!yes) {
-          refuseDeleted(await sameAgain(c, before), EXIT.changed);
-          const now = await recipient(c, email, before);
+          if (!await stillSo(c, before, now => { refuseDeleted(now, EXIT.changed); return settled(now); })) return;
+          const now = recipient(await verified(c, email), email, before, EXIT.changed);
           if (now.person.id !== person.id) throw new CliError(t("{email} belongs to another account now: {id}. Nothing was changed.", { email, id: now.person.id }), EXIT.changed);
         }
         let ownerId: string;
         try { ({ ownerId } = await save(() => c.setArtifactOwner(before.slug, email))); }
         catch (error) {
           const now = answer(error)?.status === 409 ? await find(c, before.slug) : undefined;
-          if (now && theirs(now)) return unchanged(now);
-          if (now?.ownerId) throw taken(now, EXIT.changed);
+          if (now?.id === before.id && settled(now)) return;
           throw error;
         }
         if (ownerId !== person.id) throw new CliError(t("The address moved to another account meanwhile, and the server gave the artifact to that one: {id}. This cannot be undone from here.", { id: ownerId }), EXIT.changed);
-        report({ title, before, after, effects });
+        // The answer has only the owner. If this read fails, the owner is set all the same, and the time of the change is not known.
+        const read = await find(c, before.slug).catch(() => undefined), now = read?.id === before.id ? read : { ...after, updatedAt: null };
+        if (now.ownerId !== person.id || now.deletedAt !== null) throw new CliError(t("The change was saved, but somebody else changed the artifact again: {artifact}", { artifact: artifactLine(now) }), EXIT.changed);
+        report({ title, before, after: now, effects: effects({ ...before, takenDownAt: now.takenDownAt }) });
       });
     });
 }
