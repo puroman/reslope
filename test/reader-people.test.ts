@@ -85,17 +85,22 @@ it("heads a shared collection with the name its owner has for everybody, or for 
   expect(await owner()).toMatchObject({ state: "ready", owner: "Ada Lind" });
 });
 
+/** Opens the discussion of the artifact to everybody. The answer starts a thread. */
+async function discussion(owner: Member, { slug, siteId, versionId }: { slug: string; siteId: string; versionId: string }) {
+  const path = `/api/v1/artifacts/${slug}`, { revision } = await made("GET", path + "/main-sharing", owner.headers);
+  await made("PUT", path + "/main-sharing", owner.headers, { action: "custom", policy: { audience: "public", comments: true }, expectedRevision: revision });
+  return async (who: Member, body: string) => (await made("POST", path + "/comments", who.headers, { scope: { siteId, versionId, entry: { kind: "main" } },
+    clientRequestId: randomUUID(), body, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } })).thread;
+}
+
 it("names the people of a discussion, a like and a version by the same rule", async () => {
   const { ada, ben, eve, slug, siteId, versionId } = await start(), path = `/api/v1/artifacts/${slug}`;
   /** Ada and Ben both published this version. */
   const call = (everybody: string | null) => Promise.all([ada, ben].map(who => name(who, "login@mail.example.com", everybody)));
   await call(null);
-  const { revision } = await made("GET", path + "/main-sharing", ada.headers);
-  await made("PUT", path + "/main-sharing", ada.headers, { action: "custom", policy: { audience: "public", comments: true }, expectedRevision: revision });
-  const write = async (body: string) => (await made("POST", path + "/comments", ben.headers, { scope: { siteId, versionId, entry: { kind: "main" } },
-    clientRequestId: randomUUID(), body, anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } })).thread;
-  await write("Still open");
-  const thread = await write("Mind the gap");
+  const write = await discussion(ada, { slug, siteId, versionId });
+  await write(ben, "Still open");
+  const thread = await write(ben, "Mind the gap");
   await made("PATCH", `${path}/comments/${thread.id}/status`, ben.headers, { status: "resolved", expectedRevision: thread.revision });
   await made("PUT", path + "/likes", ben.headers, { liked: true });
 
@@ -111,4 +116,30 @@ it("names the people of a discussion, a like and a version by the same rule", as
   await call("Ben Ortiz");
   expect([await naming("Ben Ortiz"), await naming("Ben Ortiz", stranger.headers)]).toEqual([4, 6]);
   expect([await naming("login@mail.example.com"), await naming("login@mail.example.com", stranger.headers)]).toEqual([0, 0]);
+});
+
+it("suggests and announces people by the same rule", async () => {
+  const { ada, ben, eve, slug, siteId, versionId } = await start(), path = `/api/v1/artifacts/${slug}`;
+  const write = await discussion(ada, { slug, siteId, versionId }), stranger = await member();
+  await leaves(stranger);
+  await name(ben, "ben.login", null);
+  await write(ben, "Mind the gap");
+  const reply = (who: Member, thread: string, body: string, mentions: object[] = []) =>
+    made("POST", `${path}/comments/${thread}/messages`, who.headers, { clientRequestId: randomUUID(), body, mentions });
+  const threads = new Map<Member, string>();
+  for (const who of [eve, stranger]) {
+    const { id } = await write(who, "A question");
+    threads.set(who, id);
+    await reply(ben, id, "An answer");
+  }
+  const suggested = async (who: Member, q: string) => names((await made("GET", `${path}/comments/mentions?versionId=${versionId}&q=${q}`, who.headers)).items
+    .map(({ label }: { label: string }) => ({ name: label })));
+  const announced = async (who: Member) => (await made("GET", "/api/v1/notifications", who.headers)).items.map(({ author }: { author: string | null }) => author);
+  expect([await suggested(eve, "ben"), await announced(eve)]).toEqual([["ben.login"], ["ben.login"]]);
+  expect([await suggested(stranger, "ben"), await announced(stranger)]).toEqual([[], [null]]);
+
+  await name(ben, "ben.login", "Ben Ortiz");
+  expect([await suggested(stranger, "ben"), await suggested(stranger, "login"), await announced(stranger)]).toEqual([["Ben Ortiz"], [], ["Ben Ortiz"]]);
+  await reply(stranger, threads.get(stranger)!, "@Ben Ortiz", [{ userId: ben.id, label: "Ben Ortiz", start: 0, end: 10 }]);
+  expect(await announced(ben)).toHaveLength(1);
 });

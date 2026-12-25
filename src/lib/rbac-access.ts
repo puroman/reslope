@@ -48,7 +48,7 @@ export async function peopleTenants(session: Pick<Session, "userId" | "guest"> |
 }
 
 /** The column over `u` with the name of a person that this account may see beside the artifact. */
-export async function nameColumn(session: Session | null, { tenantId }: Pick<Site, "tenantId">) {
+export async function nameColumn(session: Pick<Session, "userId" | "guest"> | null, { tenantId }: Pick<Site, "tenantId">) {
   return (await peopleTenants(session)).has(tenantId) ? "u.display_name" : "u.public_display_name";
 }
 
