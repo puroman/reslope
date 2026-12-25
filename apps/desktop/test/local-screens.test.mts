@@ -337,6 +337,13 @@ it("goes on without its window on macOS, and shows it again as it was", onMac, a
   await shown();
   await until(async () => await inFront() === 1, "The server is not back");
 
+  // A download asks in front of the window where to save it.
+  await app.ask("shut");
+  await gone();
+  await app.ask("run", 1, `void Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["x"], { type: "application/octet-stream" })), download: "x" }).click()`);
+  await shown();
+  assert.deepEqual(await offers(), on);
+
   // Opening the app a second time shows the window of the first.
   await app.ask("shut");
   await gone();

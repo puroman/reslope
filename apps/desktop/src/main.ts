@@ -455,6 +455,7 @@ async function start() {
           void state().then(ownView.sendState);
         },
         onAddress: () => { if (server.view === shown) refreshMenu(); },
+        onDownload: () => { if (hidden) toFront(); },
         onTrouble: trouble => {
           if (views.get(id) !== server) return;
           if (trouble) troubles.set(id, trouble);
