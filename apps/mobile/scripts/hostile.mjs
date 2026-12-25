@@ -36,7 +36,7 @@ const passes = {
   behind: "^dialog.behind",
   sheet: "^dialog.behind",
   // The app shows another screen while a dialog is open.
-  left: "^dialog.alert",
+  left: "^dialog.behind",
   // The person wants to go back between two of many dialogs, and opens another page.
   loop: "^dialog.(loop|after)",
 };
@@ -297,10 +297,12 @@ const others = {
     if (await asked()) through("dialog.behind", "a dialog over a sheet of the app");
   },
   async left() {
+    // An iPhone's dialog waits for its answer, whatever is behind it by then.
+    if (values.ios) return;
     await load();
-    for (const end = Date.now() + 20_000; !asks(await look()); await pause(300)) if (Date.now() > end) return open("dialog.alert", "no dialog came");
+    for (const end = Date.now() + 20_000; !asks(await look()); await pause(300)) if (Date.now() > end) return open("dialog.behind", "no dialog came");
     await state("first-typing");
-    await cleared("dialog.alert", "it stayed over another screen");
+    await cleared("dialog.behind", "it stayed over another screen");
   },
   async loop() {
     await state("first-typing", "--relaunch");
