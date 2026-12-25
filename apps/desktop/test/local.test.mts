@@ -9,7 +9,7 @@ import { Ended, reasons, watch, type LocalState, type Run, type Start } from "..
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
 
 /** A library whose programs do what the test says. Each start waits for `up` or `fail`. */
-function fake(options: { pauses?: number[]; steady?: number } = {}) {
+function fake(options: { pauses?: number[]; steady?: number; rival?: number } = {}) {
   const states: LocalState[] = [], said: string[] = [];
   const starts: { up(address?: string): void; fail(reason: Ended["reason"]): void; end(reason: Ended["reason"]): void; signal: AbortSignal }[] = [];
   let running = 0, stops = 0;
@@ -31,7 +31,7 @@ function fake(options: { pauses?: number[]; steady?: number } = {}) {
       end: reason => end(new Ended(reason, "It ended: " + reason)),
     });
   });
-  const local = watch(start, { say: text => said.push(text), changed: () => states.push(local.state()), pauses: [1, 1, 1], ...options });
+  const local = watch(start, { say: text => said.push(text), changed: () => states.push(local.state()), pauses: [1, 1, 1], rival: 0, ...options });
   const started = async (count: number) => { for (const end = Date.now() + 2000; starts.length < count; await pause(1)) assert.ok(Date.now() < end, `Start ${count} did not come`); return starts[count - 1]; };
   const is = async (what: LocalState["is"]) => { for (const end = Date.now() + 2000; local.state().is !== what; await pause(1)) assert.ok(Date.now() < end, `${what}, not ${local.state().is}`); return local.state(); };
   return { local, states, said, starts, started, is, running: () => running, stops: () => stops };
@@ -92,6 +92,26 @@ it("does not try again what cannot change by itself", async () => {
     await pause(10);
     assert.equal(starts.length, 1);
   }
+});
+
+it("waits for another app that may still be ending, without counting it as a failure", async () => {
+  const { local, states, started, is } = fake({ rival: 500 });
+  void local.start();
+  (await started(1)).fail("in-use");
+  (await started(2)).fail("in-use");
+  (await started(3)).up();
+  await is("running");
+  assert.ok(states.every(state => state.is === "running" || state.is === "starting" && state.restart === 0), JSON.stringify(states));
+  await local.stop();
+
+  const other = fake({ rival: 300 });
+  void other.local.start();
+  for (let count = 1; other.local.state().is !== "stopped"; count++) {
+    (await other.started(count)).fail("in-use");
+    await pause(250);
+  }
+  const stopped = other.local.state();
+  assert.deepEqual(stopped.is === "stopped" && [stopped.reason, stopped.restarts, other.starts.length], ["in-use", 0, 3]);
 });
 
 it("counts from the first restart again after a good while", async () => {

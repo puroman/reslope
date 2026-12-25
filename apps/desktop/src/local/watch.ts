@@ -11,7 +11,7 @@ export const reasons = {
   failed: t("The library could not be started. The log says more."),
 };
 export type Reason = keyof typeof reasons;
-/** Another try would end the same way. */
+/** Another try would end the same way. For "in-use" that is so only after `rival`. */
 const lasting: Reason[] = ["in-use", "newer", "parts"];
 
 /** Why a start failed, or a library that ran has ended. */
@@ -43,10 +43,15 @@ interface Options {
   pauses?: number[];
   /** After running this long, the next failure counts as the first one again. */
   steady?: number;
+  /**
+   * How long a library that is in use counts as one that is still ending. When the app is opened again right after a quit, its own programs can have it:
+   * the server for 6 s, and then the database for up to 20 s, until the keeper uses force.
+   */
+  rival?: number;
 }
 
 /** Keeps the library running. The database and the server start and stop together, so there is one state and one way back. */
-export function watch(start: Start, { say, changed, pauses = [500, 3000, 9000], steady = 5 * 60_000 }: Options) {
+export function watch(start: Start, { say, changed, pauses = [500, 3000, 9000], steady = 5 * 60_000, rival = 30_000 }: Options) {
   let state: LocalState = { is: "off" }, control = new AbortController(), work: Promise<void> = Promise.resolve();
   function become(next: LocalState) {
     state = next;
@@ -55,22 +60,28 @@ export function watch(start: Start, { say, changed, pauses = [500, 3000, 9000], 
 
   async function run(signal: AbortSignal) {
     const stopped = new Promise<null>(done => signal.addEventListener("abort", () => done(null)));
-    for (let restarts = 0; !signal.aborted;) {
+    for (let restarts = 0, since = Date.now(); !signal.aborted;) {
       let ended: Ended | null;
       try {
-        const opened = await start((step, first) => { if (!signal.aborted) become({ is: "starting", first, step, restart: restarts }); }, signal), since = Date.now();
+        const opened = await start((step, first) => { if (!signal.aborted) become({ is: "starting", first, step, restart: restarts }); }, signal);
+        since = Date.now();
         if (!signal.aborted) become({ is: "running", address: opened.address, since });
         ended = await Promise.race([opened.ended, stopped]);
         if (ended && Date.now() - since >= steady) restarts = 0;
         // The rest of it is stopped before anybody hears that it can be started again.
         if (ended) say(ended.message);
         await opened.stop();
+        since = Date.now();
       } catch (error) {
         ended = error instanceof Ended ? error : new Ended("failed", String(error));
         if (!signal.aborted) say(ended.message);
       }
       if (signal.aborted) return;
       const { reason } = ended!;
+      if (reason === "in-use" && Date.now() - since < rival) {
+        await pause(200, null, { signal }).catch(() => {});
+        continue;
+      }
       if (lasting.includes(reason) || restarts >= pauses.length) {
         say(`Stopped. ${reasons[reason]}`);
         return become({ is: "stopped", at: Date.now(), reason, restarts });
