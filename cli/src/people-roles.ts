@@ -209,7 +209,7 @@ export function peopleAndRoles(session: Session) {
         const { createdAt, updatedAt } = dates.find(({ id }) => id === row.id) ?? {};
         return { who: holder(row), role: ourRole(row.roleId), since: createdAt ?? null, changedAt: updatedAt ?? null };
       });
-      emit({ slug, title, owner: whoView(person(owner)), roles: rows.map(({ who, ...row }) => ({ ...whoView(who), ...row })), addressesShown: canManageMembers }, () => lines([cells(`${titled(slug, title)}`), cells("owner", whoText(person(owner))),
+      emit({ slug, title, owner: whoView(person(owner)), roles: rows.map(({ who, ...row }) => ({ ...whoView(who), ...row })), addressesShown: canManageMembers }, () => lines([cells(titled(slug, title)), cells("owner", whoText(person(owner))),
         ...rows.map(({ who, role, since, changedAt }) => cells(role, whoText(who), ...since === null ? [] : [t("since {date}", { date: when(since) })], ...since === changedAt || changedAt === null ? [] : [t("changed {date}", { date: when(changedAt) })])),
         ...rows.length ? [] : [t("Nobody else has a role.")], ...canManageMembers ? [] : [t("Addresses are not shown, because you cannot change roles here now.")]]));
     });

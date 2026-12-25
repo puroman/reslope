@@ -520,6 +520,13 @@ it("says what is missing: the power, the role, or a newer server", async ({ serv
   expect(state.followed.get(slug)).toMatchObject({ audience: "private" });
 });
 
+it("names the same power again when it has ended", async ({ server }) => {
+  const { slug, access, name } = await dora(server, ["artifacts"]);
+  for (const row of server.state.tokens.values()) if (row.scopes) row.ended = "token_expired";
+  expect(await access("show", slug)).toMatchObject({ code: 3, error: { code: "token_expired", next: `reslope --account=${name} login --allow artifacts`, message: expect.not.stringContaining("--allow admin") } });
+  expect(server.state.adminLog).toEqual([]);
+});
+
 it("tells an administrator of a workspace that it may be taken down, and never that nobody has a role", async ({ server }) => {
   const { slug, access } = await dora(server);
   server.state.takenDown.add(slug);
