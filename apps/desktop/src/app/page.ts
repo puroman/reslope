@@ -282,10 +282,10 @@ const screens = {
     h("div", { class: "scroll" }, h("div", { class: "col" },
       h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, t("You sign in to each server separately."))),
         h("button", { type: "button", class: "btn", "data-first": true, click: () => go("add") }, icon("plus"), t("Add server"))),
-      state.servers.length > 0 && h("div", { class: "rows" }, ...state.servers.map(({ id, name, address, saved }) => h("div", { class: "row", "data-id": id },
-        h("div", { class: "main" }, h("b", {}, name), h("small", {}, saved ? address : t("{address} · until you quit", { address }))),
+      state.servers.length > 0 && h("div", { class: "rows" }, ...state.servers.map(({ id, name, address, account, title, shared, saved }) => h("div", { class: "row", "data-id": id },
+        h("div", { class: "main" }, h("b", {}, name), h("small", {}, !saved ? t("{address} · until you quit", { address }) : shared && account ? `${address} · ${account}` : address)),
         button(t("Open"), "btn sm", () => openServer(id)),
-        button(icon("trash"), "btn ghost icon", () => askToRemove(id), { "aria-label": t("Remove {name}", { name }) }))))))),
+        button(icon("trash"), "btn ghost icon", () => askToRemove(id), { "aria-label": t("Remove {name}", { name: title }) }))))))),
 };
 
 function strip() {
@@ -294,21 +294,32 @@ function strip() {
     return h("header", { class: "strip" }, h("button", { type: "button", class: "back", click: () => go(null) }, icon("arrow-left", 14),
       h("span", {}, server ? t("Back to {name}", { name: server.name }) : t("Back"))));
   }
-  const alone = state.servers.length < 2;
-  return h("header", { class: "strip" }, h("button", { type: "button", class: "switch", "data-alone": alone, "aria-haspopup": "menu",
-    "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
-  h("b", {}, server?.name ?? t("No server yet")), server && server.address !== server.name && h("span", {}, server.address), !alone && icon("chevrons-up-down", 14)));
+  // Two servers can have the same name, and then only the address tells them apart.
+  const namesake = server && state.servers.some(({ name, address }) => name === server.name && address !== server.address);
+  const about = !server ? [] : server.account ? [namesake && server.address, server.account] : [server.address];
+  return h("header", { class: "strip" }, h("button", { type: "button", class: "switch", title: server?.title, "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
+    h("b", {}, server?.name ?? t("No server yet")), ...about.map(text => text && text !== server!.name && h("span", {}, text)), icon("chevrons-up-down", 14)));
 }
+
+/** A long account goes on in the next line at its "@". */
+const breakable = (account: string): Child[] => account.split(/(?=@)/).flatMap((part, index) => index ? [h("wbr"), part] : [part]);
 
 function switcher() {
   const key = state.mac ? "⌘" : "Ctrl+";
   const item = (name: string, label: string, click: () => void, hint?: string) =>
     h("button", { type: "button", role: "menuitem", click }, icon(name), h("span", {}, label), hint && h("kbd", {}, hint));
   return h("div", { class: "menu", role: "menu", "aria-label": t("Servers"), keydown: moveInMenu },
-    ...state.servers.map(({ id, name, address, current }, index) => h("button", { type: "button", class: "conn", role: "menuitemradio", "data-id": id,
-      "aria-checked": String(current), click: () => openServer(id) },
-    icon("check", 16, current ? "on" : "off"), h("span", { class: "what" }, h("b", {}, name), address !== name && h("small", {}, address)),
-    index < 9 && h("kbd", {}, key + (index + 1)))),
+    ...state.servers.flatMap(({ id, name, address, account, title, shared, current }, index, list) => {
+      const about = address !== name && h("small", {}, address);
+      return [
+        // A server with several accounts stands once above them.
+        shared && list[index - 1]?.address !== address && h("div", { class: "server", role: "presentation" }, h("b", {}, name), about),
+        h("button", { type: "button", class: shared ? "conn under" : "conn", role: "menuitemradio", "data-id": id, "aria-checked": String(current), "aria-label": shared && title,
+          click: () => openServer(id) },
+        icon("check", 16, current ? "on" : "off"), h("span", { class: "what" }, ...shared ? [h("span", {}, ...breakable(account ?? address))] : [h("b", {}, name), about]),
+        index < 9 && h("kbd", {}, key + (index + 1))),
+      ];
+    }),
     state.servers.length > 0 && h("hr"),
     item("plus", t("Add server"), () => go("add")), item("settings", t("Settings"), () => go("servers"), key + ","));
 }
@@ -333,7 +344,7 @@ function removeDialog() {
     document.querySelector<HTMLElement>(`[data-id="${server.id}"] .icon`)?.focus();
   };
   return h("div", { class: "scrim" }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "remove" },
-    h("div", { class: "body" }, h("h2", { id: "remove" }, t("Remove {name}?", { name: server.name })), h("p", { class: "lead" }, server.address),
+    h("div", { class: "body" }, h("h2", { id: "remove" }, t("Remove {name}?", { name: server.name })), h("p", { class: "lead" }, server.address), server.shared && server.account && h("p", { class: "lead" }, server.account),
       h("ul", {}, h("li", {}, icon("server"), t("The artifacts stay on the server.")),
         h("li", {}, icon("trash"), t("What this app stored for this server on this computer is removed too, such as your sign-in and cookies.")))),
     h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(t("Remove"), "btn danger", () => {
@@ -349,6 +360,8 @@ function draw() {
   const name = showing(), dialog = removeDialog();
   // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
   const under = [strip(), name ? screens[name]() : h("div")];
+  // The cards of two servers can look the same, and the buttons of each mean its own server.
+  if (!screen) under[1].setAttribute("data-server", current()?.id ?? "");
   if (dialog) for (const part of under) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(dialog ? [dialog] : [])];

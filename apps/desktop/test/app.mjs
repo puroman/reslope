@@ -156,6 +156,7 @@ const actions = {
   },
   /** Chooses an item of the menu bar. */
   menu: (menu, label) => Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(),
+  labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
   /** A click on the app in the Dock. */
   activate: () => { app.emit("activate", {}, false); },
