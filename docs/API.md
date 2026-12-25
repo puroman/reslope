@@ -300,7 +300,8 @@ All addresses start with `/api/v1`.
 - **With the scope but without the role** you get `403` with the code `role_required`. A new token does not help.
 - **For a role you may not know about** you get `404`, as for an ID that does not exist: `/authorization/bindings/<id>` for a role on a workspace you do not administer, and everything under `/authorization/` about an artifact you cannot open.
 - **Never, with any scope:** create a token, approve a device or an app, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The one exception is what `artifacts` opens. The addresses under `/api/v1/artifacts/` stay closed, also with that scope. The tools of an agent and the tokens of apps gain nothing either.
-- **The log names the token.** The server's log and the record of a workspace have `token` with its `id` and `name`, next to the person. It is `null` for a browser and in older entries.
+- **The log names the token.** The server's log and the record of a workspace have `token` with its `id` and `name`, next to the person. It is `null` for a browser and in older entries. Every entry for a change made with a personal token has it, also without a scope: publishing, the main link, comments and data. Servers up to 0.3.9 leave it out for those.
+- **A personal token that its person ends, or that ends itself, is in the record** of the person's default workspace as `token.end`, and an app that they disconnect as `app.disconnect`. An app that ends its own access at `/oauth/revoke` is not. The target is its ID, and the reason has its name. Servers up to 0.3.9 do not record it.
 
 ## Administer a server
 
@@ -321,10 +322,12 @@ These operations use addresses under `/api/v1/admin/`. Reads return the current 
 - `id`, `createdAt` and `action`, for example `user.disable`. New actions can appear.
 - `actorKind`: `user`, `token` (the operator token) or `system` (the server itself), and `actorUserId`, which is `null` unless it is a `user`.
 - `token`: `id` and `name` of the personal token the person used, or `null`.
-- `targetKind`: `user`, `site` or `system`, and `targetId`. New kinds can appear.
+- `targetKind`: `user`, `site`, `tenant` (a workspace) or `system`, and `targetId`. New kinds can appear.
 - `reason` and `ip`, or `null`. The reason is text for people, so don't take it apart.
 
 A changed default workspace is the action `user.default_tenant.change`, and its reason names the old and the new workspace. Servers up to 0.3.3 record it only with the workspace.
+
+Other changes of a workspace are here if the person could make them only because they administer the server, or if the operator token was used: `tenant.create`, `tenant.update` (name, disabled), `authorization.grant` and `authorization.revoke` (roles on the workspace), `sharing.defaults` and `sharing.viewer-access`. For `tenant.member.change` the target is the person. What an administrator of the workspace changes stays in its own record, at `GET /api/v1/tenants/<id>`. Servers up to 0.3.8 record all of these only there.
 
 **Accounts.** `GET /api/v1/admin/users` answers with `users` and `total`, the number of all that match. Behind the last page `total` is 0. Its parameters:
 
@@ -670,7 +673,7 @@ Send the cookie from publication to `GET /api/v1/anonymous-feed` without signing
 
 ### Find people
 
-`GET /api/v1/users/search?q=ma` finds active accounts in an enabled workspace you share. Give the start of a name or verified email address. Guests see no results and never appear. A missing or short query (under two characters after trimming) gives 400. You get 401 without a sign-in. An app needs `artifacts:read` or `artifacts:write`, or gets 403.
+`GET /api/v1/users/search?q=ma` finds active accounts in an enabled workspace you share. Give the start of a name or verified email address. Guests see no results and never appear. A missing or short query (under two characters after trimming) gives 400. You get 401 without a sign-in. An app needs `artifacts:write` or gets 403. Too many searches from one account give 429.
 
 | Field | Type | What it says |
 | --- | --- | --- |

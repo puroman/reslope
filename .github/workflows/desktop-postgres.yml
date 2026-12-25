@@ -7,6 +7,7 @@ on:
       - apps/desktop/postgres/**
       - apps/desktop/keeper/**
       - apps/desktop/parts/**
+      - apps/desktop/package/**
       - apps/desktop/src/local/**
       - scripts/archive/**
       - scripts/local-server.mjs
@@ -55,9 +56,23 @@ jobs:
       - run: bun run --cwd apps/desktop parts
       # The app's side of it: each program is killed, and the app itself starts and quits.
       - if: runner.os == 'Linux'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:local
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 && xvfb-run -a bun run --cwd apps/desktop test:local && xvfb-run -a bun run --cwd apps/desktop package
+      - if: runner.os == 'Linux'
+        name: Install the package where only programs with a profile open namespaces
+        run: |
+          bun run --cwd apps/desktop installers
+          # Nothing but the packages that this one names is there, so a library that it forgets is missing.
+          docker run --rm -v "$PWD/apps/desktop/package/dist/installers:/in:ro" ubuntu:22.04 sh -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends /in/*.deb
+            find /usr/lib/reslope -type f -exec ldd {} + 2>/dev/null | grep "not found" && exit 1 || true'
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          sudo apt-get install -y ./apps/desktop/package/dist/installers/*.deb
+          (cd apps/desktop && xvfb-run -a bun test --timeout 60000 ./package/installed.test.mts)
+          sudo apt-get remove -y reslope
+          test ! -e /usr/lib/reslope && test ! -e /etc/apparmor.d/reslope
       - if: runner.os == 'macOS'
-        run: bun run --cwd apps/desktop test:local
+        run: bun run --cwd apps/desktop test:local && bun run --cwd apps/desktop package && bun run --cwd apps/desktop installers
       - uses: actions/upload-artifact@v4
         with:
           name: postgresql-${{ runner.os }}-${{ runner.arch }}

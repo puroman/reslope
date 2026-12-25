@@ -11,6 +11,7 @@ import type { Permission } from "@/lib/rbac";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { resolveSession } from "@/lib/session";
 import { rejectBearer } from "@/lib/sign-in/errors";
+import { personalTokenId } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 type Credential = Pick<Session, "id" | "userId">;
@@ -68,7 +69,7 @@ export async function commitAuthorizedVersion(id: string, version: InsertVersion
   return withPermissionCommit<VersionCommit>(request, id, action, async (q, site, session, viewerEdit) => {
     if (expected && expected !== site.currentVersionId) return "stale";
     await audit.authorizeCommit?.(site, session);
-    await writePublicationVersion(q, site, version, { kind: "authorized", request, audit, keepCapabilities: viewerEdit });
+    await writePublicationVersion(q, site, version, { kind: "authorized", request, audit, tokenId: personalTokenId(session), keepCapabilities: viewerEdit });
     return "applied";
   }, { lockSite: true });
 }
@@ -101,6 +102,6 @@ export async function commitAuthorizedCreation(site: InsertSiteInput, version: I
     if (user !== (site.ownerId ?? null)) throw new EditForbiddenError("Creation identity changed");
     const visibility = await checkFork(q, request, session, audit, site, data);
     const input = { ...site, visibility, tenantId, editToken: site.ownerId ? "" : site.editToken };
-    await writePublicationCreation(q, input, version, { kind: "authorized", request, audit }, data?.snapshot);
+    await writePublicationCreation(q, input, version, { kind: "authorized", request, audit, tokenId: personalTokenId(session) }, data?.snapshot);
   }).catch(translateSlugConflict);
 }

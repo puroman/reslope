@@ -154,7 +154,7 @@ describe("a later version", () => {
 
   it("lets a viewer change the text but not the capabilities in the file", async () => {
     const { owner, site } = await board();
-    await setMainLink(sql, site, { audience: "login", comments: true }, { source: "manual", sourceId: null }, owner.id);
+    await setMainLink(sql, site, { audience: "login", comments: true }, { source: "manual", sourceId: null }, { userId: owner.id });
     const viewer = await person();
     expect((await edit(viewer, site, { path: "index.html", content: "<h1>By a viewer</h1>" }))[0]).toBe(200);
     expect((await edit(viewer, site, write({ ...about, hosts: [] })))[0]).toBe(200);

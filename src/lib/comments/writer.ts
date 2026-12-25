@@ -14,6 +14,7 @@ import { checkRateLimit } from "@/lib/ratelimit";
 import { recordRbacAudit } from "@/lib/rbac-access";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { csrfSafe, resolveSession } from "@/lib/session";
+import { auditor } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 import { mentionAudience } from "./mentions";
 import { ensureSpace, fingerprint, legacyCommentFingerprint } from "./store";
@@ -70,6 +71,6 @@ function discussionWriter(q: RbacQuery, request: Request, site: Site, session: S
     follow: (threadId, source, now) => autoFollow(q, threadId, userId, source, now),
     announceReply: (threadId, messageId, now) => recordReply(q, threadId, messageId, userId, agent, now),
     rememberAccess: scope => rememberShareAccess(q, request, site, scope, session),
-    audit: (action, targetId, reason) => recordRbacAudit(q, site.tenantId, userId, action, targetId, reason),
+    audit: (action, targetId, reason) => recordRbacAudit(q, site.tenantId, auditor(session), action, targetId, reason),
   };
 }

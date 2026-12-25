@@ -141,7 +141,7 @@ test("Reader controls show only audience-visible data freshness", { timeout: 120
   await openPage(owner, publicUrl + "/s/" + empty.slug);
   await controls(owner);
   await owner.waitForSelector(badge);
-  assert.match(await owner.$eval(badge, el => el.textContent), /No data changes yet/);
+  assert.match(await owner.$eval(badge, el => el.textContent), /The data has not changed yet/);
   await capture(owner, "empty-reader");
   await openPage(owner, publicUrl + "/s/" + plain.slug);
   const [unavailable] = await Promise.all([

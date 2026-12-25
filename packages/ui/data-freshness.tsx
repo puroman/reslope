@@ -12,6 +12,6 @@ export function DataFreshness({ updatedAt, className }: { updatedAt: number | nu
     <span className={labelClass}>{t("Live data")} <small className="text-[13px]/[18px] font-normal text-(--color-text-secondary) sm:text-xs/4">{t("Beta")}</small></span>
     {date ? <time dateTime={date.toISOString()} title={date.toISOString()} suppressHydrationWarning>
       {t("Updated {time}", { time })}
-    </time> : <span>{t("No data changes yet")}</span>}
+    </time> : <span>{t("The data has not changed yet")}</span>}
   </span>;
 }

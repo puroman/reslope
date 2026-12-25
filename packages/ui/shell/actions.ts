@@ -41,7 +41,7 @@ export function useSiteActions(io: Services) {
     try {
       const { version, share } = sourceLink(href);
       const result = await requestFork(io.request, id, version, share);
-      flash(t("Saved as a new site"));
+      flash(t("Saved as a new artifact"));
       io.navigate(open(result.slug));
     } catch (failure) {
       flash(failure instanceof Error && failure.message ? failure.message : t("Could not save a copy."));

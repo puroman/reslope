@@ -8,14 +8,14 @@ import { keepPowers, type Forgotten, type Selection } from "./accounts.js";
 import type { Session } from "./cli.js";
 import type { DeviceApproval, DeviceStart, Me, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
-import { approval, tokensPage, type Ask } from "./login.js";
+import { approval, interruptible, tokensPage, type Ask } from "./login.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
 
 const POWERS = {
   "admin": "the server, if you administer it: every command of reslope admin and reslope workspace. It includes downloading anybody's artifact and changing who can open it, for a reason that is recorded",
-  "workspaces": "the workspaces you administer: reslope workspace show, rename, defaults, and members list, set and remove",
+  "workspaces": "the workspaces you administer: reslope workspace show, artifacts, rename, defaults and members",
   "sign-ins": "your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect",
-  "artifacts": "who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you download each one with reslope admin artifacts export, and admin includes it",
+  "artifacts": "who can open the artifacts of others in the workspaces you administer: reslope admin artifacts access, for a reason that is recorded. If you administer the server, it reaches every artifact on it and also lets you list the versions of each one and download it, with reslope admin artifacts versions and export, and admin includes it",
 };
 export type Power = keyof typeof POWERS;
 /** What a command needs. `download` takes the scope `artifacts` too, but only an administrator of the server can use it, so `admin` is the word to ask with. */
@@ -27,8 +27,8 @@ export const powerList = () => names.map(name => `${name} (${t(POWERS[name])})`)
 /** The one place that says what a power includes: `admin` opens what `workspaces` does, but nobody's `sign-ins`. One approved without `artifacts` does not download. */
 export const covers = (scopes: string[], need: Need) => scopes.includes(need === "download" ? "artifacts" : need) || need === "workspaces" && scopes.includes("admin");
 /** The one place that says which commands use extra powers: a command or its group, and the power that it needs. */
-const USES: Record<string, Need> = { "admin": "admin", "admin artifacts export": "download", "admin artifacts access": "artifacts", "workspace": "workspaces", "workspace list": "admin",
-  "workspace create": "admin", "workspace disable": "admin", "workspace enable": "admin", "workspace members add": "admin",
+const USES: Record<string, Need> = { "admin": "admin", "admin artifacts export": "download", "admin artifacts versions": "download", "admin artifacts access": "artifacts", "workspace": "workspaces", "workspace list": "admin",
+  "workspace create": "admin", "workspace disable": "admin", "workspace enable": "admin",
   "tokens list": "sign-ins", "tokens revoke": "sign-ins", "apps": "sign-ins", "connectors disconnect": "sign-ins" };
 /** The power that a command uses, named by its words. The nearest group counts. */
 export const powerFor = (command: string): Need | undefined => USES[command] ?? (command.includes(" ") ? powerFor(command.slice(0, command.lastIndexOf(" "))) : undefined);
@@ -70,7 +70,9 @@ export async function ending<T>(session: Session, work: (gone: Forgotten[]) => P
 }
 
 /** Waits until `person` has approved, and hands the new token to `keep`. If anything fails from then on, the token is ended on the server. */
-export async function approved<T>({ make, context, err }: Session, c: ReslopeClient, start: DeviceStart, person: NonNullable<Me["user"]>, keep: (reply: DeviceApproval, me: Me) => Promise<T>) {
+export const approved = <T>(session: Session, c: ReslopeClient, start: DeviceStart, person: NonNullable<Me["user"]>, keep: (reply: DeviceApproval, me: Me) => Promise<T>) =>
+  interruptible(session, c.baseUrl, () => approve(session, c, start, person, keep));
+async function approve<T>({ make, context, err }: Session, c: ReslopeClient, start: DeviceStart, person: NonNullable<Me["user"]>, keep: (reply: DeviceApproval, me: Me) => Promise<T>) {
   const reply = await approval(c, start, { onPoll: () => err(".") }), fresh = make(c.baseUrl, reply.token).setContext(context());
   try {
     const me = await fresh.me(), { user } = me;

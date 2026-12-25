@@ -194,6 +194,35 @@ describe("Reading an inbox", () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
+  const endings: Record<string, (room: Awaited<ReturnType<typeof conversation>>) => Promise<unknown>> = {
+    "the artifact is closed": ({ site }) => updateSiteVisibility(site.id, "private"),
+    "the artifact is taken down": ({ site }) => db.rbacQuery("UPDATE sites SET taken_down_at=1 WHERE id=$1", [site.id]),
+    "the session ends": ({ guest }) => db.rbacQuery("UPDATE sessions SET revoked_at=1 WHERE user_id=$1", [guest.id]),
+    "the account is disabled": ({ guest }) => db.rbacQuery("UPDATE users SET disabled_at=1 WHERE id=$1", [guest.id]),
+  };
+  it.each(Object.keys(endings))("shows no text that was edited after %s, also in a request that is already running", async way => {
+    const room = await conversation(), { site, send, editor, guest, thread } = room;
+    await updateSiteVisibility(site.id, "public");
+    await send();
+    await send(editor, "Slate");
+    expect(await room.read(guest)).toMatchObject([{ excerpt: "Slate" }]);
+    const run = db.rbacQuery;
+    let edited = false;
+    vi.spyOn(db, "rbacQuery").mockImplementation(async (sql, params) => {
+      if (!edited && sql.includes("AS share_label")) {
+        edited = true;
+        await endings[way](room);
+        await run("UPDATE comment_messages SET body='Slate, for insiders',rich_content=NULL WHERE thread_id=$1 AND author_user_id=$2", [thread, editor.id]);
+      }
+      return run(sql, params);
+    });
+    const answer = await room.read(guest).then(JSON.stringify, error => error);
+    expect(edited).toBe(true);
+    if (way.startsWith("the artifact")) expect(JSON.parse(answer)).toMatchObject([{ available: false }]);
+    else expect(answer).toMatchObject({ statusCode: 401 });
+    expect(String(answer)).not.toContain("Slate");
+  });
+
   it("loads a dozen excerpts and version labels for the cost of one in the same space", async () => {
     const { read, send, guest } = await delivery();
     const queries = vi.spyOn(db, "rbacQuery");
