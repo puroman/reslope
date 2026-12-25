@@ -87,8 +87,8 @@ reader | Save the picture of an artifact, to look at it without a browser | GET 
 reader | Save the picture that chats show for a link | GET /s/{slug}/og-image.png, GET /v/{token}/og-image.png, GET /api/slack/card/{slug} | preview --save --for | -
 reader | Open an artifact or version in the browser, or print its address | GET /api/preview/{slug}, GET /api/preview/{slug}/, GET /api/preview/{slug}/{asset} | open --version-id --print | -
 reader | Read through a share link | GET /api/v1/artifacts/{slug}/text | --share-token | reslope_read
-reader | Open a share link from its address alone: what it is, what it allows | GET /api/v1/shares/{token} | gap | -
-reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | gap | -
+reader | Open a share link from its address alone: what it is, what it allows | GET /api/v1/shares/{token} | info ADDRESS | -
+reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | info --passcode-file, read --passcode-file, export --passcode-file, pull --passcode-file, comments list --passcode-file | -
 reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | find --collection | -
 reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | versions wait --after --data --timeout | -
 reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | access explain | -
@@ -171,19 +171,19 @@ reader | What may I do in this discussion | GET /api/v1/artifacts/{slug}/comment
 author | Collect open comments as one request for an agent | GET /api/v1/artifacts/{slug}/comments/agent-list | comments handoff --limit | reslope_feedback
 reader | Read a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}, GET /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments read | reslope_comment_read
 reader | Read the exact context of a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/agent-context | comments context | reslope_comment_context
-reader | Download an image from a comment | GET /api/v1/artifacts/{slug}/comments/attachments/{id} | gap | reslope_comment_image
-reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | comments add --file --request-id | -
-reader | Comment on an exact place: a quote, a point in a picture, a page of a PDF | POST /api/v1/artifacts/{slug}/comments | gap | -
+reader | Download an image from a comment | GET /api/v1/artifacts/{slug}/comments/attachments/{id} | comments image --out --force | reslope_comment_image
+reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | comments add --file --request-id --share-id | -
+reader | Comment on an exact place: a quote, a point in a picture, a page of a PDF | POST /api/v1/artifacts/{slug}/comments | comments add --quote --at --page | -
 reader | Reply | POST /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments reply --request-id | reslope_comment_result
 reader | Edit my message | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments edit | -
 reader | Delete a message | DELETE /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments delete --yes --dry-run | -
 reader | Resolve or reopen a thread | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/status | comments resolve, comments reopen | reslope_comment_status
-editor | Link the version that answers a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/result, PATCH /api/v1/artifacts/{slug}/comments/{threadId}/result | gap | reslope_comment_result
-reader | Attach or discard an image | POST /api/v1/artifacts/{slug}/comments/attachments, DELETE /api/v1/artifacts/{slug}/comments/attachments/{id} | gap | -
+editor | Link the version that answers a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/result, PATCH /api/v1/artifacts/{slug}/comments/{threadId}/result | comments result --version-id --clear | reslope_comment_result
+reader | Attach or discard an image | POST /api/v1/artifacts/{slug}/comments/attachments, DELETE /api/v1/artifacts/{slug}/comments/attachments/{id} | comments add --image, comments reply --image | -
 reader | React to a message | PUT /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions | comments react --remove | -
 reader | Follow or unfollow a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}/subscription, POST /api/v1/artifacts/{slug}/comments/{threadId}/subscription | comments follow, comments unfollow | -
 reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comments/unread, POST /api/v1/artifacts/{slug}/comments/unread | comments unread, comments mark-read | -
-reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | gap | -
+reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | comments add --mention, comments reply --mention | -
 reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | like, unlike, likes | -
 reader | See versions, likes and comments as one history | GET /api/v1/artifacts/{slug}/versions, GET /api/v1/artifacts/{slug}/likes, GET /api/v1/artifacts/{slug}/comments | activity --limit | -
 signed-in person | Read my notifications | GET /api/v1/notifications, GET /api/v1/notifications/{id} | notifications list --unread --limit --cursor | -
