@@ -142,7 +142,7 @@ const environment = (key: string, env: string, kind: AdminSetting["kind"], value
 const choice = (key: string, env: string, options: string[], value: string) => ({ ...environment(key, env, "enum", value), options });
 
 /** A role on an artifact. `user` is for a role of one person. */
-export interface FakeRole { subject_type: string; role: string; id?: string; user?: string; revision?: number; createdAt?: number; updatedAt?: number }
+export interface FakeRole { subject_type: string; role: string; id?: string; user?: string; tenant?: string; revision?: number; createdAt?: number; updatedAt?: number }
 
 interface Policy { audience: string; comments: boolean }
 export interface FakeMessage {
@@ -915,17 +915,28 @@ export class Library {
   }
   /** As in src/lib/application/account/admin-artifact.ts: the record comes first, also before a refusal, and then the everyday handlers work as for the operator. */
   private async shareForAdmin(request: Request, url: URL, identity: Identity | undefined, slug: string, item: string, part?: string) {
-    this.admit(request, identity, undefined, "artifacts");
+    const theirs = this.features.includes("workspace-admin-sharing") && identity?.scopes?.includes("artifacts") && !this.administrators.has(identity.email ?? "")
+      ? this.workspaces.filter(({ id }) => this.membersOf(id).some(row => row.email === identity.email && row.role === "admin")).map(({ id }) => id) : [];
+    if (!theirs.length) this.admit(request, identity, undefined, "artifacts");
     if (!request.headers.get("x-management-reason")?.trim()) fail(400, "Give a reason of at most 500 characters in X-Management-Reason", { code: "reason_required" });
     const page = this.sites.get(slug), write = request.method !== "GET", owner = page?.owner ?? null;
-    if (!page || page.deleted) return fail(404, "site not found");
+    if (!page || page.deleted || theirs.length && !theirs.includes(this.adminRow(page).tenantId)) return fail(404, "site not found");
     this.record(write ? "site.access_change" : "site.access_view", "site_" + slug, this.reasons.at(-1)![1], identity && { actorKind: "user", actorUserId: identity.id });
     // As in src/lib/access/permissions.ts: a person may still look then, but the panel names nobody. The operator token is not held up.
     const held = this.takenDown.has(slug) && !!identity;
     if (held && write) fail(403, "This site has been taken down by an administrator");
     const body = write ? await request.text() : undefined, plain = new Request(url, { method: request.method, headers: { authorization: "Bearer " + this.operatorToken }, body: body || undefined });
-    if (item === "shares") return this.site(plain, url, owner, slug, item, part);
+    // Links need no owner.
+    if (item === "shares") return this.site(plain, url, owner ?? "nobody", slug, item, part);
     if (held && item === "sharing") return json({ ...await (await this.mainLink(plain, page, null, item, true)).json(), owner: null, canManageSharing: false, canManageMembers: false, canManageAdmins: false, bindings: [], bindingCount: 0, nextCursor: null });
+    if (!write && item === "sharing" && identity && url.searchParams.has("q")) {
+      // The directory of a workspace is only for whoever belongs to it.
+      return this.membersOf(this.adminRow(page).tenantId).some(row => row.email === identity.email) ? this.panel(url.searchParams, page, identity.id, true, "private") : json({ members: [] });
+    }
+    if (!write && item === "main-sharing" && this.features.includes("workspace-admin-sharing")) {
+      const { title, tenantId, ownerId, takenDownAt } = this.adminRow(page);
+      return json({ ...await (await this.mainLink(plain, page, null, item, true)).json(), artifact: { title, tenantId, ownerId, takenDownAt } });
+    }
     if (item === "main-sharing" || !write && item === "sharing") return this.mainLink(plain, page, null, item, true);
     const input = JSON.parse(body || "{}"), stored = this.mainLinks.get(slug) ?? { revision: 0 };
     if (item === "bindings") {
@@ -1346,8 +1357,8 @@ export class Library {
     return json(state());
   }
 
-  private binding({ id = "", subject_type: type, role, user, revision = 1, createdAt = 86_400_000, updatedAt = createdAt }: FakeRole) {
-    return { id, subject: type === "everyone" ? { type } : { type, id: user ?? "ws_design" }, subjectName: type === "tenant" ? "Design" : null, roleId: role === "admin" ? "site-admin" : role, revision, createdAt, updatedAt };
+  private binding({ id = "", subject_type: type, role, user, tenant = "ws_design", revision = 1, createdAt = 86_400_000, updatedAt = createdAt }: FakeRole) {
+    return { id, subject: type === "everyone" ? { type } : { type, id: user ?? tenant }, subjectName: type === "tenant" ? "Design" : null, roleId: role === "admin" ? "site-admin" : role, revision, createdAt, updatedAt };
   }
   /** As in src/lib/application/account/share-panel.ts, with pages of two. */
   private panel(query: URLSearchParams, page: Page, owner: string | null, operator: boolean, audience: string) {
@@ -1390,7 +1401,7 @@ export class Library {
       const { type, id: user } = body.subject, same = roles.find(row => row.subject_type === type && (type !== "user" || row.user === user));
       if (type === "user" && !this.people.some(row => row.id === user && !row.gone)) fail(400, "The user must be an active member of the resource tenant");
       if (same && same.role !== role) fail(409, "Authorization already exists; edit it instead");
-      const made = same ?? { id: this.key("binding_"), subject_type: type, role, user: type === "user" ? user : undefined };
+      const made = same ?? { id: this.key("binding_"), subject_type: type, role, user: type === "user" ? user : undefined, tenant: type === "tenant" ? user : undefined };
       if (!same) roles.push(made);
       return json(this.binding(made), 201);
     }
@@ -1448,7 +1459,7 @@ export class Library {
     switch (request.method + " " + pathname) {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       case "GET /api/v1/auth/me":
-        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ? { id: identity.id, email: identity.email, guest: identity.guest } : null,
+        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, isAdmin: this.administers(identity), user: identity ? { id: identity.id, email: identity.email, guest: identity.guest } : null,
           token: identity && { id: tokenId(request.headers.get("authorization")!.slice(7)), scopes: identity.scopes ?? [], expiresAt: identity.expiresAt ?? null }, uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
       case "GET /api/v1/instance": return json({ displayName: "Shelf", analytics: { posthog: { apiKey: "phc_public", host: "https://eu.example" } }, signInEnabled: true, signInProvider: "google", signInDomains: ["example.com"], guestSignInEnabled: true, apiVersions: ["1"], release: "0.3.6", features: this.features });
       case "GET /healthz": return json({ status: "ok" });

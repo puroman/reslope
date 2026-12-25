@@ -409,7 +409,7 @@ function identity(session: Session) {
   program.command("login")
     .description(t("Sign in once on this machine (device authorisation in the browser); stores the publish token"))
     .option("--no-open", t("do not try to open the browser"))
-    .option("--allow <powers>", t("add powers for 30 days to the sign-in you have, with commas or repeated: admin, workspaces, sign-ins"), parsePowers)
+    .option("--allow <powers>", t("add powers for 30 days to the sign-in you have, with commas or repeated: admin, workspaces, sign-ins, artifacts"), parsePowers)
     .addHelpText("after", t("--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: {list}. If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.", { list: powerList() }))
     .action(async ({ open, allow }: { open: boolean; allow?: Power[] }) => {
       const ask = asking(session, open);
