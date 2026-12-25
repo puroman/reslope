@@ -14,6 +14,7 @@ import { HeaderAndIcons } from "@/samples/parts";
 import { Account } from "@/screens/account";
 import { FolderPage } from "@/screens/folder";
 import { Library } from "@/screens/library";
+import { License, LicenseList } from "@/screens/licenses";
 import { OpenLibrary } from "@/screens/open-library";
 import { Settings } from "@/screens/settings";
 import { SignIn } from "@/screens/sign-in";
@@ -74,9 +75,11 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-long": { screen: <Current />, data: long },
   "accounts-add": { screen: <SignIn adding={{ onCancel() {}, onSignedIn() {} }} /> },
   "accounts-insecure": { screen: <Current />, data: { accounts: only({ ...team, insecure: true }) } },
-  "settings-main": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two },
-  "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large covers" : "Library layout", "Two columns"] },
-  "settings-appearance": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "System" : "Appearance", "Dark"] },
+  "settings-main": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two },
+  "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large covers" : "Library layout", "Two columns"] },
+  "settings-appearance": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} onLicenses={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "System" : "Appearance", "Dark"] },
+  "settings-licenses": { screen: <LicenseList onPart={() => {}} /> },
+  "settings-license": { screen: <License name="react-native" /> },
   "settings-account": { screen: <Account library={team} onSignedOut={() => {}} /> },
   "accounts-signout": { screen: <Account library={team} onSignedOut={() => {}} />, tap: ["Sign out", "Cancel"] },
   "accounts-expired": { screen: <Current />, data: expired },
