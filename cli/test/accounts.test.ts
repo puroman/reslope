@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -100,6 +100,44 @@ it("keeps two accounts on one server, renews the same one, and switches between 
   // An earlier version reads the current one.
   expect(JSON.parse(saved(dir, "config.json"))).toEqual({ baseUrl: server.url, email: "ann@example.com" });
   expect(await json("--base", server.url, "whoami")).toMatchObject({ connection: ann });
+});
+
+it("says that the earlier sign-in still works after a renewal, and how to end it", async ({ dir, server }) => {
+  const issued: string[] = [], { command, json } = terminal(issued), login = () => json("--base", server.url, "login", "--no-open");
+  server.state.loginEmail = "ann@example.com";
+  const current = () => { const token = saved(dir, "tokens", hostFile(server)); issued.push(token); return token; };
+  const alive = (token: string) => !server.state.tokens.get(token)!.ended;
+  expect(await login()).not.toHaveProperty("earlierSignIn");
+  const first = current(), again = await login(), { id, next } = again.earlierSignIn, second = current();
+  expect(id).toEqual(expect.any(String));
+  expect(next).toBe("reslope --account=ann@127.0.0.1 tokens revoke " + id);
+  expect([alive(first), alive(second)]).toEqual([true, true]);
+
+  // The named command ends that one and no other.
+  await command(0, "login", "--allow", "sign-ins", "--no-open");
+  expect(await json("tokens", "revoke", id, "--yes")).toMatchObject({ ended: [id] });
+  expect([alive(first), alive(second)]).toEqual([false, true]);
+
+  // In words, and without the ID if the server does not say it.
+  expect((await command(0, "login", "--no-open")).error).toMatch(/earlier sign-in of this connection still works.*tokens revoke \S+$/m);
+  const third = current(), quiet = terminal(issued, (async (input: string, init: RequestInit) => {
+    const reply = await fetch(input, init);
+    return input.endsWith("/auth/me") ? Response.json({ ...await reply.json() as object, token: undefined }) : reply;
+  }) as typeof fetch);
+  const unnamed = await quiet.command(0, "login", "--no-open", "--json");
+  expect(unnamed.json().earlierSignIn).toEqual({ id: null, next: null });
+  expect(unnamed.error).toContain(server.url + "/account?tab=tokens");
+  expect(alive(third)).toBe(true);
+
+  // One that the server refuses already is not worth a word, and neither is the sign-in of somebody else.
+  server.state.tokens.get(current())!.ended = "token_revoked";
+  expect(await login()).not.toHaveProperty("earlierSignIn");
+  server.state.loginEmail = "bob@example.com";
+  expect(await login()).not.toHaveProperty("earlierSignIn");
+  // The command names the connection that was renewed, not the one that this call asked for.
+  expect((await json("--account", "ann@127.0.0.1", "login", "--no-open")).earlierSignIn.next).toContain("--account=bob@127.0.0.1 ");
+  await command(0, "logout");
+  expect(await login()).not.toHaveProperty("earlierSignIn");
 });
 
 it("acts as another connection for one call and lists the candidates when a name is not enough", async ({ dir, server }) => {
@@ -351,6 +389,27 @@ it("carries the same connection list code as packages/connections", () => {
 beforeAll(() => {
   execFileSync(process.execPath, ["run", "build"], { cwd: root, stdio: "ignore" });
 }, 120_000);
+
+it("says where to end a token when Ctrl+C stops the wait for an approval", async ({ dir, server }) => {
+  await signedIn(server.url, server.token("ann@example.com"), { id: "account_ann@example.com", email: "ann@example.com" });
+  const before = readdirSync(join(profile(dir), "credentials"));
+  server.state.approveAfterPolls = 1000;
+  const inherited = Object.entries(process.env).filter(([name, value]) => value !== undefined && !name.startsWith("RESLOPE_"));
+  const env = { ...Object.fromEntries(inherited) as Record<string, string>, HOME: dir, RESLOPE_CONFIG_DIR: profile(dir) };
+  await Promise.all([["login"], ["login", "--allow", "sign-ins"], ["tokens", "create", "Backup", "--out", join(dir, "backup.token")]].map(async args => {
+    const child = spawn(process.execPath, [join(root, "bin/reslope.js"), ...args, "--no-open"], { env, timeout: 20_000 });
+    let log = "", sent = false;
+    child.stderr.setEncoding("utf8").on("data", text => {
+      log += text;
+      // The first dot comes after the first answer of the server.
+      if (!sent && /^\.$/m.test(log)) sent = child.kill("SIGINT");
+    });
+    expect([args, (await once(child, "close"))[0]], log).toEqual([args, 130]);
+    expect(log).toContain("If you had approved, a token may exist that nobody has. End it in the browser: " + server.url + "/account?tab=tokens");
+  }));
+  expect(readdirSync(join(profile(dir), "credentials"))).toEqual(before);
+  expect(existsSync(join(dir, "backup.token"))).toBe(false);
+});
 
 it("runs two MCP relays as two accounts at once", async ({ dir, server }) => {
   const seen = new Set<string>();
