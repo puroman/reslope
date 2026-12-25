@@ -32,7 +32,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     await open("delete");
     await shows("Launch");
     await shows("The artifacts are not deleted. They stay in your library, in no folder.");
-    expect(await text()).not.toMatch(/link|private|will follow|Continue/i);
+    expect(await text()).not.toMatch(/link|private|will have|Continue/i);
     await button("Delete folder").click();
     await shows("closed, saved 1");
     expect(confirmed()).toEqual([{ folderId: "f1", enabled: false, deleteFolder: true, confirmation: "preview-1" }]);
