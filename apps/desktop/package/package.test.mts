@@ -4,12 +4,13 @@ import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after, before, it } from "node:test";
 import { check } from "../parts/files.mjs";
 import { openApp, openProgram } from "../parts/open-app.mts";
 import { fuses, identifier, inside, pack } from "./package.mjs";
+import { checkSignature, contents } from "./sign.mjs";
 
 const mac = process.platform === "darwin", root = resolve(import.meta.dirname, "../../.."), { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const folder = join(import.meta.dirname, "dist/app", `Reslope-${process.platform}-${process.arch}`), { program, resources } = inside(folder);
@@ -54,6 +55,26 @@ it("holds the app, the parts of a library and all terms, and nothing else", asyn
   const icon = join(profile, "icon.png");
   execFileSync("sips", ["-s", "format", "png", join(resources, about.CFBundleIconFile), "--out", icon], { stdio: "ignore" });
   assert.equal(readFileSync(icon).readUInt32BE(16), 1024);
+});
+
+it("notices a changed file, a program with more rights or fewer rules, and another developer", { skip: !mac }, () => {
+  const copy = join(older, "Reslope.app"), local = "Contents/Resources/local/", sign = (path: string, ...more: string[]) => execFileSync("codesign", ["--sign", "-", "--force", "--timestamp=none", ...more, join(copy, local, path)], { stdio: "ignore" });
+  // A copy like this shares its bytes with the app until one of them changes.
+  execFileSync("cp", ["-Rc", join(resources, "../.."), copy]);
+  const made = contents(copy), faults = () => checkSignature(copy, made).map(fault => fault.replaceAll(copy, "").trim());
+  assert.deepEqual(faults(), []);
+  assert.ok(checkSignature(copy, made, "TEAM").includes(local + "bin/bun is signed by somebody else"));
+  sign("bin/keeper");
+  sign("bin/bun", "--options", "runtime", "--entitlements", join(import.meta.dirname, "../../../node_modules/@electron/osx-sign/entitlements/default.darwin.plist"));
+  appendFileSync(join(copy, local, "version.json"), " ");
+  const [seal, ...others] = faults();
+  assert.match(seal, /a sealed resource is missing or invalid/);
+  const own = "com.apple.security.", ours = own + "cs.allow-jit, " + own + "cs.disable-library-validation";
+  assert.deepEqual(others.map(fault => fault.replace(/(?<=allow-jit, ).*(?= and not)/, "…")), [
+    local + "version.json has changed", `${local}bin/bun may do ${own}cs.allow-jit, … and not ${ours}`,
+    `${local}bin/keeper may do nothing and not ${own}cs.disable-library-validation`, local + "bin/keeper has no hardened runtime",
+  ]);
+  rmSync(copy, { recursive: true });
 });
 
 it("runs a library with the parts inside, without a switch", async () => {

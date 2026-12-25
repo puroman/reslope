@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { build } from "../build.mjs";
 import { check } from "../parts/files.mjs";
 import { macIcon } from "./icon.mjs";
+import { checkSignature, contents, signing } from "./sign.mjs";
 
 /** The name of the app for macOS. After the first signed release it can never change. No file or folder of a person has it in its name. */
 export const identifier = "dev.reslope.desktop";
@@ -48,6 +49,7 @@ export async function pack({ test = false } = {}) {
   await build();
   await mkdir(dist, { recursive: true });
   const work = await mkdtemp(join(dist, "work-")), app = join(work, "app"), out = join(dist, test ? "test" : "app");
+  let unsigned;
   try {
     await cp(join(desktop, "dist"), join(app, "dist"), { recursive: true });
     if (test) await cp(join(desktop, "test/app.mjs"), join(app, "test/app.mjs"));
@@ -59,15 +61,18 @@ export async function pack({ test = false } = {}) {
       dir: app, out, platform, arch, name: productName, executableName: mac ? productName : "reslope", overwrite: true, quiet: true, prune: false, asar: true,
       electronVersion: devDependencies.electron, download: { checksums: await json(join(root, "node_modules/electron/checksums.json")) },
       appBundleId: identifier, appVersion: version, icon: mac ? join(work, "icon.icns") : undefined, extraResource: parts,
+      osxSign: mac && await signing("-", work),
       // Electron's own terms lie beside the app, and there nobody would keep them.
       afterCopyExtraResources: [async ({ buildPath }) => {
         for (const [from, to] of [["LICENSE", "LICENSE.electron.txt"], ["LICENSES.chromium.html", "LICENSES.chromium.html"]]) await copyFile(join(buildPath, from), join(inside(buildPath).resources, to));
         // Before the packager signs Electron again, because this changes the program.
         await flipFuses(inside(buildPath).program, { version: FuseVersion.V1, strictlyRequireAllFuses: true, ...fuses });
+        if (mac) unsigned = contents(join(buildPath, "Reslope.app"));
       }],
     });
     const faults = check(join(inside(folder).resources, "local"), root);
-    if (faults.length) throw Error("The parts in the app are not as expected (parts/files.mjs):\n" + faults.join("\n"));
+    if (mac) faults.push(...checkSignature(join(folder, "Reslope.app"), unsigned));
+    if (faults.length) throw Error("The app is not as expected (parts/files.mjs, package/sign.mjs):\n" + faults.join("\n"));
     return folder;
   } finally { await rm(work, { recursive: true, force: true }); }
 }
