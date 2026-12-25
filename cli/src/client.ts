@@ -141,16 +141,24 @@ export interface SiteViews {
 export interface CommentMessage {
   id: string; isRoot: boolean; revision: number; createdAt: number; authorUserId: string; authorDisplayName?: string | null;
   content: { state: "visible"; body: string; format?: "plain" | "lightweight"; mentions?: CommentMention[] } | { state: "deleted" };
-  attachments?: { id: string }[]; reactions?: { emoji: string; count: number; reacted: boolean }[];
+  attachments?: { id: string; name?: string; byteSize?: number }[]; reactions?: { emoji: string; count: number; reacted: boolean }[];
 }
 export interface CommentThread {
   thread: { id: string; revision: number; resolution: { status: "open" | "resolved" }; createdBy: string; createdAt: number; updatedAt: number; resultVersionId?: string | null;
+    /** Empty if the reader cannot open that version. */
+    resultVersionNumber?: number | null; resultAssociation?: { userId: string; at: number; actorKind: "user" | "agent" } | null;
     anchor: { filePath: string; page?: number }; context: { excerpt: string | null } };
   space: { id: string; siteId: string; versionId: string; entry: { kind: "main" } | { kind: "share"; shareId: string }; createdAt: number };
   originalVersion?: { number: number };
   messages: { items: CommentMessage[]; nextCursor: string | null };
-  permissions: { canResolve: boolean; canReopen: boolean; messages: Record<string, { canEdit: boolean; canDelete: boolean }> };
+  permissions: { canResolve: boolean; canReopen: boolean; canAssociateResult?: boolean; messages: Record<string, { canEdit: boolean; canDelete: boolean }> };
 }
+/** The main discussion, or the one of a separate link. */
+export type CommentEntry = { kind: "main" } | { kind: "share"; shareId: string };
+export interface CommentScope { siteId: string; versionId: string; entry: CommentEntry }
+/** What a comment has besides its text. */
+export interface CommentExtras { mentions?: CommentMention[]; attachmentIds?: string[] }
+export interface Picture { file: string; name: string; type: string; bytes: Uint8Array }
 export interface ThreadPage { items: CommentThread[]; nextCursor: string | null; total?: number; counts?: { open: number; resolved: number } }
 /** At most 1000 messages, the oldest first. `initialized` is false as long as this account has no reading mark there: then nothing counts as unread. */
 export interface UnreadComments { initialized: boolean; snapshotAt: number; hasMore: boolean; messages: { id: string; threadId: string; createdAt: number }[] }
@@ -936,8 +944,8 @@ export class ReslopeClient {
   }
   /** Whole threads, the last changed first. `everywhere` looks in all versions and links, unless the query names some; it is for those who edit or run the artifact. */
   commentThreads(slug: string, everywhere: boolean, query: Query) { return this.get<ThreadPage>(site(slug) + "/comments" + (everywhere ? "/aggregate" : ""), query); }
-  /** Who started a thread. For those who edit or run the artifact. */
-  commentAuthors(slug: string) { return this.get<{ authors: { id: string; label: string | null }[] }>(site(slug) + "/comments/options"); }
+  /** Who started a thread, and the links. For those who edit or run the artifact. `versionIds`: the version of the link, or the ones it can show. */
+  commentAuthors(slug: string) { return this.get<{ authors: { id: string; label: string | null }[]; shares?: { id: string; mode: LinkMode; versionIds: string[]; active: boolean }[] }>(site(slug) + "/comments/options"); }
   unreadComments(slug: string, place: Query) { return this.get<UnreadComments>(site(slug) + "/comments/unread", place); }
   /** `through` marks all up to a time, `messageIds` only these, at most 100. Marks only move forward, so it can be sent again. */
   markCommentsRead(slug: string, body: object) { return this.post<UnreadComments>(site(slug) + "/comments/unread", body); }
@@ -954,14 +962,14 @@ export class ReslopeClient {
     return this.get<Record<string, unknown>>(site(slug) + "/comments/" + enc(thread) + "/agent-context");
   }
   /** Where a new comment goes: the entry file and version that this reader gets. */
-  discussion(slug: string) {
-    return this.get<{ discussion?: { siteId: string; filePath: string; packagePaths: boolean }; version?: { id: string } }>(site(slug), { view: "metadata", controls: "reader" });
+  discussion(slug: string, version_id?: string) {
+    return this.get<{ kind?: SiteKind; discussion?: { siteId: string; filePath: string; packagePaths: boolean }; version?: { id: string } }>(site(slug), { view: "metadata", controls: "reader", version_id });
   }
   /** The server writes one comment for each `clientRequestId`, so a call without an answer can be sent again. That is what `receipt` turns on. */
-  addComment(slug: string, body: { clientRequestId: string; scope: object; anchor: object; body: string }) {
+  addComment(slug: string, body: { clientRequestId: string; scope: object; anchor: object; body: string } & CommentExtras) {
     return this.request<CommentThread>("POST", site(slug) + "/comments", { body, receipt: body.clientRequestId });
   }
-  replyComment(slug: string, thread: string, body: { clientRequestId: string; body: string }) {
+  replyComment(slug: string, thread: string, body: { clientRequestId: string; body: string } & CommentExtras) {
     return this.request<CommentMessage>("POST", site(slug) + "/comments/" + enc(thread) + "/messages", { body, receipt: body.clientRequestId });
   }
   editComment(slug: string, thread: string, id: string, body: { expectedRevision: number; body: string; mentions: CommentMention[]; bodyFormat?: string }) {
@@ -975,6 +983,21 @@ export class ReslopeClient {
   }
   reactToComment(slug: string, thread: string, id: string, body: { emoji: string; reacted: boolean }) {
     return this.put<CommentMessage["reactions"]>(site(slug) + "/comments/" + enc(thread) + "/messages/" + enc(id) + "/reactions", body);
+  }
+  /** Who can be mentioned in this discussion, by a part of the name: at most 20, without the caller. */
+  mentionable(slug: string, versionId: string, shareId: string | undefined, q: string) { return this.get<{ items: { userId: string; label: string }[]; truncated: boolean }>(site(slug) + "/comments/mentions", { versionId, shareId, q }); }
+  /** Not repeated without an answer. A picture that no comment takes goes after 7 days. */
+  addCommentImage(slug: string, scope: CommentScope, { name, type, bytes }: Picture) {
+    const body = new FormData();
+    body.set("scope", JSON.stringify(scope));
+    body.set("file", new Blob([bytes as BlobPart], { type }), name);
+    return this.request<{ id?: string }>("POST", site(slug) + "/comments/attachments", { body });
+  }
+  /** Only before a comment has it. */
+  discardCommentImage(slug: string, id: string) { return this.request("DELETE", site(slug) + "/comments/attachments/" + enc(id)); }
+  commentImage(slug: string, id: string) { return this.request("GET", site(slug) + "/comments/attachments/" + enc(id), {}, bytesOf); }
+  linkCommentResult(slug: string, thread: string, body: { versionId: string | null; expectedRevision: number }) {
+    return this.request<CommentThread["thread"]>("PATCH", site(slug) + "/comments/" + enc(thread) + "/result", { body });
   }
   commentSettings(slug: string) { return this.get<CommentSettings>(site(slug) + "/comment-settings"); }
   setCommentPolicy(slug: string, mainPolicy: CommentPolicy) { return this.request<CommentSettings>("PATCH", site(slug) + "/comment-settings", { body: { mainPolicy } }); }

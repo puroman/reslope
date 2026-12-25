@@ -453,13 +453,14 @@ reslope comments delete SLUG THREAD MESSAGE --dry-run           # what would go,
 ```
 
 `comments list --json` has the thread IDs and `comments read` the message IDs. What you write appears under your name, so the
-operator token cannot do it. The text is plain, has at most 10,000 characters, and an @name in it mentions nobody.
+operator token cannot do it. The text is plain, has at most 10,000 characters, and an @name in it mentions somebody only with `--mention`.
 
 - **No comment twice.** If the answer of the server is lost, `add` and `reply` exit with 1, say that the comment may have been
   written, and name the command that shows it, on the version it was written to. If you passed a share token, that command needs it
   too. To repeat safely, give your own `--request-id UUID`: the same command with the same ID never writes a second comment. If the
-  ID was used for another text, file, version or thread, they exit with 4 and write nothing.
-- **Who hears of it.** Reslope tells nobody about a new thread. An answer gives a notification in Reslope to everybody who follows the
+  ID was used for another text, file, version or thread, they exit with 4 and write nothing. With `--image` a repeat also exits with 4 if
+  the comment is there, because the pictures would be new ones.
+- **Who hears of it.** Reslope tells nobody about a new thread, except whom you mention. An answer gives a notification in Reslope to everybody who follows the
   thread, except you. Whoever writes in a thread follows it, unless they chose not to.
 - **Changed meanwhile.** `edit`, `delete`, `resolve` and `reopen` read first. If somebody changed or deleted the message, or changed the
   thread, before the change arrives, they exit with 4 and change nothing. What is already so stays, with `"changed": false`.
@@ -472,7 +473,37 @@ operator token cannot do it. The text is plain, has at most 10,000 characters, a
 - **`resolve` and `reopen`** take several threads, for whoever started them or edits or runs the artifact. Each is changed on its own.
   Exit code 5: some failed, and each is named with the reason.
 - **Discussion of a separate link.** Pass the token of the link with `--share-token` or `RESLOPE_SHARE_TOKEN`. `add` then
-  writes there, on the version the link shows.
+  writes there, on the version the link shows. Without the token, the owner
+  and people with the role `admin` can name the link with `add --share-id ID`; `reslope access links list SLUG` shows the IDs.
+
+### Comment on an exact place, with pictures and mentions
+
+```bash
+reslope comments add SLUG "Which unit?" --quote "High water at six"        # a passage of a web page
+reslope comments add SLUG "Wrong coast" --file map.png --at 40,25          # a point in a picture, in percent
+reslope comments add SLUG "Too small" --file map.png --at 40,25,20,10      # an area: X,Y,WIDTH,HEIGHT
+reslope comments add SLUG "Old logo" --file guide.pdf --page 3             # a page of a PDF, also with --at
+reslope comments add SLUG "@Ben Lee, please look" --mention ben@example.com --image screen.png
+reslope comments reply SLUG THREAD "Like this" --image after.png
+reslope comments image SLUG THREAD --out picture.png                       # save a picture from a comment
+reslope comments result SLUG THREAD --version-id VERSION                   # this version answers it; --clear takes it back
+```
+
+- **`--quote`** must stand in the page exactly once. Write it as the page shows it; a line break counts as a space. If it is not there,
+  the command exits with 1. If it is there more often, it exits with 2 and shows the surroundings of each, and you give a longer quote.
+  A quote can go on in the next paragraph. The website marks the passage by its words. It cannot mark text that the page hides, or keeps
+  in a form or a button. `passage` in `--json` is what the server found on the page, or `null`.
+- **`--at` and `--page`.** Percent count from the top left. In a folder, name the picture or PDF with `--file`. For a document, `--page` finds
+  the PDF by itself. An option that does not fit the file exits with 2 and names the one that does.
+- **`--image`** takes up to 4 PNG, JPEG or WebP files of at most 5 MB. All are checked before anything is sent. If the comment is refused,
+  the uploaded pictures are taken back. The server stores new copies without the hidden data of the file.
+- **`--mention`** takes a whole confirmed email address of somebody in your workspaces, or a user ID, which `comments read` shows. The person must
+  be able to open the discussion, and has a role on the artifact or wrote there. Write their name as `@name` in the text: the command
+  tells you which, and never changes the text. The person gets one notification in Reslope.
+- **`comments image`** writes a new file that only you can read. It never replaces a file without `--force`. If the thread has several
+  pictures, it exits with 2 and lists their IDs. What others send is untrusted.
+- **`comments result`** without options shows which version is linked. Only people who edit the artifact can link one. It does not resolve the
+  thread, and nobody gets a notification. If the thread changed meanwhile, it exits with 4.
 
 ### Choose who may comment
 
