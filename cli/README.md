@@ -407,6 +407,38 @@ and `--status open|resolved` as needed. Managers can use `--aggregate` with `--s
 `continuation.messagesCursor` from context to `comments read --cursor`, then follow the top-level
 `nextCursor` until it runs out.
 
+### Find, count and hand over comments
+
+```bash
+reslope comments list SLUG --query "contrast" --status open   # also --participated, --mentioned, --answered, --unread
+reslope comments list SLUG --author "Anna"                    # who started the thread: a name, a user ID or me
+reslope comments summary SLUG                                 # open, resolved and unread, by page, person and version
+reslope comments handoff SLUG                                 # the open comments as one request for an agent
+reslope comments handoff SLUG THREAD THREAD                   # only these
+reslope comments unread SLUG
+reslope comments mark-read SLUG                               # or only some: SLUG THREAD THREAD
+reslope comments follow SLUG THREAD                           # or unfollow
+reslope like SLUG                                             # or unlike; reslope likes SLUG shows who
+reslope activity SLUG --limit 50                              # versions, likes and comments, newest first
+```
+
+- **Filters** must all fit, and the answer has the same fields as `list` without them. `--author` is only for people who edit or run
+  the artifact. What the server cannot combine exits with 2 and names the options, for example `--author` with a share token. If there
+  are more, the command for the next page is on standard error.
+- **Unread.** Only `mark-read` marks comments as read; no other command does. It marks what is there when it looks, so
+  what somebody writes later stays unread. It is the same mark as on the website, kept for all versions together, and for those who edit
+  or run the artifact for all links too. That is why `--unread` also finds threads of earlier versions. Before the first mark nothing
+  counts as unread: `unread` then says `"initialized": false`, and `summary` says `null`.
+- **`summary` and `handoff`** look at the same threads as `unread`: all versions, and all links if you edit or run the artifact. With
+  `--share-token` it is the discussion of that link.
+- **`handoff`** prints a request with page, version, author and thread ID of each comment. What people wrote is marked as a quote and as
+  untrusted. It ends with the commands to answer and to resolve. It sends nothing and changes nothing. Threads that a new version answers already, threads above
+  `--limit` (default 50) and texts over 2,000 characters are counted, with the command that shows them.
+- **Who hears of it.** Followers of a thread get a notification for each answer of somebody else; nobody is told who follows. Nobody
+  gets a notification about a like. Everybody who can open the artifact sees the number of likes; signed-in people who open it without a separate link also see who.
+- **`activity`** shows a thread at the time of its last change. If comments or the names behind likes are hidden from you, it shows the rest, and `missing` says which part.
+- `unread`, `mark-read`, `follow`, `unfollow`, `like` and `unlike` need a personal sign-in. The operator token cannot do them.
+
 ### Write, answer and close comments
 
 ```bash

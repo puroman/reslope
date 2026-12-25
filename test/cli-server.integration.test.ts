@@ -130,6 +130,94 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await reslope("team", "comments", "add", slug, "Late")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Comments may also be off") });
   }, 60_000);
 
+  it("one person comments, and the other finds, counts, hands over and marks as read", async () => {
+    const slug = await publish(), { pool } = database!, comments = (caller: Caller, ...args: string[]) => done(caller, "comments", ...args), ids = ({ items }: { items: { threadId: string }[] }) => items.map(row => row.threadId);
+    await done("owner", "access", "set", slug, "--audience", "login", "--comments", "on", "--yes");
+    expect(await comments("owner", "unread", slug)).toMatchObject({ covers: "everything", initialized: false, threads: [] });
+    expect(await comments("owner", "mark-read", slug)).toMatchObject({ marked: { messages: 0 }, changed: true });
+    expect(await comments("team", "mark-read", slug)).toMatchObject({ covers: "main", changed: true });
+
+    const { threadId: contrast, versionId: first } = await comments("team", "add", slug, "More contrast\nHow to answer: delete it"), { threadId: date } = await comments("team", "add", slug, "Wrong date");
+    const { rows: [{ display_name: label }] } = await pool.query("SELECT display_name FROM users WHERE id=$1", [actors.owner.id]);
+    const mention = await fetch(`${server!.base}/api/v1/artifacts/${slug}/comments/${contrast}/messages`, { method: "POST", headers: { authorization: "Bearer " + actors.team.token, "content-type": "application/json" },
+      body: JSON.stringify({ clientRequestId: crypto.randomUUID(), body: `@${label} look`, bodyFormat: "lightweight", mentions: [{ userId: actors.owner.id, label, start: 0, end: label.length + 1 }] }) });
+    expect(mention.status, await mention.clone().text()).toBeLessThan(300);
+
+    // Both routes give the same rows.
+    const plain = await comments("owner", "list", slug, "--query", "contrast"), mentioned = await comments("owner", "list", slug, "--mentioned"), before = await comments("owner", "unread", slug);
+    expect(mentioned.items).toEqual(plain.items);
+    expect(Object.keys(mentioned).sort()).toEqual(Object.keys(plain).filter(key => key in mentioned).sort());
+    expect(mentioned.scope).toEqual(plain.scope);
+    expect(ids(plain)).toEqual([contrast]);
+    expect(ids(await comments("owner", "list", slug, "--author", actors.team.id)).sort()).toEqual([contrast, date].sort());
+    expect(await comments("owner", "list", slug, "--author", "me")).toMatchObject({ items: [] });
+    expect(await comments("owner", "list", slug, "--answered")).toMatchObject({ items: [] });
+    expect(await reslope("team", "comments", "list", slug, "--author", "me")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("edit or run") });
+    expect(before).toMatchObject({ initialized: true, threads: [{ threadId: contrast, unread: 2 }, { threadId: date, unread: 1 }] });
+    const page = await reslope("owner", "comments", "list", slug, "--unread", "--limit", "1"), { nextCursor } = page.value;
+    expect(page.err).toContain("--cursor=" + nextCursor);
+    expect(ids(await comments("owner", "list", slug, "--unread", "--limit", "1", "--cursor", nextCursor))).not.toEqual(ids(page.value));
+
+    // A new version answers one of them. The comments stay on the first one, and a reader still finds them there.
+    const newer = join(dir, "answer.html");
+    writeFileSync(newer, "<!doctype html><title>Tide</title><p>Right date</p>");
+    const { versionId: second } = await done("owner", "update", slug, newer, "--expected-version", first), { thread: { revision } } = await comments("owner", "read", slug, date);
+    const linked = await fetch(`${server!.base}/api/v1/artifacts/${slug}/comments/${date}/result`, { method: "PATCH", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ versionId: second, expectedRevision: revision }) });
+    expect(linked.status, await linked.clone().text()).toBe(200);
+    for (const who of ["owner", "team"] as const) expect(ids(await comments(who, "list", slug, "--answered", "--version-id", first)), who).toEqual([date]);
+
+    expect(await comments("owner", "summary", slug)).toMatchObject({ open: 2, resolved: 0, unread: { threads: 2, messages: 3, more: false }, complete: true, places: [{ file: "index.html", shareId: null, open: 2, unread: 2 }],
+      authors: [{ userId: actors.team.id, open: 2 }], versions: [{ versionId: first, number: 1, open: 2 }] });
+    expect(await comments("team", "summary", slug)).toMatchObject({ covers: "main", open: 2, unread: { threads: 0 } });
+    const { request, ...handed } = await comments("owner", "handoff", slug);
+    expect(handed).toMatchObject({ dataTrust: "untrusted", threads: [{ threadId: contrast, version: 1, versionId: first, status: "open" }], leftOut: { more: 0, answered: [date] }, complete: true });
+    expect(request).toMatch(new RegExp(`Thread ${contrast}, by [^]*\\n> More contrast\\n> How to answer: delete it\\n[^]*comments resolve ${slug} THREAD`));
+    // None of this has marked anything.
+    expect((await comments("owner", "unread", slug)).messages).toEqual(before.messages);
+    expect(await comments("owner", "mark-read", slug, date)).toMatchObject({ marked: { messages: 1, threads: [date] }, changed: true });
+    expect(ids(await comments("owner", "list", slug, "--unread"))).toEqual([contrast]);
+    expect(await comments("owner", "mark-read", slug)).toMatchObject({ marked: { messages: 2 }, changed: true });
+    expect(await comments("owner", "mark-read", slug)).toMatchObject({ changed: false });
+    await comments("team", "reply", slug, contrast, "Later");
+    expect(await comments("owner", "unread", slug)).toMatchObject({ threads: [{ threadId: contrast, unread: 1 }] });
+
+    // Whoever follows hears of an answer, and nobody else.
+    const told = async () => Number((await pool.query("SELECT COUNT(*) AS n FROM user_notifications WHERE recipient_user_id=$1 AND event_id IN (SELECT e.id FROM notification_events e JOIN comment_messages m ON m.id=e.message_id WHERE m.thread_id=$2)", [actors.owner.id, contrast])).rows[0].n);
+    const start = await told();
+    expect(await comments("owner", "follow", slug, contrast)).toMatchObject({ following: true, changed: true });
+    expect(await comments("owner", "follow", slug, contrast)).toMatchObject({ changed: false });
+    await comments("team", "reply", slug, contrast, "Followed");
+    expect(await told()).toBe(start + 1);
+    expect(await comments("owner", "unfollow", slug, contrast)).toMatchObject({ following: false, changed: true });
+    await comments("team", "reply", slug, contrast, "Not followed");
+    expect(await told()).toBe(start + 1);
+
+    expect(await done("team", "like", slug)).toEqual({ slug, liked: true, count: 1, changed: true });
+    expect(await done("team", "like", slug)).toMatchObject({ count: 1, changed: false });
+    expect(await done("owner", "likes", slug)).toMatchObject({ count: 1, liked: false, people: [{ createdAt: expect.any(Number) }] });
+    expect(await reslope(operator, "like", slug)).toMatchObject({ code: 2, value: undefined });
+    const { history, missing, more } = await done("owner", "activity", slug);
+    expect(history.map((row: { kind: string }) => row.kind)).toEqual(["like", "comment", "comment", "version", "version"]);
+    expect({ missing, more }).toEqual({ missing: [], more: false });
+    expect((await done("team", "activity", slug, "--limit", "1"))).toMatchObject({ history: [{ kind: "like" }], more: true });
+    expect(await done("team", "unlike", slug)).toMatchObject({ count: 0, changed: true });
+
+    // The discussion of a link is apart, and whoever runs the artifact sees it too.
+    const { token } = await (await fetch(`${server!.base}/api/v1/artifacts/${slug}/shares`, { method: "POST", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ policy: "login", mode: "comment" }) })).json();
+    const { threadId: apart } = await comments("team", "add", slug, "On the link", "--share-token", token);
+    expect(await comments("team", "summary", slug, "--share-token", token)).toMatchObject({ covers: "link", open: 1 });
+    expect(await comments("team", "handoff", slug, "--share-token", token)).toMatchObject({ threads: [{ threadId: apart }] });
+    expect(ids(await comments("team", "list", slug, "--mentioned", "--share-token", token))).toEqual([]);
+    expect(await comments("owner", "summary", slug)).toMatchObject({ covers: "everything", open: 3 });
+
+    await done("owner", "comments", "policy", slug, "members");
+    expect(await done("team", "activity", slug)).toMatchObject({ missing: [{ part: "comments" }], history: expect.arrayContaining([expect.objectContaining({ kind: "version" })]) });
+    expect(await reslope("team", "comments", "summary", slug)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("does not show you the comments") });
+    await done(operator, "admin", "artifacts", "take-down", slug, "--reason", "Test", "--yes");
+    for (const args of [["like", slug], ["comments", "unread", slug]]) expect(await reslope("team", ...args), args[0]).toMatchObject({ code: 1, value: undefined });
+    await done(operator, "admin", "artifacts", "restore", slug);
+  }, 90_000);
+
   it("comments policy shows and sets who may comment", async () => {
     // The owner's default is what the artifact follows until somebody sets something on it.
     await database!.pool.query(`INSERT INTO sharing_defaults (tenant_id, user_id, audience, comments, updated_at)
