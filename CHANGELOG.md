@@ -6,7 +6,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Added
 
-- **An administrator of a workspace can act on the artifacts in it with a token, as in the browser.** With the power `artifacts` and a reason they download an artifact and change who can open it. Each use is recorded. ([details](docs/API.md#administer-a-server))
+- **An administrator of a workspace can change who can open the artifacts in it with a token, as in the browser.** It takes the power `artifacts` and a reason, and each use is recorded. ([details](docs/API.md#administer-a-server))
 
 ### Changed
 

@@ -6,6 +6,6 @@ export function power(scope: string, t: Translator) {
     case "sign-ins": return { title: t("Manage your sign-ins"), description: t("See and end your sign-ins and connected apps") };
     case "workspaces": return { title: t("Manage your workspaces"), description: t("Change the members and settings of the workspaces you administer") };
     case "admin": return { title: t("Manage this server"), description: t("Change the accounts, artifacts and settings of everyone on it") };
-    case "artifacts": return { title: t("Open anyone's artifacts"), description: t("Download the artifacts of the server or workspaces you administer and manage who can open them. Each time needs a reason, which is recorded") };
+    case "artifacts": return { title: t("Open anyone's artifacts"), description: t("Manage who can open the artifacts of the server or workspaces you administer. Administrators of the server can also download them. Each time needs a reason, which is recorded") };
   }
 }
