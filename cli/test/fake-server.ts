@@ -412,8 +412,9 @@ export class Library {
   private async site(request: Request, url: URL, owner: string | null, slug: string, action = "", item?: string) {
     const page = this.sites.get(slug);
     const visitor = owner === null && request.headers.has("authorization");
-    if (!page || page.deleted || (visitor && page.visibility === "private")) fail(404, "site not found");
-    const head = current(page);
+    const operator = this.isOperator(request), link = this.shares.find(row => row.token === request.headers.get("x-artifact-share") && row.slug === slug && !row.revoked);
+    if (!page || page.deleted || (visitor && !operator && !link && page.visibility === "private")) fail(404, "site not found");
+    const head = page.versions.find(row => row.id === link?.versionId) ?? current(page);
     const canEdit = owner !== null && (page.owner === owner || page.owner === null);
     const method = request.method;
     const command = method + " " + action;
@@ -430,7 +431,11 @@ export class Library {
         return json({ ...metadata(copy), editToken: "edit-" + copy.slug });
       }
     }
-    if (action === "main-sharing" || action === "permissions" || query.has("panel") || command === "GET comments" && item === "permissions") return this.mainLink(request, page, owner, action, canEdit);
+    if (action === "main-sharing" || action === "permissions" || query.has("panel") || command === "GET comments" && item === "permissions") return this.mainLink(request, page, owner, action, canEdit, link);
+    if (command === "GET comments" && item === "agent-list") {
+      if (request.headers.has("x-artifact-share") && (!link || link.mode === "view" && !this.can(page, owner).manages)) fail(404, "Discussion not found");
+      return json({ scope: { versionId: head.id, entry: link ? { kind: "share", shareId: link.id } : { kind: "main" }, aggregate: false }, items: [], nextCursor: null });
+    }
     if (action === "comment-settings") {
       if (!canEdit) fail(404, "Settings not found");
       if (method === "PATCH") {
@@ -913,19 +918,28 @@ export class Library {
     return json({ ...preview, applied: true });
   }
 
-  private can(page: Page, owner: string | null) {
-    const roles = this.mainLinks.get(page.slug)?.roles ?? [], mine = page.owner !== null && page.owner === owner, admin = mine || roles.some(({ role }) => role === "admin");
+  private isOperator(request: Request) { return request.headers.get("authorization") === "Bearer " + this.operatorToken; }
+  private can(page: Page, owner: string | null, operator = false) {
+    const roles = this.mainLinks.get(page.slug)?.roles ?? [], mine = page.owner !== null && page.owner === owner, all = operator || mine, admin = all || roles.some(({ role }) => role === "admin");
     const manages = admin || roles.some(({ role }) => role === "editor"), write = manages && !this.takenDown.has(page.slug);
-    return { manages, permissions: { canEditContent: write, canManageSharing: write, canManageGrants: write, canManageAdmins: write && admin, canReadAudit: manages, canReadSource: manages, canDelete: write && admin } };
+    return { manages, permissions: { canEditContent: write, canManageSharing: write, canManageGrants: write, canManageAdmins: write && all, canReadAudit: admin, canReadSource: manages, canDelete: write && all } };
   }
   /** As in src/lib/application/main-sharing.ts, and what `access explain` reads. */
-  private async mainLink(request: Request, page: Page, owner: string | null, action: string, canEdit: boolean) {
-    const { slug } = page, stored = this.mainLinks.get(slug) ?? { revision: 0 }, { manages, permissions } = this.can(page, owner);
+  private async mainLink(request: Request, page: Page, owner: string | null, action: string, canEdit: boolean, link?: Link) {
+    const { slug } = page, stored = this.mainLinks.get(slug) ?? { revision: 0 }, operator = this.isOperator(request), { manages, permissions } = this.can(page, owner, operator);
     if (action === "permissions") return json({ permissions });
     const terms = this.followed.get(slug) ?? { ...this.sharingDefault, source: "default" };
     const policy = ({ audience, comments }: Policy) => ({ audience, comments });
     const origin = (source: string) => ["manual", "default"].includes(source) ? { source, sourceId: null, sourceName: null } : { source: source ? "folder" : "all", sourceId: source || "all", sourceName: source ? "Atlases" : null };
-    if (action === "comments") return json({ canRead: manages || terms.comments, canCreate: owner !== null && (manages || terms.comments), canResolveAny: canEdit, canModerate: manages });
+    if (action === "comments") {
+      const query = new URL(request.url).searchParams, shareId = query.get("shareId"), member = manages && owner !== null;
+      // As in src/lib/comments/access.ts: a link counts only with its token and ID, and the operator token opens no discussion that is not public.
+      const open = shareId ? link?.id === shareId && (!link.versionId || link.versionId === query.get("versionId"))
+        : member || query.get("versionId") === current(page).id && (["public", "anyone"].includes(terms.audience) || owner !== null && terms.audience !== "private");
+      if (!open) fail(404, "Artifact not found");
+      const comments = member || (shareId ? link!.mode !== "view" : terms.comments);
+      return json({ canRead: comments, canCreate: owner !== null && comments, canResolveAny: canEdit, canModerate: member });
+    }
     if (action === "sharing") return json({ siteId: slug, viewerId: owner, owner: manages ? { id: page.owner } : null, audience: terms.audience, canManageMembers: permissions.canManageGrants });
     if (!manages) fail(403, "You do not have permission to perform this action on this report");
     const follow = this.followable.get(slug) ?? { ...this.sharingDefault, source: "default" };
@@ -1041,7 +1055,7 @@ export class Library {
     if (area === "notifications") return this.inbox(request, url, identity);
     if (area === "authorization" && id === "effective") {
       const page = this.sites.get(url.searchParams.get("resourceId")!) ?? fail(404, "Resource not found");
-      return json({ permissions: this.can(page, owner).permissions, sources: owner === null || owner === page.owner ? [] : this.mainLinks.get(page.slug)?.roles ?? [] });
+      return json({ permissions: this.can(page, owner, this.isOperator(request)).permissions, sources: owner === null || owner === page.owner ? [] : this.mainLinks.get(page.slug)?.roles ?? [] });
     }
     if (area === "artifacts" && action === "connectors" && tail[1] === "secret") return this.connectorKey(request, identity, id, tail[0]);
     if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);

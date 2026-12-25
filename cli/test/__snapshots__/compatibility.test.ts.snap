@@ -336,7 +336,7 @@ Options:
   --dry-run   show what would change, and change nothing
   --yes       do it without asking
   -h, --help  display help for command
-The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and people who administer the artifact can do this. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
+The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and the operator token can do this here. Administrators of the workspace or of the server can do it on the website. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.",
   "reslope accounts": "Usage: reslope accounts [options] [command]
 
 List, switch and remove connections: one account on one server each

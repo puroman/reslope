@@ -788,7 +788,7 @@ export class ReslopeClient {
   changeMainLink(slug: string, change: MainLinkChange): Promise<Pick<MainLink, "policy" | "source" | "sourceName" | "passcode">> { return this.mainSharing("PUT", slug, change); }
   permissions(slug: string) { return this.get<Pick<Effective, "permissions">>(site(slug) + "/permissions"); }
   effective(siteId: string) { return this.get<Effective>("/api/v1/authorization/effective", { resourceType: "site", resourceId: siteId }); }
-  commentPermissions(slug: string, versionId: string) { return this.get<Record<"canRead" | "canCreate" | "canResolveAny" | "canModerate", boolean>>(site(slug) + "/comments/permissions", { versionId }); }
+  commentPermissions(slug: string, versionId: string, shareId?: string) { return this.get<Record<"canRead" | "canCreate" | "canResolveAny" | "canModerate", boolean>>(site(slug) + "/comments/permissions", { versionId, shareId }); }
   /** `owner` is only there for whoever may see the people of the artifact. */
   sharePanel(slug: string) { return this.get<{ siteId: string; viewerId: string | null; owner: { id: string } | null; audience: string; canManageMembers: boolean }>(site(slug) + "/sharing", { panel: 1 }); }
   getVisibility(slug: string) { return this.get<VisibilityResult>(site(slug) + "/sharing"); }

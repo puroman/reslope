@@ -394,9 +394,11 @@ reslope access stop SLUG                                           # close the l
 - **`follow`** takes the shared folder first, then the shared library, then the sharing defaults of the owner. It gets the
   defaults of this moment. A server that is too old to compare is never asked to open the artifact to more people this way.
 - **`stop`** names how many independent links and roles end. They do not come back: `follow` or `set` later opens only the main
-  link. Only the owner and people who administer the artifact can do it. Comments are turned off, and none are deleted.
+  link. Only the owner and the operator token can do it here; administrators of the workspace or of the server can on the
+  website, and they can still open the artifact afterwards. Comments are turned off, and none are deleted.
 - **`explain`** changes nothing. With `--json`, `may` has each answer, `why` the reasons, `roles` your roles and through whom you
-  have them, and `comments` what you may do in the discussion of the main link.
+  have them, and `comments` what you may do in the discussion: with `--share-token` the one of that independent link, otherwise the
+  one of the main link. `comments` and `may.comment` are `null` if the server hides the discussion, as it does from the operator token.
 
 ### What new artifacts start with
 
