@@ -92,7 +92,7 @@ function Row({ version: { number: n, official, own, author, createdAt }, first, 
           <Text className="text-[14px]/[20px] text-text-secondary">{who ? ` · ${short}` : short}</Text>
         </View>
       </View>
-      {shown && <Icon name="check" size={20} color="accent-text" />}
+      {shown && <Text className="text-base text-text-secondary">{t("Viewing")}</Text>}
     </Pressable>
   );
 }

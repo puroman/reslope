@@ -298,7 +298,9 @@ describe("the version on the screen", () => {
   const tag = () => document.querySelector("[aria-label$='. Versions']")?.textContent;
   const row = (name: string) => [...document.querySelectorAll<HTMLElement>("[role=button]")].find(each => each.getAttribute("aria-label")?.startsWith(name));
   const text = () => document.body.textContent!;
-  const ticks = () => [...document.querySelectorAll("[aria-selected=true]")].map(each => each.getAttribute("aria-label"));
+  /** For the eye and for a screen reader. */
+  const viewing = () => ["true", "Viewing"].map((mark, eye) => [...document.querySelectorAll("[aria-selected]")]
+    .filter(each => eye ? each.textContent!.endsWith(mark) : each.getAttribute("aria-selected") === mark).map(each => each.getAttribute("aria-label")));
   const choose = (name: string) => act(async () => { row(name)!.click(); await settled(); });
   /** The page that the web view was given. */
   const page = () => /preview\/(\w+)~key/.exec((webView.told.source as { uri: string }).uri)?.[1];
@@ -349,14 +351,14 @@ describe("the version on the screen", () => {
     assert.deepEqual([shown(), pressed()], [open, 0]);
   });
 
-  it("has the tick in the list, which also comes from the menu and takes the place of the controls", async () => {
+  it("is the one that the list calls open, which also comes from the menu and takes the place of the controls", async () => {
     for (const [opens, name] of [["v2", "Version 2, Mei Tanaka, 2 hours ago"], [undefined, "Version 4, You, 2 hours ago"]] as const) {
       await act(async () => root.render(null));
       [card, did] = [opens, []];
       await visit();
       await press("Show controls");
       await press("Versions");
-      assert.deepEqual([shown(), ticks()], [bare, [name]]);
+      assert.deepEqual([shown(), viewing()], [bare, [[name], [name]]]);
     }
     await choose("Version 4");
     assert.deepEqual([page(), row("Version 4"), did], ["v4", undefined, ["ask v4", "versions"]]);
