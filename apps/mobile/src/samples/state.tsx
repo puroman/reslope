@@ -52,7 +52,7 @@ const long = { accounts: only({ ...team, name: "Harbour Print and Northwind Supp
 const never = new Promise<never>(() => {});
 /** `scripts/shots.mjs` serves the page. */
 const served = "http://127.0.0.1:47811/api/preview/sample/";
-const artifact = <ArtifactPage library={team} slug="q3" title="Q3 revenue review" onBack={() => {}} onLeave={() => {}} />;
+const artifact = <ArtifactPage library={team} slug="q3-revenue-review" title="Q3 revenue review" onBack={() => {}} onLeave={() => {}} />;
 const unopened = (reason: Unopened) => ({ screen: artifact, data: { previewAddress: async () => ({ ok: false as const, reason }) } });
 const preview = (url: string) => ({ previewAddress: async () => ({ ok: true as const, address: { url, versionId: "v1", binding: "sample", expiresAt: Date.now() + 1_800_000 } }) });
 
@@ -114,13 +114,13 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-none": { screen: <Current searchFor="inventory" />, tap: [search, "No results for “inventory”"] },
   // Short, so that the end is on the screen.
   "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], items: library("team").items.slice(-1) } } },
-  "reader-controls": { screen: <Reader dark={false} /> },
-  "reader-controls-over-dark": { screen: <Reader dark /> },
-  "reader-more": { screen: <Reader dark={false} />, tap: ["More", "Unpin"] },
+  "reader-controls": { screen: artifact, data: preview(served), tap: ["Show controls", "Back"] },
+  "reader-controls-over-dark": { screen: artifact, data: preview(`${served}dark/`), tap: ["Show controls", "Back"] },
   "reader-versions": { screen: <Reader sheet="versions" /> },
   // Without an address there is no page to show either.
   "reader-stopped": { screen: <ArtifactView address="" page="" onLink={() => {}} onFail={() => {}} /> },
-  "reader-artifact": { screen: artifact, data: preview(served) },
+  // A tap on the page does nothing here. The picture waits for the button then.
+  "reader-artifact": { screen: artifact, data: preview(served), tap: ["Q3 revenue review", "Show controls"] },
   "reader-missing": unopened("missing"),
   "reader-unreachable": unopened("unreachable"),
   "reader-problem": unopened("problem"),

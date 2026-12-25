@@ -91,13 +91,13 @@ it("notices a changed file, a program with more rights or fewer rules, and anoth
   rmSync(copy, { recursive: true });
 });
 
-it("ends before it shows anything when somebody wants to debug it from outside", async () => {
-  for (const value of ["--remote-debugging-port=0", "-remote-debugging-port=0", "--remote-debugging-port", "--remote-debugging-pipe"]) {
+it("ends before it shows anything when somebody wants to debug it from outside or log its network", async () => {
+  for (const value of ["--remote-debugging-port=0", "-remote-debugging-port=0", "--remote-debugging-port", "--remote-debugging-pipe", "--log-net-log=" + join(older, "net.json")]) {
     const app = openProgram(inside(tried).program, older, [value]), late = setTimeout(() => app.kill("SIGKILL"), 20_000);
     assert.deepEqual(await app.gone, [1, null], value);
     clearTimeout(late);
-    // Chromium writes the first when the port is open, and the app the second with its window.
-    for (const name of ["DevToolsActivePort", "window.json", "Partitions"]) assert.ok(!existsSync(join(older, name)), `${value} ${name}`);
+    // Chromium writes the first two for an open port and for the log, and the app the third with its window.
+    for (const name of ["DevToolsActivePort", "net.json", "window.json", "Partitions"]) assert.ok(!existsSync(join(older, name)), `${value} ${name}`);
   }
 });
 
