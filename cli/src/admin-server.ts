@@ -1,7 +1,7 @@
 /** `reslope admin tag-groups`, `admin preview-key` and `admin maintenance`. */
 import { Argument, type Command } from "commander";
 import { cleaning, invalid, readSettings } from "./admin-config.js";
-import { count, when, type AdminTools } from "./admin-shared.js";
+import { count, when, type AdminTools, type Save } from "./admin-shared.js";
 import type { Session } from "./cli.js";
 import type { PreviewKey, ReslopeClient, TagGroup } from "./client.js";
 import { oneLine, t } from "./i18n.js";
@@ -23,11 +23,21 @@ export function groupNormal(input: string) {
 }
 /** Without a label the server has no such group. */
 type Group = { name: string; label: string | null };
+const groupLine = ({ name, label }: Group) => label === null ? t("{name} is not a tag group", { name: oneLine(name) }) : [name, label].map(oneLine).join("\t");
+/** What it means to add a group, or to give one that exists another label. */
+export const groupEffects = ({ name, label: old }: Group, label: string) => old === null ? [
+  t("People see \"{label}\" as a filter for tags such as {name}:value. Tags like that which exist already belong to it.", { label, name }),
+  t("Whoever can edit an artifact, and their agents, can add new tags to the group."),
+] : [t("The group exists already. People see \"{label}\" instead of \"{old}\". Its name and all tags stay.", { label, old })];
+export async function sendGroup(c: ReslopeClient, save: Save, { name, label }: TagGroup) {
+  const { group } = await save(() => c.addTagGroup(name, label), { need: ["group"] });
+  if (group.label !== label) throw new CliError(t("The change was saved, but somebody else changed the group again: {group}", { group: groupLine(group) }), EXIT.changed);
+  return group;
+}
 
 function tagGroups(admin: Command, { emit, io, confirmation }: Session, { asAdmin, save, reports }: AdminTools) {
   const view = ({ name, label }: Group) => ({ name, label });
-  const line = ({ name, label }: Group) => label === null ? t("{name} is not a tag group", { name: oneLine(name) }) : [name, label].map(oneLine).join("\t");
-  const { changed: report, unchanged } = reports<Group>("tagGroup", { view, line, name: ({ name, label }) => oneLine(label === null ? name : `${name} (${label})`) });
+  const { changed: report, unchanged } = reports<Group>("tagGroup", { view, line: groupLine, name: ({ name, label }) => oneLine(label === null ? name : `${name} (${label})`) });
   const groups = admin.command("tag-groups").description(t("List, add, rename and remove the groups that tags such as project:cloud are sorted into"));
   const find = async (c: ReslopeClient, name: string): Promise<Group> => (await c.tagGroups()).groups.find(row => row.name === name) ?? { name, label: null };
   const groupName = (input: string) => groupNormal(input) ?? usage("The name of a group has 1 to 24 letters, digits, - and _");
@@ -35,7 +45,7 @@ function tagGroups(admin: Command, { emit, io, confirmation }: Session, { asAdmi
   groups.command("list").description(t("List the tag groups with their labels, in the order people see them"))
     .action(() => asAdmin(async c => {
       const { groups } = await c.tagGroups();
-      emit({ tagGroups: groups.map(view) }, () => groups.length ? groups.forEach(row => io.out(line(row))) : io.out(t("No tag groups.")));
+      emit({ tagGroups: groups.map(view) }, () => groups.length ? groups.forEach(row => io.out(groupLine(row))) : io.out(t("No tag groups.")));
     }));
 
   groups.command("add").description(t("Add a tag group, or give an existing one another label"))
@@ -51,14 +61,9 @@ function tagGroups(admin: Command, { emit, io, confirmation }: Session, { asAdmi
         // The server would overwrite the label, also with its default.
         if (before.label !== null && (label === undefined || label === before.label)) return unchanged(before);
         const after = { name, label: label ?? name[0].toUpperCase() + name.slice(1) }, title = before.label === null ? t("Tag group added") : t("Tag group renamed");
-        const effects = before.label === null ? [
-          t("People see \"{label}\" as a filter for tags such as {name}:value. Tags like that which exist already belong to it.", { label: after.label, name }),
-          t("Whoever can edit an artifact, and their agents, can add new tags to the group."),
-        ] : [t("The group exists already. People see \"{label}\" instead of \"{old}\". Its name and all tags stay.", { label: after.label, old: before.label })];
+        const effects = groupEffects(before, after.label);
         if (dryRun) return report({ title, before, after, effects, dryRun });
-        const { group } = await save(() => c.addTagGroup(name, after.label), { need: ["group"] });
-        if (group.label !== after.label) throw new CliError(t("The change was saved, but somebody else changed the group again: {group}", { group: line(group) }), EXIT.changed);
-        report({ title, before, after: group, effects });
+        report({ title, before, after: await sendGroup(c, save, after), effects });
       });
     });
 
@@ -78,7 +83,7 @@ function tagGroups(admin: Command, { emit, io, confirmation }: Session, { asAdmi
         if (!yes) {
           const now = await find(c, name);
           if (now.label === null) return unchanged(now);
-          if (now.label !== before.label) throw new CliError(t("Nothing was changed. The group is not as you saw it any more: {group}", { group: line(now) }), EXIT.changed);
+          if (now.label !== before.label) throw new CliError(t("Nothing was changed. The group is not as you saw it any more: {group}", { group: groupLine(now) }), EXIT.changed);
         }
         let left: TagGroup[];
         try { ({ groups: left } = await save(() => c.removeTagGroup(name), { need: ["groups"] })); }
@@ -88,7 +93,7 @@ function tagGroups(admin: Command, { emit, io, confirmation }: Session, { asAdmi
           throw error;
         }
         const again = left.find(row => row.name === name);
-        if (again) throw new CliError(t("The group was removed, but somebody else added it again: {group}", { group: line(again) }), EXIT.changed);
+        if (again) throw new CliError(t("The group was removed, but somebody else added it again: {group}", { group: groupLine(again) }), EXIT.changed);
         report({ title, before, after, effects });
       });
     });
