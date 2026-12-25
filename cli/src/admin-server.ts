@@ -16,6 +16,11 @@ export function administerServer(admin: Command, session: Session, tools: AdminT
 }
 const sure = () => t("do it without asking"), asks = () => t("Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json.");
 
+/** The name of a group as the server saves it, or null: normalizeGroupName in packages/contracts/src/tag-format.ts. */
+export function groupNormal(input: string) {
+  const name = input.trim().toLowerCase().replace(/\s+/g, "-");
+  return /^[a-z0-9][a-z0-9_-]{0,23}$/.test(name) ? name : null;
+}
 /** Without a label the server has no such group. */
 type Group = { name: string; label: string | null };
 
@@ -25,11 +30,7 @@ function tagGroups(admin: Command, { emit, io, confirmation }: Session, { asAdmi
   const { changed: report, unchanged } = reports<Group>("tagGroup", { view, line, name: ({ name, label }) => oneLine(label === null ? name : `${name} (${label})`) });
   const groups = admin.command("tag-groups").description(t("List, add, rename and remove the groups that tags such as project:cloud are sorted into"));
   const find = async (c: ReslopeClient, name: string): Promise<Group> => (await c.tagGroups()).groups.find(row => row.name === name) ?? { name, label: null };
-  /** The name as the server saves it: normalizeGroupName in packages/contracts/src/tag-format.ts. */
-  function groupName(input: string) {
-    const name = input.trim().toLowerCase().replace(/\s+/g, "-");
-    return /^[a-z0-9][a-z0-9_-]{0,23}$/.test(name) ? name : usage("The name of a group has 1 to 24 letters, digits, - and _");
-  }
+  const groupName = (input: string) => groupNormal(input) ?? usage("The name of a group has 1 to 24 letters, digits, - and _");
 
   groups.command("list").description(t("List the tag groups with their labels, in the order people see them"))
     .action(() => asAdmin(async c => {

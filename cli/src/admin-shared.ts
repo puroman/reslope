@@ -53,6 +53,12 @@ export interface Report<T> { title: string; before: T; after: T; effects: string
 export function adminTools({ io, client, emit, json, next }: Session) {
   const say = (lines: string[]) => lines.forEach(line => io.out(oneLine(line)));
 
+  /** Why the server refused. Only a code that starts with token_ says that it rejects the token; otherwise this asks it once. `hint` is for a token that it accepts. */
+  async function refusal(c: ReslopeClient, error: unknown, hint?: string) {
+    const { code } = answer(error)!, refused = code?.startsWith("token_") ? code : await c.refusal();
+    const lines = !refused && hint ? [t(hint)] : [describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who)];
+    return new CliError(lines.join("\n"), refused ? EXIT.signIn : EXIT.failed, { cause: error, code: refused ?? "administrator_required", denied: false, next: null });
+  }
   /** Only the server decides who may. Signing in does not help, so a refusal does not advise it. */
   async function asAdmin<T>(work: (c: ReslopeClient) => Promise<T>) {
     const c = client(false, false);
@@ -61,9 +67,7 @@ export function adminTools({ io, client, emit, json, next }: Session) {
     catch (error) {
       // A command that knows how it ended has said so.
       if (answer(error)?.status !== 401 || error instanceof CliError && error.exitCode !== undefined) throw error;
-      const refused = answer(error)!.code ?? await c.refusal();
-      const lines = [describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who)];
-      throw new CliError(lines.join("\n"), refused ? EXIT.signIn : EXIT.failed, { cause: error, code: refused ?? "administrator_required", denied: false, next: null });
+      throw await refusal(c, error);
     }
   }
 
@@ -108,7 +112,7 @@ export function adminTools({ io, client, emit, json, next }: Session) {
       },
     };
   }
-  return { say, asAdmin, save, reports };
+  return { say, asAdmin, refusal, save, reports };
 }
 export type AdminTools = ReturnType<typeof adminTools>;
 export const flag = (name: string, value?: string) => value === undefined ? [] : [`--${name}=${quote(value)}`];
