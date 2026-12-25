@@ -269,7 +269,7 @@ export function administerApply(admin: Command, session: Session, { say, asAdmin
         }
         await confirm([...headline, t("Change the server {server} as the file says?", { server }), ...lines(views),
           prune ? t("Everything else that the file does not mention stays as it is. No workspace, account or artifact is deleted.") : t("What the file does not mention stays as it is. Nobody is removed.")]);
-        if (!yes && (await plan()).facts !== facts) throw new CliError(t("Nothing was changed. The server is not as you saw it any more.") + " " + look, EXIT.changed);
+        if (!yes && (await plan()).facts !== facts) throw new CliError(t("Nothing was changed. The server is not as you saw it any more.") + " " + look + fresh, EXIT.changed);
 
         const done: (ReturnType<typeof view> & { changed: boolean })[] = [];
         let failure: { error: unknown } | undefined;
@@ -286,7 +286,7 @@ export function administerApply(admin: Command, session: Session, { say, asAdmin
         const left = failed?.step === "member.remove" && failed.maybeSaved && !saved ? null : removals([...done.filter(row => row.changed), ...failed && saved ? [failed] : []]);
         emit({ changed: changed || (failed?.maybeSaved ? null : false), done, failed, notDone, ...counted(left), ...state(now) }, () => {
           if (prune && left !== null) say([left ? count(left, "This run removed {n} person from a workspace, who lost access.", "This run removed {n} people from a workspace, who lost access.") : t("This run removed nobody from a workspace.")]);
-          const idle = done.filter(row => !row.changed).map(row => ({ ...row, effects: [], title: row.title + ": " + t(row.step.endsWith(".remove") ? "already gone, this run changed nothing" : "it was so already, this run changed nothing") }));
+          const idle = done.filter(row => !row.changed).map(row => ({ ...row, effects: [], title: row.title + ": " + t(row.step.endsWith(".remove") ? "already gone, this step changed nothing" : "it was so already, this step changed nothing") }));
           say([...part("Done:", done.filter(row => row.changed)), ...part("Not needed any more:", idle), ...part(saved ? "Saved, but it is not as asked now, or could not be checked:" : failed?.maybeSaved ? "Failed, but it may have been saved:" : "Failed:", failed ? [failed] : []), ...part("Not done:", notDone),
             ...now ? [t("Revision of the server now: {revision}", { revision: now.revision })] : []]);
           if (now) stays(now, true);
