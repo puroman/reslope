@@ -149,12 +149,12 @@ signed-in person | List pinned artifacts | GET /api/v1/me/pins | pins list | -
 signed-in person | Pin or unpin | PUT /api/v1/me/pins/{slug}, DELETE /api/v1/me/pins/{slug}, POST /api/v1/me/pins | pins add, pins remove | -
 signed-in person | See my sharing defaults and where they come from | GET /api/v1/me/sharing/preferences | gap | -
 signed-in person | Set or clear my default audience and comments | PUT /api/v1/me/sharing/preferences | gap | -
-signed-in person | See which folders are shared | GET /api/v1/me/sharing/summary | gap | -
-signed-in person | See how a folder or the library is shared, and its link | GET /api/v1/me/sharing/scopes | gap | -
-signed-in person | Share a folder or the library, with a preview first | POST /api/v1/me/sharing/scopes | gap | -
-signed-in person | Stop sharing a folder or the library | POST /api/v1/me/sharing/scopes | gap | -
-signed-in person | Delete a shared folder | POST /api/v1/me/sharing/scopes | gap | -
-signed-in person | Move artifacts when sharing changes with the move | POST /api/v1/me/sharing/move | gap | -
+signed-in person | See which folders are shared | GET /api/v1/me/sharing/summary | folders list | -
+signed-in person | See how a folder or the library is shared, and its link | GET /api/v1/me/sharing/scopes | folders sharing | -
+signed-in person | Share a folder or the library, with a preview first | POST /api/v1/me/sharing/scopes | folders share --audience --comments --yes --dry-run | -
+signed-in person | Stop sharing a folder or the library | POST /api/v1/me/sharing/scopes | folders unshare --yes --dry-run | -
+signed-in person | Delete a shared folder | POST /api/v1/me/sharing/scopes | folders delete --yes --dry-run | -
+signed-in person | Move artifacts when sharing changes with the move | POST /api/v1/me/sharing/move | set --folder --confirm --dry-run | -
 signed-in person | Change access or comments of several artifacts at once | POST /api/v1/me/sharing/batch | gap | -
 signed-in person | See how several artifacts are shared, in one call | GET /api/v1/me/sharing/summary | gap | -
 signed-in person | Show or hide several artifacts in Discover | POST /api/v1/me/sharing/batch | gap | -

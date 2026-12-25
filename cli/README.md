@@ -123,18 +123,20 @@ reslope set --folder none -- YOUR_SLUG
 reslope pins add YOUR_SLUG
 ```
 
-`folders list` gives stable IDs for flat personal folders, `artifactCount` for each, and `unfiled`, the number in no folder.
+`folders list` gives stable IDs for flat personal folders, `artifactCount` and `shared` for each, `unfiled`, the number in no
+folder, and `libraryShared`. To share a folder, see [Share a folder or the whole library](#share-a-folder-or-the-whole-library).
 Reuse an ID only on that server and account. Folders and pins belong to a personal account; the operator token has none.
 
-- **`set <slug> --folder <id>`** or `--folder none` changes only your filing. Ownership, content and access stay intact.
-  Missing or inaccessible targets fail. If either folder is shared, review the change in the app (409). After a successful
-  publish retry only the failed move.
-- **`set` with several slugs**, up to 100, takes only `--folder` and moves all or none. If the move would change how one of
-  them is shared, nothing is moved, the command lists what would change and exits with 1; move those on the website. Exit code 4:
-  something changed meanwhile, and nothing was moved. Artifacts of other people (`ownedByOthers`) are filed for you only.
+- **`set <slug> --folder <id>`** or `--folder none` changes only your filing. Ownership and content stay intact, and access too
+  unless one of the two folders is shared. Missing or inaccessible targets fail. After a successful publish retry only the failed move.
+- **`set` with several slugs**, up to 100, takes only `--folder` and moves all or none. Exit code 4: something changed meanwhile,
+  and nothing was moved. Artifacts of other people (`ownedByOthers`) are filed for you only.
+- **A move into or out of a shared folder** changes how your artifacts are shared. `set --folder` then lists each change and asks.
+  Without a terminal and with `--json` it exits with 2, unless you add `--confirm`. `--dry-run` shows the changes. Both work only with
+  `--folder` alone. Out of a shared folder an artifact follows your shared library or your sharing defaults, which can be more open.
 - **`folders create` and `rename`** refuse a name of more than 40 characters, and one you already have, in upper or lower case.
 - **`folders delete`** asks first; without a terminal it needs `--yes`, and `--dry-run` only shows. The artifacts stay and are
-  in no folder then. A shared folder is refused: stop its sharing on the website first.
+  in no folder then. For a shared folder it also stops the sharing, and shows first what that changes for each artifact.
 - **`folders export`** writes your folders and what is in them as JSON, with `--out FILE` to a new file. `--force` replaces one.
 - **`folders import FILE`** only adds. It matches folders by name and files artifacts that are in no folder yet. A file with a
   mistake, more than 50 folders or more than 500 artifacts is refused before anything is sent. Exit code 5: something is not
@@ -203,7 +205,7 @@ the folder. A linked folder only works with the server it was linked on.
 - `delete <slug>` deletes one artifact without a question. Several are listed first and need a yes, or `--yes`; `--dry-run`
   only shows them. If one is missing or not yours to delete, nothing is deleted. Then they are deleted one by one, up to the
   first that fails (exit code 5): `deleted`, `notDeleted` and `unclear` say what happened to each. If already the first one is
-  refused, nothing was deleted, and the command ends with the error alone (exit code 1). An administrator of the server can bring
+  refused, nothing was deleted, and the command ends with the error alone, with the exit code of that error. An administrator of the server can bring
   one back for a while with `reslope admin artifacts undelete SLUG`.
 
 ```bash
@@ -306,6 +308,37 @@ Signed-in people who can open an artifact can usually edit it too. Change that f
 reslope update SLUG report.html --expected-version BASELINE \
   --operation-key review-001 --description "Review draft" --visibility unlisted
 ```
+
+### Share a folder or the whole library
+
+```bash
+reslope folders sharing fld_EXAMPLE                               # shared or not, with whom, link, what follows it
+reslope folders share fld_EXAMPLE --audience team --dry-run       # what would change for each artifact
+reslope folders share all --audience login --comments off --yes   # the whole library
+reslope folders unshare fld_EXAMPLE
+```
+
+Your artifacts in a shared folder follow its audience and comments, also those you add later. One link opens the folder and shows
+each person what they can open. `all` in place of the folder ID is the whole library; a shared folder in it counts first.
+
+| `--audience` | Who can open the artifacts |
+| --- | --- |
+| `private` | Only you, and people whom you gave access |
+| `team` | Members of the workspace of each artifact. An account without an organization cannot choose it (exit code 2) |
+| `login` | Every signed-in person on the server, except guests |
+| `unlisted` | Anyone who has the link, without signing in |
+| `public` | Everybody, and it is listed in Discover |
+
+- **You see everything first.** `share` and `unshare` say how many artifacts change and how many open to more people, then list
+  each with its access and comments before and after. In a terminal they ask; elsewhere and with `--json` they need `--yes`
+  (otherwise exit code 2). `--dry-run` only shows. Exit code 4: something changed meanwhile, and nothing was saved.
+- **Starting to share replaces access you set by hand**, for example private; these are listed separately (`setByHand`). What you
+  set by hand after that stays when you change the sharing.
+- **To change it,** run `share` again. An option you leave out keeps its value; only a start needs `--audience`.
+- **`unshare` does not mean private.** The artifacts then follow a shared folder, your shared library or your sharing defaults.
+  The link never works again, and sharing anew makes another one.
+- **Never included** (`notIncluded`): artifacts of other people in your folder, and yours that are taken down or in a workspace you left.
+- **[Independent links](#independent-links) stay as they are**, and so do people with access of their own.
 
 ### Independent links
 
@@ -922,7 +955,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `administrator_required`, `invalid_file`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `administrator_required`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and

@@ -162,9 +162,19 @@ export type DevicePoll =
 export interface Folder { id: string; name: string; createdAt: number }
 /** My folders, and the folder of each artifact that is in one. */
 export interface FolderState { folders: Folder[]; assign: Record<string, string> }
-interface FollowedPolicy { audience: string; comments: boolean }
-/** An artifact whose sharing a move changes. */
-export interface MoveItem { slug: string; title: string; before: FollowedPolicy; after: FollowedPolicy; source: string; sourceName: string | null }
+/** `audience` is the server's word, see audience.ts. */
+export interface FollowedPolicy { audience: string; comments: boolean }
+interface Followed { source: string; sourceName: string | null }
+/** What a change does to the sharing of each artifact. `source` is what it follows afterwards. */
+export interface SharingPreview {
+  confirmation: string; items: ({ slug: string; title: string; tenantName: string; before: FollowedPolicy; after: FollowedPolicy } & Followed)[];
+  unchanged: number; excluded: number; applied?: boolean;
+}
+/** How a folder, or without a `folderId` the whole library, is shared, and how many of its artifacts follow what. */
+export interface ScopeSettings {
+  enabled: boolean; policy: FollowedPolicy; url: string | null; name: string; folderId: string | null; canSelectOrganization: boolean;
+  eligible: number; following: number; custom: number; folders: number; excluded: number;
+}
 /** For the shared data of one artifact. */
 export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations: number }
 export interface Me { operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
@@ -586,7 +596,16 @@ export class ReslopeClient {
   importFolders(file: object) { return this.post<FolderState & { report: { foldersCreated: number; sitesFiled: number } }>("/api/v1/me/folders/import", file); }
   /** Files all of them or none. Without the `confirmation` of a preview it only answers with that preview. */
   moveArtifacts(slugs: string[], folderId: string | null, confirmation?: string) {
-    return this.post<{ confirmation: string; items: MoveItem[]; excluded: number; applied?: boolean }>("/api/v1/me/sharing/move", { slugs, folderId, confirmation });
+    return this.post<SharingPreview>("/api/v1/me/sharing/move", { slugs, folderId, confirmation });
+  }
+  sharingScope(folderId: string | null) { return this.get<ScopeSettings>("/api/v1/me/sharing/scopes", { folderId: folderId ?? undefined }); }
+  /** Without the `confirmation` of a preview it only answers with that preview. */
+  changeSharingScope(folderId: string | null, change: { enabled: boolean; policy?: FollowedPolicy; deleteFolder?: true; confirmation?: string }) {
+    return this.post<SharingPreview>("/api/v1/me/sharing/scopes", { folderId, ...change });
+  }
+  /** What is shared, and what each of these artifacts of mine follows. At most 100. */
+  sharingSummary(slugs: string[] = []) {
+    return this.get<{ states: Record<string, Followed>; sharedFolders: string[]; allShared: boolean }>("/api/v1/me/sharing/summary" + (slugs.length ? "?" + new URLSearchParams(slugs.map(slug => ["slug", slug])) : ""));
   }
   pins() { return this.get<{ slugs: string[] }>("/api/v1/me/pins"); }
   /** Sent once: a refused repeat would hide that the first request, whose answer was lost, had pinned it. */

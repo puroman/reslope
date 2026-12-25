@@ -60,12 +60,6 @@ Look up a person by name or address | people search TEXT
 See what administrators did to an artifact | audit SLUG
 See my sharing defaults and where they come from | defaults show
 Set or clear my default audience and comments | defaults set
-See which folders are shared | folders list (shared column)
-See how a folder or the library is shared, and its link | folders sharing ID or all
-Share a folder or the library, with a preview first | folders share ID --audience X --dry-run
-Stop sharing a folder or the library | folders unshare ID
-Delete a shared folder | folders delete ID --confirm
-Move artifacts when sharing changes with the move | set --folder --confirm
 Change access or comments of several artifacts at once | access set SLUG... AUDIENCE --dry-run
 See how several artifacts are shared, in one call | access show SLUG...
 Show or hide several artifacts in Discover | access set SLUG... --discover

@@ -10,6 +10,7 @@ import { accounts, loginServer, removeAccount, sameAddress, select, signOut, tak
   type Selection } from "./accounts.js";
 import { administration } from "./admin.js";
 import { quote, range } from "./arguments.js";
+import { accessLevels } from "./audience.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
 import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
   type LinkMode, type Me, type ShareLink, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
@@ -86,9 +87,8 @@ function statusLabel(status?: ArtifactStatus) {
   return t(selected && selected.role !== "official" ? "Official reference is v{n}" : "Official v{n}", { n: official.number });
 }
 
-const access = ["private", "team", "unlisted", "public"];
 function parseVisibility(value: string) {
-  if (access.includes(value)) return value as AccessLevel;
+  if (accessLevels.includes(value as AccessLevel)) return value as AccessLevel;
   throw new InvalidArgumentError(t("visibility must be private, team, unlisted or public"));
 }
 function parsePolicy(value: string) {
@@ -530,7 +530,7 @@ function publishing(s: Session) {
     .argument("<slug>").argument("[state]", states)
     .option("--viewers <choice>", t("whether signed-in people who can open it may edit: edit, view or inherit (the default)")).action(setAccess);
   async function setAccess(slug: string, state?: AccessLevel, { viewers }: { viewers?: ViewerAccess } = {}) {
-      if (state && !access.includes(state)) usage("state must be private, team, unlisted or public");
+      if (state && !accessLevels.includes(state)) usage("state must be private, team, unlisted or public");
       if (viewers && !["edit", "view", "inherit"].includes(viewers)) usage("--viewers must be edit, view or inherit");
       const c = client();
       if (viewers) await c.setViewerAccess(slug, viewers, state);
@@ -970,22 +970,26 @@ function library(s: Session) {
         if (r.newTags.length) out("new (not used elsewhere yet): " + r.newTags.join(", "));
       });
     });
-  type Settings = { title?: string; description?: string; tags?: string; folder?: string };
+  type Settings = { title?: string; description?: string; tags?: string; folder?: string; confirm?: true; dryRun?: true };
   program.command("set").description(t("Change an artifact's title, description, tags or folder; creates no version"))
     .argument("<slug...>", t("artifact identifier; several, up to 100, only with --folder alone"))
     .option("-t, --title <title>", t("new display title"))
     .option("--description <text>", t("one-line description, up to 200 characters; \"\" removes it"))
     .option("--tags <list>", t("the complete new set, comma-separated, e.g. project:cloud,type:report; \"\" removes all"))
     .option("--folder <id>", t("folder ID from folders list, or none to unfile"))
-    .addHelpText("after", t("Several artifacts move together or not at all, and not if that would change who can open one of them. Use preview for the feed card and lifecycle for retiring or superseding."))
+    .option("--confirm", t("with --folder alone: move also if that changes how an artifact is shared"))
+    .option("--dry-run", t("with --folder alone: show what the move would change, and change nothing"))
+    .addHelpText("after", t("Several artifacts move together or not at all. Moving into or out of a shared folder changes who can open an artifact: then the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding."))
     .action(async (names: string[], flags: Settings) => {
-      const { title, description, tags, folder } = flags, [slug, ...more] = new Set(names);
+      const { title, description, tags, folder, confirm, dryRun } = flags, [slug, ...more] = new Set(names), alone = [title, description, tags].every(value => value === undefined);
       if ([title, description, tags, folder].every(value => value === undefined)) usage("Give at least one of --title, --description, --tags or --folder");
       if (title !== undefined && !title.trim()) usage("--title cannot be empty");
       if (folder !== undefined && !folder.trim()) usage("--folder needs a folder ID or none");
-      if (more.length) {
-        if ([title, description, tags].some(value => value !== undefined)) usage("Several artifacts take only --folder. Set the title, description and tags of one at a time");
-        return move([slug, ...more], folder === "none" ? null : folder!);
+      if ((confirm || dryRun) && (!alone || folder === undefined)) usage("--confirm and --dry-run are only for --folder alone");
+      const place = folder === "none" ? null : folder!;
+      if (more.length || confirm || dryRun) {
+        if (!alone) usage("Several artifacts take only --folder. Set the title, description and tags of one at a time");
+        return move([slug, ...more], place, { confirm, dryRun });
       }
       const c = client(), result: Record<string, unknown> = { slug }, failures: string[] = [];
       let saved = false, cause: unknown;
@@ -996,7 +1000,9 @@ function library(s: Session) {
       if (title !== undefined) await apply("title", () => c.rename(slug, title));
       if (description !== undefined) await apply("description", () => c.setSiteDescription(slug, description));
       if (tags !== undefined) await apply("tags", () => c.setSiteTags(slug, tags.split(",").map(tag => tag.trim()).filter(Boolean)));
-      if (folder !== undefined) await apply("folder", () => c.moveToFolder(slug, folder === "none" ? null : folder));
+      if (folder !== undefined) await apply("folder", () => c.moveToFolder(slug, place));
+      // The server files nothing into or out of a shared folder without a preview.
+      if (alone && answer(cause)?.status === 409) return move([slug], place);
       if (!saved) throw new CliError(`Nothing was saved (${failures.join("; ")}).`, undefined, { cause });
       emit<Record<string, unknown>>({ ...result, slug, failures }, r => {
         if (title !== undefined && r.title) out("title: " + r.title);
