@@ -109,9 +109,9 @@ for (const mount of ["", "/migration"]) {
     const response = await published;
     assert.equal(new URL(response.url()).searchParams.get("expected_version"), version);
     assert.equal(response.status(), 200);
-    // The reader leaves the old version and shows the new one.
+    // The reader keeps the old version, as its address says, and offers the new one.
+    await owner.locator(".reader-way-out ::-p-text(Open version 4)").click();
     await opened((await response.json()).versionId);
-    assert.equal(new URL(owner.url()).search, "");
     await owner.close();
   });
 }
