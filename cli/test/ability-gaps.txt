@@ -10,6 +10,7 @@ Revoke a personal token | tokens revoke ID
 Create a named personal token for another program | tokens create NAME (approved like login)
 List connected apps and what they may do | apps list
 Disconnect an app | apps disconnect ID
+List my open uploads | uploads list (also uploads that are still open, issue 264)
 Publish with tags and a card in the same call | publish --tags --card
 Publish straight into a folder | publish --folder
 Publish without an account, keep the proof, claim it after signing in | publish --anonymous, claim

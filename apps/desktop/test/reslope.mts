@@ -92,6 +92,16 @@ export async function startReslope() {
   return {
     address, calls, strays, browser,
     answerInstead(answer: typeof instead) { instead = answer; },
+    /** Without this no program can reach the server. */
+    async reachable(on: boolean) {
+      if (on) await once(gateway.listen(Number(new URL(address).port), "127.0.0.1"), "listening");
+      else {
+        const closed = once(gateway, "close");
+        gateway.close();
+        gateway.closeAllConnections();
+        await closed;
+      }
+    },
     delay(path: string | null, ms = 0) { slow = path === null ? null : { path, ms }; },
     async stop() {
       api.stdin.end();
