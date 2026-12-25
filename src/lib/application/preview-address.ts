@@ -10,6 +10,7 @@ import { resolveSession } from "@/lib/session";
 import { bearer } from "@/lib/sign-in/credentials";
 import { getSiteView } from "@/lib/sites";
 import type { PreviewAddress } from "@reslope/contracts/browser";
+import { usedCapabilities } from "@reslope/contracts/capabilities";
 
 export async function GET(request: Request, context: { params: Promise<{ slug: string }> }): Promise<Response> {
   try {
@@ -32,7 +33,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
       versionId: access.versionId,
       binding,
       expiresAt: Math.min(grant.expiresAt, session?.expiresAt ?? Infinity, session?.absoluteExpiresAt ?? Infinity),
-      sharedData: Boolean(version?.capabilities.db),
+      uses: usedCapabilities(version?.capabilities ?? {}),
     };
     return privateJson(answer);
   } catch (error) {
