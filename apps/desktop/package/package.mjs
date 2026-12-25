@@ -69,6 +69,10 @@ export async function pack({ test = false } = {}) {
     const faults = check(join(inside(folder).resources, "local"), root);
     if (faults.length) throw Error("The parts in the app are not as expected (parts/files.mjs):\n" + faults.join("\n"));
     return folder;
+  } catch (error) {
+    // Nobody should find an app that is not as expected.
+    await rm(out, { recursive: true, force: true });
+    throw error;
   } finally { await rm(work, { recursive: true, force: true }); }
 }
 
