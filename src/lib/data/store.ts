@@ -383,19 +383,18 @@ export class ArtifactDataStore {
     let processed: ReturnType<typeof applyRequests> | undefined;
     let uploadedKey: string | undefined;
     let hadCurrent = false;
-    let authorizationFailed = false;
+    const refused = new Map<PendingWrite, unknown>();
     let stagedGeneration: number | undefined;
     const authorize = group.some(write => write.authorizeCommit) ? async () => {
-      try {
-        for (const [index, outcome] of processed!.outcomes.entries()) {
-          if ("result" in outcome && outcome.result.generation === stagedGeneration) {
-            await group[index].authorizeCommit?.();
-          }
+      for (const [index, outcome] of processed!.outcomes.entries()) {
+        if (!("result" in outcome) || outcome.result.generation !== stagedGeneration) continue;
+        try {
+          await group[index].authorizeCommit?.();
+        } catch (error) {
+          refused.set(group[index], error);
         }
-      } catch (error) {
-        authorizationFailed = true;
-        throw error;
       }
+      if (refused.size) throw new ArtifactDataUnavailableError();
     } : undefined;
     try {
       const pointer = await this.#pointer.lockAndAdvanceSiteDataPointer(siteId, async (current, generation) => {
@@ -430,10 +429,17 @@ export class ArtifactDataStore {
         else entry.resolve(outcome.result);
       });
     } catch (error) {
-      if ((authorizationFailed || error instanceof QuotaExceededError) && uploadedKey) {
+      if ((refused.size || error instanceof QuotaExceededError) && uploadedKey) {
         await this.#storage.removeDataGeneration(siteId, uploadedKey).catch(() => {});
       }
-      if (error instanceof QuotaExceededError && processed && !authorizationFailed) {
+      if (refused.size) {
+        for (const [entry, reason] of refused) entry.reject(new ArtifactDataUnavailableError(reason));
+        // Nothing was saved. The others may still write.
+        const others = group.filter(entry => !refused.has(entry));
+        if (others.length) await this.#commit(siteId, others);
+        return;
+      }
+      if (error instanceof QuotaExceededError && processed) {
         const quota = new DocumentEngineError("quota_exceeded", "The artifact owner's storage quota is exceeded.");
         processed.outcomes.forEach((outcome, index) => {
           if ("error" in outcome) group[index].reject(outcome.error);
