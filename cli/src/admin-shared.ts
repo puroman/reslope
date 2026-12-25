@@ -53,9 +53,9 @@ export interface Report<T> { title: string; before: T; after: T; effects: string
 export function adminTools({ io, client, emit, json, next }: Session) {
   const say = (lines: string[]) => lines.forEach(line => io.out(oneLine(line)));
 
-  /** Why the server refused. Asks it once whether it accepts the token, unless it has said so. `hint` is for a token that it accepts. */
+  /** Why the server refused. Only a code that starts with token_ says that it rejects the token; otherwise this asks it once. `hint` is for a token that it accepts. */
   async function refusal(c: ReslopeClient, error: unknown, hint?: string) {
-    const { status, code } = answer(error)!, refused = code !== undefined && (status === 401 || code.startsWith("token_")) ? code : await c.refusal();
+    const { code } = answer(error)!, refused = code?.startsWith("token_") ? code : await c.refusal();
     const lines = !refused && hint ? [t(hint)] : [describe(error).message, ...refused ? [t("{base} does not accept this token.", { base: c.baseUrl })] : [], t(who)];
     return new CliError(lines.join("\n"), refused ? EXIT.signIn : EXIT.failed, { cause: error, code: refused ?? "administrator_required", denied: false, next: null });
   }

@@ -92,9 +92,6 @@ function notes() {
   return { problems, note(place: string, message: string) { problems.push(oneLine(place + ": " + message)); } };
 }
 
-/** YAML reads 1e-400 as 0 and 010 as 10, and rounds long numbers. So the source must have exactly these digits after the key. */
-const plain = (source: string, key: string, value: unknown) => Number.isSafeInteger(value)
-  && new RegExp(`(?:^|[{,])\\s*["']?${key.replace(/\W/g, "\\$&")}["']?\\s*:\\s*${value}(?=[\\s,}\\]#]|$)`, "m").test(source);
 const isMap = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 /** Reads a file without asking the server. Without `file` it cannot be read at all. */
 export function parseFile(source: string): { file?: Given; problems: string[] } {
@@ -122,7 +119,7 @@ export function parseFile(source: string): { file?: Given; problems: string[] } 
   }
 
   const { version, server, revision, settings, tagGroups, workspaces } = map(document, "", ["version", "server", "revision", "settings", "tagGroups", "workspaces"]);
-  if (version !== 1 || !plain(source, "version", 1)) note("version", version === undefined ? t("is missing. This command reads version 1") : t("must be 1. This command reads no other version"));
+  if (version !== 1) note("version", version === undefined ? t("is missing. This command reads version 1") : t("must be 1. This command reads no other version"));
   const url = text(server, "server");
   if (url !== undefined && !URL.canParse(url)) note("server", t("must be the address of a server"));
   if (settings !== undefined && !isMap(settings)) note("settings", t("must be a map"));
@@ -141,8 +138,8 @@ export function parseFile(source: string): { file?: Given; problems: string[] } 
     server: url !== undefined && URL.canParse(url) ? address(url) : undefined, revision: text(revision, "revision"),
     settings: isMap(settings) ? Object.entries(settings).flatMap(([key, value]) => {
       const place = "settings." + key;
-      if (typeof value !== "number" || value >= 0 && plain(source, key, value)) return [{ place, key, value }];
-      note(place, t("must be a whole number in plain digits, such as 30, and not above {max}", { max: Number.MAX_SAFE_INTEGER }));
+      if (typeof value !== "number" || value >= 0 && Number.isSafeInteger(value)) return [{ place, key, value }];
+      note(place, t("must be a whole number, not below 0 and not above {max}", { max: Number.MAX_SAFE_INTEGER }));
       return [];
     }) : undefined,
     tagGroups: list(tagGroups, "tagGroups", (item, place) => {
@@ -192,7 +189,7 @@ export function matchFile(file: Given, state: ServerState, accounts: AdminAccoun
       return void note(place, t("must be one of: {options}", { options: [...row.options ?? [], "null"].join(", ") }));
     }
     if (row.kind === "int") {
-      // parseFile has looked at the digits.
+      // parseFile has checked that it is whole and safe.
       if (typeof value === "number") return value;
       return void note(place, t("must be null or a whole number, without quotes"));
     }

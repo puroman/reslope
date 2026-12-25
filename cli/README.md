@@ -602,9 +602,10 @@ workspaces:
 - **A file can be written by hand,** as YAML or JSON. Only `version` is required. The ID of a person counts; an address
   alone must belong to exactly one account. For a workspace the ID or the slug is enough. An ID that does not belong to the
   address or slug beside it is an error.
-- **Values are spelled exactly as the server stores them:** slugs, names of tag groups and entries of lists in lower case, one
-  value in each entry, and numbers in plain digits (`30`, not `030` or `3e1`). Another spelling is refused, and the message shows
-  the right one where there is one. In the address of a person, upper and lower case are the same.
+- **Values are spelled exactly as the server stores them:** slugs, names of tag groups and entries of lists in lower case, and
+  one value in each entry. Another spelling is refused, and the message shows the right one where there is one. In the address of
+  a person, upper and lower case are the same.
+- **Numbers count as YAML reads them:** `010` and `1e1` are 10. `diff` shows the value that counts.
 - **A wrong file is refused as a whole.** All problems are named at once, each with its place: unknown keys, wrong types, entries
   that are there twice, unknown settings and people, or another server. A key that is there twice in the same map is not noticed:
   the last one counts.

@@ -366,7 +366,8 @@ it("a token that the server rejects after the list needs a sign-in, and one that
   design(server);
   const token = server.token("ann@example.com"), rejected = { user: null, operator: false }, accepted = { user: { id: "usr_1" }, operator: false };
   for (const [status, code, me, expected, asked] of [[401, undefined, rejected, "token_unknown", 1], [403, undefined, rejected, "token_unknown", 1], [401, "token_expired", rejected, "token_expired", 0], [403, "token_revoked", rejected, "token_revoked", 0],
-    [401, undefined, accepted, undefined, 1], [403, undefined, accepted, undefined, 1], [403, "forbidden", rejected, "token_unknown", 1]] as const) {
+    [401, undefined, accepted, undefined, 1], [403, undefined, accepted, undefined, 1], [403, "forbidden", rejected, "token_unknown", 1],
+    [401, "administrator_required", accepted, undefined, 1], [401, "administrator_required", rejected, "token_unknown", 1]] as const) {
     let times = 0;
     // The server answers the question about the token only once.
     const intercept = (_: string, url: URL) => url.pathname.endsWith("/admin/log") ? Response.json({ error: "Administrator access required", code }, { status })
