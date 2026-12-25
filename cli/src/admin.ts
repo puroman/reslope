@@ -1,6 +1,8 @@
-/** `reslope admin`: the state of the server, its log of administrative actions, and its accounts. Artifacts have their own file. */
+/** `reslope admin`: the state of the server, its log of administrative actions, and its accounts. The other groups have their own files. */
 import { Option } from "commander";
 import { administerArtifacts } from "./admin-artifacts.js";
+import { administerConfig } from "./admin-config.js";
+import { administerServer } from "./admin-server.js";
 import { adminTools, checkCursor, checkReason, count, everyRow, flag, PAGE, searchText, size, when } from "./admin-shared.js";
 import { quote, range } from "./arguments.js";
 import type { Session } from "./cli.js";
@@ -52,7 +54,7 @@ const enabling = () => [
 export function administration(session: Session) {
   const { program, io, emit, json, next, confirmation } = session, tools = adminTools(session), { say, asAdmin, save } = tools;
   const { changed: report, unchanged, page } = tools.reports("account", { view: accountView, line: accountLine, name: accountName });
-  const admin = program.command("admin").description(t("Administer the server: its state, the log of administrative actions, accounts and artifacts. Needs the operator token of the server"));
+  const admin = program.command("admin").description(t("Administer the server: its state, the log of administrative actions, accounts, artifacts, settings, tag groups, the preview key and maintenance. Needs the operator token of the server"));
 
   /** The one account that somebody means with an email address or a user ID. */
   async function account(c: ReslopeClient, person: string) {
@@ -202,4 +204,6 @@ export function administration(session: Session) {
     }));
 
   administerArtifacts(admin, session, tools, { account, search });
+  administerConfig(admin, session, tools);
+  administerServer(admin, session, tools);
 }

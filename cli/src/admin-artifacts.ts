@@ -58,12 +58,12 @@ const owned = (row: AdminArtifact, person: string, workspace: string) => [
     : t("{person} becomes the owner. It is still taken down: they can open it now, but edit, share and delete it only after it is restored.", { person }),
   ...row.tenantId === ANONYMOUS ? [
     t("It moves to the workspace {workspace}.", { workspace }),
-    t("The anonymous author loses control: the edit token ends, and so does the access of the browser it was published from."),
+    t("The anonymous author loses control: the edit token ends, and so do the special rights of the browser it was published from."),
   ] : [],
   t("The settings of its main link and its separate links stay as they are."),
   // viewerEditSql in src/lib/sharing-sql.ts. Always said: the server stores a link for the team as private, so the list cannot tell.
-  row.takenDownAt === null ? t("From now on, signed-in people who can open it through its main link can also edit it, unless the artifact, its workspace or the server limits viewers to reading.")
-    : t("Once it is restored, signed-in people who can open it through its main link can also edit it, unless the artifact, its workspace or the server limits viewers to reading."),
+  row.takenDownAt === null ? t("From now on, signed-in people, except guests, who can open it through its main link can also edit it, unless the artifact, its workspace or the server limits viewers to reading.")
+    : t("Once it is restored, signed-in people, except guests, who can open it through its main link can also edit it, unless the artifact, its workspace or the server limits viewers to reading."),
   t("This cannot be undone from here: the server gives an owner only to an artifact without one."),
 ];
 /** Where artifacts without an owner live, and where they go when they get one. */
