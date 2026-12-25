@@ -212,14 +212,18 @@ export class Library {
     const conflict = (error: string, code: string) => fail(409, error, { code, revision: link.revision });
     if (link.revoked) conflict("This share has been revoked; create a new link", "share_revoked");
     if (input.expectedRevision !== undefined && input.expectedRevision !== link.revision) conflict("Share changed; reload it before saving", "share_revision_conflict");
-    const { label = link.label, policy = link.policy, mode = link.mode, versionId = link.versionId, expiresInDays, passcode } = input;
+    const { label = link.label, policy = link.policy, mode = link.mode, versionId = link.versionId, expiresInDays, passcode, grants } = input;
     if (label?.length > 80) fail(400, "The label is too long (at most 80 characters)");
     if (versionId !== null && !page.versions.some(row => row.id === versionId)) fail(400, "Version does not belong to this site");
     if (versionId !== null && mode === "edit") fail(400, "Fixed-version links cannot grant editing");
     if (passcode && policy !== "passcode") fail(400, "A passcode only applies to links with policy=passcode");
+    if (grants && policy !== "people") fail(400, "A guest list only applies to policy=people");
+    // Before anything is saved: an unknown account refuses the whole change.
+    const people: LinkPerson[] = grants?.map((target: { userId?: string; email?: string }) =>
+      link.grants.find(old => target.userId ? old.userId === target.userId : !old.userId && old.email === target.email) ?? (target.userId ? fail(400, "User not found") : this.person(target.email!))) ?? link.grants;
     const generated = policy === "passcode" && !passcode && !link.passcode ? "654321" : undefined;
     if (expiresInDays !== undefined) link.expiresAt = expiresInDays === null ? null : Date.now() + expiresInDays * DAY_MS;
-    Object.assign(link, { label, policy, mode, versionId, passcode: policy === "passcode" ? passcode ?? link.passcode ?? generated : undefined, revision: link.revision + 1 });
+    Object.assign(link, { label, policy, mode, versionId, grants: people, passcode: policy === "passcode" ? passcode ?? link.passcode ?? generated : undefined, revision: link.revision + 1 });
     return json({ share: present(link), passcode: generated });
   }
 
@@ -228,7 +232,7 @@ export class Library {
     return { userId: account?.id ?? null, email, displayName: null, pending: !account };
   }
 
-  private async site(request: Request, url: URL, owner: string | null, slug: string, action = "", item?: string, part?: string) {
+  private async site(request: Request, url: URL, owner: string | null, slug: string, action = "", item?: string) {
     const page = this.sites.get(slug);
     const visitor = owner === null && request.headers.has("authorization");
     if (!page || page.deleted || (visitor && page.visibility === "private")) fail(404, "site not found");
@@ -287,13 +291,6 @@ export class Library {
     if (action === "shares" && item) {
       const link = this.shares.find(row => row.id === item && row.slug === slug);
       if (!link) fail(404, "share not found");
-      if (part === "grants") {
-        const email = method === "POST" ? (await request.json()).email : query.get("email"), before = link.grants.length;
-        if (method === "DELETE") link.grants = link.grants.filter(person => person.email !== email);
-        else if (!link.grants.some(person => person.email === email)) link.grants.push(this.person(email));
-        if (link.grants.length !== before) link.revision++;
-        return json(method === "DELETE" ? { ok: true, grants: link.grants } : { status: "linked", grant: this.person(email) });
-      }
       if (method === "PATCH") return this.changeLink(page, link, await request.json());
       this.shares.splice(this.shares.indexOf(link), 1);
       return json({ ok: true });
@@ -403,7 +400,7 @@ export class Library {
       return json({ status: "completed", result: this.receipts.get(id) });
     }
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
-    if (area === "artifacts") return this.site(request, url, owner, id, action, ...tail);
+    if (area === "artifacts") return this.site(request, url, owner, id, action, tail[0]);
     return fail(404, "not found");
   }
 

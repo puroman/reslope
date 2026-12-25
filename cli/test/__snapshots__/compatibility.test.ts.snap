@@ -202,10 +202,11 @@ Options:
   --out <file>           write a new passcode to this new private file
   --show-passcode        print a new passcode
   --add <email...>       invite these people to a link with policy people
-  --remove <email...>    take these people off the link
+  --remove <person...>   take these people off the link: email address, or the
+                         user ID that access links list shows
   --dry-run              show the link before and after, and send nothing
   -h, --help             display help for command
-Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Only a change of nothing but --add and --remove does not check that. Whoever loses this link keeps access they have another way, such as a role or the main link.",
+Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.",
   "reslope accounts": "Usage: reslope accounts [options] [command]
 
 List, switch and remove connections: one account on one server each

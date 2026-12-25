@@ -8,7 +8,7 @@ import { accounts, loginServer, removeAccount, sameAddress, select, signOut, tak
   type Selection } from "./accounts.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
 import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
-  type LinkMode, type LinkPerson, type Me, type ShareLink, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
+  type LinkMode, type Me, type ShareLink, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
 import { oneLine, t } from "./i18n.js";
@@ -18,7 +18,7 @@ import { loginStart, loginWait } from "./login.js";
 import { advice, answer, CliError, describe, EXIT, usage } from "./outcome.js";
 import { mb, publishHtml, publishPath, updateFromPath, type PublishOptions, type UpdateOptions } from "./publish.js";
 import { findRequestSchema, patchRequestSchema, renderRetrievalCliCall, type GrepRequest, type PatchEdit, type RetrievalCall } from "./retrieval-contract.js";
-import { linkLine, linkView, moreAccess, newPasscode, personName, planLink, samePerson, type LinkRequest } from "./share-links.js";
+import { linkLine, linkView, moreAccess, newPasscode, personName, planLink, type LinkRequest } from "./share-links.js";
 
 export interface Io {
   out(line: string): void;
@@ -95,6 +95,8 @@ function parseEmail(value: string, previous: string[] = []) {
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return [...previous, email];
   throw new InvalidArgumentError(t("expected an email address"));
 }
+/** The same for people who can also be named by user ID. */
+const parsePerson = (value: string, previous: string[] = []) => value.includes("@") ? parseEmail(value, previous) : [...previous, value.trim()];
 function range(max: number, message: string) {
   return (value: string) => {
     const n = Number(value);
@@ -1120,24 +1122,6 @@ function reading({ program, client, out, err, emit, json, page, shareNotice }: S
 const link = (share: { url: string; passcode?: string }) =>
   share.url + (share.passcode ? "  (passcode " + share.passcode + ")" : "");
 
-type Unsent = { option: "--add" | "--remove"; email: string; message: string };
-/** Changes the people on a link one by one. A failure does not stop the others. */
-async function changePeople(c: ReslopeClient, slug: string, id: string, present: LinkPerson[], { add = [], remove = [] }: Pick<LinkRequest, "add" | "remove">) {
-  const failures: Unsent[] = [], added: string[] = [], removed: string[] = [];
-  let people = present, cause: unknown;
-  async function apply(option: Unsent["option"], email: string, change: () => Promise<unknown>) {
-    try { await change(); (option === "--add" ? added : removed).push(email); }
-    catch (error) { cause ??= error; failures.push({ option, email, message: error instanceof Error ? error.message : String(error) }); }
-  }
-  for (const email of remove) await apply("--remove", email, async () => { people = (await c.uninvite(slug, id, email)).grants; });
-  for (const email of add) await apply("--add", email, async () => {
-    const { grant } = await c.invite(slug, id, email);
-    people = [...people.filter(person => !samePerson(person, grant)), grant];
-  });
-  return { people, added, removed, failures, cause };
-}
-const unsent = ({ option, email, message }: Unsent) => `${option} ${email}: ${message}`;
-
 function sharing(s: Session) {
   const { io, program, emit, out, err, client, next, repair } = s;
   const links = program.commands.find(command => command.name() === "access")!
@@ -1155,9 +1139,6 @@ function sharing(s: Session) {
   for (const command of [program.command("revoke-share", { hidden: true }).description(t("Compatibility alias: use access links revoke")),
     links.command("revoke").description(t("Revoke an independent link; main-link access is unchanged"))])
     command.argument("<slug>").argument("<share-id>").action(revoke);
-  /** The command that repeats what was not saved. Each address is part of its option, which would otherwise take the slug as well. */
-  const again = (failures: Unsent[], slug: string, id: string) =>
-    repair(["access links update", ...failures.map(({ option, email }) => option + "=" + quote(email))].join(" "), slug, id);
   const parseLinkPolicy = (value: string) => { const policy = parsePolicy(value); if (!policy) throw new InvalidArgumentError(t("policy is required")); return policy; };
   type Share = Omit<Parameters<ReslopeClient["createShare"]>[1], "policy"> & { policy?: SharePolicy; expires?: number; to?: string[] };
   for (const command of [program.command("share", { hidden: true }).description(t("Compatibility alias: use access links create")),
@@ -1172,18 +1153,24 @@ function sharing(s: Session) {
     .option("--passcode <code>", t("choose the passcode (policy passcode); omitted = generated"))
     .action(async (slug: string, { expires, to, policy = to ? "people" : "public", ...options }: Share) => {
       if (to && policy !== "people") usage("--to invites people, so it needs --policy people");
-      const c = client(), created = await c.createShare(slug, { ...options, policy, expiresInDays: expires }), { id } = created.share;
-      const { people, failures } = await changePeople(c, slug, id, [], { add: [...new Set(to)] });
-      emit({ ...created, ...policy === "people" && { people }, ...failures.length && { failures: failures.map(unsent) } }, r => {
+      const c = client(), created = await c.createShare(slug, { ...options, policy, expiresInDays: expires }), emails = [...new Set(to)];
+      let { share } = created, failure: unknown;
+      if (emails.length) {
+        try { ({ share } = await c.updateShare(slug, share.id, { grants: emails.map(email => ({ email })) }, share.revision)); }
+        catch (error) { failure = error; }
+      }
+      const { people } = linkView(share);
+      emit({ ...created, share, ...policy === "people" && { people } }, r => {
         out(link(r));
         if (people.length) io.out(t("Invited: {names}", { names: people.map(personName).join(", ") }));
         if (people.some(person => person.pending)) out("Pending: no account here has this verified address yet. The link opens for them once they sign in with it, if this server lets them sign in.");
       });
-      if (failures.length) {
-        const { line, next } = again(failures, slug, id);
-        throw new CliError(`The link was created, but not everybody was invited (${failures.map(unsent).join("; ")}). Invite them with: ${line}`, EXIT.partly, { next });
+      if (failure) {
+        // Each address is part of its option, which would otherwise take the slug as well.
+        const { line, next } = repair(["access links update", ...emails.map(email => "--add=" + quote(email))].join(" "), slug, share.id);
+        throw new CliError(`The link was created, but inviting people failed: ${failure instanceof Error ? failure.message : failure}. Invite them with: ${line}`, EXIT.partly, { next });
       }
-      if (policy === "people" && !to) err("Nobody is invited yet, so nobody can open this link. Invite people with: " + next("access links update --add=EMAIL", slug, id));
+      if (policy === "people" && !to) err("Nobody is invited yet, so nobody can open this link. Invite people with: " + next("access links update --add=EMAIL", slug, share.id));
     });
 
   type Update = LinkRequest & { out?: string; showPasscode?: true; dryRun?: true };
@@ -1202,18 +1189,16 @@ function sharing(s: Session) {
     .option("--out <file>", t("write a new passcode to this new private file"))
     .option("--show-passcode", t("print a new passcode"))
     .option("--add <email...>", t("invite these people to a link with policy people"), parseEmail)
-    .option("--remove <email...>", t("take these people off the link"), parseEmail)
+    .option("--remove <person...>", t("take these people off the link: email address, or the user ID that access links list shows"), parsePerson)
     .option("--dry-run", t("show the link before and after, and send nothing"))
-    .addHelpText("after", t("Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Only a change of nothing but --add and --remove does not check that. Whoever loses this link keeps access they have another way, such as a role or the main link."))
+    .addHelpText("after", t("Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link."))
     .action(async (slug: string, id: string, { out: file, showPasscode, dryRun, ...request }: Update) => {
       if (!Object.keys(request).length) usage("Give at least one of --label, --policy, --mode, --expires, --version-id, --new-passcode, --add or --remove");
       if ((file !== undefined || showPasscode) && !request.newPasscode && request.policy !== "passcode") usage("--out and --show-passcode are for a new passcode: add --new-passcode or --policy passcode");
-      const both = request.add?.find(email => request.remove?.includes(email));
-      if (both) usage(t("{email} is in both --add and --remove", { email: both }));
       const c = client(), present = (await c.listShares(slug)).shares.find(share => share.id === id);
       if (!present) throw new CliError(t("{slug} has no link {id}", { slug, id }), EXIT.failed, { code: "not_found", next: next("access links list", slug) });
       if (present.status === "revoked") throw new CliError("This link is revoked, and a revoked link never comes back. Create a new one with reslope access links create.", EXIT.failed, { code: "share_revoked" });
-      const { terms, needsPasscode, add, remove, after, changed } = planLink(present, request);
+      const { terms, needsPasscode, after, changed } = planLink(present, request);
       if (needsPasscode && file === undefined && !showPasscode) usage("This gives the link a new passcode. Say where it goes: --out FILE, or --show-passcode to print it");
       const report = (link: ShareLink, extra: object = {}) => {
         const more = changed ? moreAccess(present, link) : [];
@@ -1237,28 +1222,18 @@ function sharing(s: Session) {
       if (passcode && file !== undefined) await writeFile(file, passcode + "\n", { mode: 0o600, flag: "wx" }).catch((error: NodeJS.ErrnoException) => {
         throw error.code === "EEXIST" ? new CliError(t("{file} exists already. Name a new file for the passcode.", { file }), EXIT.usage) : error;
       });
-      let saved = present;
-      if (passcode || Object.keys(terms).length) {
-        try { saved = (await c.updateShare(slug, id, { ...terms, passcode }, present.revision)).share; }
-        catch (error) {
-          if (!passcode || file === undefined) throw error;
-          const status = answer(error)?.status;
-          if (status !== undefined && status < 500) { await rm(file, { force: true }); throw error; }
-          throw new CliError(t("{message}\nThe server did not confirm the change. If it was saved, the passcode in {file} is the valid one.", { message: (error as Error).message, file }), undefined, { cause: error });
-        }
+      let saved: ShareLink;
+      try { saved = (await c.updateShare(slug, id, { ...terms, passcode }, present.revision)).share; }
+      catch (error) {
+        if (!passcode || file === undefined) throw error;
+        const status = answer(error)?.status;
+        if (status !== undefined && status < 500) { await rm(file, { force: true }); throw error; }
+        throw new CliError(t("{message}\nThe server did not confirm the change. If it was saved, the passcode in {file} is the valid one.", { message: (error as Error).message, file }), undefined, { cause: error });
       }
-      const { people, added, removed, failures, cause } = await changePeople(c, slug, id, saved.grants, { add, remove });
-      const done = [...passcode ? ["passcode"] : [], ...Object.keys(terms).map(key => key === "expiresInDays" ? "expires" : key === "versionId" ? "version" : key),
-        ...removed.map(email => "removed " + email), ...added.map(email => "added " + email)];
-      if (!done.length) throw new CliError(`Nothing was saved (${failures.map(unsent).join("; ")}).`, undefined, { cause });
-      report({ ...saved, grants: people }, { ...passcode && { passcodeFile: file, passcode: showPasscode && passcode }, ...failures.length && { failures: failures.map(unsent) } });
+      report(saved, { ...passcode && { passcodeFile: file, passcode: showPasscode && passcode } });
       if (passcode && !s.json()) {
         if (file !== undefined) io.out(t("The new passcode is in {file}", { file }));
         if (showPasscode) io.out(t("New passcode: {passcode}", { passcode }));
-      }
-      if (failures.length) {
-        const { line, next } = again(failures, slug, id);
-        throw new CliError(`Some changes were not saved (${failures.map(unsent).join("; ")}). Saved: ${done.join(", ")}. Repeat the rest with: ${line}`, EXIT.partly, { next });
       }
     });
   program.command("export").description(t("Download the current version as a zip; prints the version id for --expected-version"))

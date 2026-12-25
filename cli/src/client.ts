@@ -129,10 +129,12 @@ export interface ShareLink {
 }
 export interface LinkChange {
   label?: string | null; policy?: SharePolicy; mode?: LinkMode; versionId?: string | null; expiresInDays?: number | null; passcode?: string;
+  /** Everybody the link is for. Whoever is missing here is taken off. */
+  grants?: ({ userId: string } | { email: string })[];
 }
 
 export interface ShareResult {
-  share: { id: string; policy: SharePolicy; label?: string | null; expiresAt?: number | null };
+  share: ShareLink;
   token: string;
   url: string;
   passcode?: string;
@@ -565,14 +567,10 @@ export class ReslopeClient {
   setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility }); }
   revokeShare(slug: string, id: string) { return this.request<{ ok: boolean }>("DELETE", site(slug) + "/shares/" + enc(id)); }
   listShares(slug: string) { return this.get<{ shares: ShareLink[] }>(site(slug) + "/shares"); }
-  /** Refused with 409 if the link is no longer at this revision. */
+  /** Saves all of it or nothing. Refused with 409 if the link is no longer at this revision. */
   updateShare(slug: string, id: string, change: LinkChange, expectedRevision: number) {
     this.passcode = change.passcode;
     return this.request<{ share: ShareLink }>("PATCH", site(slug) + "/shares/" + enc(id), { body: { ...change, expectedRevision } });
-  }
-  invite(slug: string, id: string, email: string) { return this.post<{ grant: LinkPerson }>(site(slug) + "/shares/" + enc(id) + "/grants", { email }); }
-  uninvite(slug: string, id: string, email: string) {
-    return this.request<{ grants: LinkPerson[] }>("DELETE", site(slug) + "/shares/" + enc(id) + "/grants", { query: { email } });
   }
   createShare(slug: string, body: {
     source?: "publish" | "manual"; mode?: LinkMode; versionId?: string;

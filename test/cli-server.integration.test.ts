@@ -54,7 +54,9 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     return value;
   }
   const get = (account: FeedAccount, path: string) => fetch(server!.base + path, { headers: { authorization: "Bearer " + actors[account].token } });
-  const publish = async (): Promise<string> => (await done("owner", "publish", page, "--title", "Tide")).slug;
+  // The same file and title again would return the first artifact.
+  let published = 0;
+  const publish = async (): Promise<string> => (await done("owner", "publish", page, "--title", "Tide " + ++published)).slug;
 
   it("comments policy shows and sets who may comment", async () => {
     // The owner's default is what the artifact follows until somebody sets something on it.
@@ -101,6 +103,47 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await reslope("team", "views", slug)).toMatchObject({ code: 1, value: undefined });
   });
 
+  /** Somebody else renames the link between the read and the write of this command. */
+  async function conflicts(slug: string, id: string, ...args: string[]) {
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        vi.unstubAllGlobals();
+        await send(input, { ...init, body: JSON.stringify({ label: "Theirs" }) });
+      }
+      return send(input, init);
+    });
+    try {
+      const conflict = await reslope("owner", "access", "links", "update", slug, id, ...args);
+      expect(conflict).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("share_revision_conflict") });
+    } finally { vi.unstubAllGlobals(); }
+  }
+
+  it("access links changes the people on a link and keeps everybody else", async () => {
+    const slug = await publish(), { team, collaborator } = actors, second = "collaborator@team.example.test", later = "later@team.example.test";
+    const { share: { id }, token } = await done("owner", "access", "links", "create", slug, "--to", "member@team.example.test", later);
+    const update = async (...args: string[]) => (await done("owner", "access", "links", "update", slug, id, ...args)).link.people;
+    const people = async () => (await done("owner", "access", "links", "list", slug)).links[0].people;
+    const opens = async (account: FeedAccount) => (await (await get(account, "/api/v1/shares/" + token)).json()).kind;
+    await database!.pool.query("UPDATE users SET email_verified=false WHERE id=$1", [team.id]);
+    try {
+      const before = await people();
+      expect(before).toHaveLength(2);
+      expect(before).toEqual(expect.arrayContaining([expect.objectContaining({ userId: team.id, email: null, pending: false }), expect.objectContaining({ userId: null, email: later, pending: true })]));
+      const after = await update("--add", second);
+      expect(after).toHaveLength(3);
+      expect(after).toEqual(expect.arrayContaining([...before, expect.objectContaining({ userId: collaborator.id })]));
+      expect([await opens("team"), await opens("collaborator")]).toEqual(["read", "read"]);
+
+      await conflicts(slug, id, "--remove", second);
+      await conflicts(slug, id, "--add", "other@team.example.test");
+      expect(await people()).toEqual(after);
+
+      expect(await update("--remove", team.id)).toHaveLength(2);
+      expect([await opens("team"), await opens("collaborator")]).toEqual(["forbidden", "read"]);
+    } finally { await database!.pool.query("UPDATE users SET email_verified=true WHERE id=$1", [team.id]); }
+  });
+
   it("access links creates a link for people, changes it in place and revokes it", async () => {
     const slug = await publish(), { team, collaborator } = actors, [invited, second, later] = ["member", "collaborator", "later"].map(name => name + "@team.example.test");
     const { share: { id }, token, url, people } = await done("owner", "access", "links", "create", slug, "--to", invited);
@@ -121,11 +164,13 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const preview = await update(...change, "--dry-run");
     expect(await list()).toEqual(before);
     const changed = await update(...change);
-    const more = [expect.stringContaining(`${second}, ${later}`), expect.stringContaining("can comment")];
+    // People who are saved together come back in no particular order.
+    const more = [expect.stringMatching(new RegExp(`(?=.*${second})(?=.*${later})`)), expect.stringContaining("can comment")];
     expect(preview).toMatchObject({ changed: true, dryRun: true, moreAccess: more, link: { label: "Board", mode: "comment" } });
     expect(changed).toMatchObject({ changed: true, moreAccess: more, link: { id, label: "Board", mode: "comment", policy: "people" } });
     expect([changed.link]).toEqual(await list());
-    expect(changed.link.people).toMatchObject([{ userId: collaborator.id, pending: false }, { userId: null, email: later, pending: true }]);
+    expect(changed.link.people).toHaveLength(2);
+    expect(changed.link.people).toEqual(expect.arrayContaining([expect.objectContaining({ userId: collaborator.id, pending: false }), expect.objectContaining({ userId: null, email: later, pending: true })]));
     expect(changed.link.expiresAt).toBeGreaterThan(Date.now() + 29 * 86_400_000);
     expect([await opens("team"), await opens("collaborator")]).toEqual(["forbidden", "read"]);
     expect(await update("--label", "Board", "--mode", "comment", "--add", second, "--remove", invited)).toMatchObject({ changed: false });
@@ -142,19 +187,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const { passcode } = await update("--new-passcode", "--show-passcode");
     expect([await unlock(first), await unlock(passcode)]).toEqual([403, 200]);
 
-    // Somebody else saves between the read and the write of this command.
-    const send = globalThis.fetch;
-    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
-      if (init?.method === "PATCH") {
-        vi.unstubAllGlobals();
-        await send(input, { ...init, body: JSON.stringify({ label: "Theirs" }) });
-      }
-      return send(input, init);
-    });
-    try {
-      const conflict = await reslope("owner", "access", "links", "update", slug, id, "--label", "Mine", "--policy", "public");
-      expect(conflict).toMatchObject({ code: 4, value: undefined, err: expect.stringContaining("share_revision_conflict") });
-    } finally { vi.unstubAllGlobals(); }
+    await conflicts(slug, id, "--label", "Mine", "--policy", "public");
     expect(await list()).toMatchObject([{ label: "Theirs", policy: "passcode" }]);
 
     for (const args of [["list", slug], ["update", slug, id, "--mode", "edit"]]) expect(await reslope("team", "access", "links", ...args)).toMatchObject({ code: 1, value: undefined });
