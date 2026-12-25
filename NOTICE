@@ -64,6 +64,8 @@ Desktop
 Mobile
 - The phone app in apps/mobile uses Expo and React Native, MIT. Nothing of it is in the server
   images or the CLI.
+- The app shows the license of every part of it under Settings, Licenses. The texts are in
+  apps/mobile/src/licenses.
 - Its icons on Android are Google's Material Symbols, Apache-2.0, from @expo/material-symbols.
   Source https://github.com/google/material-design-icons
 - It shows artifacts with react-native-webview, MIT, changed by the patch in patches/ so that a

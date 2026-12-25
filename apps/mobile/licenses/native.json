@@ -1,0 +1,333 @@
+{
+  "madeFor": {
+    "@expo/dom-webview": "58.0.2",
+    "@expo/log-box": "58.0.16",
+    "@expo/ui": "58.2.1",
+    "expo": "58.1.5",
+    "expo-asset": "58.0.21",
+    "expo-constants": "58.0.16",
+    "expo-crypto": "58.0.9",
+    "expo-file-system": "58.0.18",
+    "expo-font": "58.0.12",
+    "expo-glass-effect": "58.0.6",
+    "expo-keep-awake": "58.0.4",
+    "expo-linking": "58.0.18",
+    "expo-modules-core": "58.2.4",
+    "expo-modules-jsi": "58.0.24",
+    "expo-navigation-bar": "58.0.4",
+    "expo-router": "58.1.2",
+    "expo-secure-store": "58.0.4",
+    "expo-splash-screen": "58.0.16",
+    "expo-status-bar": "58.0.6",
+    "expo-system-ui": "58.0.7",
+    "expo-web-browser": "58.1.0",
+    "react-native": "0.88.2",
+    "react-native-gesture-handler": "3.3.0",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "5.11.1",
+    "react-native-screens": "4.31.0",
+    "react-native-webview": "14.0.1",
+    "react-native-worklets": "0.13.3"
+  },
+  "ios": [
+    {
+      "name": "Boost",
+      "license": "BSL-1.0",
+      "texts": [
+        "Boost"
+      ]
+    },
+    {
+      "name": "Folly",
+      "license": "Apache-2.0, MIT",
+      "texts": [
+        "Folly"
+      ]
+    },
+    {
+      "name": "Hermes",
+      "license": "MIT",
+      "texts": [
+        "Hermes"
+      ]
+    },
+    {
+      "name": "SocketRocket",
+      "license": "BSD-3-Clause",
+      "texts": [
+        "SocketRocket"
+      ]
+    },
+    {
+      "name": "double-conversion",
+      "license": "BSD-3-Clause",
+      "texts": [
+        "double-conversion"
+      ]
+    },
+    {
+      "name": "fast_float",
+      "license": "MIT",
+      "texts": [
+        "fast_float"
+      ]
+    },
+    {
+      "name": "fmt",
+      "license": "MIT",
+      "texts": [
+        "fmt"
+      ]
+    },
+    {
+      "name": "glog",
+      "license": "BSD-3-Clause",
+      "texts": [
+        "glog"
+      ]
+    }
+  ],
+  "android": [
+    {
+      "name": "AndroidX",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "Bolts",
+      "license": "BSD-3-Clause",
+      "texts": [
+        "Bolts"
+      ]
+    },
+    {
+      "name": "Boost",
+      "license": "BSL-1.0",
+      "texts": [
+        "Boost"
+      ]
+    },
+    {
+      "name": "Brotli",
+      "license": "MIT",
+      "texts": [
+        "Brotli"
+      ]
+    },
+    {
+      "name": "Error Prone annotations",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "Folly",
+      "license": "Apache-2.0, MIT",
+      "texts": [
+        "Folly"
+      ]
+    },
+    {
+      "name": "Fresco",
+      "license": "MIT",
+      "texts": [
+        "Fresco"
+      ]
+    },
+    {
+      "name": "Gson",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "Guava",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "Hermes",
+      "license": "MIT",
+      "texts": [
+        "Hermes"
+      ]
+    },
+    {
+      "name": "Infer",
+      "license": "MIT",
+      "texts": [
+        "Infer"
+      ]
+    },
+    {
+      "name": "JSR 305 annotations",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "JSpecify",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "JetBrains annotations",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "Kotlin",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "Material Components for Android",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "OkHttp",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0",
+        "okhttp-notice"
+      ]
+    },
+    {
+      "name": "Okio",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "Public Suffix List",
+      "license": "MPL-2.0",
+      "texts": [
+        "Public Suffix List"
+      ]
+    },
+    {
+      "name": "SoLoader",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "Zstandard",
+      "license": "BSD-3-Clause",
+      "texts": [
+        "Zstandard"
+      ]
+    },
+    {
+      "name": "commons-codec",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0",
+        "commons-codec-notice"
+      ]
+    },
+    {
+      "name": "commons-io",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0",
+        "commons-io-notice"
+      ]
+    },
+    {
+      "name": "double-conversion",
+      "license": "BSD-3-Clause",
+      "texts": [
+        "double-conversion"
+      ]
+    },
+    {
+      "name": "fast_float",
+      "license": "MIT",
+      "texts": [
+        "fast_float"
+      ]
+    },
+    {
+      "name": "fbjni",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "fmt",
+      "license": "MIT",
+      "texts": [
+        "fmt"
+      ]
+    },
+    {
+      "name": "giflib",
+      "license": "MIT",
+      "texts": [
+        "giflib"
+      ]
+    },
+    {
+      "name": "glog",
+      "license": "BSD-3-Clause",
+      "texts": [
+        "glog"
+      ]
+    },
+    {
+      "name": "javax.inject",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    },
+    {
+      "name": "libc++",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "texts": [
+        "libc++"
+      ]
+    },
+    {
+      "name": "libjpeg-turbo",
+      "license": "IJG, BSD-3-Clause, Zlib",
+      "texts": [
+        "libjpeg-turbo"
+      ]
+    },
+    {
+      "name": "libwebp",
+      "license": "BSD-3-Clause",
+      "texts": [
+        "libwebp"
+      ]
+    },
+    {
+      "name": "zstd-kmp",
+      "license": "Apache-2.0",
+      "texts": [
+        "apache-2.0"
+      ]
+    }
+  ]
+}
