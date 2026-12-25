@@ -21,10 +21,12 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
+| `exact-account` | `PUT /api/v1/tenants/<tenantId>/members` and `POST /api/v1/admin/artifacts/<slug>/owner` take `userId` beside `email`, and refuse if that account has not verified the address |
 | `expected-account` | A request to `/api/v1` with the header `Reslope-Account: <account id>` is served for that account or refused |
 | `preview-address` | `GET /api/v1/artifacts/<slug>/preview-address` gives an address that shows one version without cookies, for a web view in an app |
 | `sharing-confirmation` | `GET /api/v1/artifacts/<slug>/sharing` names the `revision` of the main link, and `PUT` with `expectedRevision` is refused if it is out of date |
 | `token-notifications` | `GET` and `POST /api/v1/notifications` also accept a token of the person |
+| `token-scopes` | `scopes` in `POST /api/v1/device/start` asks for a personal token with extra powers: `sign-ins`, `workspaces` or `admin` |
 | `token-sign-out` | `DELETE /api/v1/me/tokens/current` ends the personal token that the request carries |
 | `upload-cancel` | `DELETE /api/v1/uploads/<versionId>` gives up an open upload |
 
@@ -80,7 +82,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 
 `POST /api/v1/device/start` takes two optional fields. `name` is what your program calls itself: one line, at most 60 characters. It becomes the name of the token. `scopes` asks for more than an ordinary token has: `sign-ins`, `workspaces` or `admin`.
 
-- **No address accepts a scope yet.** For now such a token can do exactly what an ordinary one can.
+- **What each one opens** is listed [below](#give-a-token-extra-powers). Everything else works as with an ordinary token.
 - The person sees the name, each power and the end date, and allows all of it or nothing. They need the role themselves: `workspaces` takes an administrator of a workspace, `admin` an administrator of the server.
 - The token ends 30 days after the approval. From then on every request with it gets `401` with the code `token_expired`, or `session_ended` if it also names an account. A token without scopes does not end.
 - The answer of `POST /api/v1/device/poll`, `GET /api/v1/auth/me` (under `token`) and the list of tokens show `scopes` and `expiresAt`, in milliseconds.
@@ -211,11 +213,28 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `PATCH /api/v1/admin/users/<id>/tenant` | Set somebody's default workspace |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>` | Take any artifact down, bring it back or delete it |
 
+## Give a token extra powers
+
+A personal token publishes and works with your artifacts. For more, ask for a scope when you [start the sign-in](#server-and-sign-in). The scope opens the addresses below, and your role is checked on every request: a token never does more than you could do in the browser.
+
+| Scope | Opens | Role |
+| --- | --- | --- |
+| `sign-ins` | `GET /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
+| `workspaces` | `GET, PATCH /tenants/<tenantId>`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
+| `admin` | Everything under `/admin/`, `POST /tenants`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /tenants` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
+
+All addresses start with `/api/v1`.
+
+- **Without the scope** you get `403` with `{"code": "insufficient_scope", "scope": "workspaces"}`. The scope is the word to ask for.
+- **With the scope but without the role** you get `403` with the code `role_required`. A new token does not help.
+- **Never, with any scope:** create a token, approve a device or an app, store or approve a connector's key, connect Google Docs or Linear, or open or change other people's artifacts and comments with `X-Management-Reason` or as an administrator. The tools of an agent and the tokens of apps gain nothing either.
+- **The log names the token.** The server's log and the record of a workspace have `token` with its `id` and `name`, next to the person. It is `null` for a browser and in older entries.
+
 ## Administer a server
 
 These are the details of the last six rows above. The OpenAPI file has the type of every field.
 
-**Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an active account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. Personal tokens and tokens of apps are refused, also those of an administrator.
+**Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an active account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. An administrator can also use a personal token with the [scope `admin`](#give-a-token-extra-powers). Other personal tokens and tokens of apps are refused, also those of an administrator.
 
 **Names:** a site is an artifact, and a tenant is a workspace. Times are milliseconds since 1970, sizes are bytes. Limits on the length of a text count an emoji as two characters or more.
 
@@ -229,6 +248,7 @@ These are the details of the last six rows above. The OpenAPI file has the type 
 
 - `id`, `createdAt` and `action`, for example `user.disable`. New actions can appear.
 - `actorKind`: `user`, `token` (the operator token) or `system` (the server itself), and `actorUserId`, which is `null` unless it is a `user`.
+- `token`: `id` and `name` of the personal token the person used, or `null`.
 - `targetKind`: `user`, `site` or `system`, and `targetId`. New kinds can appear.
 - `reason` and `ip`, or `null`. The reason is text for people, so don't take it apart.
 
@@ -260,7 +280,8 @@ All of them answer with `site`, which has `id`, `slug`, `updatedAt`, `takenDownA
 | --- | --- |
 | `400` | A parameter or field is missing or outside its limits. For an account: it does not exist, is already in that state, or cannot be disabled, because it is your own, administers the server or is the only active administrator of an enabled workspace. For a workspace: it is unknown, disabled or `anonymous`, or the account is a guest and it is not `init`. For an artifact: it does not exist, is already in that state, is deleted when you take it down or end that, or the server has started to remove its files |
 | `401` | You don't administer this server, or a change with a web session came without the right `Origin`. The answer does not say whether a token has ended or belongs to nobody. `GET /api/v1/auth/me` does |
-| `403` with `code: "insufficient_scope"` | A token of an app that lacks the scope. With the scope it gets a `401` |
+| `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
+| `403` with `code: "role_required"` | A personal token with the scope `admin`, but its person does not administer this server |
 | `429` | Too many requests. Not for the default workspace |
 
 Every error has `error`, a sentence for people.

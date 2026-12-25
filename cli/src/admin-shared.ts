@@ -6,7 +6,7 @@ import type { ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
 
-const who = "From the command line, only the operator token administers a server: put its RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Accounts with a verified address in RESLOPE_ADMIN_EMAILS administer it in the browser.";
+const who = "From the command line, the operator token administers a server: put its RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Accounts with a verified address in RESLOPE_ADMIN_EMAILS administer it in the browser.";
 /** The most rows the server sends at once, and the most characters it searches for. */
 export const PAGE = 200;
 export const searchText = (text: string | null) => text?.slice(0, PAGE) ?? "";
@@ -65,8 +65,9 @@ export function adminTools({ io, client, emit, json, next }: Session) {
     if (!c.authenticated) throw new CliError(who, EXIT.signIn, { next: null });
     try { return await work(c); }
     catch (error) {
+      const { status, code } = answer(error) ?? {}, powerless = status === 403 && (code === "insufficient_scope" || code === "role_required");
       // A command that knows how it ended has said so.
-      if (answer(error)?.status !== 401 || error instanceof CliError && error.exitCode !== undefined) throw error;
+      if (status !== 401 && !powerless || error instanceof CliError && error.exitCode !== undefined) throw error;
       throw await refusal(c, error);
     }
   }
@@ -115,4 +116,5 @@ export function adminTools({ io, client, emit, json, next }: Session) {
   return { say, asAdmin, refusal, save, reports };
 }
 export type AdminTools = ReturnType<typeof adminTools>;
+export type Save = AdminTools["save"];
 export const flag = (name: string, value?: string) => value === undefined ? [] : [`--${name}=${quote(value)}`];
