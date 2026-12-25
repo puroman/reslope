@@ -5,7 +5,7 @@
 # who | ability | routes and live settings | how the command line covers it | agent tools
 #
 # "How" is one of: the commands (with the option that matters) · gap (listed in ability-gaps.txt) ·
-# exception E1 to E10 (a person must do it in a browser; approved in the test) · not an ability (addresses that only programs use).
+# exception E1 to E8 or E10 (a person must do it in a browser; approved in the test) · not an ability (addresses that only programs use).
 
 ## Signing in and accounts
 anyone | Sign in on this machine (a person approves in the browser) | POST /api/v1/device/start, POST /api/v1/device/poll | login | -
@@ -91,7 +91,6 @@ reader | List a shared folder or library by its link | GET /api/v1/collections/{
 reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | gap | -
 reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | gap | -
 signed-in person | Look at an artifact with the eyes: full screen, phone size, side by side | - | exception E8 | -
-signed-in person | Edit by clicking in the page (commands edit the same files) | GET /api/v1/artifacts/{slug}/editor, GET /api/v1/artifacts/{slug}/edit-frame | exception E9 | -
 signed-in person | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | - | exception E10 | -
 
 ## Versions and status
