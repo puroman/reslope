@@ -152,6 +152,7 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 - **System parts** of a page, such as the header, groups of rows, icons, alerts, menus, sheets, short messages and floating buttons, are in [`src/parts`](src/parts). Each has one set of properties for both systems. A part that needs its own Android version has it beside it in `.android.tsx`. A new icon is one line in [`icons.ts`](src/parts/icons.ts), with its name on each system.
 - **Shared code** such as [`packages/connections`](../../packages/connections) is read from its TypeScript source, without a build step.
 - **Text** goes through `t("English")` from [`src/i18n.ts`](src/i18n.ts), the same translator as on the web.
+- **Licenses** of everything in the app are in [`src/licenses`](src/licenses), one list for each system. [`scripts/licenses.mjs`](scripts/licenses.mjs) makes them from the release bundles, the linked packages and the lists of Gradle and CocoaPods; do not edit them. After a change of packages run `bun run --cwd apps/mobile licenses`. If native code changed, make both native builds first and add `--native`. Do that after each update of Expo or React Native: the test sees new versions of packages, but not a change that only Gradle, CocoaPods or a library file brings. The script stops where a text is missing and says what to do.
 - **Versions** of React Native and its libraries are the ones Expo names for its SDK, not the newest on npm. `bun run --cwd apps/mobile expo install --check` compares them.
 
 ## Checks
@@ -162,4 +163,4 @@ bun run --cwd apps/mobile test
 bun run lint
 ```
 
-The tests draw a screen with React Native's web version, so they check what it says and does, not how it looks on a phone. The theme test compiles the real stylesheet for both systems. The release test bundles the app for both and fails if it finds sample data, which takes about 20 seconds.
+The tests draw a screen with React Native's web version, so they check what it says and does, not how it looks on a phone. The theme test compiles the real stylesheet for both systems. The release test bundles the app for both and fails if it finds sample data or a part that is not in the list of licenses, which takes about 20 seconds.
