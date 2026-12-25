@@ -37,6 +37,11 @@ function pick(rows: Workspace[], text: string, list: string) {
 export const pickById = (rows: Workspace[], text: string, list: string) => rows.find(row => row.id === text.trim()) ?? pick(rows, text, list);
 /** The server gives each new workspace such an ID, and nobody can choose one as a slug. An older ID can look like a slug. */
 export const isWorkspaceId = (word: string) => word === SHARED || word === ANONYMOUS || word.startsWith("tenant_");
+/** The one of `rows` that a word names, for lists that have IDs and no slugs. Only a word that is no ID there costs a request. */
+export async function among<T extends { id: string }>(c: ReslopeClient, rows: T[], text: string, list: string) {
+  const word = text.trim(), id = isWorkspaceId(word) || rows.some(row => row.id === word) ? word : pickById((await c.workspaces()).tenants, word, list).id;
+  return rows.find(row => row.id === id);
+}
 export const roleName = (role: Role | null) => t(role === "admin" ? "administrator" : role === "member" ? "member" : "not a member");
 
 interface Blocker { code: "default_workspace" | "owns_artifacts" | "last_administrator"; text: string }

@@ -118,7 +118,7 @@ reslope find --anonymous
 reslope edit YOUR_SLUG index.html --old "Tide" --new "Wind" --expected-version VERSION_ID --anonymous
 reslope login
 reslope claim                 # lists what is waiting
-reslope claim YOUR_SLUG --workspace ws_design
+reslope claim YOUR_SLUG --workspace design   # the slug or the ID
 ```
 
 `--anonymous` works with every command that does not need an account. It sends no sign-in, also if you are signed in or `RESLOPE_TOKEN`
@@ -697,7 +697,7 @@ reslope defaults clear                                   # back to the workspace
 - **New artifacts that you publish** start with the default, unless you choose their access when you publish or your whole library is
   shared. A copy never opens further than its original, and artifacts of guest accounts stay private.
 - **Exit code 4:** the defaults changed while you were answering, and nothing was saved.
-- **Each workspace has its own.** Without `--workspace ID` it is your default workspace. If you have none, or it is disabled, the
+- **Each workspace has its own.** Without `--workspace`, which takes the ID or the slug, it is your default workspace. If you have none, or it is disabled, the
   command stops with exit code 2 and lists the possible ones.
 - **It asks only if the new default is open to more people.** Without a terminal and with `--json` that needs `--yes` (otherwise
   exit code 2). `clear` can open further too. `--dry-run` only shows.
