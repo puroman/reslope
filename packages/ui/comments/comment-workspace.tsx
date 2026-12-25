@@ -242,6 +242,9 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (state.undo) ended.add(state.undo.thread.id);
     return allPins(listed, view === "resolved" ? null : overview, ended);
   }, [rows, listed, view, overview, state.undo]);
+  /** Whether some comment may be answered. The overview knows every open one, up to its limit; of the resolved ones only the loaded are known. */
+  const answered = everyPin.some(pin => pin.answered)
+    || state.hasMore && (view === "resolved" || !overview || overview.items.length < overview.counts.open);
   /** The way through the comments with Next and Previous: along the page it knows all of them, else those in the list. */
   const way = useMemo(() => view === "open" && !filtered && filters.sort === "page"
     ? pageOrder(everyPin, placed).map(({ id }) => id) : listed.map(({ thread }) => thread.id), [view, filtered, filters.sort, everyPin, placed, listed]);
@@ -737,7 +740,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     workspaceRef.current?.querySelector<HTMLElement>(".comment-search-toggle")?.focus();
   };
   const bar = <ListBar counts={counts} news={news.length > 0} view={view} setView={next => { setView(next); listTop.current = 0; listRef.current?.scrollTo({ top: 0 }); }}
-    filters={filters} change={changeFilters} unread={unread.threads.size} answered={everyPin.some(pin => pin.answered)} searching={searching} closeSearch={closeSearch} />;
+    filters={filters} change={changeFilters} unread={unread.threads.size} answered={answered} searching={searching} closeSearch={closeSearch} />;
   const saved = !target && offered && offered.length > 0 && <SavedDrafts drafts={offered} page={appPath(`/s/${encodeURIComponent(slug)}`)} scope={scope}
     onLeave={composer.save} onOpen={goOn} />;
   const footer = <div className={cn("comment-panel-footer grid flex-none gap-2 border-t border-border p-3 empty:hidden max-sm:pb-[max(var(--space-3),env(safe-area-inset-bottom))]", low && "-mx-4 -mb-2")}>

@@ -126,7 +126,7 @@ export function ListBar({ counts, news, view, setView, filters, change, unread, 
   news: boolean; view: ListView; setView: (view: ListView) => void; filters: ListFilters; change: Change;
   /** How many comments the reader has not read. */
   unread: number;
-  /** A newer version answers one of the comments. */
+  /** A version answers one of the comments, or may answer one that is not loaded. */
   answered: boolean;
   searching: boolean; closeSearch: () => void;
 }) {
@@ -203,7 +203,7 @@ export function LoadMore({ feed, state }: { feed: DiscussionFeed; state: FeedSta
 
 const EMPTY = {
   unread: ["You are all caught up", "New comments and replies show up here."],
-  answered: ["Nothing answered yet", "Comments that a newer version answers show up here."],
+  answered: ["Nothing answered yet", "Comments that a version answers show up here."],
   all: ["No open comments", "Press C and click the page, or select some text."],
 } as const;
 const PHONE_HINT = "Select some text, or write about the whole page below.";

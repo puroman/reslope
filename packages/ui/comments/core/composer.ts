@@ -20,7 +20,6 @@ export interface Text {
 export interface ComposerState {
   target: Target | null;
   text: Text;
-  /** Shows the text the way it will look instead of the field. */
   /** Images on their way or refused. The text goes without the refused ones. */
   uploads: Upload[];
   /** An image is on its way, so the text cannot be sent yet. */

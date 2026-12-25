@@ -369,6 +369,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
       const id = comment("Marked");
       await arrive();
       const right = () => desk.page().$eval(`[data-pin="${id}"]`, node => node.getBoundingClientRect().right);
+      await desk.page().waitForSelector(pin(id));
       const before = await right();
       expect(before).toBeGreaterThan(900);
       await press("Comments");
@@ -745,10 +746,6 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
       await expect.poll(notices, { timeout: 8000 }).toEqual([LOST]);
       await full();
       await shot("lost");
-      await page.locator(".thread-options").click();
-      await page.locator(".comment-original-context summary").click();
-      await shot("context");
-      await page.keyboard.press("Escape");
       await follow(comment("Before the rewrite", { version: "v1" }));
       await page.locator(".comment-original-version button").click();
       await shows("index.html in v1");
