@@ -48,7 +48,7 @@ it("says what a folder takes on the disk and what is free there", async () => {
     writeFileSync(join(folder, "a/b/large"), Buffer.alloc(1_000_000, 1));
     writeFileSync(join(folder, "small"), "x");
     const { used, free } = await spaceOf(folder);
-    assert.ok(used >= 1_000_000 && used < 1_200_000 && free > 0, `${used} ${free}`);
+    assert.ok(used! >= 1_000_000 && used! < 1_200_000 && free! > 0, `${used} ${free}`);
   } finally { rmSync(folder, { recursive: true, force: true }); }
   // Nobody can say what is free where nothing is.
   assert.deepEqual(await spaceOf(join(folder, "gone")), { used: 0, free: undefined });
