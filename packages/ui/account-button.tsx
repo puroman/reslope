@@ -94,7 +94,9 @@ export default function AccountButton({ account, variant, configured, path, hasS
       <span className={cn(picture, "bg-(--color-bg-active) motion-safe:animate-pulse")} />
     </span>;
   }
-  if (!user && error) return <Button size="sm" onClick={() => refreshAuth()}>{t("Retry account check")}</Button>;
+  if (!user && error) return <span className="flex items-center gap-2 text-sm/5">
+    <span role="alert" className="max-sm:sr-only">{t("Could not check your account.")}</span><Button size="sm" onClick={() => refreshAuth()}>{t("Try again")}</Button>
+  </span>;
   if (!configured && !oidcEnabled && !localOwner) return avatar ? <span aria-hidden="true" className="auth-slot" /> : null;
   if (!user) return signIn();
 
@@ -131,7 +133,7 @@ export default function AccountButton({ account, variant, configured, path, hasS
       {isAdmin && item("/admin", ShieldCheck, t("Administration"))}
       {!localOwner && <>
         <SwitchAccount {...exits} />
-        {exit === "failed" && <p role="alert" className={cn(errorText, "px-2 py-1")}>{t("Could not sign out. Please try again.")}</p>}
+        {exit === "failed" && <p role="alert" className={cn(errorText, "px-2 py-1")}>{t("Could not sign out. Try again.")}</p>}
         <SignOut {...exits} />
       </>}
     </div>}

@@ -74,7 +74,7 @@ for (const basePath of ["", "/tools"]) {
         .catch(cause => { throw new Error([path + " stayed empty", ...failures].join("\n"), { cause }); });
       // Puppeteer's own idle check still counts the live updates of pages that are gone.
       for (let seen = -1; seen < requests.length;) { seen = requests.length; await delay(400); }
-      assert.equal(/^(Page not found|Access denied|Failed to load)/.test(await page.title()), path === "/unknown", path);
+      assert.equal(/^(Page not found|Access denied|Could not load this page)/.test(await page.title()), path === "/unknown", path);
       if (path.startsWith("/for-agents")) assert.ok(await page.$(`main a[target=_blank][rel=noopener][href="${basePath}${path}"]`), path);
       assert.deepEqual(failures.splice(0).map(failure => path + ": " + failure), []);
     }

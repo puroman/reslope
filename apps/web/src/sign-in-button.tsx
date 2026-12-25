@@ -27,6 +27,6 @@ export function SignInButton({ another, basename, t, ...look }: { another: boole
   return <>
     <Button {...look} disabled={status === "busy"}
       onClick={() => another ? switchAccount({ leave: another => void signIn(another), close() {}, path }) : void signIn(false)}>{another ? t("Switch account") : t("Sign in")}</Button>
-    {status === "failed" && <p role="alert">{t("Could not sign out. Please try again.")}</p>}
+    {status === "failed" && <p role="alert">{t("Could not sign out. Try again.")}</p>}
   </>;
 }

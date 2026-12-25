@@ -131,7 +131,7 @@ it("signs out before another account signs in, and says when that failed", async
   await show(h(AuthorizationPage, { basename, t, result: own }));
   await act(async () => host.querySelector<HTMLButtonElement>("button[type=button]")!.click());
   expect(fetch).toHaveBeenCalledExactlyOnceWith("/team/api/v1/auth/logout", expect.objectContaining({ method: "POST" }));
-  expect(host.querySelector("[role=alert]")!.textContent).toBe("Could not sign out. Please try again.");
+  expect(host.querySelector("[role=alert]")!.textContent).toBe("Could not sign out. Try again.");
   expect(assign).not.toHaveBeenCalled();
 });
 
@@ -195,7 +195,7 @@ it("goes back without allowing anything", async () => {
 
 it.each([
   [403, { code: "role_required", scope: "admin" }, "more than your account can do"],
-  [409, { code: "confirm_scopes", ...allowing, scopes: ["workspaces", "everything"] }, "Something went wrong"],
+  [409, { code: "confirm_scopes", ...allowing, scopes: ["workspaces", "everything"] }, "Could not allow the program"],
 ])("offers no approval after %i %j", async (status, body, message) => {
   await answering([status, body]);
   expect(host.querySelector("[role=alert]")?.textContent).toContain(message);
@@ -223,7 +223,7 @@ it("waits for explicit approval, refuses redirects and never displays the respon
   await act(async () => resolve(Response.json({ ok: true }, { status: 404 })));
   expect(host.querySelector("[role=alert]")?.textContent).toContain("wrong, expired or already used");
   await submit();
-  expect(host.querySelector("[role=alert]")?.textContent).toContain("Something went wrong");
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("Could not allow the program");
   await submit();
   expect(host.querySelector("form")).toBeNull();
   expect(host.querySelector("[role=status]")?.textContent).toBe("Allowed");

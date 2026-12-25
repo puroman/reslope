@@ -128,6 +128,6 @@ test("catalogue gallery browser interactions", { timeout: 30_000 }, async t => {
   await page.waitForSelector(".ds-toast", { hidden: true });
 
   await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
-  assert.equal(await page.$eval(".ds-skeleton", node => getComputedStyle(node).animationName), "none");
+  assert.equal(await page.$eval(".ds-skeleton", node => getComputedStyle(node).animationName), "late");
   assert.deepEqual(errors, []);
 });

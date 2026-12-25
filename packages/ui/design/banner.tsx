@@ -1,5 +1,7 @@
 import { cva } from "class-variance-authority";
 import type { ReactNode } from "react";
+import { useUi } from "../runtime";
+import { Button } from "./button";
 import type { Tone } from "./chip";
 
 const bannerVariants = cva(
@@ -27,14 +29,17 @@ const bannerIconVariants = cva("mt-0.5 flex", {
   },
 });
 
-export function Banner({ title, children, icon, actions, tone = "neutral", announce }: {
+/** With `again` it says what did not work, and its button repeats that. */
+export function Banner({ title, children, icon, actions, again, tone = again ? "danger" : "neutral", announce = again && "assertive" }: {
   title?: ReactNode;
   children?: ReactNode;
   icon?: ReactNode;
   actions?: ReactNode;
+  again?: () => void;
   tone?: Tone;
   announce?: "polite" | "assertive";
 }) {
+  const { t } = useUi();
   return <div className={bannerVariants({ tone })} data-tone={tone}>
     {icon != null && <span className={bannerIconVariants({ tone })} aria-hidden="true">{icon}</span>}
     {/* When less than 224px would be left beside the button, the button goes under the text. */}
@@ -42,6 +47,6 @@ export function Banner({ title, children, icon, actions, tone = "neutral", annou
       {title != null && <div className="font-medium text-foreground">{title}</div>}
       {children}
     </div>
-    {actions != null && <div className="ms-auto flex gap-2 self-center">{actions}</div>}
+    {(again || actions != null) && <div className="ms-auto flex gap-2 self-center">{again && <Button size="sm" onClick={again}>{t("Try again")}</Button>}{actions}</div>}
   </div>;
 }

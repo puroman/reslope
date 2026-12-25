@@ -5,7 +5,7 @@ import type { ReaderVersion } from "@reslope/contracts/browser";
 import type { CommentAnchor, CommentComposerTarget, CommentMessage, CommentScope, CommentThreadDetail, PreviewKey } from "@reslope/contracts/discussions/contracts";
 import { sameCommentScope } from "@reslope/contracts/discussions/permissions";
 import { cn } from "../cn";
-import { Button, Dot } from "../design";
+import { Button, Dot, Waiting } from "../design";
 import { overlaySurface } from "../design/overlay";
 import { useUi } from "../runtime";
 import { useLow, useSheet } from "../use-phone";
@@ -104,11 +104,11 @@ const refusals: Record<number, string> = {
   409: "This discussion changed meanwhile. You now see its latest state. Try again.",
   429: "Too many requests. Wait a moment and try again.",
 };
-function explanation(cause: unknown) {
+function explanation(cause: unknown, reading: boolean) {
   const { status = 0, reason } = cause instanceof CommentRequestError ? cause : {};
   if (reason) return "An attached image is unavailable. Remove it and upload it again.";
   if (!status && !navigator.onLine) return "You are offline. Try again once you are connected.";
-  return refusals[status] ?? "Could not save or load comments. Try again.";
+  return refusals[status] ?? (reading ? "Could not load the comments." : "Could not save the change.");
 }
 /** Whether the same request may work a moment later. */
 const mayPass = (cause: unknown) => !(cause instanceof CommentRequestError) || cause.status >= 500 || cause.status === 429;
@@ -154,7 +154,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
   const { auth, replaceBrowserUrl } = useCommentSession();
   const { path: appPath } = useUi();
   /** `kept`: a text that was not sent is safe. */
-  const explain = useCallback((cause: unknown, kept = false) => t(explanation(cause)) + (kept ? " " + t(KEPT) : ""), [t]);
+  const explain = useCallback((cause: unknown, kept = false, reading = false) => t(explanation(cause, reading)) + (kept ? " " + t(KEPT) : ""), [t]);
   const visible = props.visible ?? true;
   const { notice, setNotice, showSuccess } = useCommentToast();
   const [view, setView] = useState<ListView>("open");
@@ -169,14 +169,14 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     page: {
       unreadByGuest: id => unreadRef.current.has(id),
       identityChanged: onIdentityChange,
-      selectionLost: cause => setNotice(explain(cause, written)),
+      selectionLost: cause => setNotice(explain(cause, written, true)),
     } });
   const { access, rows, total, selected, loading, busy } = state;
   const { composer, writing } = useComposer({ comments: endpoint, source, shareToken, viewerId: viewerUserId, scope,
     refused: () => setNotice(t("Draft could not be saved on this device. Keep this page open.")) });
   const { target } = writing;
   const written = target !== null && hasContent({ body: writing.text.body, attachments: writing.text.images });
-  const error = state.problem ? explain(state.problem.cause, written) : "";
+  const error = state.problem ? explain(state.problem.cause, written, state.problem.from === "read") : "";
   /** Why the text was not sent, for as long as that is the last thing that went wrong. */
   const [unsentCause, setUnsentCause] = useState<unknown>(null);
   const [dropping, setDropping] = useState(false);
@@ -359,7 +359,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     try {
       const detail = await source.thread(id);
       if (wantedId.current === id) choose(detail);
-    } catch (cause) { if (wantedId.current === id) setNotice(explain(cause)); }
+    } catch (cause) { if (wantedId.current === id) setNotice(explain(cause, false, true)); }
   }
   async function toggleResolved(detail: CommentThreadDetail) {
     if (occupied()) return;
@@ -454,7 +454,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     if (!initialThreadId) { handledInitial.current = null; return; }
     if (!accessKnown || handledInitial.current === initialThreadId || restoringDraft) return;
     let current = true;
-    source.thread(initialThreadId).then(detail => { if (current) openLinked(detail); }, cause => { if (current) setNotice(explain(cause, written)); });
+    source.thread(initialThreadId).then(detail => { if (current) openLinked(detail); }, cause => { if (current) setNotice(explain(cause, written, true)); });
     return () => { current = false; };
   }, [initialThreadId, restoringDraft, source, explain, accessKnown, setNotice, overviewAllowed]);
 
@@ -664,7 +664,7 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
     onReposition: props.onStartSelection && target?.kind === "create" ? () => choosePlace(target.scope, true) : undefined,
     notices: <>
       {error && <p className={cn("comment-error", errorText)} role="alert">{error}{state.problem?.cause === unsentCause && mayPass(unsentCause) &&
-        <> <Button variant="secondary" size="xs" className="comment-send-again ms-1" aria-disabled={busy || undefined} onClick={() => { if (!busy) void submit(); }}>{t("Retry")}</Button></>}</p>}
+        <> <Button variant="secondary" size="xs" className="comment-send-again ms-1" aria-disabled={busy || undefined} onClick={() => { if (!busy) void submit(); }}>{t("Try again")}</Button></>}</p>}
       {needsReauthentication && auth.oidcEnabled && <CommentSignIn onRefresh={() => void feed.refresh()} busy={loading} draft={written || Boolean(offered?.length)} />}
     </>,
     destination: target?.kind === "create" && overviewAllowed && destinations.length > 1 &&
@@ -764,12 +764,12 @@ function Discussions(props: CommentWorkspaceProps & { viewerUserId: string | nul
       {low && <>{bar}{saved}</>}
       {scope.entry.kind === "share" && <p className={cn("mt-2 mb-0", quietText)}>{t("This link has its own comments. Readers of other links do not see them.")}</p>}
       {error && !target && !selected && <p className={cn("comment-error my-3", errorText)} role="alert">
-        {error} <Button variant="secondary" size="xs" className="ms-1" disabled={loading} onClick={() => void feed.refresh()}>{t("Retry")}</Button>
+        {error}{state.problem?.from === "read" && mayPass(state.problem.cause) && <> <Button variant="secondary" size="xs" className="ms-1" onClick={() => void feed.refresh()}>{t("Try again")}</Button></>}
       </p>}
       {state.arrived > 0 && <Button variant="ghost" size="sm" className="comment-updates mt-2 w-full bg-(--color-accent-subtle)" onClick={() => void feed.refresh()}>
         {t(state.arrived === 1 ? "1 new comment" : "{count} new comments", { count: state.arrived })}
       </Button>}
-      {loading && !state.drawn && rows.length === 0 && <div role="status" className={cn("py-8 text-center text-muted-foreground", bodyText)}>{t("Loading comments…")}</div>}
+      {loading && !state.drawn && rows.length === 0 && <Waiting picture className="grid gap-4 pt-3" />}
       {view === "activity" ? <>
         <ActivityFeed items={happened.map(item => openedNew.has(item.id) ? { ...item, fresh: true } : item)} slug={slug}
           onChoose={chooseRow} />

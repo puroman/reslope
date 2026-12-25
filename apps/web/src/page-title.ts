@@ -27,7 +27,7 @@ export function pageTitle(data: ShellPage, t: Translator): string {
     gone: t("Artifact unavailable"),
     "not-found": t("Page not found"),
     forbidden: t("Access denied"),
-    unavailable: t("Failed to load"),
+    unavailable: t("Could not load this page"),
   };
   return data.page === "home" ? name : `${headings[data.page]} — ${name}`;
 }

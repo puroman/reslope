@@ -1,6 +1,6 @@
-import { Check, CloudOff, Link2, LogIn, ShieldCheck } from "lucide-react";
+import { Check, Link2, LogIn, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Banner, Button, ButtonLink, Dialog, Input, Skeleton, ToastProvider, ToastViewport, useToast } from "../design";
+import { Banner, Button, ButtonLink, Dialog, Input, Skeleton, ToastProvider, ToastViewport, useToast, Waiting } from "../design";
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
@@ -93,7 +93,7 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
       : known ? "Link copied. People also need the passcode." : "Link copied. If it asks for a passcode, send that too.";
   const footer = asking ? <>
     <Button ref={cancelRef} disabled={saving} onClick={dismiss}>{t("Cancel")}</Button>
-    <Button variant={asking.danger ? "danger" : "primary"} disabled={status !== "ready"} onClick={() => void confirm()}>{saving ? t("Saving…") : refused ? t("Try again") : asking.confirm}</Button>
+    <Button variant={asking.danger ? "danger" : "primary"} disabled={status !== "ready"} busy={saving} onClick={() => void confirm()}>{refused ? t("Try again") : asking.confirm}</Button>
   </> : <>
     <div className="flex w-full flex-wrap items-center gap-2">
       <p className="unified-footer-status m-0 w-full text-sm/5 empty:hidden" role="status">{copied === false ? t("Automatic copy failed. Select and copy the address below.") : copied && t(copied)}</p>
@@ -117,15 +117,9 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
     </>}
     <div ref={body} className={asking ? "hidden" : "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"} aria-busy={status === "loading"}>
       {independent ? <div><b className="font-medium">{independent.label}</b><p className={hint}>{t("Copying shares this link's access only.")}</p></div>
-        : status === "failed" ? <div className="grid justify-items-center gap-2 py-6 text-center" role="alert">
-          <CloudOff size={20} aria-hidden="true" className="text-muted-foreground" />
-          <b className="font-medium">{t("Access unavailable")}</b>
-          <p className={hint}>{t("It changed elsewhere or couldn't be loaded. Try again to see who can open this artifact.")}</p>
-          <Button variant="primary" onClick={() => { setAsked(null); setRefused(false); void load(); }}>{t("Try again")}</Button>
-        </div> : !panel ? <div className="grid gap-3" role="status">
-          <p className={hint}>{t("Checking who can open this…")}</p>
-          <Skeleton width="60%" /><Skeleton width="80%" /><Skeleton width="60%" />
-        </div> : <>
+        : status === "failed" ? // Also after someone else's change, when nothing failed to load.
+          <Banner again={() => { setAsked(null); setRefused(false); void load(); }}>{t("Could not show who can open this artifact.")}</Banner>
+          : !panel ? <><Skeleton height="var(--control-lg)" /><Waiting rows={4} picture /></> : <>
           {panel.requiresManagementReason && <Reason reason={reason} onReason={setReason} />}
           {!panel.viewerId ? <Banner icon={<LogIn />} actions={<ButtonLink size="sm" target="_blank" rel="noopener noreferrer"
             href={path(`/api/auth/login?return_to=${encodeURIComponent(path(window.location.pathname + window.location.search))}`)}>{t("Sign in")}</ButtonLink>}>

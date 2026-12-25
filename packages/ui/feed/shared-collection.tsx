@@ -1,7 +1,7 @@
 import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import type { CollectionReader } from "@reslope/contracts/browser";
 import { Search } from "lucide-react";
-import { Banner, Button, Count, EmptyState, SearchField, Tabs, TabList, Tab, Tile } from "../design";
+import { Banner, Count, EmptyState, SearchField, Skeleton, Tabs, TabList, Tab, Tile } from "../design";
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { collectionPage, collectionParams } from "./core/collection";
@@ -89,16 +89,15 @@ export function CollectionView({ Link, SiteLink, params: address, setParams: set
     <header className={barClass}>
       <Link href={homeHref} className="app-brand inline-flex items-center text-foreground no-underline"><Tile label={t("{siteName} home", { siteName })} /></Link>
       <div className="app-title flex min-w-0 flex-1 items-baseline gap-2 max-sm:flex-col max-sm:gap-0">
-        <h1 className="app-heading m-0 max-w-full truncate text-[17px]/6 font-semibold sm:text-base">{name ?? "…"}</h1>
+        <h1 className="app-heading m-0 max-w-full truncate text-[17px]/6 font-semibold sm:text-base">{name ?? (result === "error" ? t("Shared folder") : <Skeleton width="8rem" />)}</h1>
         {data?.owner && <span className="max-w-full truncate text-[13px]/[18px] text-muted-foreground sm:text-xs">{t("Shared by {name}", { name: data.owner })}</span>}
       </div>
-      {data && <div className="w-55 flex-none max-sm:order-1 max-sm:w-full"><SearchField className="h-8 min-h-0 sm:h-7 sm:min-h-0" value={query} aria-label={search} placeholder={search}
+      {result !== "error" && <div className="w-55 flex-none max-sm:order-1 max-sm:w-full"><SearchField className="h-8 min-h-0 sm:h-7 sm:min-h-0" value={query} disabled={!data} aria-label={search} placeholder={search}
         onChange={e => setParams(collectionParams(params, selected.id, e.target.value), true)} /></div>}
       {accountSlot}
     </header>
     <main tabIndex={-1} className="flex min-h-0 flex-1 flex-col focus-visible:outline-none" id="main">
-      {result === "error" ? <div className={noticeClass}><Banner tone="danger" announce="assertive" title={t("Could not load the artifacts.")}
-        actions={<Button size="sm" onClick={reload}>{t("Try again")}</Button>} /></div>
+      {result === "error" ? <div className={noticeClass}><Banner again={reload}>{t("Could not load the artifacts.")}</Banner></div>
       : !data ? <div className={scrollClass}><ResultsSkeleton count={8} /></div>
       : <section aria-label={selected.name} className={scrollClass}>
         {available && <Tabs className="px-6 pt-1 pb-2 max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]" value={selected.id || "all"} onValueChange={value => setParams(collectionParams(params, value === "all" ? "" : String(value), query), false)}>

@@ -307,7 +307,7 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
     else window.dispatchEvent(new Event(OFFICIAL_CHANGED));
     setMessage(t("Version {n} is ready", { n: version!.number }));
   } });
-  const versionList = <VersionHistory slug={slug} list={list} selected={selectedVersion} href={({ id }) => versionHref(id)} Link={VersionLink}
+  const versionList = <VersionHistory slug={slug} list={list} expected={artifact.visit?.versionCount} selected={selectedVersion} href={({ id }) => versionHref(id)} Link={VersionLink}
     onChoose={follow}
     onUpload={!shareToken && permissions?.canEditContent ? place => {
       if (!allowVersionChange()) return;

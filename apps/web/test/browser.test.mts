@@ -204,7 +204,7 @@ for (const basePath of ["", "/team/artifacts"]) {
 
     api.fail();
     await page.goto(base + "/?scope=public");
-    await heading("Failed to load");
+    await heading("Could not load this page");
     assert.equal(await page.$eval("main a", link => link.href), base + "/?scope=public");
     api.recover();
     await page.goto(base + "/?scope=public");

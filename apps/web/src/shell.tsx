@@ -65,7 +65,7 @@ export function Shell() {
     "not-found": { title: t("Page not found"), description: t("Check the address or return to the home page.") },
     forbidden: { title: t("Access denied"), description: t("You do not have access to this page.") },
     gone: { title: t("Artifact unavailable"), description: t("This artifact is no longer available.") },
-    unavailable: { title: t("Failed to load"), description: t("The service is temporarily unavailable.") },
+    unavailable: { title: t("Could not load this page"), description: undefined },
   };
   const error = Object.hasOwn(errors, data.page) ? errors[data.page as keyof typeof errors] : undefined;
 

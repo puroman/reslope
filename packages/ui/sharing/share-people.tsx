@@ -1,7 +1,7 @@
-import { ChevronDown, Loader2, UserPlus } from "lucide-react";
+import { ChevronDown, UserPlus } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { ShareBinding, ShareMemberResult, SharePerson, ShareRole } from "@reslope/contracts/share-panel";
-import { Avatar, Banner, Button, Input, Menu, MenuItem, MenuRadioGroup, MenuRadioItem, Separator, useToast } from "../design";
+import { Avatar, Banner, Button, Input, Menu, MenuItem, MenuRadioGroup, MenuRadioItem, Separator, useToast, Waiting } from "../design";
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
@@ -139,7 +139,7 @@ export default function SharePeople({ panel, controller, searchRef, onStart }: {
       {finding ? <>
         {hits.map((hit, index) => <li key={hit.person.id} id={`${listId}-${index}`} data-active={index === selected || undefined}
           className={cn(!hit.binding && "hover:bg-accent", row, "unified-result -mx-2 w-auto rounded-lg px-2 data-active:bg-accent")}>{found(hit)}</li>)}
-        {hits.length > 0 ? null : searching ? <li className={note} role="status"><Loader2 size={14} className="spin" aria-hidden="true" />{t("Searching workspace members…")}</li>
+        {hits.length > 0 ? null : searching ? <li><Waiting rows={1} picture /></li>
           : <li className={note}>{nothingFound()}</li>}
       </> : <>
         {owner && <li className={row}>{identity(owner, nameOf(owner), owner.email)}<span className={cn("flex-none", small)}>{t("Owner")}</span></li>}

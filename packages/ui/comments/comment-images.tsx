@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { RefreshCw, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { CommentAttachment } from "@reslope/contracts/discussions/contracts";
 import { cn } from "../cn";
-import { Button, NativeDialog, Pressable } from "../design";
+import { Button, NativeDialog, Pressable, Skeleton } from "../design";
 import { besideAvatar, plainButton, quietText } from "./classes";
 import { commentHeaders } from "./comment-client";
 import { useT } from "./locale";
@@ -48,8 +48,8 @@ export function CommentImage({ attachment: { id, name, width, height }, endpoint
   const small = useRef<HTMLButtonElement>(null), large = useRef<HTMLDialogElement>(null);
   return <span ref={slot} className={cn("comment-image-slot inline-block min-w-14.5 align-top pointer-coarse:min-h-11", quietText)}>
     <span id={named} className="sr-only">{name}</span>
-    {!picture ? <span className={standIn}>{near && t("Loading image…")}</span>
-      : !picture.url ? <Pressable className={cn(plainButton, standIn, "px-1.5")} aria-describedby={named} onClick={retry}><RefreshCw size={14} />{t("Image unavailable. Retry")}</Pressable>
+    {!picture ? <span className={standIn}><Skeleton width="3.5rem" height="2.5rem" /></span>
+      : !picture.url ? <span className="flex min-h-10.5 flex-wrap items-center gap-2" role="alert">{t("Could not load the image.")}<Button size="xs" aria-describedby={named} onClick={retry}>{t("Try again")}</Button></span>
         : <>
           <Pressable ref={small} className="comment-image-preview grid place-items-center overflow-hidden rounded-lg border border-border hover:opacity-90 pointer-coarse:min-h-11" aria-label={t("Preview image")} aria-describedby={named} onClick={() => large.current?.showModal()}>
             <img className="h-10 w-14 object-cover" src={picture.url} alt={name} width={width} height={height} />
