@@ -688,6 +688,33 @@ it("takes both steps when Forward comes while the page of Back is on its way", a
   assert.deepEqual(strays, []);
 });
 
+it("takes every step that waits for a page, and none after the person has gone elsewhere", async () => {
+  await startWithServers();
+  const open = (address: string) => arrives(() => ask("load", 2, installationsAddress + address)), back = () => ask("menu", "View", "Back");
+  /** Presses Back, and again while the server has not answered yet. */
+  const waiting = async (more: number) => {
+    await ask("hold", true);
+    await back();
+    await eventually(() => ask("answering", 2), true);
+    while (more--) await back();
+  };
+  for (const address of [publicList, "/Studio/for-agents", "/Studio/s/guide"]) await open(address);
+  await waiting(2);
+  await ask("hold", false);
+  await eventually(() => ask("address", 2), installationsAddress + "/Studio/");
+  await showsPage(2, home);
+
+  for (const address of [publicList, "/Studio/for-agents"]) await open(address);
+  await waiting(1);
+  await ask("load", 2, installationsAddress + "/Studio/s/guide");
+  await ask("hold", false);
+  await eventually(() => ask("address", 2), installationsAddress + "/Studio/s/guide");
+  await pause(500);
+  await eventually(() => ask("loading", 2), false);
+  assert.equal(await ask("address", 2), installationsAddress + "/Studio/s/guide");
+  assert.deepEqual(strays, []);
+});
+
 it("loads a page again that Chromium has left empty", async () => {
   await startWithServers();
   // Not by a script of the page, which gets no answer when the app loads the page again.
