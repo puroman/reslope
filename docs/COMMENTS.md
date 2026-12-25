@@ -138,7 +138,13 @@ does. Messages count as read once they were visible in the open thread.
 
 Unsent text stays in the browser tab for up to seven days. It is stored per account and per discussion.
 A new comment you did not send has a dashed pin at its place and a row at the top of the list. When sending
-fails, the text stays in the box with a “Retry” button.
+fails, the text stays in the box with a “Try again” button.
+
+When the connection drops before the server answers, the comment may be saved already. Sending the same text
+again never posts it twice. Two rare cases need a hand:
+
+- If you choose another place for the text instead, the first comment can stay at the old place. Delete it there.
+- If the text went on as a separate edit and somebody changed the comment meanwhile, discard one of the two drafts.
 
 ## HTTP API
 
