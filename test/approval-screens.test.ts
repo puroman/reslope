@@ -40,7 +40,7 @@ function login(selector: string) {
 }
 
 it("offers the configured provider and returns both sign-ins to the mounted account tab", async () => {
-  await show(h(AccountLanding, { base: "https://example.org/team", instance: {
+  await show(h(AccountLanding, { instance: {
     displayName: "Example", signInDomains: ["example.org"], signInProvider: "google", guestSignInEnabled: true,
   } }));
   expect(host.textContent).toContain("Continue with Google");

@@ -20,7 +20,7 @@ export interface SavedAnswer {
   result: unknown;
   status: number;
 }
-export type Operation = SavedAnswer & {
+export type Operation = SavedAnswer & Attempt & {
   state: "completed" | "running" | "retryable" | "expired";
   expiresAt: number;
   clientFingerprint: unknown;
@@ -35,6 +35,7 @@ function describe(row: Record<string, unknown>, now: number): Operation {
   const expiresAt = Number(row.expires_at);
   return {
     state: expiresAt < now ? "expired" : row.state === "completed" ? "completed" : Number(row.lease_until) > now ? "running" : "retryable",
+    id: String(row.id), lease: String(row.lease),
     expiresAt, result: row.result, status: Number(row.http_status), clientFingerprint: row.client_fingerprint,
   };
 }

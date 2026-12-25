@@ -27,7 +27,7 @@ export const roleName = (role: Role | null) => t(role === "admin" ? "administrat
 
 interface Blocker { code: "default_workspace" | "owns_artifacts" | "last_administrator"; text: string }
 /** Somebody in a workspace. Without a role they are not a member, and nobody has counted their artifacts. */
-interface Member {
+export interface Member {
   workspaceId: string; userId: string; email: string | null; displayName: string | null; role: Role | null; disabledAt: number | null;
   defaultWorkspace: boolean; artifactCount: number | null; removalBlockers: Blocker[];
 }
@@ -74,7 +74,8 @@ export const demoted = () => [
   loses(),
   t("They stay a member. Their own artifacts, and roles they have on single artifacts, stay as they are."),
 ];
-const removed = ({ role }: Member) => [
+/** What `role` loses with the membership. */
+export const removed = ({ role }: Pick<Member, "role">) => [
   t("They lose the access of a member: to open what is shared with the workspace, and to publish into it."),
   ...role === "admin" ? [loses()] : [],
   t("Roles given to this person on single artifacts of this workspace are removed for good. What comes with membership comes back when they are added again."),
@@ -160,40 +161,46 @@ export function workspaceSteps({ next, repair }: Session, save: Save, search: (c
   return { membersOf, accountClosed, unaddable, addressOf, sendMember, sendEdit };
 }
 
-export function administerWorkspaces(session: Session, { say, asAdmin, refusal, save, reports }: AdminTools,
+export function administerWorkspaces(session: Session, { say, asAdmin, save, reports }: AdminTools,
   { account, search }: { account: (c: ReslopeClient, person: string) => Promise<AdminAccount>; search: (c: ReslopeClient, q: string) => Promise<AdminAccount[]> }) {
   const { program, io, client, emit, next, repair, confirmation } = session;
   const spaces = reports("workspace", { view: workspaceView, line: workspaceLine, name: workspaceName });
   const people = reports("member", { view: memberView, line: memberLine, name: memberName });
-  const workspace = program.command("workspace").description(t("List workspaces, create, rename, disable and enable them, and manage their members. All but the list needs the operator token of the server"));
+  const workspace = program.command("workspace").description(t("List workspaces, create, rename, disable and enable them, and manage their members. All but the list needs extra powers (reslope login --allow) or the operator token of the server"))
+    .addHelpText("after", t("show, rename, and members list, set and remove work with --allow workspaces in the workspaces you administer. create, disable, enable and members add need --allow admin."));
 
   const { membersOf, accountClosed, addressOf, sendMember, sendEdit } = workspaceSteps(session, save, search);
+  const platform = ({ role }: Workspace) => role === "platform-admin";
   const all = async (c: ReslopeClient) => (await c.workspaces()).tenants;
-  /** Runs a command with all workspaces, or refuses. Only the operator token gets this role in the list; to any other, the server says itself whether it administers. */
-  const manage = (work: (c: ReslopeClient, rows: Workspace[]) => Promise<void>) => asAdmin(async c => {
+  /**
+   * Runs a command with the workspaces it can see, or refuses. Only an administrator of the server gets this role in the list; to
+   * any other, the server says itself whether it administers. With `workspaces`, the address of the workspace decides.
+   */
+  const manage = (work: (c: ReslopeClient, rows: Workspace[]) => Promise<void>, power: "admin" | "workspaces" = "admin") => asAdmin(async c => {
     const rows = await all(c);
-    if (!rows.some(row => row.role === "platform-admin")) try { await c.adminLog(undefined, 1); }
-    catch (error) {
-      if (![401, 403].includes(answer(error)?.status ?? 0)) throw error;
-      throw await refusal(c, error, "From the command line, only the operator token manages workspaces: put the server's RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Administrators of a workspace manage it in the browser.");
-    }
+    if (power === "admin" && !rows.some(platform)) await c.adminLog(undefined, 1);
     await work(c, rows);
-  });
+  }, power);
 
   /** The one workspace with this ID or slug. */
-  function find(rows: Workspace[], text: string) {
+  async function find(c: ReslopeClient, rows: Workspace[], text: string) {
     const name = text.trim();
     if (!name) usage("Name the workspace by its ID or slug");
     const found = rows.filter(row => row.id === name || row.slug === name);
+    // The address says whether the token lacks the power. That comes first, because the list cannot tell.
+    if (!found.length && !rows.some(platform)) await c.workspace(name).catch(error => {
+      const { status, code } = answer(error) ?? {};
+      if (status !== 404 && code !== "role_required") throw error;
+    });
     if (!found.length) throw new CliError(t("You see no workspace with the ID or slug {name}", { name }), EXIT.failed, { code: "not_found", next: next("workspace list") });
     if (found.length > 1) throw new CliError([t("{name} is the ID of one workspace and the slug of another. Name the one you mean by the word that only it has:", { name }), ...found.map(workspaceLine)].join("\n"), EXIT.usage, { code: "several_workspaces" });
     if (found[0].id === ANONYMOUS) refuse(t("The workspace {id} holds the artifacts without an owner. It has no members and cannot be changed. See its artifacts: {command}", { id: ANONYMOUS, command: next("admin artifacts list --without-owner") }), "builtin_workspace");
     return found[0];
   }
 
-  workspace.command("list").description(t("List your workspaces with your role. The operator token sees all of them, with their numbers of artifacts and accounts"))
+  workspace.command("list").description(t("List your workspaces with your role. An administrator of the server (login --allow admin) and the operator token see all of them, with their numbers of artifacts and accounts"))
     .action(async () => {
-      const rows = await all(client());
+      const rows = await (session.chosen().selection?.empowered ? asAdmin(all) : all(client()));
       emit({ workspaces: rows.map(workspaceView) }, () => {
         if (!rows.length) say([t("You are in no workspace.")]);
         for (const row of rows) io.out(workspaceLine(row));
@@ -208,7 +215,7 @@ export function administerWorkspaces(session: Session, { say, asAdmin, refusal, 
     .argument("<workspace>", id)
     .addHelpText("after", t("The titles of private and deleted artifacts appear here too. A terminal shows the first {shown} artifacts and records, --json up to {sent} of each. A reason can be JSON of the server; it is passed on as text.", { shown: SHOWN, sent: SENT }))
     .action((name: string) => manage(async (c, rows) => {
-      const row = find(rows, name), { sites, audit } = await c.workspace(row.id);
+      const row = await find(c, rows, name), { sites, audit } = await c.workspace(row.id);
       const artifacts = sites.map(artifactView), records = audit.map(recordView);
       emit({ workspace: workspaceView(row), artifacts, moreArtifactsMayExist: sites.length >= SENT, records, olderRecordsMayExist: audit.length >= SENT }, () => {
         io.out(workspaceLine(row));
@@ -219,7 +226,7 @@ export function administerWorkspaces(session: Session, { say, asAdmin, refusal, 
           io.out("  " + [when(createdAt), action, targetId, t("by {actor}", { actor: actorUserId ?? t("the operator token or the server") }), reason ?? ""].map(oneLine).join("\t").trimEnd());
         if (Math.max(artifacts.length, records.length) > SHOWN) say([t("There is more: add --json.")]);
       });
-    }));
+    }, "workspaces"));
 
   workspace.command("create").description(t("Create a workspace with its first administrator. Its slug and ID can never be changed"))
     .argument("<slug>", t("2 to 63 lower-case letters, digits or hyphens, beginning with a letter; permanent")).argument("<name>", t("name that people see; can be changed"), checkName)
@@ -274,7 +281,7 @@ export function administerWorkspaces(session: Session, { say, asAdmin, refusal, 
   function edit(word: string, { title, question, change, after, done, effects }: Edit, { dryRun, yes }: Flags) {
     const confirm = question ? confirmation(yes ?? dryRun) : undefined;
     return manage(async (c, rows) => {
-      const before = find(rows, word);
+      const before = await find(c, rows, word);
       // The list is for every member. This asks the server whether the token may manage the workspace.
       await c.workspace(before.id);
       if (done(before)) return spaces.unchanged(before);
@@ -291,7 +298,7 @@ export function administerWorkspaces(session: Session, { say, asAdmin, refusal, 
       const now = await sendEdit(c, before.id, change, done);
       if (!now) unread();
       spaces.changed({ title, before, after: now ?? after(before), effects: effects(before) });
-    });
+    }, "disabled" in change ? "admin" : "workspaces");
   }
 
   workspace.command("rename").description(t("Change the name of a workspace. Its slug and ID stay"))
@@ -319,6 +326,13 @@ export function administerWorkspaces(session: Session, { say, asAdmin, refusal, 
 
   /** The person, looked up among all accounts. From here on only the user ID counts: an address can move, and several accounts can have it. */
   async function member(c: ReslopeClient, row: Workspace, name: string) {
+    // Who administers only the workspace cannot look among all accounts.
+    if (!platform(row)) {
+      const word = name.trim().toLowerCase(), found = (await membersOf(c, row)).filter(({ userId, email }) => userId === name.trim() || email?.toLowerCase() === word);
+      if (found.length === 1) return found[0];
+      if (found.length) throw new CliError([t("{count} members have the address {name}. Name one of them by the user ID:", { count: found.length, name }), ...found.map(memberLine)].join("\n"), EXIT.usage, { code: "several_accounts" });
+      return refuse(t("{person} is not a member of {workspace}.", { person: name, workspace: workspaceName(row) }), "not_a_member");
+    }
     const found = await account(c, name);
     return (await membersOf(c, row)).find(({ userId }) => userId === found.id) ?? outsider(found, row.id);
   }
@@ -351,7 +365,7 @@ export function administerWorkspaces(session: Session, { say, asAdmin, refusal, 
   members.command("list").description(t("List members with their role, number of artifacts, default workspace, and what blocks their removal"))
     .argument("<workspace>", id)
     .action((word: string) => manage(async (c, rows) => {
-      const row = find(rows, word), list = await membersOf(c, row);
+      const row = await find(c, rows, word), list = await membersOf(c, row);
       emit({ workspace: workspaceView(row), members: list.map(memberView) }, () => {
         say([list.length ? t("Members of {workspace}:", { workspace: workspaceName(row) }) : t("{workspace} has no members.", { workspace: workspaceName(row) })]);
         for (const member of list) {
@@ -359,13 +373,13 @@ export function administerWorkspaces(session: Session, { say, asAdmin, refusal, 
           say(member.removalBlockers.map(({ text }) => "  " + t("Cannot be removed: {text}", { text })));
         }
       });
-    }));
+    }, "workspaces"));
 
   members.command("add").description(t("Add an account to a workspace, as a member or as an administrator"))
     .argument("<workspace>", id).argument("<person>", person).addOption(roles()).option("--dry-run", dry)
     .addHelpText("after", t("Without --role they become a member. The person must have signed in once with a verified address that no other account has, because the server adds by address. Guests cannot be added. Their default workspace stays as it is."))
     .action((word: string, name: string, { role, dryRun }: { role?: Role; dryRun?: true }) => manage(async (c, rows) => {
-      const row = find(rows, word), known = await membersOf(c, row), found = await account(c, name), wanted = role ?? "member";
+      const row = await find(c, rows, word), known = await membersOf(c, row), found = await account(c, name), wanted = role ?? "member";
       const already = known.find(({ userId }) => userId === found.id);
       if (already) {
         if (role === undefined || already.role === role) return people.unchanged(already);
@@ -385,7 +399,7 @@ export function administerWorkspaces(session: Session, { say, asAdmin, refusal, 
     .action((word: string, name: string, { role, dryRun, yes }: Flags & { role: Role }) => {
       const confirm = role === "member" ? confirmation(yes ?? dryRun) : undefined;
       return manage(async (c, rows) => {
-        const row = find(rows, word), before = await member(c, row, name);
+        const row = await find(c, rows, word), before = await member(c, row, name);
         if (before.role === null) return refuse(t("{person} is not a member of {workspace}. Add them: {command}", { person: memberName(before), workspace: workspaceName(row), command: repair("workspace members add --role " + role, row.id, before.userId).line }), "not_a_member");
         if (before.role === role) return people.unchanged(before);
         refuseClosed(row, before);
@@ -398,7 +412,7 @@ export function administerWorkspaces(session: Session, { say, asAdmin, refusal, 
           if (!yes && !await stillSo(c, row, before, role)) return;
         }
         await send(c, row, { title, before, role, effects });
-      });
+      }, "workspaces");
     });
 
   members.command("remove").description(t("Remove somebody from a workspace, with the roles given to them on single artifacts of it"))
@@ -407,7 +421,7 @@ export function administerWorkspaces(session: Session, { say, asAdmin, refusal, 
     .action((word: string, name: string, { dryRun, yes }: Flags) => {
       const confirm = confirmation(yes ?? dryRun);
       return manage(async (c, rows) => {
-        const row = find(rows, word), before = await member(c, row, name);
+        const row = await find(c, rows, word), before = await member(c, row, name);
         if (before.role === null) return people.unchanged(before);
         refuseClosed(row, before, false);
         if (before.removalBlockers.length) refuse([t("{person} cannot be removed from {workspace}:", { person: memberName(before), workspace: workspaceName(row) }), ...before.removalBlockers.map(({ text }) => text)].join("\n"), "removal_blocked");
@@ -416,6 +430,6 @@ export function administerWorkspaces(session: Session, { say, asAdmin, refusal, 
         await confirm([t("Remove {person} from the workspace {workspace}?", { person: memberName(before), workspace: workspaceName(row) }), ...effects]);
         if (!yes && !await stillSo(c, row, before, null)) return;
         await send(c, row, { title, before, role: null, effects });
-      });
+      }, "workspaces");
     });
 }

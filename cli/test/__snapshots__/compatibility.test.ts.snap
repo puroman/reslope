@@ -22,7 +22,8 @@ Commands:
   login [options]                  Sign in once on this machine (device
                                    authorisation in the browser); stores the
                                    publish token
-  logout                           Forget the stored token for this server
+  logout [options]                 Forget the stored tokens for this server, and
+                                   end them there
   whoami                           Check the connected account and server;
                                    credentials are already stored after login
   accounts                         List, switch and remove connections: one
@@ -34,8 +35,8 @@ Commands:
                                    preview.png or static preview.html, or set it
                                    with reslope preview after publishing.
   access [options] <slug> [state]  Inspect or change who can open an artifact's
-                                   main link; manage independent links with
-                                   access links
+                                   main link; change several with access set;
+                                   manage independent links with access links
   update [options] <slug> [path]   Replace an artifact's contents, edit its
                                    capabilities, or rename it
   push [options] [dir]             Publish a folder. The first push creates an
@@ -65,13 +66,17 @@ Commands:
                                    read
   tags [options] [slug] [tags...]  List tag groups and tags in use; with a slug,
                                    show or replace that artifact's tags
-  set [options] <slug>             Change an artifact's title, description, tags
+  set [options] <slug...>          Change an artifact's title, description, tags
                                    or folder; creates no version
   preview [options] <slug>         Show or set an artifact's feed card without a
                                    new version; works for single pages too
   folders                          Organize the connected personal account's
                                    library; operator credentials have no
                                    personal folders
+  defaults                         The access that my new artifacts start with,
+                                   in each workspace
+  pins                             Pin artifacts to the top of my library; only
+                                   I see my pins
   grep [options] <pattern> <slug>  Find literal text inside one remote artifact
   outline [options] <slug>         Show the extracted text outline of an
                                    artifact
@@ -90,16 +95,26 @@ Commands:
   uploads                          See what became of an upload, try a failed
                                    one again, give one up, or let another
                                    machine send the files
+  tokens                           My personal tokens: list them, end them, and
+                                   make one for another program
+  apps                             The apps that are connected to my account:
+                                   list and disconnect them
+  notifications                    Mentions of me, and replies in discussions
+                                   that I follow
   admin                            Administer the server: its state, the log of
                                    administrative actions, accounts, artifacts,
                                    settings, tag groups, the preview key,
                                    maintenance and its configuration as a file.
-                                   Needs the operator token of the server
+                                   Needs reslope login --allow admin, approved
+                                   by an administrator of the server, or the
+                                   operator token
   workspace                        List workspaces, create, rename, disable and
                                    enable them, and manage their members. All
-                                   but the list needs the operator token of the
+                                   but the list needs extra powers (reslope
+                                   login --allow) or the operator token of the
                                    server
-  delete <slug>                    Delete a site you own
+  delete [options] <slug...>       Delete artifacts you own. Several are shown
+                                   first, and need a yes
   mcp                              Run a local MCP server over stdio that
                                    forwards to this server's /mcp with this
                                    CLI's credential
@@ -113,8 +128,10 @@ Common tasks:
   reslope find                              # my published artifacts
   reslope find quarterly report             # mixed results, labeled by relationship
   reslope find --public                     # explicitly browse the public catalog
+  reslope find --folder FOLDER_ID           # my library by folder, kind, pin or access: find --help
   reslope folders list                      # my folder IDs and names
-  reslope move YOUR_SLUG --folder FOLDER_ID   # file an existing artifact
+  reslope set SLUG SLUG --folder FOLDER_ID    # file one or several artifacts
+  reslope pins add YOUR_SLUG                 # keep it at the top of my library
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
   reslope pull YOUR_SLUG                     # download into a linked folder
@@ -124,7 +141,7 @@ Common tasks:
   reslope comments policy YOUR_SLUG off      # who may comment: off, login or members
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
-  reslope uploads list                       # what was sent as a folder or archive, and what failed
+  reslope uploads list                       # my uploads: open, submitted, and what failed
   reslope data ls YOUR_SLUG                  # visible shared data collections
   reslope admin status                       # run the server: state, accounts, artifacts, settings
   reslope workspace list                     # workspaces, their members and roles
@@ -133,23 +150,28 @@ Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.",
   "reslope access": "Usage: reslope access [options] [command] <slug> [state]
 
-Inspect or change who can open an artifact's main link; manage independent links
-with access links
+Inspect or change who can open an artifact's main link; change several with
+access set; manage independent links with access links
 
 Arguments:
   slug
-  state               private | team (your organization / company sign-in) |
-                      unlisted (link access, not discoverable) | public
-                      (discoverable)
+  state                    private | team (your organization / company sign-in)
+                           | unlisted (link access, not discoverable) | public
+                           (discoverable)
 
 Options:
-  --viewers <choice>  whether signed-in people who can open it may edit: edit,
-                      view or inherit (the default)
-  -h, --help          display help for command
+  --viewers <choice>       whether signed-in people who can open it may edit:
+                           edit, view or inherit (the default)
+  -h, --help               display help for command
 
 Commands:
-  links               Advanced: independent links with their own access and
-                      isolated discussion",
+  set [options] <slug...>  Change who can open several artifacts, or their
+                           comments, together or not at all
+  show <slug...>           Show who can open my artifacts, whether readers may
+                           comment, and where that comes from
+  links                    Advanced: independent links with their own access and
+                           isolated discussion
+For an artifact outside the workspace of an organization, team means every signed-in person except guests. access set and folders share call these people login, and refuse team without an organization.",
   "reslope access links": "Usage: reslope access links [options] [command]
 
 Advanced: independent links with their own access and isolated discussion
@@ -222,6 +244,45 @@ Options:
   --dry-run              show the link before and after, and send nothing
   -h, --help             display help for command
 Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.",
+  "reslope access set": "Usage: reslope access set [options] <slug...>
+
+Change who can open several artifacts, or their comments, together or not at all
+
+Arguments:
+  slug                artifact identifiers, up to 12
+
+Options:
+  --audience <who>    who can open it; left out, it stays as it is (choices:
+                      "private", "team", "login", "unlisted", "public")
+  --comments <state>  whether readers may comment; left out, it stays as it is
+                      (choices: "on", "off")
+  --dry-run           show what would change, and change nothing
+  --yes               do it without asking
+  --discover          with --audience unlisted: list them in Discover too, which
+                      is the same as public
+  --no-discover       with --audience unlisted: not in Discover, as without this
+                      option
+  -h, --help          display help for command
+
+Audiences:
+  private   only you, and people whom you gave access
+  team      members of the workspace of each artifact, except guests
+  login     every signed-in person on this server, except guests
+  unlisted  anyone who has the link, without signing in
+  public    everybody, and it is listed in Discover
+
+It always shows first how each artifact changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. An artifact that changes counts as set by hand from then on, so it no longer follows its folder, your library or your defaults. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are.",
+  "reslope access show": "Usage: reslope access show [options] <slug...>
+
+Show who can open my artifacts, whether readers may comment, and where that
+comes from
+
+Arguments:
+  slug        identifiers of my own artifacts, up to 100
+
+Options:
+  -h, --help  display help for command
+It comes from your own choice (manual), a shared folder (folder), your shared library (all) or the sharing defaults (default). What came from the defaults stays when the defaults change. Exit code 5: some are not there or not your own; each is named. For an artifact of somebody else, use access SLUG.",
   "reslope accounts": "Usage: reslope accounts [options] [command]
 
 List, switch and remove connections: one account on one server each
@@ -232,7 +293,7 @@ Options:
 Commands:
   list            Show connections; * marks the current one
   use <name>      Make a connection current for later calls
-  remove <name>   Remove a connection and forget its token
+  remove <name>   Remove a connection, and end its tokens on the server
   help [command]  display help for command",
   "reslope accounts list": "Usage: reslope accounts list [options]
 
@@ -242,7 +303,7 @@ Options:
   -h, --help  display help for command",
   "reslope accounts remove": "Usage: reslope accounts remove [options] <name>
 
-Remove a connection and forget its token
+Remove a connection, and end its tokens on the server
 
 Options:
   -h, --help  display help for command",
@@ -256,7 +317,8 @@ Options:
 
 Administer the server: its state, the log of administrative actions, accounts,
 artifacts, settings, tag groups, the preview key, maintenance and its
-configuration as a file. Needs the operator token of the server
+configuration as a file. Needs reslope login --allow admin, approved by an
+administrator of the server, or the operator token
 
 Options:
   -h, --help              display help for command
@@ -283,12 +345,12 @@ Commands:
   diff <file>             Compare a file of "admin export" with the server.
                           Changes nothing
   apply [options] <file>  Change the server to what a file of "admin export"
-                          says. Removes nobody and deletes nothing
+                          says. Without --prune it removes nobody
   help [command]          display help for command",
   "reslope admin apply": "Usage: reslope admin apply [options] <file>
 
-Change the server to what a file of "admin export" says. Removes nobody and
-deletes nothing
+Change the server to what a file of "admin export" says. Without --prune it
+removes nobody
 
 Arguments:
   file        YAML or JSON file, or - to read standard input
@@ -296,8 +358,10 @@ Arguments:
 Options:
   --dry-run   show every step and what it does, and send no change
   --yes       do it without asking
+  --prune     also remove members and tag groups that are missing from a list in
+              the file; the file needs its revision
   -h, --help  display help for command
-Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. What the file does not mention stays as it is. The whole file is checked first; then the steps are sent one by one, and it stops at the first that fails. Exit codes: 0 done or nothing to do, 2 the file is wrong, 4 the server changed since the export or meanwhile, 5 something was saved, but not everything. A file with an old revision is refused only if it would change something. The answer lists what is done, what failed and what is not done. Nothing is undone.",
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. What the file does not mention stays as it is. The whole file is checked first; then the steps are sent one by one, and it stops at the first that fails. Exit codes: 0 done or nothing to do, 2 the file is wrong, 4 the server changed since the export or meanwhile, 5 something was saved, but not everything. A file with an old revision is refused only if it would change something. The answer lists what is done, what failed and what is not done. Nothing is undone. --prune takes the members out of a workspace whom its list of members in the file does not name, and removes the tag groups that tagGroups does not name. Without such a list everything stays, and it never deletes a workspace, an account or an artifact.",
   "reslope admin artifacts": "Usage: reslope admin artifacts [options] [command]
 
 Find any artifact on the server, take it down, delete it, bring it back, and
@@ -671,6 +735,37 @@ Options:
   --dry-run     show the account and what would happen, and send no change
   -h, --help    display help for command
 The person joins the workspace as a member if they are not in it. Other memberships, roles and existing artifacts stay as they are. Guests can only have the shared workspace, init.",
+  "reslope apps": "Usage: reslope apps [options] [command]
+
+The apps that are connected to my account: list and disconnect them
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  list                          Show connected apps, what each may do, since
+                                when, and its last use
+  disconnect [options] <id...>  Disconnect apps from my account
+  help [command]                display help for command",
+  "reslope apps disconnect": "Usage: reslope apps disconnect [options] <id...>
+
+Disconnect apps from my account
+
+Arguments:
+  id          IDs from apps list
+
+Options:
+  --dry-run   show what would end, and change nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+Needs the power sign-ins: reslope login --allow sign-ins. It always shows first what ends. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json.",
+  "reslope apps list": "Usage: reslope apps list [options]
+
+Show connected apps, what each may do, since when, and its last use
+
+Options:
+  -h, --help  display help for command
+Needs the power sign-ins: reslope login --allow sign-ins.",
   "reslope comments": "Usage: reslope comments [options] [command]
 
 Read feedback and exact context before updating the same artifact; never marks
@@ -740,12 +835,28 @@ Options:
 Inspect and run Live connectors
 
 Options:
-  -h, --help         display help for command
+  -h, --help                          display help for command
 
 Commands:
-  status <slug>      Show connector states, results and schedules
-  run <slug> <name>  Run an approved Live connector
-  help [command]     display help for command",
+  status <slug>                       Show connector states, results and
+                                      schedules
+  run <slug> <name>                   Run an approved Live connector
+  disconnect [options] <slug> <name>  Remove the stored key or connection of a
+                                      Live connector
+  help [command]                      display help for command",
+  "reslope connectors disconnect": "Usage: reslope connectors disconnect [options] <slug> <name>
+
+Remove the stored key or connection of a Live connector
+
+Arguments:
+  slug
+  name        connector name from connectors status
+
+Options:
+  --dry-run   show what would end, and change nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+Only the owner of the artifact can do it. Needs the power sign-ins: reslope login --allow sign-ins. It always shows first what ends. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json.",
   "reslope connectors run": "Usage: reslope connectors run [options] <slug> <name>
 
 Run an approved Live connector
@@ -880,12 +991,73 @@ Options:
   --as <level>       narrow your data access (choices: "view", "interact",
                      "admin")
   -h, --help         display help for command",
-  "reslope delete": "Usage: reslope delete [options] <slug>
+  "reslope defaults": "Usage: reslope defaults [options] [command]
 
-Delete a site you own
+The access that my new artifacts start with, in each workspace
 
 Options:
-  -h, --help  display help for command",
+  -h, --help       display help for command
+
+Commands:
+  show [options]   Show the access that my new artifacts start with, and the
+                   default of the workspace
+  set [options]    Choose the access that my new artifacts start with
+  clear [options]  Give up my own choice, so that the default of the workspace
+                   counts again
+  help [command]   display help for command",
+  "reslope defaults clear": "Usage: reslope defaults clear [options]
+
+Give up my own choice, so that the default of the workspace counts again
+
+Options:
+  --workspace <id>  workspace ID (default: your default workspace)
+  --dry-run         show what would change, and change nothing
+  --yes             do it without asking
+  -h, --help        display help for command
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
+  "reslope defaults set": "Usage: reslope defaults set [options]
+
+Choose the access that my new artifacts start with
+
+Options:
+  --audience <who>    who can open it; left out, it stays as it is (choices:
+                      "private", "team", "login", "unlisted", "public")
+  --comments <state>  whether readers may comment; left out, it stays as it is
+                      (choices: "on", "off")
+  --workspace <id>    workspace ID (default: your default workspace)
+  --dry-run           show what would change, and change nothing
+  --yes               do it without asking
+  -h, --help          display help for command
+
+Audiences:
+  private   only you, and people whom you gave access
+  team      members of the workspace of each artifact, except guests
+  login     every signed-in person on this server, except guests
+  unlisted  anyone who has the link, without signing in
+  public    everybody, and it is listed in Discover
+
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing. It asks only if the new default is open to more people; without a terminal and with --json that needs --yes (otherwise exit code 2).",
+  "reslope defaults show": "Usage: reslope defaults show [options]
+
+Show the access that my new artifacts start with, and the default of the
+workspace
+
+Options:
+  --workspace <id>  workspace ID (default: your default workspace)
+  -h, --help        display help for command
+New artifacts that you publish start with it, unless you choose their access when you publish, or your whole library is shared. A copy never opens further than its original, and artifacts of guest accounts stay private. Artifacts that exist already keep their access. One gets the defaults of that moment only when it stops following a shared folder or library, or when you restore its default sharing.",
+  "reslope delete": "Usage: reslope delete [options] <slug...>
+
+Delete artifacts you own. Several are shown first, and need a yes
+
+Arguments:
+  slug        artifact identifiers
+
+Options:
+  --dry-run   show what would be deleted, and delete nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+One artifact is deleted without a question. For several, it asks in a terminal without --yes, and stops with exit code 2 elsewhere and with --json. All are read first: if one is missing or not yours to delete, nothing is deleted. Then they are deleted one by one, up to the first that fails (exit code 5). An administrator of the server can bring a deleted artifact back for a while: reslope admin artifacts undelete SLUG",
   "reslope description": "Usage: reslope description [options] <slug> [text...]
 
 Compatibility alias: use set --description
@@ -934,20 +1106,43 @@ Show my remote artifacts; with keywords, search pages, reports and documents you
 can read
 
 Arguments:
-  query              omit for owned/collaborative works; keywords search titles
-                     and contents, including team-shared and public works
+  query                omit for owned/collaborative works; keywords search
+                       titles and contents, including team-shared and public
+                       works
 
 Options:
-  -n, --limit <n>    listing page size without keywords (default 50, max 200);
-                     keyword search limit (default 10, max 50)
-  --cursor <cursor>  Continue a previous search or listing
-  --passages <n>     Passages per keyword hit (0–5, default 2)
-  --max-chars <n>    Keyword answer character budget (default 6000)
-  --public           explicit public catalog, not my sites; omit keywords
-  --include-drafts   Include shared drafts in search
-  -t, --tag <tag>    only artifacts with this tag (repeatable, e.g. -t
-                     project:cloud -t type:report)
-  -h, --help         display help for command
+  -n, --limit <n>      listing page size without keywords (default 50, max 200);
+                       keyword search limit (default 10, max 50)
+  --cursor <cursor>    Continue a previous search or listing
+  --passages <n>       Passages per keyword hit (0–5, default 2)
+  --max-chars <n>      Keyword answer character budget (default 6000)
+  --public             explicit public catalog, not my sites; omit keywords
+  -t, --tag <tag>      only artifacts with this tag (repeatable, e.g. -t
+                       project:cloud -t type:report)
+  --folder <id>        what is in this folder of mine (ID from folders list),
+                       also what others own
+  --unfiled            mine that are in no folder
+  --pinned             what I pinned
+  --kind <kind>        document: PDF, Word or PowerPoint; page: one HTML page
+                       (listed as single); files: a page with its files (listed
+                       as folder) (choices: "document", "page", "files")
+  --shared             mine that others can open
+  --private            mine that only I can open
+  --shared-with-me     what others share with me
+  --drafts             include drafts of other people; yours are always there
+  --retired            include what other people retired or replaced; yours is
+                       always there
+  --current            with words or a tag: leave out what is retired or
+                       replaced, and drafts of other people; my own drafts stay,
+                       marked Draft
+  --sort <order>       updated: newest change first; title: by title. With words
+                       or tags, official work comes first and retired or
+                       replaced work last, each in this order (choices:
+                       "updated", "title")
+  --collection <link>  open a shared folder or library by its link, also without
+                       signing in
+  -h, --help           display help for command
+The filters --folder to --sort list your library, with words looked for in the title only. Tags of the same group are alternatives there, and in a search all must fit. Combined filters must all fit; a combination that the server would ignore stops with exit code 2.
 Without keywords, lists one newest-first page (default 50, max 200) and prints the --cursor command for the next page on stderr. Personal lists require a personal account. Empty lists do not mean signed out. Failures never fall back silently: use whoami to diagnose, or find --public to explicitly view public works. Keyword results retain relationship labels independently of visibility.",
   "reslope folders": "Usage: reslope folders [options] [command]
 
@@ -955,18 +1150,141 @@ Organize the connected personal account's library; operator credentials have no
 personal folders
 
 Options:
-  -h, --help      display help for command
+  -h, --help                  display help for command
 
 Commands:
-  list            List my flat folder labels with stable IDs; save an ID for
-                  subsequent moves
-  help [command]  display help for command",
-  "reslope folders list": "Usage: reslope folders list [options]
+  list                        List my flat folder labels with stable IDs and how
+                              many artifacts each has, and whether it is shared;
+                              save an ID for subsequent moves
+  create <name>               Create a folder and print its ID. Refuses a name
+                              you already have, in upper or lower case
+  rename <id> <name>          Rename a folder. What is in it stays
+  delete [options] <id>       Delete a folder, and stop its sharing. The
+                              artifacts in it stay and are in no folder then
+  export [options]            Write my folders and what is in them as JSON, for
+                              folders import. Changes nothing
+  import [options] <file>     Add the folders of a file, and file artifacts that
+                              are in no folder yet. Moves and removes nothing
+  sharing <target>            Show whether a folder or the whole library is
+                              shared, with whom, its link, and how many
+                              artifacts follow it
+  share [options] <target>    Share a folder or the whole library with one link,
+                              or change who can open it. What is in it follows,
+                              also what you add later
+  unshare [options] <target>  Stop sharing a folder or the whole library. Its
+                              link never works again
+  help [command]              display help for command",
+  "reslope folders create": "Usage: reslope folders create [options] <name>
 
-List my flat folder labels with stable IDs; save an ID for subsequent moves
+Create a folder and print its ID. Refuses a name you already have, in upper or
+lower case
+
+Arguments:
+  name        up to 40 characters
 
 Options:
   -h, --help  display help for command",
+  "reslope folders delete": "Usage: reslope folders delete [options] <id>
+
+Delete a folder, and stop its sharing. The artifacts in it stay and are in no
+folder then
+
+Arguments:
+  id          folder ID from folders list
+
+Options:
+  --dry-run   show what would happen, and delete nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. If the folder is shared, it shows first what changes for each artifact, as folders unshare does.",
+  "reslope folders export": "Usage: reslope folders export [options]
+
+Write my folders and what is in them as JSON, for folders import. Changes
+nothing
+
+Options:
+  --out <file>  write to this new file, which only you can read (default:
+                standard output)
+  --force       replace the file if it exists
+  -h, --help    display help for command",
+  "reslope folders import": "Usage: reslope folders import [options] <file>
+
+Add the folders of a file, and file artifacts that are in no folder yet. Moves
+and removes nothing
+
+Arguments:
+  file        file of folders export, or - to read standard input
+
+Options:
+  --dry-run   show what would be added, and send nothing
+  -h, --help  display help for command
+Folders are matched by name, in upper or lower case; several with the same name become one. An artifact that is in another folder stays there. A file with a mistake, more than 50 folders or more than 500 artifacts is refused with exit code 2. Exit code 5: an artifact or a folder is not as the file says; each is named with the reason.",
+  "reslope folders list": "Usage: reslope folders list [options]
+
+List my flat folder labels with stable IDs and how many artifacts each has, and
+whether it is shared; save an ID for subsequent moves
+
+Options:
+  -h, --help  display help for command",
+  "reslope folders rename": "Usage: reslope folders rename [options] <id> <name>
+
+Rename a folder. What is in it stays
+
+Arguments:
+  id          folder ID from folders list
+  name        up to 40 characters
+
+Options:
+  -h, --help  display help for command",
+  "reslope folders share": "Usage: reslope folders share [options] <target>
+
+Share a folder or the whole library with one link, or change who can open it.
+What is in it follows, also what you add later
+
+Arguments:
+  target              folder ID from folders list, or all for the whole library
+
+Options:
+  --audience <who>    who can open what is in it; needed to start sharing
+                      (choices: "private", "team", "login", "unlisted",
+                      "public")
+  --comments <state>  whether readers may comment; left out, it stays as it was,
+                      and is on at first (choices: "on", "off")
+  --dry-run           show what would change for each artifact, and change
+                      nothing
+  --yes               do it without asking
+  -h, --help          display help for command
+
+Audiences:
+  private   only you, and people whom you gave access
+  team      members of the workspace of each artifact, except guests
+  login     every signed-in person on this server, except guests
+  unlisted  anyone who has the link, without signing in
+  public    everybody, and it is listed in Discover
+
+Starting to share also replaces access that you set by hand, for example private. Later changes leave alone what you set by hand since. A shared folder counts before the shared library. It always shows first which artifacts change, and how. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are.",
+  "reslope folders sharing": "Usage: reslope folders sharing [options] <target>
+
+Show whether a folder or the whole library is shared, with whom, its link, and
+how many artifacts follow it
+
+Arguments:
+  target      folder ID from folders list, or all for the whole library
+
+Options:
+  -h, --help  display help for command",
+  "reslope folders unshare": "Usage: reslope folders unshare [options] <target>
+
+Stop sharing a folder or the whole library. Its link never works again
+
+Arguments:
+  target      folder ID from folders list, or all for the whole library
+
+Options:
+  --dry-run   show what would change for each artifact, and change nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+What followed it then follows its shared folder, your shared library or your sharing defaults. That can be more open than before, and is not always private. What you set by hand stays as it is. It always shows first which artifacts change, and how. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are.",
   "reslope fork": "Usage: reslope fork [options] <slug>
 
 Copy a remote artifact into a new independent artifact, leaving its source
@@ -1032,14 +1350,19 @@ Sign in once on this machine (device authorisation in the browser); stores the
 publish token
 
 Options:
-  --no-open   do not try to open the browser
-  -h, --help  display help for command",
+  --no-open         do not try to open the browser
+  --allow <powers>  add powers for 30 days to the sign-in you have, with commas
+                    or repeated: admin, workspaces, sign-ins
+  -h, --help        display help for command
+--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace); workspaces (the workspaces you administer: reslope workspace show, rename, and members list, set and remove); sign-ins (your own tokens and connected apps: reslope tokens list and revoke, apps, and connectors disconnect). If you have powers already, you are asked for them and the new ones together, so none is lost. End them with reslope logout --powers.",
   "reslope logout": "Usage: reslope logout [options]
 
-Forget the stored token for this server
+Forget the stored tokens for this server, and end them there
 
 Options:
-  -h, --help  display help for command",
+  --powers    end only the extra powers from login --allow, and stay signed in
+  -h, --help  display help for command
+If the server cannot be reached or is too old, the tokens are only forgotten here. Then endedOnServer is false, and the exit code is still 0. A token in RESLOPE_TOKEN stays as it is.",
   "reslope ls": "Usage: reslope ls [options] <slug>
 
 Compatibility alias: use outline
@@ -1066,6 +1389,37 @@ Options:
   --unfiled      remove the current folder assignment
   -h, --help     display help for command
 Choose exactly one of --folder or --unfiled. Repeating a move is safe. Missing/inaccessible targets fail explicitly. If publication succeeded but moving failed, retry only the move.",
+  "reslope notifications": "Usage: reslope notifications [options] [command]
+
+Mentions of me, and replies in discussions that I follow
+
+Options:
+  -h, --help                   display help for command
+
+Commands:
+  list [options]               Show my notifications, newest first
+  mark-read [options] [id...]  Mark notifications as read
+  help [command]               display help for command",
+  "reslope notifications list": "Usage: reslope notifications list [options]
+
+Show my notifications, newest first
+
+Options:
+  --unread           only those I have not read
+  --limit <n>        how many, 1 to 200 (default: 30)
+  --cursor <cursor>  continue after a page, with its nextCursor
+  -h, --help         display help for command
+Listing marks nothing as read.",
+  "reslope notifications mark-read": "Usage: reslope notifications mark-read [options] [id...]
+
+Mark notifications as read
+
+Arguments:
+  id          IDs from notifications list
+
+Options:
+  --all       all up to the newest one there is now
+  -h, --help  display help for command",
   "reslope official": "Usage: reslope official [options] [command]
 
 Compatibility alias: use versions official
@@ -1092,6 +1446,44 @@ Show the extracted text outline of an artifact
 Options:
   --version-id <id>  Read this exact authorized version
   -h, --help         display help for command",
+  "reslope pins": "Usage: reslope pins [options] [command]
+
+Pin artifacts to the top of my library; only I see my pins
+
+Options:
+  -h, --help        display help for command
+
+Commands:
+  list              List my pinned artifacts, the last pinned first
+  add <slug...>     Pin artifacts, one after the other, so that the last one is
+                    on top. One that is pinned already only moves to the top
+  remove <slug...>  Unpin artifacts. The artifacts stay
+  help [command]    display help for command",
+  "reslope pins add": "Usage: reslope pins add [options] <slug...>
+
+Pin artifacts, one after the other, so that the last one is on top. One that is
+pinned already only moves to the top
+
+Arguments:
+  slug        artifact identifiers
+
+Options:
+  -h, --help  display help for command",
+  "reslope pins list": "Usage: reslope pins list [options]
+
+List my pinned artifacts, the last pinned first
+
+Options:
+  -h, --help  display help for command",
+  "reslope pins remove": "Usage: reslope pins remove [options] <slug...>
+
+Unpin artifacts. The artifacts stay
+
+Arguments:
+  slug        artifact identifiers
+
+Options:
+  -h, --help  display help for command",
   "reslope preview": "Usage: reslope preview [options] <slug>
 
 Show or set an artifact's feed card without a new version; works for single
@@ -1211,12 +1603,13 @@ Compatibility alias: use find <keywords>
 Options:
   -n, --limit <n>  maximum results (1-50)
   -h, --help       display help for command",
-  "reslope set": "Usage: reslope set [options] <slug>
+  "reslope set": "Usage: reslope set [options] <slug...>
 
 Change an artifact's title, description, tags or folder; creates no version
 
 Arguments:
-  slug                  artifact identifier
+  slug                  artifact identifier; several, up to 100, only with
+                        --folder alone
 
 Options:
   -t, --title <title>   new display title
@@ -1225,8 +1618,12 @@ Options:
   --tags <list>         the complete new set, comma-separated, e.g.
                         project:cloud,type:report; "" removes all
   --folder <id>         folder ID from folders list, or none to unfile
+  --confirm             with --folder alone: move also if that changes how an
+                        artifact is shared
+  --dry-run             with --folder alone: show what the move would change,
+                        and change nothing
   -h, --help            display help for command
-Use preview for the feed card and lifecycle for retiring or superseding.",
+Several artifacts move together or not at all. Moving into a shared folder replaces the access of an artifact, also one that you set by hand. Moved out, what followed the folder follows your shared library or your sharing defaults, and what you set by hand stays as it is. If sharing changes, the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding.",
   "reslope share": "Usage: reslope share [options] <slug>
 
 Compatibility alias: use access links create
@@ -1272,6 +1669,55 @@ Options:
   --clear     remove all tags from the artifact
   -h, --help  display help for command
 Tags are flat (email) or group:value where group is listed here (project, type, ...). Reuse values in use; only administrators add groups.",
+  "reslope tokens": "Usage: reslope tokens [options] [command]
+
+My personal tokens: list them, end them, and make one for another program
+
+Options:
+  -h, --help                display help for command
+
+Commands:
+  list                      Show my tokens with their last use, extra powers and
+                            end, and which of them this connection uses
+  revoke [options] <id...>  End tokens on the server. Whatever uses them is
+                            signed out at once
+  create [options] <name>   Make a personal token for another program, and write
+                            it to a new file. A person approves it in the
+                            browser
+  help [command]            display help for command",
+  "reslope tokens create": "Usage: reslope tokens create [options] <name>
+
+Make a personal token for another program, and write it to a new file. A person
+approves it in the browser
+
+Arguments:
+  name          name of the program, to find the token in the list again
+
+Options:
+  --out <file>  write the token to this new file, which only you can read
+  --no-open     do not try to open the browser
+  -h, --help    display help for command
+The token does what your everyday sign-in does, without extra powers, and has no end. It is never printed. This connection stays as it is. If another account approves, or the file cannot be written, the new token is ended. End it later with reslope tokens revoke.",
+  "reslope tokens list": "Usage: reslope tokens list [options]
+
+Show my tokens with their last use, extra powers and end, and which of them this
+connection uses
+
+Options:
+  -h, --help  display help for command
+Needs the power sign-ins: reslope login --allow sign-ins.",
+  "reslope tokens revoke": "Usage: reslope tokens revoke [options] <id...>
+
+End tokens on the server. Whatever uses them is signed out at once
+
+Arguments:
+  id          token IDs from tokens list
+
+Options:
+  --dry-run   show what would end, and change nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+Needs the power sign-ins: reslope login --allow sign-ins. It always shows first what ends. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The everyday sign-in of this connection is refused: reslope logout ends that one. Its extra powers can be ended here, as the last of several.",
   "reslope update": "Usage: reslope update [options] <slug> [path]
 
 Replace an artifact's contents, edit its capabilities, or rename it
@@ -1304,7 +1750,8 @@ Options:
   -h, --help                        display help for command
 
 Commands:
-  list                              List the folders and archives you submitted
+  list                              List your uploads that are still open, and
+                                    the folders and archives you submitted
                                     lately, with their state and why one failed
   status [options] <id>             Show one upload: open, waiting, processed,
                                     failed or published, and until when the
@@ -1351,12 +1798,12 @@ Options:
 The ticket is a credential for this one upload: whoever has it can send the archive. It is only in the output of this command. A transfer that starts uses it up, whatever comes of it. If sending fails, look with uploads status before you ask for a new ticket: the archive may have arrived. A new ticket makes an earlier unused one worthless. Nothing is published until you run uploads publish here. The other machine has to reach the server at the address this command uses (--base).",
   "reslope uploads list": "Usage: reslope uploads list [options]
 
-List the folders and archives you submitted lately, with their state and why one
-failed
+List your uploads that are still open, and the folders and archives you
+submitted lately, with their state and why one failed
 
 Options:
   -h, --help  display help for command
-The list has the last 50 folders and archives that were submitted, until they expire. An upload that is still open is not in it: use reslope uploads status ID.",
+The list has your last 50 open uploads and the last 50 folders and archives that were submitted, until they expire. One submitted while the list was read can be missing: reslope uploads status ID shows it. An older server lists only what was submitted; --json and an empty list say so.",
   "reslope uploads operation": "Usage: reslope uploads operation [options] <key>
 
 Look up what became of a publication by its operation key
@@ -1477,15 +1924,18 @@ Options:
   "reslope workspace": "Usage: reslope workspace [options] [command]
 
 List workspaces, create, rename, disable and enable them, and manage their
-members. All but the list needs the operator token of the server
+members. All but the list needs extra powers (reslope login --allow) or the
+operator token of the server
 
 Options:
   -h, --help                           display help for command
 
 Commands:
-  list                                 List your workspaces with your role. The
-                                       operator token sees all of them, with
-                                       their numbers of artifacts and accounts
+  list                                 List your workspaces with your role. An
+                                       administrator of the server (login
+                                       --allow admin) and the operator token see
+                                       all of them, with their numbers of
+                                       artifacts and accounts
   show <workspace>                     Show a workspace: its numbers, the
                                        artifacts changed last, and the latest
                                        records of who changed its members, roles
@@ -1501,7 +1951,8 @@ Commands:
   enable [options] <workspace>         Open a disabled workspace again
   members                              List the members of a workspace, add and
                                        remove them, and change their role
-  help [command]                       display help for command",
+  help [command]                       display help for command
+show, rename, and members list, set and remove work with --allow workspaces in the workspaces you administer. create, disable, enable and members add need --allow admin.",
   "reslope workspace create": "Usage: reslope workspace create [options] <slug> <name>
 
 Create a workspace with its first administrator. Its slug and ID can never be
@@ -1544,8 +1995,9 @@ Options:
   -h, --help  display help for command",
   "reslope workspace list": "Usage: reslope workspace list [options]
 
-List your workspaces with your role. The operator token sees all of them, with
-their numbers of artifacts and accounts
+List your workspaces with your role. An administrator of the server (login
+--allow admin) and the operator token see all of them, with their numbers of
+artifacts and accounts
 
 Options:
   -h, --help  display help for command",
@@ -1747,6 +2199,7 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
   "email": null,
   "operator": false,
   "tokenStatus": "ok",
+  "powers": null,
   "uploadLimits": null,
   "dataLimits": null
 }",

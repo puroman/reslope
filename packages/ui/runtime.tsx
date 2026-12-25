@@ -15,6 +15,8 @@ const defaultFetch: typeof fetch = (input, init) => globalThis.fetch(input, init
 const identityPath: MountedPath = path => path;
 const english: Translator = (text, values) => text.replace(/\{(\w+)\}/g, (match, key) => String(values?.[key] ?? match));
 const emptyDomains: readonly string[] = [];
+/* Marks that turn the direction of the text around them. Nobody can see them in a name. */
+const DIRECTION_MARKS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 const UiContext = createContext({ siteName: SITE_NAME as string, Link: MountedAnchor as UiLink, t: english, path: identityPath, json: createJsonRequest(identityPath), request: defaultFetch, locale: "en" as Locale, emailDomains: emptyDomains });
 
 export function UiProvider({ siteName, t, path, Link = MountedAnchor, locale = "en", emailDomains = emptyDomains, children }: {
@@ -24,7 +26,7 @@ export function UiProvider({ siteName, t, path, Link = MountedAnchor, locale = "
   const json = useMemo(() => createJsonRequest(path), [path]);
   const request = useMemo<typeof fetch>(() => (input, init) =>
     globalThis.fetch(typeof input === "string" ? path(input) : input, init), [path]);
-  return <UiContext.Provider value={{ siteName: siteName ?? parent.siteName, Link, t, path, json, request, locale, emailDomains }}>{children}</UiContext.Provider>;
+  return <UiContext.Provider value={{ siteName: siteName?.replace(DIRECTION_MARKS, "") ?? parent.siteName, Link, t, path, json, request, locale, emailDomains }}>{children}</UiContext.Provider>;
 }
 
 export function useUi() { return useContext(UiContext); }

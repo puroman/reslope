@@ -94,6 +94,7 @@ in the program throw, such as an invalid server address in `start`.
 | `signed-out` | No valid sign-in for this connection: sign in again |
 | `declined` | The person pressed Cancel on the approval page |
 | `wrong-account` | Somebody else signed in. `account` says who, and the new tokens were revoked |
+| `already-signed-in` | Only with `onlyNew`. `connection` says which one. It stays as it is, and the new tokens were revoked |
 | `invalid-return` | Not the return of this attempt. Ignore it and keep listening |
 | `expired` | The code was exchanged too late: start again |
 | `too-old` | The server is from before 0.3.1. `release` is there if the server says it |
@@ -103,11 +104,15 @@ in the program throw, such as an invalid server address in `start`.
   `connectionId`. To add another account, pass `chooseAccount: true`. The address
   works until `finish` succeeds or you call `cancel()`. An attempt lives in memory:
   if the app was closed meanwhile, drop the return and start again.
+- **`onlyNew: true`** in `start` is for "Add account". If the person who comes back is
+  signed in here already, `finish` answers `already-signed-in` and their connection keeps
+  working. The same address then takes another account. An account that you signed out
+  of but kept in the list is signed in again, with `added: false`.
 - **`finish`** renews the connection if the person already has one on this server.
   It first ends the earlier approval and its session, so call `openSession` next. If
   the server does not confirm that, nothing changes here: open the address again.
 - **An approval nobody keeps**, for example of a wrong account, is ended too. If the
-  server fails twice, it stays under **Connected applications** until it runs out.
+  server fails twice, it stays under **Apps and tokens** in Settings until it runs out.
 - **`openSession`** is safe at any time. It first asks whether the session is still
   good and then opens nothing. `expiresAt` is there only for a new session. Calls
   for one connection at the same time share the result.

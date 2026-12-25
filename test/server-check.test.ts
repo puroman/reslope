@@ -62,6 +62,10 @@ const addresses: [typed: string, read: string][] = [
   ["dev.reslope.app:/signed-in", "invalid"],
   ["https:team.example.test", "invalid"],
   ["http:/team.example.test", "invalid"],
+  ["https//team.example.test", "invalid"],
+  ["htps//team.example.test/reslope", "invalid"],
+  ["ht!tp://team.example.test", "invalid"],
+  ["team.example.test//reslope", "https://team.example.test//reslope"],
   // A user and a password
   ["https://user:secret@team.example.test", "invalid"],
   ["user:secret@team.example.test", "invalid"],

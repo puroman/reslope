@@ -8,7 +8,7 @@ import { assertPreviewFrame, mountPath, openPage, openReaderMore, readerMenu, se
 import type { Page } from "puppeteer-core";
 
 const mounts = process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.env.RESLOPE_MULTI_CLIENT_URL)] : ["", "/migration"];
-const confirmation = '::-p-aria([name="Confirm upload"][role="dialog"])';
+const confirmation = '[role="dialog"][data-open]:has(.upload-content)';
 const uploadButton = (name: string) => confirmation + ` ::-p-aria([name="${name}"][role="button"])`;
 
 async function verifyPublishedPreview(page: Page, publicUrl: string, heading: string) {
@@ -54,17 +54,15 @@ for (const mount of mounts) {
     }
     await pickFile();
     await page.locator(uploadButton("Cancel")).click();
-    await page.waitForSelector(confirmation, { hidden: true });
+    await page.waitForSelector(".ds-scrim", { hidden: true });
     assert.equal(writes, 0);
     await pickFile();
-    await page.locator(confirmation + ' ::-p-aria([name="Set as official version after uploading"][role="checkbox"])').click();
-    await page.locator(uploadButton("Upload and set as official")).click();
+    await page.locator(uploadButton("Upload")).click();
     await page.waitForFunction(() => location.pathname.includes("/s/"));
     assert.equal(writes, 1);
     const fileSlug = new URL(page.url()).pathname.split("/").at(-1)!;
     const history = await page.evaluate(async url => (await fetch(url)).json(), publicUrl + "/api/v1/artifacts/" + fileSlug + "/versions");
-    assert.ok(history.currentVersionId && history.versions.find((v: any) => v.id === history.currentVersionId)?.official);
-    t.diagnostic("File " + fileSlug + " at " + history.currentVersionId + " is official.");
+    assert.ok(history.currentVersionId);
     await assertPreviewFrame(page, { publicUrl, slug: fileSlug, versionId: history.currentVersionId, heading: "Local fixture" });
 
     await openPage(page, publicUrl + "/");
@@ -72,7 +70,6 @@ for (const mount of mounts) {
     await writeFile(archive, zipSync({ "index.html": strToU8(html) }));
     await pickFile(archive);
     await page.locator(uploadButton("Upload")).click();
-    await page.waitForSelector("div.package-upload-hint a[href$='tab=uploads']");
 
     const viewPackage = '.package-upload-hint a[href*="/s/"]';
     await page.locator(viewPackage).click();
@@ -103,7 +100,6 @@ for (const mount of mounts) {
     await drag("dragOver");
     await drag("drop");
     await page.locator(uploadButton("Upload")).click();
-    await page.waitForSelector("div.package-upload-hint a[href$='tab=uploads']");
     await page.locator(viewPackage).click();
     await verifyPublishedPreview(page, publicUrl, "Local fixture");
 

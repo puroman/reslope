@@ -83,7 +83,7 @@
         {
           "name": "reslope_publish",
           "title": "Publish an artifact",
-          "description": "Publish a new artifact and get its address. For each new prototype, report or gallery, finish publishing by supplying one representative feed visual before returning the link. Show the interaction itself, a chart of the finding, or paired frames. A title and row of chips repeat the feed listing. Reuse a suitable visual as root preview.png or static preview.html in a folder, or call reslope_set_preview after publication. Keep automatic capture when the user asks for a quick upload, or when it already clearly shows your chosen subject. Documents use their cover. Use for 'publish this report' or 'give this page a link', or after the user said yes to your offer to keep reusable work here; never publish unasked. Supply inline HTML, a UTF-8/base64 file tree, or a completed upload_id. For a multi-file site or app already on disk, or anything over 2 MiB, use upload_start first: with shell:true if you can run commands (the bytes skip the conversation), otherwise upload_write. Creates a private artifact by default without an independent share link. Giving the user a link does not authorize opening access: pass the visibility the user chose; if this deployment's agent policy sets a default (for example team) follow it, otherwise keep it private until the owner agreed to share, and public only on an explicit ask. To change an existing artifact at the same URL, use update or edit instead. Packages return processing status and upload ID first; poll reslope_upload_status until completed, then return result and URL. Other uploads return the artifact, main URL and actual visibility. Explicit advanced share requests also return their link; retry a failed access/share operation rather than publishing again. Always pass a one-line description: it shows under the title in lists.",
+          "description": "Publish a new artifact and get its address. For each new prototype, report or gallery, finish publishing by supplying one representative feed visual before returning the link. Show the interaction itself, a chart of the finding, or paired frames. A title and row of chips repeat the feed listing. Reuse a suitable visual as root preview.png or static preview.html in a folder, or call reslope_set_preview after publication. Keep automatic capture when the user asks for a quick upload, or when it already clearly shows your chosen subject. Documents use their cover. Use for 'publish this report' or 'give this page a link', or after the user said yes to your offer to keep reusable work here; never publish unasked. Supply inline HTML, a UTF-8/base64 file tree, or a completed upload_id. For a multi-file site or app already on disk, or anything over 2 MiB, use upload_start first: with shell:true if you can run commands (the bytes skip the conversation), otherwise upload_write. Creates a private artifact by default without an independent share link. Giving the user a link does not authorize opening access: pass the visibility the user chose; if this deployment's agent policy sets a default (for example team) follow it, otherwise keep it private until the owner agreed to share, and public only on an explicit ask. To change an existing artifact at the same URL, use update or edit instead. Packages return processing status and upload ID first; poll reslope_upload_status until completed, then return result and URL. Other uploads return the artifact, main URL and actual visibility. Explicit advanced share requests also return their link; retry a failed access/share operation rather than publishing again. Always pass a one-line description: search matches it and link previews show it.",
           "inputSchema": {
             "$schema": "http://json-schema.org/draft-07/schema#",
             "type": "object",
@@ -156,7 +156,7 @@
                 ]
               },
               "description": {
-                "description": "One-line plain-text summary (up to 200 characters) shown on feed cards and the artifact page and matched by search. \"\" clears it. Changing it creates no version.",
+                "description": "One-line plain-text summary (up to 200 characters), matched by search and shown in link previews. \"\" clears it. Changing it creates no version.",
                 "type": "string"
               },
               "preview": {
@@ -902,7 +902,7 @@
                 ]
               },
               "description": {
-                "description": "One-line plain-text summary (up to 200 characters) shown on feed cards and the artifact page and matched by search. \"\" clears it. Changing it creates no version.",
+                "description": "One-line plain-text summary (up to 200 characters), matched by search and shown in link previews. \"\" clears it. Changing it creates no version.",
                 "type": "string"
               },
               "preview": {

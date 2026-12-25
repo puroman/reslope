@@ -7,7 +7,7 @@
     "start": "expo start",
     "types": "bun --bun uniwind generate-artifacts --css ./src/global.css --dts ./src/uniwind-types.d.ts",
     "typecheck": "bun run types && bun ../../node_modules/typescript-compiler/bin/tsc --project tsconfig.json",
-    "test": "bun test --preload ./test/setup.mjs ./test",
+    "test": "bun test --isolate --preload ./test/setup.mjs ./test",
     "build:ios": "expo prebuild --platform ios && xcodebuild -workspace ios/Reslope.xcworkspace -scheme Reslope -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build",
     "build:android": "expo prebuild --platform android && cd android && ./gradlew :app:assembleDebug",
     "bundle": "expo export --platform ios --platform android --output-dir dist",

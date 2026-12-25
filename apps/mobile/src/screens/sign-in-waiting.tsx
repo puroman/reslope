@@ -49,6 +49,8 @@ export function words(problem: SignInProblem, address: string): CenteredProps {
     case "signed-out": return { icon: "browser", title: t("Sign in again"), text: t("{address} no longer knows this phone.", { address }) };
     case "wrong-account": return { kind: "problem", icon: "problem", title: t("That’s another account"),
       text: t("Choose the account that you use for this library, then approve again.") };
+    case "already-signed-in": return { icon: "browser", title: t("You’re already signed in"),
+      text: t("The app has this account. Choose another one, then approve again.") };
     case "too-old": return { kind: "problem", icon: "outdated", title: t("This server runs an older Reslope"),
       text: t("The server has to be on version 0.3.3 or newer. Ask the person who runs it to update it. Until then, use it in your browser.") };
     case "storage": return { kind: "problem", icon: "problem", title: t("This phone couldn’t save your sign-in"),

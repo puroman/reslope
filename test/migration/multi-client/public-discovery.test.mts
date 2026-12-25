@@ -14,9 +14,7 @@ for (const mount of ["", "/migration"]) {
     const teamSignIn = 'main a[data-sign-in="team"]';
     await page.waitForSelector(teamSignIn, { visible: true });
     assert.equal(await page.$('button[aria-controls="feed-filters"]'), null);
-    assert.equal(await page.$eval("main h2", el => el.innerText), "Or set up your agent first");
-    assert.equal(await page.$eval('main a[href$="/for-agents#cli"]', el => el.href), publicUrl + "/for-agents#cli");
-    assert.ok((await page.$eval("main code", el => el.innerText)).includes(publicUrl));
+    assert.equal(await page.$eval('main a[href$="/for-agents"]', el => el.textContent), "Connect an agent");
     const login = await page.$eval(teamSignIn, el => el.href);
     assert.equal(new URL(login).searchParams.get("return_to"), mount + "/?scope=owned");
     const guest = await page.$eval('main a[data-sign-in="guest"]', el => el.href);
@@ -25,8 +23,8 @@ for (const mount of ["", "/migration"]) {
     await page.waitForSelector('[data-feed-scope="recent"]');
 
     const listing = publicUrl + "/?scope=public";
-    const search = 'input[aria-label="Search site titles"]';
-    const sort = 'select[name="sort"]';
+    const search = 'input[aria-label="Search artifacts"]';
+    const sort = '::-p-aria([name="Title A–Z"][role="menuitemradio"])';
     const results = 'main [data-result-count]';
     const clearSearch = 'main ::-p-aria([name="Clear filters"][role="button"])';
     const publicRelease = 'main a[aria-label="Open Public release"]';
@@ -37,15 +35,13 @@ for (const mount of ["", "/migration"]) {
     await page.type(search, "missing title");
     await page.waitForSelector(clearSearch, { visible: true });
     assert.equal(new URL(page.url()).searchParams.get("q"), "missing title");
-    assert.equal(await page.$eval("main h3", el => el.innerText), "No site matches “missing title”");
+    assert.match(await page.$eval(".ds-empty", el => el.textContent), /Nothing found.*No artifact matches “missing title”/);
     await page.locator(clearSearch).click();
     await page.waitForSelector(publicRelease, { visible: true });
     await page.locator(".lib-display").click();
-    await page.waitForSelector(sort, { visible: true });
-    await page.select(sort, "title");
+    await page.locator(sort).click();
     await page.waitForFunction(() => new URLSearchParams(location.search).get("sort") === "title");
-    await page.keyboard.press("Escape");
-    await page.waitForSelector(sort, { hidden: true });
+    await page.waitForSelector(".ds-scrim", { hidden: true });
     await page.locator(publicRelease).click();
     await page.waitForSelector("[data-artifact-version]");
     await page.goBack();
