@@ -80,6 +80,8 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "comments list": { args: ["SLUG"], refused: 3, missing: 1 },
   "comments read": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
   "comments context": { args: ["SLUG", "thread"], refused: 3, missing: 1 },
+  "comments policy": { args: ["SLUG", "off"], refused: 3, missing: 1 },
+  "views": { args: ["SLUG"], refused: 3, missing: 1 },
   "export": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors status": { args: ["SLUG"], refused: 3, missing: 1 },
   "connectors run": { args: ["SLUG", "metrics"], refused: 3, missing: 1 },
