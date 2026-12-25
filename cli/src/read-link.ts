@@ -16,6 +16,8 @@ const READS = new Set(["info", "read", "outline", "ls", "grep", "export", "open"
 export interface Opened {
   /** The value of --passcode-file. */
   file?: string; passcode?: string; proof?: PasscodeProof; token?: string; slug?: string;
+  /** The version that the address of the main link names. */
+  version?: string;
   /** Only when the call names an address. The main link does not say itself what it allows. */
   link?: { kind: "main" | "separate"; allows?: LinkMode };
   notice?: string;
@@ -139,6 +141,7 @@ export function readingLinks(session: Session) {
     if (shareToken !== undefined && shareToken !== token) usage("The address and --share-token name different links.");
     if (token === undefined) {
       opened.link = { kind: "main" };
+      opened.version = version;
       action.processedArgs[at] = named;
       return unlock(session, named!);
     }
@@ -151,13 +154,13 @@ export function readingLinks(session: Session) {
 
 /** Asks the server once what is missing, after it refused to show an artifact. Without a clear answer the error stays as it is. */
 export async function missing(error: unknown, c: ReslopeClient | undefined, command: string, { opened, context }: Pick<Session, "opened" | "context">) {
-  const { slug, link } = opened, { shareToken } = context(), refused = answer(error);
+  const { slug, link, version } = opened, { shareToken } = context(), refused = answer(error);
   if (!c || slug === undefined || !refused || !READS.has(command) || !describe(error).denied) return error;
   if (shareToken) {
     const kind = (await c.shared(shareToken, undefined, true).catch(() => undefined))?.kind;
     return kind === "passcode" ? asksPasscode(opened, error) : kind === "gone" && link ? gone() : error;
   }
-  const refusal = await c.reader(slug).then(() => undefined, answer), code = refusal?.code;
+  const refusal = await c.reader(slug, version).then(() => undefined, answer), code = refusal?.code;
   if (code === "main_passcode_required") return asksPasscode(opened, error);
   if (!link || !refusal) return error;
   if (code === "reader_forbidden") return c.authenticated ? otherAccount(error) : signIn(error);
@@ -167,8 +170,11 @@ export async function missing(error: unknown, c: ReslopeClient | undefined, comm
 /** For `info ADDRESS`: which link this is, and what it lets this caller do. Null if the server does not say. */
 export async function linkRights(c: ReslopeClient, { slug, link }: Opened, versionId: string) {
   if (!link) return;
-  if (link.kind === "separate") return { ...link, allows: link.allows ?? null, signInFirst: link.allows !== "view" && !c.authenticated };
-  const [reader, talk] = await Promise.all([c.reader(slug!).catch(() => undefined), c.commentPermissions(slug!, versionId).catch(() => undefined)]);
-  const allows: LinkMode | null = reader?.permissions?.canEditContent ? "edit" : talk?.canCreate ? "comment" : reader?.permissions && talk ? "view" : null;
+  const mode = link.kind === "separate" ? link.allows ?? null : undefined;
+  if (mode === null || mode === "view" || mode && !c.authenticated) return { ...link, allows: mode, signInFirst: mode !== "view" && !c.authenticated };
+  // The link may allow more than this account or its sign-in, for example one that may only read.
+  const talking = async () => c.commentPermissions(slug!, versionId, mode && ((await c.listComments(slug!, { limit: 1 })).scope as { entry: { shareId?: string } }).entry.shareId);
+  const [reader, talk] = await Promise.all([c.reader(slug!, versionId).catch(() => undefined), talking().catch(() => undefined)]);
+  const allows: LinkMode | null = reader?.permissions?.canEditContent && mode !== "comment" ? "edit" : talk?.canCreate ? "comment" : reader?.permissions && talk ? "view" : null;
   return { ...link, allows, signInFirst: false };
 }
