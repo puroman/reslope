@@ -37,7 +37,7 @@ const expected = [
   [pdf, 201, 6000],
   ["server/public/brand/og-badge.png", 1, 10],
   ["server/public/icon.png", 1, 10],
-  ["server/src/content/", 6, 200],
+  ...["agent-guide.md", "agent-instructions.md", "llms.txt", "preview-skill.md", "preview-template.html", "publish-skill.md"].map(name => ["server/src/content/" + name, 1, 100]),
   ["server/skills/reslope/SKILL.md", 1, 20],
 ];
 
@@ -83,7 +83,9 @@ export function check(folder, root) {
   const byLength = groups.toSorted((a, b) => b.path.length - a.path.length);
   for (const file of files) {
     const group = byLength.find(({ path }) => path.endsWith("/") ? file.path.startsWith(path) : file.path === path);
-    if (group && !file.link) group.found.push(file);
+    // One hidden file is right: the server finds the scripts of the web app in it.
+    if (/(^|\/)\./.test(file.path) && file.path !== "server/app/client/.vite/manifest.json") faults.push(`${file.path}: a hidden file`);
+    else if (group && !file.link) group.found.push(file);
     else faults.push(`${file.path}: not in the list${file.link ? ", a link" : ""}`);
   }
   for (const { path, count, most, found } of groups) {
