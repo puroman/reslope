@@ -1,5 +1,5 @@
 import { cn } from "../cn";
-import { focusRing, smallText } from "../design/control-classes";
+import { smallText } from "../design/control-classes";
 
 /* Class lists that the account, administration, workspace and guide screens repeat. */
 
@@ -18,10 +18,3 @@ export const pager = cn(smallText, "admin-pager flex items-center justify-end ga
 export const rowActions = "flex items-center justify-end gap-2";
 /** A label beside its checkbox or select in a toolbar. */
 export const inlineLabel = "inline-flex items-center gap-2 text-base/6 font-normal sm:text-sm/5";
-
-/** A row of buttons of which one is on, drawn like Segmented. They stay buttons or tabs of their own. */
-export const segments = "rounded-lg bg-accent p-0.5";
-export const segment = cn(focusRing,
-  "box-border inline-flex min-h-9 items-center justify-center gap-1 rounded-md px-2 font-sans text-[13px]/[18px] font-medium text-(--color-text-secondary) hover:text-foreground sm:min-h-6 sm:text-xs/4",
-  "aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs dark:aria-pressed:bg-input",
-  "aria-selected:bg-card aria-selected:text-foreground aria-selected:shadow-xs dark:aria-selected:bg-input");

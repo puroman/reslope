@@ -41,7 +41,7 @@ for (const mount of ["", "/migration"]) {
         for (const view of ["list", "grid"]) {
           await openPage(page, publicUrl + "/?" + new URLSearchParams({ scope, view, q: title }));
           const items = await openMenu(page, title);
-          assert.ok(items.includes("Open"), who + view);
+          assert.ok(items.includes("Pin"), who + view);
           assert.equal(items.includes("Share"), manages, who + view);
           assert.ok(!items.includes("Delete"), who + view);
           if (!manages) continue;

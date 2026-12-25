@@ -18,7 +18,7 @@ const output = fileURLToPath(new URL("../../../apps/web/dist/desktop/", import.m
 const types: Record<string, string> = { ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".png": "image/png" };
 
 /** Does what the desktop app will do: answers a page load at the server's address with the shipped page, whose files come from an origin of their own. */
-async function startInterface(t: TestContext, basePath: string) {
+export async function startInterface(t: TestContext, basePath: string) {
   const pages: string[] = [], refused: string[] = [], assets: string[] = [];
   let origin = "";
   const server = createServer(async (request, response) => {

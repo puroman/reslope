@@ -30,11 +30,10 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(home, /^<!doctype html><html lang="en"/i);
     assert.match(home, /<title>Sample Workspace<\/title>/);
     assert.match(home, /id="signin-landing-title">Sample Workspace<\/h1>/);
-    assert.match(home, /Or set up your agent first/);
     assert.doesNotMatch(home, /class="app-shell/);
     assert.match(home, /property="og:title" content="Sample Workspace"/);
     assert.ok(home.includes(`href="https://example.test${basePath || "/"}"`));
-    assert.ok(home.includes(`href="${basePath}/for-agents#cli"`));
+    assert.match(home, new RegExp(`href="${basePath}/for-agents"[^>]*>Connect an agent<`));
     assert.doesNotMatch(home, /Sample Member|Team planning notes|Public field guide/);
     assert.deepEqual(api.requests.map(({ path }) => path).sort(), ["/internal/api/v1/feed", "/internal/api/v1/instance"]);
     assert.ok(api.requests.every(({ cookie, authorization }) => cookie === undefined && authorization === undefined));
@@ -146,6 +145,9 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(downHtml, /<h1[^>]*>Failed to load<\/h1>/);
     assert.match(downHtml, /Try again/);
     assert.doesNotMatch(downHtml, /Synthetic internal details/);
+    // Agents still find their guide in the source and in the answer, but a person does not read about it.
+    assert.match(downHtml, /<meta name="artifact-agent-help" content="To connect an agent, add [^" ]*\/mcp /);
+    assert.doesNotMatch(downHtml.slice(downHtml.indexOf("<body")).replace(/<script[\s\S]*?<\/script>/g, ""), /Agent access|device\/start/);
   });
 }
 
@@ -166,7 +168,7 @@ test("SSR uses the account feed privately and shows a visitor the Public view wi
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   const signedIn = await response.text();
   assert.doesNotMatch(signedIn, /Signed in as Sample Member/);
-  assert.match(signedIn, /id="feed-scope-public"[^>]*>.*?Public.*?1<\/span>/);
+  assert.match(signedIn, /id="feed-scope-public"/);
   assert.match(signedIn, /data-result-count="13"/);
   assert.deepEqual([...signedIn.matchAll(/data-artifact-id="([^"]+)"/g)].map(([, id]) => id), ["team-13"]);
   assert.doesNotMatch(signedIn, /Public field guide|synthetic-private-user-id|synthetic-inbound-credential|data-sign-in/);
@@ -189,12 +191,13 @@ test("SSR uses the account feed privately and shows a visitor the Public view wi
   const payload = await routeData.json();
   assert.deepEqual(payload.presentation.viewer, { identityDigest: createHash("sha256").update("synthetic-private-user-id").digest("hex"), name: "Sample Member", guest: false });
   assert.deepEqual(payload.presentation.items.map(({ id }: { id: any }) => id), ["team-13"]);
-  assert.equal(payload.presentation.publicCount, 1);
 
   const visitor = await fetch(web + "/?scope=public&folder=work");
   assert.equal(visitor.status, 200);
   const publicHtml = await visitor.text();
   assert.match(publicHtml, /Public field guide/);
+  assert.deepEqual([...publicHtml.matchAll(/id="feed-scope-([a-z]+)"/g)].map(([, scope]) => scope), ["public"], "every other place needs an account");
+  assert.doesNotMatch(publicHtml, /aria-label="New folder"/);
   assert.doesNotMatch(publicHtml, /data-ui-action="upload"/, "a visitor without an account cannot upload");
   assert.doesNotMatch(publicHtml, /Sample Member|Team planning notes|synthetic-private-user-id/);
   assert.ok(api.requests.filter(request => !request.path.endsWith("/feed")).every(request =>
@@ -222,15 +225,17 @@ test("anonymous, guest and forbidden feed states stay distinct", async t => {
   const guestState = JSON.parse(guest.match(/<script id="web-state" type="application\/json">([^<]+)<\/script>/)![1]);
   assert.equal(guestState.hydration.loaderData.home.presentation.viewer.guest, true);
   assert.match(guest, /data-result-count="0"/);
-  assert.match(guest, /<h3[^>]*>Nothing here yet<\/h3>.*<p class="[^"]*max-sm:hidden">Upload a file, or drop a file or a whole folder anywhere on this page\..*<p class="[^"]*sm:hidden">Upload a web page, .* To upload a folder, zip it first\./s);
+  assert.match(guest, /<h2[^>]*>Nothing here yet<\/h2>.*Ask your agent to publish something, or upload a file\./s);
   const uploads = (html: string) => html.match(/data-ui-action="upload"/g)?.length;
-  assert.equal(uploads(guest), 2, "the top bar and the empty library both have the button");
+  assert.equal(uploads(guest), 1, "the top bar has the only button");
   const listed = async (query: string) => (await fetch(web + "/?" + query, { headers: { cookie: "reslope_session=guest" } })).text();
   assert.match(await listed("scope=owned"), /Nothing here yet/);
   assert.match(await listed("scope=owned&intent=update"), /Nothing here yet/);
-  for (const query of ["scope=pinned", "scope=owned&kind=single", "scope=feed&tag=project%3Aalpha"]) {
+  assert.match(await listed("scope=pinned"), /Nothing here yet.*Pin an artifact to find it here\./s);
+  for (const query of ["scope=owned&kind=single", "scope=feed&tag=project%3Aalpha"]) {
     const other = await listed(query);
     assert.doesNotMatch(other, /Nothing here yet/, query);
+    assert.match(other, /aria-label="Clear filters"/, "an old address with a filter that has no control can still be cleared");
     assert.equal(uploads(other), 1, query);
   }
   const setup = await (await fetch(web + "/for-agents")).text();
@@ -647,21 +652,32 @@ for (const basePath of ["", "/migration"]) {
     assert.equal(signedOut.headers.get("x-robots-tag"), "noindex, nofollow");
     const landing = await signedOut.text();
     assert.match(landing, /id="signin-landing-title"/);
-    assert.match(landing, /Not on the team\? Sign in as a guest/);
-    assert.doesNotMatch(landing, /id="account-panel"/);
-    assert.ok(landing.includes(basePath + "/for-agents#cli"));
+    assert.match(landing, /data-sign-in="guest"/);
+    assert.doesNotMatch(landing, /class="app-shell|id="appearance"/);
+    assert.ok(landing.includes(basePath + "/for-agents"));
     const signedIn = { headers: { cookie: "reslope_session=fixture-member" } };
     const account = await (await fetch(base + "/account?tab=connections&lang=zh-CN", signedIn)).text();
     assert.match(account, /<html lang="en"/);
-    assert.match(account, /<a(?=[^>]*aria-current="page")(?=[^>]*tab=connections)[^>]*>/);
-    assert.match(account, /<h1 class="ds-settings-title [^"]*">[A-Za-z][^<]*<\/h1>/);
-    assert.ok(account.includes(basePath + "/?scope=owned"));
+    assert.match(account, /<h1[^>]*>Settings<\/h1>/);
+    for (const id of ["appearance", "new-artifacts", "apps"]) assert.ok(account.includes(`<section id="${id}"`), id);
+    assert.ok(account.includes('id="feed-scope-owned"'), "the places of the library stay beside it");
+
+    for (const [old, tab] of [["/me/sharing", "sharing"], ["/me/claim", "claim"]]) {
+      const moved = await fetch(base + old + "?lang=en", { ...signedIn, redirect: "manual" });
+      assert.equal(moved.status, 307);
+      const to = new URL(moved.headers.get("location")!, base);
+      assert.deepEqual([to.pathname, to.searchParams.get("tab"), to.searchParams.get("lang")], [basePath + "/account", tab, "en"]);
+    }
 
     const openApi = await startFixtureApi(t, { signInEnabled: false });
     const openBase = await startWeb(t, openApi.apiUrl, { basePath }) + basePath;
     const open = await (await fetch(openBase + "/account?tab=tokens")).text();
-    assert.match(open, /<a(?=[^>]*aria-current="page")(?=[^>]*tab=uploads)[^>]*>/);
-    assert.doesNotMatch(open, /tab=tokens|signin-landing-card/);
+    assert.match(open, /<section id="appearance"/);
+    // Without accounts there is no picture with a menu, so the sidebar leads here.
+    assert.match(open, new RegExp(`<a(?=[^>]*aria-current="page")(?=[^>]*href="${basePath}/account")[^>]*>`));
+    assert.ok(open.includes(`href="${basePath}/for-agents"`));
+    assert.doesNotMatch(account, new RegExp(`<a[^>]*href="${basePath}/account"`));
+    assert.doesNotMatch(open, /<section id="apps"|signin-landing/);
   });
 }
 
@@ -795,8 +811,9 @@ test("one web build follows each instance name across the shell and install meta
     api.setDisplayName(name);
     const home = await (await fetch(origin + "/")).text();
     assert.ok(home.includes(`id="signin-landing-title">${name}</h1>`));
-    assert.ok(home.includes(`aria-label="${name} home"`));
-    assert.ok(home.includes(`artifacts with ${name}.`));
+    const guide = await (await fetch(origin + "/for-agents")).text();
+    assert.ok(guide.includes(`aria-label="${name} home"`));
+    assert.ok(guide.includes(`artifacts with ${name}.`));
     assert.ok(home.includes(`property="og:site_name" content="${name}"`));
     const manifest = await (await fetch(origin + "/manifest.webmanifest")).json();
     assert.equal(manifest.name, name);
