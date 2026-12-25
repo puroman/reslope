@@ -277,9 +277,25 @@ describe("Continuing a transfer with a new CLI client", () => {
       const order = finisher === "who comes second" ? [second, first] : [first, second];
       const { site } = await as(order[0]);
       expect(site.versionId).not.toBe(original);
-      expect((await as(order[1])).site).toMatchObject({ slug: site.slug, versionId: site.versionId });
+      // With access, the second machine repeats its own submission first. The server cannot tell it from another publication with this key.
+      if (visibility && finisher === "who opens the replacement") await expect(as(order[1])).rejects.toMatchObject({ code: "idempotency_conflict" });
+      else expect((await as(order[1])).site).toMatchObject({ slug: site.slug, versionId: site.versionId });
       expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [options.title])).toHaveLength(1);
     });
+
+  it("does not report what another machine published with the same key and other options", async () => {
+    const desk = await endpoint(), shared = { operationKey: "harbour-other", visibility: "team" } as const, mine = { ...shared, title: randomUUID() }, first = join(desk.journal, "..");
+    await desk.gallery();
+    desk.faults.loseRequest = true;
+    await expect(desk.publish(mine)).rejects.toThrow("publication request lost");
+    desk.faults.loseRequest = false;
+    expect(await desk.client().cancelUpload(desk.versionId)).toEqual({ cancelled: true });
+    vi.stubEnv("RESLOPE_CONFIG_DIR", first + "-other");
+    await desk.publish({ ...shared, title: randomUUID() });
+    vi.stubEnv("RESLOPE_CONFIG_DIR", first);
+    await expect(desk.publish(mine)).rejects.toMatchObject({ code: "idempotency_conflict" });
+    expect(await rbacQuery("SELECT id FROM sites WHERE title=$1", [mine.title])).toHaveLength(0);
+  });
 
   it("gets the answer to a publication with access after its upload has expired", async () => {
     const desk = await endpoint();

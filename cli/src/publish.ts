@@ -190,8 +190,8 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
     const asyncPackage = !!opts.package && limits.asyncPackages === 1;
     if (j?.versionId && visibility && j.commitAttempted) {
       try { return { site: await commit(j.versionId, asyncPackage), replayed: true, route: "chunked" }; }
-      // The server has neither a result for the key nor the upload, or the key stands for a replacement by now. What follows finds out.
-      catch (error) { if (!(error instanceof ApiError && (error.status === 404 || error.code === "idempotency_conflict")) || error.code === "site_not_found") throw error; }
+      // The server has neither a result for the key nor the upload. What follows finds out why. A 409 stops here: the key was used for something else since.
+      catch (error) { if (!(error instanceof ApiError && error.status === 404) || error.code === "site_not_found") throw error; }
     }
     if (j?.versionId && asyncPackage) {
       const job = await c.packageStatus(j.versionId).catch(error => { missing(error); });
