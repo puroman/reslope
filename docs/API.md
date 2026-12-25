@@ -125,6 +125,9 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `POST /api/v1/artifacts/<slug>/ownership` | Give it to another owner |
 | `GET /api/v1/operations/<key>` | The result of a write sent with `Idempotency-Key` |
 
+The addresses with `<slug>` answer the same for an artifact you cannot open as for one that does not exist, usually `404`. This includes its comments. If you can
+open it but not change it, a change gives `403`. Servers up to 0.3.9 answer some changes to an artifact you cannot open with `403`.
+
 ### Find and organise
 
 | Address | What it does |

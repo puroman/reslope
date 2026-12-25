@@ -99,12 +99,11 @@ export const POST = answer(async (request, slug) => {
   await assertCanCreate(request);
   const session = await resolveSession(request);
   await assertPresentedBearerAlive(request, session);
-  const site = await getSiteBySlug(slug);
-  if (!site) return json(SITE_MISSING, 404);
   const text = await (await readBodyWithinUploadLimit(request, DATA_BATCH_MAX_BYTES)).text();
   const input = forkBody.parse(text.trim() ? JSON.parse(text) : {});
-  const source = await readableForkVersion(request, site, session, input.source_version_id);
-  if (!source) return json(SITE_MISSING, 404);
+  const site = await getSiteBySlug(slug);
+  const source = site && await readableForkVersion(request, site, session, input.source_version_id);
+  if (!site || !source) return json(SITE_MISSING, 404);
   await assertMutationOrigin(request, site);
 
   const { anonId, cookie } = ensureAnonId(request);
