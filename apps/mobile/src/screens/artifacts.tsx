@@ -26,15 +26,13 @@ const hostOf = ({ baseUrl, insecure }: Library) => shortAddress({ baseUrl, allow
 
 /** What every list of artifacts gives to its cards: where they lead and what their menu does. With a `word` the person has found them. */
 export function useCard(library: Library, word?: string) {
-  const { openArtifact, openInBrowser, rememberOpened, rememberWord, setPinned, share } = useData();
+  const { openArtifact, rememberOpened, rememberWord, setPinned, share } = useData();
   const [pins] = useState(() => pinsOf(library.id)), [queue] = useState(coverQueue);
   const onPress = useCallback((artifact: Artifact) => {
     rememberOpened(library, artifact);
     if (word) rememberWord(library, word);
-    // The app cannot show a document yet.
-    if (artifact.kind === "document") openInBrowser(library.baseUrl, artifact.page);
-    else openArtifact(artifact);
-  }, [rememberOpened, rememberWord, openArtifact, openInBrowser, library, word]);
+    openArtifact(artifact);
+  }, [rememberOpened, rememberWord, openArtifact, library, word]);
   const onShare = useCallback(({ title, page }: Artifact) => share(title, library.baseUrl + page), [share, library.baseUrl]);
   const onPin = useCallback((artifact: Artifact) => void pins.set(artifact, !artifact.pinned, on => setPinned(library, artifact, on)), [pins, setPinned, library]);
   return { pins, card: { library, queue, onPress, onPin, onShare } };
