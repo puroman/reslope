@@ -15,6 +15,7 @@ type Page = {
   owner: string | null; visibility: string; deleted?: boolean;
   description?: string | null; tags?: string[]; preview?: { source: string; revision: number };
   officialRevision: number; officialVersionId: string | null;
+  mainPolicy?: string; readerAccess?: boolean; followsSharing?: boolean; opens?: Record<string, unknown>[];
 };
 type Link = { policy: string; slug: string; token: string; passcode?: string };
 type Submission = { files: Tree; official?: boolean; title?: string };
@@ -164,10 +165,9 @@ export class Library {
     return { ...metadata(page), versionId: id };
   }
 
-  private match(page: Page, query: URLSearchParams) {
-    const expected = query.get("expected_version");
+  private match(page: Page, expected?: string | null) {
     const currentVersionId = current(page).id;
-    if (expected && currentVersionId !== expected) fail(409, "version_conflict", { currentVersionId });
+    if (expected && currentVersionId !== expected) fail(409, "version_conflict", { code: "version_conflict", currentVersionId });
   }
 
   private async transfer(request: Request, url: URL, owner: string | null, id: string, action: string, path: string[]) {
@@ -185,7 +185,7 @@ export class Library {
     const options = await request.json().catch(() => ({}));
     const input = { files: ticket.files, title: options.title ?? ticket.title ?? "Untitled site", official: options.official };
     const existing = ticket.slug && this.sites.get(ticket.slug);
-    if (existing) this.match(existing, url.searchParams);
+    if (existing) this.match(existing, url.searchParams.get("expected_version"));
     const page = existing || this.create(input, owner);
     this.uploads.delete(id);
     return json({ ...this.save(page, input, "upload", id), editToken: "edit-" + page.slug }, 201);
@@ -205,7 +205,8 @@ export class Library {
 
   private async site(request: Request, url: URL, owner: string | null, slug: string, action = "", item?: string) {
     const page = this.sites.get(slug);
-    if (!page || page.deleted) fail(404, "site not found");
+    const visitor = owner === null && request.headers.has("authorization");
+    if (!page || page.deleted || (visitor && page.visibility === "private")) fail(404, "site not found");
     const head = current(page);
     const canEdit = owner !== null && (page.owner === owner || page.owner === null);
     const method = request.method;
@@ -223,6 +224,14 @@ export class Library {
         this.sites.set(copy.slug, copy);
         return json({ ...metadata(copy), editToken: "edit-" + copy.slug });
       }
+    }
+    if (action === "comment-settings") {
+      if (!canEdit) fail(404, "Settings not found");
+      if (method === "PATCH") {
+        page.mainPolicy = (await request.json()).mainPolicy;
+        page.followsSharing = false;
+      }
+      return json({ mainPolicy: page.mainPolicy ?? "login", readerAccess: page.readerAccess ?? true });
     }
     if (!canEdit && !["GET description", "GET preview"].includes(command)) fail(403, "forbidden");
     switch (action) {
@@ -258,6 +267,11 @@ export class Library {
       case "DELETE ":
         page.deleted = true;
         return json({ slug, deleted: true });
+      case "GET views": {
+        const opens = page.opens ?? [], limit = Number(query.get("limit") ?? 200);
+        return json({ views: opens.slice(0, limit), summary: { windowMs: 604_800_000, opens: opens.length, uniqueViewers: opens.length,
+          lastViewedAt: opens[0]?.viewedAt ?? null } });
+      }
       case "GET export": {
         const asked = query.get("version_id"), edition = asked ? page.versions.find(row => row.id === asked) : head;
         if (!edition) fail(404, "version not accessible");
@@ -280,7 +294,7 @@ export class Library {
       }
       case "POST edit": {
         if (page.kind === "document") fail(400, "document sites are updated by re-uploading the file");
-        this.match(page, query);
+        this.match(page, query.get("expected_version"));
         const { path, content } = await request.json();
         if (path && page.kind === "single") fail(400, "single-page sites take content only");
         if (!path && page.kind === "folder") fail(400, "folder sites need a path");
@@ -288,7 +302,7 @@ export class Library {
         return json({ ...this.save(page, { files }, "edit"), liveNextSteps: this.liveNextSteps?.(slug) });
       }
       case "POST versions": {
-        this.match(page, query);
+        this.match(page, query.get("expected_version"));
         const input = await submission(request);
         if ((classify(input.files) === "document") !== (page.kind === "document")) fail(400, "the shape does not match the site's kind");
         return json({ ...this.save(page, input), liveNextSteps: this.liveNextSteps?.(slug) });
@@ -297,14 +311,33 @@ export class Library {
     }
   }
 
+  /** Content together with access and a description, as `--visibility` sends it. */
+  private publication(input: { upload_id?: string; html?: string; files?: { path: string; content: string; encoding: BufferEncoding }[];
+    slug?: string; expected_version?: string; title?: string; official?: boolean; description?: string; visibility: string }, owner: string | null) {
+    const { slug, upload_id, html, title, official, description, visibility } = input;
+    const files = upload_id ? this.uploads.get(upload_id)?.files : html !== undefined ? { "index.html": utf8(html) }
+      : Object.fromEntries((input.files ?? []).map(file => [file.path, new Uint8Array(Buffer.from(file.content, file.encoding))]));
+    if (!files) fail(404, "The upload session does not exist or has expired; please start again");
+    const existing = slug === undefined ? undefined : this.sites.get(slug);
+    if (existing) this.match(existing, input.expected_version);
+    const page = existing ?? this.create({ files, title }, owner);
+    if (upload_id) this.uploads.delete(upload_id);
+    page.visibility = visibility;
+    if (description !== undefined) page.description = description || null;
+    return json({ ...this.save(page, { files, official }), visibility, access: visibility, ...(description !== undefined && { description: page.description }) });
+  }
+
   private async route(request: Request, url: URL, identity?: Identity) {
     const { origin, pathname } = url;
     const owner = identity?.id ?? null;
+    // Most reads answer an unknown token as if none had been sent. These say so.
+    const unknown = !identity && /^Bearer ah[po]_/.test(request.headers.get("authorization") ?? "");
+    if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|publications)$/.test(pathname))
+      fail(401, "This server does not know this publish token", { code: "token_unknown" });
     switch (request.method + " " + pathname) {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       case "GET /api/v1/auth/me":
-        if (!identity && request.headers.has("authorization")) fail(401, "This server does not know this publish token", { code: "token_unknown" });
-        return json({ oidcEnabled: true, user: identity ?? null });
+        return json({ oidcEnabled: true, operator: false, user: identity ?? null });
       case "POST /api/v1/device/start": {
         const device_code = this.key("dev_");
         this.grants.set(device_code, { status: "pending", attempts: 0 });
@@ -315,6 +348,7 @@ export class Library {
       case "GET /api/v1/me/artifacts":
         if (!identity) fail(401, "Please sign in first");
         return json({ owned: [...this.sites.values()].filter(page => !page.deleted && page.owner === owner).map(listing), collaborating: [] });
+      case "POST /api/v1/publications": return this.publication(await request.json(), owner);
       case "GET /api/v1/search": return this.search(url.searchParams, owner);
       case "POST /api/v1/artifacts": {
         const input = await submission(request);

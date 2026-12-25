@@ -21,6 +21,7 @@
     "generate:connections": "bun scripts/sync-connections.mjs",
     "generate:retrieval-contract": "bun scripts/sync-retrieval-contract.mjs",
     "generate:mcp-tools": "UPDATE_MCP_TOOLS=1 bun --bun vitest run test/mcp-tools-manifest.test.ts",
+    "generate:cli-coverage": "UPDATE_CLI_COVERAGE=1 bun --bun vitest run test/cli-coverage.test.ts",
     "check:commit-msg": "bun scripts/check-commit-msg.mjs",
     "check:licenses": "bun scripts/check-licenses.mjs",
     "check:readme": "bun scripts/check-readme-links.mjs *.md docs/*.md apps/*/README.md cli/README.md skills/reslope/SKILL.md",

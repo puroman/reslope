@@ -10,6 +10,14 @@ bun add --ignore-scripts ./reslope-*.tgz
 test "$(node_modules/.bin/reslope --version)" = "$version"
 node_modules/.bin/reslope mcp --help >/dev/null
 
+# The short name answers like the long one.
+answer() {
+  status=0
+  RESLOPE_URL=http://127.0.0.1:9 RESLOPE_CONFIG_DIR="$tmp/config" "node_modules/.bin/$@" 2>&1 || status=$?
+  echo "exit $status"
+}
+for command in --version whoami find; do test "$(answer rslp $command)" = "$(answer reslope $command)"; done
+
 # A folder must not configure the CLI or run code in it.
 echo 'throw new Error("preloaded")' > preload.js
 echo 'preload = ["./preload.js"]' > bunfig.toml

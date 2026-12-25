@@ -57,6 +57,7 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 - `--out` is a folder outside the repository. `--prototype` holds the prototype's pictures, named like `first-typing-dark-ios.png`.
 - `--ios` and `--android` are each an [`agent-device`](https://github.com/callstack/agent-device) command that is bound to one device. One of them is enough.
 - The build has to be installed and Expo's server running. The devices are left in light mode.
+- A state can name in `tap` a button to press before the picture, and what has to appear then. A menu needs that.
 - An iPhone simulator hides its keyboard while it has a hardware keyboard. The picture then has none either.
 
 ## How it fits the repository
@@ -64,7 +65,7 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 - **Data** reaches a screen only through [`useData()`](src/data.ts). The app fills it from the person's servers, a sample state from memory.
 
 - **Colors, sizes and shadows** come from [`native.css`](../../packages/ui/design/native.css), which `bun scripts/design/tokens.mjs` writes together with the web's tokens. [Uniwind](https://docs.uniwind.dev) turns Tailwind classes into native styles. Light and dark follow the phone.
-- **System parts** of a page, such as the header, groups of rows, alerts and icons, are in [`src/parts`](src/parts). Each has one set of properties for both systems. A part that needs its own Android version has it beside it in `.android.tsx`. A new icon is one line in [`icons.ts`](src/parts/icons.ts), with its name on each system.
+- **System parts** of a page, such as the header, groups of rows, icons, alerts, menus, sheets, short messages and floating buttons, are in [`src/parts`](src/parts). Each has one set of properties for both systems. A part that needs its own Android version has it beside it in `.android.tsx`. A new icon is one line in [`icons.ts`](src/parts/icons.ts), with its name on each system.
 - **Shared code** such as [`packages/connections`](../../packages/connections) is read from its TypeScript source, without a build step.
 - **Text** goes through `t("English")` from [`src/i18n.ts`](src/i18n.ts), the same translator as on the web.
 - **Versions** of React Native and its libraries are the ones Expo names for its SDK, not the newest on npm. `bun run --cwd apps/mobile expo install --check` compares them.
