@@ -951,10 +951,19 @@
         "summary": "See the main link of any artifact, for an administrator with a reason",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           },
           {
             "OperatorBearer": []
@@ -962,7 +971,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The same answer as at the owner's address."
+            "description": "The owner's main link answer plus artifact with title, tenantId, ownerId and takenDownAt."
           },
           "400": {
             "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
@@ -1051,10 +1060,19 @@
         "summary": "Change the main link of any artifact, for an administrator with a reason",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           },
           {
             "OperatorBearer": []
@@ -1115,7 +1133,7 @@
             }
           },
           "409": {
-            "description": "It changed meanwhile, or the link was revoked. Read it again.",
+            "description": "The main link or the rule it would follow changed, or there is no passcode to replace.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1160,99 +1178,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": [
-                  "action"
-                ],
-                "properties": {
-                  "action": {
-                    "type": "string",
-                    "enum": [
-                      "custom",
-                      "follow",
-                      "stop",
-                      "reset-passcode"
-                    ]
-                  },
-                  "policy": {
-                    "type": "object",
-                    "required": [
-                      "audience",
-                      "comments"
-                    ],
-                    "properties": {
-                      "audience": {
-                        "type": "string",
-                        "enum": [
-                          "private",
-                          "tenant",
-                          "login",
-                          "anyone",
-                          "public",
-                          "passcode"
-                        ]
-                      },
-                      "comments": {
-                        "type": "boolean"
-                      }
-                    },
-                    "additionalProperties": false
-                  },
-                  "expectedRevision": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "expectedFollow": {
-                    "type": "object",
-                    "required": [
-                      "policy",
-                      "source",
-                      "sourceId"
-                    ],
-                    "properties": {
-                      "policy": {
-                        "type": "object",
-                        "required": [
-                          "audience",
-                          "comments"
-                        ],
-                        "properties": {
-                          "audience": {
-                            "type": "string",
-                            "enum": [
-                              "private",
-                              "tenant",
-                              "login",
-                              "anyone",
-                              "public",
-                              "passcode"
-                            ]
-                          },
-                          "comments": {
-                            "type": "boolean"
-                          }
-                        },
-                        "additionalProperties": false
-                      },
-                      "source": {
-                        "type": "string",
-                        "enum": [
-                          "default",
-                          "folder",
-                          "all"
-                        ]
-                      },
-                      "sourceId": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                },
-                "additionalProperties": false
+                "$ref": "#/components/schemas/MainLinkChange"
               }
             }
           }
@@ -1805,10 +1731,19 @@
         "summary": "Invite somebody to a separate link of any artifact, for an administrator with a reason",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           },
           {
             "OperatorBearer": []
@@ -1912,15 +1847,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "userId": {
-                    "type": "string"
-                  },
-                  "email": {
-                    "type": "string"
-                  }
-                }
+                "$ref": "#/components/schemas/ShareInvitation"
               }
             }
           }
@@ -1931,10 +1858,19 @@
         "summary": "Remove somebody from a separate link of any artifact, for an administrator with a reason",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           },
           {
             "OperatorBearer": []
@@ -3519,18 +3455,27 @@
     "/api/v1/me/sharing/batch": {
       "post": {
         "operationId": "createSharingBatch",
-        "summary": "Create batch sharing results",
+        "summary": "Preview or change sharing for up to 12 artifacts",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for batch sharing results."
+            "description": "Preview, or the result after confirmation."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -3540,25 +3485,41 @@
           },
           "400": {
             "description": "The request was not accepted."
+          },
+          "404": {
+            "description": "An artifact is unavailable."
+          },
+          "409": {
+            "description": "Sharing changed. Review a new preview before saving."
           }
-        }
+        },
+        "description": "First send the change without confirmation. To save it, repeat the request with the confirmation string from the preview."
       }
     },
     "/api/v1/me/sharing/move": {
       "post": {
         "operationId": "createSharingMove",
-        "summary": "Create the artifact's sharing scope",
+        "summary": "Preview or move up to 100 artifacts into or out of a folder",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the artifact's sharing scope."
+            "description": "Preview, or the result after confirmation."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -3568,8 +3529,15 @@
           },
           "400": {
             "description": "The request was not accepted."
+          },
+          "404": {
+            "description": "The folder or an artifact is unavailable."
+          },
+          "409": {
+            "description": "Sharing changed. Review a new preview before saving."
           }
-        }
+        },
+        "description": "First send the change without confirmation. To save it, repeat the request with the confirmation string from the preview."
       }
     },
     "/api/v1/me/sharing/preferences": {
@@ -3578,38 +3546,69 @@
         "summary": "Read sharing preferences",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for sharing preferences."
+            "description": "Your workspaces, or the sharing default in the requested workspace."
           },
           "401": {
             "description": "A credential with access to this route is required."
           },
           "403": {
             "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "You do not belong to this active workspace."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Omit to list workspaces."
+          }
+        ]
       },
       "put": {
         "operationId": "setSharingPreferences",
-        "summary": "Set sharing preferences",
+        "summary": "Set or clear your sharing default in a workspace",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for sharing preferences."
+            "description": "The default for new artifacts in that workspace."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -3619,6 +3618,9 @@
           },
           "400": {
             "description": "The request was not accepted."
+          },
+          "404": {
+            "description": "You do not belong to this active workspace."
           }
         }
       }
@@ -3629,10 +3631,19 @@
         "summary": "Read sharing scopes",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
@@ -3651,6 +3662,9 @@
           },
           "403": {
             "description": "The caller lacks the necessary permission or scope."
+          },
+          "404": {
+            "description": "Folder not found."
           }
         },
         "parameters": [
@@ -3666,18 +3680,27 @@
       },
       "post": {
         "operationId": "createSharingScopes",
-        "summary": "Create sharing scopes",
+        "summary": "Preview or change sharing for a folder or the whole collection",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for sharing scopes."
+            "description": "Preview, or the result after confirmation."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -3687,8 +3710,15 @@
           },
           "400": {
             "description": "The request was not accepted."
+          },
+          "404": {
+            "description": "Folder not found."
+          },
+          "409": {
+            "description": "Sharing changed. Review a new preview before saving."
           }
-        }
+        },
+        "description": "First send the change without confirmation. To save it, repeat the request with the confirmation string from the preview."
       }
     },
     "/api/v1/me/sharing/summary": {
@@ -3697,15 +3727,24 @@
         "summary": "Read the account's sharing summary",
         "security": [
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
           "200": {
-            "description": "Successful response for the account's sharing summary."
+            "description": "Your shared folders, collection sharing and main link state for the requested artifacts you own."
           },
           "401": {
             "description": "A credential with access to this route is required."
@@ -3713,7 +3752,20 @@
           "403": {
             "description": "The caller lacks the necessary permission or scope."
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Repeat for each artifact. The first 100 distinct slugs count."
+          }
+        ]
       }
     },
     "/api/v1/notifications": {
@@ -4865,6 +4917,94 @@
         "scope": {
           "type": "string",
           "description": "With these codes, the scope the address asks for."
+        }
+      }
+    },
+    "MainLinkPolicy": {
+      "type": "object",
+      "required": [
+        "audience",
+        "comments"
+      ],
+      "properties": {
+        "audience": {
+          "type": "string",
+          "enum": [
+            "private",
+            "tenant",
+            "login",
+            "anyone",
+            "public",
+            "passcode"
+          ]
+        },
+        "comments": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "MainLinkChange": {
+      "type": "object",
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "custom",
+            "follow",
+            "stop",
+            "reset-passcode"
+          ]
+        },
+        "policy": {
+          "$ref": "#/components/schemas/MainLinkPolicy"
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expectedFollow": {
+          "type": "object",
+          "required": [
+            "policy",
+            "source",
+            "sourceId"
+          ],
+          "properties": {
+            "policy": {
+              "$ref": "#/components/schemas/MainLinkPolicy"
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "default",
+                "folder",
+                "all"
+              ]
+            },
+            "sourceId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "ShareInvitation": {
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
         }
       }
     }
