@@ -86,13 +86,13 @@ function Row({ version: { number: n, official, own, author, createdAt }, first, 
         <View className="flex-row flex-wrap items-center gap-x-2">
           <Text className="text-base text-foreground">{title}</Text>
           {official && <View className="flex-row items-center gap-1"><Icon name="official" size={16} color="success" /><Text className="text-[14px]/[20px] text-success">{t("Official")}</Text></View>}
+          {shown && <Text className="ml-auto text-base text-text-secondary">{t("Viewing")}</Text>}
         </View>
         <View className="flex-row">
           {who && <Text numberOfLines={1} className="shrink text-[14px]/[20px] text-text-secondary">{who}</Text>}
           <Text className="text-[14px]/[20px] text-text-secondary">{who ? ` · ${short}` : short}</Text>
         </View>
       </View>
-      {shown && <Text className="text-base text-text-secondary">{t("Viewing")}</Text>}
     </Pressable>
   );
 }

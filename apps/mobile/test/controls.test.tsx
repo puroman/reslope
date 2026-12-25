@@ -300,7 +300,7 @@ describe("the version on the screen", () => {
   const text = () => document.body.textContent!;
   /** For the eye and for a screen reader. */
   const viewing = () => ["true", "Viewing"].map((mark, eye) => [...document.querySelectorAll("[aria-selected]")]
-    .filter(each => eye ? each.textContent!.endsWith(mark) : each.getAttribute("aria-selected") === mark).map(each => each.getAttribute("aria-label")));
+    .filter(each => eye ? each.textContent!.includes(mark) : each.getAttribute("aria-selected") === mark).map(each => each.getAttribute("aria-label")));
   const choose = (name: string) => act(async () => { row(name)!.click(); await settled(); });
   /** The page that the web view was given. */
   const page = () => /preview\/(\w+)~key/.exec((webView.told.source as { uri: string }).uri)?.[1];
