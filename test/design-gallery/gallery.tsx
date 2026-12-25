@@ -147,7 +147,7 @@ function SettingsSpecimen() {
         description="Only new documents use these defaults.">
         <SettingsRows>
           <SettingsRow label="Who can open new documents" hint="Applied to new documents only">
-            <Select defaultValue="org"><option value="org">Members of this organization</option><option>Private</option></Select>
+            <Select defaultValue="org"><option value="org">Members of this workspace</option><option>Private</option></Select>
           </SettingsRow>
           <SettingsRow label="Allow comments"><Switch defaultChecked /></SettingsRow>
           <SettingsRow label="Storage per account (bytes)" hint="0 = unlimited. Every version of every site counts."

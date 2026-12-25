@@ -4,7 +4,7 @@
  * It needs Docker, or an empty PostgreSQL 18 in RESLOPE_TRANSPORT_TEST_DATABASE_URL, and a built server: bun run --cwd apps/api build
  */
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -325,7 +325,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     // Once the files are removed, nobody can recover it.
     await artifacts(...remove, "--yes");
     await database!.pool.query("UPDATE sites SET deleted_at=1 WHERE slug=$1", [slug]);
-    expect((await fetch(server!.base + "/api/v1/admin/maintenance", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + operator.token }, body: JSON.stringify({ task: "purge-deleted" }) })).status).toBe(200);
+    expect(await done(operator, "admin", "maintenance", "run", "purge-deleted", "--yes")).toMatchObject({ result: { purged: 1, errors: 0 }, moreMayRemain: false });
     expect(await reslope(operator, "admin", "artifacts", "undelete", slug)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
     expect((await done(operator, "admin", "status")).runtime.lines.join()).toMatch(/deleted sites kept \d+ days/);
   });
@@ -359,7 +359,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await done(operator, "admin", "users", "set-workspace", team.id, "init");
     const preview = await give("MEMBER@team.example.test", "--dry-run");
     expect(preview).toMatchObject({ dryRun: true, artifact: { ownerId: team.id, visibility: "private" } });
-    expect(preview.effects.join()).toContain("signed-in people who can open it through its main link can also edit it");
+    expect(preview.effects.join()).toContain("signed-in people, except guests, who can open it through its main link can also edit it");
     expect(await mayEdit()).toBe(false);
     expect(await rename(author)).toBe(200);
     const given = await give("MEMBER@team.example.test", "--yes");
@@ -373,5 +373,333 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await give("member@team.example.test", "--yes")).toMatchObject({ changed: false });
     expect(await refused("collaborator@team.example.test")).toMatchObject({ code: 1, err: expect.stringContaining("already_owned") });
     expect((await artifacts("list", "--owner", collaborator.id, "--query", slug)).artifacts).toEqual([]);
+  });
+
+  const admin = (...args: string[]) => done(operator, "admin", ...args);
+
+  it("admin config changes what a visitor may do, and gives it back to the environment", async () => {
+    const anonymously = async () => (await fetch(server!.base + "/api/v1/artifacts", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode: "paste", html: `<title>Visit</title><p>${randomBytes(4).toString("hex")}</p>`, title: "Visit" }) })).status;
+    const allowed = expect.toSatisfy(status => status < 300), get = async (...keys: string[]) => (await admin("config", "get", ...keys)).settings;
+    const all = await get();
+    expect(await get("createPolicy")).toEqual([{ key: "createPolicy", kind: "enum", value: "open", source: "environment", variable: "RESLOPE_CREATE_POLICY", environmentValue: "open", allowed: ["open", "login", "token"], updatedAt: null }]);
+    expect(await anonymously()).toEqual(allowed);
+
+    // Nobody but the operator, and a preview or a value that is refused changes nothing.
+    const set = ["config", "set", "createPolicy=login", "auditRetentionDays=400"];
+    for (const args of [["config", "get"], [...set, "--yes"], ["config", "unset", "createPolicy", "--yes"]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    expect(await reslope(operator, "admin", ...set)).toMatchObject({ code: 2, value: undefined });
+    const preview = await admin(...set, "--dry-run");
+    for (const bad of ["auditRetentionDays=9999", "signInDomains=not a host!"]) expect(await reslope(operator, "admin", "config", "set", "createPolicy=login", bad, "--yes")).toMatchObject({ code: 1, value: undefined });
+    expect(await get()).toEqual(all);
+
+    const saved = await admin(...set, "--yes");
+    expect(saved).toMatchObject({ changed: true, changedKeys: ["createPolicy", "auditRetentionDays"], effects: preview.effects, settings: [{ value: "login", source: "saved", updatedAt: expect.any(Number) }, { value: 400 }] });
+    expect(await get("createPolicy", "auditRetentionDays")).toEqual(saved.settings);
+    expect(await anonymously()).toBe(401);
+    await publish();
+    expect(await admin(...set, "--yes")).toMatchObject({ changed: false });
+
+    expect(await admin("config", "unset", "createPolicy", "auditRetentionDays", "--yes")).toMatchObject({ changed: true, settings: [{ value: "open", source: "environment" }, { value: 0 }] });
+    expect(await anonymously()).toEqual(allowed);
+    expect(await admin("config", "unset", "createPolicy", "--yes")).toMatchObject({ changed: false });
+    expect(await get()).toEqual(all);
+
+    // An empty list is not the same as none, and the two words lead to the same setting.
+    expect(await admin("config", "set", "signInDomains=,", "--yes")).toMatchObject({ changed: true, settings: [{ value: [], source: "saved" }] });
+    expect(await admin("config", "set", "signInDomains=,", "--yes")).toMatchObject({ changed: false });
+    await admin("config", "unset", "signInDomains", "--yes");
+    expect(await get()).toEqual(all);
+  });
+
+  it("admin config shuts out who a new sign-in rule leaves out, and lets them in again", async () => {
+    const guest = async () => (await reslope("guest", "whoami")).code;
+    expect(await guest()).toBe(0);
+    const { effects } = await admin("config", "set", "signInPolicy=restricted", "--yes");
+    expect(effects.join()).toMatch(/can no longer open or change artifacts as themselves.*Check that at least one administrator matches/);
+    expect(await guest()).not.toBe(0);
+    expect((await reslope("owner", "whoami")).code).toBe(0);
+    await admin("config", "set", "signInEmails=Guest@outside.example.test", "--yes");
+    expect(await guest()).toBe(0);
+    await admin("config", "unset", "signInPolicy", "signInEmails", "--yes");
+    expect(await guest()).toBe(0);
+  });
+
+  it("admin adds, renames and removes a tag group, and the tags stay", async () => {
+    const slug = await publish(), names = async () => (await admin("tag-groups", "list")).tagGroups, before = await names();
+    await done("owner", "set", slug, "--tags", "client:acme");
+    const tags = async () => (await database!.pool.query("SELECT t.tag FROM site_tags t JOIN sites s ON s.id=t.site_id WHERE s.slug=$1", [slug])).rows.map(row => row.tag);
+    expect(await admin("tag-groups", "add", "Client", "--label", "Clients", "--dry-run")).toMatchObject({ changed: true });
+    expect(await names()).toEqual(before);
+    expect(await admin("tag-groups", "add", "Client", "--label", "Clients")).toMatchObject({ changed: true, tagGroup: { name: "client", label: "Clients" } });
+    expect(await admin("tag-groups", "add", "client")).toEqual({ tagGroup: { name: "client", label: "Clients" }, changed: false });
+    expect(await admin("tag-groups", "add", "client", "--label", "Customers")).toMatchObject({ changed: true, before: { label: "Clients" } });
+    expect(await names()).toEqual([...before, { name: "client", label: "Customers" }]);
+    expect(await admin("tag-groups", "remove", "client", "--yes")).toMatchObject({ changed: true });
+    expect(await admin("tag-groups", "remove", "client", "--yes")).toMatchObject({ changed: false });
+    expect(await names()).toEqual(before);
+    expect(await tags()).toEqual(["client:acme"]);
+  });
+
+  it("admin replaces the preview key, and an old preview address stops working", async () => {
+    const slug = await publish(), secret = randomBytes(24).toString("base64url"), now = Date.now();
+    await database!.pool.query("INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at, absolute_expires_at) VALUES ($1, $2, $3, $3, $4, $4)",
+      [createHash("sha256").update(secret).digest("hex"), actors.owner.id, now, now + 3_600_000]);
+    const address = async () => {
+      const response = await fetch(`${server!.base}/api/v1/artifacts/${slug}/preview-address`, { headers: { cookie: "reslope_session=" + secret } });
+      expect(response.status).toBe(200);
+      return server!.base + new URL((await response.json()).url).pathname;
+    };
+    const opens = async (url: string) => (await fetch(url)).status, old = await address(), { previewKey } = await admin("preview-key", "status");
+    expect(await admin("preview-key", "rotate", "--dry-run")).toMatchObject({ dryRun: true, before: previewKey });
+    expect(await opens(old)).toBe(200);
+    const rotated = await admin("preview-key", "rotate", "--yes");
+    expect(rotated).toMatchObject({ changed: true, before: previewKey });
+    expect(Object.keys(rotated.previewKey)).toEqual(["revision", "updatedAt"]);
+    expect(rotated.previewKey.revision).not.toBe(previewKey.revision);
+    expect(await admin("preview-key", "status")).toEqual({ previewKey: rotated.previewKey });
+    expect(await opens(old)).toBe(404);
+    expect(await opens(await address())).toBe(200);
+  });
+
+  it("admin finds unused stored files first, and then removes only those", async () => {
+    const slug = await publish(), reads = async () => (await reslope("owner", "read", slug)).code;
+    const stray = (version: string, hours: number) => {
+      const folder = join(dir, "data", "sites", "site_nobody", version), file = join(folder, "index.html"), at = new Date(Date.now() - hours * 3_600_000);
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(file, "left over");
+      utimesSync(folder, at, at);
+      return file;
+    };
+    const old = stray("ver_old", 3), fresh = stray("ver_fresh", 0), run = (...args: string[]) => admin("maintenance", "run", ...args);
+    const preview = await run("reconcile", "--dry-run");
+    expect(preview).toMatchObject({ dryRun: true, result: { dryRun: true, deletedVersions: 0, errors: 0 } });
+    expect(preview.result.orphanVersions - preview.result.skippedByGrace).toBe(1);
+    expect([existsSync(old), existsSync(fresh)]).toEqual([true, true]);
+    expect(await reslope(operator, "admin", "maintenance", "run", "reconcile")).toMatchObject({ code: 2, value: undefined });
+    expect(existsSync(old)).toBe(true);
+    expect(await run("reconcile", "--yes")).toMatchObject({ result: { dryRun: false, deletedVersions: 1, errors: 0 } });
+    expect([existsSync(old), existsSync(fresh), await reads()]).toEqual([false, true, 0]);
+
+    for (const task of ["purge-deleted", "expire-anonymous", "prune-audit", "sweep-uploads"]) expect(await run(task, "--yes"), task).toMatchObject({ task, moreMayRemain: false });
+    // The artifacts of the fixture have no files, so their text cannot be read. The one that was published can, and that makes a second pass.
+    await database!.pool.query("DELETE FROM site_index WHERE site_id=(SELECT id FROM sites WHERE slug=$1)", [slug]);
+    const { code, value, err } = await reslope(operator, "admin", "maintenance", "run", "backfill-text");
+    expect({ code, err }).toEqual({ code: 5, err: expect.stringContaining("partly_done") });
+    expect([value.result.indexed, value.result.failed, value.moreMayRemain]).toEqual([expect.toSatisfy(n => n >= 1), expect.toSatisfy(n => n >= 1), true]);
+    expect((await admin("log", "--target", "backfill-text")).entries.length).toBeGreaterThanOrEqual(2);
+    const { entries } = await admin("log", "--target", "reconcile");
+    expect(entries).toHaveLength(1);
+  });
+
+  const workspace = (...args: string[]) => done(operator, "workspace", ...args);
+  /** What somebody gets who opens the artifact, in the browser and with a reason if they give one. */
+  async function cookie(account: FeedAccount) {
+    const secret = randomBytes(24).toString("base64url"), now = Date.now();
+    await database!.pool.query("INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at, absolute_expires_at) VALUES ($1, $2, $3, $3, $4, $4)",
+      [createHash("sha256").update(secret).digest("hex"), actors[account].id, now, now + 3_600_000]);
+    return { cookie: "reslope_session=" + secret, "x-management-reason": "Checking" };
+  }
+
+  it("workspace creates one, and what a member can open follows their membership and role", async () => {
+    const { team, collaborator, guest } = actors, member = "member@team.example.test";
+    const create = ["create", "Studio", "Studio", "--admin", "collaborator@team.example.test"];
+    expect(await workspace(...create, "--dry-run")).toMatchObject({ dryRun: true, slugAvailable: true, workspace: { id: null, slug: "studio" } });
+    const spaces = async () => (await workspace("list")).workspaces.map((row: { slug: string }) => row.slug);
+    expect(await spaces()).not.toContain("studio");
+    const { workspace: { id } } = await workspace(...create);
+    expect(await spaces()).toContain("studio");
+    expect(await reslope(operator, "workspace", ...create)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("slug_taken") });
+    expect(await reslope(operator, "workspace", "create", "studio-two", "Two", "--admin", guest.id)).toMatchObject({ code: 1, err: expect.stringContaining("non-guest") });
+    expect((await workspace("rename", "studio", "Studio One")).workspace).toMatchObject({ id, slug: "studio", name: "Studio One" });
+    expect(await workspace("rename", id, "Studio One")).toMatchObject({ changed: false });
+
+    // One artifact for the workspace, one for nobody but its owner.
+    await database!.pool.query("INSERT INTO sharing_defaults (tenant_id, user_id, audience, comments, updated_at) VALUES ($1, $2, 'tenant', 1, 1)", [id, collaborator.id]);
+    const add = async (title: string) => (await done("collaborator", "--tenant", id, "publish", page, "--title", title)).slug as string;
+    const shared = await add("Studio shared"), secret = await add("Studio secret");
+    await done("collaborator", "access", secret, "private");
+    const manager = await cookie("team"), see = async (slug: string) => (await get("team", `/api/v1/artifacts/${slug}?view=reader`)).status === 200;
+    const opens = async () => ({ shared: await see(shared), secret: await see(secret), managed: await visitor(secret, manager) === 200 });
+    const nothing = { shared: false, secret: false, managed: false };
+    expect(await opens()).toEqual(nothing);
+    const list = async () => (await workspace("members", "list", "studio")).members, find = async (user: string) => (await list()).find((row: { userId: string }) => row.userId === user);
+
+    // Neither a personal token, of the workspace's administrator or somebody outside, nor a preview changes anything.
+    for (const args of [["show", id], ["members", "list", id], ["members", "add", id, team.id], ["rename", id, "Mine"], ["disable", id, "--yes"]])
+      for (const account of ["collaborator", "team"] as const) {
+        const refusal = await reslope(account, "workspace", ...args);
+        expect(refusal, args.join(" ")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+        expect(refusal.err).not.toMatch(/tenant administrator/i);
+      }
+    expect((await done("collaborator", "workspace", "list")).workspaces).toContainEqual(expect.objectContaining({ id, role: "admin", artifactCount: null }));
+    expect(await workspace("members", "add", "studio", member, "--dry-run")).toMatchObject({ dryRun: true });
+    expect(await opens()).toEqual(nothing);
+
+    // Two accounts with the same verified address: the server would take the older one.
+    const twin = () => database!.pool.query(`INSERT INTO users (id, tenant_id, auth_provider, provider_subject, email, email_verified, display_name, created_at, updated_at) VALUES ('usr_cli_twin', $1, 'oidc', 'usr_cli_twin', $2, true, 'Twin', 0, 0)`, ["init", member.toUpperCase()]);
+    const noTwin = () => database!.pool.query("DELETE FROM users WHERE id='usr_cli_twin'");
+    await twin();
+    try { for (const [person, code] of [[member, 2], [team.id, 1]] as const) expect(await reslope(operator, "workspace", "members", "add", id, person)).toMatchObject({ code, err: expect.stringContaining("usr_cli_twin") }); }
+    finally { await noTwin(); }
+    expect(await reslope(operator, "workspace", "members", "add", id, guest.id)).toMatchObject({ code: 1, err: expect.stringContaining("Guest accounts cannot be added") });
+
+    expect(await workspace("members", "add", "studio", member)).toMatchObject({ changed: true, member: { userId: team.id, role: "member", defaultWorkspace: false, artifactCount: 0, removalBlockers: [] } });
+    expect(await workspace("members", "add", "studio", member)).toMatchObject({ changed: false });
+    expect(await opens()).toEqual({ ...nothing, shared: true });
+    expect(await workspace("members", "set", id, member, "--role", "admin")).toMatchObject({ changed: true, before: { role: "member" }, member: { role: "admin" } });
+    expect(await opens()).toEqual({ ...nothing, shared: true, managed: true });
+    expect(await reslope(operator, "workspace", "members", "set", id, member, "--role", "member")).toMatchObject({ code: 2 });
+    expect(await workspace("members", "set", id, member, "--role", "member", "--yes")).toMatchObject({ changed: true, member: { role: "member" } });
+    expect(await opens()).toEqual({ ...nothing, shared: true });
+
+    // The same address on an account outside the workspace: nobody can say who is meant.
+    await twin();
+    try { for (const args of [["set", id, member, "--role", "admin"], ["remove", id, member, "--yes"]]) expect(await reslope(operator, "workspace", "members", ...args)).toMatchObject({ code: 2, err: expect.stringContaining("usr_cli_twin") }); }
+    finally { await noTwin(); }
+    expect(await opens()).toEqual({ ...nothing, shared: true });
+
+    // A role on one artifact goes with the membership, and does not come back with it. One that the whole workspace has does.
+    const common = await add("Studio common");
+    await done("collaborator", "access", common, "private");
+    const seesCommon = () => see(common);
+    expect(await seesCommon()).toBe(false);
+    const { artifacts: found } = await workspace("show", "studio"), secretId = found.find((row: { slug: string }) => row.slug === secret).id;
+    const commonId = found.find((row: { slug: string }) => row.slug === common).id;
+    for (const [site, subject] of [[secretId, { type: "user", id: team.id }], [commonId, { type: "tenant", id }]]) {
+      const granted = await fetch(server!.base + "/api/v1/authorization/bindings", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + collaborator.token },
+        body: JSON.stringify({ resource: { type: "site", id: site }, subject, roleId: "viewer" }) });
+      expect(granted.status, await granted.text()).toBeLessThan(300);
+    }
+    expect(await seesCommon()).toBe(true);
+    expect(await opens()).toEqual({ shared: true, secret: true, managed: true });
+    const remove = ["members", "remove", "studio", member];
+    expect(await reslope(operator, "workspace", ...remove)).toMatchObject({ code: 2 });
+    expect(await workspace(...remove, "--dry-run")).toMatchObject({ dryRun: true, member: { role: null } });
+    expect(await opens()).toMatchObject({ shared: true, secret: true });
+    expect(await workspace(...remove, "--yes")).toMatchObject({ changed: true, before: { role: "member" }, member: { role: null } });
+    expect(await opens()).toEqual(nothing);
+    expect(await seesCommon()).toBe(false);
+    expect(await workspace(...remove, "--yes")).toMatchObject({ changed: false });
+    await workspace("members", "add", id, team.id);
+    expect(await seesCommon()).toBe(true);
+    expect(await opens()).toEqual({ ...nothing, shared: true });
+
+    // Each reason why the server keeps a member: the command names it, and the server itself refuses.
+    const refused = async (user: string) => {
+      const response = await fetch(`${server!.base}/api/v1/tenants/${id}/members`, { method: "PUT", headers: { "content-type": "application/json", authorization: "Bearer " + operator.token }, body: JSON.stringify({ userId: user, role: null }) });
+      expect(response.status).toBe(403);
+      return (await response.json()).error;
+    };
+    const codes = async (user: string) => (await find(user)).removalBlockers.map((row: { code: string }) => row.code);
+    const home = (await done(operator, "admin", "users", "list", "--query", member)).accounts[0].defaultWorkspaceId;
+    await done(operator, "admin", "users", "set-workspace", team.id, id);
+    expect(await codes(team.id)).toEqual(["default_workspace"]);
+    expect(await refused(team.id)).toContain("default publishing workspace");
+    expect(await reslope(operator, "workspace", ...remove, "--yes")).toMatchObject({ code: 1, err: expect.stringMatching(/removal_blocked.*set-workspace/) });
+    await done(operator, "admin", "users", "set-workspace", team.id, home);
+    const { slug: own } = await done("team", "--tenant", id, "publish", page, "--title", "Studio of the member");
+    expect(await codes(team.id)).toEqual(["owns_artifacts"]);
+    expect(await refused(team.id)).toContain("owned sites");
+    await done("team", "delete", own);
+    expect(await codes(team.id)).toEqual([]);
+    expect(await codes(collaborator.id)).toEqual(expect.arrayContaining(["owns_artifacts", "last_administrator"]));
+    expect(await refused(collaborator.id)).toContain("last active tenant administrator");
+    expect(await reslope(operator, "workspace", "members", "set", id, collaborator.id, "--role", "member", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("last_administrator") });
+    await workspace(...remove, "--yes");
+
+    const { records } = await workspace("show", id);
+    expect(records.map((row: { action: string }) => row.action)).toEqual(expect.arrayContaining(["workspace.create", "workspace.update", "workspace.member.change", "user.default_workspace.change"]));
+    expect(records.filter((row: { action: string }) => row.action === "workspace.update")).toHaveLength(1);
+    expect(records.find((row: { action: string }) => row.action === "workspace.update").reason).toEqual(expect.stringContaining('"before"'));
+  });
+
+  it("workspace disable closes everything in it for everybody, and enable opens it again", async () => {
+    const { team, owner } = actors, { workspace: { id } } = await workspace("create", "archive", "Archive", "--admin", owner.id);
+    await workspace("members", "add", id, team.id);
+    const { slug } = await done("owner", "--tenant", id, "publish", page, "--title", "Archive plan");
+    await done("owner", "access", slug, "unlisted");
+    const { token } = await done("owner", "access", "links", "create", slug, "--policy", "public");
+    const status = async (account: FeedAccount) => (await get(account, `/api/v1/artifacts/${slug}?view=reader`)).status;
+    const views = async () => ({ visitor: await visitor(slug), member: await status("team"), owner: await status("owner"), operator: await visitor(slug, { authorization: "Bearer " + operator.token }),
+      link: await shared() });
+    const shared = async () => {
+      const response = await fetch(server!.base + "/api/v1/shares/" + token);
+      return { status: response.status, kind: (await response.json()).kind };
+    };
+    const open = { visitor: 200, member: 200, owner: 200, operator: 200, link: { status: 200, kind: "read" } }, before = await views();
+    expect(before).toEqual(open);
+    const home = (await done(operator, "admin", "users", "list", "--query", "member@team")).accounts[0].defaultWorkspaceId;
+    await done(operator, "admin", "users", "set-workspace", team.id, id);
+    // Another text each time: the same content again would return the first artifact.
+    let text = 0;
+    const publishes = async (...args: string[]) => {
+      const file = join(dir, "archive.html");
+      writeFileSync(file, `<!doctype html><title>Note</title><p>Note ${++text}</p>`);
+      const { code, err } = await reslope("team", ...args, "publish", file, "--title", "Note " + text);
+      return code === 0 || err;
+    };
+    expect(await publishes()).toBe(true);
+
+    expect(await reslope(operator, "workspace", "disable", "archive")).toMatchObject({ code: 2 });
+    const preview = await workspace("disable", "archive", "--dry-run");
+    expect(await views()).toEqual(open);
+    const disabled = await workspace("disable", "archive", "--yes");
+    expect(disabled).toMatchObject({ changed: true, before: { disabledAt: null }, workspace: { disabledAt: expect.any(Number), defaultAccountCount: 1, artifactCount: 2 }, effects: preview.effects });
+    expect(disabled.effects.join()).toContain("default workspace of 1 account");
+    expect(await views()).toEqual({ visitor: 404, member: 404, owner: 404, operator: 404, link: { status: 200, kind: "gone" } });
+    const refusal = expect.stringContaining("Active tenant membership required");
+    // Without a workspace of their own choice this person can publish nowhere, but they stay signed in.
+    expect([await publishes(), await publishes("--tenant", id), await publishes("--tenant", home)]).toEqual([refusal, refusal, true]);
+    expect(await done("team", "whoami")).toMatchObject({ tokenStatus: "ok" });
+    expect((await done("team", "workspace", "list")).workspaces).toContainEqual(expect.objectContaining({ id, disabledAt: expect.any(Number) }));
+    expect(await reslope(operator, "workspace", "members", "remove", id, "member@team.example.test", "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("workspace_disabled") });
+    expect(await workspace("disable", id, "--yes")).toMatchObject({ changed: false });
+
+    expect(await workspace("enable", "archive")).toMatchObject({ changed: true, workspace: { disabledAt: null } });
+    expect(await views()).toEqual(open);
+    expect(await publishes()).toBe(true);
+    expect(await workspace("enable", "archive")).toMatchObject({ changed: false });
+    expect((await workspace("members", "list", id)).members).toHaveLength(2);
+    for (const builtin of ["init", "anonymous"]) expect(await reslope(operator, "workspace", "disable", builtin, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("builtin_workspace") });
+    await done(operator, "admin", "users", "set-workspace", team.id, home);
+  });
+
+  it("admin export writes a file that fits the server, and diff finds each change made on it", async () => {
+    const { collaborator, team } = actors, file = join(dir, "server.yaml"), again = join(dir, "again.yaml");
+    const { workspace: { id } } = await workspace("create", "ledger", "Ledger", "--admin", collaborator.id);
+    await workspace("members", "add", id, team.id);
+    await admin("config", "set", "auditRetentionDays=400", "signInDomains=b.example.test,a.example.test", "--yes");
+
+    const { revision } = await admin("export", "--out", file), content = await admin("export");
+    for (const args of [["export"], ["diff", file]]) expect(await reslope("owner", "admin", ...args)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("administrator_required") });
+    expect(content).toMatchObject({ version: 1, server: server!.base, revision, settings: { createPolicy: null, auditRetentionDays: 400, signInDomains: ["a.example.test", "b.example.test"] } });
+    expect(content.workspaces.map((row: { id: string }) => row.id)).toEqual(expect.arrayContaining(["init", id]));
+    const text = readFileSync(file, "utf8"), index = content.workspaces.findIndex((row: { id: string }) => row.id === id), members = content.workspaces[index].members;
+    for (const secret of [operator.token, ...Object.values(actors).map(({ token }) => token)]) expect(text).not.toContain(secret);
+    writeFileSync(again, JSON.stringify(content));
+    for (const name of [file, again]) expect(await admin("diff", name)).toMatchObject({ same: true, serverChanged: false, differences: [], onlyOnServer: [] });
+
+    await admin("config", "set", "createPolicy=login", "auditRetentionDays=30", "--yes");
+    await admin("tag-groups", "add", "ledger", "--label", "Ledger");
+    await workspace("rename", id, "Ledger two");
+    await workspace("members", "set", id, team.id, "--role", "admin");
+    await workspace("disable", id, "--yes");
+    const place = `workspaces[${index}]`, { code, value, err } = await reslope(operator, "admin", "diff", file);
+    expect({ code, err }).toEqual({ code: 6, err: "" });
+    expect(value).toMatchObject({ same: false, serverChanged: true, onlyOnServer: [{ kind: "tagGroup", tagGroup: "ledger", server: "Ledger" }] });
+    expect(value.differences.map(({ place, file, server }: Record<string, unknown>) => [place, file, server])).toEqual([
+      ["settings.createPolicy", null, "login"], ["settings.auditRetentionDays", 400, 30], [place + ".name", "Ledger", "Ledger two"], [place + ".disabled", false, true],
+      [`${place}.members[${members.findIndex((row: { id: string }) => row.id === team.id)}].role`, "member", "admin"]]);
+
+    // Undone, the server is as it was: only the content counts, not when it was saved.
+    await workspace("enable", id);
+    await workspace("members", "set", id, team.id, "--role", "member", "--yes");
+    await workspace("rename", id, "Ledger");
+    await admin("tag-groups", "remove", "ledger", "--yes");
+    await admin("config", "set", "auditRetentionDays=400", "--yes");
+    await admin("config", "unset", "createPolicy", "--yes");
+    expect(await admin("diff", file)).toMatchObject({ same: true, serverChanged: false });
+    await admin("config", "unset", "auditRetentionDays", "signInDomains", "--yes");
   });
 });

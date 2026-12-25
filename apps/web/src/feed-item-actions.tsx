@@ -79,7 +79,7 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
       onFile={own && folders.length && (anonymous || item.relationship !== "public") ? id => void fileIn(item, id) : undefined} onDelete={permissions?.canDelete ? () => actions.remove(slug, title) : undefined} />;
   }
   const dialogs = <>
-    {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} visibility={sharing.item.visibility ?? "private"} anchor={sharing.anchor}
+    {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} anchor={sharing.anchor}
       refresh={refresh} onClose={() => setSharing(null)} />}
     {move && <MoveSharingDialog slugs={move.slugs} folders={folders} initialFolderId={move.folderId} initialPreview={move.preview}
       onSaved={refresh} onClose={() => setMove(null)} />}

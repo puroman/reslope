@@ -1,13 +1,17 @@
-import type { Page } from "puppeteer-core";
+import type { ElementHandle, Page } from "puppeteer-core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { openScreen } from "./fixtures/screen";
-import { sharingApi } from "./fixtures/sharing-api";
+import { binding, PEOPLE, sharingApi } from "./fixtures/sharing-api";
 
 const SEARCH = 'input[aria-label="Add people by name or email"]';
-const AUDIENCE = 'select[aria-label="Who can open the link"]';
-const COMMENTERS = 'select:has(option[value="members"])';
-const savesCommenters = ({ method, path }: { method: string; path: string }) => method === "PATCH" && path.endsWith("/comment-settings");
-const savesLink = ({ method, path }: { method: string; path: string }) => method === "PUT" && path.endsWith("/main-sharing");
+const LEVEL = 'button[aria-label^="Who can open the link"]';
+const COPY = ".sharing-copy-button";
+type Call = { method: string; path: string };
+const savesLink = ({ method, path }: Call) => method === "PUT" && path.endsWith("/main-sharing");
+const savesViewers = ({ method, path }: Call) => method === "PUT" && path.endsWith("/sharing");
+const readsLink = ({ method, path }: Call) => method === "GET" && path.endsWith("/main-sharing");
+const viewerAccess = { choice: "inherit", inherited: "view", effective: "view", source: "installation" } as const;
+const asksPasscode = { panel: { audience: "passcode" }, main: { policy: { audience: "passcode", comments: true }, passcode: "demo" } } as const;
 
 describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => {
   const api = sharingApi();
@@ -22,22 +26,38 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     page.setDefaultTimeout(5000);
     await page.setViewport({ width: 1280, height: 900 });
     await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+    await page.evaluateOnNewDocument(() => {
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => { Object.assign(window, { copied: text }); } } });
+    });
   });
-  const open = async (search = "") => {
+  const start = async (search = "") => {
     await page.goto(screen.origin + search);
     await page.click("#share");
-    await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
   };
+  const open = async (search = "") => { await start(search); await page.waitForSelector(LEVEL); };
   const button = (name: string) => page.locator(`::-p-aria([name="${name}"][role="button"])`);
-  const item = (name: string, role = "menuitem") => page.locator(`::-p-aria([name="${name}"][role="${role}"])`);
-  const dialogText = () => page.$$eval('[role="dialog"]', nodes => nodes.map(node => node.textContent).join("\n"));
+  const item = (name: string, role: string) => page.locator(`::-p-aria([name="${name}"][role="${role}"])`);
   const shows = (wanted: string) => page.waitForFunction(value => document.body.textContent!.includes(value), {}, wanted);
-  const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName);
+  const text = () => page.$eval('[role="dialog"]', node => (node as HTMLElement).innerText);
+  const title = () => page.$eval(".ds-dialog-title", node => node.textContent);
+  const level = () => page.$eval(LEVEL, node => node.textContent);
+  const levelIs = (name: string) => page.waitForFunction((selector, wanted) => document.querySelector(selector)?.textContent === wanted, {}, LEVEL, name);
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent);
+  const focusOn = (name: string) => page.waitForFunction(wanted => (document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent) === wanted, {}, name);
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  /** Opens a menu and picks a line of it. The menu has to be gone, so that it can't take the keyboard later. */
+  const pick = async (trigger: string, name: string) => {
+    await page.locator(trigger).click();
+    const line = await page.waitForFunction(wanted => [...document.querySelectorAll('[role^="menuitem"]')].find(node => node.textContent!.startsWith(wanted)) as HTMLElement | undefined, {}, name);
+    await (line as ElementHandle<HTMLElement>).click();
+    await page.waitForSelector('[role="menu"]', { hidden: true });
+  };
+  const choose = (name: string) => pick(LEVEL, name);
 
   it("leaves direct and inherited roles alone on Enter in people search", async () => {
     await open();
     await page.type(SEARCH, "Ben");
-    await shows("Has edit access");
+    await page.waitForSelector('.unified-result button[aria-label="Access for Ben Cole"]');
     await page.keyboard.press("Enter");
     expect(await page.$eval(SEARCH, input => [input.value, input.readOnly])).toEqual(["Ben", false]);
     api.setup({ panel: { bindings: [] } });
@@ -45,13 +65,10 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await shows("Workspace admin · full access");
     await page.keyboard.press("Enter");
     expect(await page.$eval(SEARCH, input => [input.value, input.readOnly])).toEqual(["Cleo", false]);
-    await page.locator(SEARCH).fill("Dana");
-    await shows("views via link");
-    await page.keyboard.down("Control");
+    await page.locator(SEARCH).fill("Ada");
+    await page.waitForFunction(() => document.querySelector(".unified-result")?.textContent?.includes("Owner"));
     await page.keyboard.press("Enter");
-    await page.keyboard.up("Control");
-    await shows("Dana Evans can edit.");
-    expect(api.writes().map(call => call.body)).toMatchObject([{ roleId: "editor" }]);
+    expect(api.writes()).toEqual([]);
   });
 
   it("adds View on Enter when the workspace link is the only access", async () => {
@@ -60,297 +77,342 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await shows("views via link");
     await page.keyboard.press("Enter");
     await shows("Dana Evans can view.");
+    // The grant may be someone else's, so only its own menu can take it away.
+    expect(await page.$$eval(".ds-toast button", nodes => nodes.filter(node => node.textContent === "Undo").length)).toBe(0);
     expect(api.writes().map(call => call.body)).toMatchObject([{ subject: { id: "dana" }, roleId: "viewer" }]);
+    await page.waitForSelector('button[aria-label="Access for Dana Evans"]');
   });
 
-  it("keeps confirmed access and an unsaved change visible during a refresh", async () => {
+  it("changes, removes and gives back one role, also of someone who was found", async () => {
     await open();
-    const hint = () => page.$eval(".unified-footer-status span", node => node.textContent);
-    const confirmed = await hint();
-    expect(confirmed).toBeTruthy();
-    await page.select(AUDIENCE, "private");
-    const refresh = api.hold(call => call.method === "GET" && call.path.endsWith("/main-sharing"));
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await refresh.arrived;
+    await pick('button[aria-label="Access for Ben Cole"]', "Can comment");
+    await shows("Ben Cole can comment. Link access unchanged.");
+    await page.type(SEARCH, "ben");
+    await pick('.unified-result button[aria-label="Access for Ben Cole"]', "Remove");
+    await shows("Removed access for Ben Cole. They can still view through the link.");
+    await page.waitForSelector('button[aria-label="Add Ben Cole"]');
+    await page.locator('::-p-aria(Undo[role="button"])').filter(node => node.closest(".ds-toast")!.textContent!.includes("Removed")).click();
+    await shows("Undone. Access is back as it was.");
+    expect(api.writes().map(call => [call.method, call.body!.roleId])).toEqual([["PATCH", "commenter"], ["DELETE", undefined], ["POST", "commenter"]]);
+  });
+
+  it("repeats a refused role change on Try again, and reads the list again after a conflict", async () => {
+    await open();
+    const saves = ({ method }: Call) => method === "PATCH";
+    api.refuse(500, saves);
+    await pick('button[aria-label="Access for Ben Cole"]', "Can view");
+    await shows("Could not change access for Ben Cole.");
+    await button("Try again").click();
+    await shows("Ben Cole can view.");
+    expect(api.writes().map(call => call.body!.roleId)).toEqual(["viewer", "viewer"]);
+    api.refuse(409, saves);
+    await pick('button[aria-label="Access for Ben Cole"]', "Can edit");
+    await shows("Access unavailable");
+    expect(await page.$(".unified-members")).toBeNull();
+    await button("Try again").click();
+    await page.waitForSelector('button[aria-label="Access for Ben Cole"]');
+    expect(api.writes()).toHaveLength(3);
+  });
+
+  it("keeps the pages of a long list after a change", async () => {
+    const row = (index: number) => binding({ id: `p${index}`, name: `Person ${index}`, email: null, avatarUrl: null }, "viewer");
+    api.setup({ panel: { bindings: [1, 2, 3, 4, 5].map(row) } });
+    await open();
+    await button("Load more").click();
+    await pick('button[aria-label="Access for Person 5"]', "Can edit");
+    await page.waitForFunction(() => document.querySelector('button[aria-label="Access for Person 5"]')?.textContent === "Can edit");
+  });
+
+  it("keeps confirmed access and an open question during a refresh, without letting it through", async () => {
+    await open();
+    await choose("Private");
+    await shows("Now: Members of this workspace. After: Private.");
+    const read = api.hold(readsLink);
+    await refresh();
+    await read.arrived;
     try {
-      expect(await hint()).toBe(confirmed);
-      expect(await page.$eval(".unified-pending", node => node.textContent)).toContain("→ Private");
-      expect(await page.$eval(AUDIENCE, node => node.disabled)).toBe(true);
-    } finally { refresh.release(); }
-    await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
-    expect(await page.$eval(AUDIENCE, node => node.value)).toBe("private");
+      expect(await title()).toBe("Make “Pricing and plans” private?");
+      expect(await page.$eval("footer button:last-of-type", node => node.matches(":disabled"))).toBe(true);
+    } finally { read.release(); }
+    await page.waitForSelector("footer button:last-of-type:not(:disabled)");
+    await button("Cancel").click();
+    expect(await level()).toBe("Members of this workspace");
+    const again = api.hold(readsLink);
+    await refresh();
+    await again.arrived;
+    expect(await level()).toBe("Members of this workspace");
+    again.release();
     expect(api.writes()).toEqual([]);
   });
 
-  it("never copies a known passcode link alone during or after a failed refresh", async () => {
-    api.setup({ panel: { audience: "passcode" }, main: { policy: { audience: "passcode", comments: true }, passcode: "demo" } });
+  it("drops a question once the access changed elsewhere", async () => {
     await open();
-    const copyDisabled = () => page.$eval(".sharing-copy-button", node => node.matches(":disabled"));
-    expect(await copyDisabled()).toBe(false);
-    const refresh = api.hold(call => call.method === "GET" && call.path.endsWith("/main-sharing"));
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await refresh.arrived;
-    try {
-      expect.soft(await copyDisabled()).toBe(true);
-      api.refuse(500, call => call.method === "GET" && call.path.endsWith("/main-sharing"));
-      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await shows("Could not refresh access");
-      expect(await copyDisabled()).toBe(true);
-    } finally { refresh.release(); }
-  });
-
-  it("returns focus to the same Discover switch after saving", async () => {
-    api.setup({ panel: { audience: "anyone" }, main: { policy: { audience: "anyone", comments: true } } });
-    await open();
-    const toggle = await page.waitForSelector('::-p-aria([name="List in Discover"][role="switch"])');
-    await toggle!.click();
-    await shows("Sharing settings updated");
-    await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
-    expect(await toggle!.evaluate(node => node.isConnected && node === document.activeElement)).toBe(true);
-  });
-
-  it.each(["unchecking Discover", "discarding the draft"])("does not replay a failed public link change after %s", async change => {
-    await open();
-    await page.select(AUDIENCE, "anyone");
-    await page.click(".unified-discover");
-    api.refuse(500, savesLink);
-    await button("Save link access").click();
-    await shows("Could not update permissions");
-    expect(api.writes()[0].body).toMatchObject({ policy: { audience: "public" } });
-    if (change === "unchecking Discover") await page.click(".unified-discover");
-    else {
-      await button("More sharing options").click();
-      await item("Close all sharing…").click();
-      await button("Cancel").click();
-      await page.waitForFunction(() => document.querySelectorAll('[role="dialog"]').length === 1);
-    }
-    await button("Try again").click();
-    await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
+    await choose("Private");
+    api.setup({ main: { policy: { audience: "login", comments: true }, revision: 7 } });
+    await refresh();
+    await levelIs("Signed-in users");
+    expect(await title()).toBe("Share “Pricing and plans”");
+    await choose("Private");
+    api.setup({ main: { revision: 8 } });
+    await button("Change access").click();
+    await shows("Access unavailable");
+    expect(await page.$(LEVEL)).toBeNull();
     expect(api.writes()).toHaveLength(1);
   });
 
-  it("clears the previous success when a save fails", async () => {
+  it("never copies a known passcode link alone during or after a failed refresh", async () => {
+    api.setup(asksPasscode);
     await open();
-    await page.locator('::-p-aria([name="Allow comments"][role="switch"])').click();
-    await shows("Sharing settings updated");
-    await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
-    api.refuse(500, savesLink);
-    await page.select(AUDIENCE, "private");
-    await button("Save link access").click();
-    await shows("Could not update permissions");
-    expect(await dialogText()).not.toContain("Sharing settings updated");
-  });
-
-  it("retries the last failed viewer choice instead of an earlier comments change", async () => {
-    api.setup({ main: { viewerAccess: { choice: "inherit", inherited: "view", effective: "view", source: "installation" } } });
-    await open();
-    api.refuse(500, savesLink);
-    await page.locator('::-p-aria([name="Allow comments"][role="switch"])').click();
-    await shows("Could not update permissions");
-    const viewer = 'select:has(option[value="inherit"])';
-    api.refuse(500, call => call.method === "PUT" && call.path.endsWith("/sharing"));
-    await page.select(viewer, "edit");
-    await page.waitForSelector(`${viewer}:not(:disabled)`);
-    await button("Try again").click();
-    await shows("Sharing settings updated");
-    expect(api.writes().slice(1).map(call => call.body)).toEqual([{ viewerAccess: "edit" }, { viewerAccess: "edit" }]);
-  });
-
-  it.each(["/sharing?panel", "/main-sharing"])("keeps Copy link available without guessing access during loading or failure of %s", async endpoint => {
-    await page.goto(screen.origin);
-    let release!: () => void;
-    const pending = new Promise<void>(resolve => { release = resolve; });
-    await page.setRequestInterception(true);
-    let refusing = true;
-    page.on("request", request => {
-      if (!refusing || !request.url().includes(endpoint)) return request.continue();
-      void pending.then(() => request.respond({ status: 500, body: "{}" }));
-    });
-    const loading = page.waitForRequest(request => request.url().includes(endpoint));
-    await page.click("#share");
-    await loading;
-    await page.waitForSelector(".unified-audience");
-    const status = () => page.$eval(".unified-footer-status", node => node.textContent);
+    const disabled = () => page.$eval(COPY, node => node.matches(":disabled"));
+    expect(await disabled()).toBe(false);
+    const read = api.hold(readsLink);
+    await refresh();
+    await read.arrived;
     try {
-      expect(await page.$(".unified-audience .ds-skeleton")).not.toBeNull();
-      expect(await status()).toBe("");
-      expect(await page.$(".sharing-copy-button:enabled")).not.toBeNull();
-    } finally { release(); }
-    await shows("Could not refresh access");
-    expect(await page.$eval(".unified-audience", node => node.textContent)).toBe("Link access unavailable");
-    expect(await status()).toBe("");
-    await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } }); });
-    await button("Copy link").click();
-    await shows("Link copied");
-    api.setup({ panel: { audience: "passcode" }, main: { policy: { audience: "passcode", comments: true }, passcode: "demo" } });
-    refusing = false;
+      expect.soft(await disabled()).toBe(true);
+      api.refuse(500, readsLink);
+      await refresh();
+      await shows("Access unavailable");
+      expect(await disabled()).toBe(true);
+    } finally { read.release(); }
+  });
+
+  it("shows no access level after a failed refresh until the server has answered again", async () => {
+    await open();
+    api.refuse(500, readsLink);
+    await refresh();
+    await shows("Access unavailable");
+    const read = api.hold(readsLink);
     await button("Try again").click();
-    await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
-    expect(await page.$eval(AUDIENCE, node => node.value)).toBe("passcode");
-    expect(await status()).toContain("Link copied");
+    await read.arrived;
+    expect(await text()).toContain("Checking who can open this…");
+    expect(await text()).not.toContain("Members of this workspace");
+    read.release();
+    await page.waitForSelector(LEVEL);
+  });
+
+  // React's strict mode mounts twice, so the first list is read twice.
+  it.each([["/sharing", 2], ["/main-sharing", 1]] as const)("copies the address without guessing access while %s loads or fails", async (end, times) => {
+    api.setup(asksPasscode);
+    const reads = ({ method, path }: Call) => method === "GET" && path.endsWith(end);
+    const held = Array.from({ length: times }, () => api.hold(reads));
+    await start();
+    await Promise.all(held.map(read => read.arrived));
+    const guesses = /passcode|Private|Members of|Signed-in|Anyone/;
+    expect(await text()).not.toMatch(guesses);
+    api.refuse(500, reads);
+    await refresh();
+    await shows("Access unavailable");
+    for (const read of held) read.release();
+    expect(await text()).not.toMatch(guesses);
+    await button("Copy link").click();
+    await shows("Link copied. If it asks for a passcode, send that too.");
+    expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(`${screen.origin}/s/demo`);
+    await button("Try again").click();
+    await levelIs("People with the passcode");
+    await button("Copy link and passcode").click();
+    await shows("Link and passcode copied.");
+    expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(`${screen.origin}/s/demo\nPasscode: demo`);
     expect(api.writes()).toEqual([]);
   });
 
-  it("keeps search results on screen while a link change is saved", async () => {
+  it("asks in place, changes nothing before the answer and gives the keyboard back", async () => {
+    api.setup({ main: { viewerAccess } });
     await open();
-    await page.type(SEARCH, "dana");
-    await page.waitForSelector(".unified-result");
-    const saving = api.hold(savesLink);
-    await page.select(AUDIENCE, "private");
-    await button("Save link access").click();
-    await saving.arrived;
-    await shows("Updating permissions…");
-    expect(await dialogText()).toContain("Dana Evans");
-    expect(await dialogText()).not.toContain("No matching members");
-    saving.release();
+    for (const [go, heading, origin] of [
+      [() => choose("Anyone with the link"), "Let anyone with the link view “Pricing and plans”?", "Who can open the link: Members of this workspace"],
+      [() => item("Edit", "radio").click(), "Let members of this workspace edit “Pricing and plans”?", "View"],
+      [() => button("Stop all sharing").click(), "Stop all sharing?", null],
+    ] as const) {
+      await go();
+      await shows(heading);
+      expect(await page.$$eval('[role="dialog"], [role="alertdialog"], [role="menu"]', nodes => nodes.length)).toBe(1);
+      await focusOn("Cancel");
+      await page.keyboard.press("Escape");
+      await shows("Share “Pricing and plans”");
+      if (origin) await focusOn(origin);
+    }
+    expect(api.writes()).toEqual([]);
   });
 
-  it.each([["Close all sharing…", "Close all sharing"], ["Restore folder sharing settings", "Confirm restore"]])(
-    "does not repeat a refused and then cancelled action: %s", async (entry, confirm) => {
-      await open();
-      await button("More sharing options").click();
-      await item(entry).click();
-      api.refuse(503, savesLink);
-      await button(confirm).click();
-      await shows("Refused");
-      await button("Cancel").click();
-      await page.waitForFunction(() => document.querySelectorAll('[role="dialog"]').length === 1);
-      await button("Try again").click();
-      await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
-      expect(api.writes()).toHaveLength(1);
-      expect(await page.$eval(AUDIENCE, node => (node as HTMLSelectElement).value)).toBe("tenant");
-    });
-
-  it("returns focus to the access menu after a link change is saved", async () => {
+  it("lets someone edit through the link only after a yes", async () => {
+    api.setup({ main: { viewerAccess } });
     await open();
-    await page.select(AUDIENCE, "private");
-    await button("Save link access").click();
-    await shows("Sharing settings updated");
-    await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
-    await new Promise(resolve => setTimeout(resolve, 200));
-    expect(await focused()).toBe("Who can open the link");
+    await item("Edit", "radio").click();
+    await button("Allow editing").click();
+    await page.waitForSelector('[role="radio"][aria-label="Edit"][aria-checked="true"]');
+    await focusOn("Edit");
+    await item("View", "radio").click();
+    await button("Stop editing by link").click();
+    await page.waitForSelector('[role="radio"][aria-label="View"][aria-checked="true"]');
+    expect(api.writes().map(call => call.body)).toEqual([{ viewerAccess: "edit" }, { viewerAccess: "view" }]);
+  });
+
+  it.each([
+    ["audience", () => choose("Private"), savesLink, { action: "custom", policy: { audience: "private", comments: true } }],
+    ["editing", () => item("Edit", "radio").click(), savesViewers, { viewerAccess: "edit" }],
+    ["stop", () => button("Stop all sharing").click(), savesLink, { action: "stop" }],
+  ] as const)("repeats a refused change on Try again, and not after Cancel (%s)", async (_, go, saves, body) => {
+    api.setup({ main: { viewerAccess } });
+    await open();
+    for (const answer of ["Cancel", "Try again"]) {
+      api.refuse(503, saves);
+      await go();
+      await page.locator("footer button:last-of-type:not(:disabled)").click();
+      await shows("Could not update permissions. Current settings remain in effect.");
+      const sent = api.writes().length;
+      await button(answer).click();
+      await shows("Share “Pricing and plans”");
+      await page.waitForFunction(() => document.querySelector('.ds-dialog [aria-busy="false"].grid'));
+      expect(api.writes()).toHaveLength(answer === "Cancel" ? sent : sent + 1);
+      if (answer === "Cancel") expect(await level()).toBe("Members of this workspace");
+    }
+    expect(api.writes().map(call => call.body)).toMatchObject([body, body, body]);
+  });
+
+  it.each([
+    ["link", async () => { await choose("Private"); await button("Change access").click(); }, savesLink],
+    ["role", () => pick('button[aria-label="Access for Ben Cole"]', "Can view"), ({ method }: Call) => method === "PATCH"],
+  ] as const)("says what is unknown and reads the access again when the server never answers (%s)", async (_, change, saves) => {
+    await page.evaluateOnNewDocument(() => { AbortSignal.timeout = () => { const cut = new AbortController(); setTimeout(() => cut.abort(), 300); return cut.signal; }; });
+    await open();
+    const save = api.hold(saves), read = api.hold(readsLink);
+    await change();
+    await save.arrived;
+    await read.arrived;
+    try {
+      await shows("No answer from the server. The change may have been saved, so check who has access now.");
+      expect(await text()).toContain("Checking who can open this…");
+      expect(await text()).not.toMatch(/Members of this|remain in effect|Could not change/);
+      expect(await page.$eval('button[aria-label="Close"]', node => node.matches(":disabled"))).toBe(false);
+    } finally { save.release(); read.release(); }
+    await page.waitForSelector(LEVEL);
+    expect(await title()).toBe("Share “Pricing and plans”");
+  });
+
+  it("shows the present level in its place, also when it can't be chosen again", async () => {
+    api.setup({ main: { organization: { name: "Sample Workspace", canSelect: false } } });
+    await open();
+    await page.click(LEVEL);
+    await page.waitForSelector('[role="menuitemradio"]');
+    const rows = await page.$$eval('[role="menuitemradio"]', nodes => nodes.map(node => [node.querySelector("span.grid")!.firstChild!.textContent, node.ariaChecked, node.ariaDisabled]));
+    expect(rows.map(([name]) => name)).toEqual(["Private", "Members of this workspace", "Signed-in users", "People with the passcode", "Anyone with the link"]);
+    expect(rows[1]).toEqual(["Members of this workspace", "true", null]);
+  });
+
+  it("does not call an artifact private to the list while everyone is on it", async () => {
+    const everyone = { ...binding(PEOPLE[1], "viewer"), subject: { type: "everyone" as const }, person: null };
+    api.setup({ panel: { audience: "private", bindings: [everyone] }, main: { policy: { audience: "private", comments: true } } });
+    await open();
+    expect(await text()).toContain("Anyone can still open it, because the list of people includes everyone.");
+    expect(await text()).not.toContain("Only the owner and people");
+    // Everyone is on a part of the list that isn't loaded yet.
+    const people = PEOPLE.slice(1, 4).map(person => binding(person, "viewer"));
+    api.setup({ panel: { audience: "passcode", bindings: [...people, everyone] }, main: { policy: { audience: "passcode", comments: true } } });
+    await open();
+    expect(await text()).toContain("If the list of people includes everyone, anyone can still open it.");
+  });
+
+  it("keeps saying what was copied when a passcode arrives later", async () => {
+    await open();
+    await button("Copy link").click();
+    await shows("Link copied");
+    api.setup(asksPasscode);
+    await refresh();
+    await levelIs("People with the passcode");
+    expect(await page.$eval(".unified-footer-status", node => node.textContent)).toBe("Link copied");
+  });
+
+  it("locks every control while a change is saved and shows no old level before the new one", async () => {
+    await open();
+    const saving = api.hold(savesLink), read = api.hold(readsLink);
+    await choose("Private");
+    await button("Change access").click();
+    await saving.arrived;
+    expect(await page.$$eval("footer button, header button", nodes => nodes.map(node => node.matches(":disabled")))).toEqual([true, true, true]);
+    await page.keyboard.press("Escape");
+    expect(await title()).toBe("Make “Pricing and plans” private?");
+    saving.release();
+    await read.arrived;
+    expect(await text()).toContain("After: Private.");
+    read.release();
+    await levelIs("Private");
+    await focusOn("Who can open the link: Private");
+    expect(api.writes()).toHaveLength(1);
+  });
+
+  it("makes a new passcode after asking once", async () => {
+    api.setup(asksPasscode);
+    await open();
+    await button("New passcode").click();
+    await shows("The old passcode stops working.");
+    await button("Make new passcode").click();
+    await shows("code-1");
+    expect(await text()).not.toContain("demo");
+    expect(await page.$('[role="radio"]')).toBeNull();
+    expect(api.writes().map(call => call.body)).toEqual([{ action: "reset-passcode", expectedRevision: 1 }]);
+  });
+
+  it("stops all sharing after naming who loses access now", async () => {
+    await open();
+    api.setup({ panel: { bindings: [binding(PEOPLE[1], "editor"), binding(PEOPLE[3], "viewer")] } });
+    await button("Stop all sharing").click();
+    await shows("They lose access: Members of this workspace, Ben Cole, and Dana Evans. 1 separate link stops working for good.");
+    await page.locator("footer button:last-of-type:not(:disabled)").click();
+    await levelIs("Private");
+    expect(await text()).toContain("Comments are off.");
+    expect(await text()).not.toMatch(/Ben Cole|separate link|Stop all sharing/);
+  });
+
+  it("says where access comes from, and offers the default again only after a change", async () => {
+    api.setup({ main: { source: "folder", sourceName: "Launch" } });
+    await open();
+    expect(await text()).toContain("This access comes from the folder “Launch”. A change here applies to this artifact only.");
+    expect(await text()).toContain("1 separate link also opens this artifact. “Stop all sharing” ends it too.");
+    expect(await text()).not.toContain("More settings");
+    await choose("Private");
+    await button("Change access").click();
+    await levelIs("Private");
+    await page.locator("summary").click();
+    await button("Restore default sharing").click();
+    await shows("It also appears in the public list. People and groups on the list keep their access. Comments are on.");
+    await button("Restore default sharing").click();
+    await levelIs("Anyone with the link");
+    expect(await text()).toContain("The public list shows it too.");
+    expect(await text()).not.toContain("More settings");
+  });
+
+  it("offers no change to people who may not make one", async () => {
+    api.setup({ panel: { viewerId: "ben", canManageSharing: false, canManageMembers: false, canManageAdmins: false } });
+    await start();
+    await shows("Only Ada Berg and people who can edit or manage it");
+    expect(await text()).toContain("Members of this workspace");
+    expect(await page.$$(`${SEARCH}, ${LEVEL}, [role="radio"], summary`)).toEqual([]);
+    expect(api.calls.filter(readsLink)).toEqual([]);
+  });
+
+  it("asks a workspace administrator for a reason first and sends it with each change", async () => {
+    api.setup({ panel: { viewerId: "cleo", requiresManagementReason: true } });
+    await start();
+    await page.locator('input[aria-label="Reason for this change"]').fill("Access review");
+    expect(await page.$$(`${SEARCH}, ${LEVEL}`)).toEqual([]);
+    await button("Use reason").click();
+    await page.waitForSelector(LEVEL);
+    await shows("Recorded with each change: Access review");
+    await choose("Private");
+    await button("Change access").click();
+    await levelIs("Private");
+    expect(api.writes().map(call => call.reason)).toEqual(["Access review"]);
   });
 
   it.each([["", "Share"], ["/?filtered", "Yours"]])("returns the keyboard to the button, or to the heading once the button is gone (%s)", async (search, name) => {
     await open(search);
-    await page.select(AUDIENCE, "private");
-    await button("Save link access").click();
-    await shows("Sharing settings updated");
+    await choose("Private");
+    await button("Change access").click();
+    await levelIs("Private");
     await button("Close").click();
     await page.waitForSelector('[role="dialog"]', { hidden: true });
     await page.waitForFunction(() => document.activeElement !== document.body, { timeout: 1500 }).catch(() => {});
-    expect(await page.evaluate(() => document.activeElement!.textContent)).toBe(name);
-  });
-
-  it("tells a workspace administrator what the comment switch really does", async () => {
-    api.setup({ panel: { viewerId: "cleo", requiresManagementReason: true } });
-    await page.goto(screen.origin);
-    await page.click("#share");
-    await page.locator('input[aria-label="Reason for this change"]').fill("Access review");
-    await button("Use reason").click();
-    await page.waitForSelector(`${AUDIENCE}:not(:disabled)`);
-    await button("About Allow comments").click();
-    await shows("Readers can see comments. Sign in to post.");
-  });
-
-  describe("Who can comment", () => {
-    const older = { readerAccess: false };
-    const ready = (value: string) => page.waitForSelector(`${COMMENTERS}:not(:disabled)`)
-      .then(() => page.waitForFunction((selector, wanted) => document.querySelector<HTMLSelectElement>(selector)?.value === wanted, {}, COMMENTERS, value));
-    const toggle = () => page.locator('::-p-aria([name="Allow comments"][role="switch"])').click();
-
-    it.each([
-      [false, "login", ["login", "members"]], [false, "members", ["login", "members"]], [false, "off", ["off", "login", "members"]],
-      [true, "login", null], [true, "members", ["login", "members"]], [true, "off", null],
-    ] as const)("is offered as the stored setting asks (open to all readers: %s, stored: %s)", async (readerAccess, mainPolicy, options) => {
-      api.setup({ comments: { readerAccess, mainPolicy }, main: { policy: { audience: "login", comments: mainPolicy !== "off" } } });
-      await open();
-      expect(await page.$$eval(`${COMMENTERS} option`, nodes => nodes.map(node => (node as HTMLOptionElement).value))).toEqual(options ?? []);
-      if (options) expect(await page.$eval(COMMENTERS, node => (node as HTMLSelectElement).value)).toBe(mainPolicy);
-    });
-
-    it.each(["login", "members", "off"] as const)("is hidden from people who cannot manage sharing (stored: %s)", async mainPolicy => {
-      for (const readerAccess of [false, true]) {
-        api.reset();
-        api.setup({ panel: { canManageSharing: false, canManageMembers: false }, comments: { readerAccess, mainPolicy } });
-        await page.goto(screen.origin);
-        await page.click("#share");
-        await shows("Members of this organization");
-        expect(await dialogText()).not.toContain("Who can comment");
-        expect(api.calls.filter(call => call.path.endsWith("/comment-settings"))).toEqual([]);
-      }
-    });
-
-    it("saves a choice, keeps the keyboard there and lets the next change through", async () => {
-      api.setup({ comments: older });
-      await open();
-      await page.focus(COMMENTERS);
-      await page.select(COMMENTERS, "members");
-      await shows("Sharing settings updated");
-      await ready("members");
-      expect(api.writes().map(({ method, body }) => [method, body])).toEqual([["PATCH", { mainPolicy: "members" }]]);
-      await page.waitForFunction(selector => document.activeElement?.matches(selector), {}, COMMENTERS);
-      await toggle();
-      await ready("off");
-      expect(api.writes()).toHaveLength(2);
-      expect(await dialogText()).not.toContain("Could not");
-    });
-
-    it("leaves pausing to the comment switch, which turns comments on for signed-in readers", async () => {
-      api.setup({ comments: { ...older, mainPolicy: "members" } });
-      await open();
-      await toggle();
-      await ready("off");
-      await toggle();
-      await ready("login");
-      expect(api.writes().map(({ method, body }) => [method, (body!.policy as { comments: boolean }).comments])).toEqual([["PUT", false], ["PUT", true]]);
-    });
-
-    it("turns comments on when someone is chosen while they are paused", async () => {
-      api.setup({ comments: { ...older, mainPolicy: "off" }, main: { policy: { audience: "login", comments: false } } });
-      await open();
-      await page.select(COMMENTERS, "members");
-      await ready("members");
-      expect(api.writes().map(({ body }) => body)).toEqual([{ mainPolicy: "members" }]);
-      expect(await page.$eval('[role="switch"]', node => (node as HTMLInputElement).checked)).toBe(true);
-    });
-
-    it("goes away once the discussion is open to every reader", async () => {
-      api.setup({ comments: { readerAccess: true, mainPolicy: "members" } });
-      await open();
-      await page.focus(COMMENTERS);
-      await page.select(COMMENTERS, "login");
-      await page.waitForSelector(COMMENTERS, { hidden: true });
-      await page.waitForFunction(selector => document.activeElement?.matches(selector), {}, AUDIENCE);
-    });
-
-    it("shows the stored choice after a refused save and sends it again on request", async () => {
-      api.setup({ comments: older });
-      await open();
-      api.refuse(503, savesCommenters);
-      await page.select(COMMENTERS, "members");
-      await shows("Could not update permissions. Current settings remain in effect.");
-      await ready("login");
-      await button("Try again").click();
-      await ready("members");
-      expect(api.writes().map(({ body }) => body)).toEqual([{ mainPolicy: "members" }, { mainPolicy: "members" }]);
-      expect(await dialogText()).not.toContain("Could not update permissions");
-    });
-  });
-
-  it("refreshes search results after an undo", async () => {
-    api.setup({ panel: { audience: "private" }, main: { policy: { audience: "private", comments: true } } });
-    await open();
-    await page.type(SEARCH, "dana");
-    await page.waitForSelector(".unified-result");
-    await page.keyboard.press("Enter");
-    await shows("Dana Evans can view. Link access unchanged.");
-    await page.type(SEARCH, "dana");
-    await shows("Has view access");
-    await button("Undo").click();
-    await shows("Undone. Access is back as it was.");
-    await page.waitForFunction(() => !document.body.textContent!.includes("Has view access"));
-    await button("Edit access for Dana Evans").click();
-    await shows("Dana Evans can edit. Link access unchanged.");
+    expect(await focused()).toBe(name);
   });
 });
