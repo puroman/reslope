@@ -455,7 +455,8 @@ function partial({ next: follow, repair }: Session, site: CreatedSite | VersionR
     if (description) failures.push("description: " + description);
     if (site.visibilityError) failures.push("main-link access: " + site.visibilityError);
     if (site.unconfirmed?.length) {
-      const look = follow("access", site.slug), what = [...failures, ...site.unconfirmed].join("; ");
+      // Only "info" shows the description.
+      const look = follow(site.access === flags.visibility ? "info" : "access", site.slug), what = [...failures, ...site.unconfirmed].join("; ");
       return new CliError(t("The content was saved, but {what}. Look before you change anything: {look}", { what, look }), EXIT.partly, { next: look });
     }
     if (failures.length) return new CliError(`The content was saved but some changes failed (${failures.join(", ")}). Rerun the same command with the same files and operation key to retry.`, EXIT.partly);
@@ -912,6 +913,7 @@ function library({ program, emit, out, err, client, context, page: follow }: Ses
         out(`${info.title} — ${info.kind} — ${c.absolute(info.url)}`);
         const status = statusLabel(info.status);
         if (status) out(status);
+        if (info.description) out("description: " + oneLine(info.description));
         const count = versions.length, shared = !!context().shareToken;
         const summary = shared ? `${count} ${count === 1 ? "version" : "versions"} visible through this share link` : count + " in history";
         out(`current version: ${currentVersionId ?? (shared ? "not opened by this share link" : "none")}  (${summary})`);

@@ -238,6 +238,9 @@ it("says when nobody knows whether the description was saved", async ({ dir, ser
   // The server's operation status has the content only.
   const { slug, title, kind } = page(), result = { slug, title, kind, url: "/s/" + slug, versionId: versions()[0] };
   const found = await repeat(between(noAnswer, operation({ status: "completed", expiresAt: 9, result })));
-  expect(found).toMatchObject({ code: 5, value: { access: "team" }, error: { message: expect.stringMatching(/not known whether the description was saved/) } });
+  expect(found).toMatchObject({ code: 5, value: { access: "team" }, error: { message: expect.stringMatching(/not known whether the description was saved/), next: expect.stringMatching(new RegExp(` info ${slug}$`)) } });
   expect(found.error.message).not.toMatch(/rerun/i);
+  const shown: string[] = [];
+  expect(await run(["info", slug], { out: line => shown.push(line), err: () => {}, stdin: async () => "" })).toBe(0);
+  expect(shown).toContain("description: Low tide");
 });

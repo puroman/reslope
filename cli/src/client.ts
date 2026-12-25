@@ -94,6 +94,7 @@ export interface VersionResult extends PublicationEffects {
 }
 
 export interface SiteInfo extends Artifact {
+  description?: string | null;
   status?: ArtifactStatus;
   site: Record<string, unknown> & { visibility?: string; updatedAt?: number; createdAt?: number };
   version: VersionCapabilities & { id: string; createdAt?: number; source?: string; fileCount?: number;

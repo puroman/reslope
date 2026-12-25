@@ -335,7 +335,7 @@ export class Library {
     const command = method + " " + action;
     const query = url.searchParams;
     switch (command) {
-      case "GET ": return json({ ...metadata(page), version: version(head), site: listing(page), sourceAccess: canEdit,
+      case "GET ": return json({ ...metadata(page), description: page.description ?? null, version: version(head), site: listing(page), sourceAccess: canEdit,
         ...(canEdit && { files: Object.keys(head.files), content: "", file: "index.html" }) });
       case "GET text": return read(page, query);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(version) });
