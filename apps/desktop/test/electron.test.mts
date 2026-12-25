@@ -300,7 +300,8 @@ it("gives an uploaded page nothing of the person's, the app's or another program
   // The interface is signed in and can read the same account. The upload's request reached the server as nobody's.
   assert.equal(await ask("run", 1, `fetch("/api/v1/auth/me").then(answer => answer.json()).then(({ user }) => user.email)`), person.email);
   assert.equal(accountCalls.at(-1), "same-origin signed in");
-  assert.deepEqual(accountCalls.filter(call => call.endsWith(" " + visit)), ["cross-site nobody " + visit]);
+  // Once or twice: the page before can still ask for its upload when the visit begins.
+  assert.deepEqual([...new Set(accountCalls.filter(call => call.endsWith(" " + visit)))], ["cross-site nobody " + visit]);
   const [sandbox, open] = await ask("run", 1, `(frame => [frame.getAttribute("sandbox"), String(frame.contentDocument)])(document.querySelector("main iframe"))`);
   assert.match(sandbox, /allow-scripts/);
   assert.doesNotMatch(sandbox, /allow-same-origin/);
