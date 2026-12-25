@@ -1,5 +1,6 @@
 /** `reslope folders sharing`, `share` and `unshare`, and what every change to the sharing of a folder, of the library or by a move means. */
 import { InvalidArgumentError, Option, type Command } from "commander";
+import { reads } from "./arguments.js";
 import { audienceHelp, audiences, audienceText, opensFurther, ourWord, serverWord, type Audience } from "./audience.js";
 import type { Session } from "./cli.js";
 import type { FollowedPolicy, ReslopeClient, ScopeSettings, SharingPreview } from "./client.js";
@@ -74,7 +75,7 @@ export function sharingCommands(session: Session, folders: Command, { say, settl
     return { ...state(scope, scope.enabled, scope.policy), link: link(c, scope), artifacts: eligible, following, setByHand: custom, followingFolder: inFolders,
       followingOther: eligible - following - custom - inFolders, notIncluded: excluded };
   }
-  folders.command("sharing").description(t("Show whether a folder or the whole library is shared, with whom, its link, and how many artifacts follow it")).argument("<target>", targetHelp, parseTarget)
+  reads(folders.command("sharing")).description(t("Show whether a folder or the whole library is shared, with whom, its link, and how many artifacts follow it")).argument("<target>", targetHelp, parseTarget)
     .action(async (id: string | null) => {
       const c = client(), scope = await settings(c, id), shown = view(c, scope);
       emit(shown, () => say([t(scope.enabled ? "Shared: {name}" : "Not shared: {name}", { name: name(scope) }),

@@ -3,6 +3,7 @@ import { open, rm } from "node:fs/promises";
 import { unzipSync } from "fflate";
 import { InvalidArgumentError } from "commander";
 import { adminTools } from "./admin-shared.js";
+import { made } from "./anonymous.js";
 import type { Session } from "./cli.js";
 import type { ForkData, ReslopeClient } from "./client.js";
 import { originText, policyText } from "./folder-sharing.js";
@@ -15,7 +16,7 @@ export const identifier = (value: string) => {
   throw new InvalidArgumentError(t("the identifier is empty or only dots"));
 };
 /** Older words of the server in the words of the command line. */
-const plain = (text: string) => text.replace(/\btenant\b/g, "workspace").replace(/\bsite(s?)\b/g, "artifact$1");
+export const plain = (text: string) => text.replace(/\btenant(s?)\b/g, "workspace$1").replace(/\bsite(s?)\b/g, "artifact$1");
 const DATA_FILE = ".artifact-data/snapshot.sqlite"; // From src/lib/artifact-data-zip.ts.
 
 const notCopied = () => t("Not copied: values that belong to one person, and what you cannot read yourself.");
@@ -65,8 +66,9 @@ export function copying(session: Session) {
       if (stop) throw new CliError([t("Nothing was copied.") + " " + stop.reason, t("Without --with-data, the copy starts with empty data.")].join("\n"), EXIT.failed, { code: stop.code });
       const copy = await once(() => c.fork(slug, { data: withData && "copy", source_version_id: versionId }), ["slug", "url"],
         { nothing: "Nothing was copied.", doubt: t("The server did not confirm the copy, so there may be one. Look before you repeat it:"), next: next("find") });
-      emit({ ...copy, ...withData && { data, notCopied: notCopied() } }, () => say([t("Copied {slug}: {url}", { slug, url: c.absolute(copy.url) }),
-        ...withData ? [t("With its shared data. Counted just before the copy: {amount}.", { amount: amount(data!) }), notCopied()] : []]));
+      const own = await made(session, c, copy);
+      emit({ ...copy, ...own?.fields, ...withData && { data, notCopied: notCopied() } }, () => say([t("Copied {slug}: {url}", { slug, url: c.absolute(copy.url) }),
+        ...withData ? [t("With its shared data. Counted just before the copy: {amount}.", { amount: amount(data!) }), notCopied()] : [], ...own?.lines ?? []]));
     });
 }
 

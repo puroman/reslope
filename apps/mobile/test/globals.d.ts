@@ -25,3 +25,8 @@ declare const lists: Record<"list" | "shelf", import("react-native").FlatListPro
 declare let cardMenus: Record<string, Record<string, () => void>>;
 /** What a screen reader can do with each card on the screen, by what it says of the card. */
 declare const cardActions: Record<string, { names: string[]; choose: (name: string) => void }>;
+/** The iPhone's search field on the page: what it was given last, and what the app told it. */
+declare const searchBar: import("react-native-screens").SearchBarProps & { told: string[] };
+/** What waits for Android's way back. */
+declare const wayBack: (() => boolean)[];
+declare const keyboard: Record<string, ((event: { endCoordinates: { height: number; screenY: number } }) => void) | undefined>;

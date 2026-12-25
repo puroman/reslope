@@ -142,7 +142,7 @@ async function previous(c: ReslopeClient, j: Journal, route: Route, say?: Option
 async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, route: Route, page = false): Promise<Transfer> {
   const { operationKey, title, slug, expectedVersion, official, draft, visibility, description, capabilities, onProgress: say } = opts;
   // Property order is part of the fingerprint persisted by installed clients.
-  const state = c.authenticated ? await recovery(c, files, {
+  const state = c.authenticated || c.anonymous ? await recovery(c, files, {
     operationKey, title, slug, expectedVersion, official, draft, package: opts.package,
     visibility, description: visibility ? description : undefined, capabilities,
   }) : undefined;

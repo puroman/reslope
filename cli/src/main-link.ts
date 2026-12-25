@@ -2,6 +2,7 @@
 import { access as reachable, constants, lstat } from "node:fs/promises";
 import { dirname, sep } from "node:path";
 import type { Command } from "commander";
+import { reads } from "./arguments.js";
 import { audienceText, opensFurther, ourWord } from "./audience.js";
 import type { Session } from "./cli.js";
 import type { MainLink, MainLinkChange, ReslopeClient } from "./client.js";
@@ -131,7 +132,7 @@ export function mainLinkCommands({ client, context, emit, next, confirmation }: 
       throw error;
     }
   }
-  access.command("explain").description(t("Show what I may do with an artifact and why, and what I may do with its comments")).argument("<slug>")
+  reads(access.command("explain")).description(t("Show what I may do with an artifact and why, and what I may do with its comments")).argument("<slug>")
     .addHelpText("after", t("It changes nothing. If you may change who can open it, it also shows the main link and the number of independent links and roles."))
     .action(async (slug: string) => {
       const c = client(false), { title, version } = await c.siteTitle(slug).catch(refused(slug)), panel = await c.sharePanel(slug).catch(refused(slug));
