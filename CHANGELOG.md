@@ -10,6 +10,10 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Without signing in, a private artifact asks you to sign in.** With an account that has no access, the page names it and offers "Switch account".
 - **A shared folder looks like the library.** Its cards have pictures, and the name of the person who shared it stands once at the top. "Can comment" and the workspace on each card are gone.
 
+### Fixed
+
+- **"Switch account" on "Access denied" no longer signs you out in the desktop app.** It leads to your other accounts, like the account menu. ([#339](https://github.com/puroman/reslope/issues/339))
+
 ## 0.3.6 (2026-12-25)
 
 The library now has six places and a choice of cards or a list, Settings fits on one page, and signing in takes one button. Filters, bulk changes and folder sharing move to the command line, where you can also manage comments, tokens, shared data, versions and access, and administer the server under your own name.

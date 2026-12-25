@@ -78,7 +78,7 @@ export function AuthorizationPage({ basename, result, t }: ApprovalProps) {
       const host = result.clientHost ?? t("registered application");
       const account = result.accountLabel ?? t("your account");
       return <FocusCard size="wide" title={t("Allow {app} to use your artifacts?", { app })}
-        description={t("{app} ({host}) will act as {account} until you revoke it in Settings.", { app, host, account })}>
+        description={t("{app} ({host}) will act as {account}. You can revoke this in Settings.", { app, host, account })}>
         <Rows aria-label={t("Requested permissions")} className="w-full">
           {result.scopes.map(scope => <Row key={scope} {...permission(scope, t)} />)}
         </Rows>
