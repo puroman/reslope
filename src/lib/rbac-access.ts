@@ -36,6 +36,12 @@ export async function memberRole(tenant: string, user: string) {
   return (await memberRoles(tenant, [user])).get(user) ?? null;
 }
 
+export async function administersAnyTenant(user: string) {
+  const rows = await rbacQuery(`SELECT 1 FROM authorization_tenant_members m JOIN tenants t ON t.id=m.tenant_id AND t.disabled_at IS NULL
+    WHERE m.user_id=$1 AND m.role='admin' AND t.id<>$2 LIMIT 1`, [user, ANONYMOUS_TENANT]);
+  return rows.length > 0;
+}
+
 export async function accountSiteRole(site: Site, session: Pick<Session, "userId"> | null): Promise<ResourceRole | null> {
   if (!session) return null;
   const { userId } = session;

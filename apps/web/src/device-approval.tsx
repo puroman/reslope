@@ -1,6 +1,7 @@
 import type { BrowserIdentity } from "@reslope/contracts/browser";
 import type { Translator } from "@reslope/contracts/i18n";
-import { Banner, Button, ButtonLink, Field, FocusCard, Input } from "@reslope/ui/design";
+import { Banner, Button, ButtonLink, Field, FocusCard, Input, Row, Rows } from "@reslope/ui/design";
+import { useUi } from "@reslope/ui/runtime";
 import { ArrowLeft, CircleAlert, CircleCheck, Loader2, TriangleAlert } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
@@ -9,16 +10,32 @@ import { loginPath, mountedPath } from "./paths";
 import { RouterLink } from "./router-link";
 
 type DeviceProps = { identity: BrowserIdentity; initialCode: string; basename: string; t: Translator };
-type Submission = { state: "ready"; error?: string } | { state: "sending" } | { state: "approved" };
+/** The extra powers that a program asked for. The server approves them only when they come back. */
+type Powers = { name: string | null; scopes: string[]; expiresAt: number };
+type Submission = { state: "ready"; error?: string } | { state: "sending" | "confirm"; powers?: Powers } | { state: "approved" };
 
-async function submitCode(endpoint: string, code: string, t: Translator): Promise<Submission> {
+function power(scope: string, t: Translator) {
+  switch (scope) {
+    case "sign-ins": return { title: t("Manage your sign-ins"), description: t("See and end your sign-ins and connected apps") };
+    case "workspaces": return { title: t("Manage your workspaces"), description: t("Change the members and settings of the workspaces you administer") };
+    case "admin": return { title: t("Manage this server"), description: t("Change the accounts, artifacts and settings of everyone on it") };
+  }
+}
+
+async function submitCode(endpoint: string, code: string, t: Translator, powers?: Powers): Promise<Submission> {
   try {
     const response = await fetch(endpoint, {
       method: "POST", credentials: "same-origin", redirect: "error",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ user_code: code }),
+      body: JSON.stringify({ user_code: code, scopes: powers?.scopes }),
     });
     if (response.ok && (await response.json()).ok === true) return { state: "approved" };
+    if (response.status === 403 || response.status === 409) {
+      const answer = await response.json().catch(() => null);
+      if (answer?.code === "role_required") return { state: "ready", error: t("This program asks for a power that your account does not have. Nothing was allowed.") };
+      // A power that this page cannot name is never offered.
+      if (answer?.code === "confirm_scopes" && answer.scopes.every((scope: string) => power(scope, t))) return { state: "confirm", powers: answer };
+    }
     switch (response.status) {
       case 400: return { state: "ready", error: t("Enter the eight letters or digits shown in your terminal.") };
       case 401:
@@ -46,6 +63,32 @@ function Confirmation({ t }: { t: Translator }) {
   </FocusCard>;
 }
 
+function PowersCard({ powers, account, pending, onBack, onAllow, t }: {
+  powers: Powers; account: string; pending: boolean; onBack(): void; onAllow(event: FormEvent<HTMLFormElement>): void; t: Translator;
+}) {
+  const date = new Intl.DateTimeFormat(useUi().locale, { dateStyle: "long" }).format(powers.expiresAt);
+  return <FocusCard context={t("Device authorization")} title={t("Allow this program to do more as you?")} description={<>
+    {powers.name && <>{insert(name => t("It calls itself \"{name}\".", { name }), <bdi className="wrap-anywhere">{powers.name}</bdi>)} </>}
+    {insert(name => t("It can publish as {name}, and it also asks to:", { name }), <b>{account}</b>)}
+  </>}>
+    <Rows aria-label={t("Requested permissions")} className="w-full">
+      {powers.scopes.map(scope => <Row key={scope} {...power(scope, t)} />)}
+    </Rows>
+    <form className={focusStack} method="post" onSubmit={onAllow}>
+      <Banner icon={<TriangleAlert size={16} />} tone="warning">{t("Only allow a program that you started yourself just now.")}</Banner>
+      <p className="m-0">{t("Access ends on {date}", { date })}</p>
+      <div className={focusActions}>
+        <Button autoFocus disabled={pending} onClick={onBack} size="lg" variant="ghost">
+          <ArrowLeft aria-hidden="true" size={14} /> {t("Back")}
+        </Button>
+        <Button disabled={pending} aria-busy={pending} type="submit" size="lg" variant="primary">
+          {pending && <Loader2 className="spin" aria-hidden="true" size={14} />} {t("Allow")}
+        </Button>
+      </div>
+    </form>
+  </FocusCard>;
+}
+
 function DeviceLogin({ basename, initialCode, t }: Omit<DeviceProps, "identity">) {
   const query = initialCode ? "?" + new URLSearchParams({ code: initialCode }) : "";
   const target = mountedPath(basename, "/activate" + query);
@@ -70,6 +113,7 @@ export function DeviceActivationPage({ identity, basename, initialCode, t }: Dev
 
   const pending = submission.state === "sending";
   const error = submission.state === "ready" ? submission.error : undefined;
+  const powers = "powers" in submission ? submission.powers : undefined;
   const disabled = pending || !code.trim();
   const account = identity.user.displayName || identity.user.email || t("your account");
   const description = insert(name => t("A terminal / agent session is requesting a publish token. If you allow it, the sites it publishes belong to {name}; the token is long-lived and can be revoked at any time from your account page.", { name }),
@@ -79,14 +123,17 @@ export function DeviceActivationPage({ identity, basename, initialCode, t }: Dev
   async function authorize(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (disabled) return;
-    setSubmission({ state: "sending" });
-    setSubmission(await submitCode(mountedPath(basename, "/api/v1/device/approve"), code, t));
+    setSubmission({ state: "sending", powers });
+    setSubmission(await submitCode(mountedPath(basename, "/api/v1/device/approve"), code, t, powers));
   }
 
   function back() {
     if (window.history.length > 1) void navigate(-1);
     else void navigate("/");
   }
+
+  if (powers) return <PowersCard powers={powers} account={account} pending={pending} t={t} onAllow={authorize}
+    onBack={() => setSubmission({ state: "ready" })} />;
 
   return <FocusCard context={t("Device authorization")} title={t("Allow this session to publish as you?")} description={description}>
     <Banner icon={<TriangleAlert size={16} />} tone="warning">
