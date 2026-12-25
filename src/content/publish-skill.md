@@ -448,6 +448,7 @@ A different caller may see a 404. Retrying a path replaces its bytes. On 409 `up
 succeed.
 
 `GET /api/v1/uploads/<versionId>` lists finished files with SHA-256 receipts, partial progress and `expiresAt`.
+DELETE on the same address gives the upload up.
 Uncommitted data expires six hours after opening. A failed entry check can return 400. Keyed requests preserve
 staged data for recovery until expiry where unkeyed failures may discard it. A successful synchronous commit
 returns the artifact. Large videos support seeking.

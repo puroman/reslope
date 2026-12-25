@@ -1,0 +1,296 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { disableUser } from "@/lib/admin";
+import { sha256hex } from "@/lib/crypto";
+import { rbacQuery } from "@/lib/db";
+import { getPublishToken, insertPublishToken, revokePublishToken } from "@/lib/db-accounts";
+import { getUploadSessionRow } from "@/lib/db-uploads";
+import { flushAfterResponseForTests } from "@/lib/deferred-work";
+import { runNextPackageJob } from "@/lib/package-jobs";
+import { __resetRateLimitForTests } from "@/lib/ratelimit";
+import { getPublisher } from "@/lib/storage";
+import { routes } from "../apps/api/src/http/listener";
+import { bearer, draft, home, member, separateAccounts, type Member } from "./fixtures/agent-account";
+import { apps, callback } from "./fixtures/oauth-app";
+
+/** Runs after each look at who is asking. */
+const hook = vi.hoisted(() => ({ looked: undefined as (() => Promise<void>) | undefined }));
+vi.mock("@/lib/session", async load => {
+  const real = await load<typeof import("@/lib/session")>();
+  return { ...real, resolveSession: (async (...look) => {
+    const session = await real.resolveSession(...look);
+    await hook.looked?.();
+    return session;
+  }) as typeof real.resolveSession };
+});
+
+separateAccounts();
+apps();
+beforeEach(() => { hook.looked = undefined; });
+
+const app = routes("", new AbortController().signal);
+type Headers = Record<string, string>;
+
+async function send(method: string, path: string, headers: Headers = {}, data?: unknown) {
+  __resetRateLimitForTests();
+  const response = await app.request(home + "/api/v1/" + path, {
+    method, body: typeof data === "string" || data === undefined ? data : JSON.stringify(data),
+    headers: { ...(data !== undefined && { "content-type": "application/json" }), ...headers },
+  });
+  const text = await response.text();
+  await flushAfterResponseForTests();
+  return { status: response.status, text, cookie: response.headers.get("set-cookie")?.split(";")[0] ?? "", get json() { return JSON.parse(text); } };
+}
+const made = async (...call: Parameters<typeof send>) => {
+  const answer = await send(...call);
+  expect(answer.status, call[1] + answer.text).toBeLessThan(300);
+  return answer.json;
+};
+const brief = ({ status, json }: Awaited<ReturnType<typeof send>>) => [status, json.code];
+
+async function token(user: Member) {
+  const secret = "ahp_" + randomBytes(32).toString("base64url").slice(0, 43), id = sha256hex(secret);
+  await insertPublishToken({ id, userId: user.id, name: "Laptop", createdAt: Date.now() });
+  return { id, headers: bearer(secret) as Headers, alive: async () => (await getPublishToken(id))!.revokedAt == null, revoke: () => revokePublishToken(id, user.id) };
+}
+
+/** Signs an app in for this person and gives the header with its access token. */
+async function appToken(user: Member, scope = "openid artifacts:read"): Promise<Headers> {
+  const verifier = randomBytes(32).toString("base64url"), client = { client_id: "reslope-app", redirect_uri: "http://127.0.0.1:4777/signed-in" };
+  const params = new URLSearchParams({ ...client, response_type: "code", scope, resource: home + "/api", state: "s",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" });
+  const code = (await callback(user, params)).searchParams.get("code")!;
+  const answer = await app.request(home + "/oauth/token", { method: "POST",
+    body: new URLSearchParams({ ...client, grant_type: "authorization_code", code, code_verifier: verifier }) });
+  return bearer((await answer.json()).access_token);
+}
+const mayWrite = "openid artifacts:read artifacts:write";
+
+describe("Ending the token that a request carries", () => {
+  const end = (headers?: Headers) => send("DELETE", "me/tokens/current", headers);
+
+  it("ends this one everywhere and no other", async () => {
+    const ada = await member(), ben = await member();
+    const [laptop, server, bens] = [await token(ada), await token(ada), await token(ben)];
+    const answer = await end(laptop.headers);
+    expect([answer.status, answer.json]).toEqual([200, { ok: true }]);
+    for (const [method, path, data] of [
+      ["GET", "notifications"], ["POST", "notifications", {}], ["POST", "artifacts", draft],
+      ["POST", "uploads", {}], ["DELETE", "uploads/ver_1"], ["DELETE", "me/tokens/current"],
+    ] as const) expect(brief(await send(method, path, laptop.headers, data)), path).toEqual([401, "token_revoked"]);
+    expect((await send("GET", "me/artifacts", laptop.headers)).status).toBe(401);
+    expect((await app.request(home + "/mcp", { method: "POST", headers: laptop.headers, body: "{}" })).status).toBe(401);
+    expect([await laptop.alive(), await server.alive(), await bens.alive()]).toEqual([false, true, true]);
+    for (const headers of [ada.headers, server.headers, bens.headers]) expect((await send("GET", "me/artifacts", headers)).status).toBe(200);
+  });
+
+  it("refuses every other credential and says what ends it", async () => {
+    vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator");
+    const ada = await member(), saved = await token(ada), readOnly = await appToken(ada), full = await appToken(ada, mayWrite);
+    for (const [headers, status, advice] of [
+      [ada.headers, 403, "POST /api/v1/auth/logout"], [readOnly, 403, "POST /oauth/revoke"], [full, 403, "POST /oauth/revoke"],
+      [{}, 401, "personal token"], [bearer("operator"), 401, "personal token"],
+    ] as const) {
+      const answer = await end(headers);
+      expect([answer.status, answer.json.error]).toEqual([status, expect.stringContaining(advice)]);
+    }
+    expect(brief(await end(bearer("ahp_" + "x".repeat(43))))).toEqual([401, "token_unknown"]);
+    expect(await saved.alive()).toBe(true);
+    for (const headers of [ada.headers, readOnly, full]) expect((await send("GET", "me/artifacts", headers)).status).toBe(200);
+  });
+
+  it("keeps the address of a token by its id for the browser", async () => {
+    const ada = await member(), laptop = await token(ada), server = await token(ada);
+    await insertPublishToken({ id: "current", userId: ada.id, name: "Named like the address", createdAt: Date.now() });
+    expect((await end(ada.headers)).status).toBe(403);
+    expect((await getPublishToken("current"))!.revokedAt).toBeNull();
+    expect((await send("DELETE", "me/tokens/" + server.id, laptop.headers)).status).toBe(401);
+    expect(await server.alive()).toBe(true);
+    for (const method of ["GET", "POST", "PUT"]) expect((await app.request(home + "/api/v1/me/tokens/current", { method, headers: ada.headers })).status).toBe(405);
+    expect((await send("DELETE", "me/tokens/" + server.id, ada.headers)).status).toBe(200);
+  });
+});
+
+describe("Giving up an upload", () => {
+  const cancel = async (id: string, headers?: Headers) => {
+    const answer = await send("DELETE", "uploads/" + id, headers);
+    return [answer.status, answer.json.cancelled ?? answer.json.code];
+  };
+  async function upload(headers: Headers, data: object = {}) {
+    const opened = await send("POST", "uploads", headers, { title: "Transect", ...data });
+    expect(opened.status, opened.text).toBe(201);
+    const id = opened.json.versionId as string, cookie = headers.cookie ? "" : opened.cookie;
+    await made("PUT", `uploads/${id}/files/index.html`, { ...headers, ...(cookie && { cookie }) }, "<h1>Transect</h1>");
+    const { siteId } = (await getUploadSessionRow(id))!;
+    return { id, cookie, open: async () => !!await getUploadSessionRow(id), files: () => getPublisher().list(siteId, id) };
+  }
+
+  it("works for the person who started it, in the browser, with a token and in an app", async () => {
+    const ada = await member();
+    for (const headers of [ada.headers, (await token(ada)).headers, await appToken(ada, mayWrite)]) {
+      const draft = await upload(ada.headers);
+      expect(await cancel(draft.id, headers)).toEqual([200, true]);
+      expect([await draft.open(), await draft.files()]).toEqual([false, []]);
+      expect(await cancel(draft.id, headers)).toEqual([200, false]);
+      expect((await send("POST", `uploads/${draft.id}/commit`, ada.headers, {})).status).toBe(404);
+    }
+  });
+
+  it("says the same about another person's upload as about none, and leaves it", async () => {
+    const ada = await member(), ben = await member(), old = await token(ada), draft = await upload(ada.headers);
+    for (const headers of [ben.headers, (await token(ben)).headers, {}]) {
+      const [theirs, none] = [await send("DELETE", "uploads/" + draft.id, headers), await send("DELETE", "uploads/ver_none", headers)];
+      expect([theirs.status, theirs.text]).toEqual([200, '{"cancelled":false}']);
+      expect([none.status, none.text]).toEqual([theirs.status, theirs.text]);
+    }
+    expect(await cancel(draft.id, await appToken(ada))).toEqual([403, "insufficient_scope"]);
+    await old.revoke();
+    expect(await cancel(draft.id, old.headers)).toEqual([401, "token_revoked"]);
+    expect([await draft.open(), await draft.files()]).toEqual([true, ["index.html"]]);
+  });
+
+  it("belongs to the browser that started it without an account", async () => {
+    const draft = await upload({ origin: home }), other = await upload({ origin: home });
+    expect(draft.cookie).not.toBe(other.cookie);
+    expect(await cancel(draft.id, { origin: home, cookie: other.cookie })).toEqual([200, false]);
+    expect(await cancel(draft.id, { origin: home })).toEqual([200, false]);
+    expect(await draft.open()).toBe(true);
+    expect(await cancel(draft.id, { origin: home, cookie: draft.cookie })).toEqual([200, true]);
+    expect([await draft.open(), await other.open()]).toEqual([false, true]);
+  });
+
+  it("is refused from another site", async () => {
+    const ada = await member(), { slug } = await made("POST", "artifacts", ada.headers, draft);
+    for (const [headers, data] of [[ada.headers, {}], [ada.headers, { slug }], [{ origin: home }, {}]] as const) {
+      const draft = await upload(headers, data), cookie = draft.cookie || ada.headers.cookie;
+      for (const from of [{ origin: "https://elsewhere.example" }, {}] as Headers[]) {
+        expect((await send("DELETE", "uploads/" + draft.id, { ...from, cookie })).status).toBe(401);
+      }
+      expect(await draft.open()).toBe(true);
+      expect(await cancel(draft.id, { origin: home, cookie })).toEqual([200, true]);
+    }
+  });
+
+  it("waits for a package that is being processed, and leaves what it published", async () => {
+    const ada = await member(), { headers } = await token(ada);
+    const draft = await upload(headers, { package: { source: "folder" } });
+    expect((await send("POST", `uploads/${draft.id}/commit?async=1`, headers, {})).status).toBe(202);
+    expect((await send("DELETE", "uploads/" + draft.id, headers)).status).toBe(409);
+    await rbacQuery("UPDATE package_jobs SET state='running' WHERE version_id=$1", [draft.id]);
+    expect((await send("DELETE", "uploads/" + draft.id, headers)).status).toBe(409);
+    await rbacQuery("UPDATE package_jobs SET state='queued' WHERE version_id=$1", [draft.id]);
+    expect(await runNextPackageJob()).toBe(true);
+    const { status, result } = await made("GET", "uploads/" + draft.id, headers);
+    expect(status).toBe("completed");
+    expect(await cancel(draft.id, headers)).toEqual([200, false]);
+    expect((await send("GET", "artifacts/" + result.slug, headers)).status).toBe(200);
+  });
+
+  it("clears a package that failed", async () => {
+    const { headers } = await token(await member()), draft = await upload(headers, { package: { source: "folder" } });
+    await send("POST", `uploads/${draft.id}/commit?async=1`, headers, {});
+    await rbacQuery("UPDATE package_jobs SET state='failed',retryable=1 WHERE version_id=$1", [draft.id]);
+    expect(await cancel(draft.id, headers)).toEqual([200, true]);
+    expect(await cancel(draft.id, headers)).toEqual([200, false]);
+  });
+});
+
+describe("Notifications with a token", () => {
+  /** Ada published something, Ben started a discussion there, and Ada replied. Ben has one notification. */
+  async function reply() {
+    const ada = await member(), ben = await member();
+    const { slug, versionId } = await made("POST", "artifacts", ada.headers, draft);
+    await made("PUT", `artifacts/${slug}/sharing`, ada.headers, { visibility: "public" });
+    const [{ id: siteId }] = await rbacQuery("SELECT id FROM sites WHERE slug=$1", [slug]);
+    const scope = { siteId, versionId, entry: { kind: "main" } };
+    const thread = (await made("POST", `artifacts/${slug}/comments`, ben.headers, { scope, clientRequestId: randomUUID(), body: "More contrast",
+      anchor: { kind: "document", schemaVersion: 1, filePath: "index.html" } })).thread.id;
+    await made("POST", `artifacts/${slug}/comments/${thread}/messages`, ada.headers, { clientRequestId: randomUUID(), body: "Use blue" });
+    return { ada, ben, slug };
+  }
+  const list = (headers: Headers, query = "") => made("GET", "notifications" + query, headers);
+  // PostgreSQL keeps the rows of earlier tests, so this asks for one person.
+  const marked = ({ id }: Member) => rbacQuery("SELECT id FROM user_notifications WHERE recipient_user_id=$1 AND read_at IS NOT NULL", [id]);
+  const unread = async (headers: Headers) => (await list(headers, "?badge=1")).hasUnread;
+
+  it("shows what the person sees, and reading the list marks nothing", async () => {
+    const { ada, ben } = await reply(), { headers } = await token(ben), readOnly = await appToken(ben);
+    const seen = await list(ben.headers);
+    expect(seen.items).toMatchObject([{ excerpt: "Use blue", readAt: null, available: true }]);
+    for (const caller of [headers, readOnly, headers]) {
+      expect(await list(caller)).toEqual(seen);
+      expect(await list(caller, "?unread=1")).toEqual(await list(ben.headers, "?unread=1"));
+      expect(await unread(caller)).toBe(true);
+    }
+    const adas = await token(ada);
+    expect([(await list(adas.headers)).items, await unread(adas.headers)]).toEqual([[], false]);
+  });
+
+  it("marks as read for this person only, and not with a token that may only read", async () => {
+    const { ada, ben } = await reply(), [{ id }] = (await list(ben.headers)).items;
+    expect(brief(await send("POST", "notifications", await appToken(ben), { id }))).toEqual([403, "insufficient_scope"]);
+    await made("POST", "notifications", (await token(ada)).headers, { id });
+    await made("POST", "notifications", (await token(ada)).headers, {});
+    expect(await unread(ben.headers)).toBe(true);
+    await made("POST", "notifications", (await token(ben)).headers, { id });
+    expect(await unread(ben.headers)).toBe(false);
+    expect((await list(ben.headers)).items[0].readAt).toEqual(expect.any(Number));
+  });
+
+  it("hides the text once the person has lost access", async () => {
+    const { ada, ben, slug } = await reply(), { headers } = await token(ben);
+    await made("PUT", `artifacts/${slug}/sharing`, ada.headers, { visibility: "private" });
+    const answer = await send("GET", "notifications", headers);
+    expect(answer.json).toEqual(await list(ben.headers));
+    expect(answer.json.items).toMatchObject([{ available: false }]);
+    expect(answer.text).not.toContain("Use blue");
+    expect(await unread(headers)).toBe(false);
+  });
+
+  it("refuses a token that has ended, its disabled owner and anyone without an account", async () => {
+    vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator");
+    const { ben } = await reply(), old = await token(ben), left = await token(ben);
+    await old.revoke();
+    const calls = [["GET", "notifications"], ["GET", "notifications?badge=1"], ["POST", "notifications", {}]] as const;
+    for (const [method, path, data] of calls) {
+      expect(brief(await send(method, path, old.headers, data))).toEqual([401, "token_revoked"]);
+      for (const headers of [{}, bearer("operator")]) expect((await send(method, path, headers, data)).status).toBe(401);
+    }
+    await disableUser(new Request(home), { kind: "token", userId: null }, ben.id, "Left");
+    for (const [method, path, data] of calls) expect((await send(method, path, left.headers, data)).status).toBe(401);
+    expect(await marked(ben)).toEqual([]);
+  });
+
+  const asAnotherRequest = AsyncLocalStorage.snapshot();
+  it.each<[string, string, object?]>([["GET", "notifications"], ["GET", "notifications?badge=1"], ["POST", "notifications", {}]])(
+    "%s %s gives nothing when the token or the account ends on the way", async (method, path, data) => {
+      const { ada, ben } = await reply(), empty = await token(ada), disable = () => disableUser(new Request(home), { kind: "token", userId: null }, ben.id, "Left");
+      const laptop = await token(ben), server = await token(ben);
+      for (const [headers, end] of [[empty.headers, empty.revoke], [laptop.headers, laptop.revoke], [server.headers, disable]] as const) {
+        const finish: () => Promise<unknown> = end;
+        let ending: Promise<unknown> | undefined;
+        hook.looked = async () => {
+          ending ??= asAnotherRequest(finish);
+          // A save that looks inside its transaction holds the lock that the ending waits for, so it goes on first.
+          await Promise.race([ending, pause(1000)]);
+        };
+        const answer = await send(method, path, headers, data);
+        hook.looked = undefined;
+        await ending;
+        expect(answer.status, answer.text).toBe(401);
+        expect(answer.text).not.toContain("Use blue");
+      }
+      expect(await marked(ben)).toEqual([]);
+    });
+
+  it("leaves the address that opens one notification to the browser", async () => {
+    const { ben } = await reply(), [{ id }] = (await list(ben.headers)).items;
+    for (const headers of [(await token(ben)).headers, await appToken(ben, mayWrite)]) {
+      const answer = await send("GET", "notifications/" + id, headers);
+      expect([answer.status, answer.json.error]).toEqual([401, "A browser session is required"]);
+    }
+    expect((await send("GET", "notifications/" + id, ben.headers)).status).toBe(200);
+  });
+});
