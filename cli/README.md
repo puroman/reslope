@@ -541,6 +541,7 @@ reslope audit SLUG                                             # what administra
 
 - **Roles:** `viewer`, `commenter`, `editor` and `admin`. An editor can also give and remove roles, except `admin`. Only the owner can
   give, change or remove `admin` here, or the operator token; administrators of the workspace or of the server can on the website.
+  An `admin` also reads, closes and deletes the comments on every independent link, also on ended ones, without having the link.
 - **Only members of the artifact's workspace** can get a role, and no guests. For anybody else, use
   [`access links create --to EMAIL`](#independent-links). The owner has no role: see [Hand over an artifact](#hand-over-an-artifact).
 - **An address must be the whole address of one member.** If two have it, the exit code is 2 and the command lists their IDs, which

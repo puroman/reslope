@@ -1108,7 +1108,8 @@ export class Library {
   private panel(query: URLSearchParams, page: Page, owner: string | null, operator: boolean, audience: string) {
     const { permissions } = this.can(page, owner, operator), roles = this.mainLinks.get(page.slug)?.roles ?? [], manages = permissions.canManageGrants && page.owner !== null, reads = manages || this.rolesOf(page.slug, owner).length > 0 && owner !== null || page.owner !== null && page.owner === owner;
     const person = (id: string) => { const row = this.people.find(row => row.id === id); return { id, name: row?.name ?? null, email: manages && row?.confirmed !== false ? row?.email ?? id.replace(/^account_/, "") : null }; };
-    const access = (id: string) => ({ inheritedRole: id === page.owner ? "owner" : roles.find(row => row.subject_type !== "user")?.role ?? null, opensMainLink: !["private", "passcode"].includes(audience) });
+    // As there, the server names nothing for a guest or a disabled person, though a role for everyone still lets a guest read.
+    const access = (id: string) => this.people.find(row => row.id === id)?.gone ? { inheritedRole: null, opensMainLink: false } : ({ inheritedRole: id === page.owner ? "owner" : roles.find(row => row.subject_type !== "user")?.role ?? null, opensMainLink: !["private", "passcode"].includes(audience) });
     const q = query.get("q")?.toLowerCase(), offset = Number(query.get("cursor") ?? 0);
     if (q !== undefined) return json({ members: !manages || owner === null ? [] : this.people.filter(row => !row.gone && [row.name, row.confirmed === false ? undefined : row.email].some(word => word?.toLowerCase().startsWith(q))).slice(0, 10).map(({ id }) => ({ person: person(id), binding: null, access: access(id) })) });
     const shown = reads ? roles : [];
