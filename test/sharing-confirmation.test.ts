@@ -1,18 +1,22 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SharingPolicy } from "@reslope/contracts/sharing-policy";
+import { ensureAnonId } from "@/lib/anon";
 import { setSharingPreference } from "@/lib/application/account/sharing-preferences";
 import { scopeChange } from "@/lib/application/account/sharing-scopes";
+import { POST as adopt } from "@/lib/application/identity/adopt";
 import { GET as readMain, PUT as changeMain } from "@/lib/application/main-sharing";
 import { GET as readSharing, PUT as changeSharing } from "@/lib/application/sharing";
+import { auditRow } from "@/lib/audit";
 import { closeDbForTests, rbacQuery } from "@/lib/db";
 import { upsertUser } from "@/lib/db-accounts";
-import { getSite } from "@/lib/db-sites";
+import { claimSiteAudited, getSite } from "@/lib/db-sites";
 import { assignUserSite, createUserFolder } from "@/lib/filing-service";
-import { viewerMayEdit } from "@/lib/main-link";
+import { getSiteSharing, viewerMayEdit } from "@/lib/main-link";
 import { createId } from "@/lib/metadata-model";
 import { mintSession } from "@/lib/session";
 import { canReadSite } from "@/lib/share";
 import { createSite } from "@/lib/sites";
+import { testAudit } from "./helpers";
 
 const origin = "https://hub.example";
 beforeEach(() => { vi.stubEnv("RESLOPE_PUBLIC_URL", origin); vi.stubEnv("RESLOPE_DEFAULT_VISIBILITY", "private"); });
@@ -34,7 +38,7 @@ async function fixture() {
     await scopeChange(send("POST"), folderId, { ...change, confirmation });
   };
   return {
-    user, site, share,
+    user, site, share, send,
     /** What the dialog shows and sends back. */
     shown: async () => (await readMain(send(), route)).json(),
     revision: async () => (await (await readSharing(send(), route)).json()).revision,
@@ -124,6 +128,27 @@ it("restores nothing when the artifact would now follow a folder instead of the 
   await f.share(folder, { enabled: true, policy: seen.follow.policy });
   const { revision } = await f.main({ action: "custom", policy: { audience: "tenant", comments: true } }).then(response => response.json());
   expect((await f.main({ action: "follow", expectedRevision: revision, expectedFollow: follows(seen) })).status).toBe(409);
+});
+
+it.each(["its browser", "an administrator"])("refuses to open an artifact that got an owner from %s meanwhile", async by => {
+  vi.stubEnv("RESLOPE_DEFAULT_VIEWER_ACCESS", "edit");
+  const f = await fixture(), browser = ensureAnonId(new Request(origin));
+  const { site } = await createSite({ mode: "paste", html: "<h1>Draft</h1>" }, { anonOwnerId: browser.anonId! });
+  const { revision, policy } = await getSiteSharing(site);
+  if (by === "an administrator") expect(await claimSiteAudited(site.id, f.user.id, auditRow(testAudit(), site.id, null, "claim"))).toBe(true);
+  else {
+    const { cookie } = await mintSession(new Request(origin), f.user.id);
+    expect((await adopt(new Request(`${origin}/api/v1/me/adopt`, {
+      method: "POST", headers: { origin, cookie: `${cookie.split(";")[0]}; ${browser.cookie!.split(";")[0]}` },
+      body: JSON.stringify({ tenantId: "init", accountId: f.user.id, siteIds: [site.id] }),
+    }))).status).toBe(200);
+  }
+  const claimed = (await getSite(site.id))!, route = { params: Promise.resolve({ slug: site.slug }) };
+  expect(claimed.visibility).toBe(site.visibility);
+  expect(await getSiteSharing(claimed)).toMatchObject({ policy, source: "default", revision: revision + 1 });
+  const open = (expectedRevision: number) => changeSharing(f.send("PUT", { visibility: "public", expectedRevision }), route);
+  expect((await open(revision)).status).toBe(409);
+  expect((await open(revision + 1)).status).toBe(200);
 });
 
 it("still accepts changes that say nothing about what was shown", async () => {

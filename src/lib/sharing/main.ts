@@ -68,7 +68,7 @@ export async function readExpected(q: RbacQuery, site: Site, revision: number | 
   return current;
 }
 
-/** Moves the revision after a change beside the link, such as who may edit through it. An artifact without a stored link gets the one it has. */
+/** Moves the revision after a change beside the link, such as who may edit through it or who owns it. An artifact without a stored link gets the one it has. */
 export async function moveRevision(q: RbacQuery, site: Site, now: number): Promise<void> {
   const { policy } = await readMainLink(q, site);
   await q(
