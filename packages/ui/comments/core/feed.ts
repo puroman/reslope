@@ -288,11 +288,11 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
   }
 
   /** Runs one request of the reader at a time and answers whether it succeeded; a second one while it runs is ignored. */
-  async function occupy(work: () => Promise<void>): Promise<boolean> {
+  async function occupy(work: () => Promise<void>, from: "read" | "change" = "change"): Promise<boolean> {
     if (state.busy) return false;
     update({ busy: true });
     try { await work(); return true; }
-    catch (cause) { report(cause); return false; }
+    catch (cause) { update({ problem: { cause, from } }); return false; }
     finally { update({ busy: false }); }
   }
   function report(cause: unknown) { update({ problem: { cause, from: "change" } }); }
@@ -368,7 +368,7 @@ export function createDiscussionFeed(source: DiscussionSource, clock: FeedClock,
       opened.set(id, (opened.get(id) ?? 1) + 1);
       patchRow(id, current => withReplies(current, more));
       if (turn) { discardRead(); schedule(0); }
-    }),
+    }, "read"),
     react: (row: CommentThreadDetail, message: CommentMessage, emoji: string, reacted: boolean) => change(async () => {
       const reactions = await source.react(row.thread.id, message.id, emoji, reacted);
       patchRow(row.thread.id, current => ({ ...current, messages: { ...current.messages,

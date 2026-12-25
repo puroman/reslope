@@ -1,12 +1,6 @@
 # Changelog
 
-This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first.
-
-## Unreleased
-
-### Added
-
-- **An administrator of a workspace can change who can open the artifacts in it with a token, as in the browser.** It takes the power `artifacts` and a reason, and each use is recorded. ([details](docs/API.md#administer-a-server))
+This file lists the changes people notice in each release: what is new, what is faster, what is fixed and what to do when upgrading. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While Reslope is below 1.0, a minor version may contain breaking changes, and they always come first. Changes for the next release are in [changelog](changelog).
 
 ## 0.3.7 (2026-12-25)
 
