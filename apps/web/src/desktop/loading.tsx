@@ -13,7 +13,7 @@ export function Loading() {
     return () => clearTimeout(timer);
   }, []);
   const t = translator(localeFor(navigator.language) ?? "en");
-  return late && <p role="status" className="fixed inset-0 m-0 flex items-center justify-center gap-2 text-[13px]/[18px] text-secondary">
+  return late && <p role="status" className="fixed inset-0 m-0 flex items-center justify-center gap-2 text-[13px]/[18px] text-(--color-text-secondary)">
     <Loader2 size={16} className="spin" aria-hidden /> {t("Loading…")}
   </p>;
 }

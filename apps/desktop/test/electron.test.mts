@@ -644,17 +644,26 @@ it("shows a page after Back and Forward in quick succession", async () => {
   await startWithServers();
   // Not by a script of the page, which gets no answer when the app loads the page again.
   const open = (address: string) => arrives(() => ask("load", 2, installationsAddress + address));
-  await open("/Studio/explore");
+  await open(publicList);
   // Forward has to come while the page of Back arrives. That is a matter of milliseconds, so the test looks for the moment.
   let emptied = 0;
-  for (let tries = 0; tries < 60 && emptied < 3; tries++) {
+  const end = Date.now() + 30_000;
+  for (let tries = 0; emptied < 3 && Date.now() < end; tries++) {
     await open("/Studio/for-agents");
     await ask("backAndForward", 2, tries % 12);
     // The app waits a moment before it loads a page again.
     await pause(300);
     await eventually(() => ask("loading", 2), false);
-    await showsPage(2, (await ask("address", 2)).endsWith("/explore") ? "guide of Studio" : "This page opens in your browser.");
-    emptied += await ask("emptied");
+    const isList = (await ask("address", 2)).endsWith(publicList);
+    await showsPage(2, isList ? "guide of Studio" : "This page opens in your browser.");
+    if (!await ask("emptied")) continue;
+    emptied++;
+    // Both still work from the page that was loaded again.
+    assert.ok(isList, "Another page than the one of Back was empty");
+    for (const [step, text] of [["forward", "This page opens in your browser."], ["back", "guide of Studio"]]) {
+      await arrives(() => ask("run", 2, `void history.${step}()`));
+      await showsPage(2, text);
+    }
   }
   assert.ok(emptied > 0, "Forward never came at the moment that matters");
   assert.deepEqual(strays, []);
@@ -662,7 +671,7 @@ it("shows a page after Back and Forward in quick succession", async () => {
 
 it("loads a page again when the next load was stopped and its requests got no answer meanwhile", async () => {
   await startWithServers();
-  await goTo(2, "/Studio/explore");
+  await goTo(2, publicList);
   await showsPage(2, "guide of Studio");
   await eventually(() => ask("loading", 2), false);
   const count = loads.length;
@@ -674,7 +683,7 @@ it("loads a page again when the next load was stopped and its requests got no an
   await ask("stop", 2);
   assert.ok(await until(() => loads.length > count, 5000), "The page stayed as it was");
   await showsPage(2, "guide of Studio");
-  assert.equal(await ask("address", 2), installationsAddress + "/Studio/explore");
+  assert.equal(await ask("address", 2), installationsAddress + publicList);
 });
 
 it("never leaves its answer to a page load open", async () => {
@@ -1127,19 +1136,35 @@ it("says that a page is loading until it arrives", async () => {
 it("says that a page is loading until the interface has drawn something", async () => {
   await startWithServers();
   const seen = () => ask("run", 2, "document.body.innerText.trim()");
-  slow = [];
-  // The page that is open goes away at once. The next one arrives from the app's files, and the server takes its time.
-  const count = loads.length;
-  await ask("menu", "View", "Reload page");
-  assert.ok(await until(() => loads.length > count, 5000));
-  await eventually(() => ask("order"), [0, 2]);
-  await eventually(seen, "Loading…");
-  await until(() => slow!.length > 0, 5000);
-  const answers = slow;
-  slow = null;
-  for (const answer of answers) answer();
-  await showsPage(2, home);
-  assert.doesNotMatch(await seen(), /Loading…/);
+  /** How bright the text and what is behind it are, from 0 to 1 as WCAG counts it. A canvas turns every way to write a colour into numbers. */
+  const brightness = (): Promise<[text: number, behind: number]> => ask("run", 2, `(() => {
+    const paint = document.createElement("canvas").getContext("2d");
+    return [getComputedStyle(document.querySelector("[role=status]")).color, getComputedStyle(document.body).backgroundColor].map(colour => {
+      paint.fillStyle = colour;
+      paint.fillRect(0, 0, 1, 1);
+      const [red, green, blue] = [...paint.getImageData(0, 0, 1, 1).data].map(value => (value /= 255) <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    });
+  })()`);
+  for (const theme of ["dark", "light"]) {
+    // A page takes the theme when it loads.
+    await ask("theme", theme);
+    slow = [];
+    // The page that is open goes away at once. The next one arrives from the app's files, and the server takes its time.
+    await arrives(() => ask("menu", "View", "Reload page"));
+    await eventually(() => ask("order"), [0, 2]);
+    await eventually(seen, "Loading…");
+    const [text, behind] = await brightness();
+    assert.equal(text > behind, theme === "dark");
+    const contrast = (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05);
+    assert.ok(contrast >= 4.5, `The text can hardly be read in the ${theme} theme: ${contrast}`);
+    await until(() => slow!.length > 0, 5000);
+    const answers = slow;
+    slow = null;
+    for (const answer of answers) answer();
+    await showsPage(2, home);
+    assert.doesNotMatch(await seen(), /Loading…/);
+  }
 });
 
 it("keeps the keyboard in the menu when a page arrives", async () => {
