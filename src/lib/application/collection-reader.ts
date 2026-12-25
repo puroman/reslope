@@ -11,7 +11,7 @@ import { sitesInScope } from "@/lib/sharing/scopes";
 /** A shared folder or collection as this visitor may see it. It never hints at artifacts they cannot open. */
 export async function sharingCollection(request: Request, token: string) {
   const [scope] = await rbacQuery(
-    `SELECT sc.owner_id,sc.folder_id,f.name,u.display_name FROM sharing_scopes sc JOIN users u ON u.id=sc.owner_id AND u.disabled_at IS NULL
+    `SELECT sc.owner_id,sc.folder_id,f.name,u.public_display_name FROM sharing_scopes sc JOIN users u ON u.id=sc.owner_id AND u.disabled_at IS NULL
        LEFT JOIN folders f ON f.id=sc.folder_id WHERE sc.token=$1 AND sc.enabled=1`,
     [token],
   );
@@ -30,7 +30,7 @@ export async function sharingCollection(request: Request, token: string) {
   }
   if (!items.length) return { state: session ? "empty" : "login", items };
   return {
-    state: "ready", name: scope.name ?? "My entire collection", owner: scope.display_name, items,
+    state: "ready", name: scope.name ?? "My entire collection", owner: scope.public_display_name, items,
     folders: folders.map(({ id, name }) => ({ id, name, count: items.filter(item => item.folderId === id).length })).filter(({ count }) => count > 0),
   };
 }
