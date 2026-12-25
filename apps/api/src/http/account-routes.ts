@@ -1,4 +1,5 @@
-import { identityRouter, withParam, withRequest } from "./identity-router";
+import { identityRouter, withParam, withParams, withRequest } from "./identity-router";
+import * as adminArtifact from "@/lib/application/account/admin-artifact";
 import * as adminLog from "@/lib/application/account/admin-log";
 import * as admin from "@/lib/application/account/administration";
 import * as adminOverview from "@/lib/application/account/admin-overview";
@@ -26,6 +27,21 @@ import * as tenantViewerAccess from "@/lib/application/account/tenant-viewer-acc
 import * as folders from "@/lib/application/account/filing";
 import * as sites from "@/lib/application/account/inventory";
 
+/** Somebody else's artifact, for an administrator with a reason. */
+function administeredArtifact() {
+  const item = "/api/v1/admin/artifacts/:slug", link = item + "/shares/:shareId";
+  return {
+    [item + "/download"]: { GET: withParams(adminArtifact.download) },
+    [item + "/sharing"]: { GET: withParams(adminArtifact.readSharing), PUT: withParams(adminArtifact.changeSharing) },
+    [item + "/main-sharing"]: { GET: withParams(adminArtifact.readMainLink), PUT: withParams(adminArtifact.changeMainLink) },
+    [item + "/shares"]: { GET: withParams(adminArtifact.listLinks), POST: withParams(adminArtifact.createLink) },
+    [link]: { PATCH: withParams(adminArtifact.changeLink), DELETE: withParams(adminArtifact.revokeLink) },
+    [link + "/grants"]: { POST: withParams(adminArtifact.invite), DELETE: withParams(adminArtifact.uninvite) },
+    [item + "/bindings"]: { GET: withParams(adminArtifact.listRoles), POST: withParams(adminArtifact.giveRole) },
+    [item + "/bindings/:id"]: { PATCH: withParams(adminArtifact.changeRole), DELETE: withParams(adminArtifact.takeRole) },
+  };
+}
+
 export function accountRoutes() {
   return identityRouter({
     "/api/v1/admin/log": { GET: withRequest(adminLog.GET) },
@@ -36,6 +52,7 @@ export function accountRoutes() {
     "/api/v1/admin/settings": { GET: withRequest(adminSettings.GET), PUT: withRequest(adminSettings.PUT) },
     "/api/v1/admin/artifacts": { GET: withRequest(adminSites.GET) },
     "/api/v1/admin/artifacts/:slug": { PATCH: withParam("slug", adminSite.PATCH), DELETE: withParam("slug", adminSite.DELETE) },
+    ...administeredArtifact(),
     "/api/v1/admin/artifacts/:slug/owner": { POST: withParam("slug", adminSiteOwner.POST) },
     "/api/v1/admin/tag-groups": { GET: withRequest(adminTagGroups.GET), POST: withRequest(adminTagGroups.POST), DELETE: withRequest(adminTagGroups.DELETE) },
     "/api/v1/admin/tenants/availability": { GET: withRequest(organisations.availability) },
