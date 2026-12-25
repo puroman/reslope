@@ -56,7 +56,7 @@ export function notifying(session: Session) {
       const { rows, more } = await read(await open(), rows => rows.length >= limit, unread, cursor), shown = rows.slice(0, limit), last = shown.at(-1);
       const nextCursor = last && (more || rows.length > limit) ? last.createdAt + ":" + last.id : null;
       emit({ notifications: shown.map(view), nextCursor }, () => shown.length ? shown.forEach(row => io.out(text(row))) : say([t(unread ? "No unread notifications." : "No notifications.")]));
-      if (nextCursor) io.err(t("Next page: {command}", { command: next(["notifications list", ...unread ? ["--unread"] : [], "--limit " + limit, "--cursor " + quote(nextCursor), ...json() ? ["--json"] : []].join(" ")) }));
+      if (nextCursor) io.err(oneLine(t("Next page: {command}", { command: next(["notifications list", ...unread ? ["--unread"] : [], "--limit " + limit, "--cursor " + quote(nextCursor), ...json() ? ["--json"] : []].join(" ")) })));
     });
   group.command("mark-read").description(t("Mark notifications as read")).argument("[id...]", t("IDs from notifications list")).option("--all", t("all up to the newest one there is now"))
     .action(async (names: string[], { all }: { all?: true }) => {

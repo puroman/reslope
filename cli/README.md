@@ -656,16 +656,16 @@ reslope notifications mark-read --all
   here. It needs no extra powers and gets none: it does what your everyday sign-in does, until you end it. The token goes only
   into the new file, which only you can read, for example for `RESLOPE_TOKEN="$(cat backup.token)"`. An existing file is
   refused before the browser opens. If another account approves or the file cannot be written, the token is ended.
-- **`apps`** shows what each connected app may do: `read`, `change` or `full`, which is everything you can do in the browser. An
-  app without a `host` chose its own name.
+- **`apps`** shows what each connected app may do: `read`, `change` or `full`, which is everything you can do in the browser. The
+  host stands before the name. An app without a `host` chose its name itself, and the list says so.
 - **`connectors disconnect`** is for the owner of the artifact. The connector stops until its owner connects it again in the
   browser. Data that it brought stays. A key stays valid at the other service until you end it there.
 - **`notifications`** works with the everyday sign-in, on a server with the feature `token-notifications`. Listing marks nothing
   as read. `mark-read --all` marks what is there when it looks, so one that arrives meanwhile stays unread.
 - **Questions:** `tokens revoke`, `apps disconnect` and `connectors disconnect` ask in a terminal. Elsewhere and with `--json`
   they need `--yes`.
-- **A lost answer** is never reported as done. Several tokens, apps or notifications go one by one, up to the first that fails
-  (exit code 5), and `--json` has what is certain, unclear and left.
+- **A lost answer** is never reported as done, and neither is "not found" (404): look at the list then. Several tokens, apps or
+  notifications go one by one, up to the first that fails (exit code 5), and `--json` has what is certain, unclear and left.
 
 ## Administer a server
 

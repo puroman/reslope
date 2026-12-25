@@ -1,18 +1,17 @@
 /** `reslope tokens` and `reslope apps`: what else can act for me on the server. And `connectors disconnect`. */
 import { constants } from "node:fs";
-import { access, lstat } from "node:fs/promises";
-import { dirname } from "node:path";
+import { access, lstat, open as openFile, realpath, rm } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { InvalidArgumentError } from "commander";
 import { dropPowers } from "./accounts.js";
 import { adminTools, count, when } from "./admin-shared.js";
-import { store, taken } from "./admin-file.js";
 import type { Session } from "./cli.js";
-import type { AppRow, ReslopeClient, TokenRow } from "./client.js";
+import { ApiError, type AppRow, type ReslopeClient, type TokenRow } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { tools } from "./library.js";
 import { asking } from "./login.js";
 import { answer, CliError, EXIT, usage } from "./outcome.js";
-import { approved } from "./powers.js";
+import { approved, covers } from "./powers.js";
 
 interface Flags { dryRun?: true; yes?: true }
 /** Each word once. An empty one, or one of dots, would lead to another address. */
@@ -26,11 +25,22 @@ function checkName(value: string) {
   if (name && [...name].length <= 60 && !/[\p{C}\p{Zl}\p{Zp}]/u.test(name)) return name;
   throw new InvalidArgumentError(t("name the program in one line of 1 to 60 visible characters"));
 }
-/** Before a person is asked, so that no token is made that has no place. */
-async function checkPlace(file: string) {
+const taken = (file: string, exit: number) => new CliError(t("{file} exists already. Name a new file.", { file }), exit);
+/** Before a person is asked, so that no token is made that has no place. Gives the real one: a link in the path can change meanwhile. */
+async function placeFor(file: string) {
   if (!file.trim() || file === "-") usage("The token is written only to a new file, never to the output. Name one with --out FILE");
-  if (await lstat(file).catch(() => null)) throw taken(file);
-  await access(dirname(file), constants.W_OK).catch(() => usage(t("The folder of {file} is not there, or you cannot write to it", { file })));
+  if (await lstat(file).catch(() => null)) throw taken(file, EXIT.usage);
+  try {
+    const folder = await realpath(dirname(file));
+    await access(folder + "/.", constants.W_OK | constants.X_OK);
+    return join(folder, basename(file));
+  } catch { return usage(t("The folder of {file} is not there, or you cannot write to it", { file })); }
+}
+/** Straight into the new file, so that the token is never in a second one. */
+async function writeSecret(file: string, text: string) {
+  const handle = await openFile(file, "wx", 0o600).catch((error: NodeJS.ErrnoException) => { throw error.code === "EEXIST" ? taken(file, EXIT.failed) : error; });
+  try { await handle.writeFile(text).finally(() => handle.close()); }
+  catch (error) { await rm(file, { force: true }); throw error; }
 }
 const used = (at: number | null) => at ? t("last used {date}", { date: when(at) }) : t("never used");
 
@@ -40,9 +50,10 @@ function appView({ id, clientName: name, clientHost: host, scope, connectedAt, l
   const words = scope.split(/\s+/), may: keyof typeof powersOfApp = words.includes("session") ? "full" : words.includes("artifacts:write") ? "change" : "read";
   return { id, name, host, access: may, connectedAt, lastUsedAt };
 }
+/** The host comes before the name, which an app can choose freely and make look like anything. */
 const appText = (row: AppRow) => {
   const { id, name, host, access: may, connectedAt, lastUsedAt } = appView(row);
-  return [id, host ? `${name} (${host})` : name, t(powersOfApp[may]), t("since {date}", { date: when(connectedAt) }), used(lastUsedAt)].map(oneLine).join("\t");
+  return [id, host ?? t("(no address: it chose its name itself)"), name, t(powersOfApp[may]), t("since {date}", { date: when(connectedAt) }), used(lastUsedAt)].map(oneLine).join("\t");
 };
 
 /** The IDs of the tokens that this connection uses. Undefined for one that the server does not name, null for none. */
@@ -81,14 +92,12 @@ export function signIns(session: Session) {
     const order = [...ids.filter(id => id !== last), ...ids.filter(id => id === last)], found = order.map(id => rows.find(row => row.id === id)!), lines = found.map(row => "  " + text(row));
     if (dryRun) return emit({ [kind]: found.map(view), ended: [], unclear: [], notEnded: order, effects, dryRun }, () => say([t("Nothing was sent. This would happen:"), title, ...lines, ...effects]));
     await confirm([title + "?", ...lines, ...effects]);
-    const result = await inTurn(order, id => send(id).catch((error): { ok: true } => {
-      // It was there a moment ago, and the server itself says that it is over.
-      if (answer(error)?.status === 404 && answer(error)!.explained) return { ok: true };
-      throw error;
-    }), "ok", () => list), { done, unclear, left, failure } = result;
+    // Not found can mean that it ended meanwhile, or that something in front of the server answered. The list shows which.
+    const lookThere = (error: CliError) => answer(error)?.status === 404 ? new CliError(error.message, error.exitCode, { cause: error, next: list }) : error;
+    const result = await inTurn(order, send, "ok", () => list).catch(error => { throw lookThere(error); }), { done, unclear, left, failure } = result;
     await after?.(done);
     emit({ [kind]: found.map(view), ended: done, unclear, notEnded: left, effects, changed: changed(result) }, () => say([...line("Ended: {slugs}", done), ...line("May have ended: {slugs}", unclear), ...line("Not ended: {slugs}", left)]));
-    if (failure) throw failure;
+    if (failure) throw lookThere(failure);
   }
   const ending = (command: ReturnType<typeof program.command>) => command.option("--dry-run", t("show what would end, and change nothing")).option("--yes", t("do it without asking"));
 
@@ -124,15 +133,15 @@ export function signIns(session: Session) {
     .option("--no-open", t("do not try to open the browser"))
     .addHelpText("after", t("The token does what your everyday sign-in does, without extra powers, and has no end. It is never printed. This connection stays as it is. If another account approves, or the file cannot be written, the new token is ended. End it later with reslope tokens revoke."))
     .action(async (name: string, { out: file, open }: { out: string; open: boolean }) => {
-      await checkPlace(file);
+      const place = await placeFor(file);
       const signedIn = client(), { user: person } = await signedIn.me(), c = make(signedIn.baseUrl, null).setContext(context());
-      if (!person) throw new CliError("This needs a personal sign-in: the token in use belongs to no account.", EXIT.failed, { code: "personal_sign_in_required" });
+      if (!person) throw new CliError("This needs a personal sign-in: the token in use belongs to no account.", EXIT.failed, { code: "personal_sign_in_required", denied: true });
       if (!(await c.features()).includes("token-scopes")) throw new CliError(t("{base} cannot name a token for another program: its version is too old.", { base: c.baseUrl }), EXIT.failed, { code: "not_supported" });
       const start = await asking(session, open)(c, { name });
       err(t("A person has to open the link and approve, as {account}. An agent cannot.", { account: oneLine(person.email ?? person.id) }));
       const id = await approved(session, c, start, person, async ({ token, scopes }, me) => {
         if (scopes?.length) throw new CliError("The server gave the token powers that nobody asked for.", EXIT.failed, { code: "other_powers" });
-        await store(file, token + "\n", false);
+        await writeSecret(place, token + "\n");
         return me.token?.id ?? null;
       });
       emit({ created: true, id, name, file, email: person.email ?? null, baseUrl: c.baseUrl }, () => say([t("Token \"{name}\" written to {file}. Only you can read the file.", { name, file }), ...id ? [t("End it with: {command}", { command: next("tokens revoke", id) })] : []]));
@@ -161,10 +170,13 @@ export function signIns(session: Session) {
     .addHelpText("after", [t("Only the owner of the artifact can do it."), allow, asks].join(" "))
     .action(async (slug: string, name: string, { dryRun, yes }: Flags) => {
       distinct([slug], t("An artifact identifier"));
+      distinct([name], t("A connector name"));
       const confirm = confirmation(yes ?? dryRun);
       await asAdmin(async c => {
         // A token that has ended would only find no artifact here.
-        await c.me();
+        const { user, token } = await c.me();
+        // As the server refuses the removal itself, but before anything is shown or asked.
+        if (!covers(token?.scopes ?? [], "sign-ins")) throw new ApiError(user ? 403 : 401, "Sign in with a personal account", user && { code: "insufficient_scope", scope: "sign-ins" });
         const { connectors } = await c.connectors(slug), found = connectors.find(row => row.name === name);
         if (!found) throw new CliError(t("{slug} has no connector named {name}. It has: {names}", { slug, name, names: connectors.map(row => oneLine(row.name)).join(", ") || "-" }), EXIT.failed, { code: "not_found" });
         const { host, state } = found, view = { slug, connector: { name, host, state } };

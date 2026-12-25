@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
 import { signedIn } from "../src/accounts.js";
@@ -122,12 +123,19 @@ it("tokens revoke does not call it done when an answer is lost, and says what is
   expect(powerFile(dir)).toEqual([]);
 });
 
-it("tokens revoke counts a token that somebody else ended just now, but not a page in front of the server", async ({ server }) => {
-  const { terminal } = await ann(server, ["sign-ins"]), a = other(server, "A");
-  const page = await terminal(async (input, init) => init.method === "DELETE" ? new Response("<h1>No</h1>", { status: 404, headers: { "reslope-api-version": "1" } }) : fetch(input, init))("tokens", "revoke", a.id, "--yes", "--json");
-  expect(page).toMatchObject({ code: 1, value: undefined });
-  const race: Send = async (input, init) => { if (init.method === "DELETE") server.state.tokens.get(a.key)!.ended = "token_revoked"; return fetch(input, init); };
-  expect((await terminal(race)("tokens", "revoke", a.id, "--yes", "--json")).value).toMatchObject({ ended: [a.id], changed: true });
+it("tokens revoke and apps disconnect never take a 404 for an end", async ({ dir, server }) => {
+  const { terminal, power } = await ann(server, ["sign-ins"]), a = other(server, "A"), b = other(server, "B");
+  server.state.apps = [{ id: "app_1", clientName: "Reader", clientHost: null, scope: "artifacts:read", connectedAt: 1000, lastUsedAt: null }];
+  // Something in front of the server answers, like the server or as a page, with its header or without.
+  for (const reply of [() => Response.json({ error: "Not found" }, { status: 404 }), () => Response.json({ error: "No active token with this id" }, { status: 404, headers: { "reslope-api-version": "1" } }), () => new Response("<h1>No</h1>", { status: 404 })]) {
+    const cli = terminal(async (input, init) => init.method === "DELETE" ? reply() : fetch(input, init));
+    for (const [list, ...args] of [["tokens list", "tokens", "revoke", tokenId(power)], ["tokens list", "tokens", "revoke", a.id, tokenId(power)], ["apps list", "apps", "disconnect", "app_1"]])
+      expect(await cli(...args, "--yes", "--json"), args.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "not_found", next: expect.stringMatching(new RegExp(` ${list}$`)) } });
+  }
+  expect([powerFile(dir).length, works(server, power), works(server, a.key)]).toEqual([1, true, true]);
+  const second = terminal(async (input, init) => init.method === "DELETE" && input.includes(b.id) ? Response.json({ error: "Not found" }, { status: 404 }) : fetch(input, init));
+  expect(await second("tokens", "revoke", a.id, b.id, tokenId(power), "--yes", "--json")).toMatchObject({ code: 5, value: { ended: [a.id], unclear: [], notEnded: [b.id, tokenId(power)] }, error: { next: expect.stringMatching(/ tokens list$/) } });
+  expect(powerFile(dir)).toHaveLength(1);
 });
 
 it("RESLOPE_TOKEN goes first: its own token is named so, and the operator token is refused", async ({ dir, server }) => {
@@ -161,7 +169,7 @@ it("tokens create writes an ordinary token to a private file and shows it nowher
 it("tokens create refuses a bad name or place before the browser opens", async ({ dir, server }) => {
   const { cli } = await ann(server), taken = put(dir, "taken", "mine"), folder = join(dir, "closed");
   mkdirSync(folder, { mode: 0o500 });
-  for (const [name, ...rest] of [["Backup"], ["Backup", "--out", taken], ["Backup", "--out", dir], ["Backup", "--out", "-"], ["Backup", "--out="], ["Backup", "--out", join(dir, "none/x")], ["Backup", "--out", join(folder, "x")],
+  for (const [name, ...rest] of [["Backup"], ["Backup", "--out", taken], ["Backup", "--out", dir], ["Backup", "--out", "-"], ["Backup", "--out="], ["Backup", "--out", join(dir, "none/x")], ["Backup", "--out", join(folder, "x")], ["Backup", "--out", join(taken, "x")],
     ["", "--out", join(dir, "x")], ["a\nb", "--out", join(dir, "x")], ["a".repeat(61), "--out", join(dir, "x")]])
     expect(await cli("tokens", "create", name, ...rest, "--json"), [name, ...rest].join(" ")).toMatchObject({ code: 2, opened: [], error: { code: "usage" } });
   expect((await cli("tokens", "create", "Backup", "--out", taken)).err).toMatch(/exists already\. Name a new file\.$/);
@@ -178,28 +186,55 @@ it("tokens create ends the new token when it cannot be kept", async ({ dir, serv
   expect([existsSync(file), works(server, last())]).toEqual([false, false]);
   server.state.loginEmail = ANN;
   const late: Send = async (input, init) => { if (input.endsWith("/device/poll")) writeFileSync(file, "theirs"); return fetch(input, init); };
-  expect(await terminal(late)(...args)).toMatchObject({ code: 1, error: { message: expect.stringMatching(/exists already[^]*new token was ended/) } });
+  const appeared = await terminal(late)(...args);
+  expect(appeared.error).not.toHaveProperty("next");
+  expect(appeared).toMatchObject({ code: 1, error: { code: "failed", message: expect.stringMatching(/exists already[^]*new token was ended/) } });
   expect([readFileSync(file, "utf8"), works(server, last()), readdirSync(dir).filter(name => name.startsWith("x."))]).toEqual(["theirs", false, []]);
   const extra = args.with(4, join(dir, "y")), offline: Send = async (input, init) => { if (init.method === "DELETE") throw new TypeError("connection lost"); return input.endsWith("/device/poll") ? Response.json({ ...await (await fetch(input, init)).json(), scopes: ["admin"] }) : fetch(input, init); };
   expect(await terminal(offline)(...extra)).toMatchObject({ code: 1, error: { code: "other_powers", message: expect.stringMatching(/still works on the server\. End it in the browser: .*\/account\?tab=tokens/) } });
   expect(existsSync(join(dir, "y"))).toBe(false);
 });
 
+it("tokens create writes to the folder that it checked, and leaves no part of a file", async ({ dir, server }) => {
+  const { terminal, cli } = await ann(server), [good, bad, link] = ["good", "bad", "link"].map(name => join(dir, name)), last = () => [...server.state.tokens.keys()].at(-1)!;
+  mkdirSync(good);
+  mkdirSync(bad);
+  symlinkSync(good, link);
+  const swap: Send = async (input, init) => { if (input.endsWith("/device/poll")) { rmSync(link); symlinkSync(bad, link); } return fetch(input, init); };
+  expect((await terminal(swap)("tokens", "create", "Backup", "--out", join(link, "x"))).code).toBe(0);
+  expect([readdirSync(bad), readdirSync(good), readFileSync(join(good, "x"), "utf8")]).toEqual([[], ["x"], last() + "\n"]);
+
+  const probe = await open(join(dir, "probe"), "w"), full = vi.spyOn(Object.getPrototypeOf(probe), "writeFile").mockRejectedValueOnce(new Error("no space left"));
+  await probe.close();
+  expect(await cli("tokens", "create", "Backup", "--out", join(good, "y"), "--json")).toMatchObject({ code: 1, error: { message: expect.stringMatching(/no space left[^]*new token was ended/) } });
+  expect([full.mock.calls.length, readdirSync(good), works(server, last())]).toEqual([1, ["x"], false]);
+});
+
+it("tokens create says when the server does not know the token in RESLOPE_TOKEN", async ({ dir, server }) => {
+  const { cli } = await ann(server), args = ["tokens", "create", "Backup", "--out", join(dir, "x"), "--json"];
+  vi.stubEnv("RESLOPE_TOKEN", "wrong-token");
+  const unknown = await cli(...args);
+  expect(unknown).toMatchObject({ code: 3, opened: [], error: { code: "token_unknown" } });
+  expect(unknown.error).not.toHaveProperty("next");
+  vi.stubEnv("RESLOPE_TOKEN", server.state.operatorToken);
+  expect(await cli(...args)).toMatchObject({ code: 1, opened: [], error: { code: "personal_sign_in_required" } });
+});
+
 it("apps list says in plain words what each may do, and disconnect ends what was named", async ({ server }) => {
   const { cli, terminal } = await ann(server, ["sign-ins"]);
   const row = (id: string, clientName: string, scope: string, clientHost: string | null = null) => ({ id, clientName, clientHost, scope, connectedAt: 1000, lastUsedAt: null });
-  server.state.apps = [row("app_1", nasty, "artifacts:read openid"), row("app_2", "ChatGPT", "artifacts:read artifacts:write", "chatgpt.example"), row("app_3", "Desktop", "session")];
+  server.state.apps = [row("app_1", nasty, "artifacts:read openid"), row("app_2", "ChatGPT", "artifacts:read artifacts:write", "chatgpt.example"), row("app_3", "ChatGPT (chatgpt.example)", "session")];
   const { value } = await cli("apps", "list", "--json");
   expect(value.apps.map((app: { access: string }) => app.access)).toEqual(["read", "change", "full"]);
   expect(value.apps[1]).toEqual({ id: "app_2", name: "ChatGPT", host: "chatgpt.example", access: "change", connectedAt: 1000, lastUsedAt: null });
-  expect((await cli("apps", "list")).out).toMatch(/^3 connected apps\n[^\n]*only read your artifacts[^\n]*\napp_2\tChatGPT \(chatgpt\.example\)\tread and change your artifacts\tsince 1970[^\n]*\tnever used\n[^\n]*everything you can do in the browser/);
+  expect((await cli("apps", "list")).out).toMatch(/^3 connected apps\n[^\n]*only read your artifacts[^\n]*\napp_2\tchatgpt\.example\tChatGPT\tread and change your artifacts\tsince 1970[^\n]*\tnever used\napp_3\t\(no address: it chose its name itself\)\tChatGPT \(chatgpt\.example\)\teverything you can do in the browser/);
   expect((await cli("apps", "disconnect", "app_1", "--json")).code).toBe(2);
   expect(await cli("apps", "disconnect", "app_1", "nope", "--yes", "--json")).toMatchObject({ code: 1, error: { code: "not_found" } });
   expect((await cli("apps", "disconnect", "app_1", "--dry-run")).out).toContain("Nothing was sent");
   expect(sent(server)).toEqual([]);
   const asked: string[] = [];
   expect(await terminal(undefined, async question => { asked.push(question); return "yes"; })("apps", "disconnect", "app_1")).toMatchObject({ code: 0, out: "Ended: app_1" });
-  expect(asked[0]).toMatch(/^Disconnect 1 app\?\n[^]*What it published or changed stays/);
+  expect(asked[0]).toMatch(/^Disconnect 1 app\?\n[^\n]*chose its name itself[^]*What it published or changed stays/);
   expect(await terminal(losing("app_2"))("apps", "disconnect", "app_2", "app_3", "--yes", "--json")).toMatchObject({ code: 5, value: { ended: [], unclear: ["app_2"], notEnded: ["app_3"] }, error: { next: expect.stringMatching(/ apps list$/) } });
 });
 
@@ -211,7 +246,7 @@ it("connectors disconnect removes a stored key once it is confirmed, and says wh
   state.requests = [];
   const args = ["connectors", "disconnect", slug, "metrics"];
   expect((await cli(...args, "--json")).code).toBe(2);
-  expect((await cli("connectors", "disconnect", "..", "metrics", "--yes")).code).toBe(2);
+  for (const names of [["..", "metrics"], [slug, ".."], [slug, "."], [slug, ""]]) expect((await cli("connectors", "disconnect", ...names, "--yes")).code, names.join()).toBe(2);
   expect(state.requests).toEqual([]);
   expect((await cli(...args, "--dry-run", "--json")).value).toMatchObject({ slug, connector: { name: "metrics", host: "api.example.com" }, changed: true, dryRun: true });
   expect(await cli("connectors", "disconnect", slug, "other", "--yes", "--json")).toMatchObject({ code: 1, error: { code: "not_found", message: expect.stringContaining("It has: metrics") } });
@@ -236,6 +271,20 @@ it("connectors disconnect removes a stored key once it is confirmed, and says wh
   expect(await cli(...args, "--yes", "--json")).toMatchObject({ code: 3, error: { code: "token_revoked", next: expect.stringMatching(/login --allow sign-ins$/) } });
 });
 
+it("connectors disconnect stops before it shows or asks anything without the power sign-ins", async ({ server }) => {
+  const { terminal } = await ann(server), mine = other(server, "Mine").key, asked: string[] = [], cli = terminal(undefined, async question => { asked.push(question); return "yes"; });
+  const { slug } = await new ReslopeClient({ baseUrl: server.url, token: mine }).createPaste("<p>Tide</p>");
+  for (const [token, code, word] of [[mine, 3, "insufficient_scope"], ["wrong-token", 3, "token_unknown"], [server.state.operatorToken, 1, "personal_sign_in_required"]] as const) for (const addedAt of [1000, null]) {
+    vi.stubEnv("RESLOPE_TOKEN", token);
+    server.state.connectors.set(slug, [{ name: "metrics", host: "api.example.com", state: "live", addedAt }]);
+    server.state.requests = [];
+    for (const flag of [["--dry-run"], ["--yes"]]) expect(await cli("connectors", "disconnect", slug, "metrics", ...flag, "--json"), word).toMatchObject({ code, value: undefined, error: { code: word } });
+    expect((await cli("connectors", "disconnect", slug, "metrics")).code).toBe(code);
+    expect(server.state.requests.filter(row => !row.path.endsWith("/auth/me"))).toEqual([]);
+  }
+  expect(asked).toEqual([]);
+});
+
 const message = (n: number, more: object = {}) => ({ id: "ntf_" + n, createdAt: n * 1000, readAt: null, available: true as const, threadId: "thr_1", messageId: "msg_" + n, author: "Bob", agent: false, mentioned: n % 2 === 0,
   excerpt: "Tide " + n, siteTitle: "Report", versionNumber: 2, shared: false, shareLabel: null, ...more });
 
@@ -255,6 +304,8 @@ it("notifications list goes through the pages with the everyday sign-in", async 
   expect((await cli("notifications", "list")).out).toMatch(/^ntf_8\t[^\n]*\tunread\tSomebody mentioned you in [^\n]*\n[^\n]*Bob \(through an agent\) replied in "Report", v2\t\(only an image\)\n[^\n]*\tread\t[^]*cannot be opened any more/);
   expect((await cli("notifications", "list", "--cursor", "soon")).code).toBe(2);
   expect(state.notifications.filter(row => row.readAt === null)).toHaveLength(7);
+  state.notifications.unshift(message(9, { id: nasty }));
+  expect((await cli("notifications", "list", "--limit", "1", "--json")).err).toMatch(/^Next page: .*--cursor '9000:Eve /);
   state.features = [];
   expect(await cli("notifications", "list", "--json")).toMatchObject({ code: 1, error: { code: "not_supported" } });
 });
