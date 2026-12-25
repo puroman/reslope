@@ -58,7 +58,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Choosing the official version in the library or while uploading is gone.** Use `reslope versions official`, or `--official` when you publish.
 - **The filters for format, sharing, drafts and retired artifacts are gone from the library.** Their old addresses still work, and the title then says that the list is filtered. Your own drafts and retired artifacts always show in All and Yours.
 - **The theme button beside the title is gone.** The theme is in Settings.
-- **The list of running and finished uploads is gone.** The progress shows where you upload, and a finished upload is in your library. Settings lists only those that failed.
+- **The list of running and finished uploads is gone.** The progress shows where you upload, and a finished upload is in your library. Settings lists only those that failed. In a terminal, use `reslope uploads list`.
 - **The agent guide no longer has tabs for each client and a form for tokens.** Create a token in Settings. The configuration for each client is in the [MCP guide](docs/MCP.md) and the [command line guide](cli/README.md).
 - **Share does less, and the command line does the rest.** These left Share:
   - The forms for separate links: `reslope access links list`, `create`, `update` and `revoke`. Share still says how many there are.
