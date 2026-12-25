@@ -15,6 +15,7 @@ import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js
 import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
   type LinkMode, type Me, type ShareLink, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
 import type { DataFilter, DataPage, DataReadLevel } from "./data-contract.js";
+import { copying, exportWithData, identifier, setDataCopy, transferring } from "./copy-transfer.js";
 import { dataObject, importData, parseImport, parseJson } from "./data-import.js";
 import { filteredFind, filterOptions, type Filters } from "./find-filters.js";
 import { jsonText, oneLine, t } from "./i18n.js";
@@ -887,12 +888,7 @@ function revisions(s: Session) {
         throw advised(error);
       }
     });
-  program.command("fork").description(t("Copy a remote artifact into a new independent artifact, leaving its source unchanged"))
-    .argument("<slug>")
-    .action(async (slug: string) => {
-      const c = client();
-      emit(await c.fork(slug), r => out(`Copied ${slug}: ${c.absolute(r.url)}`));
-    });
+  copying(s);
 }
 
 /** The server's message, with what to change in the call below it. */
@@ -1017,19 +1013,24 @@ function library(s: Session) {
         if (r.newTags.length) out("new (not used elsewhere yet): " + r.newTags.join(", "));
       });
     });
-  type Settings = { title?: string; description?: string; tags?: string; folder?: string; confirm?: true; dryRun?: true };
-  program.command("set").description(t("Change an artifact's title, description, tags or folder; creates no version"))
+  type Settings = { title?: string; description?: string; tags?: string; folder?: string; dataCopy?: "on" | "off"; confirm?: true; dryRun?: true };
+  program.command("set").description(t("Change an artifact's title, description, tags, folder or whether others may copy its data; creates no version"))
     .argument("<slug...>", t("artifact identifier; several, up to 100, only with --folder alone"))
     .option("-t, --title <title>", t("new display title"))
     .option("--description <text>", t("one-line description, up to 200 characters; \"\" removes it"))
     .option("--tags <list>", t("the complete new set, comma-separated, e.g. project:cloud,type:report; \"\" removes all"))
     .option("--folder <id>", t("folder ID from folders list, or none to unfile"))
+    .addOption(new Option("--data-copy <state>", t("alone, for one artifact: whether the shared data can be copied with fork --with-data; only the owner can set it")).choices(["on", "off"]))
     .option("--confirm", t("with --folder alone: move also if that changes how an artifact is shared"))
     .option("--dry-run", t("with --folder alone: show what the move would change, and change nothing"))
     .addHelpText("after", t("Several artifacts move together or not at all. Moving into a shared folder replaces the access of an artifact, also one that you set by hand. Moved out, what followed the folder follows your shared library or your sharing defaults, and what you set by hand stays as it is. If sharing changes, the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding."))
     .action(async (names: string[], flags: Settings) => {
-      const { title, description, tags, folder, confirm, dryRun } = flags, [slug, ...more] = new Set(names), alone = [title, description, tags].every(value => value === undefined);
-      if ([title, description, tags, folder].every(value => value === undefined)) usage("Give at least one of --title, --description, --tags or --folder");
+      const { title, description, tags, folder, dataCopy, confirm, dryRun } = flags, [slug, ...more] = new Set(names), alone = [title, description, tags].every(value => value === undefined);
+      if (dataCopy) {
+        if (more.length || [title, description, tags, folder, confirm, dryRun].some(value => value !== undefined)) usage("--data-copy stands alone, for one artifact. Make the other changes in a call of their own");
+        return setDataCopy(s, input(() => identifier(slug)), dataCopy === "on");
+      }
+      if (alone && folder === undefined) usage("Give at least one of --title, --description, --tags, --folder or --data-copy");
       if (title !== undefined && !title.trim()) usage("--title cannot be empty");
       if (folder !== undefined && !folder.trim()) usage("--folder needs a folder ID or none");
       if ((confirm || dryRun) && (!alone || folder === undefined)) usage("--confirm and --dry-run are only for --folder alone");
@@ -1328,18 +1329,19 @@ function sharing(s: Session) {
       }
     });
   program.command("export").description(t("Download the current version as a zip; prints the version id for --expected-version"))
-    .argument("<slug>").option("--version-id <id>", t("export this exact authorized version")).option("-o, --out <file>", t("output file (default <slug>.zip)"))
+    .argument("<slug>", undefined, identifier).option("--version-id <id>", t("export this exact authorized version"), identifier).option("-o, --out <file>", t("output file (default <slug>.zip)"))
+    .addOption(new Option("--with-data", t("add the shared data as .artifact-data/snapshot.sqlite, to a new file that only you can read (default <slug>-with-data.zip); you must manage the data")).conflicts("manifest"))
     .option("--manifest", t("return the file list, version and capability declaration as JSON"))
-    .action(async (slug: string, flags: { out?: string; manifest?: boolean; versionId?: string }) => {
-      const c = client();
+    .action(async (slug: string, flags: { out?: string; manifest?: boolean; versionId?: string; withData?: true }) => {
+      const c = client(), { withData } = flags;
       if (flags.manifest) {
         const body = JSON.stringify(await c.exportManifest(slug, flags.versionId), null, 2);
         return flags.out ? writeFile(flags.out, body + "\n") : out(body);
       }
-      const file = flags.out ?? slug + ".zip";
-      const { versionId, zip } = await c.export(slug, flags.versionId);
-      await writeFile(file, zip);
-      emit({ slug, versionId, file, bytes: zip.byteLength }, r => out(`${file} (${mb(r.bytes)}), version ${versionId}`));
+      const file = flags.out ?? slug + (withData ? "-with-data.zip" : ".zip");
+      const { versionId, zip } = await (withData ? exportWithData(c, slug, file, flags.versionId) : c.export(slug, flags.versionId));
+      if (!withData) await writeFile(file, zip);
+      emit({ slug, versionId, file, bytes: zip.byteLength, withData }, r => out(`${file} (${mb(r.bytes)}), version ${versionId}` + (withData ? t(". It holds what people entered; only you can read the file.") : "")));
     });
   const connectors = program.command("connectors").description(t("Inspect and run Live connectors"));
   const iso = (ms: number | null) => ms == null ? null : new Date(ms).toISOString();
@@ -1553,6 +1555,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
       emit(await client().rename(slug, title), r => out(`Renamed ${slug} to ${r.title}`));
     });
   deleting(s);
+  transferring(s);
   program.command("mcp")
     .description(t("Run a local MCP server over stdio that forwards to this server's /mcp with this CLI's credential"))
     .action(async () => {

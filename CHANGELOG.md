@@ -24,6 +24,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Find what the website's library finds from the command line.** `reslope find` filters by folder, kind, pins, access and what others share with you, and sorts by title. In a search, `--current` leaves out retired and replaced work and drafts of other people; your own drafts stay, marked as such. `find --collection` opens a shared folder or library by its link, also without signing in. ([details](cli/README.md#filter-your-library))
 - **See and end what can act for you, from the command line.** `reslope tokens` lists your personal tokens, ends them, and makes one for another program after you approve it in the browser. `reslope apps` lists and disconnects connected apps, `reslope connectors disconnect` removes the key of a Live connector, and `reslope notifications` shows your notifications and marks them as read. ([details](cli/README.md#your-tokens-apps-and-notifications))
 - **Publish and file in one command.** `reslope publish` takes `--tag`, a feed card and `--folder`. Everything is checked before anything is published, and a shared folder is refused, because filing there changes who can open the artifact. ([details](cli/README.md#publish-and-file-in-one-command))
+- **Copy an artifact with its shared data, and hand one over, from the command line.** `reslope fork` takes `--with-data` and `--version-id`, and `--check` shows first what can be copied. `reslope set --data-copy off` stops others from copying the data, `reslope export --with-data` saves it with the files, and `reslope transfer SLUG --to EMAIL` gives an artifact a new owner. ([details](cli/README.md#copy-an-artifact-with-its-data))
 
 ### Changed
 
@@ -43,9 +44,6 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Back in the browser returns to the place before in the library.** Before, a place, folder or tag from the sidebar replaced the one you came from.
 - **An error page no longer shows instructions meant for agents.** Agents still find them in the page source and in the answer of the server. ([#212](https://github.com/puroman/reslope/issues/212))
 - **Settings shows no value that it could not load.** It says so and offers to try again. Before, it could show the text of the server's error.
-
-### Fixed
-
 - **A refused publication key now says what to do.** If the key of `reslope publish` or `update` belongs to other files or options, or to a cancelled upload, the command says that this attempt published nothing, how to see what the key published, and to choose a new `--operation-key`.
 
 ## 0.3.5 (2026-12-25)
