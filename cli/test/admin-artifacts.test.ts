@@ -280,7 +280,7 @@ it("passes on the refusal and says who may", async ({ server }) => {
   const row = server.state.artifact("Tide", null, { slug: "plan" }), before = row(), personal = server.token("ann@example.com");
   for (const command of [["list"], ...changes.map(({ command, args }) => [command, "plan", ...args]), ["set-owner", "plan", "ann@example.com", "--yes"]]) {
     const { error, ...rest } = await artifacts(server, { token: personal })(...command, "--json");
-    expect({ ...rest, error }, command.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringContaining("only the operator token") } });
+    expect({ ...rest, error }, command.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringContaining("the operator token administers a server") } });
     expect(error).not.toHaveProperty("next");
     expect(rest.err).not.toContain(personal);
   }

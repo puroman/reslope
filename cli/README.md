@@ -502,8 +502,9 @@ reslope data export SLUG -o reviews.sqlite
 
 ## Administer a server
 
-These commands need the operator token of the server, its `RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. A personal
-sign-in does not administer from the command line, whatever its role. Accounts with a verified address in
+These commands need the operator token of the server, its `RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. An
+ordinary personal sign-in does not administer from the command line, whatever its role. A personal token of an
+administrator does if it was [given the power `admin`](../docs/API.md#give-a-token-extra-powers). Accounts with a verified address in
 `RESLOPE_ADMIN_EMAILS` use the administration pages in the browser. The server decides; the commands pass on its refusal.
 
 ```bash
