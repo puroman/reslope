@@ -137,6 +137,8 @@ app.on("web-contents-created", (_event, contents) => {
 });
 
 const actions = {
+  /** Runs several actions at the same moment. Between two messages from the test, the app could finish the first. */
+  together: (...calls) => { for (const [action, ...values] of calls) actions[action](...values); },
   /** Clicks a point of a view with the mouse. */
   async click(view, x, y) {
     for (const type of ["mousePressed", "mouseReleased"]) await actions.mouse(view, type, x, y);
