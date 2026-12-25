@@ -53,6 +53,8 @@ export default function Layout() {
           }),
         }}>
           <Stack.Screen name="welcome" options={{ animation: "none" }} />
+          {/* An iPhone goes back with a swipe anywhere. An artifact can have its own use for that, so here only the edge counts. */}
+          <Stack.Screen name="artifact/[slug]" options={{ fullScreenGestureEnabled: false }} />
           {/* On an iPhone a page that covers the others keeps the title that it opens with. */}
           <Stack.Screen name="add-server" options={{ presentation: "fullScreenModal", headerShown: true, title: t("Add server") }} />
         </Stack>
