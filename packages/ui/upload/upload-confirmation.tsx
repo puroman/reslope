@@ -20,17 +20,18 @@ const READERS: Record<Audience, string> = {
   public: "Everyone will be able to find and open it.",
 };
 
-/** Who can open the next upload. Without an account the server decides and does not say, so nothing is promised. */
-function useNextAudience(guest: boolean) {
-  const { json } = useUi();
-  const [audience, setAudience] = useState<Audience | undefined>(guest ? "private" : undefined);
+/** Says who can open the next upload. Without an account the server decides and does not say, so nothing is promised. */
+function useReaders(guest: boolean) {
+  const { t, json } = useUi();
+  const [next, setNext] = useState<Awaited<ReturnType<typeof readNewArtifactPolicy>>>(null);
   useEffect(() => {
     if (guest) return;
     let current = true;
-    readNewArtifactPolicy(json).then(next => { if (current) setAudience(next?.policy.audience); }, () => {});
+    readNewArtifactPolicy(json).then(answer => { if (current) setNext(answer); }, () => {});
     return () => { current = false; };
   }, [json, guest]);
-  return audience;
+  if (guest) return t(READERS.private);
+  return next && (next.several && next.policy.audience === "tenant" ? t("Members of {workspace} will be able to open it.", { workspace: next.workspace.name }) : t(READERS[next.policy.audience]));
 }
 
 /** Asks before a new page is uploaded. Closing it any other way than with the upload button gives false. */
@@ -38,7 +39,7 @@ export function UploadConfirmation({ content, guest = false, onClose }: { conten
   const { t } = useUi();
   const [open, setOpen] = useState(true);
   const agreed = useRef(false);
-  const audience = useNextAudience(guest);
+  const readers = useReaders(guest);
   const { files, folder } = content;
   const name = folder?.name ?? (files.length === 1 ? files[0].path : countText(t, files.length, "{n} file", "{n} files"));
   return <Dialog open={open} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current); }}
@@ -52,6 +53,6 @@ export function UploadConfirmation({ content, guest = false, onClose }: { conten
       <span className="grid min-w-0"><span className="font-medium wrap-anywhere">{name}</span>
         <small className={cn("text-muted-foreground", smallText)}>{fmtBytes(sizeOf(content))}</small></span>
     </div>
-    <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{audience && t(READERS[audience])}</p>
+    <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{readers}</p>
   </Dialog>;
 }

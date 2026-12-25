@@ -297,14 +297,14 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
 
   it("says who will be able to open the upload", async () => {
     const file = await save("audience.html", "<h1>Who</h1>");
-    let library: object = {}, own = "", who = "";
+    let library: object = {}, own = "", who = "", workspaces = 1;
     await page.setRequestInterception(true);
     page.on("request", request => {
       const url = new URL(request.url());
       const answer = (body: unknown) => void request.respond({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
       if (!own || !url.pathname.startsWith("/api/v1/me/sharing/")) void request.continue();
       else if (url.pathname.endsWith("/scopes")) answer(library);
-      else answer(url.searchParams.get("tenantId") === "team a" ? { policy: { audience: own } } : { defaultTenant: { id: "team a", disabledAt: null }, tenants: [], policy: { audience: "public" } });
+      else answer(url.searchParams.get("tenantId") === "team a" ? { policy: { audience: own } } : { defaultTenant: { id: "team a", name: "Studio", disabledAt: null }, tenants: Array(workspaces).fill({}), policy: { audience: "public" } });
     });
     const sentence = async (wanted: string) => {
       await page.goto(origin + who);
@@ -318,6 +318,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     await sentence("Only you and administrators will be able to open it.");
     own = "tenant";
     await sentence("Members of this workspace will be able to open it.");
+    workspaces = 2;
+    await sentence("Members of Studio will be able to open it.");
     own = "login";
     await sentence("Signed-in users will be able to open it.");
     who = "/?guest";

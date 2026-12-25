@@ -63,10 +63,9 @@ export default function AppsAndTokens({ access, opened }: { access: ReturnType<t
   }
   async function revoke({ path, name, about }: Entry) {
     if (!await confirm({ title: t("Revoke “{name}”?", { name }), description: about + ". " + t("It stops working at once. You can’t undo this."), confirmLabel: t("Revoke"), danger: true })) return;
-    await change(async () => {
-      await json("/api/v1/me/" + path, { method: "DELETE", signal: answerInTime() });
-      if (secret && path === "tokens/" + encodeURIComponent(secret.id)) setSecret(undefined);
-    }, t("Could not revoke “{name}”. Try again.", { name }), t("If “{name}” is still in the list, revoke it again.", { name }));
+    // Whatever the server answers, nobody should copy this one any more.
+    if (secret && path === "tokens/" + encodeURIComponent(secret.id)) setSecret(undefined);
+    await change(() => json("/api/v1/me/" + path, { method: "DELETE", signal: answerInTime() }), t("Could not revoke “{name}”. Try again.", { name }), t("If “{name}” is still in the list, revoke it again.", { name }));
   }
   async function create() {
     const name = (await prompt({ title: t("New token"), label: t("Name"), required: true, confirmLabel: t("Create") }))?.trim().slice(0, 80);

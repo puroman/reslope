@@ -248,6 +248,11 @@ it("names the workspace only for a person with more than one", async () => {
   root = createRoot(host);
   await settings({ "/me/sharing/preferences": { body: { defaultTenant: workspace, tenants: [workspace, { ...workspace, id: "other" }] } } });
   expect(host.querySelector("#new-artifacts")!.textContent).toContain("Who can open them in Studio");
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await settings({ "/me/sharing/preferences": { body: { defaultTenant: workspace, tenants: [workspace, { ...workspace, id: "other" }] } },
+    "/me/sharing/scopes": { body: { enabled: true, policy: { audience: "tenant", comments: true } } } });
+  expect(host.querySelector("#new-artifacts")!.textContent).toContain("Who can open them in Studio");
 });
 
 it("has the comments switch only beside an own choice", async () => {
@@ -299,7 +304,7 @@ it("stops waiting for a token or a removal, reads the list again and frees every
 });
 
 it("keeps a new token on the screen when the list cannot be read, and hides it once revoked", async () => {
-  const { change } = await settings();
+  const { change, timeUp } = await settings();
   change({ "POST /me/tokens": { body: { token: "synthetic", id: "example" } }, "/me/tokens": refused, "DELETE /me/tokens/example": { body: { ok: true } } });
   await click("New token");
   await name(token.name);
@@ -310,7 +315,10 @@ it("keeps a new token on the screen when the list cannot be read, and hides it o
   await click("Try again");
   await click("Revoke “Preview”");
   expect(dialog().textContent).toContain("Token, created ");
+  // It may be gone although the server never says so.
+  change({ "DELETE /me/tokens/example": "none", "/me/tokens": { body: { tokens: [] } } });
   await answer("Revoke");
+  await timeUp();
   expect(host.textContent).not.toContain("synthetic");
 });
 
