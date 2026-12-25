@@ -4,6 +4,7 @@ import { getSiteBySlug, listVersions } from "@/lib/db-sites";
 import { fail, type DiscussionViewer } from "@/lib/discussions/model";
 import { sessionReceiptShare } from "@/lib/notifications/receipts";
 import { publicationPolicy } from "@/lib/publication-policy";
+import { nameColumn } from "@/lib/rbac-access";
 import { resolveSession } from "@/lib/session";
 import { readableVersionFilter, shareTokenFromRequest } from "@/lib/share";
 import type { Session, Site } from "@/lib/types";
@@ -49,6 +50,7 @@ export function discussionViewer(request: Request, site: Site, session: Session 
     })),
     canEdit: memo(() => requirePermission(request, site, "site.content.edit", session, false).then(() => true, () => false)),
     isEditor: memo(() => requirePermission(request, site, "site.content.edit", session, false).then(({ viewerEdit }) => !viewerEdit, () => false)),
+    nameColumn: memo(() => nameColumn(session, site)),
     // The same answer as canReadVersion, with the artifact-wide part resolved once.
     canReadVersion: memo(async id => await publicationPolicy.allowsRequestVersion(request, site, id) && (
       (await readable())(id) || (!shareTokenFromRequest(request) && Boolean(await sessionReceiptShare(site, id, session))))),
