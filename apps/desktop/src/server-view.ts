@@ -3,15 +3,17 @@ import { session, WebContentsView, type WebPreferences } from "electron";
 import type { Trouble } from "./app/calls";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
+import { createSidebar, type PageSidebar } from "./sidebar";
 import { destination, isSignOut, mayInterfaceRequest, namesAccount, serverOf, wantsSession } from "./rules";
 
 interface Host {
   /** Called with null when the page can be shown. */
   onTrouble(trouble: Trouble | null): void;
+  onSidebar(): void;
   /** The page is the one that people see, without a menu or a screen of the app above it. */
   inFront(): boolean;
-  /** Whether the server answers. */
-  reached(): Promise<boolean>;
+  /** Whether the server answers, and is neither too old nor too new. */
+  reached(): Promise<SessionState>;
   /** Makes sure that the person of this connection is signed in. Null if it has no person. */
   session(): Promise<SessionState | null>;
   /** The id of this connection's person. */
@@ -20,12 +22,15 @@ interface Host {
   signOut(): Promise<boolean>;
   /** The interface asks for a sign-in, and the connection has no person. */
   signIn(): void;
+  /** The person wants to go on as somebody else on this server. */
+  switchAccount(): void;
 }
 
 export type SessionState = "ready" | Exclude<Trouble, "loading" | "ended">;
 
 export interface ServerView {
   view: WebContentsView;
+  sidebar: PageSidebar;
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
   /** The person has signed out outside the page. */
@@ -33,7 +38,7 @@ export interface ServerView {
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, inFront, reached, session: personsSession, account, signOut, signIn }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, inFront, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -43,7 +48,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   // Dialogs of a page would cover the whole window, and a page that loads could take the keyboard, even from behind.
   const view = new WebContentsView({ webPreferences: { ...isolated, session: own, disableDialogs: true, focusOnNavigation: false } });
   const contents = view.webContents;
-  guardContents(contents, server, () => void signInAgain());
+  guardContents(contents, server, () => void signInAgain(), switchAccount);
   const download = (event: { preventDefault(): void }, _item: unknown, from: unknown) => {
     if (from !== contents || !inFront()) event.preventDefault();
   };
@@ -51,6 +56,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   contents.once("destroyed", () => own.off("will-download", download));
   // A page cannot stop a reload, and the question it could ask would be a dialog of its own.
   contents.on("will-prevent-unload", event => event.preventDefault());
+
+  // Asynchronous, so that a page that has just closed is a refusal like any other.
+  const sidebar = createSidebar(async script => contents.mainFrame.executeJavaScript(script), onSidebar);
 
   let trouble: Trouble | null = "loading", arrived = false, drawn = false, answered = false, turn = 0;
   /** Chromium left the page in the view empty. */
@@ -148,18 +156,20 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (trouble) set("loading");
     arrived = drawn = answered = false;
     void check().then(async result => {
-      const next = result ?? (await reached() ? "ready" : "down");
+      const next = result ?? await reached();
       if (mine === turn && !contents.isDestroyed()) settle(next);
     });
   });
   contents.on("did-navigate", () => {
     arrived = true;
     broken = false;
+    sidebar.page(false);
   });
   contents.on("dom-ready", () => {
     // Also comes for Chromium's own error page, and late for the page that this one takes the place of.
     if (!arrived) return;
     drawn = true;
+    sidebar.page(true);
     show();
   });
   contents.on("did-fail-load", (_event, code, _description, _address, isMainFrame) => {
@@ -189,9 +199,13 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   });
   contents.on("render-process-gone", () => {
     turn++;
+    sidebar.page(false);
     set("ended");
   });
-  contents.once("destroyed", () => disarm());
+  contents.once("destroyed", () => {
+    disarm();
+    sidebar.page(false);
+  });
 
   // The promise is of no use: it also fails when the load before this one was stopped.
   const open = (address: string) => { contents.loadURL(address).catch(() => {}); };
@@ -201,5 +215,5 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     open(isPage(contents.getURL()) ? contents.getURL() : home);
   };
   open(home);
-  return { view, reload, signedOut: () => settle("signed-out") };
+  return { view, sidebar, reload, signedOut: () => settle("signed-out") };
 }

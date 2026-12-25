@@ -117,7 +117,6 @@ for (const mount of ["", "/migration"]) {
       await imported.locator('::-p-aria(Delete[role="menuitem"])').click();
       const deletion = '[role="dialog"]:has(.scope-object)';
       await imported.locator(deletion + " button[type=submit]:not([disabled])").click();
-      await imported.locator(deletion + ' ::-p-aria(Delete folder[role="button"])').click();
       await imported.waitForFunction(() => !new URL(location.href).searchParams.has("folder"));
       const after = await shelf(imported);
       assert.ok(!after.folders.some((row: any) => row.id === folder.id));

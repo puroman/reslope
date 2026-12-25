@@ -41,7 +41,7 @@ function icon(name: string, size = 16, look = "") {
 const button = (label: Child, look: string, click: () => void, properties: Properties = {}) =>
   h("button", { type: "button", class: look, click, ...properties }, label);
 
-let state: State = { servers: [], trouble: null, signingIn: null, mac: true };
+let state: State = { servers: [], trouble: null, sidebar: null, signingIn: null, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
 let form: { address: string; problem?: Problem; shown?: string; release?: string; checking?: boolean } = { address: "" };
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
@@ -86,6 +86,13 @@ function openServer(id: string) {
   void app.open(id);
 }
 
+/** The person picks one of the accounts on this server. If there is no other one, they add one. */
+function switchAccount() {
+  const server = current();
+  if (server?.shared) toggleMenu(true);
+  else if (server) void signIn(() => app.addAccount(server.id));
+}
+
 function toggleMenu(on: boolean) {
   menu = on;
   draw();
@@ -117,14 +124,20 @@ async function submit(address: string, allowInsecureHttp: boolean) {
   if (field.id === "address") field.setSelectionRange(field.value.length, field.value.length);
 }
 
+/** The first release that can sign in an app. */
+const oldest = "0.3.1";
+const oldTitle = (release?: string) => release ? t("This server runs Reslope {release}", { release }) : t("This server runs an older Reslope");
+const oldText = t("The server has to be on version {version} or newer. Ask the person who runs it to update it. Until then, use it in your browser.", { version: oldest });
+const newTitle = t("This app is too old for this server"), newText = t("Update the app. Until then, use the server in your browser.");
+
 const problems: Record<Problem, [icon: string, title: string, text: string]> = {
   invalid: ["circle-alert", t("This isn’t a web address"), t("Enter it as your browser shows it, for example team.example.test.")],
   insecure: ["lock-open", t("This address isn’t encrypted"), ""],
   unreachable: ["cloud-off", t("No answer from {address}"), t("Check the address and your connection. Some servers can only be reached on a company network or VPN.")],
   moved: ["circle-alert", t("{address} sends you to another address"), t("Open it in your browser, then enter the address that the browser shows.")],
   other: ["circle-alert", t("This isn’t a Reslope server"), t("Something answered at this address, but it isn’t Reslope. If Reslope lives under a path, include it: example.test/reslope.")],
-  old: ["circle-arrow-up", t("This server runs an older Reslope"), t("The app needs 0.3.1 or newer. Ask the person who runs the server to update it. It still works in your browser.")],
-  new: ["circle-arrow-up", t("This server needs a newer app"), t("Update the app to use this server. It still works in your browser.")],
+  old: ["circle-arrow-up", oldTitle(), oldText],
+  new: ["circle-arrow-up", newTitle, newText],
 };
 /** The app says "Mac" as the prototype does, and "computer" on other systems. */
 const insecureText = () => state.mac
@@ -134,7 +147,7 @@ const insecureText = () => state.mac
 function message(problem: Problem) {
   const [name, title, text] = problems[problem];
   return h("div", { class: problem === "insecure" ? "msg warn" : "msg bad", role: "alert" }, icon(name),
-    h("div", {}, h("b", {}, problem === "old" && form.release ? t("This server runs Reslope {release}", { release: form.release }) : t(title, { address: form.shown ?? "" })), h("span", {}, problem === "insecure" ? insecureText() : text)));
+    h("div", {}, h("b", {}, problem === "old" ? oldTitle(form.release) : t(title, { address: form.shown ?? "" })), h("span", {}, problem === "insecure" ? insecureText() : text)));
 }
 
 const card = (...children: Child[]) => h("main", { class: "center" }, h("div", { class: "card" }, ...children));
@@ -177,12 +190,12 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
       : say("user-round-check", "warn", t("You’re already signed in as {account}", { account }), t("This account on {name} is already in the app. In the browser, choose Switch account and sign in as the other one.", { name }));
     case "offline": return say("cloud-off", "warn", t("No answer from {address}", { address }), t("Check the address and your connection. Some servers can only be reached on a company network or VPN."));
     case "busy": return say("circle-alert", "warn", t("{name} is busy", { name }), busyText());
-    case "too-old": return say("circle-arrow-up", "warn", release ? t("This server runs Reslope {release}", { release }) : t("This server runs an older Reslope"),
-      t("The app needs 0.3.1 or newer. Ask the person who runs the server to update it. It still works in your browser."));
+    case "too-old": return say("circle-arrow-up", "warn", oldTitle(release), oldText);
+    case "too-new": return say("circle-arrow-up", "warn", newTitle, newText);
     case "storage": return say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.keychain
       ? t("The app keeps it only in a password store, such as GNOME Keyring or KWallet. This computer offers “{keychain}”, or the store is locked.", { keychain: state.keychain })
       : t("The app keeps it only in the system’s keychain, and the keychain can’t be used right now."));
-    case "off": return say("circle-alert", "warn", t("{name} has no sign-in", { name }), t("Everyone sees the same there."));
+    case "off": return say("circle-alert", "warn", t("Sign-in isn’t set up on this server"), t("Ask the person who runs the server to set up sign-in."));
   }
 }
 
@@ -208,7 +221,7 @@ setInterval(() => {
 }, 1000);
 
 /** In place of the interface, for a person whose session cannot be opened. */
-const stopped = (step: Extract<Trouble, "busy" | "too-old" | "storage">) =>
+const stopped = (step: Extract<Trouble, "busy" | "too-old" | "too-new" | "storage">) =>
   card(...reason(step, { name: "", address: "", ...current(), isNew: false }), h("div", { class: "acts" }, againButton(step, () => void app.retry())));
 
 const signInButton = () => h("button", { type: "button", class: "btn primary", disabled: form.checking, "data-first": true, click: () => void signIn(() => app.signIn(current()?.id ?? "")) },
@@ -249,7 +262,7 @@ function signInScreen() {
       ? [button(t("Sign in again"), "btn primary", () => void signIn(() => app.signIn(there.id)), { "data-first": true }), other("btn", false)]
       : [other("btn primary", true), there && button(t("Open {name}", { name }), "btn", () => openServer(there.id))]));
   }
-  const again = step !== "too-old" && step !== "off";
+  const again = !["too-old", "too-new", "off"].includes(step);
   return card(...reason(step, now), h("div", { class: "acts" },
     again && againButton(step, () => void app.signInAgain()), again ? back : button(t("Back"), "btn", () => go(null), { "data-first": true })));
 }
@@ -287,6 +300,7 @@ const screens = {
   expired: () => signedOut(true),
   busy: () => stopped("busy"),
   "too-old": () => stopped("too-old"),
+  "too-new": () => stopped("too-new"),
   storage: () => stopped("storage"),
   servers: () => h("main", { class: "page" }, h("div", { class: "head" }, h("h1", {}, t("Settings"))),
     h("div", { class: "scroll" }, h("div", { class: "col" },
@@ -322,7 +336,9 @@ function strip() {
   // Two servers can have the same name, and then only the address tells them apart.
   const namesake = server && state.servers.some(({ name, address }) => name === server.name && address !== server.address);
   const about = !server ? [] : server.account ? [namesake && server.address, server.account] : [server.address];
-  return h("header", { class: "strip" }, h("button", { type: "button", class: "switch", title: server && inFull(server), "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
+  return h("header", { class: "strip" },
+    button(icon("panel-left"), "btn ghost icon", () => void app.toggleSidebar(), { id: "sidebar", "aria-label": t("Show or hide the sidebar"), title: t("Show or hide the sidebar") + (state.mac ? "  ⌘\\" : "  Ctrl+\\") }),
+    h("button", { type: "button", class: "switch", title: server && inFull(server), "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
     h("b", {}, server?.name ?? t("No server yet")), ...about.map(text => text && text !== server!.name && h("span", {}, text)), icon("chevrons-up-down", 14)));
 }
 
@@ -389,6 +405,13 @@ function dialog() {
 }
 
 const focusFirst = () => document.querySelector<HTMLElement>("[data-first]")?.focus();
+/** The state of the sidebar button, set in place like the countdown. */
+function markSidebar(within: ParentNode) {
+  const button = within.querySelector<HTMLButtonElement>("#sidebar");
+  if (!button) return;
+  button.disabled = !state.sidebar;
+  button.ariaPressed = String(state.sidebar === "open");
+}
 let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: Step | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
@@ -401,6 +424,8 @@ function draw() {
   document.documentElement.toggleAttribute("data-mac", state.mac);
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : [])];
   countDown();
+  // Also in the strip on the screen, which then stays, with a click that has just begun.
+  for (const strip of [document, under[0]]) markSidebar(strip);
   const rows = () => [...document.querySelectorAll<HTMLElement>(".row[data-id]")], focused = document.activeElement;
   const top = document.querySelector(".scroll")?.scrollTop ?? 0, at = rows().findIndex(row => row.contains(focused)), id = rows()[at]?.dataset.id;
   const old = [...document.body.children];
@@ -430,7 +455,7 @@ document.addEventListener("keydown", event => {
   else if (asking) document.querySelector<HTMLElement>(".dialog button")?.click();
   else if (screen) go(null);
 });
-app.onShow(next => go(next));
+app.onShow(next => next === "switch-account" ? switchAccount() : go(next));
 app.onState(next => {
   told++;
   state = next;

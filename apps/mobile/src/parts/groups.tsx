@@ -1,5 +1,5 @@
-import { Button, Form, HStack, Image, LabeledContent, RNHostView, Section, Spacer, Text, VStack } from "@expo/ui/swift-ui";
-import { accessibilityElement, accessibilityHidden, background, font, foregroundStyle, listRowBackground, listRowInsets, scrollContentBackground, scrollEdgeEffectStyle } from "@expo/ui/swift-ui/modifiers";
+import { Button, Form, HStack, Image, LabeledContent, Picker, RNHostView, Section, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import { accessibilityElement, accessibilityHidden, background, font, foregroundStyle, listRowBackground, listRowInsets, pickerStyle, scrollContentBackground, scrollEdgeEffectStyle, tag, tint } from "@expo/ui/swift-ui/modifiers";
 import { useWindowDimensions } from "react-native";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useColors } from "@/theme";
@@ -36,7 +36,15 @@ interface Setting extends BaseRow {
   onChange: (on: boolean) => void;
 }
 
-export type Row = PlainRow | ActionRow | Setting;
+/** One of several, chosen in a menu that the row opens. */
+interface Choice extends BaseRow {
+  options: string[];
+  /** Its place in `options`. */
+  chosen: number;
+  onChoose: (index: number) => void;
+}
+
+export type Row = PlainRow | ActionRow | Setting | Choice;
 
 export interface GroupProps {
   title?: string;
@@ -76,7 +84,7 @@ export function Group({ title, footer, rows }: GroupProps) {
   );
 }
 
-const ends = { screen: "chevron.forward", choice: icons.choice, browser: icons.external };
+const ends = { screen: icons.forward, choice: icons.choice, browser: icons.external };
 type SymbolName = ComponentProps<typeof Image>["systemName"];
 
 function GroupRow(row: Row) {
@@ -86,6 +94,16 @@ function GroupRow(row: Row) {
   const stacked = useWindowDimensions().fontScale > 1.3;
   if ("on" in row) {
     return <SwitchRow title={row.title} on={row.on} onChange={row.onChange} modifiers={[card]} />;
+  }
+
+  if ("options" in row) {
+    const { title, options, chosen, onChoose } = row;
+    return (
+      <Picker selection={chosen} onSelectionChange={onChoose} modifiers={[card, pickerStyle("menu"), tint(colors["muted-foreground"])]}
+        label={<Text modifiers={[font({ textStyle: "body", weight: "medium" }), foregroundStyle(colors.foreground)]}>{title}</Text>}>
+        {options.map((option, index) => <Text key={option} modifiers={[tag(index)]}>{option}</Text>)}
+      </Picker>
+    );
   }
 
   const { title, value, icon, kind, opens, onPress } = row;

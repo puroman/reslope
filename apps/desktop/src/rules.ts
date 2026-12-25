@@ -91,12 +91,12 @@ const inBrowser = ["/for-agents", "/for-agents/reference", "/oauth/authorize", "
  * Rule B: what happens when the window itself wants to go somewhere on the server. It never goes there: the app opens a page of the interface from its own files,
  * shows its own screen, or passes the address to the browser.
  */
-export function destination(address: string, { origin, base }: Server): "page" | "sign-in" | "browser" | null {
+export function destination(address: string, { origin, base }: Server): "page" | "sign-in" | "switch-account" | "browser" | null {
   const url = parse(address);
   if (!url || url.origin !== origin || url.username || url.password || !(url.pathname + "/").startsWith(base + "/")) return null;
   const path = url.pathname.slice(base.length);
   // The interface also tries this address by itself, without a person.
-  if (path === "/api/auth/login") return url.searchParams.has("silent") ? null : "sign-in";
+  if (path === "/api/auth/login") return url.searchParams.has("silent") ? null : url.searchParams.has("switch_account") ? "switch-account" : "sign-in";
   if (/^\/(api|oauth\/decision)(\/|$)/.test(path)) return null;
   return inBrowser.includes(path) && !url.hash ? "browser" : "page";
 }

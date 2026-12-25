@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { createSidebar, scripts } from "../src/sidebar.ts";
+
+const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
+type Question = { script: string; answer(value?: unknown): void; fail(): void };
+
+/** A page that answers when the test says so. `asks` are the questions that wait. */
+function setup(options = {}) {
+  const asks: Question[] = [], states: unknown[] = [];
+  let count = 0;
+  const sidebar = createSidebar(script => new Promise((resolve, reject) => {
+    count++;
+    const over = <T,>(act: (value: T) => void) => (value: T) => { asks.splice(asks.indexOf(question), 1); act(value); };
+    const question: Question = { script, answer: over(resolve), fail: over(() => reject(new Error("gone"))) as () => void };
+    asks.push(question);
+  }), () => states.push(sidebar.state()), { patience: 60, rest: 10, ...options });
+  const waiting = (script: string) => asks.filter(ask => ask.script === script);
+  /** Answers the last question of this kind. */
+  async function answer(script: string, value?: unknown) {
+    for (const end = Date.now() + 1000; !waiting(script).length && Date.now() < end;) await pause(1);
+    waiting(script).at(-1)!.answer(value);
+    await pause(1);
+  }
+  return { sidebar, states, asks, waiting, answer, count: () => count };
+}
+
+it("follows the page on the screen, with one question that waits", async () => {
+  const { sidebar, states, waiting, answer } = setup();
+  sidebar.watch(true);
+  assert.equal(waiting(scripts.read).length, 0, "There is no page yet");
+  sidebar.page(true);
+  await answer(scripts.read, "open");
+  for (const next of ["closed", "open", undefined, "closed"]) {
+    assert.equal(waiting(scripts.change).length, 1);
+    await answer(scripts.change);
+    await answer(scripts.read, next);
+  }
+  assert.deepEqual(states, ["open", "closed", "open", null, "closed"]);
+});
+
+it("takes nothing but the two words", async () => {
+  const { sidebar, states, answer } = setup();
+  sidebar.watch(true);
+  sidebar.page(true);
+  await answer(scripts.read, "open");
+  for (const next of ["OPEN", true, { toString: () => "open" }, ["closed"], ""]) {
+    await answer(scripts.change);
+    await answer(scripts.read, next);
+    assert.equal(sidebar.state(), null);
+  }
+  assert.deepEqual(states, ["open", null]);
+});
+
+it("does not count an answer of the page before, and asks the new one once", async () => {
+  const { sidebar, states, asks, waiting, answer } = setup();
+  sidebar.watch(true);
+  sidebar.page(true);
+  await pause(1);
+  const old = [...asks];
+  sidebar.page(false);
+  sidebar.page(true);
+  await answer(scripts.read, "closed");
+  for (const question of old) question.answer("open");
+  await pause(30);
+  assert.deepEqual([states, waiting(scripts.change).length, waiting(scripts.read).length], [["closed"], 1, 0]);
+  sidebar.page(false);
+  assert.equal(sidebar.state(), null);
+});
+
+it("asks nothing while another server is on the screen, and never waits twice", async () => {
+  const { sidebar, states, waiting, answer, count } = setup();
+  sidebar.watch(true);
+  sidebar.page(true);
+  await answer(scripts.read, "open");
+  for (let round = 0; round < 3; round++) {
+    sidebar.watch(false);
+    const before = count();
+    await pause(30);
+    assert.equal(count(), before);
+    sidebar.watch(true);
+    await answer(scripts.read, "open");
+    assert.equal(waiting(scripts.change).length, 1);
+  }
+  // It closes meanwhile, for example because the window became narrow.
+  sidebar.watch(false);
+  await answer(scripts.change);
+  await pause(30);
+  assert.deepEqual([states, waiting(scripts.read).length], [["open"], 0]);
+  sidebar.watch(true);
+  await answer(scripts.read, "closed");
+  assert.deepEqual([states, waiting(scripts.change).length], [["open", "closed"], 1]);
+});
+
+it("asks a page that always answers only a few times a second", async () => {
+  let asked = 0;
+  const sidebar = createSidebar(async () => asked++ % 2 ? "open" : "closed", () => {});
+  sidebar.watch(true);
+  sidebar.page(true);
+  await pause(1000);
+  sidebar.page(false);
+  assert.ok(asked >= 6 && asked <= 14, String(asked));
+  const before = asked;
+  await pause(300);
+  assert.equal(asked, before);
+});
+
+it("is off while the page does not answer, and comes back with the answer", async () => {
+  const { sidebar, states, waiting, answer } = setup();
+  sidebar.watch(true);
+  sidebar.page(true);
+  await answer(scripts.read, "open");
+  const pressed = sidebar.toggle();
+  await pause(100);
+  assert.deepEqual(states, ["open", null]);
+  await answer(scripts.toggle);
+  await pressed;
+  await answer(scripts.read, "closed");
+  assert.deepEqual([states, waiting(scripts.change).length], [["open", null, "closed"], 1]);
+});
+
+it("ends without a sound when the page is gone", async () => {
+  const lost: unknown[] = [], note = (error: unknown) => lost.push(error);
+  process.on("unhandledRejection", note);
+  for (const script of [scripts.read, scripts.change]) {
+    const { sidebar, asks, answer } = setup();
+    sidebar.watch(true);
+    sidebar.page(true);
+    if (script === scripts.change) {
+      await answer(scripts.read, "open");
+      void sidebar.toggle();
+    }
+    for (const question of [...asks]) question.fail();
+    await pause(20);
+    assert.deepEqual([sidebar.state(), asks.length], [null, 0]);
+  }
+  process.off("unhandledRejection", note);
+  assert.deepEqual(lost, []);
+});
+
+it("presses nothing on a page without a sidebar or behind another one", async () => {
+  const { sidebar, waiting, answer } = setup();
+  await sidebar.toggle();
+  sidebar.watch(true);
+  sidebar.page(true);
+  await answer(scripts.read);
+  await sidebar.toggle();
+  await answer(scripts.change);
+  await answer(scripts.read, "open");
+  sidebar.watch(false);
+  await sidebar.toggle();
+  assert.equal(waiting(scripts.toggle).length, 0);
+});

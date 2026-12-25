@@ -468,7 +468,7 @@ describe.each(kinds)("%s", kind => {
   it("says that the server is too old, busy or out of reach", async () => {
     const { server, fetch, read } = await one(kind);
     server.fault = request => on("/api/v1/auth/app-session", new Response(null, { status: 404 }))(request)
-      ?? on("/api/v1/instance", Response.json({ release: "0.3.0" }))(request);
+      ?? on("/api/v1/instance", Response.json({ displayName: "Reslope", signInEnabled: true, apiVersions: ["1"], release: "0.3.0" }))(request);
     expect(await failure(read())).toEqual({ ...because("too-old"), release: "0.3.0" });
     server.fault = on("/api/v1/auth/app-session", new Response(null, { status: 429, headers: { "retry-after": "7" } }));
     expect(await failure(read())).toEqual({ ...because("busy"), retryAfter: 7 });

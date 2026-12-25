@@ -1,12 +1,14 @@
 import { NavigationBar } from "expo-navigation-bar";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { AppState, Linking, Platform, useColorScheme } from "react-native";
+import { AppState, Linking, Platform, Share, useColorScheme } from "react-native";
 import { closeLeft, comeBack, loadAccounts, openLibrary, serverRelease, signInTo, signOut, useAccounts } from "@/accounts";
+import { loadCover, readArtifacts, readFolders, setPinned } from "@/artifacts";
 import { checkServer } from "@/connections";
+import { keptCover } from "@/covers";
 import { DataProvider, type Data } from "@/data";
 import { t } from "@/i18n";
-import { setAllowsHttp, useAllowsHttp } from "@/settings";
+import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "@/settings";
 import { useColors } from "@/theme";
 import "../global.css";
 
@@ -16,16 +18,18 @@ export const unstable_settings = { anchor: "index" };
 void loadAccounts();
 AppState.addEventListener("change", state => { if (state === "active") comeBack(); });
 
-const world: Omit<Data, "accounts" | "allowsHttp"> = {
-  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp,
+const world: Omit<Data, "accounts" | "allowsHttp" | "twoColumns"> = {
+  checkServer, signIn: signInTo, signOut, closeLeft, openLibrary, serverRelease, setAllowsHttp, setTwoColumns, readArtifacts, readFolders, setPinned, keptCover, loadCover,
   readAccounts: () => void loadAccounts(),
   openInBrowser: (baseUrl, page = "") => void Linking.openURL(baseUrl + page).catch(() => {}),
+  // Android has no field for a link. There the title is also the subject of a mail.
+  share: (title, address) => void Share.share(Platform.OS === "ios" ? { message: title, url: address } : { title, message: `${title}\n${address}` }).catch(() => {}),
 };
 
 export default function Layout() {
   const base = useColorScheme() === "dark" ? DarkTheme : DefaultTheme;
   const colors = useColors();
-  const allowsHttp = useAllowsHttp(), accounts = useAccounts();
+  const allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns(), accounts = useAccounts();
   // The system shows its start screen until there is a page.
   if (!accounts) return null;
   return (
@@ -34,7 +38,7 @@ export default function Layout() {
       primary: colors["accent-text"], background: colors.background, card: colors.background, text: colors.foreground,
       border: colors.border, notification: colors.destructive,
     } }}>
-      <DataProvider value={{ ...world, accounts, allowsHttp }}>
+      <DataProvider value={{ ...world, accounts, allowsHttp, twoColumns }}>
         <Stack screenOptions={{
           headerShown: false,
           headerTintColor: colors.foreground,

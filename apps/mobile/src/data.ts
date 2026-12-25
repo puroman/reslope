@@ -62,6 +62,36 @@ export interface SigningIn {
   cancel(): void;
 }
 
+/** An artifact as a list shows it. Its title and names come from other people. */
+export interface Artifact {
+  slug: string;
+  title: string;
+  kind: "single" | "folder" | "document";
+  /** The person's own one. */
+  own: boolean;
+  author?: string;
+  updatedAt: number;
+  /** It has an official version, and that is not out of date. */
+  official: boolean;
+  /** The person has pinned it. */
+  pinned: boolean;
+  /** The page of its server that opens it: the official version if there is one, as in the browser. */
+  page: string;
+  /** The picture's version. Without it there is no picture. */
+  cover?: string;
+}
+
+/** One page of a list. `offline`: there was no answer. `refused`: the server answered with something else. */
+export type Page<T> = { ok: true; pinned: T[]; items: T[]; more: boolean } | { ok: false; reason: "offline" | "refused" };
+
+/** A folder in which this person has put artifacts. Everybody has their own. */
+export interface Folder {
+  id: string;
+  name: string;
+  /** How many artifacts it holds. */
+  count: number;
+}
+
 /** Everything a screen reads from or asks of the world outside it. The app fills it from the person's servers, and
     `src/samples` with sample data. A later screen adds what it needs here, and to both. */
 export interface Data {
@@ -80,8 +110,23 @@ export interface Data {
   openLibrary(id: string): void;
   /** The release that the library's server runs, or `undefined` if it does not say so now. */
   serverRelease(id: string): Promise<string | undefined>;
+  /** One page of the library or of one folder in it, the first is 0. Never throws. */
+  readArtifacts(library: Library, page: number, signal: AbortSignal, folder?: string): Promise<Page<Artifact>>;
+  /** All folders of the person in the library, in one page. Never throws. */
+  readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>>;
+  /** Pins an artifact for this person or takes the pin away. False if the server did not do it. Never throws. */
+  setPinned(library: Library, artifact: Artifact, pinned: boolean): Promise<boolean>;
+  /** The address of an artifact's picture if this phone has it already. */
+  keptCover(library: Library, artifact: Artifact): string | undefined;
+  /** Asks the server for the picture. `undefined` if there is none. Throws if there was no answer. */
+  loadCover(library: Library, artifact: Artifact, signal: AbortSignal): Promise<string | undefined>;
   /** Opens a page of a server in the phone's own browser. */
   openInBrowser(baseUrl: string, page?: string): void;
+  /** Opens the system's sheet to pass on a link. It changes nothing about who can open it. */
+  share(title: string, address: string): void;
+  /** The setting "Library layout": two columns with small pictures, and not one with large ones. */
+  twoColumns: boolean;
+  setTwoColumns(on: boolean): void;
   /** The setting "Allow unencrypted servers". */
   allowsHttp: boolean;
   setAllowsHttp(on: boolean): void;

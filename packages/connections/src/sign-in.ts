@@ -1,4 +1,5 @@
 import type { createConnections } from "./index";
+import { cleanName } from "./names";
 import { matches, server } from "./server";
 import { ConnectionError, type Account, type Connection, type Tokens } from "./storage";
 
@@ -22,7 +23,7 @@ export interface Platform {
 
 /** What went wrong, as facts for a screen. Never text from the server. */
 export type Failure = { ok: false } & (
-  /** No answer, a server error or a timeout. Nothing was lost: try again. */
+  /** No answer, a server error, a timeout, or a proxy without its server. Nothing was lost: try again. */
   | { reason: "offline" }
   /** Too many requests. Wait this many seconds. */
   | { reason: "busy"; retryAfter: number }
@@ -124,6 +125,10 @@ function personIn(answer: Answer | null): Account & { subject: string } | null |
   return { subject: user.id, email: text(user.email), displayName: text(user.displayName) };
 }
 
+/** What the app stores and shows. Compare people by what the server sent. 254 is the longest address there is. */
+const readable = ({ subject, email = "", displayName = "" }: Account): Account =>
+  ({ subject, email: cleanName(email, 254) || undefined, displayName: cleanName(displayName) || undefined });
+
 /** Turns failures of the two stores into outcomes. Any other error is a mistake in a program. */
 async function outcome<T>(work: () => Promise<Outcome<T>>): Promise<Outcome<T>> {
   try { return await work(); } catch (error) {
@@ -151,14 +156,21 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
     body: new URLSearchParams({ client_id: clientId, ...fields }).toString(),
   });
 
-  async function tooOld(baseUrl: string): Promise<Failure> {
-    const release = (await ask(platform.send, baseUrl, "/api/v1/instance", { credentials: "omit" }))?.body?.release;
+  const instanceOf = (baseUrl: string) => ask(platform.send, baseUrl, "/api/v1/instance", { credentials: "omit" });
+
+  function tooOld(instance: Answer | null): Failure {
+    const release = instance?.body?.release;
     return { ok: false, reason: "too-old", ...(/^\d+\.\d+\.\d+[\w.+-]{0,40}$/.test(release) && { release }) };
   }
 
   async function refusal(baseUrl: string, answer: Answer | null): Promise<Failure> {
     if (answer?.status === 429) return { ok: false, reason: "busy", retryAfter: answer.retryAfter };
-    return answer?.status === 404 ? tooOld(baseUrl) : failed("offline");
+    if (answer?.status !== 404) return failed("offline");
+    // A proxy says the same while the server behind it is away. Only the server itself can say that it lacks something.
+    const instance = await instanceOf(baseUrl), { displayName, signInEnabled, apiVersions, features } = instance?.body ?? {};
+    const lists = (list: unknown, name: string) => Array.isArray(list) && list.includes(name);
+    const valid = instance?.status === 200 && typeof displayName === "string" && typeof signInEnabled === "boolean";
+    return valid && !(lists(apiVersions, "1") && lists(features, "app-session")) ? tooOld(instance) : failed("offline");
   }
 
   /** `refused` is what the server's `invalid_grant` means for this request. */
@@ -171,7 +183,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
     }
     if (answer?.status === 400 && error === "invalid_grant") return failed(refused);
     // A server from before 0.3.1 does not know the app.
-    if (answer?.status === 401 && error === "invalid_client") return tooOld(baseUrl);
+    if (answer?.status === 401 && error === "invalid_client") return tooOld(await instanceOf(baseUrl));
     return refusal(baseUrl, answer);
   }
 
@@ -242,11 +254,11 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       const wanted = rows.find(row => row.id === connectionId);
       if (connectionId !== undefined && !wanted) return failed("signed-out");
       const { subject, email } = wanted?.account ?? {};
-      if (subject ? subject !== account.subject : email && email !== account.email) return { ok: false, reason: "wrong-account", account };
+      if (subject ? subject !== account.subject : email && email !== account.email) return { ok: false, reason: "wrong-account", account: readable(account) };
       // A connection without a person takes the first one who signs in, unless that person has one already.
       const known = subject ? wanted : rows.find(row => row.account.subject === account.subject) ?? wanted;
       if (!known) {
-        return done({ connection: await connections.add({ baseUrl, allowInsecureHttp, account }, tokens, unlessCancelled), added: true });
+        return done({ connection: await connections.add({ baseUrl, allowInsecureHttp, account: readable(account) }, tokens, unlessCancelled), added: true });
       }
       return inTurn(known.id, async () => {
         const previous = await connections.readTokens(known.id);
@@ -258,7 +270,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
           if (answer?.status !== 200) return refusal(baseUrl, answer);
         }
         // Once the earlier approval has ended, it is too late to cancel.
-        const connection = await connections.replaceTokens(known.id, tokens, account, previous ? undefined : unlessCancelled);
+        const connection = await connections.replaceTokens(known.id, tokens, readable(account), previous ? undefined : unlessCancelled);
         return done({ connection, added: false });
       });
     });
@@ -272,7 +284,7 @@ export function createSignIn({ connections, platform }: { connections: ReturnTyp
       }
       if (error === "access_denied") return failed("declined");
       // The server does not accept what every server since 0.3.1 accepts.
-      if (error || !code) return tooOld(baseUrl);
+      if (error || !code) return tooOld(await instanceOf(baseUrl));
       const issued = await exchange(baseUrl,
         { grant_type: "authorization_code", redirect_uri: redirectUri, code, code_verifier: proof.verifier }, "expired");
       if (!issued.ok) return issued;
