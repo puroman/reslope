@@ -38,6 +38,15 @@ it("log shows entries newest first, of one target, and says when older ones may 
   expect((await admin("log")).out.split("\n").map(line => line.split("\t").slice(1).join("|"))).toEqual(
     ["artifact.delete|artifact site_1|by usr_boss|Spam", "maintenance.reconcile|system reconcile|by the server itself", `user.disable|user ${ann.id}|by operator token|Left`]);
 
+  // The commands say artifact and workspace; the server says site and tenant. Any other word stays.
+  state.record("tenant.member.change", ann.id, null, { targetKind: "user" });
+  state.record("tenant.create", "tenant_1", null);
+  state.record("authorization.grant", "tenant_1", null, { targetKind: "tenant" });
+  expect((await admin("log", "--target", "tenant_1", "--json")).value.entries).toMatchObject([{ action: "authorization.grant", targetKind: "workspace" }, { action: "workspace.create", targetKind: "workspace" }]);
+  expect((await admin("log", "--limit", "3")).out.split("\n").map(line => line.split("\t").slice(1, 3).join("|"))).toEqual(
+    ["authorization.grant|workspace tenant_1", "workspace.create|workspace tenant_1", `workspace.member.change|user ${ann.id}`]);
+  state.adminLog.splice(0, 3);
+
   // By ID as the server stores it, or by the address of an account.
   for (const target of [ann.id, "ann@example.com"]) expect((await admin("log", "--target", target, "--json")).value).toMatchObject({ target: ann.id, entries: [{ action: "user.disable" }] });
   // The log knows an artifact by its ID. A word without entries can be a slug, but also a task, the settings or the tags.
