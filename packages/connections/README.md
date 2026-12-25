@@ -122,7 +122,8 @@ in the program throw, such as an invalid server address in `start`.
   good and then opens nothing. `expiresAt` is there only for a new session. Calls
   for one connection at the same time share the result.
 - **`keepAlive`** belongs at the start of the app and once a day. It renews the
-  tokens only when the last renewal was over a week ago.
+  tokens only when the last renewal was over a week ago, and then uses the new
+  ones once, so that the old ones stop working.
 - **`signOut`** deletes the tokens and keeps the connection in the list. To remove
   an account: stop its requests, call `signOut`, close its views and clear its
   cookie store, then call `connections.remove`.

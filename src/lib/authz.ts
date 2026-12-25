@@ -17,7 +17,7 @@ import { accountSiteRole, managementRole, recordRbacAudit, tenantActive } from "
 import { authorityPermissions, databaseRoleAllows, everyoneRole } from "@/lib/role-bindings";
 import { resolveSession } from "@/lib/session";
 import { policy } from "@/lib/settings";
-import { canReadSite, requestShareAccess, shareTokenFromRequest } from "@/lib/share";
+import { couldReadSite, requestShareAccess, shareTokenFromRequest } from "@/lib/share";
 import { auditor } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
@@ -118,7 +118,7 @@ export async function requireVisiblePermission(request: Request, site: Site, per
   try {
     return await requirePermission(request, site, permission);
   } catch (error) {
-    if (error instanceof EditForbiddenError && !site.takenDownAt && !await canReadSite(request, site, undefined, false)) {
+    if (error instanceof EditForbiddenError && !await couldReadSite(request, site)) {
       throw Object.assign(new Error(notFound), { statusCode: 404 });
     }
     throw error;

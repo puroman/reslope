@@ -1594,7 +1594,8 @@ it("opens the window where and as large as it was", async () => {
     await eventually(async () => (await ask("place")).now, bounds);
     await stop();
     await startAgain();
-    assert.deepEqual((await ask("place")).now, bounds);
+    // On Linux a new window can say for some milliseconds that it is where its frame begins.
+    await eventually(async () => (await ask("place")).now, bounds);
     // Maximised, twice. What it goes back to stays.
     await ask("maximize", true);
     await eventually(async () => (await ask("place")).maximized, true);

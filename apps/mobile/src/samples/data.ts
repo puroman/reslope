@@ -80,6 +80,8 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   setTwoColumns() {},
   appearance: "system",
   setAppearance() {},
+  controlsPlace: { side: "right", height: 0 },
+  setControlsPlace() {},
   setPinned: async () => true,
   share() {},
   keptCover: () => undefined,
