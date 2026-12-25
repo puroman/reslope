@@ -92,6 +92,8 @@ change.
 Browser, CLI and MCP logins can differ. Reuse a valid connection. An operator can administer the server but has
 no personal library or folders. Never test identity by publishing. Never ask for credentials in chat.
 
+CLI for operators: server administration is under `reslope admin`; see `reslope admin --help`.
+
 ### Direct HTTP sign-in
 
 Look first in the environment (important with a temporary home directory), then the per-host file, then the
@@ -542,8 +544,7 @@ publicly searchable.
   Supply the exact token as `X-Artifact-Share`, MCP `share_token` or CLI `RESLOPE_SHARE_TOKEN`. Keep it out of
   logs and generated content.
 
-For presentations add `?presentation=1` to the main or independent URL. The same access checks apply. Never send
-a reader an internal `/api/preview/` resource.
+Never send a reader an internal `/api/preview/` resource.
 
 ### Make the feed useful
 
@@ -799,10 +800,10 @@ its session or weaken the sandbox.
 
 ### Links people can follow
 
-Use ordinary anchors. In main, share and presentation readers the host handles links to `/`, `/account`,
+Use ordinary anchors. In main and share readers the host handles links to `/`, `/account`,
 `/explore`, `/c/<token>`, `/s/<slug>` and `/v/<token>` with the deployment mount. It can use the browser's
-login. Validated collection searches, folder filters, version and collection context, presentation mode and
-comment targets (`thread`, `message`, `comments=1`, `comments=all`, `#comment=<thread-id>`) survive.
+login. Validated collection searches, folder filters, version and collection context, and comment targets
+(`thread`, `message`, `comments=1`, `comments=all`, `#comment=<thread-id>`) survive.
 
 Same-tab and `target="_blank"` work, as do middle-click and Ctrl/Cmd/Shift-click. Stopping propagation still
 permits host handling. `preventDefault()` leaves activation to the page. External HTTP(S) links ask for
@@ -923,7 +924,7 @@ try {
 }
 ```
 
-Main readers, including presentations and collection entries, can read and subscribe. Sharing respects the exact
+Main readers, including collection entries, can read and subscribe. Sharing respects the exact
 entrance and version. Bound editor previews can read and subscribe but cannot write. Raw previews, exports and
 external embeds need a fallback. Don't depend on a signed-in identity for a thumbnail.
 

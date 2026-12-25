@@ -10,7 +10,7 @@ import { followVersions, type NewVersion } from "./version-feed";
 
 export const AUTO_NOTE_MS = 6_000;
 
-const noticeClass = cn("version-toast fixed bottom-[max(1.2rem,env(safe-area-inset-bottom))] left-1/2 z-(--layer-toast) flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3",
+const noticeClass = cn("version-toast fixed bottom-[calc(var(--reader-bottom,0px)+max(1.2rem,env(safe-area-inset-bottom)))] left-1/2 z-(--layer-toast) flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3",
   "box-border rounded-xl border border-border bg-(--color-tooltip) py-2 ps-4 pe-3 text-base/6 font-medium text-(--color-on-tooltip) shadow-(--shadow-md) sm:text-sm/5");
 
 /** Tells the reader about a new version. Those who edit the artifact get it at once, others when they ask. */

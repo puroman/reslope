@@ -21,15 +21,15 @@ const itemVariants = cva(["box-border flex min-h-9 cursor-pointer items-center g
 });
 const trailing = "ms-auto inline-flex shrink-0 text-muted-foreground data-unchecked:invisible";
 
-export function Menu({ trigger, children, side = "bottom", align = "start", sideOffset = 6, alignOffset, ...props }:
+export function Menu({ trigger, children, side = "bottom", align = "start", sideOffset = 6, alignOffset, anchor, className, ...props }:
   Pick<BaseMenu.Root.Props, "open" | "defaultOpen" | "onOpenChange" | "modal"> &
-  PopoverPlacement & { trigger: ReactElement; children: ReactNode }) {
+  Pick<BaseMenu.Positioner.Props, "anchor"> & PopoverPlacement & { trigger: ReactElement; children: ReactNode; className?: string }) {
   return <BaseMenu.Root {...props}>
     <BaseMenu.Trigger render={trigger} />
     <BaseMenu.Portal>
-      <BaseMenu.Positioner className={popupPositioner} side={side} align={align}
+      <BaseMenu.Positioner className={popupPositioner} anchor={anchor} side={side} align={align}
         sideOffset={sideOffset} alignOffset={alignOffset}>
-        <BaseMenu.Popup className={popupVariants({ content: "menu" })}>{children}</BaseMenu.Popup>
+        <BaseMenu.Popup className={popupVariants({ content: "menu", className })}>{children}</BaseMenu.Popup>
       </BaseMenu.Positioner>
     </BaseMenu.Portal>
   </BaseMenu.Root>;

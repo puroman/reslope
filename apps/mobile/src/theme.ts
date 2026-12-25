@@ -1,7 +1,7 @@
 import { useCSSVariable } from "uniwind";
 
 const names = ["background", "foreground", "card", "primary", "primary-foreground", "muted-foreground", "border", "bg-active",
-  "text-secondary", "accent-text", "success", "destructive", "grouped", "tone", "sheet",
+  "text-secondary", "accent-text", "success", "warning-foreground", "destructive", "grouped", "tone", "sheet",
   "tooltip", "on-tooltip", "avatar-2", "on-avatar"] as const;
 
 export type Colors = Record<(typeof names)[number], string>;

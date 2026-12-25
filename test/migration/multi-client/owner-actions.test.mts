@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { feedAccounts } from "../../../apps/api/test/feed-fixture.mts";
-import { openReaderMore, openPage, startClientHarness } from "./fixture.mts";
+import { openPage, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
-import type { ElementHandle } from "puppeteer-core";
 
 for (const mount of ["", "/migration"]) {
   test("Owner audit and transfer at " + (mount || "/"), { timeout: 90_000 }, async t => {
@@ -32,15 +31,6 @@ for (const mount of ["", "/migration"]) {
       assert.deepEqual(audit.body.entries.map(({ action, reason }: { action: any; reason: any }) => ({ action, reason })),
         [{ action: "site.take_down", reason: "Local review reason" }]);
       assert.doesNotMatch(JSON.stringify(audit.body), /private-staff-identity|192\.0\.2\.19/);
-      await openPage(owner, `${publicUrl}/s/${slug}`);
-      await openReaderMore(owner);
-      const activity = await owner.waitForFunction(() => [...document.querySelectorAll('.reader-card .reader-menu-action')]
-        .find(element => element.checkVisibility() && element.textContent.trim() === "Administrator activity"));
-      await (activity.asElement() as ElementHandle<Element>).click();
-      await owner.waitForSelector('[role=dialog] .admin-activity-row');
-      assert.match(await owner.$eval('.admin-activity-row', element => element.textContent), /Taken down by an administrator/);
-      assert.match(await owner.$eval('.admin-activity-row', element => element.textContent), /Local review reason/);
-      await owner.keyboard.press("Escape");
       const transfer = (page: Page, email: any) => page.evaluate(async ({ url, email }: { url: any; email: any }) => {
         const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
         return { status: response.status, body: await response.json() };

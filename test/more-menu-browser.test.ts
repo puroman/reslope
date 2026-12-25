@@ -67,7 +67,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader actions in Chrome", () => {
   const closed = () => page.waitForSelector(menu + "[hidden]");
   const visible = () => page.$eval(menu, el => !(el as HTMLElement).hidden);
   const focused = (selector: string) => page.$eval(selector, el => document.activeElement === el);
-  const addOptions = () => page.$eval(item, el => el.classList.add("official-version-options"));
 
   async function open() {
     await page.$eval(actions, button => {
@@ -153,20 +152,17 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader actions in Chrome", () => {
     await closed();
   });
 
-  it("the bottom sheet fills a narrow phone with and without official version choices", async () => {
+  it("the bottom sheet fills a narrow phone", async () => {
     await page.setViewport({ width: 160, height: 600 });
     await open();
     const measure = () => page.$eval(menu, el => {
       const { left, right, bottom } = el.getBoundingClientRect();
       return { left, right, bottom, sheet: el.classList.contains("is-sheet"), minWidth: getComputedStyle(el).minWidth };
     });
-    const bounds = { left: 0, right: 160, bottom: 600, sheet: true, minWidth: "0px" };
-    expect(await measure()).toEqual(bounds);
-    await addOptions();
-    expect(await measure()).toEqual(bounds);
+    expect(await measure()).toEqual({ left: 0, right: 160, bottom: 600, sheet: true, minWidth: "0px" });
   });
 
-  it("the desktop minimum width changes when official version choices appear", async () => {
+  it("the desktop menu keeps its minimum width", async () => {
     await open();
     const measure = () => page.$eval(menu, el => ({
       sheet: el.classList.contains("is-sheet"), width: el.getBoundingClientRect().width, minWidth: getComputedStyle(el).minWidth,
@@ -175,9 +171,5 @@ describe.skipIf(!process.env.E2E_CHROME)("Reader actions in Chrome", () => {
     expect(ordinary.sheet).toBe(false);
     expect(ordinary.minWidth).toBe("220px");
     expect(ordinary.width).toBeGreaterThanOrEqual(220);
-    await addOptions();
-    const options = await measure();
-    expect(options.minWidth).toBe("0px");
-    expect(options.width).toBeLessThanOrEqual(340);
   });
 });

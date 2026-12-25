@@ -8,8 +8,8 @@ const GONE = "The commented part is not in this version.";
 const LOST = "The original position could not be found. Read the saved context; no new position was guessed.";
 const SLOW = "The preview is still loading. Comment positioning will continue when it is ready.";
 
-/** Pages that take part in commenting, except "silent.html". A held page is sent once `release` is called, and a page with a slow picture has loaded after `finish`. `bar` gives the page a fixed bar of its own. */
-const previews = { asked: [] as string[], held: null as null | Promise<void>, release: () => {}, slowPicture: false, bar: false, goesOn: false, finish: () => {} };
+/** Pages that take part in commenting, except "silent.html". A held page is sent once `release` is called, and a page with a slow picture has loaded after `finish`. */
+const previews = { asked: [] as string[], held: null as null | Promise<void>, release: () => {}, slowPicture: false, goesOn: false, finish: () => {} };
 const holdPreviews = () => { previews.held = new Promise(resolve => { previews.release = () => { previews.held = null; resolve(); }; }); };
 
 function servePreview(request: IncomingMessage, response: ServerResponse) {
@@ -28,7 +28,7 @@ function servePreview(request: IncomingMessage, response: ServerResponse) {
   const bridge = file === "silent.html" ? "" : commentPreviewBootstrap(file, url.origin, false, `${url.origin}/api/preview/demo/`, true);
   void Promise.resolve(previews.held).then(() => {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(`<!doctype html><head>${bridge}</head><body style="margin:0;font:16px sans-serif">${previews.bar ? '<nav style="position:fixed;top:0;height:44px"><b id="menu">Site menu</b></nav>' : ""}<main style="padding:80px 40px">
+    response.end(`<!doctype html><head>${bridge}</head><body style="margin:0;font:16px sans-serif"><main style="padding:80px 40px">
       <h1>${file} in ${version}</h1><a href="next.html?__artifact_version=${version}">Next</a><p style="margin:0 0 900px">Quarterly figures for the field team.</p>
       <canvas data-comment-page="2" data-comment-file="report.pdf" width="300" height="200" style="background:#dde"></canvas>
       ${previews.slowPicture ? '<img src="slow.png">' : ""}${previews.goesOn ? '<p style="height:900px">More</p>' : ""}</main>`);
@@ -40,7 +40,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
   const desk = discussionBrowser("test/fixtures/placement-screen.tsx", servePreview);
   const { api } = desk;
   beforeEach(async () => {
-    previews.asked.length = 0; previews.release(); previews.slowPicture = false; previews.bar = previews.goesOn = false;
+    previews.asked.length = 0; previews.release(); previews.slowPicture = false; previews.goesOn = false;
     // The page tells once that it brought the place into view.
     await desk.page().evaluateOnNewDocument(() => window.addEventListener("message", ({ data }) => {
       if (data?.event?.type === "located" && data.event.outcome === "exact") Object.assign(window, { pointed: true });
@@ -307,26 +307,6 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     await desk.page().locator(pin(id)).click();
     await opened("Marked");
     expect(await inPage()).not.toMatch(/Marked|Ben/);
-  });
-
-  it("asks for the bar to go away only while the open comment is about something under it", async () => {
-    previews.bar = true;
-    const page = desk.page(), under = comment("About the menu"), below = comment("About the heading");
-    api.alter(under, detail => {
-      detail.thread.anchor = { kind: "html", schemaVersion: 1, filePath: "index.html", selector: "#menu", quote: { exact: "Site menu" }, viewport: { width: 1280, height: 800 } };
-      detail.thread.context.excerpt = "Site menu";
-    });
-    await arrive();
-    await page.waitForSelector(pin(under));
-    expect(await page.$(".reader-header[data-tucked]")).toBeNull();
-    await follow(under);
-    await page.waitForSelector(".reader-header[data-tucked]");
-    await follow(below);
-    await page.waitForSelector(".reader-header:not([data-tucked])");
-    await follow(under);
-    await page.waitForSelector(".reader-header[data-tucked]");
-    await page.locator('.place-card [aria-label="Close comment"]').click();
-    await page.waitForSelector(".reader-header:not([data-tucked])");
   });
 
   describe("the docked panel", () => {

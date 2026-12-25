@@ -35,13 +35,11 @@ export function dockOf(within: Element) {
 /** The card fades while its place is away, and a small button at the same edge brings both back. */
 const awayClass = "data-away:invisible data-away:opacity-0 data-arriving:pointer-events-none data-arriving:opacity-0";
 const returnClass = cn("place-return fixed left-(--return-left) z-[calc(var(--layer-overlay)+1)] rounded-full", cardSurface,
-  "data-[to=up]:top-[calc(var(--reader-top,0px)+var(--space-2))] data-[to=down]:bottom-2 animate-[place-card-enter_var(--duration-fast)_var(--ease-out)]");
+  "data-[to=up]:top-[calc(var(--reader-top,0px)+var(--space-2))] data-[to=down]:bottom-[calc(var(--reader-bottom,0px)+var(--space-2))] animate-[place-card-enter_var(--duration-fast)_var(--ease-out)]");
 
-const bars = (within: Element) => [...within.closest("[data-floating]")?.querySelectorAll<HTMLElement>(".reader-header, .reader-artifact-status") ?? []];
-/** Where the bar and the strip under it end now. They move while they come and go. */
+const bars = (within: Element) => [...within.closest("[data-floating]")?.querySelectorAll<HTMLElement>(".reader-header") ?? []];
+/** Where the bar of the notification view ends. */
 export const barEnd = (within: Element) => Math.max(0, ...bars(within).map(bar => bar.getBoundingClientRect().bottom));
-/** Where they end while they are there. */
-export const barRest = (within: Element) => Math.max(0, ...bars(within).map(bar => bar.offsetTop + bar.offsetHeight));
 
 /** A card over the page that stands next to one place, follows it, and leaves and returns with it. */
 export function PlaceCard({ places, id, position, label, stays, onReturn, children }: {
@@ -99,7 +97,7 @@ export function PlaceCard({ places, id, position, label, stays, onReturn, childr
     const size = new ResizeObserver(again), node = card.current!;
     size.observe(node);
     window.addEventListener("resize", again, { signal });
-    // The bar slides away, and the reader changes the width of a docked panel.
+    // The reader changes the width of a docked panel.
     document.addEventListener("transitionend", again, { signal });
     const page = node.closest<HTMLElement>("[data-floating]");
     const docked = new MutationObserver(again);

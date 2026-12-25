@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mountPath, openPage, openReaderMore, startClientHarness } from "./fixture.mts";
+import { mountPath, openPage, startClientHarness } from "./fixture.mts";
 
 const mounts = process.env.RESLOPE_MULTI_CLIENT_URL ? [mountPath(process.env.RESLOPE_MULTI_CLIENT_URL)] : ["", "/migration"];
 for (const mount of mounts) {
@@ -26,20 +26,11 @@ for (const mount of mounts) {
     }, publicUrl);
     const reader = publicUrl + "/s/" + site.slug;
     const snapshot = reader + "?version=" + site.versionId;
-    const presentation = reader + "?presentation=1";
-    for (const address of [reader, presentation, snapshot + "&presentation=1"]) {
+    for (const address of [reader, reader + "?presentation=1", snapshot]) {
       await openPage(page, address);
       await page.waitForFunction(() => !document.querySelector("#web-state"));
       const iframe = await page.waitForSelector("iframe.fs-frame");
       assert.equal(await iframe!.evaluate(el => el.contentDocument), null);
-      await openReaderMore(page);
-      if (address === reader) {
-        assert.equal(await page.$eval('.reader-card a.reader-menu-action[target="_blank"]', el => el.href), presentation);
-        assert.equal(await page.$eval(".header-immersive", el => (el as HTMLAnchorElement).href), snapshot + "&presentation=1");
-        await page.keyboard.press("Escape");
-      } else {
-        assert.equal(await page.$eval(".presentation-exit", el => (el as HTMLAnchorElement).href), address === presentation ? reader : snapshot);
-      }
       const frame = await page.waitForFrame(candidate =>
         candidate.parentFrame() === page.mainFrame() && candidate.url().startsWith(publicUrl + "/api/preview/"));
       const dialog = '[role="alertdialog"]';
