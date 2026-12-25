@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vitest";
@@ -103,6 +104,14 @@ it("pictures are checked before anything is sent, then uploaded, then written", 
   expect(sent(server)).toEqual(["POST/attachments", "POST/attachments", "POST/attachments", "POST"]);
   expect((await cli("reply", slug, value.threadId, "This", "--image", a, "--json")).value).toMatchObject({ images: 1 });
   expect(last(server).messages[1].images).toHaveLength(1);
+});
+
+it.skipIf(process.platform === "win32")("a pipe or a device is no picture, and nothing waits for it", async ({ server, dir }) => {
+  const { slug } = await fixture(server), pipe = join(dir, "pipe.png"), device = join(dir, "device.png");
+  execFileSync("mkfifo", [pipe]);
+  symlinkSync("/dev/zero", device);
+  for (const file of [pipe, device]) expect(await comments(server)("add", slug, "x", "--image", file, "--json"), file).toMatchObject({ code: 2, error: { message: expect.stringContaining("not a file") } });
+  expect(server.state.requests).toEqual([]);
 });
 
 it("pictures go again if the comment is refused, and stay if its answer is lost", async ({ server, dir }) => {

@@ -1,5 +1,5 @@
 /** Comments on an exact place, with pictures and mentions; `reslope comments image` and `comments result`. */
-import { readFile, stat } from "node:fs/promises";
+import { constants, type FileHandle, open } from "node:fs/promises";
 import { basename } from "node:path";
 import { type Command, InvalidArgumentError } from "commander";
 import { store } from "./admin-file.js";
@@ -45,14 +45,24 @@ function pictureType(bytes: Uint8Array) {
   const head = String.fromCharCode(...bytes.subarray(0, 12));
   return head.startsWith("\x89PNG\r\n\x1a\n") ? "image/png" : head.startsWith("\xff\xd8\xff") ? "image/jpeg" : /^RIFF[^]{4}WEBP/.test(head) ? "image/webp" : undefined;
 }
+/** What was opened is what is checked and read, even if the name leads to another file meanwhile. `O_NONBLOCK`: a pipe without a writer must not wait. */
+async function readPicture(file: string, handle: FileHandle) {
+  const found = await handle.stat();
+  if (!found.isFile()) usage(t("{file} is not a file", { file }));
+  const tooBig = (size: number) => { if (size > PICTURE_BYTES) usage(t("{file} has {size}. A picture may have at most 5 MB", { file, size: mb(size) })); };
+  tooBig(found.size);
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of handle.createReadStream({ start: 0, end: PICTURE_BYTES, autoClose: false })) { parts.push(part as Uint8Array); size += (part as Uint8Array).length; }
+  tooBig(size);
+  return new Uint8Array(Buffer.concat(parts));
+}
 /** Reads and checks all of them, before anything is sent. */
 export async function readPictures(files: string[] = []): Promise<Picture[]> {
   if (files.length > PICTURES) usage(t("A comment takes at most {max} pictures, and these are {n}", { max: PICTURES, n: files.length }));
   return Promise.all(files.map(async file => {
-    const found = await stat(file).catch((error: Error) => usage(t("{file} cannot be read: {reason}", { file, reason: error.message })));
-    if (!found.isFile()) usage(t("{file} is not a file", { file }));
-    if (found.size > PICTURE_BYTES) usage(t("{file} has {size}. A picture may have at most 5 MB", { file, size: mb(found.size) }));
-    const bytes = new Uint8Array(await readFile(file)), type = pictureType(bytes);
+    const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK).catch((error: Error) => usage(t("{file} cannot be read: {reason}", { file, reason: error.message })));
+    const bytes = await readPicture(file, handle).finally(() => handle.close()), type = pictureType(bytes);
     if (!type) usage(t("{file} is no PNG, JPEG or WebP picture", { file }));
     return { file, name: basename(file), type, bytes };
   }));
