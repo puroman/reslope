@@ -11,7 +11,7 @@ import { sizeOf, type Picked } from "./core/files";
 
 type Audience = SharingPolicy["audience"];
 const READERS: Record<Audience, string> = {
-  private: "Only you and workspace administrators will be able to open it.",
+  private: "Only you and administrators will be able to open it.",
   tenant: "Members of this workspace will be able to open it.",
   login: "Signed-in users will be able to open it.",
   anyone: "Anyone with the link will be able to open it.",

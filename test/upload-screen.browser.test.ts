@@ -315,13 +315,13 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
     };
     await sentence("");
     own = "private";
-    await sentence("Only you and workspace administrators will be able to open it.");
+    await sentence("Only you and administrators will be able to open it.");
     own = "tenant";
     await sentence("Members of this workspace will be able to open it.");
     own = "login";
     await sentence("Signed-in users will be able to open it.");
     who = "/?guest";
-    await sentence("Only you and workspace administrators will be able to open it.");
+    await sentence("Only you and administrators will be able to open it.");
     who = "";
     library = { enabled: true, policy: { audience: "anyone" } };
     await sentence("Anyone with the link will be able to open it.");
