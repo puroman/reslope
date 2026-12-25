@@ -216,6 +216,13 @@
       ]
     },
     {
+      "name": "Public Suffix List",
+      "license": "MPL-2.0",
+      "texts": [
+        "Public Suffix List"
+      ]
+    },
+    {
       "name": "SoLoader",
       "license": "Apache-2.0",
       "texts": [
