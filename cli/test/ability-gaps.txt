@@ -14,16 +14,11 @@ Publish straight into a folder | publish --folder
 Publish without an account, keep the proof, claim it after signing in | publish --anonymous, claim
 List and edit what I published without an account | find --anonymous, edit (without an account)
 Edit on top of an earlier version | edit --from-version
-Copy a chosen version, or copy including its shared data | fork --version-id --with-data
-See whether data can be copied, and how much | fork --check
-Allow or forbid copying the data | set --data-copy on or off
-Transfer an artifact to another member | transfer SLUG --to EMAIL
 Get the agent skill, editor rule or project instructions as files | setup agent --write
 Get the set-up for connecting an agent, or the bookmark that publishes a page | setup mcp CLIENT, setup bookmark
 Inspect an earlier version: its files and details | info --version-id
 Download a public artifact without signing in | export (without a token)
 Download the original file byte for byte | export --original
-Download a version together with its data | export --with-data
 Save the picture of an artifact, to look at it without a browser | preview --save FILE
 Save the picture that chats show for a link | preview --save FILE --for link
 Open an artifact or version in the browser, or print its address | open SLUG --version-id --print
