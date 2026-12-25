@@ -15,6 +15,7 @@
  *
  * PostgreSQL also writes its number beside its socket, and refuses to start if that belongs to another program by now. So the app
  * gives it a new folder for the socket at each start (-k). After "ready" nobody uses the older ones, and the app can remove them.
+ * The folder that holds them belongs to one library only, or the app would remove the socket of another one that is running.
  *
  * It opens every file from the data directory, so it never puts a path together and no path can be too long for it.
  */

@@ -145,6 +145,6 @@ When a pull request changes these files, GitHub builds the two archives for Linu
 
 The app will run its own PostgreSQL for a library on this computer, but PostgreSQL does not notice when the program that started it crashes or is killed. The keeper, a small program in C between the two, stops the database as soon as the app is gone, and stops one that is left over before it starts the next. It also keeps two copies of the app from opening the same library.
 
-The app has to give the database a new, private folder for its socket at each start, and removes the older ones after the keeper has said `ready`. PostgreSQL leaves its number beside the socket when it is killed, and refuses to start if another program has that number by then.
+The app has to give the database a new, private folder for its socket at each start, and removes the older ones after the keeper has said `ready`. The folder that holds them belongs to one library only, because another library's socket in it would go too. PostgreSQL leaves its number beside the socket when it is killed, and refuses to start if another program has that number by then.
 
 `keeper/keeper.c` says how. Nothing uses it yet. `bun run --cwd apps/desktop keeper` builds it and ends each program in every way, on macOS or Linux. It needs a C compiler and the archive from `bun run --cwd apps/desktop postgres`.
