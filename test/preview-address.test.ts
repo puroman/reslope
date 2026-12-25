@@ -121,6 +121,11 @@ describe("who gets an address", () => {
       expect(answer).toEqual({ url: expect.any(String), versionId, binding: expect.any(String), expiresAt: expect.any(Number), uses });
     }
     expect(await address(slug, owner.headers, "?v=" + plain)).toMatchObject({ versionId: plain, uses: [] });
+    const { versionId: older } = await (await call(owner, "POST", `/api/v1/artifacts/${slug}/versions`, { ...pages("Third"), capabilities: { db: {} } })).json();
+    await call(owner, "POST", `/api/v1/artifacts/${slug}/versions`, { ...pages("Fourth"), capabilities: {} });
+    const { binding, uses } = await address(slug, owner.headers, "?v=" + older);
+    expect(uses).toEqual(["db"]);
+    expect(await address(slug, owner.headers, `?v=${older}&binding=${binding}`)).toMatchObject({ versionId: older, binding, uses });
   });
 
   it.each(["private", "team", "public"] as const)("after a takedown of a %s artifact answers the owner and tells nobody else that it exists", async visibility => {
