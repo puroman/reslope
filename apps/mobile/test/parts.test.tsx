@@ -61,7 +61,11 @@ for (const [system, { Group, GroupedPage }] of Object.entries({ iPhone: iosGroup
       }
     });
 
-    it("lets a person choose one of several in the row's own menu", async () => {
+    // On an iPhone the row is another one with large text.
+    for (const scale of [1, 3]) it(`lets a person choose one of several in the row's own menu, with text ${scale} times as large`, async t => {
+      const screen = Dimensions.get("window"), { fontScale } = screen;
+      t.after(() => { screen.fontScale = fontScale; });
+      screen.fontScale = scale;
       const chosen: number[] = [];
       await draw(<GroupedPage><Group rows={[{ title: "Layout", options: ["Large", "Two"], chosen: 0, onChoose: index => chosen.push(index) }]} /></GroupedPage>);
       assert.match(document.body.textContent!, /Layout.*Large/);
