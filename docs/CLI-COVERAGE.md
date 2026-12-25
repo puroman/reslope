@@ -250,7 +250,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List my workspaces | member | `reslope workspace list` |  |
 | See a workspace: artifacts, latest records | workspace admin | `reslope workspace show` |  |
 | Rename a workspace | workspace admin | `reslope workspace rename` |  |
-| List members and what blocks their removal | workspace admin | `reslope workspace members list` |  |
+| List members and what blocks their removal | workspace admin | `reslope workspace members list`, `reslope admin export`, `reslope admin diff` |  |
 | Add a member | workspace admin | `reslope workspace members add` |  |
 | Change a member's role | workspace admin | `reslope workspace members set --role` |  |
 | Remove a member | workspace admin | `reslope workspace members remove` |  |
@@ -278,11 +278,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Recover a deleted artifact | server admin | `reslope admin artifacts undelete` |  |
 | Give an ownerless artifact an owner | server admin | `reslope admin artifacts set-owner` |  |
 | Download any artifact with a recorded reason | server admin | Not yet |  |
-| Read the live settings and where each value comes from | server admin | `reslope admin config get` |  |
+| Read the live settings and where each value comes from | server admin | `reslope admin config get`, `reslope admin export`, `reslope admin diff` |  |
 | Change live settings, or return one to the environment value | server admin | `reslope admin config set`, `reslope admin config unset` |  |
 | See the age of the preview key | server admin | `reslope admin preview-key status` |  |
 | Replace the preview key | server admin | `reslope admin preview-key rotate` |  |
-| List tag groups with their labels | server admin | `reslope admin tag-groups list` |  |
+| List tag groups with their labels | server admin | `reslope admin tag-groups list`, `reslope admin export`, `reslope admin diff` |  |
 | Add a tag group | server admin | `reslope admin tag-groups add` |  |
 | Remove a tag group | server admin | `reslope admin tag-groups remove` |  |
 | Run maintenance: purge deleted | server admin | `reslope admin maintenance run` |  |
