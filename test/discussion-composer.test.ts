@@ -28,7 +28,7 @@ const outbox = { send: vi.fn(), latest: vi.fn(), forget: vi.fn(), upload(_: unkn
 const file = (name = "one.png", type = "image/png", size = 8) => new File([new Uint8Array(size)], name, { type });
 const settled = () => new Promise(resolve => setTimeout(resolve));
 const refused = vi.fn();
-const source = { access: vi.fn(), thread: vi.fn() };
+const source = { access: vi.fn(), thread: vi.fn(), replies: vi.fn() };
 function start() {
   const composer = createComposer({
     store: { read: () => stored, write: drafts => { if (full) throw new Error("Full"); stored = drafts.filter(draft => draft.body || draft.attachments?.length); } },
@@ -505,6 +505,25 @@ describe("after a lost answer", () => {
     expect(visible()).toEqual([null, null, "Something else"]);
   });
 
+  it("leaves another draft for that comment alone", async () => {
+    const composer = start();
+    fate = ["after"];
+    composer.open(comment());
+    composer.type("Old");
+    await failing(composer);
+    const [first] = posts.values(), edit: Target = { kind: "edit", thread: { ...thread(), messages: { items: [first] } } as CommentThreadDetail, message: first };
+    composer.open(edit);
+    composer.type("Written for the edit");
+    composer.open(comment());
+    composer.type("New");
+    fate = [undefined as never, "before"];
+    await failing(composer);
+    expect(stored.map(({ kind, body }) => [kind, body]).sort()).toEqual([["create", "New"], ["edit", "Written for the edit"]]);
+    await composer.send();
+    expect(visible()).toEqual(["New"]);
+    expect(stored).toMatchObject([{ kind: "edit", body: "Written for the edit" }]);
+  });
+
   it("takes an edit whose answer got lost as done", async () => {
     const composer = start();
     fate = ["after", undefined as never, "after"];
@@ -540,6 +559,15 @@ describe("coming back", () => {
     composer.leave();
     expect(await composer.restore(anywhere, source, "ada")).toBeNull();
     expect(composer.getState()).toMatchObject({ target: null, drafts: [{}, {}] });
+  });
+
+  it("finds the message of a draft among the later replies", async () => {
+    const late = message("Late"), all = thread();
+    stored = [{ kind: "edit", scope: all.space, threadId: all.thread.id, messageId: late.id, revision: 1, body: "Later", requestId: null, updatedAt: 1 }];
+    source.thread.mockResolvedValue({ ...all, messages: { items: [], nextCursor: "30" } });
+    source.replies.mockResolvedValue({ items: [late], nextCursor: null, permissions: { [late.id]: { canEdit: true } } });
+    expect(await start().restore(anywhere, source, "ada")).toMatchObject({ kind: "edit", message: { id: late.id } });
+    expect(source.replies).toHaveBeenCalledWith(all.thread.id, "30");
   });
 
   it("offers a draft that may not be opened, but does not open it", async () => {

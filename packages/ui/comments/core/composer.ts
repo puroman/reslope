@@ -3,7 +3,7 @@ import type { CommentAnchor, CommentAttachment, CommentMessage, CommentScope, Co
 import { normalizedMentions, rebaseMentions, type CommentMention } from "@reslope/contracts/discussions/mention-types";
 import { createDraftShelf, draftKey, hasContent, type Draft, type DraftStore } from "./drafts";
 import { pickImages, type Upload } from "./images";
-import { statusOf, type DiscussionSource, type FeedClock } from "./feed";
+import { statusOf, threadWith, type DiscussionSource, type FeedClock } from "./feed";
 
 /** What the reader is writing. */
 export type Target =
@@ -97,12 +97,12 @@ function nothingSaved(cause: unknown, repeated: boolean) {
 }
 
 /** Finds the target of a stored draft again, or null when this reader may no longer write there. */
-async function revive(draft: Draft, source: Pick<DiscussionSource, "access" | "thread">, viewerId: string | null): Promise<Target | null> {
+async function revive(draft: Draft, source: Pick<DiscussionSource, "access" | "thread" | "replies">, viewerId: string | null): Promise<Target | null> {
   if (draft.kind === "create") {
     const access = await source.access(draft.scope);
     return draft.anchor && access.canCreate && access.userId === viewerId ? { kind: "create", scope: draft.scope, anchor: draft.anchor } : null;
   }
-  const thread = await source.thread(draft.threadId!);
+  const thread = await (draft.messageId ? threadWith(source, draft.threadId!, draft.messageId) : source.thread(draft.threadId!));
   if (draft.kind === "reply") return thread.permissions.canReply ? { kind: "reply", thread } : null;
   const message = thread.messages.items.find(item => item.id === draft.messageId);
   return message && thread.permissions.messages[message.id]?.canEdit ? { kind: "edit", thread, message } : null;
@@ -243,17 +243,18 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
     if (done.message.content.state === "deleted") { request = null; return deliver(target, text); }
     return same(posted({ kind: "edit", ...done }), text) ? done : { ...done, replaces: true };
   }
-  /** The text goes on as an edit of the comment that an unanswered request left behind. */
-  function edits(target: Target, { thread, message }: Posted, text: Text): Target {
+  /** The comment that an unanswered request left behind gets the text, as an edit. */
+  function edits({ thread, message }: Posted): Target {
     const { items } = thread.messages;
     // From its first revision: if somebody has changed the comment since, the reader decides.
-    const edit: Target = { kind: "edit", message: { ...message, revision: 1 }, thread: { ...thread, messages: { ...thread.messages,
+    return { kind: "edit", message: { ...message, revision: 1 }, thread: { ...thread, messages: { ...thread.messages,
       items: items.some(({ id }) => id === message.id) ? items : [...items, message] } } };
+  }
+  function goOnAs(edit: Target, target: Target, text: Text) {
     request = null;
     shelf.drop(keyOf(target));
     shelf.keep({ ...describe(edit), ...toDraft(text), requestId: null });
     if (state.target === target) update({ target: edit });
-    return edit;
   }
   /** Replaces the whole text and moves the mentions along with it. */
   const retype = (body: string) => ({ body, mentions: rebaseMentions(state.text.body, body, state.text.mentions) });
@@ -363,8 +364,14 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
       try {
         let done = await deliver(target, text);
         if (done.replaces) {
-          target = edits(target, done, text);
-          done = { ...await deliver(target, text), thread: done.thread };
+          const edit = edits(done), { thread } = done;
+          // Another draft for that comment stays as it is, and this text stays where it was written until it is saved.
+          if (shelf.find(keyOf(edit))) done = { ...await outbox.send(edit, saved(text), newId()), thread };
+          else {
+            goOnAs(edit, target, text);
+            target = edit;
+            done = { ...await deliver(edit, text), thread };
+          }
         }
         const { thread, message } = done;
         if (!refused) shelf.release();
@@ -380,7 +387,7 @@ export function createComposer({ store, outbox, clock, newId }: ComposerTools) {
     },
 
     /** Brings back the newest draft that fits this page, once. A draft that cannot be opened stays in the list. */
-    async restore(fits: (draft: Draft) => boolean, source: Pick<DiscussionSource, "access" | "thread">, viewerId: string | null): Promise<Target | null> {
+    async restore(fits: (draft: Draft) => boolean, source: Pick<DiscussionSource, "access" | "thread" | "replies">, viewerId: string | null): Promise<Target | null> {
       update({ drafts: shelf.list() });
       if (restored) return null;
       const turn = ++restoreTurn;

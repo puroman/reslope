@@ -94,8 +94,8 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
       change({ q: value.trim() || null }, true);
     }, 220);
   };
-  // A search that could not be loaded stays in the field.
-  const wanted = (missed && new URLSearchParams(missed.search).get("q")) ?? search;
+  // A search that could not be loaded stays in the field, and so does an empty one.
+  const wanted = missed ? new URLSearchParams(missed.search).get("q") ?? "" : search;
   useEffect(() => {
     if (lastSubmission.current !== wanted) setDraft(wanted);
     lastSubmission.current = null;
