@@ -52,7 +52,7 @@ export default function NewArtifactAccess({ access, opened }: { access: AccountL
     const about = [reach, t(own ? "You can change it for each artifact in Share." : "Your shared library decides this."),
       sharedFolder && t("A shared folder decides for what goes into it.")].filter(Boolean).join(" ");
     return <>
-      <SettingsItem title={own && several ? t("Who can open them in {workspace}", { workspace: workspace.name }) : t("Who can open them")} description={about}>
+      <SettingsItem title={several ? t("Who can open them in {workspace}", { workspace: workspace.name }) : t("Who can open them")} description={about}>
         {own ? <Select variant="ghost" aria-label={t("Who can open new artifacts")} disabled={busy} value={own.inherited ? "inherit" : audience}
           onChange={({ target }) => void save(value, target.value === "inherit" ? null : { ...policy, audience: target.value as SharingPolicy["audience"] })}>
           <option value="inherit">{t("Workspace default: {level}", { level: words.label(own.tenantPolicy.audience) })}</option>
