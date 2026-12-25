@@ -1,7 +1,7 @@
 /** The library on this computer in the switcher, in the menu bar and on its screens. Its programs only pretend, so that each state stays for as long as a test looks at it. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, it } from "node:test";
@@ -156,7 +156,7 @@ const focused = () => app.ask<string>("run", 0, "document.activeElement.innerTex
 it("says why the library stopped and when, and starts it again with its page as it was", async () => {
   await openLibrary();
   // The app's own page has no use for the address.
-  assert.deepEqual(await app.ask("run", 0, "reslope.state().then(({ here }) => here)"), { is: "running" });
+  assert.deepEqual(await app.ask("run", 0, "reslope.state().then(({ here }) => Object.keys(here))"), ["is", "since"]);
   set("hold-server");
   process.kill(server(), "SIGKILL");
   await says(`Starting ${name} again`);
@@ -388,4 +388,108 @@ it("starts and runs the library without the window on macOS, and stops it when t
   assert.deepEqual(await app.gone, [0, null]);
   assert.match(log(), /Stopped after \d+ ms\n$/);
   assert.equal(place().here, true);
+});
+
+/** The rows about the library in Settings, without the buttons. */
+const rows = () => app.ask<string[]>("run", 0, `[...document.querySelectorAll(".row .main")].map(row => row.innerText.replaceAll("\\n", " | "))`);
+const toggle = `document.querySelector("[role=switch]")`;
+
+it("tells in Settings how the library is, where its data is and how much space it has", async () => {
+  app = openApp(profile, parts);
+  await says("Welcome to Reslope");
+  await app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
+  await says("There is none yet.");
+  assert.equal((await rows())[0], "The library is not running | There is none yet. Open it to set it up.");
+  assert.equal(existsSync(join(profile, "library")), false);
+  await press("Open");
+  await until(async () => await inFront() === 1, "The page is not there");
+  await app.ask("run", 1, "window.left = 'as it was'");
+  mkdirSync(join(profile, "library/files"), { recursive: true });
+  writeFileSync(join(profile, "library/files/large"), Buffer.alloc(3_000_000, 1));
+  await app.ask("key", 1, ",", [process.platform === "darwin" ? "meta" : "control"]);
+  await says("The library is running");
+  await says(/ used, /);
+  const [first, folder] = await rows();
+  assert.match(first, /^The library is running \| Since \d\d:\d\d( [AP]M)?$/);
+  assert.match(folder, /\/library \| 3 MB used, [\d.]+ [GM]B free on this disk$/);
+  // It is no server, so there is nothing to sign out of or to remove.
+  assert.doesNotMatch(await text(), /Remove|Sign out/);
+  await app.ask("run", 0, `document.querySelector("[aria-label='Show data folder']").click()`);
+  await press("Show log");
+  await until(() => app.shown.length === 2, "Nothing is shown");
+  assert.deepEqual(app.shown, [join(profile, "library"), join(profile, "this-computer.log")]);
+
+  set("hold-server");
+  await press("Restart");
+  await says("The library is starting…");
+  assert.match(await text(), /Settings/);
+  unset("hold-server");
+  await says("The library is running");
+  await app.ask("run", 0, `document.querySelector(".back").click()`);
+  await isBack();
+
+  set("fail-server", "Error: ENOSPC: no space left on device");
+  process.kill(server(), "SIGKILL");
+  await says(`${name} stopped`, 25_000);
+  await says(/This disk has [\d.]+ [GM]B left\. Nothing can be saved/);
+  await until(async () => await focused() === "Restart", "Restart has lost the keyboard");
+  await app.ask("run", 0, `document.querySelector("[aria-label='Show data folder']").click()`);
+  await until(() => app.shown.length === 3, "The folder is not shown");
+  await app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
+  await says("The library stopped at");
+  assert.match((await rows())[0], /^The library stopped at \d\d:\d\d( [AP]M)? \| The disk is full\.$/);
+});
+
+it("opens at login on macOS only when a library is there, and asks for the approval", onMac, async () => {
+  app = openApp(profile, parts, "--wants-approval");
+  await says("Welcome to Reslope");
+  await app.ask("key", 0, ",", ["meta"]);
+  await says("There is none yet.");
+  assert.equal(await app.ask("run", 0, `${toggle}.disabled`), true);
+  // Not even a call from the page can turn it on now.
+  await app.ask("run", 0, "reslope.openAtLogin(true)");
+  await press("Open");
+  await until(async () => await inFront() === 1, "The page is not there");
+  await app.ask("key", 1, ",", ["meta"]);
+  await until(() => app.ask("run", 0, `${toggle} && !${toggle}.disabled`), "It cannot be turned on");
+  assert.equal(await app.ask("run", 0, `${toggle}.ariaChecked`), "false");
+  await app.ask("run", 0, `${toggle}.click()`);
+  await says("macOS asks for your approval first.");
+  await press("Open System Settings");
+  await app.ask("approve");
+  await until(async () => !(await text()).includes("approval"), "It still asks");
+  assert.equal(await app.ask("run", 0, `${toggle}.ariaChecked`), "true");
+  await app.ask("run", 0, `${toggle}.click()`);
+  await until(async () => await app.ask("run", 0, `${toggle}.ariaChecked`) === "false", "It is still on");
+});
+
+it("starts at login without a window on macOS, and shows it when the library does not start", onMac, async () => {
+  // Without a library it is a start like any other.
+  app = openApp(profile, parts, "--at-login");
+  await says("Welcome to Reslope");
+  await shown();
+  assert.equal(log(), "");
+  await press(name);
+  await until(async () => await inFront() === 1, "The page is not there");
+  await quit();
+
+  // The library starts also when a server was on the screen last, and that one shows with the window.
+  writeFileSync(join(profile, "window.json"), JSON.stringify({ ...place(), here: undefined, maximized: true }));
+  app = openApp(profile, parts, "--at-login", "--server=" + address);
+  await until(() => (log().match(/Running at/g) ?? []).length === 2, "The library does not run");
+  await until(async () => await inFront() === 1, "The server is not there");
+  await pause(500);
+  assert.equal(onScreen(), false);
+  await app.ask("activate");
+  await shown();
+  assert.equal(await app.ask("address", 1), address + "/");
+  assert.equal((await app.ask<{ maximized: boolean }>("place")).maximized, true);
+  await quit();
+
+  set("fail-keeper", "A newer version of Reslope has used this library");
+  app = openApp(profile, parts, "--at-login", "--server=" + address);
+  await shown();
+  await says(`${name} stopped`);
+  assert.equal(await inFront(), 0);
+  assert.deepEqual((await app.ask<{ step: string }[]>("steps")).filter(({ step }) => step === "to the front"), []);
 });

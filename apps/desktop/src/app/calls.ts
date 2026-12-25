@@ -24,6 +24,9 @@ export type Sidebar = "open" | "closed" | null;
 /** What the person has chosen in the interface. */
 export type Theme = "system" | "light" | "dark";
 
+/** The data folder, in bytes what it takes and what is free on its disk, and whether the app opens when the person logs in. macOS can want their approval first. Elsewhere the app cannot do it. */
+export interface LibraryFacts { folder: string; used: number; free: number; login?: "on" | "off" | "approval" }
+
 export interface State {
   servers: Account[];
   /** About the page of the current server. */
@@ -38,7 +41,7 @@ export interface State {
   busyUntil?: number;
   mac: boolean;
   /** How the library on this computer is, if the app has one. */
-  here?: Exclude<LocalState, { is: "running" }> | { is: "running" };
+  here?: Exclude<LocalState, { is: "running" }> | { is: "running"; since: number };
   /** The name of the password store on Linux. */
   keychain?: string;
 }
@@ -62,6 +65,14 @@ export interface Calls {
   retry(): Promise<boolean>;
   /** Shows the log of the library on this computer in its folder. */
   showLog(): Promise<void>;
+  /** What Settings says about the library on this computer. Null if there is none yet. */
+  library(): Promise<LibraryFacts | null>;
+  /** Starts the library on this computer again, also while it runs. */
+  restart(): Promise<void>;
+  showFolder(): Promise<void>;
+  openAtLogin(on: boolean): Promise<void>;
+  /** Opens the system's own settings for what starts with it. */
+  approveLogin(): Promise<void>;
   /** Signs in to an account that is in the list. */
   signIn(id: string): Promise<void>;
   /** Signs in to the server of this connection as somebody who is not signed in there yet. */
@@ -91,7 +102,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
   state: [], cover: [flag], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [value => typeof value === "string" && value.length <= 2000, flag],
-  add: [], remove: [id], retry: [], showLog: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
+  add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], showFolder: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
 };
 
 export function validArguments(name: keyof Calls, values: unknown[]) {

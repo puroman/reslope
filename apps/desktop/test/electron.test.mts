@@ -1097,7 +1097,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "addAccount", "check", "copyAddress", "cover", "moveWindow", "onShow", "onState", "open", "openBrowser", "remove", "retry", "showLog", "signIn", "signInAgain", "signOut", "state", "stopSignIn", "toggleSidebar"]);
+  assert.deepEqual(own, ["add", "addAccount", "approveLogin", "check", "copyAddress", "cover", "library", "moveWindow", "onShow", "onState", "open", "openAtLogin", "openBrowser", "remove", "restart", "retry", "showFolder", "showLog", "signIn", "signInAgain", "signOut", "state", "stopSignIn", "toggleSidebar"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));

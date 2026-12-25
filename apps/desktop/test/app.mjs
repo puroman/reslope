@@ -28,6 +28,10 @@ app.on("web-contents-created", (_event, contents) => {
 });
 app.focus = () => note("to the front");
 app.relaunch = () => note("starts again");
+/** What opens at login is a setting of the person at this computer, so this stands in for it. macOS wants an approval first with `--wants-approval`. */
+let login = "not-registered";
+app.getLoginItemSettings = () => ({ status: login, openAtLogin: login === "enabled", wasOpenedAtLogin: process.argv.includes("--at-login") });
+app.setLoginItemSettings = ({ openAtLogin }) => { login = !openAtLogin ? "not-registered" : process.argv.includes("--wants-approval") ? "requires-approval" : "enabled"; };
 /** When some things happened, for tests about their order. */
 const steps = [], note = (step, more) => steps.push({ step, at: Date.now(), ...more });
 /** The keychain of the person at this computer is never used. Linux has a password store for tests, and elsewhere this key takes its place. */
@@ -178,6 +182,11 @@ const actions = {
       delete window.isFullScreen;
       window.emit("leave-full-screen");
     }, 300);
+  },
+  /** The person approves in the settings of macOS, and comes back. */
+  approve: () => {
+    login = "enabled";
+    return views[0].mainFrame.executeJavaScript('dispatchEvent(new Event("focus"))');
   },
   /** A click on the app in the Dock. */
   activate: () => { app.emit("activate", {}, false); },
