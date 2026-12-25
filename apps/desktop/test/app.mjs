@@ -101,6 +101,8 @@ for (const fault of ["unhandledRejection", "uncaughtExceptionMonitor"]) process.
 const views = [], sessions = [];
 /** Everything that the main process and a page said to each other. */
 const spoken = [];
+/** With this, the first answer about the state arrives after the next message about it, as can happen when the page is busy. */
+let late = process.argv.includes("--late-answer"), messages = 0;
 app.on("web-contents-created", (_event, contents) => {
   // Pages in a transparent window still count as visible. Nobody at this computer has to see it.
   if (process.platform === "darwin" && !views.length) {
@@ -111,10 +113,16 @@ app.on("web-contents-created", (_event, contents) => {
   const { handle } = contents.ipc, { send } = contents;
   contents.ipc.handle = (name, answer) => handle.call(contents.ipc, name, async (event, ...values) => {
     const result = await answer(event, ...values);
+    if (late && name === "state") {
+      late = false;
+      for (const sent = messages; sent === messages;) await new Promise(done => setTimeout(done, 100));
+      note("late answer");
+    }
     spoken.push(JSON.stringify([name, values, result]));
     return result;
   });
   contents.send = (...values) => {
+    if (values[0] === "state") messages++;
     spoken.push(JSON.stringify(values));
     send.apply(contents, values);
   };
