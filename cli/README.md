@@ -36,15 +36,17 @@ server settings can change that. Check the returned URL and access before sharin
 | Setting | First match wins |
 | --- | --- |
 | Server | `--account <name>`, `--base <url>`, `RESLOPE_URL`, saved address |
-| Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts) |
+| Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts). `admin` and `workspace` use its [extra powers](#administer-under-your-own-name) |
 | Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
 | Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
 | Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
 
-Browser sign-in is separate. `logout` removes the local token only. It neither revokes the
-credential on the server nor unsets an environment override.
+Browser sign-in is separate. `logout` forgets the saved tokens and ends them on the server. If the server cannot be
+reached, does not confirm it or is too old, they are only forgotten here: the command says until when they still work, exits with 0 and has
+`endedOnServer: false` in `--json`. It never ends or unsets a token in `RESLOPE_TOKEN`.
 
 Use `reslope whoami --json` to diagnose access. It also shows the server's limits for uploads and data. Never publish a test artifact to identify a token.
+`powers` has the extra powers and when they end, as the server says, or is `null`.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
 `unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
 leave operators unidentified. `whoami` exits with code 3 when the server does not accept the token,
@@ -69,7 +71,7 @@ makes it current. Another account on the same server gets its own connection.
 reslope login --base https://your-host.example   # approve as the account you want to add
 reslope accounts                                 # names, accounts, servers; * marks the current one
 reslope accounts use anna@work                   # current for later commands
-reslope accounts remove anna@work                # remove it and forget its token
+reslope accounts remove anna@work                # remove it and end its tokens
 reslope find --account anna@work                 # this call only
 reslope mcp --account anna@work                  # an MCP relay that stays on this account
 ```
@@ -81,10 +83,10 @@ reslope mcp --account anna@work                  # an MCP relay that stays on th
   server, `--base` and linked folders stop and ask for `--account`.
 - **Linked folders:** `push`, `pull` and `status` use the connection for the folder's server, even if
   another server is current. `RESLOPE_URL` and `RESLOPE_TOKEN` turn this off.
-- **`logout`** forgets the token and keeps the connection, so `login` can renew it. `whoami` names
+- **`logout`** ends the tokens and keeps the connection, so `login` can renew it. `whoami` names
   the connection in use.
 - **Storage:** `connections.json` lists connections without tokens. Each token is in
-  `credentials/<id>` with mode 0600.
+  `credentials/<id>` with mode 0600, and one with extra powers beside it in `credentials/<id>.powers`.
 - **Earlier versions:** the first run takes over the stored server and token as the first connection.
   The current connection is also written to `config.json` and `tokens/<host>`, where an earlier
   `reslope` looks.
@@ -117,14 +119,33 @@ the public catalog explicitly if useful. There is no automatic fallback.
 
 ```bash
 reslope folders list --json
-reslope set --folder fld_EXAMPLE -- YOUR_SLUG
+reslope folders create "Quarterly reports"            # prints the ID
+reslope set FIRST_SLUG SECOND_SLUG --folder fld_EXAMPLE   # both or none
 reslope set --folder none -- YOUR_SLUG
+reslope pins add YOUR_SLUG
 ```
 
-`folders list` gives stable IDs for flat personal folders. Reuse an ID only on that server and
-account. `set <slug> --folder <id>` or `set <slug> --folder none` changes only your filing. Ownership,
-content and access stay intact. Missing or inaccessible targets fail. If either folder is shared,
-review the change in the app (409). After a successful publish retry only the failed move.
+`folders list` gives stable IDs for flat personal folders, `artifactCount` and `shared` for each, `unfiled`, the number in no
+folder, and `libraryShared`. To share a folder, see [Share a folder or the whole library](#share-a-folder-or-the-whole-library).
+Reuse an ID only on that server and account. Folders and pins belong to a personal account; the operator token has none.
+
+- **`set <slug> --folder <id>`** or `--folder none` changes only your filing. Ownership and content stay intact, and access too
+  unless one of the two folders is shared. Missing or inaccessible targets fail. After a successful publish retry only the failed move.
+- **`set` with several slugs**, up to 100, takes only `--folder` and moves all or none. Exit code 4: something changed meanwhile,
+  and nothing was moved. Artifacts of other people (`ownedByOthers`) are filed for you only.
+- **A move into or out of a shared folder** changes how your artifacts are shared. `set --folder` then lists each change and asks.
+  Without a terminal and with `--json` it exits with 2, unless you add `--confirm`. `--dry-run` shows the changes. Both work only with
+  `--folder` alone. Into a shared folder, access that you set by hand is replaced. Out of it, what
+  followed the folder follows your shared library or your sharing defaults, which can be more open; what you set by hand stays as it is.
+- **`folders create` and `rename`** refuse a name of more than 40 characters, and one you already have, in upper or lower case.
+- **`folders delete`** asks first; without a terminal it needs `--yes`, and `--dry-run` only shows. The artifacts stay and are
+  in no folder then. For a shared folder it also stops the sharing, and shows first what that changes for each artifact.
+- **`folders export`** writes your folders and what is in them as JSON, with `--out FILE` to a new file. `--force` replaces one.
+- **`folders import FILE`** only adds. It matches folders by name and files artifacts that are in no folder yet. A file with a
+  mistake, more than 50 folders or more than 500 artifacts is refused before anything is sent. Exit code 5: something is not
+  as the file says; `notFiled` gives each artifact with the reason. `--dry-run` shows this without sending anything.
+- **`pins`** `list`, `add` and `remove` manage what you pinned; the last pinned comes first. Adding one again only moves it to
+  the top. `remove` says so if an artifact was not pinned.
 
 ## Work from a folder
 
@@ -183,8 +204,12 @@ the folder. A linked folder only works with the server it was linked on.
   defaults to the latest version. Source reads, exports and `fork <slug>` require editor-level
   rights. Forking makes a separate copy at a new address.
 - `versions <slug>` lists the version history. `versions restore <slug> <versionId>` restores an
-  earlier version as a new current version. `delete <slug>` sends the artifact to
-  the trash.
+  earlier version as a new current version.
+- `delete <slug>` deletes one artifact without a question. Several are listed first and need a yes, or `--yes`; `--dry-run`
+  only shows them. If one is missing or not yours to delete, nothing is deleted. Then they are deleted one by one, up to the
+  first that fails (exit code 5): `deleted`, `notDeleted` and `unclear` say what happened to each. If already the first one is
+  refused, nothing was deleted, and the command ends with the error alone, with the exit code of that error. An administrator of the server can bring
+  one back for a while with `reslope admin artifacts undelete SLUG`.
 
 ```bash
 reslope publish dist/ --title "Q3 dashboard"
@@ -286,6 +311,38 @@ Signed-in people who can open an artifact can usually edit it too. Change that f
 reslope update SLUG report.html --expected-version BASELINE \
   --operation-key review-001 --description "Review draft" --visibility unlisted
 ```
+
+### Share a folder or the whole library
+
+```bash
+reslope folders sharing fld_EXAMPLE                               # shared or not, with whom, link, what follows it
+reslope folders share fld_EXAMPLE --audience team --dry-run       # what would change for each artifact
+reslope folders share all --audience login --comments off --yes   # the whole library
+reslope folders unshare fld_EXAMPLE
+```
+
+Your artifacts in a shared folder follow its audience and comments, also those you add later. One link opens the folder and shows
+each person everything in it that they can open, also artifacts that are open to more people by themselves or through a folder: a
+library shared as `private` still lists your public artifacts to whoever has its link. `all` in place of the folder ID is the whole library; a shared folder in it counts first.
+
+| `--audience` | Who can open the artifacts |
+| --- | --- |
+| `private` | Only you, and people whom you gave access |
+| `team` | Members of the workspace of each artifact, except guests. An account without an organization cannot choose it (exit code 2). `access <slug> team` differs: for an artifact outside the workspace of an organization it means every signed-in person except guests |
+| `login` | Every signed-in person on the server, except guests |
+| `unlisted` | Anyone who has the link, without signing in |
+| `public` | Everybody, and it is listed in Discover |
+
+- **You see everything first.** `share` and `unshare` say how many artifacts change and how many open to more people, then list
+  each with its access and comments before and after. In a terminal they ask; elsewhere and with `--json` they need `--yes`
+  (otherwise exit code 2). `--dry-run` only shows. Exit code 4: something changed meanwhile, and nothing was saved.
+- **Starting to share replaces access you set by hand**, for example private; these are listed separately (`setByHand`). What you
+  set by hand after that stays when you change the sharing.
+- **To change it,** run `share` again. An option you leave out keeps its value; only a start needs `--audience`.
+- **`unshare` does not mean private.** What followed it then follows a shared folder, your shared library or your sharing
+  defaults; what you set by hand stays as it is. The link never works again, and sharing anew makes another one.
+- **Never included** (`notIncluded`): artifacts of other people in your folder, and yours that are taken down or in a workspace you left.
+- **[Independent links](#independent-links) stay as they are**, and so do people with access of their own.
 
 ### Independent links
 
@@ -513,12 +570,38 @@ reslope data export SLUG -o reviews.sqlite
 - Data managers can export to a new file. SQLite defaults to `<slug>-data.sqlite`. JSON needs
   `--collection` and goes to stdout unless you give `--out`.
 
+## Administer under your own name
+
+An everyday sign-in cannot administer anything, whatever your role. Add the power to it for 30 days:
+
+```bash
+reslope login --allow admin                # a person approves it in the browser
+reslope whoami                             # shows the powers and when they end
+reslope logout --powers                    # ends them; you stay signed in
+```
+
+| `--allow` | What works with it | Who can approve it |
+| --- | --- | --- |
+| `admin` | Every command of `admin` and `workspace` | An administrator of the server: the verified address is in `RESLOPE_ADMIN_EMAILS` |
+| `workspaces` | `workspace show`, `rename`, and `members list`, `set` and `remove`, in the workspaces you administer | An administrator of a workspace |
+| `sign-ins` | No command yet | Everybody, for their own account |
+
+- **Several at once:** `--allow admin,workspaces`, or repeat the option. If you ask again later, you are asked for the
+  powers you have and the new ones together. The new token then replaces the old one.
+- **A person has to approve,** with the account that is signed in here. An agent can run the command and pass on the link.
+  If another account approves, the new token is ended and nothing is stored.
+- **Everyday commands never use it.** The token is stored beside the everyday one, and only `admin` and `workspace` send it.
+  `workspace list` sends it only with `admin`. The server's log names you.
+- **It belongs to you.** If somebody else signs in to this connection, or the server does not say who did, `login` ends the
+  extra powers.
+- **The server checks your role each time.** Without the power a command exits with 3, and `next` is the `login --allow` that
+  helps. Without the role it exits with 1, and the message says who can give it.
+- **It needs a server with the feature `token-scopes`.** `login --allow` says so before it opens anything.
+
 ## Administer a server
 
-These commands need the operator token of the server, its `RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. An
-ordinary personal sign-in does not administer from the command line, whatever its role. A personal token of an
-administrator does if it was [given the power `admin`](../docs/API.md#give-a-token-extra-powers). Accounts with a verified address in
-`RESLOPE_ADMIN_EMAILS` use the administration pages in the browser. The server decides; the commands pass on its refusal.
+These commands need the power `admin` ([see above](#administer-under-your-own-name)), or the operator token of the server, its
+`RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. The server decides; the commands pass on its refusal.
 
 ```bash
 reslope admin status                       # accounts, artifacts, storage, setup, last actions
@@ -765,9 +848,10 @@ reslope admin apply server.yaml --prune --yes
 
 ## Manage workspaces and their members
 
-`workspace list` shows everybody their own workspaces and roles. Everything else needs the operator token, as in
-[Administer a server](#administer-a-server): the server refuses a personal token here, also that of a workspace
-administrator, who uses the browser.
+`workspace list` shows everybody their own workspaces and roles, and an administrator of the server all of them. The rest
+needs [extra powers](#administer-under-your-own-name) or the operator token. With `--allow workspaces`, `show`, `rename`, and
+`members list`, `set` and `remove` work in the workspaces you administer. There, `set` and `remove` find a person only among the
+members. `create`, `disable`, `enable` and `members add` need `--allow admin`.
 
 ```bash
 reslope workspace list
@@ -876,7 +960,7 @@ Every command follows this table.
 | 0 | Done | |
 | 1 | Failed. Also: not found, or not allowed | Read the message |
 | 2 | Wrong usage | Change the command |
-| 3 | Sign in needed: no token, or the server does not accept it | `reslope login`, or replace `RESLOPE_TOKEN` |
+| 3 | Sign in needed: no token, one that the server does not accept, or one without the power for this command | The command in `next`, or replace `RESLOPE_TOKEN` |
 | 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
 | 6 | Differences found, only from `admin diff`. A result, so no error is printed | Read the differences |
@@ -890,8 +974,10 @@ Every command follows this table.
   prints a warning on standard error.
 - **An accepted token without a personal account,** such as an operator's, exits with 1 and
   `personal_sign_in_required` where a command needs your own library, for example `folders list`.
-- **A token that may not administer the server** exits with 1 and `administrator_required` in every `admin` command, and in
-  every `workspace` command except `list`.
+- **In `admin` and `workspace` commands,** a sign-in without the power exits with 3 and `insufficient_scope`, and a person without the
+  role with 1 and `role_required`. If the powers ended or were revoked, it is 3 too. `administrator_required` with 1 means that
+  the server accepts the token in `RESLOPE_TOKEN` but says neither, as servers from before the extra powers do. There,
+  `login --allow` exits with 1 and `not_supported`.
 - **`operation_in_progress` exits with 1.** The same publication is still being finished, so nothing changed
   meanwhile.
 - **`push` exits with 5 if it saved the artifact but could not write `.reslope.json`.** The message says how
@@ -909,7 +995,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `administrator_required`, `invalid_file`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and

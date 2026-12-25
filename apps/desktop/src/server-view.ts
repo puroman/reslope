@@ -16,7 +16,7 @@ interface Host {
   session(): Promise<SessionState | null>;
   /** The id of this connection's person. */
   account(): Promise<string | undefined>;
-  /** Ends the sign-in after the person signed out in the interface. Resolves to false if the connection has no person. */
+  /** Ends the sign-in when the person signs out in the interface. Resolves once that is sure, before the server has answered, and to false if the connection has no person. */
   signOut(): Promise<boolean>;
   /** The interface asks for a sign-in, and the connection has no person. */
   signIn(): void;
@@ -83,14 +83,15 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (result && result !== "ready" && mine === turn && !contents.isDestroyed()) settle(result);
     return result !== null;
   }
+  // When the request leaves, because the person stays signed out whatever the server answers. Never for an uploaded page, whose origin is always another one.
+  own.webRequest.onSendHeaders(({ method, url, initiatorOrigin }) => {
+    if (initiatorOrigin !== server.origin || !isSignOut(method, url, server)) return;
+    void signOut().then(person => { if (person && !contents.isDestroyed()) settle("signed-out"); });
+  });
   own.webRequest.onCompleted(details => {
-    const { statusCode, method, url, initiatorOrigin } = details;
-    if (!fromInterface(details, server)) return;
-    // Never for an uploaded page, whose origin is always another one. 401 says that the session had ended before.
-    if (initiatorOrigin === server.origin && isSignOut(method, url, server) && (statusCode === 200 || statusCode === 401)) {
-      void signOut().then(person => { if (person && !contents.isDestroyed()) settle("signed-out"); });
+    const { statusCode, url } = details;
     // Not again while the app says what is wrong.
-    } else if (statusCode === 401 && mayInterfaceRequest(url, server) && (!trouble || trouble === "loading")) void checkSession();
+    if (statusCode === 401 && fromInterface(details, server) && mayInterfaceRequest(url, server) && (!trouble || trouble === "loading")) void checkSession();
   });
 
   let disarm = () => {};

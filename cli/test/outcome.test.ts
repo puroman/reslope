@@ -76,6 +76,17 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "set": { args: ["SLUG", "--title", "Wind", "--description", "Weekly"], refused: 3, missing: 1 },
   "preview": { args: ["SLUG"], refused: 3, missing: 1 },
   "folders list": { refused: 3, missing: none },
+  "folders create": { args: ["Atlases"], refused: 3, missing: none },
+  "folders rename": { args: ["fld_1", "Atlases"], refused: 3, missing: none },
+  "folders delete": { args: ["fld_1", "--yes"], refused: 3, missing: none },
+  "folders sharing": { args: ["all"], refused: 3, missing: none },
+  "folders share": { args: ["all", "--audience", "login", "--yes"], refused: 3, missing: none },
+  "folders unshare": { args: ["all", "--yes"], refused: 3, missing: none },
+  "folders export": { refused: 3, missing: none },
+  "folders import": { args: ["FILING"], refused: 3, missing: none },
+  "pins list": { refused: 3, missing: none },
+  "pins add": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see folders.test.ts" },
+  "pins remove": { args: ["SLUG"], refused: 3, missing: "was not pinned then, which is no failure" },
   "grep": { args: ["Tide", "SLUG"], refused: 3, missing: 1 },
   "outline": { args: ["SLUG"], refused: 3, missing: 1 },
   "read": { args: ["SLUG"], refused: 3, missing: 1 },
@@ -159,7 +170,8 @@ function fill(dir: string, server: FakeServer, slug: string, args: string[] = []
   const folder = join(dir, "linked");
   put(folder, "index.html", html);
   put(folder, LINK_FILE, JSON.stringify({ base: server.url, slug, versionId: "ver_1", kind: "single", files: {} }));
-  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), CONFIG: put(dir, "server.yaml", "version: 1\n") };
+  const words: Record<string, string> = { SLUG: slug, FOLDER: folder, NEW: join(dir, "new"), FILE: put(dir, "page.html", html), ROWS: put(dir, "rows.json", '[{"id":1}]'), CONFIG: put(dir, "server.yaml", "version: 1\n"),
+    FILING: put(dir, "folders.json", '{"v":1,"folders":[],"assign":{}}') };
   return args.map(arg => words[arg] ?? arg);
 }
 
@@ -167,10 +179,12 @@ for (const [name, { args, refused, missing }] of Object.entries(commands)) {
   if (typeof refused === "number") it(`${name}: a token the server does not know exits ${refused}`, async ({ dir, server }) => {
     const { slug } = await owner(server).createPaste(html);
     signIn(server, badToken);
+    // These never send the everyday sign-in, see powers.test.ts. A sign-in would not help while RESLOPE_TOKEN is set.
+    const administers = /^(admin |workspace (?!list$))/.test(name);
+    if (administers) vi.stubEnv("RESLOPE_TOKEN", badToken);
     const { code, error, err } = await strict(terminal(), ...name.split(" "), ...fill(dir, server, slug, args));
     expect(code, err.join("\n")).toBe(refused);
-    // A personal sign-in does not administer a server, so these commands do not advise it.
-    if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!/^(admin |workspace (?!list$))/.test(name) && { next: "reslope login --base " + server.url } });
+    if (refused) expect(error).toEqual({ code: "token_unknown", message: expect.any(String), ...!administers && { next: "reslope login --base " + server.url } });
     else expect(err.join("\n")).toContain("does not accept the stored token");
   });
   if (typeof missing === "number") it(`${name}: an artifact that does not exist exits ${missing}`, async ({ dir, server }) => {
@@ -317,7 +331,7 @@ it("finding no match is the one exit 1 without an error", async ({ dir }) => {
 });
 
 it("says which command is missing, and where no server is set", async ({ dir }) => {
-  expect(await strict(terminal(), "folders")).toMatchObject({ code: 2, error: { code: "usage", message: "Choose a command: list", next: "reslope folders --help" } });
+  expect(await strict(terminal(), "folders")).toMatchObject({ code: 2, error: { code: "usage", message: "Choose a command: list, create, rename, delete, export, import, sharing, share, unshare", next: "reslope folders --help" } });
   expect(await strict(terminal(), "find")).toMatchObject({ code: 2, error: { code: "no_server" } });
   expect(await strict(terminal(), "--account", "nobody", "find")).toMatchObject({ code: 2, error: { code: "connection", next: "reslope accounts" } });
 });

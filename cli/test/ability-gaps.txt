@@ -3,7 +3,6 @@
 # When you add the command, write it in abilities.txt and delete the line here.
 #
 # ability | planned command (in brackets: what a command that exists already still lacks)
-End this sign-in on the server too | logout (on the server too)
 See the server's name, version, sign-in options | server info
 List my personal tokens, with last use | tokens list
 Revoke a personal token | tokens revoke ID
@@ -58,25 +57,11 @@ List what I can manage | access managed
 Manage someone else's artifact with a reason | --reason TEXT
 Look up a person by name or address | people search TEXT
 See what administrators did to an artifact | audit SLUG
-Create a folder | folders create NAME
-Rename a folder | folders rename ID NAME
-Delete a folder | folders delete ID
-Restore folders from a file | folders import FILE
-Save folders and what is in them to a file | folders export FILE
-List pinned artifacts | pins list
-Pin or unpin | pins add SLUG, pins remove SLUG
 See my sharing defaults and where they come from | defaults show
 Set or clear my default audience and comments | defaults set
-See which folders are shared | folders list (shared column)
-See how a folder or the library is shared, and its link | folders sharing ID or all
-Share a folder or the library, with a preview first | folders share ID --audience X --dry-run
-Stop sharing a folder or the library | folders unshare ID
-Delete a shared folder | folders delete ID --confirm
-Move artifacts when sharing changes with the move | set --folder --confirm
 Change access or comments of several artifacts at once | access set SLUG... AUDIENCE --dry-run
 See how several artifacts are shared, in one call | access show SLUG...
 Show or hide several artifacts in Discover | access set SLUG... --discover
-Move or delete several artifacts at once | set SLUG... --folder, delete SLUG... (several slugs)
 Search comments, or only those I took part in | comments list --query --participated
 Filter comments: unread, mentions me, answered, by author, over all links | comments list --unread --mentioned --answered --author
 Count comments, by place, author and version | comments summary SLUG

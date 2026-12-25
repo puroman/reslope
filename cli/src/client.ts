@@ -1,5 +1,6 @@
 import { renderRetrievalHttpCall, type FindAnswer, type FindRequest, type Hit, type OutlineRow, type GrepAnswer, type GrepRequest, type PatchAnswer, type PatchRequest } from "./retrieval-contract.js";
 import { DEFAULT_UPLOAD_LIMITS, type UploadLimits } from "./upload-contract.js";
+import { matches } from "./connections/server.js";
 import type { ArtifactStatus, LifecycleChange } from "./artifact-status.js";
 import { API_VERSION_HEADER, previousApiPath } from "./api-paths.js";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -157,12 +158,29 @@ export interface DeviceStart {
 export type DevicePoll =
   | { status: "pending" }
   | { status: "expired" }
-  | { status: "approved"; token: string; user: { email?: string; id?: string } };
+  | { status: "approved"; token: string; user: { email?: string; id?: string }; scopes?: string[]; expiresAt?: number | null };
 
 export interface Folder { id: string; name: string; createdAt: number }
+/** My folders, and the folder of each artifact that is in one. */
+export interface FolderState { folders: Folder[]; assign: Record<string, string> }
+/** `audience` is the server's word, see audience.ts. */
+export interface FollowedPolicy { audience: string; comments: boolean }
+interface Followed { source: string; sourceName: string | null }
+/** What a change does to the sharing of each artifact. `source` is what it follows afterwards. */
+export interface SharingPreview {
+  confirmation: string; items: ({ slug: string; title: string; tenantName: string; before: FollowedPolicy; after: FollowedPolicy } & Followed)[];
+  unchanged: number; excluded: number; applied?: boolean;
+}
+/** `scope` is the sharing that the preview starts from. */
+interface ScopePreview extends SharingPreview { scope: { enabled: boolean; revision: number } }
+/** How a folder, or without a `folderId` the whole library, is shared, and how many of its artifacts follow what. */
+export interface ScopeSettings {
+  enabled: boolean; revision: number; policy: FollowedPolicy; url: string | null; name: string; folderId: string | null; canSelectOrganization: boolean;
+  eligible: number; following: number; custom: number; folders: number; excluded: number;
+}
 /** For the shared data of one artifact. */
 export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations: number }
-export interface Me { operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
+export interface Me { token?: { scopes?: string[]; expiresAt?: number | null }; operator?: boolean; uploadLimits?: UploadLimits; dataLimits?: DataLimits; user: { id: string; email?: string; displayName?: string } | null; oidcEnabled: boolean }
 
 /**
  * Why the server does not accept a token, or null when it does. Undefined when it does not say: servers before 0.2.0
@@ -364,7 +382,8 @@ export class ReslopeClient {
           const location = res.headers.get("location");
           if (!location || redirects === 20) break;
           destination = new URL(location, destination);
-          if (destination.origin !== url.origin || destination.username || destination.password) break;
+          // Another path on the same host can be another server.
+          if (!matches(this.baseUrl, destination.href)) break;
           await res.body?.cancel();
           if (res.status === 303 || (res.status < 303 && request.method === "POST")) {
             const clean = new Headers(headers);
@@ -410,17 +429,29 @@ export class ReslopeClient {
 
   me() { return this.get<Me>("/api/v1/auth/me"); }
   /** `refusedToken` for the token of this client. The server answers most reads as if the caller had sent none. */
-  async refusal(): Promise<string | null | undefined> {
-    if (!this.authenticated) return;
+  async refusal() { return (await this.standing()).refused; }
+  /** The same, and whether this is the operator token or one with extra powers. */
+  async standing(): Promise<{ refused?: string | null; able?: boolean }> {
+    if (!this.authenticated) return {};
     try {
-      const { user, operator } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false }));
-      return refusedToken({ user, operator });
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return error.code ?? "token_rejected";
-    }
+      const { user, operator, token } = await (this.identity ?? this.request<Me>("GET", "/api/v1/auth/me", { retry: false }));
+      return { refused: refusedToken({ user, operator }), able: operator || !!token?.scopes?.length };
+    } catch (error) { return error instanceof ApiError && error.status === 401 ? { refused: error.code ?? "token_rejected" } : {}; }
   }
-  deviceStart() { return this.post<DeviceStart>("/api/v1/device/start"); }
-  devicePoll(device_code: string) { return this.post<DevicePoll>("/api/v1/device/poll", { device_code }); }
+  /** Extra powers need the feature `token-scopes`. */
+  deviceStart(ask?: { name: string; scopes: string[] }) { return this.post<DeviceStart>("/api/v1/device/start", ask); }
+  /** Ends the token of this client on the server. False if it may still work there. */
+  async endToken() {
+    const signal = AbortSignal.timeout(15_000);
+    try {
+      // Without the feature, the address would mean a token with the ID "current".
+      const { features } = await this.request<{ features?: unknown }>("GET", "/api/v1/instance", { retry: false, mcp: { signal } });
+      if (!Array.isArray(features) || !features.includes("token-sign-out")) return false;
+      const { ok } = await this.request<{ ok?: unknown }>("DELETE", "/api/v1/me/tokens/current", { retry: false, mcp: { signal } });
+      return ok === true;
+    } catch (error) { return error instanceof ApiError && error.status === 401 && !!error.code?.startsWith("token_"); }
+  }
+  devicePoll(device_code: string) { return this.request<DevicePoll>("POST", "/api/v1/device/poll", { body: { device_code }, mcp: { signal: AbortSignal.timeout(30_000) } }); }
   skill() { return this.request("GET", "/for-agents.md", {}, res => res.text()); }
   private preflight() {
     if (this.identity) return this.identity;
@@ -580,11 +611,34 @@ export class ReslopeClient {
   setLifecycle(slug: string, change: LifecycleChange) { return this.put<{ slug: string; status: ArtifactStatus }>(site(slug) + "/lifecycle", change); }
   publicSites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/artifacts", { limit, cursor }); }
   mySites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/me/artifacts", { limit, cursor }); }
-  listFolders() { return this.get<{ folders: Folder[]; assign: Record<string, string> }>("/api/v1/me/folders"); }
+  listFolders() { return this.get<FolderState>("/api/v1/me/folders"); }
+  createFolder(name: string) { return this.post<{ folder: Folder }>("/api/v1/me/folders", { name }); }
+  renameFolder(id: string, name: string) { return this.request<{ ok: boolean }>("PATCH", "/api/v1/me/folders/" + enc(id), { body: { name } }); }
+  deleteFolder(id: string) { return this.request<{ deleted: boolean }>("DELETE", "/api/v1/me/folders/" + enc(id)); }
+  importFolders(file: object) { return this.post<FolderState & { report: { foldersCreated: number; sitesFiled: number } }>("/api/v1/me/folders/import", file); }
+  /** Files all of them or none. Without the `confirmation` of a preview it only answers with that preview. */
+  moveArtifacts(slugs: string[], folderId: string | null, confirmation?: string) {
+    return this.post<SharingPreview>("/api/v1/me/sharing/move", { slugs, folderId, confirmation });
+  }
+  sharingScope(folderId: string | null) { return this.get<ScopeSettings>("/api/v1/me/sharing/scopes", { folderId: folderId ?? undefined }); }
+  /** Without the `confirmation` of a preview it only answers with that preview. */
+  changeSharingScope(folderId: string | null, change: { enabled: boolean; policy?: FollowedPolicy; deleteFolder?: true; confirmation?: string }) {
+    return this.post<ScopePreview>("/api/v1/me/sharing/scopes", { folderId, ...change });
+  }
+  /** What is shared, and what each of these artifacts of mine follows. At most 100. */
+  sharingSummary(slugs: string[] = []) {
+    return this.get<{ states: Record<string, Followed>; sharedFolders: string[]; allShared: boolean }>("/api/v1/me/sharing/summary" + (slugs.length ? "?" + new URLSearchParams(slugs.map(slug => ["slug", slug])) : ""));
+  }
+  pins() { return this.get<{ slugs: string[] }>("/api/v1/me/pins"); }
+  /** Sent once: a refused repeat would hide that the first request, whose answer was lost, had pinned it. */
+  pin(slug: string) { return this.request<{ pinned: boolean }>("PUT", "/api/v1/me/pins/" + enc(slug), { body: {}, retry: false }); }
+  unpin(slug: string) { return this.request<{ slug: string }>("DELETE", "/api/v1/me/pins/" + enc(slug)); }
   moveToFolder(slug: string, folderId: string | null) {
     return this.put<{ ok: true; slug: string; folderId: string | null }>("/api/v1/me/folders/assignments", { slug, folderId });
   }
   rename(slug: string, title: string) { return this.request<{ slug: string; title: string }>("PATCH", site(slug), { body: { title } }); }
+  /** Its title, and what I may do with it. */
+  deletable(slug: string) { return this.get<{ title: string; permissions?: { canDelete?: boolean } }>(site(slug), { view: "metadata", controls: "reader" }); }
   delete(slug: string) { return this.request<{ deleted: true; slug: string }>("DELETE", site(slug)); }
   rollback(slug: string, versionId: string) { return this.post<VersionResult>(site(slug) + "/rollback", { versionId }); }
   fork(slug: string) { return this.post<CreatedSite>(site(slug) + "/fork"); }
