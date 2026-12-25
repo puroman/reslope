@@ -417,7 +417,9 @@ it("leaves nothing of a sign-in that was cancelled while its session opens", asy
     assert.equal(await shows("h1"), "Finish signing in in your browser");
     await press("Cancel");
     await eventually(() => shows("h1"), "Welcome to Reslope");
-    held[0].destroy();
+    // The server goes away. Chromium can ask it once more by itself.
+    server.answerInstead((path, response) => path === session && !!response.destroy());
+    for (const response of held) response.destroy();
     await nothingLeft(owner, others);
   } finally { server.answerInstead(null); }
 });
