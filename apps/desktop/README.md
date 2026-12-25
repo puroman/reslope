@@ -144,7 +144,7 @@ It takes the source from postgresql.org, compares its SHA-256, keeps only the fi
 
 The result needs macOS 12, or a Linux with glibc 2.34, such as RHEL 9, Debian 12 or Ubuntu 22.04. Built on a newer system, it can need a newer glibc. For a new release of PostgreSQL, change the version and the SHA-256 at the top of `postgres/build.sh`.
 
-When a pull request changes these files, GitHub builds the two archives for Linux in Ubuntu 22.04 and tests them. The one for macOS is made on a Mac with the command above, because GitHub can take very long to find a Mac. For a release, `gh workflow run desktop-postgres.yml` on `main` makes all three.
+When a pull request changes these files, GitHub builds the two archives for Linux in Ubuntu 22.04 and tests them. The one for macOS is made on a Mac with the command above, because GitHub can take very long to find a Mac. Only a change to `package/` or to the workflows of the app waits for one, and tries the whole app there.
 
 ## The folder for a library on this computer
 
@@ -203,7 +203,21 @@ They are in `package/dist/installers`. `package/installers.mjs` uses only tools 
 
 The `.deb` is for Debian 12, Ubuntu 22.04 and newer releases: `sudo apt install ./reslope_<version>_amd64.deb`. It puts the app in `/usr/lib/reslope`, and the command `reslope`, the icon and the entry in the menu in their usual places. Since Ubuntu 24.04, only programs with an AppArmor profile can open the namespaces that Chromium's sandbox needs. The package installs such a profile where AppArmor can read it. The profile restricts nothing, and additions of your own go in `/etc/apparmor.d/local/reslope`. Removing the package removes the profile, but never your data folder with the library.
 
-`package/installed.test.mts` starts the installed app on a system with that rule. Only the workflow runs it, because it needs the package installed.
+`package/installed.test.mts` starts the installed app, on Ubuntu with that rule. Only the workflow runs it, because it needs the app installed and shows its window.
+
+### For a release
+
+After the tag, on `main`:
+
+```sh
+gh workflow run desktop-release.yml -f tag=v0.4.0
+```
+
+It builds the app from that tag on GitHub's own Macs and Linux machines, tries it there, and leaves a draft of the release with the files, their SHA-256 and the section of the changelog. If a test fails on one of them, there is no draft. A second run replaces the files of the draft and keeps its notes. It never touches a release that is published.
+
+Only a person can publish the draft. Do not do that yet: the app is not signed for macOS, so a Mac refuses to open it, and the notes begin with that. The workflow uses no secrets.
+
+On macOS it does not run `sign-in.test.mts`, which needs Docker. Run that on a Mac yourself, on the commit of the tag.
 
 ## The keeper of the database
 
