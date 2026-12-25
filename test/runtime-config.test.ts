@@ -123,8 +123,9 @@ describe("startup diagnostics", () => {
     expect(report.warnings.join("\n")).toMatch(/anyone who can reach the service can upload/);
   });
 
+  /** With a folder of its own: the one of a test run has the number of its process, which can contain what must not show. */
   function reportForDatabase(url: string) {
-    production({ RESLOPE_DATABASE_URL: url });
+    production({ RESLOPE_DATABASE_URL: url, RESLOPE_DATA_DIR: "/srv/files" });
     return describeRuntime();
   }
 
