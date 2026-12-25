@@ -160,23 +160,31 @@ async function readAll([neighbour, file, visit]: (string | number)[]) {
 const loads: string[] = [], boxes: string[] = [], downloads: string[] = [];
 /** Errors that nothing in the app has caught. */
 const faults: string[] = [];
-/** Places whose next answers about the server wait here until the test sends them. The first one, for "Add a server", does not wait. */
-const held = new Map<string, { asked: boolean; answers: (() => void)[] }>();
+/** Places whose next answers about the server wait here until the test sends them. The first two, for "Add a server", do not wait. */
+const held = new Map<string, { asked: number; answers: (() => void)[] }>();
+/** While this is a list, the answers for the interface wait here. */
+let slow: (() => void)[] | null = null;
 /** The requests of every kind that reached these servers. */
 const apiCalls: string[] = [];
+/** Servers without any sign-in. The app adds them without the browser. */
+const open = new Set<string>();
 const installations = createServer((request, response) => {
   apiCalls.push(request.url!);
   const path = pathOf(request), at = path.indexOf("/api/"), [, place] = path.split("/");
   if (at < 0) return response.writeHead(503, { "content-type": "text/html" }).end(stray(path));
   if (path.startsWith("/api/preview/", at)) return sendUpload(response, "<!doctype html><title>Upload</title>");
-  if (path.slice(at) !== "/api/v1/instance") return sendJson(response, answerApi(place, ["guide"], path.slice(at)));
+  if (path.slice(at) !== "/api/v1/instance") {
+    const answer = () => sendJson(response, answerApi(place, ["guide"], path.slice(at)));
+    return void (slow ? slow.push(answer) : answer());
+  }
   if (place === "moved") return response.writeHead(302, { location: neighbourAddress + "/moved" }).end();
   if (place === "large") return response.end(JSON.stringify({ displayName: "x".repeat(100_000), signInEnabled: true, apiVersions: ["1"] }));
   if (place === "web") return response.end("<!doctype html>");
   if (place === "old") return sendJson(response, { displayName: place, signInEnabled: true });
-  const wait = held.get(place), answer = () => sendJson(response, answerApi(place, [], "/api/v1/instance"));
-  if (wait?.asked) return void wait.answers.push(answer);
-  if (wait) wait.asked = true;
+  // Release 0.3.0 cannot sign in an app, and does not say which release it is.
+  if (place === "before") return sendJson(response, answerApi(place, [], "/api/v1/instance"));
+  const wait = held.get(place), answer = () => sendJson(response, { ...answerApi(place, [], "/api/v1/instance"), signInEnabled: !open.has(place), release: "0.4.0", features: ["app-session"] });
+  if (wait && ++wait.asked > 2) return void wait.answers.push(answer);
   answer();
 });
 
@@ -357,6 +365,11 @@ async function addServer(address: string) {
   await type(address);
   await click(".btn.primary");
 }
+/** Adds a server without any sign-in. */
+async function addOpen(name: string, end = "") {
+  open.add(name);
+  await addServer(installationsAddress + "/" + name + end);
+}
 const pagesName = () => "127.0.0.1:" + (pages.address() as AddressInfo).port;
 const pagesAddress = () => "http://" + pagesName();
 /** Starts the app and waits for its own view. A script sent to a page that is still loading can get lost. */
@@ -370,6 +383,7 @@ async function startWithServers(path = "") {
   profile = mkdtempSync(join(profiles, "next-"));
   loads.length = downloads.length = strays.length = 0;
   held.clear();
+  open.clear();
   writeFileSync(join(profile, "servers.json"), JSON.stringify({
     connections: ["Team", "Studio"].map(label => ({ id: label, baseUrl: `${installationsAddress}/${label}${path}`, allowInsecureHttp: true, label, createdAt: 1 })),
   }));
@@ -443,6 +457,7 @@ it("explains why an address cannot be added", async () => {
     [installationsAddress + "/web", "This isn’t a Reslope server"],
     [installationsAddress + "/large", "This isn’t a Reslope server"],
     [installationsAddress + "/old", "This server runs an older Reslope"],
+    [installationsAddress + "/before", "This server runs an older Reslope"],
     [installationsAddress + "/moved", installationsAddress.replace("http://", "") + "/moved sends you to another address"],
     // Port 9 is one that Chromium refuses to use.
     ["http://127.0.0.1:9", "No answer from 127.0.0.1:9"],
@@ -461,12 +476,9 @@ it("explains why an address cannot be added", async () => {
 
 it("adds servers and switches without loading a page again", async () => {
   loads.length = 0;
-  await addServer(installationsAddress + "/Team");
-  await eventually(() => shows("h1"), "Signing in isn’t available yet");
-  await click(".btn.primary", "Open Team");
+  await addOpen("Team");
   await eventually(() => ask("order"), [0, 2]);
-  await addServer(installationsAddress + "/Studio/");
-  await click(".btn.primary", "Open Studio");
+  await addOpen("Studio", "/");
   await eventually(() => ask("order"), [0, 3]);
   await eventually(async () => loads, ["Team", "Studio"]);
 
@@ -582,6 +594,14 @@ it("gives its answer to the page load of the window only", async () => {
   assert.deepEqual(strays, []);
 });
 
+/** Lets go of a held load, or starts one, and waits for its page. A script sent to the page before it never gets an answer. */
+const arrives = async (go: () => Promise<unknown>) => {
+  const count = loads.length;
+  await go();
+  assert.ok(await until(() => loads.length > count, 5000), "No page arrived");
+  await eventually(() => ask("loading", 2), false);
+};
+
 it("shows the last page when several load at once", async () => {
   await startWithServers();
   // The second load starts while the first one waits, and the first one ends without a page.
@@ -601,7 +621,7 @@ it("shows the last page when several load at once", async () => {
     await goTo(2, publicList);
     await until(() => loads.length > count, 5000);
     await pause(150);
-    // The app prepares an answer for each load, so there were two.
+    // The app prepares an answer for each load, so there were two, or three if the first one left an empty page behind.
     assert.ok(await ask("prepared") >= before + 2, `No second load ${ms} ms after the answer`);
     await eventually(() => ask("loading", 2), false);
     assert.equal(await shows("h1"), null, `${ms} ms after the answer`);
@@ -620,6 +640,52 @@ it("shows the last page when several load at once", async () => {
   assert.deepEqual(strays, []);
 });
 
+it("shows a page after Back and Forward in quick succession", async () => {
+  await startWithServers();
+  // Not by a script of the page, which gets no answer when the app loads the page again.
+  const open = (address: string) => arrives(() => ask("load", 2, installationsAddress + address));
+  await open(publicList);
+  // Forward has to come while the page of Back arrives. That is a matter of milliseconds, so the test looks for the moment.
+  let emptied = 0;
+  const end = Date.now() + 30_000;
+  for (let tries = 0; emptied < 3 && Date.now() < end; tries++) {
+    await open("/Studio/for-agents");
+    await ask("backAndForward", 2, tries % 12);
+    // The app waits a moment before it loads a page again.
+    await pause(300);
+    await eventually(() => ask("loading", 2), false);
+    const isList = (await ask("address", 2)).endsWith(publicList);
+    await showsPage(2, isList ? "guide of Studio" : "This page opens in your browser.");
+    if (!await ask("emptied")) continue;
+    emptied++;
+    // Both still work from the page that was loaded again.
+    assert.ok(isList, "Another page than the one of Back was empty");
+    for (const [step, text] of [["forward", "This page opens in your browser."], ["back", "guide of Studio"]]) {
+      await arrives(() => ask("run", 2, `void history.${step}()`));
+      await showsPage(2, text);
+    }
+  }
+  assert.ok(emptied > 0, "Forward never came at the moment that matters");
+  assert.deepEqual(strays, []);
+});
+
+it("loads a page again when the next load was stopped and its requests got no answer meanwhile", async () => {
+  await startWithServers();
+  await goTo(2, publicList);
+  await showsPage(2, "guide of Studio");
+  await eventually(() => ask("loading", 2), false);
+  const count = loads.length;
+  await ask("hold", true);
+  await ask("run", 2, "void history.back()");
+  await eventually(() => ask("answering", 2), true);
+  assert.equal(await ask("run", 2, `fetch("/Studio/api/v1/instance").then(() => "answered", () => "refused")`), "refused");
+  await ask("hold", false, "drop");
+  await ask("stop", 2);
+  assert.ok(await until(() => loads.length > count, 5000), "The page stayed as it was");
+  await showsPage(2, "guide of Studio");
+  assert.equal(await ask("address", 2), installationsAddress + publicList);
+});
+
 it("never leaves its answer to a page load open", async () => {
   await startWithServers();
   await goTo(2, publicList);
@@ -633,17 +699,13 @@ it("never leaves its answer to a page load open", async () => {
     await ask("run", 2, "void history.back()");
     await answering(true);
   };
-  /** Lets go of a held load, or starts one, and waits for its page. A script sent to the page before it never gets an answer. */
-  const arrives = async (go: () => Promise<unknown>) => {
-    const count = loads.length;
-    await go();
-    assert.ok(await until(() => loads.length > count, 5000), "No page arrived");
-    await eventually(() => ask("loading", 2), false);
-  };
   // The load is stopped.
   await pendingBack();
-  await ask("stop", 2);
-  await answering(false, 2000);
+  await arrives(async () => {
+    await ask("stop", 2);
+    await answering(false, 2000);
+    await ask("hold", false);
+  });
   // Another one takes its place.
   await pendingBack();
   await ask("menu", "View", "Reload page");
@@ -678,16 +740,33 @@ it("never leaves its answer to a page load open", async () => {
   assert.deepEqual(strays, []);
 });
 
-it("says that signing in is not there yet, and opens the guide for agents in the browser", async () => {
+it("never opens the browser for a sign-in that a page asks for, and opens the guide for agents after a click", async () => {
   await startWithServers();
   await goTo(2, "/Studio/api/auth/login?silent=1&return_to=/Studio/");
   await pause(300);
   assert.deepEqual(await ask("order"), [0, 2]);
+  // The page gets no further than the app's screen. Only a press there opens the browser.
+  const early = opened.length;
   await goTo(2, "/Studio/api/auth/login?return_to=/Studio/");
-  await eventually(() => shows("h1"), "Signing in isn’t available yet");
+  await eventually(() => shows("h1"), "Sign in to Studio");
   assert.deepEqual(await ask("order"), [2, 0]);
-  await click(".btn.primary", "Open Studio");
+  await pause(300);
+  assert.equal(opened.length, early);
+  await click(".btn.primary", "Sign in");
+  await eventually(async () => opened.slice(early), ["/Studio/oauth/authorize"]);
+  await eventually(() => shows("h1"), "Finish signing in in your browser");
+  await click(".btn.ghost", "Cancel");
   await eventually(() => ask("order"), [0, 2]);
+  // An upload, and a script without a click.
+  await goTo(2, "/Studio/s/guide");
+  await eventually(() => ask("runInUpload", 2, "document.title").catch(() => null), "Upload");
+  for (const script of [`void window.open("/Studio/api/auth/login")`, `void window.open("/Studio/api/auth/login", "_top")`, `void (() => { try { top.location.href = "/Studio/api/auth/login"; } catch {} })()`]) {
+    await ask("runInUpload", 2, script).catch(() => {});
+  }
+  await ask("run", 2, `void window.open("/Studio/api/auth/login")`);
+  await pause(400);
+  assert.deepEqual(await ask("order"), [0, 2]);
+  assert.equal(opened.length, early + 1);
 
   await goTo(2, "/Studio/for-agents");
   await showsPage(2, "This page opens in your browser.");
@@ -699,6 +778,20 @@ it("says that signing in is not there yet, and opens the guide for agents in the
   await ask("click", 2, ...await ask("run", 2, `(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector("main a[target=_blank]").getBoundingClientRect())`));
   await eventually(async () => opened.slice(before), ["/Studio/for-agents"]);
   assert.deepEqual(strays, []);
+});
+
+it("asks no other computer for anything", async () => {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  const log = join(profile, "network.json");
+  await startAgain("--server", installationsAddress + "/Studio", "--log-net-log=" + log);
+  await eventually(() => ask("order"), [0, 1]);
+  await drawn(1);
+  await pause(1000);
+  await stop();
+  // Chromium's own log of the network, which also has what no session of the app sees.
+  const hosts = new Set([...readFileSync(log, "utf8").matchAll(/"host":"(?:https?:\/\/)?([^":/]+)/g)].map(match => match[1]));
+  assert.deepEqual([...hosts], ["127.0.0.1"]);
 });
 
 it("opens a page of the server in the browser only for the link that a person pressed", async () => {
@@ -729,6 +822,12 @@ it("opens a page of the server in the browser only for the link that a person pr
   await ask("runInUpload", 2, steal);
   await pause(400);
   assert.deepEqual(opened.slice(before), expected);
+  // Also while the page waits for the next one.
+  await ask("hold", true);
+  await ask("menu", "View", "Reload page");
+  await eventually(() => ask("answering", 2), true);
+  expected.push("/Studio/for-agents");
+  assert.deepEqual(await press("/Studio/for-agents"), expected);
   assert.deepEqual(strays, []);
 });
 
@@ -836,7 +935,7 @@ it("gives the app's calls to its own view only", async () => {
   await startWithServers();
   assert.match(await ask("preload", 0), /preload\.cjs$/);
   const own = await ask("run", 0, "Object.keys(reslope).sort()");
-  assert.deepEqual(own, ["add", "check", "cover", "onShow", "onState", "open", "remove", "retry", "state"]);
+  assert.deepEqual(own, ["add", "check", "copyAddress", "cover", "onShow", "onState", "open", "openBrowser", "remove", "retry", "signIn", "signInAgain", "state", "stopSignIn"]);
   for (const view of [1, 2]) {
     assert.equal(await ask("preload", view), null);
     assert.equal(await ask("run", view, "typeof reslope + typeof require + typeof process"), "undefined".repeat(3));
@@ -873,8 +972,7 @@ it("removes a server and what the app stored for it", async () => {
   await click(".back");
 
   // This one has closed itself, so there is no view left to clear.
-  await addServer(installationsAddress + "/Brief");
-  await click(".btn.primary", "Open Brief");
+  await addOpen("Brief");
   await eventually(() => ask("order"), [0, 3]);
   await drawn(3);
   await switchTo(1, "Studio", 3, 2);
@@ -890,7 +988,8 @@ it("removes a server and what the app stored for it", async () => {
   await eventually(async () => (await ask("cleared")).length, 4);
   await eventually(() => ask("cookies", 3), 0);
   await eventually(() => shows(".dialog"), null);
-  assert.deepEqual(readList(), ["Studio"]);
+  // The list comes last, so that a crash in the middle cannot leave a sign-in that nothing shows.
+  await eventually(readList, ["Studio"]);
 });
 
 it("keeps both buttons in view when a server with a long address is removed", async () => {
@@ -905,19 +1004,32 @@ it("keeps both buttons in view when a server with a long address is removed", as
   assert.deepEqual(await outOfReach(".dialog .btn, .dialog li:last-child span"), []);
 });
 
-it("fits a long name on the screen after a server was added", async () => {
+it("fits long names on every screen of a sign-in", async () => {
   await startWithServers();
   await makeSmall();
-  const name = "W".repeat(60);
+  const name = "W".repeat(60), account = "a".repeat(80) + "@example.test";
   await addServer(installationsAddress + "/" + name);
-  await eventually(() => shows("h1"), "Signing in isn’t available yet");
-  await ask("run", 0, "document.querySelector('.btn.primary').scrollIntoView({ block: 'end' })");
-  assert.deepEqual(await outOfReach(".btn.primary, .back"), []);
-  assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll("body, .center, .card, .card *, .strip, .strip *")]
-    .filter(({ scrollWidth, clientWidth }) => clientWidth && scrollWidth > clientWidth)
-    .filter(element => getComputedStyle(element).textOverflow !== "ellipsis").map(({ className, tagName }) => tagName + "." + className)`), []);
-  await click(".btn.primary", "Open " + name);
-  await eventually(() => ask("order"), [0, 3]);
+  await eventually(() => shows("h1"), "Finish signing in in your browser");
+  const state = await ask("run", 0, "reslope.state()");
+  assert.equal(state.signingIn.name, name);
+  const titles = new Set<string>();
+  for (const step of ["waiting", "done", "declined", "expired", "wrong-account", "offline", "busy", "too-old", "storage", "off"]) {
+    for (const expected of [undefined, account]) {
+      await ask("sendState", { ...state, signingIn: { ...state.signingIn, step, expected, account, release: "0.3.0" } });
+      await pause(50);
+      titles.add(await shows("h1"));
+      await ask("run", 0, "document.querySelector('.acts').scrollIntoView({ block: 'end' })");
+      assert.deepEqual(await outOfReach(".acts .btn, .back"), [], step);
+      assert.deepEqual(await ask("run", 0, `[...document.querySelectorAll("body, .center, .card, .card *, .strip, .strip *")]
+        .filter(({ scrollWidth, clientWidth }) => clientWidth && scrollWidth > clientWidth)
+        .filter(element => getComputedStyle(element).textOverflow !== "ellipsis").map(({ className, tagName }) => tagName + "." + className)`), [], step);
+    }
+  }
+  // Declined and expired share one screen.
+  assert.equal(titles.size, 9);
+  await click(".btn", "Back");
+  await eventually(() => ask("order"), [0, 2]);
+  assert.deepEqual(readList(), ["Team", "Studio"]);
 });
 
 /** The control that has the focus in the app's own view. */
@@ -999,15 +1111,16 @@ it("shows the colour of the theme until a page has drawn something", async () =>
 
 it("says that a page is loading until it arrives", async () => {
   await startWithServers();
-  held.set("Brief", { asked: false, answers: [] });
-  await addServer(installationsAddress + "/Brief");
+  // The text of the load before this one goes first.
+  await eventually(() => shows(".wait"), null);
+  held.set("Brief", { asked: 0, answers: [] });
   // A page that arrives quickly must not make the text flash, so the text stays hidden at first.
   await ask("run", 0, `{
     const times = window.times = [], text = () => document.querySelector(".wait");
     new MutationObserver(() => { if (text()) times[0] ??= performance.now(); }).observe(document.body, { childList: true });
     setInterval(() => { if (text()?.innerText) times[1] ??= performance.now(); }, 5);
   }`);
-  await click(".btn.primary", "Open Brief");
+  await addOpen("Brief");
   await eventually(() => shows(".wait"), "Loading…");
   await eventually(() => ask("run", 0, "times.length"), 2);
   const [added, shown] = await ask("run", 0, "times");
@@ -1020,11 +1133,44 @@ it("says that a page is loading until it arrives", async () => {
   await eventually(() => shows(".wait"), null);
 });
 
+it("says that a page is loading until the interface has drawn something", async () => {
+  await startWithServers();
+  const seen = () => ask("run", 2, "document.body.innerText.trim()");
+  /** How bright the text and what is behind it are, from 0 to 1 as WCAG counts it. A canvas turns every way to write a colour into numbers. */
+  const brightness = (): Promise<[text: number, behind: number]> => ask("run", 2, `(() => {
+    const paint = document.createElement("canvas").getContext("2d");
+    return [getComputedStyle(document.querySelector("[role=status]")).color, getComputedStyle(document.body).backgroundColor].map(colour => {
+      paint.fillStyle = colour;
+      paint.fillRect(0, 0, 1, 1);
+      const [red, green, blue] = [...paint.getImageData(0, 0, 1, 1).data].map(value => (value /= 255) <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    });
+  })()`);
+  for (const theme of ["dark", "light"]) {
+    // A page takes the theme when it loads.
+    await ask("theme", theme);
+    slow = [];
+    // The page that is open goes away at once. The next one arrives from the app's files, and the server takes its time.
+    await arrives(() => ask("menu", "View", "Reload page"));
+    await eventually(() => ask("order"), [0, 2]);
+    await eventually(seen, "Loading…");
+    const [text, behind] = await brightness();
+    assert.equal(text > behind, theme === "dark");
+    const contrast = (Math.max(text, behind) + 0.05) / (Math.min(text, behind) + 0.05);
+    assert.ok(contrast >= 4.5, `The text can hardly be read in the ${theme} theme: ${contrast}`);
+    await until(() => slow!.length > 0, 5000);
+    const answers = slow;
+    slow = null;
+    for (const answer of answers) answer();
+    await showsPage(2, home);
+    assert.doesNotMatch(await seen(), /Loading…/);
+  }
+});
+
 it("keeps the keyboard in the menu when a page arrives", async () => {
   await startWithServers();
-  held.set("Brief", { asked: false, answers: [] });
-  await addServer(installationsAddress + "/Brief");
-  await click(".btn.primary", "Open Brief");
+  held.set("Brief", { asked: 0, answers: [] });
+  await addOpen("Brief");
   await eventually(() => shows(".wait"), "Loading…");
   await click(".switch");
   await eventually(async () => (await focus())?.split("\n")[0], "Brief");

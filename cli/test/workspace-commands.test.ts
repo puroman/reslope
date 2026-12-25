@@ -210,7 +210,7 @@ it("members add sends nothing when the address moved to another account before",
   for (const person of [cy.id, "cy@example.com"]) {
     let lookups = 0;
     const moved = await workspace(server, { intercept: (_, url) => { if (url.pathname.endsWith("/admin/users") && ++lookups === 2) { cy.email = "moved@example.com"; other.email = "cy@example.com"; } } })("members", "add", "design", person, "--role", "admin", "--json");
-    expect(moved).toMatchObject({ code: 4, value: undefined, error: { message: expect.stringMatching(new RegExp(`^Nothing was changed.*${cy.id}`)) } });
+    expect(moved).toMatchObject({ code: 4, value: undefined, error: { message: expect.stringMatching(new RegExp(`${cy.id}.* was not added to this workspace: cy@example.com is not their address`)) } });
     Object.assign(cy, { email: "cy@example.com" });
     other.email = "other@example.com";
   }

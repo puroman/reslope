@@ -78,6 +78,9 @@ export async function fileHash(file: string, blob?: Blob) {
   return hash.digest("hex");
 }
 
+/** Names a publication here and, with a suffix for each step, on the server. */
+export const publicationId = async (client: ReslopeClient, key: string) => digest([await client.recoveryIdentity(), key]);
+
 export async function recovery(client: ReslopeClient, files: WalkedFile[], parameters: unknown) {
   const sources = new Map<string, Blob>(), hashes = new Map<string, string>();
   for (const { relpath, absPath, size, root } of files) {
@@ -87,7 +90,7 @@ export async function recovery(client: ReslopeClient, files: WalkedFile[], param
     hashes.set(relpath, await fileHash(absPath, blob));
   }
   const fingerprint = digest([files.map(f => [f.relpath, f.size, hashes.get(f.relpath)]), parameters]);
-  const id = digest([await client.recoveryIdentity(), (parameters as { operationKey?: string }).operationKey || fingerprint]);
+  const id = await publicationId(client, (parameters as { operationKey?: string }).operationKey || fingerprint);
   const dir = join(configDir(), "uploads"), filename = join(dir, id + ".json");
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const { check, release } = await acquire(filename + ".lock");

@@ -67,6 +67,8 @@ export class SqliteStore implements Database {
     });
   }
 
+  inRbacTransaction = () => !!this.turns.getStore()?.active && this.db.isTransaction;
+
   transaction<T>(work: (q: RbacQuery) => Promise<T>): Promise<T> {
     return this.rbacTransaction(work);
   }

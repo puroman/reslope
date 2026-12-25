@@ -11,4 +11,5 @@ client metadata transport. HTTP handlers live in `application/identity`.
   the same client within 30 seconds fails without revoking the replacement.
 - A device gets a publish token only when the store consumes the approved grant.
 - Extra powers (`token-scopes.ts`) are approved only when the page sends back what it showed.
-  Such a token always has an end.
+  Such a token always has an end. `src/lib/token-powers.ts` is the only reader of them: a session does not carry
+  them, so a check that does not ask there refuses a token.
