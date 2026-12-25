@@ -30,7 +30,7 @@ export async function authorize(request: Request) {
     if (page.kind === "login") return privateJson({ ...page, guestSignInEnabled: outsidersMaySignIn(), returnTo: "/oauth/authorize?" + params });
     if (page.kind !== "consent" || !session) return privateJson(page);
     const user = await accounts.getUser(session.userId);
-    return privateJson({ ...page, accountLabel: user?.displayName || user?.email || null });
+    return privateJson({ ...page, accountLabel: user?.displayName || user?.email || null, accountEmail: user?.email ?? null });
   } catch (error) {
     if (error instanceof RateLimitError) return privateJson({ kind: "invalid", title: "Too many requests", message: "Wait a minute before trying again." });
     const failure = errorResponse(error);

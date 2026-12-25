@@ -230,6 +230,15 @@ export function declaresArtifact(declaration: CapabilityDeclaration): boolean {
   return Boolean(declaration.artifact || declaration.self);
 }
 
+/** The names a page may ask the reader for, without any of their settings. Names that always give null are left out. */
+export function usedCapabilities(declaration: CapabilityDeclaration): string[] {
+  const uses = {
+    db: declaration.db, user: declaration.user, comments: declaresComments(declaration), downloads: declaresDownloads(declaration),
+    artifact: declaresArtifact(declaration), connectors: Object.keys(declaration.connectors ?? {}).length,
+  };
+  return Object.entries(uses).filter(([, used]) => used).map(([name]) => name);
+}
+
 export function allowsArtifactPublish(declaration: CapabilityDeclaration): boolean {
   return declaresArtifact(declaration) && declaration.artifact?.publish !== false && declaration.self?.publish !== false;
 }

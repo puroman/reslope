@@ -439,7 +439,26 @@ it("starts and runs the library without the window on macOS, and stops it when t
 
 /** The rows about the library in Settings, without the buttons. */
 const rows = () => app.ask<string[]>("run", 0, `[...document.querySelectorAll(".row .main")].map(row => row.innerText.replaceAll("\\n", " | "))`);
-const toggle = `document.querySelector("[role=switch]")`;
+const toggle = `document.querySelector("[role=switch]")`, labelled = (label: string) => `[...document.querySelectorAll("button")].find(button => (button.ariaLabel ?? button.innerText) === ${JSON.stringify(label)})`;
+/** The person comes back to Settings from another app, and then the app looks at the library again. */
+const comesBack = () => app.ask("run", 0, `dispatchEvent(new Event("focus"))`);
+
+it("keeps the keyboard in Settings at the button of the same server when the numbers change", async () => {
+  const other = address.replace("127.0.0.1", "localhost");
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({ connections: [address, other].map((baseUrl, id) => ({ id: String(id), baseUrl, allowInsecureHttp: true, label: "Team", createdAt: id + 1 })) }));
+  mkdirSync(join(profile, "library/database-18"), { recursive: true });
+  app = openApp(profile, parts);
+  await says("Team");
+  await app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
+  await says(/ free on this disk/);
+  for (const button of [`Add account on ${other.slice(7)}`, `Remove Team · ${other.slice(7)}`, process.platform === "darwin" ? "Show in Finder" : "Show in folder"]) {
+    const before = (await rows())[1];
+    await app.ask("run", 0, `${labelled(button)}.focus()`);
+    await comesBack();
+    await until(async () => (await rows())[1] !== before, "The numbers are the same");
+    assert.equal(await app.ask("run", 0, "document.activeElement.ariaLabel ?? document.activeElement.innerText"), button);
+  }
+});
 
 it("tells in Settings how the library is, where its data is and how much space it has", async () => {
   app = openApp(profile, parts);
@@ -470,6 +489,7 @@ it("tells in Settings how the library is, where its data is and how much space i
   await press("Restart");
   await says("The library is starting…");
   assert.match(await text(), /Settings/);
+  assert.equal(await app.ask("run", 0, `${labelled("Restart")}.disabled`), true);
   unset("hold-server");
   await says("The library is running");
   await app.ask("run", 0, `document.querySelector(".back").click()`);
@@ -511,6 +531,30 @@ it("opens at login on macOS only when a library is there, and asks for the appro
   assert.equal(await app.ask("run", 0, `${toggle}.ariaChecked`), "true");
   await app.ask("run", 0, `${toggle}.click()`);
   await until(async () => await app.ask("run", 0, `${toggle}.ariaChecked`) === "false", "It is still on");
+
+  // Who deletes the library can still turn it off, and then not on again.
+  await app.ask("run", 0, `${toggle}.click()`);
+  await app.ask("approve");
+  await until(async () => await app.ask("run", 0, `${toggle}.ariaChecked`) === "true", "It is not on again");
+  rmSync(join(profile, "library"), { recursive: true });
+  await comesBack();
+  await until(async () => (await rows()).length === 2, "The folder is still there");
+  assert.deepEqual(await app.ask("run", 0, `[${toggle}.ariaChecked, ${toggle}.disabled]`), ["true", false]);
+  await app.ask("run", 0, `${toggle}.click()`);
+  await until(async () => await app.ask("run", 0, `${toggle}.disabled`), "It can be turned on");
+  assert.equal(await app.ask("run", 0, `${toggle}.ariaChecked`), "false");
+});
+
+it("says so when macOS does not allow the opening at login", onMac, async () => {
+  mkdirSync(join(profile, "library/database-18"), { recursive: true });
+  app = openApp(profile, parts, "--refuses-login");
+  await says("Welcome to Reslope");
+  await app.ask("key", 0, ",", ["meta"]);
+  await until(() => app.ask("run", 0, `${toggle} && !${toggle}.disabled`), "It cannot be turned on");
+  assert.doesNotMatch(await text(), /not allowed/);
+  await app.ask("run", 0, `${toggle}.click()`);
+  await says("macOS has not allowed this.");
+  assert.equal(await app.ask("run", 0, `${toggle}.ariaChecked`), "false");
 });
 
 it("starts at login without a window on macOS, and shows it when the library does not start", onMac, async () => {
@@ -547,5 +591,19 @@ it("starts at login without a window on macOS, and shows it when the library doe
   await shown();
   await says(`${name} stopped`);
   assert.equal(await inFront(), 0);
-  assert.deepEqual((await app.ask<{ step: string }[]>("steps")).filter(({ step }) => step === "to the front"), []);
+  assert.deepEqual((await app.ask<{ step: string }[]>("steps")).filter(({ step }) => ["to the front", "takes the keyboard"].includes(step)), []);
+  await quit();
+
+  // A screen that was left open does not hide the reason.
+  unset("fail-keeper");
+  app = openApp(profile, parts);
+  await until(async () => await inFront() === 1, "The page is not there");
+  await app.ask("menu", "File", "Add server…");
+  await says("Add a server");
+  await app.ask("shut");
+  await gone();
+  set("fail-server", "Error: ENOSPC: no space left on device");
+  process.kill(server(), "SIGKILL");
+  await until(onScreen, "The window is not there", 25_000);
+  await says(`${name} stopped`);
 });

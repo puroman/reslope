@@ -14,7 +14,7 @@ import { managementReason } from "@/lib/management-reason";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { administersAnyTenant, artifactPower, tenantActive } from "@/lib/rbac-access";
 import { resolveSession } from "@/lib/session";
-import { getSiteView } from "@/lib/sites";
+import { getSiteView, listVersions } from "@/lib/sites";
 import { personalTokenId } from "@/lib/token-powers";
 import type { AdminAction, Session, Site } from "@/lib/types";
 
@@ -57,6 +57,12 @@ const changed = <Names extends string>(work: Work<Names | "slug">) => administer
 export const download = administered("site.download", async (request, _context, { slug }) => {
   const view = await getSiteView(slug, new URL(request.url).searchParams.get("version") || undefined);
   return view ? sentVersion(view.site, view.version) : versionMissing();
+});
+
+/** So that `version` of a download can be chosen. */
+export const versions = administered("site.versions_view", async (_request, _context, { slug }) => {
+  const all = await listVersions(slug);
+  return all ? privateJson({ versions: all, currentVersionId: all.find(({ current }) => current)?.id ?? null }) : siteMissing();
 });
 
 export const readSharing = seen(sharing.GET), changeSharing = changed(sharing.PUT);

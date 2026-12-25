@@ -110,7 +110,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin
 .sw[aria-checked="true"] { background: var(--primary); }
 .sw[aria-checked="true"]::after { left: 12px; background: var(--primary-foreground); }
 .sw:disabled { opacity: .5; }
-.row .main.wrap small { white-space: normal; }
+.row .main.whole small { white-space: normal; }
 /* With little room the button is below the text, and the switch stays beside it. */
 @media (max-width: 560px) {
   .row[data-id="login"] { flex-wrap: wrap; }

@@ -46,6 +46,12 @@ export function Header({ title, menu, onCancel, hidden, buttons = [] }: HeaderPr
   );
 }
 
+/** Where a page that scrolls begins. Without a header that is below the clock, so that nothing readable runs behind it. */
+export function usePageStart() {
+  const { top } = useSafeAreaInsets();
+  return useHeaderHeight() > 0 ? 0 : top;
+}
+
 /** What a page of React Native views leaves free at its top. An iPhone's header lies over the page, Android's above it. */
 export function useTopSpace() {
   const { top } = useSafeAreaInsets(), header = useHeaderHeight();
