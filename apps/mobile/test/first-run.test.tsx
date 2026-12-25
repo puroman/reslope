@@ -91,6 +91,27 @@ it("shows the library if Cancel came too late", async () => {
   assert.deepEqual(shown, ["Team"]);
 });
 
+it("gives up a newer attempt if Cancel came too late", async () => {
+  await opened[0]({ ok: false, reason: "closed" });
+  await press("Reopen");
+  await press("Cancel");
+  await press("Continue");
+  announced.length = 0;
+  assert.deepEqual([attempts, cancelled], [2, 1]);
+  await opened[1]({ ok: true, value: library });
+  assert.deepEqual([shown, cancelled], [["Team"], 2]);
+  await opened[2]({ ok: false, reason: "invalid-return" });
+  assert.deepEqual([shown, announced], [["Team"], []]);
+});
+
+it("opens the browser once for two quick presses", async () => {
+  for (const [round, name] of ["Reopen", "Try again"].entries()) {
+    await opened[round]({ ok: false, reason: round ? "offline" : "closed" });
+    await act(async () => { const each = button(name); each.click(); each.click(); });
+    assert.equal(opened.length, round + 2);
+  }
+});
+
 it("has words for every reason", async () => {
   const reasons: SignInProblem[] = [...(["closed", "no-browser", "offline", "signed-out", "declined", "wrong-account", "invalid-return", "expired", "too-old", "storage"] as const)
     .map(reason => ({ ok: false as const, reason })), { ok: false, reason: "busy", retryAfter: 60 }, { ok: false, reason: "busy", retryAfter: 300 }];
