@@ -880,6 +880,15 @@ test("a tag keeps a visitor in Public", { timeout: 30_000 }, async t => {
   await at("guide", "?tag=guide&scope=public");
 });
 
+test("a visitor who searches from the agent guide stays in Public", { timeout: 30_000 }, async t => {
+  const { page } = await openLibrary(t, "for-agents", false);
+  await page.waitForFunction(() => !document.getElementById("web-state"));
+  await page.type("input[type=search]", "field");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector('[data-artifact-id="public-a"]');
+  assert.equal(new URL(page.url()).search, "?q=field&scope=public");
+});
+
 test("Back returns to the place before, not to each typed letter", { timeout: 30_000 }, async t => {
   const { page, at } = await openLibrary(t, "");
   await at("All", "");
