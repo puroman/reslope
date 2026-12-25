@@ -5,10 +5,9 @@ import { parseSkillText } from "@reslope/contracts/skill-text";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
 import { marked } from "marked";
 import { data, redirect } from "react-router";
-import type { AdminRoute } from "./admin-routes";
 import { localeFor, URL_LOCALE_COOKIE, type Locale } from "./i18n";
 import { loginPath, mountedPath } from "./paths";
-import { isAccountRoute, READER_NAVIGATION_HEADER, type PageName, type Presentation, type ShellPage } from "./presentation";
+import { READER_NAVIGATION_HEADER, type PageName, type Presentation, type ShellPage } from "./presentation";
 import { sha256Hex } from "./sha256";
 
 function parseAnonymousQuery(params: URLSearchParams): Presentation["query"] & { folder: string; sharing: "all"; scope: "feed" | "pinned" | "owned" | "collab" | "public" } {
@@ -58,7 +57,7 @@ export type PageLoaderOptions = {
 /** Builds each page's data from the API. Runs in the web server and in a browser page, so it uses nothing from Node.js. */
 export function createPageLoader({ apiClient, basePath, publicBase, requestLocale }: PageLoaderOptions) {
   const basename = basePath || "/";
-  return async (request: Request, page: PageName, identifier?: string, adminView?: AdminRoute["view"], file?: string) => {
+  return async (request: Request, page: PageName, identifier?: string, file?: string) => {
     const url = new URL(request.url);
     const queryLocale = localeFor(url.searchParams.get("lang"));
     const locale = queryLocale ?? requestLocale(request);
@@ -74,17 +73,6 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
       const cookie = request.headers.get("cookie");
       const protocol = request.headers.get("x-forwarded-proto") === "https" ? "https" : "http";
       const browser: BrowserRequestOptions = { signal, ...(cookie ? { credential: { cookie, protocol } } : {}) };
-      if (page === "admin-console") {
-        if (!adminView) throw new Error("Missing administration view");
-        const account = await apiClient.browserAccount({ ...browser, operatorAuthorization: request.headers.get("authorization") })
-          .catch(error => {
-            if (error instanceof ArtifactApiError && (error.status === 401 || error.status === 403)) return null;
-            throw error;
-          });
-        if (!account?.isAdmin) return data<ShellPage>({ page: "not-found", locale }, { status: 404, headers });
-        const instance = await apiClient.instance(signal);
-        return data<ShellPage>({ page: "admin-console", view: adminView, tenantId: identifier, account, instance, locale }, { headers });
-      }
       if (page === "notification-target") {
         const id = identifier ?? "";
         const notification = /^[A-Za-z0-9_-]{1,200}$/.test(id) ? await apiClient.notificationTarget(id, browser).catch(error => {
@@ -95,11 +83,8 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         const target = notification && account?.user ? { ...notification, notificationId: id, userId: account.user.id, oidcEnabled: account.oidcEnabled } : null;
         return data<ShellPage>({ page, locale, target }, { headers });
       }
-      if (isAccountRoute(page)) {
+      if (page === "account") {
         const [account, instance] = await Promise.all([apiClient.browserAccount(browser), apiClient.instance(signal)]);
-        if (page === "authorization" && !account.oidcEnabled && !account.user && !account.isAdmin) {
-          return data<ShellPage>({ page: "not-found", locale }, { status: 404, headers });
-        }
         return data<ShellPage>({ page, locale, account, instance }, { headers });
       }
       if (page === "agent-setup" || page === "agent-reference") {
@@ -128,6 +113,10 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         const [{ oidcEnabled, user }, instance] = await Promise.all([apiClient.browserAccount(browser), apiClient.instance(signal).catch(() => undefined)]);
         const identity = { oidcEnabled, user: user && { displayName: user.displayName, email: user.email } };
         return data<ShellPage>({ page, locale, instance, identity, identityDigest: user && sha256Hex(user.id), code: url.searchParams.get("code") ?? "" }, { headers });
+      }
+      if (page === "administration") {
+        const instance = await apiClient.instance(signal).catch(() => undefined);
+        return data<ShellPage>({ page, locale, instance }, { headers });
       }
       if (page === "collection") {
         const instance = await apiClient.instance(signal).catch(() => undefined);

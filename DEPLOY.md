@@ -107,5 +107,5 @@ Start with one replica of each and go through the checks below. Sessions are in 
 ## 5. Operate
 
 - **Back up** the database and the bucket together. One without the other cannot be used.
-- **Clean up** files that no version uses under [**Administration → System**](SELFHOST.md#maintenance), or with `POST /api/v1/admin/reconcile?dryRun=1` and the operator token. Without `dryRun` it deletes them and adds an entry to the administrator log.
+- **Clean up** files that no version uses with [`reslope admin maintenance run reconcile`](SELFHOST.md#maintenance), first with `--dry-run`, or with `POST /api/v1/admin/reconcile?dryRun=1` and the operator token. Without `dryRun` it deletes them and adds an entry to the administrator log.
 - **Rate limits** are counted in each process, so more replicas allow more in total.

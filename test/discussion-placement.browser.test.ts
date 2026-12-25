@@ -369,6 +369,7 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
       const id = comment("Marked");
       await arrive();
       const right = () => desk.page().$eval(`[data-pin="${id}"]`, node => node.getBoundingClientRect().right);
+      await desk.page().waitForSelector(pin(id));
       const before = await right();
       expect(before).toBeGreaterThan(900);
       await press("Comments");
@@ -569,11 +570,12 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
     expect(await desk.page().$$eval(".comment-summary", rows => rows.length)).toBe(5);
   });
 
-  it("keeps the pins that a filter leaves out, only fainter", async () => {
+  it("keeps the pins that a search leaves out, only fainter", async () => {
     comment("On the heading");
     await desk.open();
     await desk.page().waitForSelector("[data-pin]");
-    await desk.page().locator(".comment-chips ::-p-text(Mentions)").click();
+    await desk.page().locator('[aria-label="Search"]').click();
+    await desk.page().type(".comment-search", "nowhere");
     await desk.page().waitForSelector(".comment-pin[data-faint] [data-pin]");
     await desk.page().locator('[aria-label="Close comments"]').click();
     await desk.page().waitForSelector(".comment-pin:not([data-faint]) [data-pin]");
@@ -744,10 +746,6 @@ describe.skipIf(!process.env.E2E_CHROME)("the place of a comment in the preview"
       await expect.poll(notices, { timeout: 8000 }).toEqual([LOST]);
       await full();
       await shot("lost");
-      await page.locator(".thread-options").click();
-      await page.locator(".comment-original-context summary").click();
-      await shot("context");
-      await page.keyboard.press("Escape");
       await follow(comment("Before the rewrite", { version: "v1" }));
       await page.locator(".comment-original-version button").click();
       await shows("index.html in v1");

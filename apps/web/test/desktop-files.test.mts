@@ -20,6 +20,8 @@ const knownAddresses = [
   "https://react.dev/errors/", "https://reactrouter.com/en/main/routers/picking-a-router.", "https://tailwindcss.com",
   // Bases for reading a relative address, and beginnings of an address that a person typed.
   "http://", "http://[${e}]", "http://local", "http://localhost", "https://preview.invalid",
+  // Where a person reads about administration.
+  "https://github.com/puroman/reslope/blob/main/docs/CLI-ADMIN.md",
   // Where a person goes to connect a service.
   "https://accounts.google.com", "https://linear.app",
 ];

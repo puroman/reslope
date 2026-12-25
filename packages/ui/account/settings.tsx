@@ -1,12 +1,9 @@
-import { useCallback } from "react";
 import type { BrowserAccount } from "@reslope/contracts/browser";
-import { Banner, ButtonLink, Segmented, SettingsItem, SettingsRows } from "../design";
+import { Banner, Segmented, SettingsItem, SettingsRows } from "../design";
 import { PageSection, pageColumn } from "../page-section";
-import { answerInTime } from "../reader/site-data";
 import { useUi } from "../runtime";
 import NewArtifactAccess, { useNewArtifactAccess } from "../sharing/new-artifact-access";
 import { useTheme, type ThemeMode } from "../theme";
-import { useAccountLookup } from "./account-lookup";
 import AppsAndTokens, { useAppsAndTokens } from "./apps-and-tokens";
 import ClaimArtifacts, { useBrowserDrafts } from "./claim-artifacts";
 import { FailedUploads } from "./package-jobs";
@@ -25,25 +22,16 @@ function Appearance() {
   </PageSection>;
 }
 
-/** Whether this person manages a workspace. Server administrators have Administration in their menu instead. */
-function useManagesWorkspace(accountId: string | undefined) {
-  const { json } = useUi();
-  return useAccountLookup(accountId, useCallback(async () => {
-    const { tenants } = await json<{ tenants: { id: string; role: string; disabledAt: number | null }[] }>("/api/v1/tenants", { signal: answerInTime() });
-    return tenants.some(({ id, role, disabledAt }) => role === "admin" && !disabledAt && id !== "anonymous");
-  }, [json]));
-}
-
-export default function Settings({ account: { user, isAdmin }, requested, onClaimed }: {
+export default function Settings({ account: { user }, requested, onClaimed }: {
   account: BrowserAccount; requested: string | null; onClaimed: () => void;
 }) {
-  const { t, Link } = useUi();
+  const { t } = useUi();
   const opened = requested === null ? undefined : SECTIONS[requested];
   // The server keeps what a guest publishes private, and refuses them the artifacts of this browser.
   const member = user?.guest ? undefined : user?.id;
   const access = useNewArtifactAccess(member), apps = useAppsAndTokens(user?.id), drafts = useBrowserDrafts(member);
-  const manages = useManagesWorkspace(isAdmin ? undefined : member), uploads = usePackageJobs(user?.id ?? null);
-  const lookups = [access, apps, drafts, manages];
+  const uploads = usePackageJobs(user?.id ?? null);
+  const lookups = [access, apps, drafts];
   return <div className={pageColumn}>
     {(uploads.unread || lookups.some(({ error }) => error !== undefined)) && <Banner
       again={() => { for (const { retry } of lookups) retry(); void uploads.refresh(); }}>{t("Could not load some settings.")}</Banner>}
@@ -52,8 +40,5 @@ export default function Settings({ account: { user, isAdmin }, requested, onClai
     {user && <AppsAndTokens access={apps} opened={opened === "apps"} />}
     <FailedUploads model={uploads} opened={opened === "uploads"} />
     {member && <ClaimArtifacts accountId={member} drafts={drafts} opened={opened === "browser"} onClaimed={onClaimed} />}
-    {manages.value && manages.error === undefined && <PageSection id="workspace" title={t("Workspace")}><SettingsRows>
-      <SettingsItem inline title={t("Members, roles and defaults")}><ButtonLink component={Link} size="sm" href="/tenants">{t("Manage")}</ButtonLink></SettingsItem>
-    </SettingsRows></PageSection>}
   </div>;
 }

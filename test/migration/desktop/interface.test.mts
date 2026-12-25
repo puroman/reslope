@@ -4,7 +4,6 @@ import { createServer } from "node:http";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { adminRoutes } from "../../../apps/web/src/admin-routes.ts";
 import { answerApi, listen, pathOf, sendJson, sendUpload } from "../../../apps/desktop/test/server.mts";
 import { openChromium } from "../../../apps/web/test/chromium.mts";
 import { startLocalGateway } from "../../../scripts/migration/local-gateway.mjs";
@@ -15,7 +14,7 @@ async function routePaths(values: Record<string, string>) {
   const source = await readFile(fileURLToPath(new URL("../../../apps/web/src/routes.tsx", import.meta.url)), "utf8");
   const paths = [...source.matchAll(/\bid: "[\w-]+", path: "([^"]+)"/g)].map(match => match[1]);
   assert.equal(paths.length, source.match(/\bid: "/g)!.length - 1, "every route but the library, which is the index");
-  return ["/", ...paths, ...adminRoutes.map(({ path }) => path)].map(path => path.replace(/:\w+/g, name => {
+  return ["/", ...paths].map(path => path.replace(/:\w+/g, name => {
     assert.ok(values[name], "a value for " + path);
     return values[name];
   }).replace(/\/\*$/, "/").replace(/^\*$/, "/unknown"));
@@ -68,7 +67,7 @@ for (const basePath of ["", "/tools"]) {
       return (await response.json()).token as string;
     }, `${gateway.publicUrl}/api/v1/artifacts/${slug}/shares`);
     assert.ok(share);
-    for (const path of await routePaths({ ":slug": slug, ":token": share, ":id": "unknown", ":tenantId": "transport-feed-team" })) {
+    for (const path of await routePaths({ ":slug": slug, ":token": share, ":id": "unknown" })) {
       await page.goto(gateway.publicUrl + path);
       await page.waitForFunction(() => document.querySelector("#app")!.childElementCount && document.title)
         .catch(cause => { throw new Error([path + " stayed empty", ...failures].join("\n"), { cause }); });
