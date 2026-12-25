@@ -55,6 +55,18 @@ it("opens a window session for the member who approved", async () => {
   expect(session!.scopes).toBeUndefined();
 });
 
+it("lists a computer and a phone under different names, also after a renewal", async () => {
+  const user = await member(), names = async () => (await listOauthConnections(user.id)).map(row => row.clientName).sort();
+  await connect(user);
+  await connect(user, { redirect_uri: "http://[::1]:5123/signed-in" });
+  const { tokens } = await connect(user, phone);
+  const expected = ["Reslope app (computer)", "Reslope app (computer)", "Reslope app (phone)"];
+  expect(await names()).toEqual(expected);
+  expect((await send("/oauth/token", { grant_type: "refresh_token", client_id: app.client_id, refresh_token: tokens.refresh_token })).status).toBe(200);
+  expect(await names()).toEqual(expected);
+  expect(await prepareAuthorization(ask("v".repeat(43), phone), user.session, base())).toMatchObject({ kind: "consent", clientName: "Reslope app" });
+});
+
 it("keeps one window session per connection and lets two accounts stay side by side", async () => {
   const [first, second] = [await member(), await member()];
   const a = (await connect(first)).tokens, b = (await connect(second)).tokens;
