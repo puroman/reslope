@@ -48,7 +48,7 @@ For updates, identify the intended existing site, read its current content and v
 
 ## Add a feed preview (optional, preferred)
 
-Lists show artifacts as small cards: an image, then the title and the one-line `description`. Give every artifact a description. The image is the page itself, framed on its most telling region (a chart, table, key screen or stat row), so most artifacts need no preview; a page that renders blank gets a card from its title, description and tags. Don't make a title-and-chips preview. Override only with a hand-made visual: a root `preview.png` or static `preview.html` (1280×800; MCP clients design it with `reslope://preview-skill`), or `reslope_set_preview` with a PNG, static HTML or a card that includes an image. Do not copy the artifact's layout, menus, placeholders, loading or empty states. `/for-agents.md` has the full rules.
+Lists show artifacts as small cards: an image, then the title. Give every artifact a one-line `description`: search matches it and link previews show it. The image is the page itself, framed on its most telling region (a chart, table, key screen or stat row), so most artifacts need no preview; a page that renders blank gets a card from its title, description and tags. Don't make a title-and-chips preview. Override only with a hand-made visual: a root `preview.png` or static `preview.html` (1280×800; MCP clients design it with `reslope://preview-skill`), or `reslope_set_preview` with a PNG, static HTML or a card that includes an image. Do not copy the artifact's layout, menus, placeholders, loading or empty states. `/for-agents.md` has the full rules.
 
 ## Tag it (preferred)
 

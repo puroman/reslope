@@ -15,5 +15,4 @@ open, manage or share.
 
 ## Optional
 
-- [Sign in and publish from the CLI]({{BASE_URL}}/for-agents#cli)
 - [Connect an agent over MCP]({{BASE_URL}}/for-agents#mcp)

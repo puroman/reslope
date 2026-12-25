@@ -94,7 +94,7 @@ Related guides: [comments](COMMENTS.md), [official versions](OFFICIAL-VERSIONS.m
 
 The server also offers prompts for common jobs, such as publishing to the team, working through comments or importing a Claude artifact. In Claude Code they appear as `/mcp__reslope__<name>`. Clients without prompts get the same steps from `reslope_guide` with `topic: "workflows"`.
 
-Clients that attach resources can read `reslope://guide`, `reslope://skill`, `reslope://preview-skill`, `reslope://preview-template` and `reslope://templates/{slug}`. The same instructions can be installed as files from `/for-agents`: a skill archive, a block for `AGENTS.md` and a Cursor rule.
+Clients that attach resources can read `reslope://guide`, `reslope://skill`, `reslope://preview-skill`, `reslope://preview-template` and `reslope://templates/{slug}`. The same instructions can be installed as files from `/for-agents/reference`: a skill archive, a block for `AGENTS.md` and a Cursor rule.
 
 ### Templates
 
