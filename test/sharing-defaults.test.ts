@@ -73,7 +73,7 @@ async function member() {
   const official = (html: string) => createSite({ mode: "paste", html, official: true }, { ownerId: id },
     apiAuditContext(request, { kind: "user", userId: id, anonId: null }));
   const folder = async (name: string) => (await createUserFolder(id, name)).id;
-  const file = (site: Site, key: string) => assignUserSite(id, site.slug, key);
+  const file = (site: Site, key: string) => assignUserSite(id, site.slug, key, async () => true);
   const settings = (key: Folder = null) => getScope(request, key);
   const inspect = (key: Folder, input: object) => scopeChange(request, key, input);
   async function apply(key: Folder, input: object) {
