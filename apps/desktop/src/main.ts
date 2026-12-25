@@ -98,7 +98,7 @@ async function start() {
   /** Where the window is when it is not maximised. Linux can mix the two up while it changes, so a place counts only after a rest. */
   let place = fit(before.bounds, [primary, ...screen.getAllDisplays().filter(({ id }) => id !== primary.id)].map(({ workArea }) => workArea));
   let rest: NodeJS.Timeout | undefined;
-  // The library is there for agents then, so the window waits for the person.
+  // The library runs then, and the window waits for the person.
   const atLogin = mac && !!local && app.getLoginItemSettings().wasOpenedAtLogin && await local.exists();
   hidden = atLogin;
   const window = new BaseWindow({
