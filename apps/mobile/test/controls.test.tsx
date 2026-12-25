@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { PanResponder, Platform } from "react-native";
+import { Animated, PanResponder, Platform } from "react-native";
 import { DataProvider, type Artifact, type Data, type Place, type Unopened } from "../src/data.ts";
-import { dropPins } from "../src/pins.ts";
+import { dropPins, pinsOf } from "../src/pins.ts";
 import { sampleData, team } from "../src/samples/data.ts";
 import { ArtifactPage } from "../src/screens/artifact.tsx";
 
@@ -31,6 +31,7 @@ const press = (name: string) => act(async () => { named(name)!.click(); await se
 const shown = () => ["Show controls", "Back", "Share", "More"].filter(name => name === "More" ? document.querySelector("[data-icon=ellipsis]")?.closest("nav") : named(name));
 const bare = ["Show controls"], open = ["Back", "Share", "More"];
 const comes = (top = "#ffffff") => act(async () => {
+  webView.told.onLoadStart!({} as never);
   webView.told.onLoadProgress!({ nativeEvent: { progress: 1 } } as never);
   (webView.told as { onPageEdges: (event: object) => void }).onPageEdges({ nativeEvent: { top, bottom: top } });
 });
@@ -99,13 +100,12 @@ describe("the controls of an artifact", () => {
   });
 
   it("pin the artifact at once, and undo it with a word if the server does not", async () => {
-    const answers: ((done: boolean) => void)[] = [];
+    const answers: ((done: boolean) => void)[] = [], failed = /Couldn’t pin “Title of a”/;
     world = { setPinned: (_, { slug }, pinned) => { did.push(`${pinned ? "pin" : "unpin"} ${slug}`); return new Promise(done => answers.push(done)); } };
     const answer = async (done: boolean) => {
       // As `setPinned` does it.
       opened = [{ ...artifact, pinned: done === did.at(-1)!.startsWith("pin") }];
       await act(async () => { answers.shift()!(done); await settled(); });
-      await press("Show controls");
     };
     await visit();
     await press("Show controls");
@@ -114,16 +114,36 @@ describe("the controls of an artifact", () => {
     await press("Show controls");
     assert.ok(named("Unpin"));
     await touch();
+    // Nobody could see it under the open controls.
+    await press("Show controls");
     await answer(false);
     assert.ok(named("Pin"));
+    assert.doesNotMatch(document.body.textContent!, failed);
     await touch();
-    assert.match(document.body.textContent!, /Couldn’t pin “Title of a”/);
+    assert.match(document.body.textContent!, failed);
+    // Once is enough.
+    await press("Show controls");
+    await touch();
+    assert.doesNotMatch(document.body.textContent!, failed);
     await press("Show controls");
     await press("Pin");
     await answer(true);
+    await press("Show controls");
     assert.ok(named("Unpin"));
     await press("Unpin");
     assert.deepEqual(did, ["pin a", "pin a", "unpin a"]);
+  });
+
+  it("leave a pin that failed under them to the library", async () => {
+    let answer = (_done: boolean) => {};
+    world = { setPinned: () => new Promise(done => { answer = done; }) };
+    await visit();
+    await press("Show controls");
+    await press("Pin");
+    await press("Show controls");
+    await act(async () => { answer(false); await settled(); });
+    await act(async () => root.render(null));
+    assert.equal(pinsOf(team.id).takeFailed()?.artifact.slug, "a");
   });
 
   it("believe a later answer of the server more than a pin that is done", async () => {
@@ -186,7 +206,9 @@ describe("the button at rest", () => {
   /** Its corner, as it is drawn. */
   const at = () => { let box = named("Show controls")!; while (!box.style.left) box = box.parentElement!; return [box.style.left, box.style.top].map(Number.parseFloat); };
   const finger = () => moves.mock.calls.at(-1)!.arguments[0];
+  const take = () => act(async () => finger().onPanResponderGrant!({} as never, { dx: 0, dy: 0 } as never));
   const drag = async (dx: number, dy: number) => {
+    await take();
     await act(async () => finger().onPanResponderMove!({} as never, { dx, dy } as never));
     const during = at();
     await act(async () => { finger().onPanResponderRelease!({} as never, { dx, dy } as never); await new Promise(done => setTimeout(done, 250)); });
@@ -217,6 +239,32 @@ describe("the button at rest", () => {
     [place, viewSize] = [{ side: "left", height: 0.5 }, { width: 800, height: 400 }];
     await visit();
     assert.deepEqual(at(), [24, 168]);
+  });
+
+  it("goes on from where it is drawn if the finger takes it on its way to a side", async () => {
+    await visit();
+    // Without a phone the way takes no time, so this one ends in the middle.
+    const glide = mock.method(Animated, "timing", ((drawn: Animated.ValueXY) => ({ start: () => drawn.setValue({ x: 100, y: 200 }) })) as never);
+    await drag(-200, 300);
+    glide.mock.restore();
+    assert.equal(place.side, "left");
+    await take();
+    await act(async () => finger().onPanResponderMove!({} as never, { dx: 5, dy: 7 } as never));
+    assert.deepEqual(at(), [105, 207]);
+  });
+
+  it("goes above the keyboard and back to its place", async () => {
+    for (const system of ["ios", "android"] as const) {
+      [Platform.OS, place] = [system, { side: "right", height: 1 }];
+      await visit();
+      const [, low] = at() as [number, number];
+      await act(async () => keyboard.keyboardDidShow!({ endCoordinates: { height: 300 } } as never));
+      // 48 is its own height.
+      assert.equal(at()[1], viewSize.height - 300 - 8 - 48);
+      await act(async () => keyboard.keyboardDidHide!({} as never));
+      assert.deepEqual([at()[1], place.height], [low, 1]);
+      await act(async () => root.render(null));
+    }
   });
 
   it("takes the finger from a tap only after it has moved", async () => {
