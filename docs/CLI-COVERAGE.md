@@ -12,11 +12,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Versions and status | 6 | 0 | 0 |
 | Access to one artifact | 33 | 0 | 1 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
-| Comments, likes, notifications | 20 | 0 | 5 |
+| Comments, likes, notifications | 25 | 0 | 0 |
 | Shared data and live connectors | 16 | 3 | 0 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 200 | 9 | 18 |
+| **All** | 205 | 9 | 13 |
 
 ## Signing in and accounts
 
@@ -203,19 +203,19 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Collect open comments as one request for an agent | author | `reslope comments handoff --limit` | `reslope_feedback` |
 | Read a thread | reader | `reslope comments read` | `reslope_comment_read` |
 | Read the exact context of a comment | reader | `reslope comments context` | `reslope_comment_context` |
-| Download an image from a comment | reader | Not yet | `reslope_comment_image` |
-| Start a thread | reader | `reslope comments add --file --request-id` |  |
-| Comment on an exact place: a quote, a point in a picture, a page of a PDF | reader | Not yet |  |
+| Download an image from a comment | reader | `reslope comments image --out --force` | `reslope_comment_image` |
+| Start a thread | reader | `reslope comments add --file --request-id --share-id` |  |
+| Comment on an exact place: a quote, a point in a picture, a page of a PDF | reader | `reslope comments add --quote --at --page` |  |
 | Reply | reader | `reslope comments reply --request-id` | `reslope_comment_result` |
 | Edit my message | reader | `reslope comments edit` |  |
 | Delete a message | reader | `reslope comments delete --yes --dry-run` |  |
 | Resolve or reopen a thread | reader | `reslope comments resolve`, `reslope comments reopen` | `reslope_comment_status` |
-| Link the version that answers a comment | editor | Not yet | `reslope_comment_result` |
-| Attach or discard an image | reader | Not yet |  |
+| Link the version that answers a comment | editor | `reslope comments result --version-id --clear` | `reslope_comment_result` |
+| Attach or discard an image | reader | `reslope comments add --image`, `reslope comments reply --image` |  |
 | React to a message | reader | `reslope comments react --remove` |  |
 | Follow or unfollow a thread | reader | `reslope comments follow`, `reslope comments unfollow` |  |
 | See unread comments, mark them read | reader | `reslope comments unread`, `reslope comments mark-read` |  |
-| Find people to mention | reader | Not yet |  |
+| Find people to mention | reader | `reslope comments add --mention`, `reslope comments reply --mention` |  |
 | Like or unlike, see likes | reader | `reslope like`, `reslope unlike`, `reslope likes` |  |
 | See versions, likes and comments as one history | reader | `reslope activity --limit` |  |
 | Read my notifications | signed-in person | `reslope notifications list --unread --limit --cursor` |  |

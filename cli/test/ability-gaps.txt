@@ -11,11 +11,6 @@ Get the set-up for connecting an agent, or the bookmark that publishes a page | 
 Open a share link from its address alone: what it is, what it allows | info LINK (an address instead of a slug)
 Read through a passcode (main link or share link) | --passcode-file
 Manage someone else's artifact with a reason | --reason TEXT
-Download an image from a comment | comments image
-Comment on an exact place: a quote, a point in a picture, a page of a PDF | comments add --quote --at --page
-Link the version that answers a comment | comments result
-Attach or discard an image | comments add --image FILE
-Find people to mention | comments add --mention EMAIL
 # The next three wait for issue 174: the server refuses the operator token there, and personal tokens as workspace administrators.
 See the workspace's sharing defaults | workspace defaults show ID
 Set the default audience and comments | workspace defaults set ID
