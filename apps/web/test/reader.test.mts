@@ -67,7 +67,7 @@ test("Escape goes back one step at a time and returns the keyboard", async t => 
   await page.waitForSelector(readerMenu);
   await page.keyboard.press("Escape");
   await page.waitForSelector(readerMenu, { hidden: true });
-  assert.equal(await focused(page), "More");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "More");
   for (const [name, surface] of [["Versions", versions], ["Rename", ".reader-title-input"], ["Download", "dialog[open]"], ["Delete", "[role=alertdialog]"], ["Who opened it", ".share-views"], ["Copying data", "[role=dialog] input[type=checkbox]"]]) {
     await openReaderMore(page);
     await page.locator(readerItem(name)).click();
@@ -163,7 +163,7 @@ test("a version opens from the list and an older one can be restored", async t =
   await page.locator(".version-list ::-p-text(Restore version)").click();
   await page.waitForSelector(".reader-note ::-p-text(Version 2 is restored)");
   assert.deepEqual(restored, { versionId: "ver-prior" });
-  assert.equal(new URL(page.url()).search, "");
+  await page.waitForFunction(() => !location.search);
 });
 
 test("a new version is not called older because of a list from before it", async t => {
@@ -218,7 +218,7 @@ test("the versions stay open until a restore has its answer", async t => {
   while (answers.length < 2) await new Promise(resolve => setTimeout(resolve, 20));
   answers[1](200);
   await page.waitForSelector(".version-list", { hidden: true });
-  assert.equal(new URL(page.url()).search, "");
+  await page.waitForFunction(() => !location.search);
 });
 
 test("a link to another version asks first, unless it opens a tab of its own", async t => {
