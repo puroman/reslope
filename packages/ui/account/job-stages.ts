@@ -1,6 +1,6 @@
 import type { PackageJobStatus as Job } from "@reslope/contracts/package-job";
 
-export const packageStages: Record<string, string> = {
+const packageStages: Record<string, string> = {
   assembling: "Assembling uploaded package", queued: "Waiting to process", validating: "Checking package",
   extracting: "Extracting package", uploading_preview_files: "Preparing preview files", publishing: "Publishing package",
   failed: "Package processing failed", completed: "Ready to preview",

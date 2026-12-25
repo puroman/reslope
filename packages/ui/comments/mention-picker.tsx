@@ -3,7 +3,7 @@ import { AtSign } from "lucide-react";
 import type { CommentScope } from "@reslope/contracts/discussions/contracts";
 import type { MentionCandidatePage } from "@reslope/contracts/discussions/mention-types";
 import { cn } from "../cn";
-import { Button, Input, Pressable } from "../design";
+import { Button, Input, Pressable, Waiting } from "../design";
 import { overlaySurface } from "../design/overlay";
 import { bodyText, composerTool, quietText } from "./classes";
 import { commentRequest } from "./comment-client";
@@ -33,7 +33,7 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
   const [place, setPlace] = useState<{ from: number; to: number; inline: boolean } | null>(null);
   /** Where the name began for which the reader closed the list. */
   const declined = useRef(-1);
-  const [query, setQuery] = useState(""), [active, setActive] = useState(0);
+  const [query, setQuery] = useState(""), [active, setActive] = useState(0), [attempt, setAttempt] = useState(0);
   const [last, setLast] = useState<{ to: string; answer: MentionCandidatePage | "failed" } | null>(null);
   const chosen = useRef<HTMLButtonElement>(null);
   const open = place !== null, inline = place?.inline === true, address = `${endpoint}/mentions?${new URLSearchParams({ ...scopeQuery(scope), q: query })}`;
@@ -44,7 +44,7 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
     : inline ? before.filter(({ label }) => label.toLowerCase().includes(query.toLowerCase())) : [];
   /** Text after an @ that is nobody's name needs no list. */
   const shown = open && (!inline || !answer || answer === "failed" || people.length > 0);
-  const status = !answer ? people.length ? "" : "Finding people…" : answer === "failed" ? "Could not load people. Try again."
+  const status = !answer ? "" : answer === "failed" ? "Could not load the people."
     : answer.truncated ? "Keep typing to narrow the list." : people.length ? "" : "No eligible people in this discussion.";
   function search(next: string) {
     setActive(0);
@@ -56,7 +56,7 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
     const show = (answer: MentionCandidatePage | "failed") => { if (current) setLast({ to: address, answer }); };
     const timer = setTimeout(() => void commentRequest<MentionCandidatePage>(address, shareToken).then(show, () => show("failed")), PAUSE);
     return () => { current = false; clearTimeout(timer); };
-  }, [open, address, shareToken]);
+  }, [open, address, shareToken, attempt]);
   useEffect(() => { chosen.current?.scrollIntoView({ block: "nearest" }); }, [active]);
   const pointed = shown && inline ? people[active] ? list + active : "" : null;
   useEffect(() => {
@@ -83,7 +83,8 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step) setActive(Math.max(0, Math.min(people.length - 1, active + step)));
     else if (event.key === "Escape") cancel();
-    else if (event.key !== "Enter") return false;
+    // On a button it presses that button.
+    else if (event.key !== "Enter" || event.target instanceof HTMLButtonElement) return false;
     else if (people[active]) choose(people[active]);
     event.preventDefault();
     return true;
@@ -130,7 +131,9 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
           <span className="truncate">{person.label}</span>
         </Pressable>)}
       </div>
+      {!answer && !people.length && <Waiting rows={2} className="px-2" />}
       {status && <small role="status" className={cn("px-2 py-1", quietText)}>{t(status)}</small>}
+      {answer === "failed" && <Button size="sm" onClick={() => { setLast(null); setAttempt(attempt + 1); }}>{t("Try again")}</Button>}
       {!inline && <Button variant="ghost" size="sm" onClick={cancel}>{t("Cancel")}</Button>}
     </div>}
   </div>;

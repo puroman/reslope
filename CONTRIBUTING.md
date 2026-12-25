@@ -125,14 +125,16 @@ branch, use `git rebase --signoff origin/HEAD`. Keep English titles under 72 cha
 Explain the work in the PR. Wait for green checks including DCO, types, lint, unit,
 PostgreSQL, CLI and Docker checks.
 
-If people will notice your change, add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
+If people will notice your change, add a file to [changelog](changelog/README.md). Only a release
+edits [CHANGELOG.md](CHANGELOG.md).
 Write what they can do now or what stopped going wrong, and link the PR. Skip refactors and tests.
 
 ## Publish a release
 
-1. In a PR, rename **Unreleased** to the version and date, and start a new empty **Unreleased**.
-   Open with one or two sentences on what the release is about. Order the sections: breaking
-   changes, faster, added, changed, fixed, upgrade steps. Leave out empty ones.
+1. In a PR, run `bun run changelog X.Y.Z YYYY-MM-DD "What the release is about."` with one or two
+   sentences. It joins the files in `changelog` into a new section of the changelog, breaking
+   changes first, and deletes them. Then read the section as a whole and put the entries that
+   matter most first.
 2. Set the same version everywhere. `test/changelog.test.ts` names any place you missed.
 3. State a speed or memory gain only with a measurement in [the benchmarks](docs/BENCHMARKS.md).
    Report what got worse too.

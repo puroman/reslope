@@ -124,7 +124,7 @@ export async function approveDevice(
     page.click(allow),
   ]);
   assert.equal(approved.status(), 200);
-  await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Back to your terminal");
+  await page.waitForFunction(() => document.querySelector("main h1")?.textContent === "Allowed");
   await login.completed;
   const identity = await cli.run("whoami");
   assert.equal(identity.tokenStatus, "ok");

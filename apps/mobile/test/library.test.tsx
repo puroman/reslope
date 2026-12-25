@@ -109,6 +109,13 @@ describe("a page of artifacts", () => {
     assert.deepEqual(page.ok && page.items.map(({ slug }) => slug), ["good_-1"]);
   });
 
+  it("has no title or name in it that hides or turns the text around it", async () => {
+    const bad = "Q3\u202e\r\n\u2028plan", long = "x".repeat(200);
+    sites.alex = [site("a", { title: bad, authorName: bad }), site("b", { title: "\u200b\u3164", authorName: "\u2800" }), site("c", { title: long, authorName: long })];
+    const page = await readArtifacts(await add("alex"), 0, never);
+    assert.deepEqual(page.ok && page.items.map(({ title, author }) => [title, author]), [["Q3 plan", "Q3 plan"], ["b", undefined], [long, "x".repeat(60)]]);
+  });
+
   it("says whether there was no answer or another one", async () => {
     const alex = await add("alex");
     await settled();
@@ -128,6 +135,12 @@ describe("folders", () => {
     const answer = await readFolders(await add("alex"), never);
     assert.deepEqual(answer, { ok: true, more: false, pinned: [], items: [{ id: "f/1", name: "Harbour", count: 2 }, { id: "f2", name: "Untitled folder", count: 0 }] });
     assert.deepEqual(asked.filter(({ path }) => path.includes("folder")).map(({ path, person }) => [path, person]), [["/api/v1/me/folders", "alex"]]);
+  });
+
+  it("have no name that hides or turns the text around it", async () => {
+    folders.alex = { folders: ["Har\u202e\nbour", "\u200b\u3164"].map((name, n) => ({ id: `f${n}`, name })), assign: {} };
+    const answer = await readFolders(await add("alex"), never);
+    assert.deepEqual(answer.ok && answer.items.map(({ name }) => name), ["Har bour", "Untitled folder"]);
   });
 
   it("are not taken for none if the server says something else", async () => {
@@ -314,11 +327,11 @@ describe("the page of a library", () => {
   });
 
   it("keeps what a name does to the direction of writing in a text of its own", async () => {
-    sites.alex = [site("a", { authorName: "\u202eriaN ayirP" })];
+    sites.alex = [site("a", { authorName: "דנה לוי" })];
     await add("alex");
     await draw();
     const own = [...document.querySelectorAll("article *")].filter(each => !each.children.length && each.textContent).map(each => each.textContent);
-    assert.deepEqual(own.slice(-2), ["\u202eriaN ayirP", " · 4h"]);
+    assert.deepEqual(own.slice(-2), ["דנה לוי", " · 4h"]);
   });
 
   it("shows pictures from the phone only, and the title where there is none", async () => {
