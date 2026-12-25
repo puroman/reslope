@@ -99,12 +99,11 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         return data<ShellPage>({ page, locale, target }, { headers });
       }
       if (isAccountRoute(page)) {
-        const base = (publicBase ?? new URL(protocol + "://" + url.host)).origin + basePath;
         const [account, instance] = await Promise.all([apiClient.browserAccount(browser), apiClient.instance(signal)]);
         if (page === "authorization" && !account.oidcEnabled && !account.user && !account.isAdmin) {
           return data<ShellPage>({ page: "not-found", locale }, { status: 404, headers });
         }
-        return data<ShellPage>({ page, locale, account, instance, base }, { headers });
+        return data<ShellPage>({ page, locale, account, instance }, { headers });
       }
       if (page === "agent-setup" || page === "agent-reference") {
         const origin = publicBase ?? new URL(protocol + "://" + url.host);
@@ -112,13 +111,12 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         const canonicalUrl = base + (page === "agent-reference" ? "/for-agents/reference" : "/for-agents");
         const [account, instance, guide] = await Promise.all([
           apiClient.browserAccount(browser), apiClient.instance(signal).catch(() => undefined),
-          page === "agent-setup"
-            ? apiClient.supportsDynamicRegistration(signal).then(dcrEnabled => ({ page, base, dcrEnabled }))
+          page === "agent-setup" ? { page }
             : apiClient.publishingGuide(origin, signal).then(async markdown => ({
                 page, html: await marked.parse(parseSkillText(markdown).body),
               })),
         ]);
-        return data<ShellPage>({ ...guide, locale, account, instance, canonicalUrl }, { headers });
+        return data<ShellPage>({ ...guide, base, locale, account, instance, canonicalUrl }, { headers });
       }
       if (page === "authorize") {
         const authorization = await apiClient.oauthAuthorization(url.searchParams, { ...browser, gatewayHeaders: request.headers });
@@ -212,7 +210,7 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         const anonymous = await apiClient.anonymousFeed(browser);
         presentation = { items: [], total: 0, query: parseAnonymousQuery(url.searchParams), anonymous };
       }
-      return data<ShellPage>({ page: "home", locale, instance, base, canonicalUrl, presentation }, { headers });
+      return data<ShellPage>({ page: "home", locale, instance, canonicalUrl, presentation }, { headers });
     } catch (error) {
       if (page === "artifact" && error instanceof ArtifactApiError) {
         if (error.status === 404) return data<ShellPage>({ page: "not-found", locale }, { status: 404, headers });

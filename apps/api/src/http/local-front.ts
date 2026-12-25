@@ -35,7 +35,7 @@ export function localFront({ origin, api, web, openSession }: { origin: string; 
         return Response.json({ error: "A local library has one owner, who stays signed in. Quit the app to end the session." }, { status: 409 });
       }
       if (/^\/(?:api\/v1\/device|oauth)\//.test(path)) {
-        return Response.json({ error: "A local library has no browser sign-in for other programs. Create a personal token under Account." }, { status: 404 });
+        return Response.json({ error: "A local library has no browser sign-in for other programs. Create a personal token in Settings." }, { status: 404 });
       }
     }
     if (path === "/api/auth/login") return new Response(null, { status: 303, headers: { location: "/" } });

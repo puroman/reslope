@@ -67,7 +67,7 @@ Policies saved in the database by a hosted server are ignored.
 
 - The account menu has no **Sign out** or **Switch account**. Quitting the app ends the session.
 - Without a session, every page says to open the library from the app.
-- Connecting a program through the browser is not available. Requests to start a device sign-in, register an OAuth client or get an OAuth token are answered with `404`. Create a personal token under **Account** instead.
+- Connecting a program through the browser is not available. Requests to start a device sign-in, register an OAuth client or get an OAuth token are answered with `404`. Create a personal token in **Settings** instead.
 
 ## One server per library
 

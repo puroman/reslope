@@ -117,7 +117,7 @@ export function createUploads({ send, wait, digest, saved, newKey }: UploadBrows
       } else if (isOk(answer) || !isPassing(answer)) {
         throw new UploadProblem("unknown", failure(answer, t("Could not check package processing")).message);
       } else if (++misses >= 5) {
-        throw new UploadProblem("unknown", t("Could not check package processing. Resume upload {id} from your Account page.", { id: session }));
+        throw new UploadProblem("unknown", t("Could not check package processing. Retry to check again."));
       }
       await wait(POLL);
     }

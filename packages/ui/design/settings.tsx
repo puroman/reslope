@@ -88,8 +88,9 @@ export function SettingsToolbar({ className, ...props }: ComponentPropsWithRef<"
   )} />;
 }
 
-export function SettingsItem({ title, description, children }: { title?: ReactNode; description?: ReactNode; children?: ReactNode }) {
-  return <Row title={title} description={description} stackOnPhone>{children}</Row>;
+/** `inline` keeps a small control beside the text on a phone, where a wide one goes below it. */
+export function SettingsItem({ title, description, inline = false, children }: { title?: ReactNode; description?: ReactNode; inline?: boolean; children?: ReactNode }) {
+  return <Row title={title} description={description} stackOnPhone={!inline}>{children}</Row>;
 }
 
 export function SettingsItemSkeleton({ description = true }: { description?: boolean }) {

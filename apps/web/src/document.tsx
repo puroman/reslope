@@ -1,4 +1,4 @@
-import { agentRecovery } from "@reslope/contracts/agent-recovery";
+import { AGENT_HELP_HEADER, agentRecovery } from "@reslope/contracts/agent-recovery";
 import { BRAND_CARD_SIZE, CARD_IMAGE_SEGMENT, instanceBrand } from "@reslope/contracts/brand-card";
 import { previewLoadTrackerScript } from "@reslope/ui/comments/preview-load";
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
@@ -42,8 +42,6 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
     account: null,
     "notification-target": null,
     "admin-console": null,
-    "sharing-preferences": null,
-    claim: null,
     tenants: null,
     authorization: null,
     "agent-setup": t("Send one address to your AI and it can publish front-end output as a link you can share and edit in place."),
@@ -92,6 +90,8 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         {(data.page === "artifact" || (data.page === "notification-target" && data.target) || share?.kind === "read") && <script dangerouslySetInnerHTML={{ __html: previewLoadTrackerScript }} />}
         <title>{title}</title>
+        {/* For an agent that reads the source. People see only what the page says. */}
+        {data.errorStatus && <meta name={AGENT_HELP_HEADER.toLowerCase()} content={agentRecovery(state.publicBase, data.errorStatus)} />}
         <meta name="application-name" content={name} />
         <link rel="manifest" href={mountedPath(state.basename, "/manifest.webmanifest")} />
         <link rel="icon" href={mountedPath(state.basename, "/favicon.ico")} sizes="any" />
@@ -119,10 +119,6 @@ export function Document({ data, children }: { data: ShellPage; children: ReactN
       </head>
       <body>
         {children}
-        {data.errorStatus && <aside className="container">
-          <h2>{t("Agent access")}</h2>
-          <p>{agentRecovery(state.publicBase, data.errorStatus, t)}</p>
-        </aside>}
         {!hydrated && <script id="web-state" type="application/json" dangerouslySetInnerHTML={{ __html: safeJson(state) }} />}
         <script type="module" src={state.script} defer />
       </body>
