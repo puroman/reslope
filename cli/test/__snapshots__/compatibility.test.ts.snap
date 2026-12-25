@@ -82,9 +82,10 @@ Commands:
                                    artifact
   read [options] <slug>            Read a remote report/document for summarizing
                                    or reuse; --file reads one original text file
-  comments                         Read feedback and exact context before
-                                   updating the same artifact; never marks
-                                   comments read
+  comments                         Read and write comments: read feedback and
+                                   its exact context before updating the same
+                                   artifact, answer it and resolve it. No
+                                   command here marks comments as read
   export [options] <slug>          Download the current version as a zip; prints
                                    the version id for --expected-version
   connectors                       Inspect and run Live connectors
@@ -768,24 +769,42 @@ Options:
 Needs the power sign-ins: reslope login --allow sign-ins.",
   "reslope comments": "Usage: reslope comments [options] [command]
 
-Read feedback and exact context before updating the same artifact; never marks
-comments read
+Read and write comments: read feedback and its exact context before updating the
+same artifact, answer it and resolve it. No command here marks comments as read
 
 Options:
-  -h, --help                         display help for command
+  -h, --help                                               display help for command
 
 Commands:
-  list [options] <slug>              Defaults to current version/current
-                                     entrance; explicit aggregate requires
-                                     management access
-  read [options] <slug> <thread-id>  Read discussion; follow messages.nextCursor
-                                     using --cursor until null
-  context <slug> <thread-id>         Exact original version, anchor, quoted
-                                     context and independent source/edit
-                                     capabilities
-  policy [options] <slug> [policy]   Show or set who may comment on an artifact
-                                     through its main link
-  help [command]                     display help for command",
+  list [options] <slug>                                    Defaults to current version/current entrance; explicit aggregate requires management access
+  read [options] <slug> <thread-id>                        Read discussion; follow messages.nextCursor using --cursor until null
+  context <slug> <thread-id>                               Exact original version, anchor, quoted context and independent source/edit capabilities
+  policy [options] <slug> [policy]                         Show or set who may comment on an artifact through its main link
+  add [options] <slug> <text>                              Start a thread about the whole artifact, on its current version
+  reply [options] <slug> <thread-id> <text>                Answer in a thread
+  edit <slug> <thread-id> <message-id> <text>              Replace the text of your own message. Its images stay
+  delete [options] <slug> <thread-id> <message-id>         Delete a message: your own, or any if you edit or run the artifact
+  resolve <slug> <thread-id...>                            Mark threads as resolved
+  reopen <slug> <thread-id...>                             Open resolved threads again
+  react [options] <slug> <thread-id> <message-id> <emoji>  Add an emoji to a message, or take yours back
+  help [command]                                           display help for command",
+  "reslope comments add": "Usage: reslope comments add [options] <slug> <text>
+
+Start a thread about the whole artifact, on its current version
+
+Arguments:
+  slug
+  text                 the text, or - to read it from standard input
+
+Options:
+  --request-id <uuid>  a UUID of your own: the same command with the same ID
+                       never writes a second comment
+  --file <path>        the page of a folder it is about (default: the first
+                       page)
+  --share-id <id>      write in the separate discussion of this link; you need
+                       to manage the links, or to pass its --share-token
+  -h, --help           display help for command
+It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions nobody. It has at most 10,000 characters. Reslope tells nobody about a new thread. People see it when they look at the comments.",
   "reslope comments context": "Usage: reslope comments context [options] <slug> <thread-id>
 
 Exact original version, anchor, quoted context and independent source/edit
@@ -793,6 +812,33 @@ capabilities
 
 Options:
   -h, --help  display help for command",
+  "reslope comments delete": "Usage: reslope comments delete [options] <slug> <thread-id> <message-id>
+
+Delete a message: your own, or any if you edit or run the artifact
+
+Arguments:
+  slug
+  thread-id   thread ID from comments list
+  message-id  message ID from comments read
+
+Options:
+  --dry-run   show what would be deleted, and delete nothing
+  --yes       do it without asking
+  -h, --help  display help for command
+It shows the message first. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The thread and its answers stay, also when its first message goes.",
+  "reslope comments edit": "Usage: reslope comments edit [options] <slug> <thread-id> <message-id> <text>
+
+Replace the text of your own message. Its images stay
+
+Arguments:
+  slug
+  thread-id   thread ID from comments list
+  message-id  message ID from comments read
+  text        the text, or - to read it from standard input
+
+Options:
+  -h, --help  display help for command
+A mention stays if the new text still has the @name; the command names those that went. Nobody gets a notification about the change. If the message changed meanwhile, nothing is saved (exit code 4). The text has at most 10,000 characters.",
   "reslope comments list": "Usage: reslope comments list [options] <slug>
 
 Defaults to current version/current entrance; explicit aggregate requires
@@ -822,6 +868,20 @@ Options:
   --dry-run   show what would change and send nothing
   -h, --help  display help for command
 Setting a policy separates the artifact from the sharing of its folder or your default, so later changes there no longer reach it. Who can open it stays as it is, with one exception: if its owner has become a guest account, its main link closes. Setting the present policy changes nothing. Independent links keep their own mode.",
+  "reslope comments react": "Usage: reslope comments react [options] <slug> <thread-id> <message-id> <emoji>
+
+Add an emoji to a message, or take yours back
+
+Arguments:
+  slug
+  thread-id   thread ID from comments list
+  message-id  message ID from comments read
+  emoji       one emoji
+
+Options:
+  --remove    take your emoji back
+  -h, --help  display help for command
+People see how many reacted, not who. Nobody gets a notification.",
   "reslope comments read": "Usage: reslope comments read [options] <slug> <thread-id>
 
 Read discussion; follow messages.nextCursor using --cursor until null
@@ -830,6 +890,42 @@ Options:
   --cursor <cursor>  read another messages page
   --limit <n>        continuation page size
   -h, --help         display help for command",
+  "reslope comments reopen": "Usage: reslope comments reopen [options] <slug> <thread-id...>
+
+Open resolved threads again
+
+Arguments:
+  slug
+  thread-id   thread IDs from comments list
+
+Options:
+  -h, --help  display help for command
+Whoever started a thread may do it, and whoever edits or runs the artifact. Nobody gets a notification. Each thread is changed on its own: if some fail, the others are still changed, and the exit code is 5.",
+  "reslope comments reply": "Usage: reslope comments reply [options] <slug> <thread-id> <text>
+
+Answer in a thread
+
+Arguments:
+  slug
+  thread-id            thread ID from comments list
+  text                 the text, or - to read it from standard input
+
+Options:
+  --request-id <uuid>  a UUID of your own: the same command with the same ID
+                       never writes a second comment
+  -h, --help           display help for command
+It appears under the name of the signed-in person. The text is plain: markup is shown as it is typed, and an @name mentions nobody. It has at most 10,000 characters. Everybody who follows the thread gets a notification in Reslope, except you. Whoever writes in a thread follows it, unless they chose not to. A resolved thread stays resolved.",
+  "reslope comments resolve": "Usage: reslope comments resolve [options] <slug> <thread-id...>
+
+Mark threads as resolved
+
+Arguments:
+  slug
+  thread-id   thread IDs from comments list
+
+Options:
+  -h, --help  display help for command
+Whoever started a thread may do it, and whoever edits or runs the artifact. Nobody gets a notification. Each thread is changed on its own: if some fail, the others are still changed, and the exit code is 5.",
   "reslope connectors": "Usage: reslope connectors [options] [command]
 
 Inspect and run Live connectors

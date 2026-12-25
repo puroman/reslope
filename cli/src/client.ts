@@ -133,6 +133,17 @@ export interface SiteViews {
   summary: { windowMs: number; opens: number; uniqueViewers: number; lastViewedAt: number | null };
 }
 
+export interface CommentMention { userId: string; label: string; start: number; end: number }
+export interface CommentMessage {
+  id: string; isRoot: boolean; revision: number; createdAt: number; authorUserId: string; authorDisplayName?: string | null;
+  content: { state: "visible"; body: string; format?: "plain" | "lightweight"; mentions?: CommentMention[] } | { state: "deleted" };
+  attachments?: { id: string }[]; reactions?: { emoji: string; count: number; reacted: boolean }[];
+}
+export interface CommentThread {
+  thread: { id: string; revision: number; resolution: { status: "open" | "resolved" } };
+  messages: { items: CommentMessage[]; nextCursor: string | null };
+  permissions: { canResolve: boolean; canReopen: boolean; messages: Record<string, { canEdit: boolean; canDelete: boolean }> };
+}
 export type LinkMode = "view" | "comment" | "edit";
 /** `pending`: invited by address, not by account. It opens the link for whoever signs in with that verified address. */
 export interface LinkPerson { userId: string | null; email: string | null; displayName: string | null; pending?: boolean }
@@ -805,12 +816,35 @@ export class ReslopeClient {
     const { aggregate, allVersions, ...filters } = opts;
     return this.get<Record<string, unknown>>(site(slug) + "/comments/agent-list", { ...filters, aggregate: aggregate || undefined, allVersions: allVersions || undefined });
   }
-  readComment(slug: string, thread: string, cursor?: string, limit?: number) {
+  readComment<T = Record<string, unknown>>(slug: string, thread: string, cursor?: string, limit?: number) {
     const path = site(slug) + "/comments/" + enc(thread);
-    return this.get<Record<string, unknown>>(cursor ? path + "/messages" : path, cursor ? { cursor, limit } : undefined);
+    return this.get<T>(cursor ? path + "/messages" : path, cursor ? { cursor, limit } : undefined);
   }
   commentContext(slug: string, thread: string) {
     return this.get<Record<string, unknown>>(site(slug) + "/comments/" + enc(thread) + "/agent-context");
+  }
+  /** Where a new comment goes: the entry file and version that this reader gets. */
+  discussion(slug: string) {
+    return this.get<{ discussion?: { siteId: string; filePath: string; packagePaths: boolean }; version?: { id: string } }>(site(slug), { view: "metadata", controls: "reader" });
+  }
+  /** The server writes one comment for each `clientRequestId`, so a call without an answer can be sent again. That is what `receipt` turns on. */
+  addComment(slug: string, body: { clientRequestId: string; scope: object; anchor: object; body: string }) {
+    return this.request<CommentThread>("POST", site(slug) + "/comments", { body, receipt: body.clientRequestId });
+  }
+  replyComment(slug: string, thread: string, body: { clientRequestId: string; body: string }) {
+    return this.request<CommentMessage>("POST", site(slug) + "/comments/" + enc(thread) + "/messages", { body, receipt: body.clientRequestId });
+  }
+  editComment(slug: string, thread: string, id: string, body: { expectedRevision: number; body: string; mentions: CommentMention[]; bodyFormat?: string }) {
+    return this.request<CommentMessage>("PATCH", site(slug) + "/comments/" + enc(thread) + "/messages/" + enc(id), { body });
+  }
+  deleteComment(slug: string, thread: string, id: string, expectedRevision: number) {
+    return this.request<CommentMessage>("DELETE", site(slug) + "/comments/" + enc(thread) + "/messages/" + enc(id), { body: { expectedRevision } });
+  }
+  setCommentStatus(slug: string, thread: string, body: { status: "open" | "resolved"; expectedRevision: number }) {
+    return this.request<CommentThread["thread"]>("PATCH", site(slug) + "/comments/" + enc(thread) + "/status", { body });
+  }
+  reactToComment(slug: string, thread: string, id: string, body: { emoji: string; reacted: boolean }) {
+    return this.put<CommentMessage["reactions"]>(site(slug) + "/comments/" + enc(thread) + "/messages/" + enc(id) + "/reactions", body);
   }
   commentSettings(slug: string) { return this.get<CommentSettings>(site(slug) + "/comment-settings"); }
   setCommentPolicy(slug: string, mainPolicy: CommentPolicy) { return this.request<CommentSettings>("PATCH", site(slug) + "/comment-settings", { body: { mainPolicy } }); }
