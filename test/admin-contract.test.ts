@@ -147,6 +147,7 @@ it.each(names)("%s: a new field passes; a missing or retyped one fails", async n
 it.each(["log", "users"] as const)("%s: takes each parameter up to its documented limit", async name => {
   const { parameters = [] } = operation(name);
   expect(parameters.length).toBeGreaterThan(1);
+  if (name === "users") expect((await call(name)).answer.limit).toBe(parameters.find(({ name: key }) => key === "limit")!.schema.default);
   for (const { name: key, schema: { enum: choices, minimum, maximum, maxLength } } of parameters) {
     const allowed = [...choices ?? [], minimum, maximum, maxLength && "x".repeat(maxLength)].filter(value => value !== undefined);
     const refused = [choices && "other", minimum !== undefined && minimum - 1, maximum && maximum + 1, maxLength && "x".repeat(maxLength + 1)]

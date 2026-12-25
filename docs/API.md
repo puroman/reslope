@@ -202,13 +202,13 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 
 These are the details of the last six rows above. The OpenAPI file has the type of every field.
 
-**Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. Personal tokens and tokens of apps are refused, also those of an administrator.
+**Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an active account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. Personal tokens and tokens of apps are refused, also those of an administrator.
 
-**Names:** a site is an artifact, and a tenant is a workspace. Times are milliseconds since 1970, sizes are bytes.
+**Names:** a site is an artifact, and a tenant is a workspace. Times are milliseconds since 1970, sizes are bytes. Limits on the length of a text count an emoji as two characters or more.
 
 **State of the server.** `GET /api/v1/admin/overview` takes no parameters and answers with:
 
-- `overview`: the numbers `users`, `disabledUsers`, `sites`, `anonymousSites` (without an owner), `takenDownSites`, `deletedSites` (can still be restored) and `byteTotal`. `sites` includes those without an owner and those taken down, but not the deleted ones.
+- `overview`: the numbers `users`, `disabledUsers`, `sites`, `anonymousSites` (without an owner), `takenDownSites`, `deletedSites` (their files are not yet removed for good) and `byteTotal`. `sites` includes those without an owner and those taken down, but not the deleted ones.
 - `runtime`: the lists `errors`, `warnings` and `lines` about the setup. They are sentences for people, and the wording can change.
 - `recent`: the 20 newest log entries.
 
@@ -229,23 +229,23 @@ A changed default workspace is the action `user.default_tenant.change`, and its 
 - `limit`: 1 to 200, 50 if you leave it out
 - `offset`: how many to skip. Somebody who signs in meanwhile can move to another page
 
-An account has `id`, `email`, `emailVerified`, `displayName`, `isAdmin`, `tenantId` (the default workspace), `memberships` (`id` and `name` of each workspace), `siteCount`, `byteTotal`, `lastLoginAt`, `disabledAt` and `disabledReason`.
+An account has `id`, `email`, `emailVerified`, `displayName`, `isAdmin` (the verified address is in `RESLOPE_ADMIN_EMAILS`, also if the account is disabled), `tenantId` (the default workspace), `memberships` (`id` and `name` of each workspace), `siteCount`, `byteTotal`, `lastLoginAt`, `disabledAt` and `disabledReason`.
 
 **Disable or enable.** `PATCH /api/v1/admin/users/<id>` takes `{"disabled": true, "reason": "Left the company"}`. The reason has up to 500 characters. It is required to disable, and the person sees it when they try to sign in. Disabling ends their sessions, tokens and connected apps for good. The answer is `user` with `id`, `disabledAt` and `disabledReason`.
 
 **Default workspace.** `PATCH /api/v1/admin/users/<id>/tenant` takes `{"tenantId": "<workspace id>"}` and no other field. The account joins the workspace if it is not a member. The answer has `tenantId` and `membershipAdded`. Repeating it changes nothing.
 
-**Any artifact.** Every change goes in the log with its reason. The artifact's owner can see both, but not who did it. A reason has up to 500 characters.
+**Any artifact.** If the answer is a success, the change is in the log with its reason. The artifact's owner can see both, but not who did it. A reason has up to 500 characters.
 
 - **Take down:** `PATCH /api/v1/admin/artifacts/<slug>` with `{"takenDown": true, "reason": "Contains personal data"}`. The reason is required.
-- **Bring back:** with `{"takenDown": false}` it opens again, and with `{"deleted": false}` a deleted artifact comes back, as long as its files are there. A `reason` is optional. Send either `takenDown` or `deleted`.
+- **Bring back:** with `{"takenDown": false}` it opens again, and with `{"deleted": false}` a deleted artifact comes back, until the server starts to remove its files for good. A `reason` is optional. Send either `takenDown` or `deleted`.
 - **Delete:** `DELETE /api/v1/admin/artifacts/<slug>` with `{"reason": "Spam"}`. The reason is required.
 
 All of them answer with `site`, which has `id`, `slug`, `updatedAt`, `takenDownAt`, `takenDownReason` and `deletedAt`.
 
 | Answer | Meaning |
 | --- | --- |
-| `400` | A parameter or field is missing or outside its limits. For an account: it does not exist, is already in that state, or cannot be disabled, because it is your own, administers the server or is the only active administrator of a workspace. For a workspace: it is unknown, disabled or `anonymous`, or the account is a guest and it is not `init`. For an artifact: it does not exist, is already in that state, is deleted when you take it down or end that, or its files are gone |
+| `400` | A parameter or field is missing or outside its limits. For an account: it does not exist, is already in that state, or cannot be disabled, because it is your own, administers the server or is the only active administrator of an enabled workspace. For a workspace: it is unknown, disabled or `anonymous`, or the account is a guest and it is not `init`. For an artifact: it does not exist, is already in that state, is deleted when you take it down or end that, or the server has started to remove its files |
 | `401` | You don't administer this server, or a change with a web session came without the right `Origin`. The answer does not say whether a token has ended or belongs to nobody. `GET /api/v1/auth/me` does |
 | `403` with `code: "insufficient_scope"` | A token of an app that lacks the scope. With the scope it gets a `401` |
 | `429` | Too many requests. Not for the default workspace |
