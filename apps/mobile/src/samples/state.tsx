@@ -1,18 +1,30 @@
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, type ReactElement } from "react";
+import { useCallback, useState, type ReactElement, type ReactNode } from "react";
 import { LogBox, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DataProvider, type Data } from "@/data";
+import { DataProvider, type Data, type Problem } from "@/data";
 import { sampleData, servers } from "@/samples/data";
 import { useMarker } from "@/samples/marker";
 import { Library, Reader } from "@/samples/over";
 import { Account, HeaderAndIcons, Settings } from "@/samples/parts";
 import { OpenLibrary } from "@/screens/open-library";
 
+/** The first screen after an answer that the app cannot use the server. */
+const refused = (problem: Problem["problem"], address: string) => <OpenLibrary initialAddress={address} initialProblem={{ problem, address }} />;
+
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
   "first-address": { screen: <OpenLibrary /> },
   "first-typing": { screen: <OpenLibrary initialAddress={servers.team.host} /> },
+  "first-unreachable": { screen: refused("unreachable", "down.example.test") },
+  "first-insecure": { screen: refused("insecure", "http://team.example.test") },
+  "first-allowed": { screen: refused("insecure", "http://team.example.test"), data: { allowsHttp: true } },
+  "first-other": { screen: refused("other", "www.example.test") },
+  "first-old": { screen: refused("old", "old.example.test") },
+  "first-new": { screen: refused("new", "new.example.test") },
+  "first-off": { screen: refused("off", "nologin.example.test") },
+  "first-moved": { screen: refused("moved", "moved.example.test") },
+  "first-invalid": { screen: refused("invalid", "team example") },
   "settings-main": { screen: <Settings /> },
   "accounts-signout": { screen: <Account server={servers.team} signingOut /> },
   "accounts-two": { screen: <Library />, tap: ["Team", "Settings"] },
@@ -40,9 +52,15 @@ export function State() {
     // A new key starts the next state from scratch.
     <View key={name} testID={marker} collapsable={false} className="flex-1 bg-background">
       <Stack.Screen options={{ animation: "none" }} />
-      {state ? <DataProvider value={{ ...sampleData, ...state.data }}>{state.screen}</DataProvider> : <StateList unknown={name} />}
+      {state ? <Sample data={state.data}>{state.screen}</Sample> : <StateList unknown={name} />}
     </View>
   );
+}
+
+/** The setting lasts as long as the state is open. */
+function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode }) {
+  const [allowsHttp, setAllowsHttp] = useState(data?.allowsHttp ?? false);
+  return <DataProvider value={{ ...sampleData, ...data, allowsHttp, setAllowsHttp }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {
