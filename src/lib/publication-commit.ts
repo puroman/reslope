@@ -104,7 +104,7 @@ export async function writePublicationCreation(
   await q("INSERT INTO site_comment_settings(site_id,main_policy,reader_access,updated_at) VALUES($1,'login',1,$2)", [input.id, now]);
 
   const load = async () => toSite((await q("SELECT * FROM sites WHERE id=$1", [input.id]))[0]);
-  const startLink = async () => startMainLink(q, await load(), publisher(context), { ceiling: version.source === "fork" ? visibility : undefined, waiting });
+  const startLink = async () => startMainLink(q, await load(), { ...publisher(context), userId: ownerId }, { ceiling: version.source === "fork" ? visibility : undefined, waiting });
   if (!authorized) await startLink();
   await finishPublication(q, await load(), version, context, now, { creating: true, changed });
   if (!authorized) return;

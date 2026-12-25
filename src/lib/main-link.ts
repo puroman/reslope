@@ -20,12 +20,12 @@ const fallback = (tenantId: string): rules.Fallback => ({
   audience: deploymentDefaultAudience(tenantId), comments: settings.defaultComments, configured: Boolean(config.defaultAudience) || !settings.defaultComments,
 });
 
-function contextFor(q: RbacQuery, site: Site, by: Auditor): rules.MainLinkContext {
+function contextFor(q: RbacQuery, site: Site, by: Auditor | null): rules.MainLinkContext {
   return {
     now: Date.now(), fallback: fallback(site.tenantId),
     ownerIsGuest: () => isGuestUser(site.ownerId, q),
     assertMayOpen: audience => assertOwnerMayOpen(q, site, audience),
-    audit: (action, detail) => recordRbacAudit(q, site.tenantId, by, action, site.id, detail),
+    audit: async (action, detail) => { if (by) await recordRbacAudit(q, site.tenantId, by, action, site.id, detail); },
   };
 }
 
@@ -41,7 +41,8 @@ export const forkVisibilityCeiling = (source: Site, versionId: string, requested
 
 export const setMainLink = (q: RbacQuery, site: Site, policy: SharingPolicy, origin: rules.Origin, by: Auditor) =>
   rules.setMainLink(q, site, policy, origin, contextFor(q, site, by));
-export const detachMainLink = (q: RbacQuery, site: Site, patch: Partial<SharingPolicy>, by: Auditor) => rules.detachMainLink(q, site, patch, contextFor(q, site, by));
+/** Without `by` it leaves the entry in the record to its caller. */
+export const detachMainLink = (q: RbacQuery, site: Site, patch: Partial<SharingPolicy>, by: Auditor | null) => rules.detachMainLink(q, site, patch, contextFor(q, site, by));
 export const startMainLink = (q: RbacQuery, site: Site, by: Auditor, options?: { ceiling?: Visibility; waiting?: boolean }) =>
   rules.startMainLink(q, site, contextFor(q, site, by), options);
 export const changeMainLink = (q: RbacQuery, site: Site, change: rules.MainLinkChange, by: Auditor) =>

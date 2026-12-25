@@ -40,7 +40,7 @@ function transfer(request: Request, session: Session | null, id: string, ownerId
       }
     }
     await q("UPDATE sites SET owner_id=$1,edit_token='',anon_owner_id=NULL,updated_at=$2 WHERE id=$3", [ownerId, Date.now(), id]);
-    await detachMainLink(q, { ...site, ownerId }, {}, by);
+    await detachMainLink(q, { ...site, ownerId }, {}, null);
     await record("site.owner.transfer", ownerId);
     return actor;
   });
