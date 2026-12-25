@@ -21,7 +21,7 @@ const layouts = {
     /* The title makes room only while the menu is there. */
     room: "group-focus-within/card:pe-8 group-hover/card:pe-8 group-has-data-popup-open/card:pe-8 [@media(hover:none)]:pe-8",
     meta: "col-start-1 row-start-3 mt-0.5",
-    actions: "col-start-1 row-start-2 mt-1.5 -me-1.5 self-start max-sm:-me-2.5",
+    actions: "col-start-1 row-start-2 mt-1.5 -me-1.5 -mb-2 self-start max-sm:-me-2.5",
   },
   list: {
     card: cn("grid-cols-[4rem_minmax(0,1fr)_minmax(0,18.75rem)_2rem] items-center gap-x-3.5 rounded-xl p-2 hover:bg-foreground/4",

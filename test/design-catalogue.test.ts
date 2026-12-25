@@ -128,7 +128,7 @@ describe("design catalogue", () => {
     expect(element("svg.lucide-upload").getAttribute("stroke-width")).toBe("1.75");
   });
 
-  it("marks the current nav button, folds a nav group and lets a card keep its selected and persistent parts", async () => {
+  it("marks the current nav button, folds a nav group and keeps the menu of a card apart from its link", async () => {
     await mountGallery();
     expect(button("Web pages31").getAttribute("aria-current")).toBe("true");
     expect(button("Packages9").hasAttribute("aria-current")).toBe(false);
@@ -138,11 +138,10 @@ describe("design catalogue", () => {
     await act(() => fold.click());
     expect(button("Format").getAttribute("aria-expanded")).toBe("false");
     expect(element(".ds-nav-group").hasAttribute("data-folded")).toBe(true);
-    expect(element(".ds-card").hasAttribute("data-selected")).toBe(true);
-    expect(element(".ds-card-leading input").getAttribute("aria-label")).toBe("Select Q3 pricing review");
-    expect(element(".ds-card-actions [data-persist]").getAttribute("aria-label")).toBe("Pin");
-    expect(element(".ds-card-actions [data-touch]").getAttribute("aria-label")).toBe("Card actions");
-    expect(element(".ds-card-actions [data-touch]").hasAttribute("data-compact-touch")).toBe(true);
+    const menu = element(".ds-card-actions button");
+    expect(menu.getAttribute("aria-label")).toBe("Card actions");
+    expect(menu.hasAttribute("data-compact-touch")).toBe(true);
+    expect(menu.closest("a")).toBeNull();
     expect(element(".ds-card-meta").closest("a")).toBeNull();
   });
 

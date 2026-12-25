@@ -57,15 +57,15 @@ it("needs nothing from Node.js or the web server", () => {
 it("loads the library in a page without a secure context", async () => {
   const { load, requests } = openPage({
     instance: { displayName: "Reslope", signInEnabled: true },
-    explore: { sites: [], total: 3, query: {} },
-    feed: { sites: [], total: 0, query: {}, viewer: { userId: "member", displayName: "Member", guest: false }, permissions: {},
+    feed: { sites: Array.from({ length: 40_000 }, (_, n) => ({ slug: `s${n}`, title: "One of many" })), total: 40_000, query: {}, viewer: { userId: "member", displayName: "Member", guest: false }, permissions: {},
       folders: { folders: [], assign: {} }, kindCounts: { single: 0, folder: 0, document: 0 }, counts: { all: 0, unfiled: 0, byId: {} } },
   });
   const { data } = await load("/", "home");
   expect(data).toMatchObject({ page: "home", locale: "en", base: "http://reslope.example.test/team", canonicalUrl: "http://reslope.example.test/team" });
-  expect(data.presentation).toMatchObject({ publicCount: 3,
+  expect(data.presentation).toMatchObject({ total: 40_000,
     viewer: { identityDigest: createHash("sha256").update("member").digest("hex"), name: "Member" } });
-  expect(requests.sort()).toEqual(["explore", "feed", "instance"]);
+  expect(data.presentation.items, "a server that sends more than a page does not freeze the browser").toHaveLength(48);
+  expect(requests.sort()).toEqual(["feed", "instance"]);
 });
 
 it("opens an artifact with a reader binding and no cookie of its own", async () => {
