@@ -1,12 +1,11 @@
 import { AlertCircle, File, Globe, Grid2X2, Hash, Inbox, Info, List, MoreHorizontal, Pin, Table2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Avatar, Banner, Button, ButtonLink, Card, Checkbox, ChoiceGroup, ChoiceItem, Chip, ConfirmProvider, Count, Dialog,
+  Avatar, Banner, Button, ButtonLink, Card, Checkbox, Chip, ConfirmProvider, Count, Dialog,
   Dot, EmptyState, Field, Hint, Input, Kbd, Label, LucideProvider, Menu,
   MenuItem, MenuRadioGroup, MenuRadioItem, NavButton, NavGroup, NavItem, Panel, Popover, Pressable,
-  Progress, SearchField, Segmented, Select, Separator, SettingsControls, SettingsItem, SettingsItemSkeleton, SettingsLayout,
-  SettingsNavGroup, SettingsPage, SettingsRow, SettingsRows, SettingsSection, SettingsStats, SettingsToolbar,
-  Skeleton, Switch, Tab, TabList, TabPanel, Table, TableSkeleton, Tabs, Textarea, Tile, ToastRegion, Tooltip, TooltipProvider,
+  Progress, SearchField, Segmented, Select, Separator, SettingsItem, SettingsItemSkeleton, SettingsRows,
+  Skeleton, Switch, Tab, TabList, Tabs, Textarea, Tile, ToastRegion, Tooltip, TooltipProvider,
   useConfirm, useToast,
 } from "@reslope/ui/design";
 
@@ -56,7 +55,6 @@ function Selection() {
     </Specimen>
     <Tabs defaultValue="all">
       <TabList aria-label="Visibility"><Tab value="all">All <Count>48</Count></Tab><Tab value="private">Private <Count>12</Count></Tab></TabList>
-      <TabPanel value="all">All artifacts</TabPanel><TabPanel value="private">Private artifacts</TabPanel>
     </Tabs>
     <Specimen>
       <Chip><Hash size={14} aria-hidden="true" /> project:alpha</Chip>
@@ -127,49 +125,11 @@ function Overlays() {
 }
 
 function SettingsSpecimen() {
-  return <SettingsLayout label="Settings" sidebar={<>
-    <NavItem href="#settings" icon={<Grid2X2 />}>Back to artifacts</NavItem>
-    <SettingsNavGroup heading="Account">
-      <NavItem href="#settings" aria-current="page">Sharing preferences</NavItem>
-      <NavItem href="#settings">Publish tokens</NavItem>
-    </SettingsNavGroup>
-  </>}>
-    <SettingsPage title="Sharing preferences" description="Applies to new documents."
-      actions={<Button size="sm">My sites</Button>}>
-      <SettingsStats items={[{ label: "Users", value: "214", note: "6 disabled" }, { label: "Sites", value: "3,482" }]} />
-      <SettingsSection title="Inheritance">
-        <ChoiceGroup aria-label="Inheritance" defaultValue="inherit">
-          <ChoiceItem value="inherit" title="Inherit tenant settings" description="Use the tenant's defaults." />
-          <ChoiceItem value="custom" title="Custom settings" description="Set your own defaults." />
-        </ChoiceGroup>
-      </SettingsSection>
-      <SettingsSection title="Defaults" action={<Button size="sm" variant="ghost">Restore</Button>}
-        description="Only new documents use these defaults.">
-        <SettingsRows>
-          <SettingsRow label="Who can open new documents" hint="Applied to new documents only">
-            <Select defaultValue="org"><option value="org">Members of this workspace</option><option>Private</option></Select>
-          </SettingsRow>
-          <SettingsRow label="Allow comments"><Switch defaultChecked /></SettingsRow>
-          <SettingsRow label="Storage per account (bytes)" hint="0 = unlimited. Every version of every site counts."
-            meta={<><Chip tone="success">console</Chip><span>5.0 GB</span><Button size="xs" variant="ghost">Use environment</Button></>}>
-            <Input type="number" defaultValue={5368709120} />
-          </SettingsRow>
-          <SettingsItemSkeleton />
-          <SettingsItem title="Laptop CLI" description="Created Nov 2">
-            <SettingsControls><Button size="sm">Revoke token</Button></SettingsControls>
-          </SettingsItem>
-        </SettingsRows>
-      </SettingsSection>
-      <SettingsSection title="Members">
-        <SettingsToolbar><SearchField aria-label="Search members" placeholder="Search members" /></SettingsToolbar>
-        <SettingsRows><Table aria-label="Members">
-          <thead><tr><th scope="col">Member</th><th scope="col">Role</th></tr></thead>
-          <tbody><tr><th scope="row">Ana Ruiz</th><td>Tenant administrator</td></tr></tbody>
-        </Table></SettingsRows>
-        <SettingsRows><TableSkeleton label="Loading members" rows={2} columns={["Member", "Role"]} /></SettingsRows>
-      </SettingsSection>
-    </SettingsPage>
-  </SettingsLayout>;
+  return <SettingsRows>
+    <SettingsItemSkeleton />
+    <SettingsItem inline title="Allow comments"><Switch aria-label="Allow comments" defaultChecked /></SettingsItem>
+    <SettingsItem title="Laptop CLI" description="Created Nov 2"><Button size="sm">Revoke token</Button></SettingsItem>
+  </SettingsRows>;
 }
 
 export function Gallery() {
@@ -201,7 +161,7 @@ export function Gallery() {
             Drop an HTML file, a build folder, a zip or a PDF anywhere on this page.
           </EmptyState></Panel>
         </Group>
-        <Group title="Navigation and table">
+        <Group title="Navigation">
           <Panel aria-label="Workspace">
             <nav aria-label="Workspace"><NavItem href="#artifacts" aria-current="page" icon={<Grid2X2 />}
               trailing={<Count>48</Count>}>Artifacts</NavItem>
@@ -209,14 +169,9 @@ export function Gallery() {
                 <NavButton current trailing={<Count>31</Count>}>Web pages</NavButton>
                 <NavButton trailing={<Count>9</Count>}>Packages</NavButton>
               </NavGroup></nav>
-            <Table id="artifacts" aria-label="Artifacts">
-              <thead><tr><th scope="col">Site</th><th scope="col">Access</th><th scope="col">Versions</th></tr></thead>
-              <tbody><tr><th scope="row">Q3 pricing review</th><td>Private</td><td>4</td></tr>
-                <tr><th scope="row">Public field guide</th><td>Public</td><td>2</td></tr></tbody>
-            </Table>
           </Panel>
         </Group>
-        <Group title="Settings template"><SettingsSpecimen /></Group>
+        <Group title="Settings rows"><SettingsSpecimen /></Group>
         <Group title="Card">
           {(["grid", "list"] as const).map(layout => <Card key={layout} layout={layout} title="Q3 pricing review" href="#artifacts" cover={<div className="gallery-cover" aria-hidden="true"><Tile size="lg" /></div>}
             meta={<span>You · 2 hours ago</span>}

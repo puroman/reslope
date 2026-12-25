@@ -568,6 +568,27 @@ test("direct artifact SSR forwards reader context only for document visits and n
 });
 
 for (const basePath of ["", "/team/artifacts"]) {
+  test(`the old administration addresses say the same to everybody at ${basePath || "/"}`, async t => {
+    const api = await startFixtureApi(t, { apiPath: basePath });
+    const base = (await startWeb(t, api.apiUrl, { basePath })) + basePath;
+    for (const [path, powers = "admin"] of [["/admin"], ["/admin/"], ["/admin/users"], ["/admin/tenants/init"], ["/tenants", "workspaces"], ["/authorization", "workspaces,artifacts"]]) {
+      const pages = new Set<string>();
+      for (const actor of [undefined, "member", "admin"]) {
+        const answer = await fetch(base + path, { headers: actor ? { cookie: "reslope_session=" + actor } : {} });
+        assert.equal(answer.status, 200, path);
+        assert.match(answer.headers.get("x-robots-tag")!, /noindex/, path);
+        assert.equal(answer.headers.get("cache-control"), "private, no-store");
+        pages.add((await answer.text()).match(/<main[^]*<\/main>/)![0]);
+      }
+      assert.equal(pages.size, 1, path);
+      assert.match([...pages][0], /<h1[^>]*>Administration is in the command line<\/h1>/);
+      assert.ok([...pages][0].includes(`reslope login --allow ${powers}<`), path);
+    }
+    assert.equal((await fetch(base + "/administrator")).status, 404);
+  });
+}
+
+for (const basePath of ["", "/team/artifacts"]) {
   test(`share SSR protects grants and bot metadata at ${basePath || "/"}`, async t => {
     const api = await startFixtureApi(t, { apiPath: basePath });
     const origin = await startWeb(t, api.apiUrl, { basePath });

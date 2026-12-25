@@ -1,0 +1,3 @@
+### Breaking changes
+
+- **Administration is in the command line, and its pages are gone from the website.** After `reslope login --allow admin`, `reslope admin` has accounts, artifacts, settings, the log and maintenance, and `reslope workspace` has workspaces, members and defaults; `reslope login --allow workspaces` is for the administrator of one workspace. Changing who can open somebody else's artifact with a reason moved from Share to `reslope admin artifacts access`; the administrator of a workspace uses it after `reslope login --allow artifacts`. A change of somebody's role in a workspace no longer asks for a reason; the log still names who changed whom, and the new role. The old addresses lead to [the guide](docs/CLI-ADMIN.md).

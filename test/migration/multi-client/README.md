@@ -35,11 +35,11 @@ Run `bun test --timeout 120000 ./test/migration/multi-client/feed-recent.test.mt
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/shared-collection.test.mts` to open a restricted collection link, sign in without losing its folder and search, recover from a failed request and follow a collection link from inside an artifact at both mounts.
 
-Run `bun test --timeout 120000 ./test/migration/multi-client/account-preferences.test.mts` to verify the signed-out bookmarks, saved and inherited defaults, and the signed-in authorization resource picker on both mounts.
+Run `bun test --timeout 120000 ./test/migration/multi-client/account-preferences.test.mts` to verify the signed-out bookmark and the saved and inherited defaults on both mounts.
 
-Run `bun test --timeout 120000 ./test/migration/multi-client/claim-tenants.test.mts` for explicit browser claims, tenant settings and membership changes in isolated fixtures on both mounts.
+Run `bun test --timeout 120000 ./test/migration/multi-client/claim-tenants.test.mts` for explicit browser claims, and for who may rename a workspace and change its members, in isolated fixtures on both mounts.
 
-Run `bun test --timeout 120000 ./test/migration/multi-client/admin-console.test.mts` to exercise the administrator console, assign an owner and verify its role gate at both mounts.
+Run `bun test --timeout 120000 ./test/migration/multi-client/admin-console.test.mts` to check which administration requests the server refuses and accepts at both mounts, and `admin-shell.test.mts` for the page at the old addresses.
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/public-discovery.test.mts` on disposable fixtures to check the signed-out home page, the Public view's search, sort, paging and owner visibility at both mounts.
 
