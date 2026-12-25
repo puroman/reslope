@@ -54,7 +54,7 @@ export function SessionGuard({ feedIdentityDigest, children }: { feedIdentityDig
   }, [feedIdentityDigest, attempt, request]);
   return <>
     {state === "error" && <Banner tone="warning" announce="assertive" actions={<Button size="sm" onClick={() => setAttempt(n => n + 1)}>{t("Try again")}</Button>}>
-      {t("Could not check which account is signed in.")}</Banner>}
+      {t("Could not check who is signed in.")}</Banner>}
     {state === "checking" && <p role="status" className="sr-only">{t("Loading…")}</p>}
     {state === "ready" && children}
   </>;

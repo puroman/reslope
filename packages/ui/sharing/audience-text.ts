@@ -32,7 +32,7 @@ export function useAudienceText() {
     subject({ person, subject, subjectName }: Pick<ShareBinding, "person" | "subject" | "subjectName">) {
       if (person) return person.name || person.email || t("Workspace member");
       if (subject.type === "everyone") return t("Anyone, even without signing in");
-      return subjectName || t(subject.type === "tenant" ? "All members of this workspace" : "Workspace member");
+      return subjectName || t(subject.type === "tenant" ? "Everyone in this workspace" : "Workspace member");
     },
   };
 }

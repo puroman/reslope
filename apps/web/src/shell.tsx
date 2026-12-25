@@ -28,8 +28,8 @@ import { UiProvider } from "@reslope/ui/runtime";
 import { useViewerNavigation } from "@reslope/ui/reader/viewer-navigation";
 
 /** Loads the page again once another account is signed in, so that an approval never names somebody else. */
-function AccountWatch({ signInEnabled }: { signInEnabled: boolean }) {
-  useWorkspaceAccount(signInEnabled);
+export function AccountWatch({ signInEnabled, madeFor }: { signInEnabled: boolean; madeFor: string | null }) {
+  useWorkspaceAccount(signInEnabled, madeFor);
   return null;
 }
 
@@ -52,8 +52,8 @@ export function Shell() {
   const listing = "presentation" in data ? data.presentation : undefined;
   const landing = data.page === "home" && data.instance?.signInEnabled && !listing && !recent;
   const errors = {
-    "not-found": { title: t("Page not found"), description: t("Check the address or return to the home page.") },
-    forbidden: { title: t("Access denied"), description: t("You do not have access to this page.") },
+    "not-found": { title: t("Page not found"), description: t("Check the address, or go to your library.") },
+    forbidden: { title: t("Access denied"), description: t("Your account cannot open this page.") },
     gone: { title: t("Artifact unavailable"), description: t("This artifact is no longer available.") },
     unavailable: { title: t("Could not load this page"), description: undefined },
   };
@@ -72,7 +72,7 @@ export function Shell() {
         signInEnabled={Boolean(data.instance?.signInEnabled)} /> : data.page === "main-passcode" ? <MainPasscodePage page={data} basename={base} t={t} />
         : recovery ? <ReaderRecoveryPage page={recovery} basename={base} t={t} /> : <main id="main" tabIndex={-1}>
         {data.page === "activate" && <>
-          <AccountWatch signInEnabled={data.identity.oidcEnabled} />
+          <AccountWatch signInEnabled={data.identity.oidcEnabled} madeFor={data.identityDigest} />
           <DeviceActivationPage key={data.code} identity={data.identity} initialCode={data.code} basename={base} t={t} />
         </>}
         {data.page === "authorize" && <AuthorizationPage result={data.authorization} basename={base} t={t} />}

@@ -309,7 +309,7 @@ async function moderated() {
 
 it.each(["a guest", "an unrelated member"])("the owner's activity log refuses requests from %s", async actor => {
   const { api } = await moderated();
-  expect((await api.activity(actor === "a guest" ? {} : (await signIn()).headers)).status).toBe(403);
+  expect((await api.activity(actor === "a guest" ? {} : (await signIn()).headers)).status).toBe(404);
 });
 
 it("owners see dated reasons without staff identities, including after deletion", async () => {
@@ -325,8 +325,8 @@ it("owners see dated reasons without staff identities, including after deletion"
     expect(event).not.toHaveProperty("actorUserId");
     if (event.action === "site.take_down") expect(event.reason).toBe(takenDown.reason);
   }
-  expect((await api.activity((await signIn()).headers)).status).toBe(403);
-  expect((await api.activity({})).status).toBe(403);
+  expect((await api.activity((await signIn()).headers)).status).toBe(404);
+  expect((await api.activity({})).status).toBe(404);
   expect(await (await api.activity(owner.headers)).json()).toMatchObject({ truncated: false, limit: 200 });
   expect((await api.remove({ reason: "Duplicate" }, headers)).status).toBe(200);
   const archived = await api.activity(owner.headers);

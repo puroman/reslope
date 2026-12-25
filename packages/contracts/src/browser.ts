@@ -23,6 +23,8 @@ export type BrowserAuthorization =
     clientName: string;
     clientHost: string | null;
     accountLabel: string | null;
+    /** Older servers do not send it. */
+    accountEmail?: string | null;
     scopes: string[];
     returnHost: string;
     returnKind: "web" | "loopback" | "native";
@@ -120,6 +122,8 @@ export interface PreviewAddress {
   /** Sent back to renew the address of a page that is already open. */
   binding: string;
   expiresAt: number;
+  /** Names of the capabilities the version declares, which work only in the reader. Missing from servers before 0.3.9. */
+  uses?: string[];
 }
 
 export type BrowserShare =

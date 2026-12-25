@@ -23,7 +23,7 @@ export default function PackageNavigation({ directoryUrl, frameRef }: {
     return () => frame.removeEventListener("load", ask);
   }, [frameRef]);
   if (!insideFile) return null;
-  return <MenuItem label={t("Back to file directory")} icon={<ArrowLeft data-package-directory size={16} />} onClick={() => {
+  return <MenuItem label={t("Back to the files")} icon={<ArrowLeft data-package-directory size={16} />} onClick={() => {
     if (!frameRef.current) return;
     frameRef.current.src = path(directoryUrl);
     setInsideFile(false);

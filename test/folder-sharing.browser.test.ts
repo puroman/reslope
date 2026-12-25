@@ -106,7 +106,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
   it("says what a move changes before it happens, also out of a folder", async () => {
     await open("move");
     await shows("Move to Launch");
-    await shows("These artifacts will follow the folder's sharing settings.");
+    await shows("They will be shared like the folder.");
     await button("Move and update").click();
     await shows("closed, saved 1");
     expect(bodies()).toEqual([{ slugs: ["report"], folderId: "f1", confirmation: "preview-1" }]);

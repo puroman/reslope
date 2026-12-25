@@ -76,18 +76,21 @@ export function AppShell({ rail, account, hasSessionHint, refreshAuth, side, chi
 }
 
 export function AccountCluster({ account, hasSessionHint, refreshAuth }: Pick<Shell, "account" | "hasSessionHint" | "refreshAuth">) {
-  return <div className="app-account flex flex-none items-center gap-1">
+  return <div className="app-account flex flex-none items-center gap-1 pointer-coarse:gap-2 pointer-coarse:[&_.notification-bell]:mx-2">
     {/* The bell arrives with the account: hold its place so the head never shifts. */}
-    <span className={cn("inline-flex data-reserved:min-w-7", bellSize)} data-reserved={account.loading || undefined}>
+    <span className={cn("inline-flex data-reserved:min-w-7 pointer-coarse:data-reserved:min-w-11", bellSize)} data-reserved={account.loading || undefined}>
       <NotificationBell key={account.user?.id} signedIn={Boolean(account.user)} />
     </span>
     <WorkspaceAccountButton account={account} hasSessionHint={hasSessionHint} refreshAuth={refreshAuth} />
   </div>;
 }
 
+/** Under a finger the buttons after the title stand 44px apart, so that none takes a press meant for the next. */
+const apart = "pointer-coarse:[&>.ds-button~.ds-button]:mx-1 pointer-coarse:sm:[&>.ds-button~.ds-button]:mx-2";
+
 export function AppHead({ title, count, menu, actions }: { title: ReactNode; count?: ReactNode; menu?: ReactNode; actions?: ReactNode }) {
   const { rail, ...account } = useShell();
-  return <header className="app-head relative z-(--layer-header) flex min-h-13 flex-none items-center gap-1 px-3 max-sm:min-h-14 max-sm:px-2">
+  return <header className={cn("app-head relative z-(--layer-header) flex min-h-13 flex-none items-center gap-1 px-3 max-sm:min-h-14 max-sm:px-2", apart)}>
     <SidebarToggle rail={rail} />
     <h1 className="app-heading m-0 ms-1.5 truncate text-[17px]/6 font-semibold focus-visible:outline-none sm:text-base" tabIndex={-1}>{title}</h1>
     {count}

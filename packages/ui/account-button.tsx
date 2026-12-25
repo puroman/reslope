@@ -78,7 +78,7 @@ export default function AccountButton({ account, variant, configured, path, hasS
   const [exit, setExit] = useState<"idle" | "pending" | "failed">("idle");
 
   function signIn() {
-    const label = t("Sign in / Sign up");
+    const label = t("Sign in or sign up");
     const link = <span className="account-trigger inline-flex items-center">
       <ButtonLink href={loginHref()} variant={avatar ? "primary" : "secondary"} size={avatar ? "sm" : "md"} aria-label={label}>
         <LogIn aria-hidden="true" size={16} /> {label}

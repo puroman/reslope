@@ -202,10 +202,22 @@
         "security": [
           {},
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "responses": {
@@ -232,6 +244,12 @@
           },
           "401": {
             "description": "The presented credential is no longer valid."
+          },
+          "403": {
+            "description": "The app lacks read permission."
+          },
+          "409": {
+            "description": "The signed-in account changed."
           }
         }
       }
@@ -1226,7 +1244,8 @@
         "url",
         "versionId",
         "binding",
-        "expiresAt"
+        "expiresAt",
+        "uses"
       ],
       "properties": {
         "url": {
@@ -1245,6 +1264,13 @@
         "expiresAt": {
           "type": "integer",
           "description": "When the address ends, in milliseconds since 1970. Losing access ends it sooner."
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Names of the capabilities the version declares. They do not work at this address. More names can follow."
         }
       }
     }

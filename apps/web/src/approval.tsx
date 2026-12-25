@@ -22,13 +22,13 @@ function explain(message: string, t: Translator) {
     : t("{parameter} must appear only once", { parameter: parameter[1] });
   const address = /^(.+) asked to be sent back to an address (it did not register|this server does not allow)\. Nothing was sent to it\.$/.exec(message);
   if (address) return address[2] === "it did not register"
-    ? t("{app} asked to be sent back to an address it did not register. Nothing was sent to it.", { app: address[1] })
-    : t("{app} asked to be sent back to an address this server does not allow. Nothing was sent to it.", { app: address[1] });
+    ? t("{app} wants the answer at an address that it did not register. It received nothing.", { app: address[1] })
+    : t("{app} wants the answer at an address that this server does not allow. It received nothing.", { app: address[1] });
   const client = /^Clients from (\S+) are not allowed on this server$/.exec(message);
-  if (client) return t("Clients from {host} are not allowed on this server", { host: client[1] });
+  if (client) return t("This server does not accept apps from {host}", { host: client[1] });
   const metadata = /^The client metadata document could not be fetched \(HTTP ([1-5]\d{2})\)$/.exec(message);
   return metadata
-    ? t("The client metadata document could not be fetched (HTTP {status})", { status: metadata[1] })
+    ? t("Could not load the description of the app (HTTP {status})", { status: metadata[1] })
     : t(message);
 }
 
@@ -46,8 +46,8 @@ export function SignInLinks({ t, returnTo, guest }: { t: Translator; returnTo: s
 function permission(scope: string, t: Translator) {
   switch (scope) {
     case "artifacts:read": return { title: t("Read"), description: t("Find, open and export your artifacts") };
-    case "artifacts:write": return { title: t("Change"), description: t("Publish new artifacts; update, share, roll back and delete existing ones") };
-    case "openid": return { title: t("Identity"), description: t("Identify your account to the connected application") };
+    case "artifacts:write": return { title: t("Change"), description: t("Publish, change, share, restore and delete artifacts") };
+    case "openid": return { title: t("Identity"), description: t("See which account you use") };
     case "email": return { title: t("Email"), description: t("Share your verified email address with the connected application") };
     default: return { title: scope };
   }
@@ -61,12 +61,18 @@ function destination(kind: Consent["returnKind"], host: string, t: Translator) {
   }
 }
 
+/** Two accounts can have the same name. */
+function Email({ accountEmail, accountLabel }: Consent) {
+  return accountEmail && accountEmail !== accountLabel && <span className="mt-1 block text-[13px]/[18px] wrap-anywhere text-muted-foreground">{accountEmail}</span>;
+}
+
 /** Reslope's own app asks for everything. The server gives "session" to its identity alone, but any program on the device can use that identity. */
 function OwnAppPage({ basename, result, t }: Omit<ApprovalProps, "result"> & { result: Consent }) {
   const phone = result.returnKind === "native";
   return <FocusCard title={phone ? t("Approve Reslope on this phone?") : t("Approve Reslope on this computer?")} description={<>
     {t("The app gets full access to your account: it can read, publish and comment as you.")}{" "}
     {t("You are signed in as {account}.", { account: result.accountLabel ?? t("your account") })} {t("You can revoke this in Settings.")}
+    <Email {...result} />
   </>}>
     <Banner icon={<TriangleAlert size={16} />} tone="warning">
       {t("Allow only if you started signing in from the Reslope app yourself just now.")}{" "}
@@ -88,7 +94,7 @@ export function AuthorizationPage({ basename, result, t }: ApprovalProps) {
         <HomeLink t={t} />
       </FocusCard>;
     case "login":
-      return <FocusCard description={t("Sign in to review the requested permissions.")} title={t("Sign in to connect an application")}>
+      return <FocusCard description={t("Sign in to see what it asks for.")} title={t("Sign in to connect an app")}>
         <div className={focusStack}>
           <SignInLinks t={t} guest={result.guestSignInEnabled} returnTo={result.returnTo} />
         </div>
@@ -99,7 +105,7 @@ export function AuthorizationPage({ basename, result, t }: ApprovalProps) {
       const host = result.clientHost ?? t("registered application");
       const account = result.accountLabel ?? t("your account");
       return <FocusCard size="wide" title={t("Allow {app} to use your artifacts?", { app })}
-        description={t("{app} ({host}) will act as {account}. You can revoke this in Settings.", { app, host, account })}>
+        description={<>{t("{app} ({host}) will act as {account}. You can revoke this in Settings.", { app, host, account })}<Email {...result} /></>}>
         <Rows aria-label={t("Requested permissions")} className="w-full">
           {result.scopes.map(scope => <Row key={scope} {...permission(scope, t)} />)}
         </Rows>
