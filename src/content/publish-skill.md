@@ -728,6 +728,8 @@ reslope export SITE --version-id BASELINE --out source.zip --json
 reslope update SITE ./output --expected-version BASELINE --operation-key feedback-fix-001 --json
 ```
 
+CLI for managers: `reslope comments policy SITE [off|login|members]` shows or sets who may comment, `reslope views SITE` shows who opened it.
+
 ### Private comment images
 
 On create, reply or edit, `bodyFormat` accepts `plain` or `lightweight`. Existing text stays plain. Lightweight

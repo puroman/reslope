@@ -2,7 +2,7 @@ import { participantTone } from "@reslope/contracts/directory";
 import type { ExplorePage, FeedPage, FeedSite, PublicDirectorySite } from "@reslope/contracts/directory";
 import { errorResponse } from "@/lib/api-http";
 import { projectStatuses } from "@/lib/artifact-status";
-import { assertPresentedBearerAlive } from "@/lib/auth";
+import { assertPresentedBearerAlive, AuthError } from "@/lib/auth";
 import { traceFeed } from "@/lib/upload-timing";
 import { getUser } from "@/lib/db-accounts";
 import { trackResponseWork } from "@/lib/deferred-work";
@@ -199,6 +199,7 @@ export async function readAnonymousFeed(request: Request): Promise<Response> {
     ]);
     const permissions = Object.fromEntries((await Promise.all(owned.map(async site => {
       const response = await sitePermissions(request, { params: Promise.resolve({ slug: site.slug }) });
+      if (response.status === 401) throw new AuthError();
       return response.ok ? [site.slug, (await response.json()).permissions] as const : null;
     }))).filter((entry): entry is readonly [string, unknown] => entry !== null));
     return Response.json({ permissions, owned: owned.map(site => feedSite(site, "owned", ownedStatuses.get(site.slug))), public: publicSites.filter(site => {

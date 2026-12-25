@@ -15,15 +15,18 @@ const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 
 const fits = (instance: unknown) => new AjvJsonSchemaValidator().getValidator(contract.schemas.PublicInstance as never)(instance).valid;
 
+/** They change how other addresses behave, and have their own tests. */
+const abilities = ["app-sign-in-phone", "expected-account"] as const satisfies ServerFeature[];
+
 /** A new name needs its address here, and the address needs a route. */
-const behind: Record<Exclude<ServerFeature, "app-sign-in-phone">, string> = {
+const behind: Record<Exclude<ServerFeature, typeof abilities[number]>, string> = {
   "app-session": "POST /api/v1/auth/app-session",
   "comments-overview": "GET /api/v1/artifacts/:slug/comments/overview",
   "preview-address": "GET /api/v1/artifacts/:slug/preview-address",
 };
 
 it("has a route behind every name", () => {
-  expect([...Object.keys(behind), "app-sign-in-phone"].sort()).toEqual(featureNames);
+  expect([...Object.keys(behind), ...abilities].sort()).toEqual(featureNames);
   const served = app.routes.map(({ method, path }) => method + " " + path);
   for (const [name, address] of Object.entries(behind)) expect(served, name).toContain(address);
 });
