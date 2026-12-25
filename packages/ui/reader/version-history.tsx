@@ -5,6 +5,7 @@ import { cn } from "../cn";
 import { Banner, Button, ButtonLink } from "../design";
 import { relTime } from "../rel-time";
 import { useUi } from "../runtime";
+import { nextPlace, type VersionPlace } from "../upload/use-upload";
 import { usePhone } from "../use-phone";
 import { answerInTime, call, OFFICIAL_CHANGED, useSiteData } from "./site-data";
 
@@ -25,14 +26,15 @@ export function useVersions(slug: string, open: string, wanted: boolean, share?:
 }
 
 /** One list: a line opens its version. Below it, what this person may do with the one that is open. */
-export default function VersionHistory({ slug, list: { fresh: data, error, reload }, selected, href, Link, onChoose, onUpload, onRestoring, onRestored, mayRestore }: {
+export default function VersionHistory({ slug, list: { fresh: data, error, reload }, selected, href, Link, onChoose, onUpload, uploading, onRestoring, onRestored, mayRestore }: {
   slug: string;
   list: ReturnType<typeof useVersions>;
   selected: string;
   href: (version: Version) => string;
   Link: ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>;
   onChoose?: MouseEventHandler;
-  onUpload?: () => void;
+  onUpload?: (place: VersionPlace) => void;
+  uploading?: boolean;
   /** Answers false while something on the page still has to be saved. Without it, nothing can be restored. */
   mayRestore?: () => boolean;
   /** The owner keeps the list open and the version in place meanwhile, or the answer would be lost. */
@@ -44,7 +46,7 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const versions = data?.versions ?? [], shown = versions.find(({ id }) => id === selected);
-  const next = (versions[0]?.number ?? 0) + 1;
+  const place = data && nextPlace(data);
   const older = shown && data?.currentVersionId && shown.id !== data.currentVersionId;
   async function restore(version: Version) {
     if (!mayRestore?.()) return;
@@ -80,10 +82,10 @@ export default function VersionHistory({ slug, list: { fresh: data, error, reloa
     {failure && <Banner tone="danger" announce="assertive">{failure}</Banner>}
     {(onUpload || (older && mayRestore)) && <div className="-mx-3 grid gap-2 border-t border-border px-3 pt-3 max-sm:-mx-5 max-sm:px-5">
       {older && mayRestore && <>
-        <p className={cn("m-0", smallText)}>{t("This adds version {n}. The other versions stay.", { n: next })}</p>
+        <p className={cn("m-0", smallText)}>{t("This adds version {n}. The other versions stay.", { n: place?.number ?? "?" })}</p>
         <Button size={size} variant="primary" disabled={busy} onClick={() => void restore(shown)}>{busy && <Loader2 size={14} className="spin" aria-hidden="true" />}{t("Restore version {n}", { n: shown.number })}</Button>
       </>}
-      {onUpload && <Button size={size} disabled={busy} onClick={onUpload}><Upload size={16} aria-hidden="true" />{t("Upload new version")}</Button>}
+      {onUpload && <Button size={size} disabled={busy || uploading || !place} onClick={() => onUpload(place!)}><Upload size={16} aria-hidden="true" />{t("Upload new version")}</Button>}
     </div>}
   </div>;
 }
