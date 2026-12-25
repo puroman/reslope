@@ -64,19 +64,19 @@ function pictureType(bytes: Uint8Array) {
   return start.startsWith("RIFF") && start.endsWith("WEBP") ? "image/webp" : undefined;
 }
 
-/** An address of the picture on this phone, never one of a server. */
+/** An address of the picture on this phone, never one of a server. Throws if there was no answer. */
 export async function loadCover(library: Library, artifact: Artifact, signal: AbortSignal) {
   const { slug, cover = "" } = artifact;
-  try {
-    return await within(20_000, signal, async stop => {
-      const response = await fetchFor(library.id)(`${library.baseUrl}/api/thumbnails/${encodeURIComponent(slug)}?v=${encodeURIComponent(cover)}`, { signal: stop });
-      const bytes = response.status === 200 ? await readBytes(response, coverSize) : undefined, type = bytes && pictureType(bytes);
-      if (!type) return;
-      // A picture of shared data is only good for now, so it stays in memory.
-      const passing = /no-store/i.test(response.headers.get("cache-control") ?? "");
-      return (passing ? undefined : keepCover(library, artifact, bytes)) ?? `data:${type};base64,${base64(bytes)}`;
-    });
-  } catch { return undefined; }
+  return within(20_000, signal, async stop => {
+    const response = await fetchFor(library.id)(`${library.baseUrl}/api/thumbnails/${encodeURIComponent(slug)}?v=${encodeURIComponent(cover)}`, { signal: stop });
+    // The server has only the newest picture and answers with that, whatever the address says.
+    if ((response.headers.get("x-thumbnail-version") ?? cover) !== cover) return;
+    const bytes = response.status === 200 ? await readBytes(response, coverSize) : undefined, type = bytes && pictureType(bytes);
+    if (!type) return;
+    // A picture of shared data is only good for now, so it stays in memory.
+    const passing = /no-store/i.test(response.headers.get("cache-control") ?? "");
+    return (passing ? undefined : keepCover(library, artifact, bytes)) ?? `data:${type};base64,${base64(bytes)}`;
+  });
 }
 
 function base64(bytes: Uint8Array) {

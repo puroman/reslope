@@ -104,7 +104,7 @@ export interface Data {
   readArtifacts(library: Library, page: number, signal: AbortSignal): Promise<ArtifactPage>;
   /** The address of an artifact's picture if this phone has it already. */
   keptCover(library: Library, artifact: Artifact): string | undefined;
-  /** Asks the server for the picture. `undefined` if there is none. Never throws. */
+  /** Asks the server for the picture. `undefined` if there is none. Throws if there was no answer. */
   loadCover(library: Library, artifact: Artifact, signal: AbortSignal): Promise<string | undefined>;
   /** Opens a page of a server in the phone's own browser. */
   openInBrowser(baseUrl: string, page?: string): void;

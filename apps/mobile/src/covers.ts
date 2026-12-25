@@ -4,7 +4,7 @@ import type { Artifact, Library } from "@/data";
 // Covers are pictures of other people's pages. Only `src/parts/cover.tsx` ever gets one. They lie in the system's cache, one
 // folder for each account, where the phone can delete them when it needs the space.
 const folder = (id: string) => new Directory(Paths.cache, "covers", id);
-/** Accounts that are gone. Their ids never come again, but a late picture can. */
+/** Accounts that are leaving or gone. A late picture can still come. */
 const gone = new Set<string>();
 
 /** Both names come from the server: `src/artifacts.ts` lets only letters, digits and `.`, `_`, `-` through. */
@@ -31,6 +31,11 @@ export function keepCover({ id }: Library, artifact: Artifact, bytes: Uint8Array
 export function dropCovers(id: string) {
   gone.add(id);
   if (folder(id).exists) folder(id).delete();
+}
+
+/** The account could not leave after all. */
+export function allowCovers(id: string) {
+  gone.delete(id);
 }
 
 /** Every new version brings a new picture, so once in a while the folder starts again. */
