@@ -74,7 +74,7 @@ it("removes nobody and deletes nothing, lists what stays, and null returns a set
   expect(state.groups).toHaveLength(2);
   expect([ann, bo].map(row => role(server, row.id))).toEqual(["admin", "member"]);
   const { out } = await administrator(server)("apply", file(dir, "tagGroups: [{name: client, label: Client}]"), "--yes");
-  expect(out).toMatch(/^Done:\n  Add the tag group client \(Client\)\nRevision of the server now: \w+\nNot in the file, so they stay: /);
+  expect(out).toMatch(/^Done:\n  Add the tag group client \(Client\)\n    People see [^]*\nRevision of the server now: \w+\nNot in the file, so they stay: /);
 });
 
 it("finds everything that the server would refuse before it sends anything, with its place", async ({ dir, server }) => {
@@ -124,7 +124,7 @@ it("asks with every consequence, and needs --yes where nobody can answer", async
   const yes = await administrator(server, { ask: async text => { question = text; return "yes"; } })("apply", file(dir, text));
   expect(yes).toMatchObject({ code: 0, err: "" });
   expect(question).toContain("this locks out everybody");
-  expect(yes.out).toContain("Done:\n  Change settings for everybody: signInPolicy\n  Rename the workspace");
+  expect(yes.out).toMatch(/^Done:\n  Change settings for everybody: signInPolicy\n    signInPolicy: open → restricted[^]*locks out everybody[^]*\n  Rename the workspace/);
 });
 
 it("a change during the question is exit 4, and nothing is sent", async ({ dir, server }) => {
@@ -163,7 +163,7 @@ it("the first step fails: its own exit code, and the rest is listed as not done"
   expect(await apply(server, dir, text, { intercept: method => method === "PUT" ? Response.json({ error: "Administrator access required" }, { status: 401 }) : undefined })).toMatchObject({ code: 1, value: { failed: { maybeSaved: false } }, error: { code: "administrator_required" } });
   expect(sent(server)).toHaveLength(1);
   const { out, err } = await administrator(server)("apply", file(dir, text), "--yes");
-  expect(out).toMatch(/^Failed:\n  Change settings for everybody: auditRetentionDays\nNot done:\n  Add the tag group client \(Client\)\n/);
+  expect(out).toMatch(/^Failed:\n  Change settings for everybody: auditRetentionDays\n    auditRetentionDays: 0 → 4000\n[^]*\nNot done:\n  Add the tag group client \(Client\)\n    People see /);
   expect(err).toContain("3650");
 });
 
@@ -198,7 +198,8 @@ it("notices what somebody else does between the steps", async ({ dir, server }) 
   expect(await apply(server, dir, text, during(() => state.join(cy, "tenant_1", true)))).toMatchObject({ code: 5, value: { failed: { maybeSaved: false, code: "conflict" }, differences: [{ server: "admin" }] } });
   state.leave(cy, "tenant_1"); state.groups.pop();
   // The address belongs to somebody else by now.
-  expect(await apply(server, dir, text, during(() => { cy.email = "new@example.com"; bo.email = "cy@example.com"; }))).toMatchObject({ code: 5, value: { failed: { maybeSaved: false } } });
+  const moved = await apply(server, dir, text, during(() => { cy.email = "new@example.com"; bo.email = "cy@example.com"; }));
+  expect(moved).toMatchObject({ code: 5, value: { failed: { saved: false, maybeSaved: false, message: expect.stringContaining(`Nothing was changed for cy@example.com (${cy.id})`) } } });
   expect(role(server, cy.id)).toBeNull();
   // Undone right after the last step.
   let named = false;
@@ -218,4 +219,102 @@ it("says so when the server cannot be read after the last step", async ({ dir, s
 it("needs the operator token, and a file for this server", async ({ dir, server }) => {
   expect(await apply(server, dir, "", { token: server.token("ann@example.com") })).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required" } });
   expect(await apply(server, dir, "server: https://other.example")).toMatchObject({ code: 2, value: undefined, error: { code: "invalid_file" } });
+});
+
+it("says who administers a workspace afterwards without a verified address, and does not refuse it", async ({ dir, server }) => {
+  const { ann, bo, cy } = fill(server), text = `workspaces: [{slug: design, members: [{id: ${bo.id}, role: admin}, {id: ${ann.id}, role: member}]}]`, warning = /no active administrator of this workspace has a verified address.*may be unable to sign in/;
+  const effects = async (...flags: string[]) => { const { code, value } = await apply(server, dir, text, undefined, ...flags); expect(code).toBe(0); return [...value.done, ...value.notDone].map((row: Row) => row.effects.join(" ")); };
+  expect((await effects("--dry-run")).join()).not.toMatch(warning);
+  bo.emailVerified = false;
+  const off = server.state.join(cy, "tenant_1", true);
+  // One whose account is disabled does not help.
+  off.disabledAt = 5;
+  let question = "";
+  await administrator(server, { ask: async text => { question = text; return "no"; } })("apply", file(dir, text));
+  expect(question).toMatch(warning);
+  for (const flag of ["--dry-run", "--yes"]) expect(await effects(flag)).toEqual([expect.not.stringMatching(warning), expect.stringMatching(warning)]);
+});
+
+it("the text of --yes has the values, the people and what each step does, done or not", async ({ dir, server }) => {
+  const { ann } = fill(server);
+  const text = "settings: {signInPolicy: restricted, auditRetentionDays: 1}\nworkspaces: [{slug: legal, name: Legal, members: [{email: ann@example.com, role: admin}]}, {slug: sales, disabled: true}]";
+  const { out, code } = await administrator(server, { intercept: method => method === "PATCH" ? Response.json({ error: "No" }, { status: 400 }) : undefined })("apply", file(dir, text + "\ntagGroups: [{name: client, label: Client}]"), "--yes");
+  expect(code).toBe(5);
+  for (const part of ["signInPolicy: open → restricted", "locks out everybody", "older than 1 days for good", `ann@example.com (${ann.id}) is its first administrator`]) expect(out.split("\nFailed:\n")[0]).toContain(part);
+  expect(out.split("\nFailed:\n")[1]).toMatch(/^  Disable the workspace Sales \(tenant_2\)\n    Nobody can open its artifacts/);
+});
+
+it("a step that cannot be read was not sent, and nothing advises to repeat the command", async ({ dir, server }) => {
+  const { cy } = fill(server), text = "settings: {createPolicy: login}\nworkspaces: [{slug: design, members: [{email: cy@example.com, role: admin}]}]";
+  const html = () => new Response("<html>", { status: 503 });
+  for (const [path, broken] of [["/tenants/tenant_1/members", html], ["/admin/users", html], ["/admin/users", () => Response.json({ users: [{ id: "usr_same" }], total: 2 })]] as const) {
+    let saved = false;
+    const { code, value, error } = await apply(server, dir, text, { intercept: (method, url) => { if (method === "PUT") saved = true; else if (saved && url.pathname.endsWith(path)) return broken(); } });
+    expect({ code, value }, path).toMatchObject({ code: 5, value: { changed: true, done: [{ step: "settings" }], failed: { step: "member.add", saved: false, maybeSaved: false } } });
+    for (const message of [value.failed.message, error.message]) {
+      expect(message).toMatch(/This step was not sent.*listed under done.*admin diff/);
+      expect(message).not.toMatch(/rerun|repeat|again|upload|nothing was changed/i);
+    }
+    server.state.settings = server.state.settings.map(row => ({ ...row, value: row.envValue, source: "environment", updatedAt: null }));
+  }
+  expect(role(server, cy.id)).toBeNull();
+  const first = await apply(server, dir, "workspaces: [{slug: design, members: [{email: cy@example.com, role: admin}]}]", { intercept: (() => { let reads = 0; return (_: string, url: URL) => url.pathname.endsWith("/tenant_1/members") && ++reads > 1 ? html() : undefined; })() });
+  expect(first).toMatchObject({ code: 1, value: { changed: false, revision: null, problems: null }, error: { message: expect.stringContaining("not sent") } });
+}, 20_000);
+
+it("a file that does not fit the server any more is not compared, and nothing is claimed about the rest", async ({ dir, server }) => {
+  const { bo } = fill(server), text = `tagGroups: [{name: client, label: Client}]\nworkspaces: [{slug: design, members: [{id: ${bo.id}, email: bo@example.com, role: admin}]}]`;
+  const moving = (): Options => ({ intercept: method => { if (method === "POST") bo.email = "new@example.com"; } }), problem = expect.stringMatching(/^workspaces\[0\]\.members\[0\]: .*do not belong together/);
+  const applied = await apply(server, dir, text, moving());
+  expect(applied).toMatchObject({ code: 4, value: { failed: null, problems: [problem], differences: null, onlyOnServer: null, revision: expect.any(String) }, error: { message: expect.stringContaining("could not be compared") } });
+  // Not a member: the address check stops the step.
+  bo.email = "bo@example.com"; server.state.leave(bo, "tenant_1"); server.state.groups.pop();
+  expect(await apply(server, dir, text, moving())).toMatchObject({ code: 5, value: { failed: { step: "member.add" }, problems: [problem], differences: null, onlyOnServer: null } });
+  bo.email = "bo@example.com"; server.state.groups.pop();
+  const { out } = await administrator(server, moving())("apply", file(dir, text), "--yes");
+  expect(out).toMatch(/could not be compared:\n  workspaces\[0\]\.members\[0\]/);
+  expect(out).not.toContain("Not in the file");
+  bo.email = "bo@example.com";
+  expect(await apply(server, dir, text)).toMatchObject({ code: 0, value: { problems: [], differences: [] } });
+});
+
+it("a change that the server confirmed is a change, also when somebody reverses it at once", async ({ dir, server }) => {
+  const { design } = fill(server), text = "workspaces: [{slug: design, disabled: true}, {slug: sales, name: Sold}]";
+  const reversing = (): Options => { let saved = false; return { intercept: method => { if (method === "PATCH") saved = true; else if (saved) design.disabledAt = null; } }; };
+  const { code, value, error } = await apply(server, dir, text, reversing());
+  expect({ code, value }).toMatchObject({ code: 5, value: { changed: true, done: [], failed: { step: "workspace.disable", saved: true, message: expect.stringMatching(/was saved, but somebody else changed/) }, notDone: [{ step: "workspace.rename" }] } });
+  expect(error.message).not.toContain("may have been saved");
+  expect(sent(server)).toEqual(["PATCH tenants/tenant_1"]);
+  expect((await administrator(server, reversing())("apply", file(dir, text), "--yes")).out).toMatch(/^Saved, but it is not as asked now/);
+});
+
+it("the one administrator who cannot be added by address creates the workspace", async ({ dir, server }) => {
+  const { ann } = fill(server), silent = server.state.account("silent@example.com", { emailVerified: false });
+  const { code, value } = await apply(server, dir, `workspaces: [{slug: legal, name: Legal, members: [{id: ${ann.id}, role: admin}, {id: ${silent.id}, role: admin}]}]`);
+  expect({ code, value }).toMatchObject({ code: 0, value: { done: [{ step: "workspace.create", member: { id: silent.id } }, { step: "member.add", member: { id: ann.id } }], differences: [] } });
+});
+
+it("an old revision stops only a file that would change something", async ({ dir, server }) => {
+  expect(await apply(server, dir, "revision: old")).toMatchObject({ code: 0, value: { changed: false } });
+  expect((await administrator(server)("apply", "--help")).out).toMatch(/old revision is refused only if it would change something/);
+});
+
+it("speaks of a guest in the words of the command line, and names what it cannot check for every role", async ({ dir, server }) => {
+  const { ann, bo, cy } = fill(server), refusal = { intercept: (method: string) => method === "PUT" ? Response.json({ error: "Guest accounts cannot be added to a tenant or made administrators" }, { status: 403 }) : undefined };
+  const { code, value, error } = await apply(server, dir, `workspaces: [{slug: design, members: [{id: ${cy.id}, role: member}]}]`, refusal);
+  expect({ code, value, error }).toMatchObject({ code: 1, value: { failed: { code: "guest_account", maybeSaved: false } }, error: { code: "guest_account", message: expect.stringContaining("is a guest account") } });
+  expect(error.message).not.toContain("tenant or");
+  server.state.join(bo, "tenant_1", true);
+  expect((await apply(server, dir, `workspaces: [{slug: design, members: [{id: ${ann.id}, role: member}]}]`, undefined, "--dry-run")).value.notChecked).toMatch(/guest/);
+});
+
+it("a file name cannot break the lines of the output", async ({ dir, server }) => {
+  const name = put(dir, "one\ntwo.yaml", "version: 1\ntagGroups: [{name: client, label: Client}]");
+  for (const flags of [[], ["--json"]]) {
+    let saved = false;
+    const { code, err } = await administrator(server, { intercept: method => { if (method === "POST") saved = true; else if (saved) return Response.json({ error: "No" }, { status: 400 }); } })("apply", name, "--yes", ...flags);
+    expect(code).toBe(0);
+    expect(err).toMatch(/^The server confirmed every step.*one two\.yaml'?$/);
+    server.state.groups.pop();
+  }
 });
