@@ -25,7 +25,7 @@ const visitor = (server: FakeServer) => signedIn(server.url, server.token("bo@ex
 it("shows who may comment", async ({ server }) => {
   const { slug, page } = await published(server);
   expect(await cli("comments", "policy", slug, "--json")).toMatchObject({ code: 0, value: { slug, mainPolicy: "login", readerAccess: true } });
-  for (const [policy, text] of [["login", /signed in/], ["members", /added by name/], ["off", /off/]] as const) {
+  for (const [policy, text] of [["login", /signed in/], ["members", /access includes commenting/], ["off", /off/]] as const) {
     page.mainPolicy = policy;
     const { code, out } = await cli("comments", "policy", slug);
     expect({ code, out }).toEqual({ code: 0, out: expect.stringMatching(text) });
@@ -33,7 +33,7 @@ it("shows who may comment", async ({ server }) => {
   expect((await cli("comments", "policy", slug)).out).toContain("stay readable");
   // Artifacts from before readers could see the discussion.
   page.readerAccess = false;
-  expect((await cli("comments", "policy", slug)).out).toContain("Only the people who run it");
+  expect((await cli("comments", "policy", slug)).out).toMatch(/off for readers.*editors and the people who run it still read and write/);
   expect(writes(server)).toEqual([]);
   expect(page.followsSharing).toBe(true);
 });
@@ -43,7 +43,7 @@ it("sets who may comment, and says that the artifact no longer follows shared se
   const { code, value } = await cli("comments", "policy", slug, "members", "--json");
   expect({ code, value }).toEqual({ code: 0, value: { slug, mainPolicy: "members", readerAccess: true, changed: true, before: "login", followsSharing: false } });
   expect(page).toMatchObject({ mainPolicy: "members", followsSharing: false });
-  expect((await cli("comments", "policy", slug, "off")).out).toMatch(/Comments are off[^]*no longer follows/);
+  expect((await cli("comments", "policy", slug, "off")).out).toMatch(/Comments are off[^]*no longer follows[^]*guest account: then its main link is closed/);
   expect(writes(server)).toHaveLength(2);
 });
 
@@ -62,7 +62,7 @@ it("previews a policy without sending it", async ({ server }) => {
   const { slug, page } = await published(server);
   const { code, value } = await cli("comments", "policy", slug, "off", "--dry-run", "--json");
   expect({ code, value }).toEqual({ code: 0, value: { slug, mainPolicy: "off", readerAccess: true, changed: true, before: "login", followsSharing: false, dryRun: true } });
-  expect((await cli("comments", "policy", slug, "off", "--dry-run")).out).toMatch(/^Nothing was sent[^]*no longer follow/);
+  expect((await cli("comments", "policy", slug, "off", "--dry-run")).out).toMatch(/^Nothing was sent[^]*no longer follow[^]*guest account: then its main link would close/);
   expect((await cli("comments", "policy", slug, "login", "--dry-run", "--json")).value).toMatchObject({ changed: false, dryRun: true });
   expect(writes(server)).toEqual([]);
   expect(page.followsSharing).toBe(true);
@@ -87,7 +87,7 @@ const open = (viewedAt: number, fields = {}) => ({ siteId: "site", shareId: null
 
 it("shows the count of the last week, then who opened the artifact and when", async ({ server }) => {
   const { slug, page } = await published(server);
-  expect((await cli("views", slug)).out).toMatch(/^Last 7 days: 0 opens, 0 visitors[^]*Nobody has opened it yet/);
+  expect((await cli("views", slug)).out).toMatch(/^Last 7 days: 0 opens, 0 visitors[^]*No opens on record/);
   page.opens = [
     open(Date.UTC(2026, 11, 24, 9), { userId: "u1", displayName: "Bo\u001b[31m\nLee", email: "bo@example.com" }),
     open(Date.UTC(2026, 11, 23, 9), { userId: "u2", email: "cy@example.com", shareId: "share_1" }), open(Date.UTC(2026, 11, 22, 9)),

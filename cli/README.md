@@ -243,13 +243,13 @@ reslope comments policy SLUG members
 | Policy | Who may comment through the main link |
 | --- | --- |
 | `login` | Everyone who can open the artifact and is signed in, except guests |
-| `members` | Only people added by name. Nobody else who opens it sees the comments |
-| `off` | Nobody. Readers still see the existing comments, except on some older artifacts |
+| `members` | Only people whose access includes commenting, given to them here or through a wider grant. Others who open it do not see the comments |
+| `off` | Nobody. Readers still see the existing comments. On some older artifacts readers do not see them, and editors and the people who run it can still comment; the command says so |
 
-Setting a policy separates the artifact from the sharing of its folder or your default. Who can open it
-stays as it is, but later changes there no longer reach it. Setting the present policy changes nothing.
-With `--json`, `changed` says whether it was, or with `--dry-run` would be, a change, and `before` is the
-earlier policy. Independent links keep their own mode. You need to manage the artifact.
+Setting a policy separates the artifact from the sharing of its folder or your default, so later changes
+there no longer reach it. Who can open it stays as it is, with one exception: if its owner has become a
+guest account, its main link closes. Setting the present policy changes nothing. With `--json`, `before` is
+the policy the command read first, and `changed` compares with that. Independent links keep their own mode. You need to manage the artifact.
 
 ## Choose the audience
 
@@ -310,7 +310,7 @@ under Live in `/for-agents.md`.
 
 `reslope views <slug>` counts the opens and visitors of the last seven days, without the people who run
 the artifact. Below that it lists who opened it and when, newest first and with your own opens. It shows
-200, or as many as `--limit` says, up to 500. With `--json` you get the server's `views` and `summary`,
+200, or as many as `--limit` says, up to 500. Your server may delete old opens. With `--json` you get the server's `views` and `summary`,
 including the network address and browser of each open. You need to manage the artifact.
 
 ## Check what will upload
