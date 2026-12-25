@@ -23,6 +23,7 @@ export function identityRoutes() {
     "/api/v1/me/connections": { GET: withRequest(linked.listConnections) },
     "/api/v1/me/connections/:id": { DELETE: withParam("id", linked.disconnect) },
     "/api/v1/me/tokens": { GET: withRequest(personalTokens.GET), POST: withRequest(personalTokens.POST) },
+    "/api/v1/me/tokens/current": { DELETE: withRequest(personalTokens.endCurrent) },
     "/api/v1/me/tokens/:id": { DELETE: withParam("id", personalTokens.DELETE) },
     "/api/v1/oauth/authorize": { GET: withRequest(consent.authorize) },
     "/oauth/decision": { GET: consent.postOnly, POST: withRequest(consent.decide) },

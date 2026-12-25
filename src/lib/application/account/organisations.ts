@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { requireAdmin, requireAdminWrite, resolveAdmin } from "@/lib/admin";
+import { recordAdminAction, requireAdmin, requireAdminWrite, resolveAdmin, type AdminActor } from "@/lib/admin";
 import { errorResponse, json } from "@/lib/api-http";
 import { AuthError } from "@/lib/auth";
 import { assertSessionCurrent } from "@/lib/authorized-commit";
@@ -35,12 +35,12 @@ export const availability = endpoint(async request => {
   return { slug, available: await records.available(slug) };
 });
 
-async function platformWrite<T>(request: Request, apply: (store: ReturnType<typeof records.changes>) => Promise<T>) {
+async function platformWrite<T>(request: Request, apply: (store: ReturnType<typeof records.changes>, actor: AdminActor) => Promise<T>) {
   const session = await resolveSession(request);
   return rbacTransaction(async query => {
     await assertSessionCurrent(query, session);
     const actor = await requireAdminWrite(request);
-    return apply(records.changes(query, actor.userId));
+    return apply(records.changes(query, actor.userId), actor);
   });
 }
 
@@ -58,7 +58,8 @@ export const create = endpoint(async request => {
 
 export async function changeDefaultTenant(request: Request, user: string, tenant: string) {
   await requireAdminWrite(request);
-  return platformWrite(request, store => setDefault(store, user, tenant, Date.now));
+  return platformWrite(request, (store, actor) => setDefault(store, user, tenant, Date.now,
+    change => recordAdminAction(request, actor, "user.default_tenant.change", { kind: "user", id: user }, change)));
 }
 
 export const assign = endpoint(async (request, route: Route<"id">) => {
