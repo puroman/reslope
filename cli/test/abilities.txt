@@ -124,7 +124,7 @@ editor | Change a role | PATCH /api/v1/authorization/bindings/{id} | access gran
 editor | Remove a role | DELETE /api/v1/authorization/bindings/{id} | access revoke --from --yes --dry-run | -
 editor | List the roles I can give | GET /api/v1/authorization/roles | access roles | -
 editor | List what I can manage | GET /api/v1/authorization/resources | access managed | -
-workspace admin | Manage someone else's artifact with a reason | GET /api/v1/artifacts/{slug}/sharing | gap | -
+workspace admin | See and change who can open someone else's artifact, with a recorded reason | GET /api/v1/artifacts/{slug}/sharing | admin artifacts access show --reason --cursor, admin artifacts access set --audience --comments --viewers --out --show-passcode, admin artifacts access grant --to --role, admin artifacts access revoke --from, admin artifacts access links list, admin artifacts access links create, admin artifacts access links update, admin artifacts access links revoke | -
 signed-in person | Look up a person by name or address | GET /api/v1/users/search | people search | -
 editor | List separate links | GET /api/v1/artifacts/{slug}/shares | access links list | reslope_get_artifact
 editor | Create a separate link (audience, mode, expiry, version, label) | POST /api/v1/artifacts/{slug}/shares | access links create | reslope_share
