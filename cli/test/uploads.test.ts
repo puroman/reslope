@@ -187,8 +187,8 @@ it("hands an archive over with a ticket that is only in the output", async ({ di
   expect(JSON.stringify(handed)).not.toMatch(/elsewhere|rm -rf/);
   expect(curl.slice(0, 6)).toEqual(["curl", "--fail-with-body", "-sS", "-g", "-T", name]);
   expect(curl.at(-1)).toBe(`${server.url}/api/v1/uploads/${handed.id}/handoff`);
-  // zip adds to an archive that is there. Through a pipe it makes a new one.
-  expect(handed.pack).toBe(`(cd FOLDER && zip -qr - .) > ${/-T (.*) -H/.exec(handed.send)![1]}`);
+  // zip adds to an archive that is there. Through a pipe it makes a new one, and only once the folder is open.
+  expect(handed.pack).toBe(`(cd FOLDER && zip -qr - . > "$OLDPWD"/${/-T (.*) -H/.exec(handed.send)![1]})`);
   const [header, ticket] = curl[7].split(": "), transfer = (value: string) => fetch(curl.at(-1)!, { method: "PUT", headers: { [header]: value }, body: archive });
   expect(handed.publish + handed.pack).not.toContain(ticket);
 
@@ -202,7 +202,7 @@ it("hands an archive over with a ticket that is only in the output", async ({ di
 
   expect(await ann.done("uploads", "publish", handed.id, "--title", "Tide")).toMatchObject({ id: handed.id, artifact: { title: "Tide", kind: "folder" }, access: "private", notSaved: [] });
   const human = await ann.plain(["uploads", "handoff", "tide.tar.gz"]);
-  expect(human.out.join("\n")).toMatch(/tar -czf 'tide\.tar\.gz' -C FOLDER \.[^]*X-Upload-Ticket: aup_[^]*uploads publish ver_/);
+  expect(human.out.join("\n")).toMatch(/\(cd FOLDER && tar -czf - \. > "\$OLDPWD"\/'tide\.tar\.gz'\)[^]*X-Upload-Ticket: aup_[^]*uploads publish ver_/);
   expect(human.err).toEqual([]);
   expect(human.out.join("\n")).toMatch(/already is replaced[^]*look first: .*uploads status ver_[^]*If nothing has arrived, get a new ticket/);
   expect(human.out.join("\n")).not.toMatch(/fails, the ticket|works once/);
@@ -251,7 +251,7 @@ it("promises a ticket no longer than its upload has left, and keeps the reminder
 
 it("checks the call before it opens an upload", async ({ server }) => {
   const ann = person(server);
-  for (const args of [["handoff"], ["handoff", "tide.zip", "--upload", "ver_1"], ["handoff", "tide.html"], ["handoff", "a/tide.zip"], ["handoff", "--upload", "ver_1", "--update", "bay"],
+  for (const args of [["handoff"], ["handoff", "tide.zip", "--upload", "ver_1"], ["handoff", "tide.html"], ["handoff", "a/tide.zip"], ["handoff", "tide\u202e.zip"], ["handoff", "--upload", "ver_1", "--update", "bay"],
     ["publish", "ver_1", "--update", "bay"], ["publish", "ver_1", "--expected-version", "ver_0"], ["publish", "ver_1", "--draft", "--official"],
     ["publish", "ver_1", "--update", "bay", "--expected-version", "ver_0", "--title", "Tide"], ["publish", "ver_1", "--visibility", "everyone"]])
     expect((await ann.json(["uploads", ...args])).code, args.join(" ")).toBe(2);
