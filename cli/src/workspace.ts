@@ -188,7 +188,7 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
   { account, search }: { account: (c: ReslopeClient, person: string) => Promise<AdminAccount>; search: (c: ReslopeClient, q: string) => Promise<AdminAccount[]> }) {
   const { program, io, client, emit, next, repair, confirmation } = session, { say, asAdmin, save, reports } = shared;
   const spaces = reports("workspace", { view: workspaceView, line: workspaceLine, name: workspaceName });
-  const people = reports("member", { view: memberView, line: memberLine, name: memberName }), invited = reports<Invited>("member", { view: invitedView, line: ({ email }) => email!, name: ({ email }) => email! });
+  const people = reports("member", { view: memberView, line: memberLine, name: memberName }), invited = reports<Invited>("member", { view: invitedView, line: ({ email, userId }) => userId === null ? email! : `${email} (${userId})`, name: ({ email }) => email! });
   const workspace = program.command("workspace").description(t("List workspaces, create, rename, disable and enable them, and manage their members. All but the list needs extra powers (reslope login --allow) or the operator token of the server"))
     .addHelpText("after", t("show, rename, defaults and members work with --allow workspaces in the workspaces you administer. create, disable and enable need --allow admin."));
 
@@ -367,21 +367,39 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
     people.changed({ title, before, after: now ?? { ...before, role }, effects });
   }
 
-  /** Who administers only the workspace cannot look among all accounts. The server then takes whoever has confirmed the address, the oldest account if there are several. */
-  async function addByAddress(c: ReslopeClient, row: Workspace, known: Member[], email: string, role: Role, dryRun?: true) {
+  /** They are in it already. Only another role that was asked for is a failure. */
+  function present(row: Workspace, member: Member, role?: Role) {
+    if (role === undefined || member.role === role) return people.unchanged(member);
+    refuse(t("{person} is in the workspace already, as {role}. Change the role: {command}", { person: memberName(member), role: roleName(member.role), command: repair("workspace members set --role " + role, row.id, member.userId).line }), "already_member");
+  }
+  /**
+   * Who administers only the workspace cannot look among all accounts. The server then takes whoever has confirmed the address, the oldest
+   * account if there are several. The list of members does not say who has confirmed theirs, so that alone proves nobody to be the one.
+   */
+  async function addByAddress(c: ReslopeClient, row: Workspace, known: Member[], email: string, asked?: Role, dryRun?: true) {
+    const role = asked ?? "member", sameAddress = (rows: Member[]) => rows.filter(member => member.email?.toLowerCase() === email.toLowerCase());
     const title = t("Added as {role}", { role: roleName(role) }), effects = joins(role), before: Invited = { workspaceId: row.id, userId: null, email, role: null };
-    if (dryRun) return invited.changed({ title, before, after: { ...before, role }, effects, dryRun, unchecked: t("Whether an account has confirmed this address. The server also refuses a guest and a disabled account.") });
+    if (dryRun) return invited.changed({ title, before, after: { ...before, role }, effects, dryRun, unchecked: t("Whether an account has confirmed this address, and whether it is a member already. The server also refuses a guest and a disabled account.") });
     const look = t("Look before you decide what to do: {command}", { command: next("workspace members list", row.id) });
-    const { userId = null } = await save(() => c.changeMember(row.id, { email }, role), { need: ["ok"], doubt: () => t("{person} may be {role} in {workspace} now.", { person: email, role: roleName(role), workspace: workspaceName(row) }) + " " + look }).catch(error => {
-      if (answer(error)?.status !== 404) throw error;
+    const added = await save(() => c.changeMember(row.id, { email }, role), { need: ["ok"], doubt: () => t("{person} may be {role} in {workspace} now.", { person: email, role: roleName(role), workspace: workspaceName(row) }) + " " + look }).catch(async error => {
+      const status = answer(error)?.status;
+      if (status === 409) {
+        const members = sameAddress(await membersOf(c, row));
+        if (members.length === 1) return members[0];
+        throw new CliError(t("Nothing was changed. The account that has confirmed {email} is in the workspace already.", { email }) + " " + look, EXIT.failed, { cause: error, code: "already_member", denied: false });
+      }
+      if (status !== 404) throw error;
       throw new CliError(t("No account has confirmed the address {email}. Its person has to sign in once first.", { email }), EXIT.failed, { cause: error, code: "not_found", denied: false });
     });
-    const rows = await membersOf(c, row).catch(() => undefined);
-    if (!rows) {
+    if ("workspaceId" in added) return present(row, added, asked);
+    const { userId = null } = added, rows = await membersOf(c, row).catch(() => undefined);
+    // An older server does not say whom it took.
+    const joined = userId === null && rows ? sameAddress(rows).filter(member => !known.some(old => old.userId === member.userId)) : [];
+    if (!rows || joined.length > 1) {
       unread();
       return invited.changed({ title, before, after: { ...before, userId, role }, effects });
     }
-    const now = rows.find(member => userId === null ? member.email?.toLowerCase() === email.toLowerCase() && !known.some(old => old.userId === member.userId) : member.userId === userId);
+    const now = userId === null ? joined[0] : rows.find(member => member.userId === userId);
     if (now?.role !== role) throw new CliError(t("The change was saved, but somebody else changed it again: {member}", { member: now ? memberLine(now) : t("the server does not list them") }) + " " + look, EXIT.changed);
     people.changed({ title, before: { ...now, role: null, artifactCount: null, removalBlockers: [] }, after: now, effects });
   }
@@ -421,14 +439,11 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
     .addHelpText("after", t("Without --role they become a member. The person must have signed in once with a verified address. If several accounts have it, name one by its user ID; a server without the feature exact-account (reslope server info) then adds none of them. If you administer only the workspace, give the address: the server takes the account that has confirmed it, the oldest if there are several. Guests cannot be added. Their default workspace stays as it is."))
     .action((word: string, name: string, { role, dryRun }: { role?: Role; dryRun?: true }) => manage(async (c, rows) => {
       const row = await find(c, rows, word), known = await membersOf(c, row), found = platform(row) ? await account(c, name) : undefined, wanted = role ?? "member", text = name.trim();
-      const already = known.find(({ userId, email }) => found ? userId === found.id : userId === text || email?.toLowerCase() === text.toLowerCase());
-      if (already) {
-        if (role === undefined || already.role === role) return people.unchanged(already);
-        refuse(t("{person} is in the workspace already, as {role}. Change the role: {command}", { person: memberName(already), role: roleName(already.role), command: repair("workspace members set --role " + role, row.id, already.userId).line }), "already_member");
-      }
+      const already = known.find(({ userId }) => userId === (found?.id ?? text));
+      if (already) return present(row, already, role);
       if (!found) {
         if (!text.includes("@")) usage("Name the person by the email address. Only an administrator of the server can add somebody by the user ID");
-        return addByAddress(c, row, known, text, wanted, dryRun);
+        return addByAddress(c, row, known, text, role, dryRun);
       }
       const before = outsider(found, row.id);
       refuseClosed(row, before);

@@ -429,6 +429,29 @@ it("members add takes an address from somebody who administers only the workspac
   expect(role(ann.id)).toBe("admin");
 });
 
+it("members add never takes a member for the account that has confirmed the address, because the list does not say who has", async ({ server }) => {
+  const { role } = design(server), { state } = server, token = state.empowered(["workspaces"], "ann@example.com");
+  const claims = state.account("cy@example.com", { emailVerified: false, displayName: "Not Cy" });
+  state.join(claims, "tenant_1");
+  const add = (options: Parameters<typeof administrator>[1], ...args: string[]) => workspace(server, { token, ...options })("members", "add", "design", "cy@example.com", ...args, "--json");
+  for (const args of [[], ["--role", "admin"]]) expect(await add({}, ...args)).toMatchObject({ code: 1, value: undefined, error: { code: "not_found" } });
+  expect(await add({}, "--dry-run")).toMatchObject({ code: 0, value: { notChecked: expect.stringContaining("a member already") } });
+  const cy = state.account("cy@example.com", { displayName: "Cy" });
+  expect(await add({})).toMatchObject({ code: 0, value: { changed: true, member: { userId: cy.id, role: "member" } } });
+  expect([role(claims.id), role(cy.id)]).toEqual(["member", "member"]);
+  // The server says that the right one is in it, but not which of the two that is.
+  for (const args of [[], ["--role", "admin"]]) {
+    const { error, ...rest } = await add({}, ...args);
+    expect({ ...rest, error }).toMatchObject({ code: 1, value: undefined, error: { code: "already_member", message: expect.stringMatching(/^Nothing was changed\.[^]*members list tenant_1/) } });
+    expect(error.message).not.toContain(claims.id);
+  }
+  // Two join at the same moment, and an older server does not say whom it took.
+  const fay = state.account("fay@example.com"), other = state.account("fay@example.com", { emailVerified: false });
+  const both = await workspace(server, { token, after: method => { if (method === "PUT") state.join(other, "tenant_1"); } })("members", "add", "design", "fay@example.com", "--json");
+  expect(both).toMatchObject({ code: 0, value: { changed: true, member: { userId: null, email: "fay@example.com" } } });
+  expect(role(fay.id)).toBe("member");
+});
+
 it("members add adds nobody when the address belongs to another ID by then", async ({ server }) => {
   const { role } = design(server), { state } = server, cy = state.account("cy@example.com"), other = state.account("other@example.com");
   state.features.push("exact-account");

@@ -136,7 +136,7 @@ export function mainLinkCommands(session: Session, access: Command, tools: Tools
     });
 
   changeOptions(access.command("stop").description(t("Stop all sharing of an artifact: close its main link, end every independent link and remove every role")).argument("<slug>"))
-    .addHelpText("after", t("The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and the operator token can do this.") + " " + asks)
+    .addHelpText("after", t("The links and roles do not come back. access follow or access set later opens only the main link. Only the owner and the operator token can do this here.") + " " + asks)
     .action(async (slug: string, flags: MainLinkFlags) => {
       const confirm = confirmation(flags.yes ?? flags.dryRun), c = client(), found = await look(c, slug), { link, title } = found, { links, members } = link;
       if (!link.canStop) throw new CliError(t("Nothing was changed. {slug}: only its owner and administrators of its workspace or of the server can stop all sharing.", { slug }), EXIT.failed, { code: "forbidden" });

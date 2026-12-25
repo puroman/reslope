@@ -1060,7 +1060,8 @@ export class Library {
       if (tenant.disabledAt !== null && !this.administers(identity)) fail(403, "This account does not have the role", { code: "role_required", scope: "workspaces" });
       const input = write ? await request.json() : undefined;
       if (item === "viewer-access") {
-        if (input) this.workspaceViewers.set(id, input.viewerAccess);
+        if (input?.viewerAccess === "inherit") this.workspaceViewers.delete(id);
+        else if (input) this.workspaceViewers.set(id, input.viewerAccess);
         const choice = this.workspaceViewers.get(id);
         return json({ choice: choice ?? "inherit", effective: choice ?? this.viewersDefault, inherited: this.viewersDefault, source: choice ? "organization" : "installation" });
       }
