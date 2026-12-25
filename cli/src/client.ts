@@ -185,6 +185,13 @@ export interface AdminOverview {
   runtime: Record<"lines" | "warnings" | "errors", string[]>; recent: AdminLogRow[];
 }
 export interface Workspace { id: string; name: string; disabledAt: number | null }
+export interface AdminSetting {
+  key: string; kind: "enum" | "int" | "list"; options?: string[]; value: string | number; source: "console" | "environment";
+  env: string; envValue: string | number; updatedAt: number | null;
+}
+export interface TagGroup { name: string; label: string }
+/** The secret itself is never in an answer. */
+export interface PreviewKey { revision: string; updatedAt: number }
 
 export class ApiError extends Error {
   override name = "ApiError";
@@ -664,6 +671,21 @@ export class ReslopeClient {
   /** Not repeated without an answer, like the other changes here: an owner cannot be taken back. */
   setArtifactOwner(slug: string, email: string) {
     return this.request<{ ownerId: string }>("POST", "/api/v1/admin/artifacts/" + enc(slug) + "/owner", { body: { email } });
+  }
+
+  adminSettings() { return this.get<{ settings: AdminSetting[] }>("/api/v1/admin/settings"); }
+  /** Saves all of them or none; null returns one to the environment. Sent once: a second answer would say that nothing changed. */
+  saveAdminSettings(values: Record<string, string | number | null>) {
+    return this.request<{ settings: AdminSetting[]; changed: string[] }>("PUT", "/api/v1/admin/settings", { body: { values }, retry: false });
+  }
+  tagGroups() { return this.get<{ groups: TagGroup[] }>("/api/v1/admin/tag-groups"); }
+  /** Overwrites the label of a group that exists. */
+  addTagGroup(name: string, label: string) { return this.request<{ group: TagGroup }>("POST", "/api/v1/admin/tag-groups", { body: { name, label } }); }
+  removeTagGroup(name: string) { return this.request<{ groups: TagGroup[] }>("DELETE", "/api/v1/admin/tag-groups", { query: { name } }); }
+  previewKey() { return this.get<PreviewKey>("/api/v1/admin/preview-key"); }
+  rotatePreviewKey(revision: string) { return this.request<PreviewKey>("POST", "/api/v1/admin/preview-key", { body: { revision } }); }
+  runMaintenance(task: string, dryRun?: boolean) {
+    return this.request<{ result: Record<string, unknown> }>("POST", "/api/v1/admin/maintenance", { body: { task, dryRun } });
   }
 
   // The SDK owns successful response streams and all protocol-level retries.

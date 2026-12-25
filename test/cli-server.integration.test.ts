@@ -359,7 +359,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     await done(operator, "admin", "users", "set-workspace", team.id, "init");
     const preview = await give("MEMBER@team.example.test", "--dry-run");
     expect(preview).toMatchObject({ dryRun: true, artifact: { ownerId: team.id, visibility: "private" } });
-    expect(preview.effects.join()).toContain("signed-in people who can open it through its main link can also edit it");
+    expect(preview.effects.join()).toContain("signed-in people, except guests, who can open it through its main link can also edit it");
     expect(await mayEdit()).toBe(false);
     expect(await rename(author)).toBe(200);
     const given = await give("MEMBER@team.example.test", "--yes");
