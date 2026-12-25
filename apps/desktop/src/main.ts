@@ -141,15 +141,15 @@ async function start() {
     hold: ({ baseUrl }, work) => void leave(baseUrl, work),
     open: async (connection, { name }, added) => {
       if (added) await servers.kept.rename(connection.id, name);
-      // An earlier sign-out that could not finish must not end this sign-in.
-      await cleanUp.done(connection.id, "sign-out");
       return openSession(connection);
     },
     show: async connection => {
+      // Not earlier, because a sign-in that does not work out leaves the person signed out.
+      await cleanUp.done(connection.id, "sign-out", "undo");
       views.get(connection.id)?.reload();
       await settled(await servers.settle(connection));
     },
-    undo: (id, added) => added ? remove(id) : signOut(id).ended,
+    undo: (id, added) => added ? remove(id) : endNow(id, "undo").ended,
   });
 
   /**
@@ -188,19 +188,20 @@ async function start() {
   async function sessionOf(id: string): Promise<SessionState | null> {
     const connection = await servers.kept.get(id);
     if (!connection?.account.subject) return null;
-    if (cleanUp.has(id)) return "signed-out";
+    const ending = cleanUp.get(id);
+    if (ending) return ending === "undo" ? "expired" : "signed-out";
     const result = await openSession(connection);
     if (result.ok) return result.value.expiresAt ? "renewed" : "ready";
     switch (result.reason) {
       case "busy": case "too-old": case "storage": return result.reason;
-      // Signing out deletes the tokens. When the server ends the sign-in, they are still here.
-      case "signed-out": case "wrong-account": return await servers.kept.readTokens(id).catch(() => null) ? "expired" : "signed-out";
+      // Not by the person, who is asked above.
+      case "signed-out": case "wrong-account": return "expired";
       default: return "down";
     }
   }
 
   async function keepSignedIn() {
-    for (const { id, account } of await servers.kept.list()) if (account.subject && !cleanUp.has(id)) void signIn.keepAlive(id);
+    for (const { id, account } of await servers.kept.list()) if (account.subject && !cleanUp.get(id)) void signIn.keepAlive(id);
   }
 
   function toFront() {
@@ -247,7 +248,7 @@ async function start() {
         reached: async () => "found" in await checkServer(current.baseUrl, true, read),
         session: () => sessionOf(id),
         account: async () => (await servers.kept.get(id))?.account.subject,
-        signOut: () => signOut(id).noted,
+        signOut: () => endNow(id, "sign-out").noted,
         signIn: () => { if (server.view === front()) ownView.show("sign-in"); },
         onTrouble: trouble => {
           if (views.get(id) !== server) return;
@@ -296,27 +297,29 @@ async function start() {
   /** Takes a server out of the list at once, then clears all that the app stored for it. */
   function remove(id: string) {
     return leave(id, (async () => {
-      if (!await servers.remove(id)) return;
+      if (!(await servers.connections()).some(item => item.id === id)) return;
+      // First, so that the next start removes it even if the list cannot be written now.
       await cleanUp.add(id, "remove");
+      await servers.remove(id);
       const forgotten = leave(id, finish(id, "remove"));
       try { await update(); } finally { await forgotten; }
     })());
   }
 
   /** Ends a person's sign-in. The server stays in the list. `noted` is false without a person. From then on nothing brings the sign-in back, and `ended` comes after the server's answer. */
-  function signOut(id: string) {
+  function endNow(id: string, ending: "sign-out" | "undo") {
     const noted = (async () => {
       if (!(await servers.kept.get(id))?.account.subject) return false;
-      await cleanUp.add(id, "sign-out");
+      await cleanUp.add(id, ending);
       return true;
     })();
-    return { noted, ended: leave(id, noted.then(async person => { if (person) await finish(id, "sign-out"); })) };
+    return { noted, ended: leave(id, noted.then(async person => { if (person) await finish(id, ending); })) };
   }
 
-  /** Does what the clean-up list says about a connection. */
+  /** Does what the clean-up list says about a connection. Once the tokens are gone, a sign-out asks the server nothing more. */
   async function finish(id: string, ending: Ending) {
     await (ending === "remove" ? forget(id) : endSignIn(id));
-    await cleanUp.done(id, ending);
+    if (ending !== "sign-out") await cleanUp.done(id, ending);
   }
 
   /** On the server, which is asked once, and here in any case, also if the keychain does not open. */

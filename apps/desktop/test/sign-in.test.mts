@@ -293,7 +293,7 @@ it("stays signed out after the person signs out in the interface", async () => {
   await eventually(() => shows("h1"), "Signed in to Reslope");
   await press("Open Reslope");
   await showsPage(1, "Owned 13");
-  assert.equal(listed().length, 1);
+  assert.deepEqual([listed().length, leftToDo()], [1, false]);
 });
 
 it("asks to sign in again after the server ended the connection", async () => {
@@ -437,8 +437,9 @@ for (const [ending, { act, shows: screen, listed: rows }] of Object.entries(endi
       await start();
       await eventually(() => shows("h1"), screen);
       if (answer === "late") assert.equal(await kept(), 1, "The screen waited for the server");
-      await eventually(leftToDo, false);
-      assert.deepEqual([await kept(), listed().length, calls(session), await shows("h1")], [0, rows, sessions, screen]);
+      // The app says "Signed out" until the next sign-in.
+      await eventually(async () => [await kept(), leftToDo()], [0, ending === "a sign-out"]);
+      assert.deepEqual([listed().length, calls(session), await shows("h1")], [rows, sessions, screen]);
       // A server that does not answer keeps the approval until it runs out.
       server.answerInstead(null);
       assert.equal((await owner.connections()).length, others.length + (answer === "not at all" ? 1 : 0));
@@ -475,8 +476,103 @@ it("quits soon although the server does not answer, and finishes the sign-out at
   assert.deepEqual([await kept(), leftToDo()], [1, true]);
   await start();
   await eventually(() => shows("h1"), "Signed out of Reslope");
+  await eventually(kept, 0);
+  assert.equal((await owner.connections()).length, approvals - 1);
+});
+
+it("signs out while the server cannot be reached, and asks it nothing about that later", async () => {
+  await startFresh();
+  await signIn();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  const asked = () => ["/oauth/revoke", "/oauth/token", "/api/v1/auth/app-session"].map(path => ofApp(path).length), before = asked();
+  await server.reachable(false);
+  try {
+    await ask("run", 1, `void fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => {})`);
+    await eventually(() => shows("h1"), "Signed out of Reslope");
+    await eventually(kept, 0);
+    await eventually(() => ask("jar", 1), []);
+  } finally { await server.reachable(true); }
+  await stop();
+  await start();
+  await eventually(() => shows("h1"), "Signed out of Reslope");
+  await quiet();
+  assert.deepEqual(asked(), before);
+});
+
+it("says that the person signed out only if they did, also after a sign-in that did not work out", async () => {
+  await startFresh();
+  const owner = await signIn(), session = "/api/v1/auth/app-session", expired = "Sign in to Reslope again", signedOut = "Signed out of Reslope";
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  async function signInAgain() {
+    const count = opened.length;
+    await press("Sign in");
+    await fetch(await owner.approve(await browserOpens(count)));
+    await eventually(() => shows("h1"), "Signed in to Reslope");
+  }
+  /** Approves a sign-in whose session does not open. Returns what the app says then, and after a restart. */
+  async function tryInVain(cancel: boolean) {
+    const others = await owner.connections(), before = ofApp(session).length, count = opened.length, held: ServerResponse[] = [];
+    await press("Sign in");
+    const back = await owner.approve(await browserOpens(count));
+    server.answerInstead((path, response) => path === session && !!(cancel ? held.push(response) : response.writeHead(500).end()));
+    try {
+      await fetch(back);
+      await eventually(() => ofApp(session).length > before, true);
+      if (!cancel) await eventually(() => shows("h1"), `No answer from ${host()}`);
+      await press("Cancel");
+      // The server goes away. Chromium can ask it once more by itself.
+      server.answerInstead((path, response) => path === session && !!response.destroy());
+      for (const response of held) response.destroy();
+      await eventually(kept, 0);
+      await eventually(owner.connections, others);
+    } finally { server.answerInstead(null); }
+    const title = await shows("h1");
+    await stop();
+    await start();
+    await eventually(async () => [expired, signedOut].includes(await shows("h1")), true);
+    return [title, await shows("h1"), leftToDo()];
+  }
+  await owner.disconnect((await owner.connections())[0].id);
+  await ask("run", 1, `void location.assign("/?scope=public")`);
+  await eventually(() => shows("h1"), expired);
+  for (const cancel of [false, true]) assert.deepEqual(await tryInVain(cancel), [expired, expired, false]);
+
+  await signInAgain();
+  await stop();
+  writeFileSync((await filesOf(join(profile, "sign-ins")))[0], "damaged");
+  await start();
+  await eventually(() => shows("h1"), expired);
+
+  await signInAgain();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await pressSignOut();
+  await eventually(() => shows("h1"), signedOut);
+  await eventually(kept, 0);
+  for (const cancel of [false, true]) assert.deepEqual(await tryInVain(cancel), [signedOut, signedOut, true]);
+});
+
+it("removes a server although the list cannot be written", async () => {
+  await startFresh();
+  await signIn();
+  await stop();
+  const path = join(profile, "servers.json"), blocked = path + ".next", list = JSON.parse(readFileSync(path, "utf8"));
+  list.connections.push({ ...list.connections[0], id: "other", label: "Other", baseUrl: "http://127.0.0.1:9", account: {} });
+  writeFileSync(path, JSON.stringify(list));
+  mkdirSync(join(blocked, "in the way"), { recursive: true });
+  await start();
+  await ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
+  await press("Remove Reslope");
+  await press("Remove");
+  await eventually(kept, 0);
+  assert.deepEqual([listed().length, leftToDo()], [2, true]);
+  await kill();
+  rmSync(blocked, { recursive: true });
+  await start();
+  await eventually(() => listed().map(({ label }) => label), ["Other"]);
   await eventually(leftToDo, false);
-  assert.deepEqual([await kept(), (await owner.connections()).length], [0, approvals - 1]);
 });
 
 it("starts with a clean-up list that is damaged or cannot be written, and still signs out", async () => {
@@ -498,7 +594,8 @@ it("starts with a clean-up list that is damaged or cannot be written, and still 
   await eventually(kept, 0);
   await stop();
   await start();
-  await eventually(() => shows("h1"), "Signed out of Reslope");
+  // Nothing says any more that it was the person.
+  await eventually(() => shows("h1"), "Sign in to Reslope again");
 });
 
 it("adds nothing when the person declines or cancels, and stops listening", async () => {

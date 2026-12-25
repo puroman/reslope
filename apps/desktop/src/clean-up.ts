@@ -1,17 +1,19 @@
 import { readFile, rm } from "node:fs/promises";
 import { replaceFile } from "./store";
 
-/** What still has to end: only the sign-in of a connection, or everything about it. */
-export type Ending = "sign-out" | "remove";
+/** What still has to end: a sign-in that did not work out, the sign-in of a person who signed out, or everything about a connection. A later one covers those before it. */
+const endings = ["undo", "sign-out", "remove"] as const;
+export type Ending = typeof endings[number];
 
 /**
- * The connections that a person signed out or removed, until that is done, so that the next start can finish it. The file holds only their ids, and
- * exists only while there are some. If it cannot be written, the app still ends everything in this run. If it is damaged, a connection stays as it was.
+ * What has to end for a connection, until that is done, so that the next start can finish it. A sign-out stays until the next sign-in, because the app
+ * says so meanwhile. The file holds only ids, and exists only while there are some. If it cannot be written, the app still ends everything in this run.
+ * If it is damaged, a connection stays as it was.
  */
 export async function createCleanUp(path: string) {
   const left = new Map<string, Ending>();
   try {
-    for (const [id, ending] of JSON.parse(await readFile(path, "utf8"))) if (ending === "sign-out" || ending === "remove") left.set(String(id), ending);
+    for (const [id, ending] of JSON.parse(await readFile(path, "utf8"))) if (endings.includes(ending)) left.set(String(id), ending);
   } catch { /* There is none, or it is damaged. */ }
 
   let saved: Promise<unknown> = Promise.resolve();
@@ -19,15 +21,17 @@ export async function createCleanUp(path: string) {
 
   return {
     left: () => [...left],
-    has: (id: string) => left.has(id),
+    get: (id: string) => left.get(id),
     /** Call it before the server is asked. */
     async add(id: string, ending: Ending) {
-      if (left.get(id) !== "remove") left.set(id, ending);
+      const before = left.get(id);
+      if (!before || endings.indexOf(ending) > endings.indexOf(before)) left.set(id, ending);
       await save();
     },
-    /** A removal that began meanwhile stays. */
-    async done(id: string, ending: Ending) {
-      if (left.get(id) === ending) left.delete(id);
+    /** Any other ending that began meanwhile stays. */
+    async done(id: string, ...done: Ending[]) {
+      const now = left.get(id);
+      if (now && done.includes(now)) left.delete(id);
       await save();
     },
   };

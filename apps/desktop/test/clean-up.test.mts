@@ -21,18 +21,20 @@ it("keeps what still has to end for the next start, and no file when nothing is 
   assert.equal(await readFile(path, "utf8"), '[["one","sign-out"],["two","remove"]]');
   assert.equal((await stat(path)).mode & 0o777, 0o600);
   const next = await createCleanUp(path);
-  assert.deepEqual([next.left(), next.has("one"), next.has("three")], [list.left(), true, false]);
+  assert.deepEqual([next.left(), next.get("one"), next.get("three")], [list.left(), "sign-out", undefined]);
   await Promise.all([next.done("one", "sign-out"), next.done("two", "remove")]);
   assert.deepEqual([next.left(), existsSync(path)], [[], false]);
 });
 
-it("does not take the end of a sign-out for the end of a removal", async () => {
-  const list = await createCleanUp(path);
-  await list.add("one", "sign-out");
-  await list.add("one", "remove");
-  await list.add("one", "sign-out");
-  await list.done("one", "sign-out");
-  assert.deepEqual((await createCleanUp(path)).left(), [["one", "remove"]]);
+it("does not take the end of one thing for the end of another that covers it", async () => {
+  for (const [less, more] of [["undo", "sign-out"], ["sign-out", "remove"], ["undo", "remove"]] as const) {
+    const list = await createCleanUp(path);
+    for (const ending of [less, more, less]) await list.add("one", ending);
+    await list.done("one", less);
+    assert.deepEqual((await createCleanUp(path)).left(), [["one", more]]);
+    await list.done("one", "undo", more);
+    assert.deepEqual(list.left(), []);
+  }
 });
 
 it("starts with a damaged file, and works without one that it can write", async () => {
@@ -44,7 +46,7 @@ it("starts with a damaged file, and works without one that it can write", async 
   await mkdir(join(path, "in the way"), { recursive: true });
   const list = await createCleanUp(path);
   await list.add("one", "sign-out");
-  assert.equal(list.has("one"), true);
+  assert.equal(list.get("one"), "sign-out");
   await list.done("one", "sign-out");
-  assert.equal(list.has("one"), false);
+  assert.equal(list.get("one"), undefined);
 });

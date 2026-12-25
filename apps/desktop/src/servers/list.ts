@@ -74,8 +74,9 @@ export async function createServers(store: ConnectionStore, secrets: SecretStore
       leaving.add(id);
       if (currentId !== id) return true;
       const [next] = await connections();
-      if (next) await open(next.id);
-      else currentId = null;
+      currentId = next?.id ?? null;
+      // Without this the next start shows the first one left, too.
+      if (next) await open(next.id).catch(() => {});
       return true;
     },
 
