@@ -389,6 +389,8 @@ it("copies the database before a new version opens it, and puts the copy back if
 it("does not count half a copy, and goes on when the app ended while the copy was put back", async () => {
   const half = join(library, "database-18.copy-abcdef");
   mkdirSync(half);
+  // This one has the name of a whole copy, and no version has said that it is from now.
+  mkdirSync(join(library, "database-18.before-update"));
   const next = open(data, { from: version("9.1.0") });
   await next.next("running");
   await intact(next);
@@ -407,21 +409,56 @@ it("does not count half a copy, and goes on when the app ended while the copy wa
   await last.quit();
 });
 
+/** A version whose server does not start, until `repair` gives it the real one. */
+function broken(release: string) {
+  const from = version(release, "console.error('It does not start'); process.exit(1)"), server = "server/app/local/local-server.mjs";
+  return { from, repair: () => writeFileSync(join(from, server), readFileSync(join(parts, server))) };
+}
+
+it("goes on when the old copy cannot be removed, and leaves no half copy that counts", async () => {
+  const { from, repair } = broken("9.1.5"), next = open(data, { from, pauses: "1" });
+  assert.notEqual((await next.next("stopped")).before, undefined);
+  // Its files can be removed, and those in this folder not.
+  chmodSync(join(library, "database-18.before-update/base"), 0o500);
+  repair();
+  next.say("start");
+  await next.next("running");
+  await intact(next);
+  const left = () => inside().filter(name => !whole.includes(name));
+  await until(() => next.log().includes("An old copy of the database is still there"), next.log);
+  assert.match(left().join(), /^database-18\.copy-\w+$/);
+  await next.quit();
+  chmodSync(join(library, left()[0], "base"), 0o700);
+  const last = open(data, { from });
+  await last.next("running");
+  await until(() => !left().length, () => inside().join());
+  await intact(last);
+  await last.quit();
+});
+
 it("opens the library without a copy only when the person says so", async () => {
   // Nobody can read this file, and the database does not need it.
   const odd = join(library, "database-18/odd");
   writeFileSync(odd, "");
   chmodSync(odd, 0);
-  const next = open(data, { from: version("9.2.0") }), stopped = await next.next("stopped");
+  const { from, repair } = broken("9.2.0"), next = open(data, { from, pauses: "1" }), stopped = await next.next("stopped");
   assert.deepEqual([stopped.reason, stopped.restarts, stopped.before], ["no-copy", 0, undefined], next.log());
   assert.deepEqual(inside(), whole);
   next.say("start");
   assert.equal((await next.next("stopped")).reason, "no-copy");
   next.say("no-copy");
+  assert.equal((await next.next("stopped")).reason, "failed");
+  // This version may have changed the database by now, so a copy would not be from before the update.
+  rmSync(odd, { force: true });
+  next.say("start");
+  const again = await next.next("stopped");
+  assert.deepEqual([again.reason, again.before], ["failed", undefined], next.log());
+  assert.deepEqual(inside(), whole);
+  repair();
+  next.say("start");
   await next.next("running");
   await intact(next);
   await next.quit();
-  rmSync(odd, { force: true });
   assert.deepEqual(inside(), whole);
 });
 
@@ -446,10 +483,10 @@ it("does not copy while another app has the library open, and stops a copy with 
 });
 
 /** A small disk of its own. Only a Mac lets everybody make one. */
-async function onDisk(name: string, work: (disk: string) => Promise<void>, system = "APFS") {
+async function onDisk(name: string, work: (disk: string) => Promise<void>, system = "APFS", size = "200m") {
   const image = join(temporary, name + ".dmg"), disk = join(temporary, name);
   mkdirSync(disk);
-  execFileSync("hdiutil", ["create", "-quiet", "-size", "200m", "-fs", system, "-volname", "reslope-test", image]);
+  execFileSync("hdiutil", ["create", "-quiet", "-size", size, "-fs", system, "-volname", "reslope-test", image]);
   execFileSync("hdiutil", ["attach", "-quiet", "-nobrowse", "-mountpoint", disk, image]);
   try { await work(disk); } finally {
     // The system itself may still look at the new files, and then the disk is busy.
@@ -476,12 +513,27 @@ it("opens a library after a first start that had too little space, however littl
   }
 }));
 
+it("takes no space for a copy on a disk of a Mac", onMac, () => onDisk("shares", async disk => {
+  const free = () => { const { bavail, bsize } = statfsSync(disk); return bavail * bsize / 1e6; };
+  await (await start(disk)).quit();
+  const before = free(), app = open(disk, { from: broken("9.3.5").from, pauses: "1" });
+  await app.next("stopped");
+  const copy = join(disk, "My Library/database-18.before-update"), size = parseInt(execFileSync("du", ["-sk", copy], { encoding: "utf8" })) / 1000;
+  // What the new version writes takes some. A full copy takes all of its size.
+  assert.ok(size > 40 && before - free() < size / 2, `${size} MB, and ${before - free()} MB less are free`);
+  await app.quit();
+  // Large enough for a full copy too, so that the test measures and does not just run out of space.
+}, "APFS", "500m"));
+
 it("says that there is too little space for a copy, before it begins one", onMac, () => onDisk("old", async disk => {
   await (await start(disk)).quit();
+  const { bavail, bsize } = statfsSync(disk), fill = join(disk, "fill");
+  execFileSync("mkfile", [`${Math.floor(bavail * bsize / 1e6) - 60}m`, fill]);
   // This kind of disk cannot share the bytes of two files.
   const next = open(disk, { from: version("9.4.0") }), stopped = await next.next("stopped");
   assert.deepEqual([stopped.reason, stopped.restarts], ["no-room", 0], next.log());
   assert.match(next.log(), /There is no copy of the database: It takes \d+ bytes, and only \d+ are free/);
+  rmSync(fill);
   next.say("no-copy");
   await next.next("running");
   assert.equal((await next.ask("/feed")).status, 200);

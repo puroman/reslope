@@ -183,6 +183,19 @@ for (const command of ["publish", "update"] as const) {
       expect(versions()).toHaveLength(count);
     });
 
+  if (command === "update") for (const access of [true, false])
+    it("update" + (access ? " --visibility" : "") + " on another machine never takes the result of another artifact for its own", async ({ dir, server }) => {
+      const { repeat, versions, page } = await interrupted(dir, server, command, { arrives: false, access });
+      const api = new ReslopeClient({ baseUrl: server.url, token: process.env.RESLOPE_TOKEN }), other = await api.createPaste("<p>Other</p>"), count = versions().length;
+      forget(dir);
+      server.state.uploads.clear();
+      const result = { slug: other.slug, versionId: "ver_other", url: "/s/" + other.slug };
+      const refused = await repeat(between(noAnswer, operation({ status: "completed", result })));
+      expect(refused).toMatchObject({ code: 4, value: undefined, error: { code: "idempotency_conflict", message: expect.stringContaining("already used for another artifact, " + other.slug) } });
+      expect(refused.error.message).toContain("published nothing to " + page().slug);
+      expect(versions()).toHaveLength(count);
+    });
+
   it(command + " on another machine does not trust a 404 that is not the server's own", async ({ dir, server }) => {
     const { repeat, versions, count } = await interrupted(dir, server, command, { arrives: false });
     forget(dir);

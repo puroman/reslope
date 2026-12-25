@@ -11,7 +11,7 @@ import { admittedMainPasscode, managedMainPasscode } from "@/lib/main-passcode";
 import { authorizePreview } from "@/lib/preview-access";
 import { previewSecret, rotatePreviewSecret } from "@/lib/preview-secret";
 import { mintSession } from "@/lib/session";
-import { canReadSite, canReadVersion } from "@/lib/share";
+import { canReadSite, canReadVersion, couldReadSite } from "@/lib/share";
 import { createSite } from "@/lib/sites";
 import { account, origin, route, workspace } from "./fixtures/administration";
 
@@ -153,7 +153,11 @@ it.each(["duplicate", "damaged", "13 hours old"] as const)("rejects a proof that
 it.each(["existing cookie", "fresh unlock"])("a takedown blocks a visitor's %s", async method => {
   const item = await admitted();
   await rbacQuery("UPDATE sites SET taken_down_at=$1 WHERE id=$2", [Date.now(), item.id]);
-  if (method === "existing cookie") expect(await admittedMainPasscode(item.visitor, await item.current())).toBeNull();
+  if (method === "existing cookie") {
+    const site = await item.current();
+    expect(await admittedMainPasscode(item.visitor, site)).toBeNull();
+    expect([await couldReadSite(item.visitor, site), await couldReadSite(item.visit(""), site)]).toEqual([true, false]);
+  }
   else expect((await item.submit({ passcode: item.passcode })).status).toBe(404);
 });
 

@@ -245,8 +245,9 @@ export function getOauthToken(id: string): Promise<OauthToken | null> {
   return first(toOauthToken, "SELECT * FROM oauth_tokens WHERE id=$1", id);
 }
 
-export async function touchOauthToken(id: string, now = Date.now()): Promise<void> {
-  await rbacQuery("UPDATE oauth_tokens SET last_used_at=$1 WHERE id=$2 AND revoked_at IS NULL", [now, id]);
+/** False if the token has ended meanwhile. */
+export async function touchOauthToken(id: string, now = Date.now()): Promise<boolean> {
+  return (await rbacQuery("UPDATE oauth_tokens SET last_used_at=$1 WHERE id=$2 AND revoked_at IS NULL RETURNING id", [now, id])).length > 0;
 }
 
 /** Same answers as `redeemOauthCode`. A revoked token counts as reused. */
@@ -255,6 +256,21 @@ export async function consumeOauthRefreshToken(id: string, now = Date.now()): Pr
     "UPDATE oauth_tokens SET revoked_at=$2 WHERE id=$1 AND kind='refresh' AND revoked_at IS NULL AND expires_at>$2 RETURNING *", id, now);
   const token = fresh ?? await first(toOauthToken, "SELECT * FROM oauth_tokens WHERE id=$1 AND kind='refresh' AND revoked_at IS NOT NULL", id);
   return token && { token, reused: !fresh };
+}
+
+/**
+ * Lets a used refresh token be used again if nobody has used the pair it was exchanged for, and ends that access token.
+ * A renewal gives its new tokens the time at which it ends the old one, and that is how the pair is found.
+ */
+export async function repeatOauthRefreshToken(id: string, now = Date.now()): Promise<boolean> {
+  const unused = await rbacQuery(
+    `UPDATE oauth_tokens SET revoked_at=$2 WHERE kind='access' AND revoked_at IS NULL AND last_used_at IS NULL
+       AND EXISTS (SELECT 1 FROM oauth_tokens used WHERE used.id=$1 AND used.kind='refresh' AND used.grant_id=oauth_tokens.grant_id AND used.revoked_at=oauth_tokens.created_at)
+       AND EXISTS (SELECT 1 FROM oauth_tokens next WHERE next.kind='refresh' AND next.grant_id=oauth_tokens.grant_id AND next.created_at=oauth_tokens.created_at
+         AND next.revoked_at IS NULL AND next.expires_at>$2) RETURNING id`, [id, now]);
+  if (!unused.length) return false;
+  await rbacQuery("UPDATE oauth_tokens SET revoked_at=$2 WHERE id=$1", [id, now]);
+  return true;
 }
 
 export async function revokeOauthToken(id: string, now = Date.now()): Promise<boolean> {
@@ -285,7 +301,8 @@ export async function pruneOauth(now = Date.now()): Promise<number> {
   const requests = await rbacQuery(
     `DELETE FROM oauth_authorizations WHERE expires_at<$1
        AND NOT (${opensSession("scope")} AND EXISTS (${renewable("oauth_authorizations.grant_id")})) RETURNING id`, [now - DAY, now]);
-  const tokens = await rbacQuery("DELETE FROM oauth_tokens WHERE expires_at<$1 OR revoked_at<$2 RETURNING id", [now - DAY, now - 7 * DAY]);
+  // A renewal can be repeated for as long as the tokens are here that show nobody used its answer.
+  const tokens = await rbacQuery("DELETE FROM oauth_tokens WHERE expires_at<$1 OR revoked_at<$1 RETURNING id", [now - 7 * DAY]);
   const clients = await rbacQuery(
     `DELETE FROM oauth_clients WHERE (last_used_at IS NULL AND created_at<$1)
        OR (last_used_at<$2 AND NOT EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.client_id=oauth_clients.id)) RETURNING id`,

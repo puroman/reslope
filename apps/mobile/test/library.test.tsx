@@ -395,12 +395,13 @@ describe("the page of a library", () => {
     const fails = (statusCode: number) => act(async () => { webView.told.onHttpError!({ nativeEvent: { statusCode } } as never); await settled(); });
     afterEach(() => window.history.replaceState(null, "", "/"));
 
-    it("shows the artifact and nothing of the app, not even words", async () => {
+    it("shows the artifact and nothing of the app but one button without words", async () => {
       await add("alex");
       await visit("slug=a&title=Title+of+a&version=v3");
       await comes();
       assert.match(frame()!, /\/api\/preview\/a~key/);
-      assert.deepEqual([text(), document.querySelector("[role=button]"), addresses()], ["Title of a", null, ["alex a?v=v3"]]);
+      const buttons = [...document.querySelectorAll("button, [role=button]")].map(each => [each.getAttribute("aria-label"), each.textContent]);
+      assert.deepEqual([text(), buttons, addresses()], ["Title of a", [["Show controls", ""]], ["alex a?v=v3"]]);
     });
 
     it("opens the newest version if the one on the card is not there any more", async () => {
