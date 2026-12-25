@@ -26,9 +26,9 @@ svg { flex: none; display: block; }
 :is(.switch, .back):hover { background: var(--row-hover); }
 .switch[aria-expanded="true"] { background: var(--row-press); }
 .switch > * { overflow: hidden; text-overflow: ellipsis; }
-.switch b { font: var(--ui-strong); }
+/* A long account does not squeeze a short name. */
+.switch b { flex: none; max-width: 50%; font: var(--ui-strong); }
 .switch span { color: var(--color-text-secondary); font: var(--small); }
-.switch[data-alone] b { color: var(--color-text-secondary); font: var(--ui); }
 .back > span { overflow: hidden; text-overflow: ellipsis; }
 .back { gap: 6px; color: var(--color-text-secondary); font: var(--ui-strong); }
 .back:hover { color: var(--foreground); }
@@ -115,10 +115,15 @@ svg { flex: none; display: block; }
 .menu .conn svg { margin-top: 1px; }
 .menu .on { color: var(--foreground); }
 .menu .off { visibility: hidden; }
+.menu .server { display: flex; align-items: baseline; gap: 7px; padding: 6px 9px 2px 34px; }
+.menu .under { padding-block: 4px; }
+.menu .under .what { padding-left: 12px; }
+/* Accounts can differ only at their end. */
+.menu .under .what span { white-space: normal; overflow-wrap: anywhere; }
 .what { display: flex; align-items: baseline; gap: 7px; }
-.what > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.what b { flex: none; max-width: 60%; font: var(--ui-strong); }
-.what small { color: var(--color-text-secondary); font: var(--small); line-height: 18px; }
+.what > *, .server > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.what b, .server b { flex: none; max-width: 60%; font: var(--ui-strong); }
+.what small, .server small { color: var(--color-text-secondary); font: var(--small); line-height: 18px; }
 
 .scrim { position: fixed; inset: 0; z-index: 2; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 24px; background: var(--color-scrim); -webkit-app-region: no-drag; }
 /* A long name or address scrolls above the buttons, which always stay in view. */

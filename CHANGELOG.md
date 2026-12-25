@@ -27,6 +27,8 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Changed
 
+- **The desktop app says which account you are using.** The account stands next to the server's name at the top, and "Sign in" is always for that one. ([details](apps/desktop/README.md))
+- **Clearer sign-in screens in the desktop app.** They say when the app finishes your sign-in, how long a busy server wants you to wait, and that nothing was added after you declined. ([details](apps/desktop/README.md#how-signing-in-works), [#282](https://github.com/puroman/reslope/issues/282))
 - **The library is much simpler.** The sidebar has search, six places, your folders and one closed group of tags. A card shows its picture, title, who can open it, whose it is and when it changed. Its "…" menu has Share, Pin, Move to folder and Delete. Everything else about an artifact is in the reader or a command away. Old addresses with filters still open.
 - **The list is a real choice now, also on a phone.** It replaces the table and the feed. Display has Grid, List, Recently updated and Title A–Z.
 - **With an account, you see who will be able to open an upload before you send it.** One sentence follows your own sharing default, or that of your shared library.
@@ -38,6 +40,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Fixed
 
+- **What you end in the desktop app stays ended.** After you sign out, remove a server or cancel a sign-in, the app finishes the job at its next start if it was closed or crashed before the end. ([#245](https://github.com/puroman/reslope/issues/245), [#246](https://github.com/puroman/reslope/issues/246))
+- **The desktop app keeps your work when a session ends.** It opens a new session without loading the page again, so an open dialog, a chosen file or an unfinished comment stays. ([#279](https://github.com/puroman/reslope/issues/279))
+- **"Remove" in the desktop app always removes the server on the screen.** If two signed-out servers had the same name and you used the same email on both, it could remove the other one.
+- **The desktop app no longer gets stuck on "Loading…"** when it is started on a busy computer.
 - **The shortcuts in the library have the names of your own keyboard.** Outside macOS it says Ctrl K instead of ⌘K.
 - **A long title or server name no longer breaks the top of the library.** On a phone, "Public" was cut to "P…", and a server name could turn the text around it to the other direction.
 - **Back in the browser returns to the place before in the library.** Before, a place, folder or tag from the sidebar replaced the one you came from.

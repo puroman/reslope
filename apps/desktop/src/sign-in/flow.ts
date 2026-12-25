@@ -86,11 +86,13 @@ export function createSignInFlow(host: Host) {
     const listener = await host.listen(returned => new Promise((answer, fail) => host.hold(target, take(returned, answer).catch(fail))));
     async function take(returned: string, answer: (right: boolean) => void) {
       // Other programs on this computer can call too.
-      if (attempt && stateIn(returned) === stateIn(attempt.address)) set({ step: "finishing" });
+      if (attempt && !accepted && stateIn(returned) === stateIn(attempt.address)) set({ step: "finishing" });
       const result = await attempt?.finish(returned);
+      // The browser can come twice, for example when its page is loaded again. Only the first return counts.
+      if (accepted) return answer(false);
       if (!result || !result.ok && result.reason === "invalid-return") {
         // It had the right secret and was wrong all the same, so the browser can still come.
-        if (!accepted && mine.state.step === "finishing") set({ step: "waiting" });
+        if (mine.state.step === "finishing") set({ step: "waiting" });
         return answer(false);
       }
       accepted = true;
