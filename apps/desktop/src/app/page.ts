@@ -43,7 +43,10 @@ const button = (label: Child, look: string, click: () => void, properties: Prope
 
 let state: State = { servers: [], trouble: null, sidebar: null, signingIn: null, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
-let form: { address: string; problem?: Problem; shown?: string; release?: string; checking?: boolean } = { address: "" };
+/** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
+let form: { address: string; problem?: Problem | "unsaved"; shown?: string; release?: string; status?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
+/** A line at the bottom that goes away by itself. */
+let toast = "", toasted: ReturnType<typeof setTimeout> | undefined;
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
 /** How often the main process has sent the state by itself. */
@@ -55,6 +58,7 @@ async function refresh() {
 }
 
 const current = () => state.servers.find(server => server.current);
+const signingIn = () => form.starting ?? state.signingIn;
 const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 
 function go(next: typeof screen) {
@@ -65,20 +69,43 @@ function go(next: typeof screen) {
   menu = false;
   asking = null;
   form = { address: "" };
+  toast = "";
   draw();
   document.querySelector<HTMLElement>("[data-first]")?.focus();
 }
 
-/** Starts a sign-in and shows it. If the person is still signed in, there is none, and the server shows. */
-async function signIn(start: () => Promise<void>) {
+/** Starts a sign-in and shows it, with an account from the first moment. If the person is still signed in, there is none, and the server shows. */
+async function signIn(start: () => Promise<void>, account?: Account, another = false) {
   const mine = ++turn;
   form = { ...form, checking: true };
+  if (account) {
+    form.starting = { step: "starting", name: account.name, address: account.address, expected: another ? undefined : account.account, another, isNew: false };
+    screen = "sign-in";
+    menu = false;
+  }
   draw();
   await start();
   await refresh();
   // What came in between has already stopped this one, and may have started another.
   if (mine !== turn) return;
   go(state.signingIn ? "sign-in" : null);
+}
+
+/** Asks the server on the screen again. Its page comes back by itself. */
+async function tryAgain() {
+  const mine = ++turn;
+  form = { ...form, checking: true };
+  toast = "";
+  draw();
+  const ready = await app.retry();
+  await refresh();
+  if (mine !== turn) return;
+  form = { address: "" };
+  clearTimeout(toasted);
+  toast = !ready && state.trouble === "down" ? t("{name} still can’t be reached", { name: current()?.name ?? "" }) : "";
+  if (toast) toasted = setTimeout(() => { toast = ""; draw(); }, 4000);
+  draw();
+  if (document.activeElement === document.body) focusFirst();
 }
 
 function openServer(id: string) {
@@ -90,7 +117,7 @@ function openServer(id: string) {
 function switchAccount() {
   const server = current();
   if (server?.shared) toggleMenu(true);
-  else if (server) void signIn(() => app.addAccount(server.id));
+  else if (server) void signIn(() => app.addAccount(server.id), server, true);
 }
 
 function toggleMenu(on: boolean) {
@@ -104,22 +131,21 @@ async function submit(address: string, allowInsecureHttp: boolean) {
   const mine = ++turn;
   form = { ...form, address, checking: true };
   draw();
-  let result: Awaited<ReturnType<Bridge["check"]>>;
-  try {
-    result = await app.check(address, allowInsecureHttp);
-    if (mine !== turn) return;
-    if (!("problem" in result)) {
-      if (result.signIn) return await signIn(app.add);
-      await app.add();
-      if (mine === turn) go(null);
-      return;
-    }
-  } catch { result = { problem: "invalid", address }; }
+  const result = await app.check(address, allowInsecureHttp).catch(() => ({ problem: "invalid" as const, address, release: undefined, status: undefined }));
   if (mine !== turn) return;
-  form = { address, problem: result.problem, shown: result.address, release: result.release };
+  if ("problem" in result) form = { address, problem: result.problem, shown: result.address, release: result.release, status: result.status };
+  else if (result.signIn) return signIn(app.add);
+  else {
+    const added = await app.add().then(() => true, () => false);
+    if (mine !== turn) return;
+    if (added) return go(null);
+    form = { address, problem: "unsaved" };
+  }
   draw();
-  const field = document.querySelector<HTMLInputElement>(result.problem === "insecure" ? "#allow" : "#address")!;
+  const field = document.querySelector<HTMLInputElement>(form.problem === "insecure" ? "#allow" : "#address")!;
   field.focus();
+  // In the smallest window the button is below the edge.
+  document.querySelector(".acts")!.scrollIntoView({ block: "nearest" });
   // The field is new, and its caret would be in front of the address.
   if (field.id === "address") field.setSelectionRange(field.value.length, field.value.length);
 }
@@ -130,7 +156,10 @@ const oldTitle = (release?: string) => release ? t("This server runs Reslope {re
 const oldText = t("The server has to be on version {version} or newer. Ask the person who runs it to update it. Until then, use it in your browser.", { version: oldest });
 const newTitle = t("This app is too old for this server"), newText = t("Update the app. Until then, use the server in your browser.");
 
-const problems: Record<Problem, [icon: string, title: string, text: string]> = {
+const unsaved: [icon: string, title: string, text: string] = ["circle-alert", t("The server couldn’t be saved"), t("The app can’t write its list of servers on this computer. Check that there is free space, then try again.")];
+
+const problems: Record<Problem | "unsaved", [icon: string, title: string, text: string]> = {
+  unsaved,
   invalid: ["circle-alert", t("This isn’t a web address"), t("Enter it as your browser shows it, for example team.example.test.")],
   insecure: ["lock-open", t("This address isn’t encrypted"), ""],
   unreachable: ["cloud-off", t("No answer from {address}"), t("Check the address and your connection. Some servers can only be reached on a company network or VPN.")],
@@ -144,8 +173,9 @@ const insecureText = () => state.mac
   ? t("Anyone on the network between this Mac and the server can read your pages and your sign-in. Use an https:// address if the server has one.")
   : t("Anyone on the network between this computer and the server can read your pages and your sign-in. Use an https:// address if the server has one.");
 
-function message(problem: Problem) {
-  const [name, title, text] = problems[problem];
+function message(problem: Problem | "unsaved") {
+  const { status } = form, [name, title, text] = !status ? problems[problem]
+    : ["circle-alert", t("{address} answers with error {status}", { status }), t("The server isn’t working right now. Try again in a few minutes, or ask the person who runs it.")];
   return h("div", { class: problem === "insecure" ? "msg warn" : "msg bad", role: "alert" }, icon(name),
     h("div", {}, h("b", {}, problem === "old" ? oldTitle(form.release) : t(title, { address: form.shown ?? "" })), h("span", {}, problem === "insecure" ? insecureText() : text)));
 }
@@ -167,7 +197,8 @@ function addScreen() {
   return card(h("h1", {}, t("Add a server")), h("p", {}, t("Enter the address you use for Reslope in the browser.")),
     h("form", { class: "card", submit: event => {
       event.preventDefault();
-      if (!checking && input.value.trim()) void submit(input.value, insecure && allow.checked && input.value === address);
+      if (!input.value.trim()) input.focus();
+      else if (!checking) void submit(input.value, insecure && allow.checked && input.value === address);
     } },
     h("div", { class: "field" }, h("label", { for: "address" }, t("Server address")), input),
     problem && !checking && message(problem),
@@ -192,7 +223,7 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
     case "busy": return say("circle-alert", "warn", t("{name} is busy", { name }), busyText());
     case "too-old": return say("circle-arrow-up", "warn", oldTitle(release), oldText);
     case "too-new": return say("circle-arrow-up", "warn", newTitle, newText);
-    case "storage": return say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.keychain
+    case "storage": return state.list === "unsaved" ? say(unsaved[0], "warn", unsaved[1], unsaved[2]) : say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.keychain
       ? t("The app keeps it only in a password store, such as GNOME Keyring or KWallet. This computer offers “{keychain}”, or the store is locked.", { keychain: state.keychain })
       : t("The app keeps it only in the system’s keychain, and the keychain can’t be used right now."));
     case "off": return say("circle-alert", "warn", t("Sign-in isn’t set up on this server"), t("Ask the person who runs the server to set up sign-in."));
@@ -211,7 +242,7 @@ function countDown() {
   const again = document.querySelector<HTMLButtonElement>("[data-wait]");
   if (!again) return;
   document.querySelector(".card > p")!.textContent = busyText();
-  again.disabled = !!wait();
+  again.disabled = !!wait() || !!form.checking;
 }
 const againButton = (step: string, again: () => void) => button(t("Try again"), "btn primary", again, { "data-first": true, "data-wait": step === "busy", disabled: step === "busy" && !!wait() });
 // At the end the button is ready for Enter.
@@ -222,14 +253,17 @@ setInterval(() => {
 
 /** In place of the interface, for a person whose session cannot be opened. */
 const stopped = (step: Extract<Trouble, "busy" | "too-old" | "too-new" | "storage">) =>
-  card(...reason(step, { name: "", address: "", ...current(), isNew: false }), h("div", { class: "acts" }, againButton(step, () => void app.retry())));
+  card(...reason(step, { name: "", address: "", ...current(), isNew: false }), h("div", { class: "acts" }, retryButton(t("Try again"), step === "busy")));
 
-const signInButton = () => h("button", { type: "button", class: "btn primary", disabled: form.checking, "data-first": true, click: () => void signIn(() => app.signIn(current()?.id ?? "")) },
-  form.checking && icon("loader-circle", 16, "spin"), form.checking ? t("Checking…") : t("Sign in"));
+/** The one thing to do on a screen. It says when the app is at it. */
+const mainButton = (label: string, click: () => void, waits = false) => h("button", { type: "button", class: "btn primary", disabled: form.checking || waits && !!wait(), "data-first": true, "data-wait": waits, click },
+  form.checking && icon("loader-circle", 16, "spin"), form.checking ? t("Checking…") : label);
+const signInButton = () => mainButton(t("Sign in"), () => void signIn(() => app.signIn(current()?.id ?? "")));
+const retryButton = (label: string, waits = false) => mainButton(label, () => void tryAgain(), waits);
 
 function signInScreen() {
   const back = button(t("Cancel"), "btn ghost", () => go(null));
-  const now = state.signingIn;
+  const now = signingIn();
   if (!now) {
     const { name = "", address = "" } = current() ?? {};
     return card(glyph("globe"), h("h1", {}, t("Sign in to {name}", { name })), h("p", {}, t("Your browser opens {address}. Sign in there and approve full access for Reslope. Then you return here.", { address })),
@@ -242,7 +276,7 @@ function signInScreen() {
       h("p", {}, another ? t("Sign in as the other account in your browser and approve full access for Reslope. Then you return here.")
         : expected ? t("Sign in to {name} as {expected} and approve full access for Reslope. Then you return here.", { name, expected })
         : t("We opened {address} in your browser. Sign in there and approve full access for Reslope. Then you return here.", { address })),
-      h("div", { class: "msg", role: "status" }, icon("loader-circle", 16, "spin"), h("span", {}, t("Waiting for your browser…"))),
+      h("div", { class: "msg", role: "status" }, icon("loader-circle", 16, "spin"), h("span", {}, open ? t("Waiting for your browser…") : t("Waiting for {address}…", { address }))),
       h("div", { class: "acts" }, button(t("Open the browser again"), "btn", () => void app.openBrowser(), { "data-first": true, disabled: !open }),
         !expected && button(t("Copy link"), "btn ghost", () => void app.copyAddress(), { disabled: !open }), back));
   }
@@ -286,6 +320,7 @@ function signedOut(expired: boolean) {
 
 const screens = {
   welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, t("Add a server to see your team’s work.")),
+    state.list === "damaged" && h("div", { class: "msg warn" }, icon("circle-alert"), h("span", {}, t("Your list of servers was damaged, so the app set it aside and started a new one."))),
     h("div", { class: "rows clip" }, h("button", { type: "button", class: "pick", "data-first": true, click: () => go("add") }, icon("server", 18),
       h("span", {}, h("b", {}, t("Add a server")), h("small", {}, t("You need its address and an account"))), icon("chevron-right")))),
   add: addScreen,
@@ -293,9 +328,9 @@ const screens = {
   // Nothing to press. It appears only when the page takes a while.
   loading: () => h("main", { class: "center" }, h("p", { class: "wait", role: "status" }, icon("loader-circle", 16, "spin"), t("Loading…"))),
   ended: () => card(glyph("circle-alert", "warn"), h("h1", {}, t("This page stopped working.")), h("p", {}, t("This can happen when the computer runs out of memory. The server isn’t affected.")),
-    h("div", { class: "acts" }, button(t("Reload page"), "btn primary", () => void app.retry(), { "data-first": true }))),
+    h("div", { class: "acts" }, retryButton(t("Reload page")))),
   down: () => card(glyph("cloud-off", "warn"), h("h1", {}, t("This server can’t be reached.")), h("p", {}, t("Nothing here can be read until it’s back.")),
-    h("div", { class: "acts" }, button(t("Try again"), "btn primary", () => void app.retry(), { "data-first": true }))),
+    h("div", { class: "acts" }, retryButton(t("Try again")))),
   "signed-out": () => signedOut(false),
   expired: () => signedOut(true),
   busy: () => stopped("busy"),
@@ -312,16 +347,17 @@ const screens = {
 
 /** A server with its accounts. */
 function serverSection(accounts: Account[]) {
-  const [{ id, name, address }] = accounts;
+  const [first] = accounts, { id, name, address } = first;
   return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h3", {}, name), h("p", {}, address)),
-    h("button", { type: "button", class: "btn sm", "aria-label": t("Add account on {address}", { address }), click: () => void signIn(() => app.addAccount(id)) }, icon("user-plus"), t("Add account"))),
-  h("div", { class: "rows" }, ...accounts.map(({ id, account, title, signedIn, saved }) => {
+    h("button", { type: "button", class: "btn sm", "aria-label": t("Add account on {address}", { address }), click: () => void signIn(() => app.addAccount(id), first, true) }, icon("user-plus"), t("Add account"))),
+  h("div", { class: "rows" }, ...accounts.map(entry => {
+    const { id, account, title, signedIn, saved } = entry;
     const person = signedIn !== undefined, who = account ?? t("No account");
     const about = person ? signedIn ? t("Signed in") : t("Signed out") : saved ? "" : t("Until you quit");
     const act = (label: string, look: string, named: string, click: () => void) => button(label, look + " sm", click, { "aria-label": named });
     return h("div", { class: "row", "data-id": id }, h("i", { class: "who", "aria-hidden": "true" }, person ? [...who][0].toUpperCase() : icon("server", 14)),
       h("div", { class: "main wrap" }, h("b", {}, ...breakable(who)), about && h("small", {}, about)),
-      person && !signedIn ? act(t("Sign in"), "btn", t("Sign in to {name}", { name: title }), () => void signIn(() => app.signIn(id))) : act(t("Open"), "btn", t("Open {name}", { name: title }), () => openServer(id)),
+      person && !signedIn ? act(t("Sign in"), "btn", t("Sign in to {name}", { name: title }), () => void signIn(() => app.signIn(id), entry)) : act(t("Open"), "btn", t("Open {name}", { name: title }), () => openServer(id)),
       signedIn && act(t("Sign out"), "btn ghost", t("Sign out of {name}", { name: title }), () => ask("sign-out", id)),
       button(icon("trash"), "btn ghost icon", () => ask("remove", id), { "aria-label": t("Remove {name}", { name: title }) }));
   })));
@@ -398,7 +434,7 @@ function dialog() {
     document.querySelector<HTMLElement>(screen ? `[data-id="${id}"] ${out ? ".btn.ghost" : ".icon"}` : "main .btn.ghost")?.focus();
   };
   const point = (drawing: string, text: string) => h("li", {}, icon(drawing), text);
-  return h("div", { class: "scrim" }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "asks" },
+  return h("div", { class: "scrim", click: event => { if (event.target === event.currentTarget) close(); } }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "asks" },
     h("div", { class: "body" }, h("h2", { id: "asks" }, out ? t("Sign out of {name}?", { name }) : person ? t("Remove this {name} account?", { name }) : t("Remove {name}?", { name })),
       h("p", { class: "lead" }, ...person && account ? breakable(account) : [address]), person && h("p", { class: "lead" }, address),
       h("ul", {}, point("server", t("The artifacts stay on the server.")),
@@ -447,7 +483,7 @@ function draw() {
   if (!screen) under[1].setAttribute("data-server", current()?.id ?? "");
   if (asks) for (const part of under) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
-  const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : [])];
+  const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : []), ...(toast ? [h("div", { class: "toast", role: "status" }, toast)] : [])];
   countDown();
   // Also in the parts on the screen, which then stay, with the focus and a click that has just begun.
   for (const part of [document, ...parts]) markNews(part);
@@ -468,7 +504,7 @@ function draw() {
   const cover = menu || !!screen;
   if (cover !== covered) void app.cover(covered = cover);
   // A screen that comes by itself is ready for Enter.
-  const step = name === "sign-in" ? state.signingIn?.step : undefined;
+  const step = name === "sign-in" ? signingIn()?.step : undefined;
   if (!menu && (name !== drawn || step !== drawnStep && document.activeElement === document.body)) focusFirst();
   drawn = name;
   drawnStep = step;

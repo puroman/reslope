@@ -591,6 +591,41 @@ const pretend = (instance: object, ...unknown: string[]) => server.answerInstead
 const tooOld = "The server has to be on version 0.3.1 or newer. Ask the person who runs it to update it. Until then, use it in your browser.";
 const tooNew = "Update the app. Until then, use the server in your browser.";
 
+it("shows the same page with its open dialog after Try again, when the session check found the server down or busy", async () => {
+  await startFresh();
+  await signIn();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await chooseFile();
+  await ask("run", 1, "void (window.doing = true)");
+  const session = "/api/v1/auth/app-session";
+  // The interface asks for a list, or who is signed in because the person comes back to the window.
+  const feed = () => ask("run", 1, readFeed), comesBack = () => ask("run", 1, `void window.dispatchEvent(new Event("focus"))`);
+  for (const [status, title, first] of [[503, "This server can’t be reached.", feed], [429, "Reslope is busy", feed], [429, "Reslope is busy", comesBack]] as const) {
+    await quiet();
+    await endSession();
+    server.answerInstead((path, response) => path === session && !!response.writeHead(status, { "retry-after": "1" }).end("{}"));
+    try {
+      await first();
+      await eventually(() => shows("h1"), title);
+      assert.deepEqual(await ask("order"), [1, 0]);
+      // Meanwhile the interface asks who is signed in.
+      await comesBack();
+      await quiet();
+      await press("Try again");
+      await eventually(() => shows("main .primary"), "Try again");
+      assert.equal(await shows("h1"), title);
+    } finally { server.answerInstead(null); }
+    await press("Try again");
+    await eventually(() => shows("h1"), null);
+    await quiet();
+    assert.deepEqual(await ask("order"), [0, 1]);
+    assert.equal(await ask("run", 1, "window.doing"), true, "The page was loaded again");
+    assert.match(await reading(1), /Upload this file\?[^]*kept\.html/);
+    assert.equal(await ask("run", 1, readFeed), 200);
+  }
+});
+
 it("signs in to a server that reports itself as release 0.3.1 does, and shows its library without a warning", async () => {
   await startFresh();
   // It names the version of its API, and neither its release nor its features.
@@ -760,6 +795,20 @@ it("removes a server although the list cannot be written", async () => {
   await start();
   await eventually(() => listed().map(({ label }) => label), ["Other"]);
   await eventually(leftToDo, false);
+});
+
+it("says that the server could not be saved when the list cannot be written", async () => {
+  await startFresh();
+  const owner = server.browser("owner"), blocked = join(profile, "servers.json.next");
+  await enterAddress();
+  const back = await owner.approve(await browserOpens());
+  mkdirSync(join(blocked, "in the way"), { recursive: true });
+  await fetch(back);
+  await eventually(() => shows("h1"), "The server couldn’t be saved");
+  rmSync(blocked, { recursive: true });
+  await press("Try again");
+  await fetch(await owner.approve(await browserOpens(1)));
+  await eventually(() => shows("h1"), "Signed in to Reslope");
 });
 
 it("starts with a clean-up list that is damaged or cannot be written, and still signs out", async () => {
@@ -1649,6 +1698,60 @@ it("signs one account out in Settings, and signs in to it again after a restart"
   await eventually(() => shows("h1"), "Signed in to Reslope");
   await openSettings();
   await eventually(accounts, [emails[0] + signedInRow, rows[1]]);
+});
+
+it("shows at once that a new sign-in waits for what still ends on that server", async () => {
+  await startFresh();
+  const owner = await signIn(), other = server.browser("collaborator"), adding = "Add another account on Reslope", waits = `Waiting for ${host()}…`;
+  const held: ServerResponse[] = [], hold = (address: string) => server.answerInstead((path, response) => path === address && !!held.push(response));
+  const letGo = () => {
+    server.answerInstead(null);
+    for (const response of held.splice(0)) response.destroy();
+  };
+  /** The browser opens only after the server has let go. */
+  async function waitsFirst(title: string, start: () => Promise<unknown>) {
+    const count = opened.length;
+    await start();
+    await eventually(() => shows("h1"), title, 2000);
+    await pause(500);
+    assert.deepEqual([await shows("[role=status]"), await shows(".acts button:enabled"), opened.length], [waits, "Cancel", count]);
+    letGo();
+    await browserOpens(count, title);
+    await eventually(() => shows("[role=status]"), "Waiting for your browser…");
+    await press("Cancel");
+  }
+  async function cancelAtTheEnd() {
+    const back = await other.approve(await addAccount());
+    hold("/api/v1/auth/app-session");
+    await fetch(back);
+    await eventually(() => shows("h1"), "Finishing your sign-in");
+    await eventually(() => held.length > 0, true);
+    await press("Cancel");
+    // The new account leaves the list first, and the server hears of it later.
+    await eventually(async () => (await ask("run", 0, "reslope.state()")).servers.length, 1);
+    await eventually(() => shows("h1"), null);
+  }
+  try {
+    await press("Open Reslope");
+    await showsPage(1, "Owned 13");
+    await cancelAtTheEnd();
+    await waitsFirst(adding, () => switchInPage(1));
+    await cancelAtTheEnd();
+    await openSettings();
+    await waitsFirst(adding, () => press("Add account on " + host()));
+
+    await openSettings();
+    hold("/oauth/revoke");
+    await press("Sign out of Reslope");
+    await press("Sign out");
+    await eventually(() => held.length, 1);
+    await waitsFirst("Finish signing in in your browser", () => press("Sign in to Reslope"));
+    await eventually(() => shows("h1"), "Signed out of Reslope");
+    const count = opened.length;
+    await press("Sign in");
+    await fetch(await owner.approve(await browserOpens(count)));
+    await eventually(() => shows("h1"), "Signed in to Reslope");
+  } finally { letGo(); }
 });
 
 it("removes one account and then the last one, and the server with it", async () => {

@@ -1,6 +1,7 @@
 import type { Problem } from "../servers/check";
 import type { Entry } from "../servers/list";
 import type { SigningIn } from "../sign-in/flow";
+import type { ListFault } from "../store";
 import type { Unread } from "../unread";
 
 export type Screen = "add" | "servers" | "sign-in";
@@ -23,6 +24,8 @@ export interface State {
   trouble: Trouble | null;
   sidebar: Sidebar;
   signingIn: SigningIn | null;
+  /** What is wrong with the file that keeps the list of servers. */
+  list?: ListFault;
   /** When the server on the screen takes requests again, if it is busy and said so. */
   busyUntil?: number;
   mac: boolean;
@@ -39,11 +42,12 @@ export interface Calls {
   /** Opens or closes the sidebar of the page on the screen. */
   toggleSidebar(): Promise<void>;
   /** Asks the address whether it is a Reslope server. Nothing is added yet. */
-  check(address: string, allowInsecureHttp: boolean): Promise<{ name: string; signIn: boolean } | { problem: Problem; address: string; release?: string }>;
+  check(address: string, allowInsecureHttp: boolean): Promise<{ name: string; signIn: boolean } | { problem: Problem; address: string; release?: string; status?: number }>;
   /** Signs in to the server that the last check found, which adds it. A server without any sign-in is added at once. */
   add(): Promise<void>;
   remove(id: string): Promise<void>;
-  retry(): Promise<void>;
+  /** Asks the current server again. False if it still cannot be used. */
+  retry(): Promise<boolean>;
   /** Signs in to an account that is in the list. */
   signIn(id: string): Promise<void>;
   /** Signs in to the server of this connection as somebody who is not signed in there yet. */
