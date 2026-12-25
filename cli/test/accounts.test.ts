@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -119,7 +119,7 @@ it("says that the earlier sign-in still works after a renewal, and how to end it
   expect([alive(first), alive(second)]).toEqual([false, true]);
 
   // In words, and without the ID if the server does not say it.
-  expect((await command(0, "login", "--no-open")).error).toMatch(/earlier sign-in of this connection still works.*tokens revoke \S+$/m);
+  expect((await command(0, "login", "--no-open")).error).toMatch(/earlier sign-in of this connection still works.*tokens revoke \S+ \(needs the power sign-ins\), or in the browser: \S+tab=tokens$/m);
   const third = current(), quiet = terminal(issued, (async (input: string, init: RequestInit) => {
     const reply = await fetch(input, init);
     return input.endsWith("/auth/me") ? Response.json({ ...await reply.json() as object, token: undefined }) : reply;
@@ -147,6 +147,13 @@ it("says that the earlier sign-in still works after a renewal, and how to end it
   expect((await json("--account", "ann@127.0.0.1", "login", "--no-open")).earlierSignIn.next).toContain("--account=bob@127.0.0.1 ");
   await command(0, "logout");
   expect(await login()).not.toHaveProperty("earlierSignIn");
+
+  // Two connections with one name, from an earlier list: the command names the ID, which only one has.
+  const file = profile(dir, "connections.json"), list = JSON.parse(readFileSync(file, "utf8"));
+  for (const row of list.connections) row.label = "work";
+  writeFileSync(file, JSON.stringify(list));
+  const twin = await login(), { id: bob } = list.connections.find((row: { account: { email: string } }) => row.account.email === "bob@example.com");
+  expect([twin.connection, twin.earlierSignIn.next]).toEqual([bob, expect.stringContaining(`--account=${bob} `)]);
 });
 
 it("acts as another connection for one call and lists the candidates when a name is not enough", async ({ dir, server }) => {

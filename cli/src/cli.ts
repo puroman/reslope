@@ -432,7 +432,7 @@ function identity(session: Session) {
       if (gone.length) err("The extra powers of this connection are removed: they were not approved by this account, or the server did not say which account this is.");
       const earlierSignIn = earlier ? await stillWorks(c.baseUrl, earlier, connection) : undefined;
       if (earlierSignIn) err(t(earlierSignIn.confirmed ? "The earlier sign-in of this connection still works on the server, because another machine may use a copy of it. If none does, end it: {how}"
-        : "The earlier sign-in of this connection was not ended, and the server did not say whether it still works. To see and end it: {how}", { how: earlierSignIn.next ?? tokensPage(c.baseUrl) }));
+        : "The earlier sign-in of this connection was not ended, and the server did not say whether it still works. To see and end it: {how}", { how: [...earlierSignIn.next ? [t("{command} (needs the power sign-ins), or in the browser:", { command: earlierSignIn.next })] : [], tokensPage(c.baseUrl)].join(" ") }));
       emit({ signedIn: true, email, baseUrl: c.baseUrl, connection, ...earlierSignIn && { earlierSignIn } }, () => {
         out(t("Current connection: {name}", { name: oneLine(connection) }));
         out(`Signed in as ${oneLine(email ?? "(unknown email)")} on ${c.baseUrl}. Token stored.`);

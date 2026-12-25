@@ -214,7 +214,7 @@ async function keep(baseUrl: string, token: string, user: Account, gone: Forgott
     row = await list.add({ baseUrl, account, label, allowInsecureHttp: true }, { accessToken: token });
   }
   await list.setCurrent(row.id);
-  return { connection: row.label, earlier: earlier === token ? null : earlier ?? null };
+  return { connection: nameOf(row, await list.list()), earlier: earlier === token ? null : earlier ?? null };
 }
 
 /** Writes the old files to match the list. `before` holds the servers it had, so that a removed one is cleared too. */
