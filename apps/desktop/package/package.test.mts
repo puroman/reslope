@@ -91,12 +91,22 @@ it("notices a changed file, a program with more rights or fewer rules, and anoth
   rmSync(copy, { recursive: true });
 });
 
+it("ends before it shows anything when somebody wants to debug it from outside", async () => {
+  for (const value of ["--remote-debugging-port=0", "-remote-debugging-port=0", "--remote-debugging-port", "--remote-debugging-pipe"]) {
+    const app = openProgram(inside(tried).program, older, [value]), late = setTimeout(() => app.kill("SIGKILL"), 20_000);
+    assert.deepEqual(await app.gone, [1, null], value);
+    clearTimeout(late);
+    // Chromium writes the first when the port is open, and the app the second with its window.
+    for (const name of ["DevToolsActivePort", "window.json", "Partitions"]) assert.ok(!existsSync(join(older, name)), `${value} ${name}`);
+  }
+});
+
 it("runs a library with the parts inside, without a switch", async () => {
   const path = join(profile, "this-computer.log"), log = () => existsSync(path) ? readFileSync(path, "utf8") : "";
   let address = "";
   for (const first of [true, false]) {
     // A packed app does not listen to the switch for other parts, and does not become a Node that runs any code.
-    const begin = log().length, app = openProgram(inside(tried).program, profile, ["--local-parts=/nowhere"], { ELECTRON_RUN_AS_NODE: "1" }), said = () => log().slice(begin);
+    const begin = log().length, app = openProgram(inside(tried).program, profile, ["--local-parts=/nowhere"], { ELECTRON_RUN_AS_NODE: "1", ELECTRON_EXTRA_LAUNCH_ARGS: "--remote-debugging-port=0" }), said = () => log().slice(begin);
     const until = async (ready: () => unknown, what: string) => {
       for (const end = Date.now() + 30_000; !await ready(); await Bun.sleep(50)) assert.ok(Date.now() < end && app.exitCode === null, what + "\n" + said());
     };
@@ -109,6 +119,8 @@ it("runs a library with the parts inside, without a switch", async () => {
       await until(async () => (await app.ask<number[]>("order").catch(() => [])).at(-1) === 1, "The page is not there");
       const { origin } = new URL(await app.ask("address", 1));
       assert.equal(origin, address ||= origin);
+      // Only tools for development read switches from the environment.
+      assert.ok(!existsSync(join(profile, "DevToolsActivePort")));
       const commands = execFileSync("ps", ["-axww", "-o", "ppid=,command="], { encoding: "utf8" }).split("\n").map(line => line.trim()).filter(line => line.startsWith(app.pid + " "));
       for (const part of ["bin/keeper", "bin/bun"]) assert.ok(commands.some(line => line.includes(join(inside(tried).resources, "local", part))), part + " is not from the app\n" + commands.join("\n"));
       app.kill();
