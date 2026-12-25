@@ -20,6 +20,7 @@ import { importData, parseImport, parseJson } from "./data-import.js";
 import { dataWriting, documentArgument } from "./data-write.js";
 import { when } from "./admin-shared.js";
 import { filteredFind, filterOptions, type Filters } from "./find-filters.js";
+import { commentReading } from "./comments-read.js";
 import { commentWriting } from "./comments-write.js";
 import { jsonText, oneLine, t } from "./i18n.js";
 import { baseline, changesIn, digests, inPlace, localFiles, packagePaths, pushTarget, readLink, replaceFiles, sentFiles, unpack, unzip, writeLink,
@@ -1131,7 +1132,8 @@ function library(s: Session) {
     });
 }
 
-function reading({ program, client, out, err, emit, json, page, shareNotice }: Session) {
+function reading(s: Session) {
+  const { program, client, out, err, emit, json, page, shareNotice } = s;
   const notice = () => { const line = shareNotice(); if (line) err(line); };
   function count(value?: string) {
     if (value === undefined) return;
@@ -1206,18 +1208,9 @@ function reading({ program, client, out, err, emit, json, page, shareNotice }: S
         } else if (r.truncated) err(`(truncated: ${r.chars} characters in total; raise --max-chars to see more)`);
       });
     });
-  const comments = program.command("comments").description(t("Read and write comments: read feedback and its exact context before updating the same artifact, answer it and resolve it. No command here marks comments as read"));
+  const comments = program.command("comments").description(t("Read and write comments: read feedback and its exact context before updating the same artifact, answer it and resolve it. Only mark-read marks comments as read"));
   const feedback = (value: unknown) => out(JSON.stringify(value, null, json() ? undefined : 2));
-  comments.command("list").argument("<slug>").description(t("Defaults to current version/current entrance; explicit aggregate requires management access"))
-    .option("--version-id <id>", t("exact comment version")).option("--share-id <id>", t("filter one discussion in aggregate mode"))
-    .option("--aggregate", t("include authorized discussions through the main entrance")).option("--all-versions", t("include all versions; requires --aggregate"))
-    .option("--status <status>", t("open | resolved"), v => { if (!["open", "resolved"].includes(v)) throw new InvalidArgumentError(t("status must be open or resolved")); return v; })
-    .option("--cursor <cursor>", t("nextCursor from previous page; keep the same scope and version"))
-    .option("--limit <n>", t("page size (1-100)"), pageLimit)
-    .action(async (slug: string, flags: NonNullable<Parameters<ReslopeClient["listComments"]>[1]>) => {
-      if (flags.allVersions && (!flags.aggregate || flags.versionId)) usage("--all-versions requires --aggregate and omits --version-id");
-      feedback(await client(false).listComments(slug, flags));
-    });
+  commentReading(s, comments, pageLimit);
   comments.command("read").argument("<slug>").argument("<thread-id>").description(t("Read discussion; follow messages.nextCursor using --cursor until null"))
     .option("--cursor <cursor>", t("read another messages page")).option("--limit <n>", t("continuation page size"), pageLimit)
     .action(async (slug: string, thread: string, { cursor, limit }: { cursor?: string; limit?: number }) => {

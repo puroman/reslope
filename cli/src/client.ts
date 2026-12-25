@@ -144,10 +144,19 @@ export interface CommentMessage {
   attachments?: { id: string }[]; reactions?: { emoji: string; count: number; reacted: boolean }[];
 }
 export interface CommentThread {
-  thread: { id: string; revision: number; resolution: { status: "open" | "resolved" } };
+  thread: { id: string; revision: number; resolution: { status: "open" | "resolved" }; createdBy: string; createdAt: number; updatedAt: number; resultVersionId?: string | null;
+    anchor: { filePath: string; page?: number }; context: { excerpt: string | null } };
+  space: { id: string; siteId: string; versionId: string; entry: { kind: "main" } | { kind: "share"; shareId: string }; createdAt: number };
+  originalVersion?: { number: number };
   messages: { items: CommentMessage[]; nextCursor: string | null };
   permissions: { canResolve: boolean; canReopen: boolean; messages: Record<string, { canEdit: boolean; canDelete: boolean }> };
 }
+export interface ThreadPage { items: CommentThread[]; nextCursor: string | null; total?: number; counts?: { open: number; resolved: number } }
+/** At most 1000 messages, the oldest first. `initialized` is false as long as this account has no reading mark there: then nothing counts as unread. */
+export interface UnreadComments { initialized: boolean; snapshotAt: number; hasMore: boolean; messages: { id: string; threadId: string; createdAt: number }[] }
+/** `activity`, the last 100, is only for signed-in people who open the artifact without a separate link. */
+export interface Likes { count: number; liked: boolean; activity?: { id: string; name: string | null; createdAt: number; own: boolean }[] }
+
 export type LinkMode = "view" | "comment" | "edit";
 /** `pending`: invited by address, not by account. It opens the link for whoever signs in with that verified address. */
 export interface LinkPerson { userId: string | null; email: string | null; displayName: string | null; pending?: boolean }
@@ -858,7 +867,7 @@ export class ReslopeClient {
   changeMainLink(slug: string, change: MainLinkChange): Promise<Pick<MainLink, "policy" | "source" | "sourceName" | "passcode">> { return this.mainSharing("PUT", slug, change); }
   permissions(slug: string) { return this.get<Pick<Effective, "permissions">>(site(slug) + "/permissions"); }
   effective(siteId: string) { return this.get<Effective>("/api/v1/authorization/effective", artifact(siteId)); }
-  commentPermissions(slug: string, versionId: string, shareId?: string) { return this.get<Record<"canRead" | "canCreate" | "canResolveAny" | "canModerate", boolean>>(site(slug) + "/comments/permissions", { versionId, shareId }); }
+  commentPermissions(slug: string, versionId: string, shareId?: string) { return this.get<Record<"canRead" | "canCreate" | "canResolveAny" | "canModerate" | "canAggregate", boolean>>(site(slug) + "/comments/permissions", { versionId, shareId }); }
   sharePanel(slug: string, cursor?: string) { return this.get<SharePanel>(site(slug) + "/sharing", { panel: 1, cursor }); }
   /** At most 10 members of its workspace whose name or confirmed address begins like this. Nobody for the operator token. */
   shareMembers(slug: string, q: string) { return this.get<{ members: { person: RolePerson; access: OtherAccess }[] }>(site(slug) + "/sharing", { panel: 1, q }); }
@@ -921,10 +930,22 @@ export class ReslopeClient {
     const { versionId: version_id, file, at, offset, maxChars: max_chars } = opts;
     return this.get<SiteText>(site(slug) + "/text", { version_id, file, at, offset, max_chars });
   }
-  listComments(slug: string, opts: { versionId?: string; shareId?: string; aggregate?: boolean; allVersions?: boolean; status?: string; cursor?: string; limit?: number } = {}) {
+  listComments(slug: string, opts: { versionId?: string; shareId?: string; aggregate?: boolean; allVersions?: boolean; status?: string; q?: string; participated?: boolean; cursor?: string; limit?: number } = {}) {
     const { aggregate, allVersions, ...filters } = opts;
     return this.get<Record<string, unknown>>(site(slug) + "/comments/agent-list", { ...filters, aggregate: aggregate || undefined, allVersions: allVersions || undefined });
   }
+  /** Whole threads, the last changed first. `everywhere` looks in all versions and links, unless the query names some; it is for those who edit or run the artifact. */
+  commentThreads(slug: string, everywhere: boolean, query: Query) { return this.get<ThreadPage>(site(slug) + "/comments" + (everywhere ? "/aggregate" : ""), query); }
+  /** Who started a thread. For those who edit or run the artifact. */
+  commentAuthors(slug: string) { return this.get<{ authors: { id: string; label: string | null }[] }>(site(slug) + "/comments/options"); }
+  unreadComments(slug: string, place: Query) { return this.get<UnreadComments>(site(slug) + "/comments/unread", place); }
+  /** `through` marks all up to a time, `messageIds` only these, at most 100. Marks only move forward, so it can be sent again. */
+  markCommentsRead(slug: string, body: object) { return this.post<UnreadComments>(site(slug) + "/comments/unread", body); }
+  followsThread(slug: string, thread: string) { return this.get<{ following: boolean }>(site(slug) + "/comments/" + enc(thread) + "/subscription"); }
+  followThread(slug: string, thread: string, following: boolean) { return this.post<{ following: boolean }>(site(slug) + "/comments/" + enc(thread) + "/subscription", { following }); }
+  likes(slug: string) { return this.get<Likes>(site(slug) + "/likes", { activity: 1 }); }
+  /** Without an account the server would count each call as another visitor, so ask who it is first. */
+  like(slug: string, liked: boolean) { return this.put<Likes>(site(slug) + "/likes", { liked }); }
   readComment<T = Record<string, unknown>>(slug: string, thread: string, cursor?: string, limit?: number) {
     const path = site(slug) + "/comments/" + enc(thread);
     return this.get<T>(cursor ? path + "/messages" : path, cursor ? { cursor, limit } : undefined);
