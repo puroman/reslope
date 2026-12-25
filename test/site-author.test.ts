@@ -49,6 +49,13 @@ describe("What a reader learns about the author", () => {
     expect(await credit()).toBeUndefined();
   });
 
+  it("saves no address as the name for colleagues either", async () => {
+    const input = { ...account(), email: "private@example.test" };
+    for (const displayName of ["login@mail.example.com", input.email, input.providerSubject, " "])
+      expect((await upsertUser({ ...input, displayName })).displayName).toBeNull();
+    expect((await upsertUser({ ...input, displayName: "ada.login" })).displayName).toBe("ada.login");
+  });
+
   it("does not publish a provider subject as the author's name", async () => {
     const { input, credit } = await creditedAuthor();
     await upsertUser({ ...input, publicDisplayName: input.providerSubject });

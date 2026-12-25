@@ -7,6 +7,8 @@ export interface MentionAudience {
   authorId: string;
   ownerId: string | null;
   newId(prefix: string): string;
+  /** The column over `u` with the names that the author may see. */
+  nameColumn(): Promise<string>;
   /** Whether this person can open the discussion now. */
   canRead(userId: string): Promise<boolean>;
 }
@@ -39,16 +41,16 @@ export async function mayMention(q: Query, audience: MentionAudience, userId: st
 
 export async function mentionCandidates(q: Query, audience: MentionAudience, search: string): Promise<MentionCandidatePage> {
   const { params, bind } = parameters();
-  const { member, listed } = audienceSql(audience, bind);
+  const { member, listed } = audienceSql(audience, bind), name = await audience.nameColumn();
   // Members come first, because people who only wrote here once may have lost their access since.
-  const rows = await q(`SELECT id,display_name FROM (SELECT u.id,u.display_name FROM users u
-    WHERE u.disabled_at IS NULL AND u.id<>${bind(audience.authorId)} AND u.display_name<>'' AND ${listed}
-    AND LOWER(u.display_name) LIKE LOWER(${bind(`%${search.replace(/[!%_]/g, "!$&")}%`)}) ESCAPE '!'
-    ORDER BY CASE WHEN ${member} THEN 0 ELSE 1 END,u.display_name,u.id LIMIT ${MENTION_CANDIDATE_LIMIT}) found ORDER BY display_name,id`, params);
+  const rows = await q(`SELECT id,name FROM (SELECT u.id,${name} AS name FROM users u
+    WHERE u.disabled_at IS NULL AND u.id<>${bind(audience.authorId)} AND ${name}<>'' AND ${listed}
+    AND LOWER(${name}) LIKE LOWER(${bind(`%${search.replace(/[!%_]/g, "!$&")}%`)}) ESCAPE '!'
+    ORDER BY CASE WHEN ${member} THEN 0 ELSE 1 END,${name},u.id LIMIT ${MENTION_CANDIDATE_LIMIT}) found ORDER BY name,id`, params);
   const items: MentionCandidatePage["items"] = [];
   for (const row of rows) {
     const userId = String(row.id);
-    if (await audience.canRead(userId)) items.push({ userId, label: labelOf(row.display_name) });
+    if (await audience.canRead(userId)) items.push({ userId, label: labelOf(row.name) });
   }
   return { items, truncated: rows.length >= MENTION_CANDIDATE_LIMIT };
 }
@@ -67,8 +69,8 @@ export async function syncMentions(
     if (mention.start < end || mention.end > body.length || body.slice(mention.start, mention.end) !== `@${mention.label}`) fail(400, "Invalid mention range");
     end = mention.end;
     if (before.get(mention.userId)) continue;
-    const [recipient] = await q("SELECT display_name FROM users WHERE id=$1", [mention.userId]);
-    if (labelOf(recipient?.display_name) !== mention.label) fail(400, "Mention recipient label changed; select them again");
+    const [recipient] = await q(`SELECT ${await audience.nameColumn()} AS name FROM users u WHERE u.id=$1`, [mention.userId]);
+    if (labelOf(recipient?.name) !== mention.label) fail(400, "Mention recipient label changed; select them again");
     if (!await mayMention(q, audience, mention.userId)) fail(400, "Mention recipient is unavailable in this discussion");
   }
   await q("UPDATE comment_mentions SET removed_at=$2 WHERE message_id=$1 AND removed_at IS NULL", [messageId, now]);

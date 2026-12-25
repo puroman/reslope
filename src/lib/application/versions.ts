@@ -5,10 +5,12 @@ import { describePermissions, requirePermission } from "@/lib/authz";
 import { rbacQuery } from "@/lib/db";
 import { withPublishOperation } from "@/lib/publish-operation";
 import { checkRateLimit } from "@/lib/ratelimit";
+import { nameColumn } from "@/lib/rbac-access";
 import { assertMutationOrigin } from "@/lib/request-auth";
 import { resolveSession } from "@/lib/session";
 import { readableVersionFilter, readAccess, shareTokenFromRequest } from "@/lib/share";
 import { getSiteView, listVersions, replaceDocument, replaceSiteContent, siteUrl } from "@/lib/sites";
+import type { Session, Site } from "@/lib/types";
 import { versionCapabilities } from "@/lib/version-capabilities";
 import { publicationDataGuidance } from "./publication-data-hints";
 
@@ -16,13 +18,13 @@ type Context = { params: Promise<{ slug: string }> };
 const notFound = () => json({ error: "site not found" }, 404);
 
 /** Who published each version, for signed-in readers. */
-async function authorsOf(siteId: string, viewerId: string) {
+async function authorsOf(site: Site, viewer: Session) {
   const rows = await rbacQuery(
-    `SELECT a.version_id,a.actor_user_id,u.display_name,u.avatar_url FROM audit_log a JOIN users u ON u.id=a.actor_user_id
-     WHERE a.site_id=$1 AND a.action IN ('create','edit','rollback','fork')`, [siteId]);
+    `SELECT a.version_id,a.actor_user_id,${await nameColumn(viewer, site)} AS name,u.avatar_url FROM audit_log a JOIN users u ON u.id=a.actor_user_id
+     WHERE a.site_id=$1 AND a.action IN ('create','edit','rollback','fork')`, [site.id]);
   const text = (value: unknown) => value == null ? null : String(value);
   return new Map(rows.map(row => [text(row.version_id), {
-    name: text(row.display_name), avatar: text(row.avatar_url), own: row.actor_user_id === viewerId,
+    name: text(row.name), avatar: text(row.avatar_url), own: row.actor_user_id === viewer.userId,
   }]));
 }
 
@@ -39,7 +41,7 @@ export async function GET(request: Request, context: Context): Promise<Response>
     // A share link shows the versions without the people behind them.
     const activity = new URL(request.url).searchParams.has("activity") && access !== "share" && !shareTokenFromRequest(request);
     const viewer = activity ? await resolveSession(request) : null;
-    const authors = viewer && await authorsOf(site.id, viewer.userId);
+    const authors = viewer && await authorsOf(site, viewer);
     const response = json({
       officialRevision: canManageOfficial ? site.officialRevision : undefined, canManageOfficial,
       versions: authors ? versions.map(version => ({ ...version, actor: authors.get(version.id) })) : versions,
