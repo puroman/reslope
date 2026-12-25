@@ -153,7 +153,7 @@ bun run --cwd apps/desktop parts
 | --- | --- |
 | `bin/bun`, which runs the server | `packageManager` in the root `package.json` |
 | `bin/reader`, which opens uploaded archives | `parts/reader.sh`, for libarchive |
-| `bin/keeper`, which runs PostgreSQL | |
+| `bin/keeper`, which runs PostgreSQL | `keeper/keeper.c`, part of this repository |
 | `postgres/` | `postgres/build.sh` |
 | `server/`: the server and the web app, sharp, PDF.js and the files that the server reads | `bun.lock` |
 | `LICENSES.txt`, the terms of all of them | `licenses/`, `parts/licenses/` and the packages |

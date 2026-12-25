@@ -1,8 +1,9 @@
 import { Link, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { LogBox, Platform, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { DataProvider, useData, type Data, type Library as Shown, type Problem } from "@/data";
+import { Uniwind } from "uniwind";
+import { DataProvider, useData, type Appearance, type Data, type Library as Shown, type Problem } from "@/data";
 import { ArtifactView } from "@/parts/artifact-view";
 import { Button } from "@/parts/button";
 import { library, sampleData, servers, studio, team } from "@/samples/data";
@@ -75,6 +76,7 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "accounts-insecure": { screen: <Current />, data: { accounts: only({ ...team, insecure: true }) } },
   "settings-main": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two },
   "settings-layout": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "Large covers" : "Library layout", "Two columns"] },
+  "settings-appearance": { screen: <Settings onAccount={() => {}} onAddServer={() => {}} />, data: two, tap: [Platform.OS === "ios" ? "System" : "Appearance", "Dark"] },
   "settings-account": { screen: <Account library={team} onSignedOut={() => {}} /> },
   "accounts-signout": { screen: <Account library={team} onSignedOut={() => {}} />, tap: ["Sign out", "Cancel"] },
   "accounts-expired": { screen: <Current />, data: expired },
@@ -134,14 +136,16 @@ export function State() {
   );
 }
 
-/** The setting and the choice of a library last as long as the state is open. */
+/** The settings and the choice of a library last as long as the state is open. It starts with the phone's light or dark, whatever the app itself is set to. */
 function Sample({ data, children }: { data?: Partial<Data>; children: ReactNode }) {
   const [allowsHttp, setAllowsHttp] = useState(data?.allowsHttp ?? false);
   const [twoColumns, setTwoColumns] = useState(data?.twoColumns ?? false);
+  const [appearance, setAppearance] = useState<Appearance>("system");
+  useEffect(() => Uniwind.setTheme(appearance), [appearance]);
   const [accounts, setAccounts] = useState(data?.accounts ?? sampleData.accounts);
   const openLibrary = (id: string) => setAccounts({ ...accounts, current: accounts.libraries.find(library => library.id === id) });
   const closeLeft = () => setAccounts({ ...accounts, left: undefined });
-  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns }}>{children}</DataProvider>;
+  return <DataProvider value={{ ...sampleData, ...data, accounts, openLibrary, closeLeft, allowsHttp, setAllowsHttp, twoColumns, setTwoColumns, appearance, setAppearance }}>{children}</DataProvider>;
 }
 
 function StateList({ unknown }: { unknown: string }) {

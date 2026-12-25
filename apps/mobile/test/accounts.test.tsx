@@ -549,6 +549,14 @@ describe("the pages", () => {
     assert.deepEqual(phone.went, ["navigate /add-server"]);
   });
 
+  it("offers help and a way to report a problem without any account, and says where they open", async () => {
+    await draw("/settings");
+    await press("Help");
+    await press("Report a problem");
+    assert.deepEqual(phone.went, ["browser https://github.com/puroman/reslope/blob/main/docs/PHONE.md", "browser https://github.com/puroman/reslope/issues/new"]);
+    assert.deepEqual(["Help", "Report a problem"].map(name => button(name).getAttribute("aria-description")), ["Opens in your browser", "Opens in your browser"]);
+  });
+
   it("leaves Add server for Settings", async () => {
     await add(team, "alex");
     await draw("/add-server");

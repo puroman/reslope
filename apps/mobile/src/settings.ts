@@ -1,15 +1,27 @@
+import { setBackgroundColorAsync } from "expo-system-ui";
 import { useSyncExternalStore } from "react";
+import { Uniwind } from "uniwind";
+import { appearances, type Appearance } from "@/data";
 import { jsonFile } from "@/files";
 
 const file = jsonFile("settings.json");
 const listeners = new Set<() => void>();
 let settings = load();
+// Before the first page is drawn.
+if (settings.appearance !== "system") show(settings.appearance);
 
-function load(): { allowsHttp: boolean; twoColumns: boolean } {
-  let kept;
+/** For the whole app, also for the system's own parts. */
+function show(appearance: Appearance) {
+  Uniwind.setTheme(appearance);
+  // What lies behind the pages was made black or white as the phone is set, and is seen until the first page is there. "Null" makes it anew.
+  void setBackgroundColorAsync(null).catch(() => {});
+}
+
+function load(): { allowsHttp: boolean; twoColumns: boolean; appearance: Appearance } {
+  let kept: { allowsHttp?: unknown; twoColumns?: unknown; appearance?: unknown } | null | undefined;
   try { kept = JSON.parse(file.read() ?? ""); } catch { /* Nothing is kept yet, or it cannot be read. */ }
   // Only a clear yes counts.
-  return { allowsHttp: kept?.allowsHttp === true, twoColumns: kept?.twoColumns === true };
+  return { allowsHttp: kept?.allowsHttp === true, twoColumns: kept?.twoColumns === true, appearance: appearances.find(each => each === kept?.appearance) ?? "system" };
 }
 
 /** "Allow unencrypted servers": whether the app may use http, for all servers. */
@@ -19,6 +31,12 @@ export const setAllowsHttp = (on: boolean) => change({ allowsHttp: on });
 
 /** "Library layout", for all accounts. */
 export const setTwoColumns = (on: boolean) => change({ twoColumns: on });
+
+/** "Appearance", for the whole app. */
+export function setAppearance(appearance: Appearance) {
+  change({ appearance });
+  show(appearance);
+}
 
 function change(next: Partial<typeof settings>) {
   settings = { ...settings, ...next };
@@ -37,3 +55,4 @@ function subscribe(listener: () => void) {
 
 export const useAllowsHttp = () => useSyncExternalStore(subscribe, allowsHttp);
 export const useTwoColumns = () => useSyncExternalStore(subscribe, () => settings.twoColumns);
+export const useAppearance = () => useSyncExternalStore(subscribe, () => settings.appearance);
