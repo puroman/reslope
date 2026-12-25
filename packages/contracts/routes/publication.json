@@ -1244,7 +1244,8 @@
         "url",
         "versionId",
         "binding",
-        "expiresAt"
+        "expiresAt",
+        "uses"
       ],
       "properties": {
         "url": {
@@ -1263,6 +1264,13 @@
         "expiresAt": {
           "type": "integer",
           "description": "When the address ends, in milliseconds since 1970. Losing access ends it sooner."
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Names of the capabilities the version declares. They do not work at this address. More names can follow."
         }
       }
     }

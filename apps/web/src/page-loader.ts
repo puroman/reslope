@@ -1,5 +1,5 @@
 import { ArtifactApiError, type BrowserRequestOptions, type createArtifactClient } from "@reslope/client";
-import { DIRECTORY_PAGE_SIZES, parseDirectoryPageSize, type ExplorePage, type FeedPage } from "@reslope/contracts/directory";
+import { parseDirectoryPageSize, type ExplorePage, type FeedPage } from "@reslope/contracts/directory";
 import { canonicalPreviewPath } from "@reslope/contracts/discussions/preview-path";
 import { parseSkillText } from "@reslope/contracts/skill-text";
 import { browserRandomId } from "@reslope/ui/browser-random-id";
@@ -20,19 +20,16 @@ function parseAnonymousQuery(params: URLSearchParams): Presentation["query"] & {
   return { page: Number.isSafeInteger(n) ? Math.max(0, Math.min(n, 100000)) : 0, pageSize: parseDirectoryPageSize(params.get("pageSize")), q: (params.get("q") ?? "").trim().slice(0, 200), sort: params.get("sort") === "title" ? "title" : "updated", kind, tags: [], scope, folder: (params.get("folder") ?? "all").slice(0, 100), sharing: "all" };
 }
 
-/** The largest page there is. A server that sends more must not freeze the browser. */
-const MOST_ITEMS = Math.max(...DIRECTORY_PAGE_SIZES);
-
 /** The library's Public view for a visitor without an account. */
-function publicListing({ sites, total, query }: ExplorePage): Presentation {
-  const items = sites.slice(0, MOST_ITEMS).map(({ slug, title, kind, updatedAt, thumbnailVersion, status }) =>
+function publicListing({ sites, total, query }: ExplorePage, most: number): Presentation {
+  const items = sites.slice(0, most).map(({ slug, title, kind, updatedAt, thumbnailVersion, status }) =>
     ({ id: slug, title, kind, updatedAt, thumbnailVersion, status, visibility: "public" as const }));
   return { items, total, query: { ...query, scope: "public", folder: "all", sharing: "all" } };
 }
 
-function accountListing({ sites, total, query, viewer, folders, tagCounts, permissions, cards }: FeedPage): Presentation {
+function accountListing({ sites, total, query, viewer, folders, tagCounts, permissions, cards }: FeedPage, most: number): Presentation {
   return {
-    items: sites.slice(0, MOST_ITEMS).map(({ slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status }) => {
+    items: sites.slice(0, most).map(({ slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status }) => {
       const permission = permissions[slug];
       const card = cards?.[slug];
       return { id: slug, title, kind, pinned, visibility, updatedAt, authorName, access, relationship, thumbnailVersion, status,
@@ -128,8 +125,9 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         return data<ShellPage>({ page, locale, instance, authorization }, { headers });
       }
       if (page === "activate") {
-        const [identity, instance] = await Promise.all([apiClient.browserIdentity(browser), apiClient.instance(signal).catch(() => undefined)]);
-        return data<ShellPage>({ page, locale, instance, identity, code: url.searchParams.get("code") ?? "" }, { headers });
+        const [{ oidcEnabled, user }, instance] = await Promise.all([apiClient.browserAccount(browser), apiClient.instance(signal).catch(() => undefined)]);
+        const identity = { oidcEnabled, user: user && { displayName: user.displayName, email: user.email } };
+        return data<ShellPage>({ page, locale, instance, identity, identityDigest: user && sha256Hex(user.id), code: url.searchParams.get("code") ?? "" }, { headers });
       }
       if (page === "collection") {
         const instance = await apiClient.instance(signal).catch(() => undefined);
@@ -192,15 +190,17 @@ export function createPageLoader({ apiClient, basePath, publicBase, requestLocal
         return data<ShellPage>({ page, locale, instance, artifact, previewFile, canonicalUrl, readerBinding: browserRandomId() }, { headers });
       }
       const publicView = (url.searchParams.get("scope") ?? url.searchParams.get("tab")) === "public";
+      // A server that sends more than was asked for must not freeze the browser.
+      const most = parseDirectoryPageSize(url.searchParams.get("pageSize"));
       const [instance, feed] = await Promise.all([apiClient.instance(signal),
         apiClient.feed(url.searchParams, { ...browser, controls: "cards" })
-          .then(accountListing)
+          .then(page => accountListing(page, most))
           .catch(error => {
             if (error instanceof ArtifactApiError && (error.status === 401 || error.status === 403)) return error.status;
             throw error;
           })]);
       const visitor = typeof feed === "number" && (feed === 403 || instance.signInEnabled);
-      const result = publicView && visitor ? await apiClient.explore(url.searchParams, signal).then(publicListing) : feed;
+      const result = publicView && visitor ? await apiClient.explore(url.searchParams, signal).then(page => publicListing(page, most)) : feed;
       if (result === 403) return data<ShellPage>({ page: "forbidden", locale, instance }, { status: 403, headers });
       const origin = publicBase ?? new URL(protocol + "://" + url.host);
       const base = origin.origin + basePath;
