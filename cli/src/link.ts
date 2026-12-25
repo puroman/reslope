@@ -87,7 +87,7 @@ export async function baseline(c: ReslopeClient, link: Link, packages: boolean) 
   }
 }
 
-export function changesIn(local: LocalFiles, recorded: Record<string, string>): Changes {
+export function changesIn(local: Map<string, { sha256: string }>, recorded: Record<string, string>): Changes {
   const before = new Map(Object.entries(recorded)), names = [...local.keys()];
   return {
     changed: names.filter(name => before.has(name) && before.get(name) !== local.get(name)!.sha256),
