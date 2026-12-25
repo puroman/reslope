@@ -137,6 +137,10 @@ export async function readAccess(request: Request, site: Site, session?: Session
 
 export const canReadSite = async (...args: Parameters<typeof readAccess>) => (await readAccess(...args)) != null;
 
+/** Whether this person could open the artifact if it were not taken down. Nobody else is told that it was. A share link does not count. */
+export const couldReadSite = (request: Request, site: Site, session?: Session | null) =>
+  canReadSite(request, { ...site, takenDownAt: null }, session, false);
+
 export async function readableVersionFilter(request: Request, site: Site, session?: Session | null) {
   const viewer = resolveViewer(request, await sessionFor(request, session));
   return access.decideVersions(site, accessFacts(viewer, site));

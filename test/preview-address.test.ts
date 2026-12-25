@@ -140,9 +140,9 @@ describe("who gets an address", () => {
     const page = async (headers: Headers) => (await send(`/api/preview/${slug}/`, { headers })).status;
     expect(await page(owner.headers)).toBe(200);
     expect(await open((await address(slug, owner.headers)).url)).toBe(200);
-    // The preview page answers these people with 410, also when they never had access.
-    for (const headers of [reader.headers, {}] as Headers[]) {
-      expect(await page(headers)).toBe(410);
+    // The preview page says so to those who could open it.
+    for (const [headers, status] of [[reader.headers, visibility === "private" ? 404 : 410], [{}, visibility === "public" ? 410 : 404]] as const) {
+      expect(await page(headers)).toBe(status);
       expect(await seen(await ask(slug, headers))).toEqual(await seen(await ask("missing", headers)));
     }
   });
