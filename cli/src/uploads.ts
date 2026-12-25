@@ -9,6 +9,7 @@ import { mb } from "./publish.js";
 import { publicationId } from "./recovery.js";
 
 const LISTED = "The list has the last 50 folders and archives that were submitted, until they expire. An upload that is still open is not in it: use reslope uploads status ID.";
+const ALL_LISTED = "The list has your last 50 open uploads and the last 50 folders and archives that were submitted, until they expire. One submitted while the list was read can be missing: reslope uploads status ID shows it.";
 const ARCHIVE = /\.(zip|rar|7z|tar|tar\.gz|tgz)$/i;
 const isArchiveName = (name: string) => ARCHIVE.test(name) && name.length <= 255 && !/[\\/\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(name);
 const when = (ms: number | null) => ms === null ? "?" : new Date(ms).toISOString();
@@ -31,18 +32,20 @@ function uploadView(c: ReslopeClient, id: string, upload: PackageJob | OpenUploa
   return {
     id, status: upload.status, stage: job?.stage ?? null, processedFiles: job?.processedFiles ?? null, totalFiles: job?.totalFiles ?? null,
     attempts: job?.attempts ?? null, retryable: job?.status === "failed" && !!job.retryable, reason: job?.error ?? null,
-    title: job?.title ?? null, replaces: job?.targetSlug ?? null,
-    receivedFiles: open ? open.files.length + parts.filter(part => part.sealed).length : null,
-    receivedBytes: open ? bytes(open.files) + bytes(parts.flatMap(part => part.chunks)) : null,
-    unfinishedFiles: open ? parts.filter(part => !part.sealed).length : null,
+    // null: the server does not say, as for every submitted upload.
+    source: open?.source === null ? "files" : open?.source ?? null, name: open?.name ?? null,
+    title: upload.title ?? null, replaces: upload.targetSlug ?? null,
+    receivedFiles: open ? open.receivedFiles ?? open.files.length + parts.filter(part => part.sealed).length : null,
+    receivedBytes: open ? open.receivedBytes ?? bytes(open.files) + bytes(parts.flatMap(part => part.chunks)) : null,
+    unfinishedFiles: open && (open.partialFiles || open.source === undefined) ? parts.filter(part => !part.sealed).length : null, // Not in the list.
     artifact: job?.result ? artifactView(c, job.result) : null, // Access and description come after the content, so before the end nobody knows.
     notSaved: job?.result ? unsaved(job.result) : null, expiresAt: upload.expiresAt ?? null,
   };
 }
 type UploadView = ReturnType<typeof uploadView>;
-/** One file named like an archive, received in full. It can also be the first file of a folder: the server does not say which. */
-const hasArchive = ({ files, partialFiles = [] }: OpenUpload) => files.length ? files.length === 1 && files[0].relpath === "original"
-  : partialFiles.length === 1 && partialFiles[0].path === "original" && !!partialFiles[0].sealed;
+/** One archive, received in full. An older server does not say what it is: there it can also be the first file of a folder. */
+const hasArchive = ({ source, receivedFiles, files, partialFiles = [] }: OpenUpload) => source !== undefined ? source === "archive" && !!receivedFiles
+  : files.length ? files.length === 1 && files[0].relpath === "original" : partialFiles.length === 1 && partialFiles[0].path === "original" && !!partialFiles[0].sealed;
 
 export function uploading({ program, io, client, emit, json, next, repair, confirmation }: Session) {
   const say = (lines: string[]) => lines.forEach(line => io.out(oneLine(line)));
@@ -80,15 +83,17 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
   }
 
   const advance = ({ stage, processedFiles, totalFiles }: UploadView) => [stage, processedFiles === null || totalFiles === null ? "" : t("{done} of {total} files", { done: processedFiles, total: totalFiles })].filter(Boolean).join(", ");
+  const received = ({ receivedFiles, receivedBytes }: UploadView) => receivedFiles === null ? [] : [t("received: {bytes} bytes; {files} files are complete", { files: receivedFiles, bytes: receivedBytes ?? 0 })];
   function show(view: UploadView, advise = true) {
-    const { id, status, reason, title, replaces, artifact, notSaved, expiresAt, receivedFiles, receivedBytes, unfinishedFiles, attempts } = view;
+    const { id, status, source, name, reason, title, replaces, artifact, notSaved, expiresAt, unfinishedFiles, attempts } = view;
     say([
       t("Upload {id}: {status}", { id, status }),
+      ...source === null ? [] : ["  " + t("sent as: {source}", { source: name === null ? source : source + " " + name })],
       ...title === null ? [] : ["  " + t("title: {title}", { title })],
       ...replaces === null ? [] : ["  " + t("replaces the content of: {slug}", { slug: replaces })],
       ...status === "queued" || status === "processing" ? ["  " + t("progress: {progress}", { progress: advance(view) })] : [],
       ...attempts !== null && attempts > 1 ? ["  " + t("attempts: {n}", { n: attempts })] : [],
-      ...receivedFiles === null ? [] : ["  " + t("received: {bytes} bytes; {files} files are complete", { files: receivedFiles, bytes: receivedBytes ?? 0 })],
+      ...received(view).map(line => "  " + line),
       ...unfinishedFiles ? ["  " + t("not received in full: {n} files", { n: unfinishedFiles })] : [],
       ...reason === null ? [] : ["  " + t("reason: {reason}", { reason })],
       ...status === "failed" && advise ? ["  " + remedy(id, view.retryable).text] : [],
@@ -114,14 +119,19 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
   }
   const settled = (c: ReslopeClient, id: string) => c.settledPackage(id, progress).catch(error => { throw unclear(id, gone(id, error), " --wait"); });
 
-  uploads.command("list").description(t("List the folders and archives you submitted lately, with their state and why one failed"))
-    .addHelpText("after", t(LISTED))
+  uploads.command("list").description(t("List your uploads that are still open, and the folders and archives you submitted lately, with their state and why one failed"))
+    .addHelpText("after", t(ALL_LISTED) + " " + t("An older server lists only what was submitted, and the output says so."))
     .action(async () => {
-      const c = client(), { jobs } = await c.uploadJobs(), rows = jobs.map(job => uploadView(c, job.versionId, job));
-      emit({ uploads: rows, note: t(LISTED) }, () => {
-        if (!rows.length) say([t("No uploads."), t(LISTED)]);
-        for (const row of rows) io.out([row.id, row.status, row.title ?? "", row.status === "failed" ? (row.retryable ? t("can be retried: {reason}", { reason: row.reason ?? "" }) : row.reason ?? "")
-          : row.artifact?.url ?? advance(row), t("expires {date}", { date: when(row.expiresAt) })].map(oneLine).join("\t"));
+      const c = client(), complete = (await c.features()).includes("upload-list"), note = t(complete ? ALL_LISTED : LISTED);
+      const [{ jobs }, { uploads: open }] = await Promise.all([c.uploadJobs(), complete ? c.openUploads() : { uploads: [] }]);
+      const submitted = new Set(jobs.map(job => job.versionId)), rows = [...jobs.map(job => uploadView(c, job.versionId, job)),
+        ...open.filter(row => !submitted.has(row.versionId)).map(row => uploadView(c, row.versionId, { ...row, status: "uploading", files: [] }))];
+      // Every upload expires the same time after it was opened, submitted or not.
+      if (complete) rows.sort((a, b) => (b.expiresAt ?? 0) - (a.expiresAt ?? 0));
+      emit({ uploads: rows, note }, () => {
+        if (!rows.length) say([t("No uploads."), note]);
+        for (const row of rows) io.out([row.id, row.status, row.title ?? row.name ?? "", row.status === "failed" ? (row.retryable ? t("can be retried: {reason}", { reason: row.reason ?? "" }) : row.reason ?? "")
+          : row.artifact?.url ?? received(row)[0] ?? advance(row), t("expires {date}", { date: when(row.expiresAt) })].map(oneLine).join("\t"));
       });
     });
 
@@ -152,8 +162,8 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
     .argument("<id>", uploadId).option("--dry-run", t("show what would be lost, and cancel nothing")).option("--yes", t("do it without asking"))
     .addHelpText("after", t("Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. An upload that the server is working on, or that is published, cannot be cancelled. No artifact is changed or deleted."))
     .action(async (id: string, { dryRun, yes }: { dryRun?: true; yes?: true }) => {
-      const confirm = confirmation(yes ?? dryRun), c = client();
-      if (!(await c.features()).includes("upload-cancel"))
+      const confirm = confirmation(yes ?? dryRun), c = client(), features = await c.features();
+      if (!features.includes("upload-cancel"))
         throw new CliError(t("{base} cannot cancel an upload from the command line: its version is too old. Nothing was cancelled. The upload expires by itself.", { base: c.baseUrl }), EXIT.failed, { code: "not_supported" });
       const upload = await look(c, id), view = uploadView(c, id, upload);
       if (upload.status === "completed") throw new CliError(t("Upload {id} is published as {slug}, so there is nothing to cancel.", { id, slug: view.artifact?.slug ?? "?" }), EXIT.failed, { code: "already_published" });
@@ -163,7 +173,8 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
       }
       const effects = [
         ...upload.status === "failed" ? [t("The files that were sent are deleted for good, so it cannot be tried again."),
-          t("If reslope publish or update sent them, give it a new --operation-key to send the same files again.")]
+          t(features.includes("upload-list") ? "If reslope publish or update sent them, the same command with the same --operation-key can send them again."
+            : "If reslope publish or update sent them, give it a new --operation-key to send the same files again.")]
           : view.receivedBytes ? [t("What was sent is deleted for good: {bytes} bytes.", { bytes: view.receivedBytes })] : [t("Nothing has been received for it yet.")],
         t("Nobody can send files to it any more, also with a ticket from uploads handoff."), t("An artifact that exists already stays as it is."),
       ];
@@ -180,9 +191,9 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
       done(true);
     });
 
-  type Receipt = { status: "completed" | "running" | "retryable"; result?: Partial<VersionResult>; expiresAt?: number };
+  type Receipt = { status: "completed" | "running" | "retryable"; result?: Partial<VersionResult>; expiresAt?: number; upload?: { versionId: string } };
   /** What became of the publication behind a receipt. The upload knows more than its receipt, for as long as the server keeps it. */
-  async function publication(c: ReslopeClient, { status, result, expiresAt }: Receipt, sent = result?.versionId) {
+  async function publication(c: ReslopeClient, { status, result, expiresAt, upload: holder }: Receipt, sent = holder?.versionId ?? result?.versionId) {
     // An API client can also give a key to the opening of an upload. Its result has nothing but the ID.
     const opened = !!result && result.slug === undefined && !("edits" in result), saved = result && !opened ? artifactView(c, result) : null;
     const upload = sent === undefined ? null : await c.packageStatus(sent).then(row => uploadView(c, sent, row), error => {
@@ -192,7 +203,9 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
     });
     const state = upload?.status === "queued" || upload?.status === "processing" ? "running" : upload && upload.status !== "uploading" ? upload.status
       : saved ? "completed" : upload ? opened ? "open" : status : sent !== undefined && status !== "running" ? "unknown" : status;
-    return { status: state, reason: null, artifact: upload?.artifact ?? saved, notSaved: upload?.notSaved ?? null, upload, expiresAt: expiresAt ?? null, other: !saved && status !== "running" };
+    // Only for an upload that the server names as the one that has the key.
+    const follow = !holder || state === "completed" ? null : upload?.retryable && repair("uploads retry", holder.versionId).next || statusOf(holder.versionId);
+    return { status: state, reason: null, artifact: upload?.artifact ?? saved, notSaved: upload?.notSaved ?? null, upload, expiresAt: expiresAt ?? null, next: follow, other: !saved && status !== "running" };
   }
   type Publication = Omit<Awaited<ReturnType<typeof publication>>, "status" | "reason" | "other"> & { status: string; reason: string | null };
   function outcome({ status, reason, artifact, notSaved, upload }: Publication, other: boolean) {
@@ -240,7 +253,7 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
         if (status !== 403 && status !== 404 && status !== 410) throw error;
         const gone = code === "site_not_found", reason = gone ? t("The publication with the key {key} was saved, and that artifact is no longer there.", { key }) : message!;
         problems.push(gone ? new CliError(reason, EXIT.failed, { code: "artifact_gone", denied: false }) : error);
-        return { status: "unavailable", reason, artifact: null, notSaved: null, upload: null, expiresAt: null, other: false };
+        return { status: "unavailable", reason, artifact: null, notSaved: null, upload: null, expiresAt: null, next: null, other: false };
       };
       const found = [await direct().catch(unavailable), await files().catch(unavailable)].filter(row => row !== undefined);
       if (!found.length) throw new CliError(t("No publication of your account has the key {key}. The server keeps results for seven days. A key of publish or update is only found with the same server address, account, --tenant and --share-token.", { key }), EXIT.failed, { code: "operation_not_found" });
@@ -248,7 +261,8 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
       emit({ key, publications: found.map(({ other: _, ...row }) => row) }, () => {
         if (found.length > 1) say([t("Two publications have the key {key}.", { key })]);
         for (const { other, ...row } of found) {
-          say([t("{key}: {status}", { key, status: row.status }), ...outcome(row, other).map(line => "  " + line), ...missed(row.notSaved)]);
+          say([t("{key}: {status}", { key, status: row.status }), ...outcome(row, other).map(line => "  " + line),
+            ...row.next && !row.upload?.retryable ? ["  " + t("See where it stands: {command}", { command: row.next })] : [], ...missed(row.notSaved)]);
           // Once the content is published, sending the files again is no remedy.
           if (row.upload && row.status !== "completed") show(row.upload, !row.artifact || row.upload.retryable);
         }
@@ -333,7 +347,7 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
       const result = await c.completePublication({ upload_id: id, slug: update, expected_version: expectedVersion, title, description, official, draft, visibility }, progress, job => failure(id, job))
         .catch(error => {
           if (answer(error)?.message === "Upload target does not match this operation") throw new CliError(t(update === undefined
-            ? "Upload {id} was opened for an artifact that exists. Name it with --update SLUG --expected-version ID." : "Upload {id} was not opened for {slug}. Nothing was published.", { id, slug: update ?? "" }), EXIT.usage, { cause: error, code: "wrong_target", denied: false });
+            ? "Upload {id} was opened for an artifact that exists. Name it with --update {slug} --expected-version ID." : "Upload {id} was not opened for {slug}. Nothing was published.", { id, slug: update ?? (upload.targetSlug ? quote(upload.targetSlug) : "SLUG") }), EXIT.usage, { cause: error, code: "wrong_target", denied: false });
           throw unclear(id, gone(id, error));
         });
       const artifact = artifactView(c, result), notSaved = unsaved(result), slug = result.slug;

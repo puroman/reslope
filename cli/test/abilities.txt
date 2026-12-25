@@ -41,7 +41,7 @@ author | Publish into a chosen workspace | POST /api/v1/artifacts | --tenant | r
 author | Keep a folder linked: push, pull, status | GET /api/v1/artifacts/{slug}/export | push, pull, status | -
 author | Recover a publication by its operation key | GET /api/v1/operations/{key} | publish --operation-key | reslope_operation_status
 author | Look up the result of an operation key | GET /api/v1/operations/{key} | uploads operation KEY | reslope_operation_status
-author | List my open uploads | GET /api/v1/uploads | gap | -
+author | List my open uploads | GET /api/v1/uploads | uploads list | -
 author | List my uploads and their failures | GET /api/v1/uploads/jobs | uploads list | -
 author | See one upload | GET /api/v1/uploads/{versionId} | uploads status ID | reslope_upload_status
 author | Retry a failed upload without sending it again | POST /api/v1/uploads/{versionId}/retry | uploads retry ID | reslope_upload_retry

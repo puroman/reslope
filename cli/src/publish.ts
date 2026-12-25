@@ -233,7 +233,10 @@ async function transfer(c: ReslopeClient, files: WalkedFile[], opts: Options, ro
         // A result is saved before its upload goes, so this comes second.
         const found = await previous(c, j, route, say, strict);
         if (found) return found;
-        await state!.save({ versionId: undefined, generation: j.generation + 1, commitAttempted: false, done: [] });
+        // After a cancellation the server has forgotten this round. Taking it again lets others find the publication: they look from the first one.
+        const unused = (step: string) => c.operationStatus(`${j.id}:${step}:${j.generation}`).then(() => false, error => error instanceof ApiError && error.code === "operation_not_found");
+        const generation = await unused("start") && await unused("commit") ? j.generation : j.generation + 1;
+        await state!.save({ versionId: undefined, generation, commitAttempted: false, done: [] });
       }
     }
     let id = j?.versionId;

@@ -124,7 +124,7 @@ Common tasks:
   reslope comments policy YOUR_SLUG off      # who may comment: off, login or members
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
-  reslope uploads list                       # what was sent as a folder or archive, and what failed
+  reslope uploads list                       # my uploads: open, submitted, and what failed
   reslope data ls YOUR_SLUG                  # visible shared data collections
   reslope admin status                       # run the server: state, accounts, artifacts, settings
   reslope workspace list                     # workspaces, their members and roles
@@ -1306,7 +1306,8 @@ Options:
   -h, --help                        display help for command
 
 Commands:
-  list                              List the folders and archives you submitted
+  list                              List your uploads that are still open, and
+                                    the folders and archives you submitted
                                     lately, with their state and why one failed
   status [options] <id>             Show one upload: open, waiting, processed,
                                     failed or published, and until when the
@@ -1353,12 +1354,12 @@ Options:
 The ticket is a credential for this one upload: whoever has it can send the archive. It is only in the output of this command. A transfer that starts uses it up, whatever comes of it. If sending fails, look with uploads status before you ask for a new ticket: the archive may have arrived. A new ticket makes an earlier unused one worthless. Nothing is published until you run uploads publish here. The other machine has to reach the server at the address this command uses (--base).",
   "reslope uploads list": "Usage: reslope uploads list [options]
 
-List the folders and archives you submitted lately, with their state and why one
-failed
+List your uploads that are still open, and the folders and archives you
+submitted lately, with their state and why one failed
 
 Options:
   -h, --help  display help for command
-The list has the last 50 folders and archives that were submitted, until they expire. An upload that is still open is not in it: use reslope uploads status ID.",
+The list has your last 50 open uploads and the last 50 folders and archives that were submitted, until they expire. One submitted while the list was read can be missing: reslope uploads status ID shows it. An older server lists only what was submitted, and the output says so.",
   "reslope uploads operation": "Usage: reslope uploads operation [options] <key>
 
 Look up what became of a publication by its operation key

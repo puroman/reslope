@@ -9,7 +9,7 @@ import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, DataLimits
 type Tree = Record<string, Uint8Array>;
 type Identity = { id: string; email: string | null };
 type Grant = { status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
-type Ticket = { versionId: string; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
+type Ticket = { versionId: string; createdAt: number; source: "folder" | "archive" | null; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
 type Job = PackageJob & { owner: string | null };
 type Edition = { createdAt: number; id: string; source: string; files: Tree };
 type Page = {
@@ -122,7 +122,7 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["upload-cancel"];
+  features = ["upload-cancel", "upload-list"];
   uploadLimits?: UploadLimits;
   dataLimits?: DataLimits;
   shares: Link[] = [];
@@ -223,10 +223,10 @@ export class Library {
 
   /** An archive that was submitted. It is done, or failed, when somebody asks for the first time. */
   private process(ticket: Ticket, publish: () => Record<string, unknown>) {
-    const { versionId, archive, slug, owner } = ticket, failure = this.nextFailure;
+    const { versionId, archive, slug, owner, createdAt } = ticket, failure = this.nextFailure;
     this.nextFailure = undefined;
     const job: Job = { owner, versionId, title: archive, targetSlug: slug ?? null, status: "queued", stage: "queued", processedFiles: 0, totalFiles: null,
-      attempts: 1, retryable: false, expiresAt: Date.now() + 21_600_000 };
+      attempts: 1, retryable: false, expiresAt: createdAt + 21_600_000 };
     this.jobs.set(versionId, failure ? { ...job, ...failure, status: "failed", stage: "failed" }
       : { ...job, status: "completed", stage: "completed", processedFiles: 2, totalFiles: 2, result: publish() as unknown as Job["result"] });
     return json(job, 202);
@@ -234,6 +234,10 @@ export class Library {
 
   private async transfer(request: Request, url: URL, owner: string | null, id: string, action: string | undefined, path: string[]) {
     const mine = (job: Job) => job.owner === owner, show = ({ owner: _, ...job }: Job) => job, command = request.method + " " + (action ?? "");
+    const lists = !!this.features?.includes("upload-list");
+    const summary = ({ versionId, source, archive, title, slug, files, createdAt }: Ticket) => ({ versionId, source, name: archive ?? null, title: title ?? null, targetSlug: slug ?? null,
+      receivedFiles: Object.keys(files).length, receivedBytes: Object.values(files).reduce((sum, file) => sum + file.length, 0), createdAt, expiresAt: createdAt + 21_600_000 });
+    if (id === undefined && lists) return json({ uploads: [...this.uploads.values()].filter(ticket => ticket.owner === owner).map(summary).sort((a, b) => b.createdAt - a.createdAt).slice(0, 50) });
     if (id === "jobs") return json({ jobs: [...this.jobs.values()].filter(mine).map(show) });
     const job = this.jobs.get(id), open = this.uploads.get(id);
     if (command === "PUT handoff") {
@@ -245,6 +249,12 @@ export class Library {
     }
     if (command === "DELETE ") {
       if (job && mine(job) && job.status !== "failed" && job.status !== "completed") fail(409, "Submitted package processing cannot be cancelled; inspect upload_status");
+      if (lists && (job ? mine(job) && job.status === "failed" : open?.owner === owner)) {
+        this.jobs.delete(id);
+        this.uploads.delete(id);
+        for (const [key, saved] of this.receipts) if ((saved as { versionId?: string }).versionId === id) this.receipts.delete(key);
+        return json({ cancelled: true });
+      }
       if (job && mine(job) && job.status === "failed" && job.retryable) {
         Object.assign(job, { retryable: false, error: "The upload was cancelled" });
         return json({ cancelled: true });
@@ -262,7 +272,7 @@ export class Library {
       }
     }
     if (["GET ", "POST retry"].includes(command) && open?.owner !== owner) fail(404, "Upload session not found or expired", { code: "upload_not_found" });
-    if (command === "GET ") return json({ versionId: id, status: "uploading", partialFiles: [], expiresAt: Date.now() + 21_600_000,
+    if (command === "GET ") return json({ ...lists && summary(open!), versionId: id, status: "uploading", partialFiles: [], expiresAt: open!.createdAt + 21_600_000,
       files: Object.entries(open!.files).map(([relpath, bytes]) => ({ relpath, bytes: bytes.length })) });
     const ticket = this.uploads.get(id);
     if (!ticket || ticket.owner !== owner) fail(404, "The upload session does not exist or has expired; please start again");
@@ -721,7 +731,7 @@ export class Library {
         const { slug, title, package: bundle } = await request.json().catch(() => ({}));
         if (slug && !this.sites.has(slug)) fail(404, "site not found");
         const versionId = this.key("ver_");
-        this.uploads.set(versionId, { slug, title, versionId, owner, files: {}, archive: bundle?.source === "archive" ? bundle.name : undefined });
+        this.uploads.set(versionId, { slug, title, versionId, owner, createdAt: Date.now(), source: bundle?.source ?? null, files: {}, archive: bundle?.source === "archive" ? bundle.name : undefined });
         return json({ versionId }, 201);
       }
     }

@@ -183,8 +183,8 @@ describe("Continuing a transfer with a new CLI client", () => {
     expect(desk.versionId).not.toBe(original);
     // Cleanup may run again after the expired upload has already been swept.
     expect(await discardUploadSession(original)).toBe(true);
-    // Once before it looks at the upload, and once after it is found gone.
-    expect(desk.requests.slice(start).filter(route => route === "operations")).toHaveLength(4);
+    // Two before it looks at the upload, two after it is found gone, and one that finds the receipt of the expired opening.
+    expect(desk.requests.slice(start).filter(route => route === "operations")).toHaveLength(5);
     expect(desk.transfers.filter(name => name === "index.html")).toHaveLength(2);
   });
 
