@@ -1857,7 +1857,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await ok(...args("grant", "--to", "workspace", "--role", "viewer", "--yes"))).toMatchObject({ changed: true, who: { kind: "workspace" } });
       expect(await ok(...args("revoke", "--from", "workspace", "--yes"))).toMatchObject({ changed: true });
 
-      const { share, token } = await ok(...args("links create")), through = async () => (await (await fetch(server!.base + "/api/v1/shares/" + token)).json()).kind;
+      const { share, token } = await ok(...args("links create", "--policy", "public")), through = async () => (await (await fetch(server!.base + "/api/v1/shares/" + token)).json()).kind;
       expect(await through()).toBe("read");
       expect(await ok(...args("links update", share.id, "--label", "Board"))).toMatchObject({ changed: true, link: { label: "Board" } });
       expect((await ok(...args("links list"))).links).toMatchObject([{ id: share.id, label: "Board", status: "live" }]);
