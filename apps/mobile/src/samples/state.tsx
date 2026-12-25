@@ -3,7 +3,9 @@ import { useCallback, useState, type ReactElement, type ReactNode } from "react"
 import { LogBox, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DataProvider, type Data, type Problem } from "@/data";
+import { ArtifactView } from "@/parts/artifact-view";
 import { sampleData, servers } from "@/samples/data";
+import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
 import { Library, Reader } from "@/samples/over";
 import { Account, HeaderAndIcons, Settings } from "@/samples/parts";
@@ -33,9 +35,14 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "reader-controls-over-dark": { screen: <Reader dark /> },
   "reader-more": { screen: <Reader dark={false} />, tap: ["More", "Unpin"] },
   "reader-versions": { screen: <Reader sheet="versions" /> },
+  // Without an address there is no page to show either.
+  "reader-stopped": { screen: <ArtifactView address="" onLink={() => {}} /> },
+  // `scripts/shots.mjs` serves the page.
+  "reader-dialog": { screen: <ArtifactView address="http://127.0.0.1:47811/api/preview/sample/" onLink={() => {}} />, tap: ["Remove row", "Message from this artifact"] },
   "comments-list": { screen: <Reader sheet="half" /> },
   "comments-full": { screen: <Reader sheet="full" /> },
   "header-and-icons": { screen: <HeaderAndIcons /> },
+  "hostile-page": { screen: <Hostile /> },
 };
 
 /** Shows the state in the link, for example `dev.reslope.app:/state/first-typing`. */
