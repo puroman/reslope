@@ -647,7 +647,7 @@ reslope access stop SLUG                                           # close the l
 - **`follow`** takes the shared folder first, then the shared library, then the sharing defaults of the owner. It gets the
   defaults of this moment. A server that is too old to compare is never asked to open the artifact to more people this way.
 - **`stop`** names how many independent links and roles end. They do not come back: `follow` or `set` later opens only the main
-  link. Only the owner and the operator token can do it. Comments are turned off, and none are deleted.
+  link. Only the owner and the operator token can do it here. Comments are turned off, and none are deleted.
 - **`explain`** changes nothing. With `--json`, `may` has each answer, `why` the reasons, `roles` your roles and through whom you
   have them, and `comments` what you may do in the discussion: with `--share-token` the one of that independent link, otherwise the
   one of the main link. `comments` and `may.comment` are `null` if the server hides the discussion, as it does from the operator token.
@@ -1467,8 +1467,8 @@ reslope workspace defaults set design --viewers inherit    # follow the server a
   An artifact with a setting of its own (`reslope access SLUG --viewers`) keeps it.
 - **What you do not name stays.** `inherited` and `viewersInherited` say whether the value still comes from the server. Once a workspace
   has its own audience and comments, the server offers no way back to that; for `viewers`, `--viewers inherit` does.
-- **It asks** if new artifacts would be open to more people, if the workspace followed the server until now, and whenever viewers may edit after it. Without a terminal and with `--json`
-  that needs `--yes` (otherwise exit code 2).
+- **It asks** if new artifacts would be open to more people, if the workspace followed the server until now, and whenever `--viewers` lets viewers edit.
+  Without a terminal and with `--json` that needs `--yes` (otherwise exit code 2).
 - **Exit code 4:** the defaults changed before yours were sent, and nothing was saved. **Exit code 5:** `--viewers` is a request of
   its own. The first of the two was saved, and the second was not, or its answer was lost (`failed.maybeSaved`). What closes goes first: `--viewers view` before the audience and comments, `edit` after them.
   **A lost answer** to the first is exit code 1, and the second is not sent: look with `defaults show` before you repeat the command.

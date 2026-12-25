@@ -110,6 +110,18 @@ it("defaults that change before they are sent are exit 4, and nothing is sent", 
   expect(writes(server)).toEqual([]);
 });
 
+it("set --viewers inherit stops when the server starts to let viewers edit meanwhile", async ({ server }) => {
+  design(server);
+  const { state } = server, run = (options: Options) => { state.viewersDefault = "view"; state.workspaceViewers.set("tenant_1", "edit"); return defaults(server, options)("set", "design", "--viewers", "inherit", "--audience", "public", "--yes", "--json"); };
+  let reads = 0;
+  expect(await run({ after: (_, url) => { if (url.pathname.endsWith("/viewer-access") && ++reads === 1) state.viewersDefault = "edit"; } })).toMatchObject({ code: 4, value: undefined });
+  expect(writes(server)).toEqual([]);
+  // At the very last moment: what opens is then not sent.
+  const late = await run({ intercept: method => { if (method === "PUT") state.viewersDefault = "edit"; } });
+  expect(late).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("Not sent: new artifacts start with public") } });
+  expect(writes(server)).toEqual(["PUT tenant_1/viewer-access"]);
+});
+
 it("a lost or unclear first answer is never reported as done, and the second change is not sent", async ({ server }) => {
   design(server);
   const token = server.state.empowered(["workspaces"], lead), lost = [new Response("", { status: 504 }), Response.json({})];
