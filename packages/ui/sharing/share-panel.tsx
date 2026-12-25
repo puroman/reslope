@@ -116,7 +116,7 @@ function ShareDialog({ slug, artifactTitle: title, anchor, onClose, independent,
       {refused && <Banner tone="danger" announce="assertive">{t("Could not save the change. Access is as before.")}</Banner>}
     </>}
     <div ref={body} className={asking ? "hidden" : "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4"} aria-busy={status === "loading"}>
-      {independent ? <div><b className="font-medium">{independent.label}</b><p className={hint}>{t("Whoever gets this link has only the access of this link.")}</p></div>
+      {independent ? <div><b className="font-medium">{independent.label}</b><p className={hint}>{t("You share only what this link allows.")}</p></div>
         : status === "failed" ? <Banner again={() => { setAsked(null); setRefused(false); void load(); }}>{t("Access changed elsewhere or could not be loaded.")}</Banner>
           : !panel ? <><Skeleton height="var(--control-lg)" /><Waiting rows={4} picture /></> : <>
           {panel.requiresManagementReason && <Reason reason={reason} onReason={setReason} />}

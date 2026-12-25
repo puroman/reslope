@@ -104,7 +104,7 @@ export function useUpload({ request, guest, published, renderJob }: {
         window.dispatchEvent(new Event("package-job-submitted"));
       }
     } catch (error) {
-      const problem = problemFrom(error, t(version ? "The new version was not uploaded" : "Upload failed"));
+      const problem = problemFrom(error, t(version ? "Could not confirm the new version. Try again to check." : "Upload failed"));
       try {
         if (!version || problem.kind !== "conflict") throw problem;
         await askAgain(question);

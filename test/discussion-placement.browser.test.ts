@@ -5,7 +5,7 @@ import { commentPreviewBootstrap } from "@/lib/comment-bridge";
 import { discussionBrowser } from "./fixtures/discussion-browser";
 
 const GONE = "The commented part is not in this version.";
-const LOST = "The place of this comment is gone. The text it was about is kept with the comment.";
+const LOST = "Could not find the place of this comment. The comment may still show the text it was about.";
 const SLOW = "The page is still loading. It moves to the comment once it is ready.";
 
 /** Pages that take part in commenting, except "silent.html". A held page is sent once `release` is called, and a page with a slow picture has loaded after `finish`. */

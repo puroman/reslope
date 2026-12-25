@@ -138,7 +138,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Updates while reading a publication", 
 
   it("a numbered update tells the editor what was applied", async () => {
     await update("v2", 2);
-    expect(await page.$eval(toast, el => el.textContent)).toContain("Version 2 is here, and you see it now");
+    expect(await page.$eval(toast, el => el.textContent)).toContain("Version 2 is here. The page updates itself.");
     expect(await asked()).toEqual([{ versionId: "v2", automatic: true }]);
   });
 

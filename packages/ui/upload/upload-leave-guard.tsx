@@ -54,8 +54,8 @@ export function useUploadLeaveGuard(active: boolean, resumable: boolean, t: Tran
   }, [active]);
 
   const message = resumable
-    ? t("The upload stops if you leave. To go on later, choose the same file in this browser.")
-    : t("The upload stops if you leave. Stay until it is confirmed.");
+    ? t("The upload may stop if you leave. To go on later, choose the same file in this browser.")
+    : t("The upload may stop if you leave. Stay until it is confirmed.");
   return {
     release() { released.current = true; },
     hint: active && <p className={cn("upload-leave-hint m-0 text-(--color-text-secondary)", smallText)}>{message}</p>,

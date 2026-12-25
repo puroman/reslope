@@ -14,7 +14,7 @@ import { useT } from "./locale";
 import { commentAnchorSource } from "./presentation";
 import { usePlacement } from "./use-placement";
 
-const LOST = "The place of this comment is gone. The text it was about is kept with the comment.";
+const LOST = "Could not find the place of this comment. The comment may still show the text it was about.";
 const GONE = "The commented part is not in this version.";
 const SLOW = "The page is still loading. It moves to the comment once it is ready.";
 

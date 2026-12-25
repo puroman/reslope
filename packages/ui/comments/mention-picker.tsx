@@ -45,7 +45,7 @@ export function MentionPicker({ endpoint, scope, shareToken, textarea, disabled,
   /** Text after an @ that is nobody's name needs no list. */
   const shown = open && (!inline || !answer || answer === "failed" || people.length > 0);
   const status = !answer ? "" : answer === "failed" ? "Could not load the people."
-    : answer.truncated ? "Type more to shorten the list." : people.length ? "" : "You cannot mention anyone here.";
+    : answer.truncated ? "Type more to shorten the list." : people.length ? "" : "No matching person to mention.";
   function search(next: string) {
     setActive(0);
     setQuery(next);
