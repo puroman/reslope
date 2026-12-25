@@ -60,6 +60,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **"Remove" in the desktop app always removes the server on the screen.** If two signed-out servers had the same name and you used the same email on both, it could remove the other one.
 - **The desktop app no longer gets stuck on "Loading…"** when it is started on a busy computer.
 - **A strange name of a person can no longer disturb the desktop app.** Line breaks, control characters and characters that turn the text around are taken out, and a very long name is cut. ([#313](https://github.com/puroman/reslope/issues/313))
+- **Choosing a server twice in quick succession in the desktop app no longer shows an error.** The app opened its page twice. ([#343](https://github.com/puroman/reslope/issues/343))
 - **The shortcuts in the library have the names of your own keyboard.** Outside macOS it says Ctrl K instead of ⌘K.
 - **A long title or server name no longer breaks the top of the library.** On a phone, "Public" was cut to "P…", and a server name could turn the text around it to the other direction.
 - **A long folder name is no longer cut through an emoji.** The name then ended in a broken character. ([#340](https://github.com/puroman/reslope/issues/340))
