@@ -1,5 +1,5 @@
 import type { Problem } from "../servers/check";
-import type { LocalState } from "../local/watch";
+import type { Choice, LocalState } from "../local/watch";
 import type { Entry } from "../servers/list";
 import type { SigningIn } from "../sign-in/flow";
 import type { Unread } from "../unread";
@@ -69,6 +69,10 @@ export interface Calls {
   library(): Promise<LibraryFacts | null>;
   /** Starts the library on this computer again, also while it runs. */
   restart(): Promise<void>;
+  /** The same with what the person has chosen about the copy of its database from before an update. */
+  startWith(choice: Choice): Promise<void>;
+  /** Opens the page with the version of the app that made the copy, in the browser. */
+  getVersionBefore(): Promise<void>;
   showFolder(): Promise<void>;
   openAtLogin(on: boolean): Promise<void>;
   /** Opens the system's own settings for what starts with it. */
@@ -102,7 +106,7 @@ const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value a
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
   state: [], cover: [flag], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [value => typeof value === "string" && value.length <= 2000, flag],
-  add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], showFolder: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
+  add: [], remove: [id], retry: [], showLog: [], library: [], restart: [], startWith: [value => value === "no-copy" || value === "put-back"], getVersionBefore: [], showFolder: [], openAtLogin: [flag], approveLogin: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
 };
 
 export function validArguments(name: keyof Calls, values: unknown[]) {

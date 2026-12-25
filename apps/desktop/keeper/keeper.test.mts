@@ -230,6 +230,23 @@ it("gives up when another app has the library open, and does not touch it", asyn
   await quit(run);
 });
 
+it("keeps everybody out without a database, after it has stopped one that was left", async () => {
+  const run = await start(), { database } = run;
+  kill("SIGKILL", run.keeper(), run.pid);
+  const holding = spawn(keeper, [data], { env, stdio: ["pipe", "pipe", "ignore"] }), end = once(holding, "exit");
+  others.push(holding);
+  assert.equal(String((await once(holding.stdout, "data"))[0]), "ready\n");
+  assert.ok(!running().some(({ pid }) => pid === database));
+  assert.throws(written, /ENOENT/);
+  const rival = open();
+  assert.equal(await rival.ended(), "75");
+  holding.stdin.end();
+  assert.deepEqual(await end, [0, null]);
+  const next = await start();
+  await intact();
+  await quit(next);
+});
+
 it("waits for the keeper of an app that is just ending", async () => {
   const run = await start();
   kill("SIGSTOP", run.database);
