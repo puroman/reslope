@@ -210,6 +210,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     const mine = ++turn;
     // A page that is shown stays while the next one loads.
     if (trouble) set("loading");
+    // They were for the page before. A step waits only once its load has begun, so this one takes none of its own.
+    steps = 0;
     arrived = drawn = answered = whole = false;
     void ask().then(result => { if (mine === turn && !contents.isDestroyed()) settle(result); });
   });
