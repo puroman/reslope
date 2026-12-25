@@ -2,11 +2,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { PACKAGE_ORIGINAL } from "@reslope/contracts/package-contract";
 import { limits } from "@/lib/config";
 import { sha256hex } from "@/lib/crypto";
+import { rbacTransaction } from "@/lib/db";
 import { compareUploadSessionFiles, insertUploadSession, listUploadSessionsForTarget } from "@/lib/db-uploads";
 import { createId } from "@/lib/metadata-model";
 import { BadRequestError } from "@/lib/errors";
+import { packageJobContext } from "@/lib/package-job-context";
 import { packageJobStatus, readablePackageJob } from "@/lib/package-jobs";
 import type { PackageProgress } from "@/lib/package-processing";
+import { giveUpFailedJob } from "@/lib/packages/jobs";
 import { getUploads, safeRelativePath } from "@/lib/storage";
 import { assertUploadComplete, claimUpload, discardUploadSession, getUploadSession, ownerKeyFor, recordUploadedFile, type UploadSession } from "@/lib/upload-session";
 import { refusesContent, uploadBusy } from "@/lib/uploads";
@@ -128,11 +131,20 @@ export async function assembleArchive(parent: UploadSession, progress?: PackageP
 }
 
 export async function cancelUpload(request: Request, id: string) {
-  const key = await owner(request), job = await packageJobStatus(id, key);
-  if (job && job.status !== "failed") fail(409, "Submitted package processing cannot be cancelled; inspect upload_status");
-  await open(id, key);
-  if (!await discardUploadSession(id)) throw uploadBusy();
-  return { cancelled: true };
+  const key = await owner(request);
+  const assertIdle = async () => {
+    const job = await packageJobStatus(id, key);
+    if (job && job.status !== "failed") fail(409, "Submitted package processing cannot be cancelled; inspect upload_status");
+  };
+  await assertIdle();
+  const upload = await open(id, key);
+  // Only inside the context can an upload be claimed that has a job, here a failed one.
+  return packageJobContext.run({ versionId: id, lease: "", publicationEffects: false }, () => claimUpload(upload, async () => {
+    // Waits for a submission that is still being saved. No later one gets past the claim, and a retry comes first or not at all.
+    await rbacTransaction(async q => { await giveUpFailedJob(q, id, key); await assertIdle(); });
+    if (!await discardUploadSession(id)) throw uploadBusy();
+    return { cancelled: true };
+  }));
 }
 
 type Commit = Pick<PublicationInput, "title" | "official" | "draft" | "visibility" | "capabilities"> & { expectedVersion?: string; targetSlug?: string | null };

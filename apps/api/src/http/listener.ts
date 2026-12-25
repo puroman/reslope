@@ -14,7 +14,7 @@ import { PUT as writeChunk } from "@/lib/application/upload-chunk";
 import { POST as commitUpload } from "@/lib/application/upload-commit";
 import { PUT as writeFile } from "@/lib/application/upload-file";
 import * as uploadHandoff from "@/lib/application/upload-handoff";
-import { GET as uploadStatus } from "@/lib/application/upload-status";
+import { DELETE as cancelUpload, GET as uploadStatus } from "@/lib/application/upload-status";
 import { POST as openUpload } from "@/lib/application/uploads";
 import { routePath } from "./api-paths";
 import { agentDocumentRoutes } from "./agent-document-routes";
@@ -101,6 +101,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
   mounted.on(["GET", "DELETE"], "/mcp", () => mcp.GET());
   mounted.post("/api/v1/uploads", c => openUpload(c.req.raw));
   mounted.get(version, c => uploadStatus(c.req.raw, params(c.req.param("versionId"))));
+  mounted.delete(version, c => cancelUpload(c.req.raw, params(c.req.param("versionId"))));
   mounted.put(`${version}/chunks`, c => writeChunk(c.req.raw, params(c.req.param("versionId"))));
   mounted.put(files, c => writeFile(c.req.raw, {
     params: Promise.resolve({ versionId: c.req.param("versionId"), relpath: c.req.param("relpath").split("/") }),
@@ -118,7 +119,7 @@ export function routes(basePath: string, shutdown: AbortSignal) {
     ...OIDC_CALLBACK_PATHS.map(path => [path, "GET, HEAD, OPTIONS"] as const),
     ["/mcp", "DELETE, GET, HEAD, OPTIONS, POST"],
     ["/api/v1/uploads", "OPTIONS, POST"],
-    [version, "GET, HEAD, OPTIONS"],
+    [version, "DELETE, GET, HEAD, OPTIONS"],
     [`${version}/chunks`, "OPTIONS, PUT"],
     [files, "OPTIONS, PUT"],
     [`${version}/commit`, "OPTIONS, POST"],

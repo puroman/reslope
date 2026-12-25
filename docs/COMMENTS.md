@@ -120,6 +120,9 @@ text. After you write in a share discussion or follow it, the server remembers f
 the link admitted you, so the notification opens without the link. Changing the link's rules or
 revoking it ends that at once.
 
+An agent or app can read the inbox with your token too. It sees what you see, except a discussion that only
+a passcode entered in your browser opens. Marking as read needs a token that may write.
+
 Notifications are kept for 90 days. See
 [retention](../SELFHOST.md#retention) to change that.
 
