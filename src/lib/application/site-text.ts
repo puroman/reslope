@@ -7,7 +7,7 @@ import { BadRequestError } from "@/lib/errors";
 import { requestBase } from "@/lib/public-base";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { beyondEnd, MAX_WHOLE_FILE_BYTES, readSource, readStart, type ReadStart, type TextPage } from "@/lib/reading/text";
-import { getReadableView } from "@/lib/read-view";
+import { getReadableView, refuseView } from "@/lib/read-view";
 import { extractedFiles } from "@/lib/retrieval/content-index";
 import { hash6Of, sliceWholeText } from "@/lib/retrieval/read";
 import { getStorage, safeRelativePath } from "@/lib/storage";
@@ -82,8 +82,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     checkRateLimit(request);
     const { slug } = await context.params;
     const view = await getReadableView(request, slug, { versionAlias: true });
-    if (view && !view.readable && view.site.takenDownAt) return json({ error: "This site has been taken down by an administrator", code: "taken_down" }, 410);
-    if (!view?.readable) return json({ error: "site not found" }, 404);
+    if (!view?.readable) return refuseView(view);
     const { site, version, session } = view;
     const start = readStart(new URL(request.url).searchParams);
     const page = start.from === "source" ? await sourcePage(request, view, start) : await extractedPage(request, view, start);

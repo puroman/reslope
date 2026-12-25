@@ -1,7 +1,7 @@
 // Part of the sharing access check, not of the inbox: a receipt lets someone who opened a
 // share link return without its token. Sharing calls it unbound, so it binds the database here.
 import { linkDenial } from "@/lib/access";
-import { assertSessionCurrent } from "@/lib/authorized-commit";
+import { sessionIsCurrent } from "@/lib/authorized-commit";
 import { ensureSpace } from "@/lib/comments/store";
 import { safeEqual } from "@/lib/crypto";
 import { rbacQuery } from "@/lib/db";
@@ -54,7 +54,6 @@ export async function receiptShare(site: Site, versionId: string, userId: string
 }
 
 export async function sessionReceiptShare(site: Site, versionId: string, session: Session | null, shareId?: string) {
-  if (!session) return null;
-  await assertSessionCurrent(rbacQuery, session);
+  if (!session || !await sessionIsCurrent(rbacQuery, session)) return null;
   return receiptShare(site, versionId, session.userId, shareId);
 }

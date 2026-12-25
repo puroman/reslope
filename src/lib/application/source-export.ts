@@ -7,7 +7,7 @@ import { versionStream } from "@/lib/package-processing";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { managementRole, recordRbacAudit } from "@/lib/rbac-access";
 import { ARCHIVE_TYPES, downloadHeaders, type Download } from "@/lib/reading/download";
-import { getReadableView } from "@/lib/read-view";
+import { getReadableView, refuseView } from "@/lib/read-view";
 import { canReadVersion } from "@/lib/share";
 import { exportSiteZip } from "@/lib/sites";
 import { auditor } from "@/lib/token-powers";
@@ -28,8 +28,7 @@ export interface ExportedVersion {
 /** The version a download names, or the answer for a caller who may not read it. */
 export async function openExport(request: Request, slug: string, names: (query: URLSearchParams) => string | null): Promise<ExportedVersion | Response> {
   const view = await getReadableView(request, slug, { audit: false });
-  if (view && !view.readable && view.site.takenDownAt) return json({ error: "This site has been taken down by an administrator", code: "taken_down" }, 410);
-  if (!view?.readable) return siteMissing();
+  if (!view?.readable) return refuseView(view);
   const { site, session } = view;
   const versionId = names(new URL(request.url).searchParams) || view.version.id;
   if (!await canReadVersion(request, site, versionId, session)) return versionMissing();

@@ -5,8 +5,10 @@ import { servePreviewFile } from "@/lib/preview";
 import { authorizePreview, previewReaderBinding } from "@/lib/preview-access";
 import { previewBaseHref, splitSlugKey } from "@/lib/preview-key";
 import { requestBase } from "@/lib/public-base";
+import { couldReadSite } from "@/lib/share";
 import { getSiteView } from "@/lib/sites";
 import { FRAME_CONTROL, thumbnailFrameScript } from "@/lib/thumbnail-frame";
+import type { Site } from "@/lib/types";
 import { dataRuntimeProtocol } from "@reslope/contracts/artifact-data-runtime";
 import { RASTER_PREVIEW_HEADER, rasterMediaType } from "@reslope/contracts/raster-image";
 
@@ -54,8 +56,12 @@ async function open(request: Request, segment: string, path: string[]): Promise<
   if (!entry) asked.search = "";
   if (!key) for (const [control, name] of [[VERSION, "v"], [SHARE, "share"]]) if (query.has(control)) asked.searchParams.set(name, query.get(control)!);
   const view = await getSiteView(slug);
-  const access = view && await authorizePreview(new Request(asked, { headers: request.headers }), view.site, key, raster, binding);
-  if (!access) return refuse(view?.site.takenDownAt ? 410 : 404, thumbnail ? null : "not found");
+  const visitor = new Request(asked, { headers: request.headers }), authorize = (site: Site) => authorizePreview(visitor, site, key, raster, binding);
+  const access = view && await authorize(view.site);
+  if (!access) {
+    const removed = view?.site.takenDownAt && (await couldReadSite(visitor, view.site) || (key && await authorize({ ...view.site, takenDownAt: null })));
+    return refuse(removed ? 410 : 404, thumbnail ? null : "not found");
+  }
 
   const root = previewBaseHref(slug, access.key), identity = entry ? [...IDENTITY, ...ENTRY_IDENTITY] : IDENTITY;
   if (!key && asked.searchParams.has("share")) {
