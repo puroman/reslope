@@ -857,7 +857,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const after = await mine("folders", "list");
     expect(after.folders).toContainEqual({ ...folder, artifactCount: 2 });
     expect(after.unfiled).toBe(before.unfiled - 2);
-    expect(await reslope("owner", "set", first, "nowhere", "--folder", "none")).toMatchObject({ code: 1, err: expect.stringContaining("Not among your artifacts: nowhere") });
+    expect(await reslope("owner", "set", first, "nowhere", "--folder", "none")).toMatchObject({ code: 1, err: expect.stringContaining("Not in your library: nowhere") });
 
     expect(await mine("folders", "rename", folder.id, "Tides")).toMatchObject({ changed: true });
     await mine("folders", "export", "--out", file);

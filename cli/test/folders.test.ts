@@ -24,7 +24,8 @@ const file = (server: FakeServer, folders: Record<string, string>, assign: Recor
 const filed = (server: FakeServer) => server.state.filing.get(me)?.assign;
 const names = (server: FakeServer) => server.state.filing.get(me)?.folders.map(row => row.name);
 const sent = (server: FakeServer) => server.state.requests.filter(row => row.method !== "GET").map(row => row.method + " " + row.path.replace("/api/v1/", ""));
-const lost = (method: string, end: string): Options => ({ intercept: (sent, url) => { if (sent === method && url.pathname.endsWith(end)) throw new TypeError("socket closed"); } });
+/** The server does it, and only its answer is lost. */
+const lost = (method: string, end: string): Options => ({ after: (sent, url) => { if (sent === method && url.pathname.endsWith(end)) throw new TypeError("socket closed"); } });
 
 it("folders list counts what is in each folder and in none, over a long list", async ({ server }) => {
   const slugs = await publish(server, Array.from({ length: 230 }, (_, i) => "Tide " + i));
@@ -80,13 +81,14 @@ it("folders delete says that a shared folder has to be unshared first", async ({
 
 it("a lost answer to a change of a folder is not reported as undone, and is not repeated", async ({ server }) => {
   file(server, { fld_a: "Atlases" });
-  for (const [method, end, ...args] of [["POST", "/folders", "create", "Board"], ["PATCH", "/fld_a", "rename", "fld_a", "Board"], ["DELETE", "/fld_a", "delete", "fld_a", "--yes"]]) {
-    let calls = 0;
-    const options = lost(method, end), { code, value, error } = await ann(server, { intercept: (sent, url) => { if (sent !== "GET") calls++; return options.intercept!(sent, url); } })("folders", ...args, "--json");
-    expect([code, value, calls], args[0]).toEqual([1, undefined, 1]);
+  for (const [method, end, ...args] of [["POST", "/folders", "create", "Board"], ["PATCH", "/fld_a", "rename", "fld_a", "Charts"], ["DELETE", "/fld_a", "delete", "fld_a", "--yes"]]) {
+    server.state.requests = [];
+    const { code, value, error } = await ann(server, lost(method, end))("folders", ...args, "--json");
+    expect([code, value, sent(server).length], args[0]).toEqual([1, undefined, 1]);
     expect(error).toMatchObject({ message: expect.stringMatching(/may have been saved.*folders list/), next: expect.stringMatching(/ folders list$/) });
   }
-  const gateway = await ann(server, { intercept: method => method === "POST" ? new Response("", { status: 502 }) : undefined })("folders", "create", "Board", "--json");
+  expect(names(server)).toEqual(["Board"]);
+  const gateway = await ann(server, { intercept: method => method === "POST" ? new Response("", { status: 502 }) : undefined })("folders", "create", "Drafts", "--json");
   expect(gateway).toMatchObject({ code: 1, error: { message: expect.stringContaining("may have been saved") } });
   expect(gateway.error.message).not.toMatch(/rerun|resume/);
 });
@@ -119,8 +121,17 @@ it("folders import names what was not filed as the file says", async ({ dir, ser
   const { code, value, error } = await ann(server)("folders", "import", path, "--json");
   expect([code, error.code]).toEqual([5, "partly_done"]);
   expect(value).toMatchObject({ changed: true, filed: [{ slug: b, folder: "Atlases" }], notFiled: [
-    { slug: a, folder: "Atlases", reason: expect.stringContaining('"Shared"') }, { slug: c, folder: "Shared", reason: expect.stringContaining("may be shared") }, { slug: foreign, reason: expect.stringContaining("not among your artifacts") }] });
+    { slug: a, folder: "Atlases", reason: expect.stringContaining('"Shared"') }, { slug: c, folder: "Shared", reason: expect.stringContaining("may be shared") }, { slug: foreign, reason: expect.stringContaining("not in your library") }] });
   expect(await ann(server)("folders", "import", path)).toMatchObject({ code: 5, out: expect.stringContaining(`Not filed: ${foreign} in "Atlases"`) });
+});
+
+it("folders import checks again what was filed already, and names a new folder as the server does", async ({ dir, server }) => {
+  const [a, b] = await publish(server, ["A", "B"]);
+  file(server, { fld_w: "Work", fld_o: "Other" }, { [a]: "fld_w" });
+  const path = put(dir, "folders.json", JSON.stringify({ v: 1, folders: [{ id: "1", name: "Work" }, { id: "2", name: "Tide" }, { id: "3", name: "TIDE" }], assign: { [a]: "1", [b]: "3" } }));
+  const meanwhile = ann(server, { after: method => { if (method === "POST") filed(server)![a] = "fld_o"; } });
+  expect(await meanwhile("folders", "import", path, "--json")).toMatchObject({ code: 5, value: { created: ["Tide"], filed: [{ slug: b }], alreadyFiled: 0, notFiled: [{ slug: a, reason: expect.stringContaining('"Other"') }] } });
+  expect(names(server)).toEqual(["Work", "Other", "Tide"]);
 });
 
 it("folders import refuses a file that the server would only take in part", async ({ dir, server }) => {
@@ -143,6 +154,10 @@ it("folders import refuses a file that the server would only take in part", asyn
 it("folders import does not claim more than it knows after a lost answer or a failed check", async ({ dir, server }) => {
   const path = put(dir, "folders.json", JSON.stringify({ v: 1, folders: [{ id: "1", name: "Atlases" }], assign: {} }));
   expect(await ann(server, lost("POST", "/import"))("folders", "import", path, "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringContaining("may have been saved"), next: expect.stringContaining("folders import --dry-run") } });
+  expect(names(server)).toEqual(["Atlases"]);
+  expect(await administrator(server, { ...lost("POST", "/import"), token: server.token(email), stdin: readFileSync(path, "utf8").replace("Atlases", "Board") }, "folders")("import", "-", "--json"))
+    .toMatchObject({ code: 1, error: { next: expect.stringMatching(/ folders export$/) } });
+  file(server, {});
   let reads = 0;
   const unread = ann(server, { intercept: (method, url) => method === "GET" && url.pathname.endsWith("/me/folders") && ++reads > 1 ? Response.json({ error: "busy" }, { status: 500 }) : undefined });
   expect(await unread("folders", "import", path, "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "not_checked", message: expect.stringMatching(/^The server accepted the import/) } });
@@ -156,7 +171,7 @@ it("folders export says when a file is too long for one import", async ({ server
 
 it("pins adds, moves to the top, lists with titles and removes", async ({ server }) => {
   const [a, b] = await publish(server, ["A", nasty]), [other] = await publish(server, ["C"], "ben@example.com"), cli = ann(server);
-  expect((await cli("pins", "add", a, b, a, other, "--json")).value).toEqual({ pinned: [a, b, other], pinnedBefore: [], unclear: [], notPinned: [], changed: true });
+  expect((await cli("pins", "add", a, b, a, other, "--json")).value).toEqual({ pinned: [a, b, other], pinnedBefore: [], unclear: [], stillPinned: [], notPinned: [], changed: true });
   expect((await cli("pins", "add", a, "--json")).value).toMatchObject({ pinned: [a], pinnedBefore: [a], changed: true });
   server.state.requests = [];
   expect((await cli("pins", "list", "--json")).value).toEqual({ pins: [{ slug: a, title: "A" }, { slug: other, title: null }, { slug: b, title: nasty }] });
@@ -171,9 +186,16 @@ it("pins adds, moves to the top, lists with titles and removes", async ({ server
 it("pins stops at the first that fails, and says what is pinned", async ({ server }) => {
   const [a, b] = await publish(server, ["A", "B"]);
   expect(await ann(server)("pins", "add", a, "nowhere", b, "--json")).toMatchObject({ code: 5, value: { pinned: [a], notPinned: ["nowhere", b], changed: true }, error: { code: "partly_done", message: expect.stringContaining("nowhere") } });
+  expect(await ann(server)("pins", "add", b, "--json")).toMatchObject({ code: 0 });
+  expect(await ann(server)("pins", "add", a, "nowhere", b, "--json")).toMatchObject({ code: 5, value: { pinnedBefore: [a], stillPinned: [b], notPinned: ["nowhere"] } });
+  // The answer is lost, and a repeat would be refused: the first request may still have pinned it.
+  let answers = 0;
+  const once = ann(server, { intercept: method => method === "PUT" && answers ? Response.json({ error: "Please sign in first" }, { status: 401 }) : undefined, after: method => { if (method === "PUT" && !answers++) throw new TypeError("socket closed"); } });
+  expect(await once("pins", "add", a, b, "--json")).toMatchObject({ code: 5, value: { pinned: [], unclear: [a], stillPinned: [b], notPinned: [], changed: null }, error: { next: expect.stringMatching(/ pins list$/) } });
   const nothing = await ann(server)("pins", "add", "nowhere", "--json");
   expect(nothing).toMatchObject({ code: 1, value: undefined, error: { code: "not_found", message: "Nothing was changed. nowhere: it is not there, or you cannot open it" } });
   expect(await ann(server, lost("DELETE", a))("pins", "remove", a, "--json")).toMatchObject({ code: 5, value: { removed: [], unclear: [a], changed: null }, error: { next: expect.stringMatching(/ pins list$/) } });
+  expect(server.state.pins.get(me)).toEqual([b]);
 });
 
 it("set files several artifacts together, and out again", async ({ server }) => {
@@ -197,6 +219,11 @@ it("set moves nothing if that changes the sharing, and lists what would change",
   expect([code, value, error.code]).toEqual([1, undefined, "sharing_would_change"]);
   expect(error.message).toMatch(new RegExp(`${slugs[0]} "A": private, comments on -> signed-in people, comments off; from then on it follows the sharing of the folder "Board"`));
   expect((await ann(server)("set", ...slugs, "--folder", "fld_a")).err).not.toMatch(controls);
+  for (const [source, text] of [["all", "your whole library"], ["default", "your sharing defaults"], ["manual", "follows no folder"]]) {
+    server.state.moveSource = { source, sourceName: null };
+    expect((await ann(server)("set", ...slugs, "--folder", "fld_a")).err).toContain(text);
+  }
+  server.state.requests.splice(2);
   expect(sent(server)).toEqual(["POST me/sharing/move", "POST me/sharing/move"]);
   expect(filed(server)).toEqual({});
 });
@@ -206,7 +233,7 @@ it("set refuses several artifacts with other options, too many, unknown ones and
   for (const args of [[a, "b", "--title", "New"], [a, "b", "--folder", "none", "--tags", ""], [a, "b"], [...Array.from({ length: 101 }, (_, i) => "s" + i), "--folder", "none"]])
     expect(await cli("set", ...args, "--json")).toMatchObject({ code: 2, error: { code: "usage" } });
   expect(server.state.requests).toEqual([]);
-  expect(await cli("set", a, "nowhere", "--folder", "none", "--json")).toMatchObject({ code: 1, error: { code: "not_found", message: "Nothing was moved. Not among your artifacts: nowhere" } });
+  expect(await cli("set", a, "nowhere", "--folder", "none", "--json")).toMatchObject({ code: 1, error: { code: "not_found", message: "Nothing was moved. Not in your library: nowhere" } });
   expect(await cli("set", a, "nowhere", "--folder", "fld_x", "--json")).toMatchObject({ code: 1, error: { code: "not_found", message: expect.stringContaining("fld_x") } });
 });
 
@@ -251,7 +278,7 @@ it("delete stops at the first failure and says what is deleted, what is not and 
   expect(some).toMatchObject({ code: 5, value: { deleted: [a], unclear: [], notDeleted: [b, c], changed: true }, error: { code: "partly_done" } });
   expect(some.error.message).not.toMatch(/\bsite\b/);
   expect(await ann(server, lost("DELETE", c))("delete", c, d, "--yes", "--json")).toMatchObject({ code: 5, value: { deleted: [], unclear: [c], notDeleted: [d], changed: null }, error: { message: expect.stringContaining("may have been saved"), next: expect.stringContaining(" info " + c) } });
-  expect(server.state.sites.get(d)!.deleted).toBeUndefined();
+  expect([c, d].map(slug => !!server.state.sites.get(slug)!.deleted)).toEqual([true, false]);
 });
 
 it("the operator token has no folders and pins", async ({ server }) => {
