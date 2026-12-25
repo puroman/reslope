@@ -52,6 +52,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   contents.on("will-prevent-unload", event => event.preventDefault());
 
   let trouble: Trouble | null = "loading", arrived = false, drawn = false, answered = false, turn = 0;
+  /** Chromium left the page in the view empty. */
+  let broken = false;
   const set = (next: Trouble | null) => {
     if (next === trouble) return;
     trouble = next;
@@ -126,7 +128,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
       if (mine === turn && !contents.isDestroyed()) settle(next);
     });
   });
-  contents.on("did-navigate", () => { arrived = true; });
+  contents.on("did-navigate", () => {
+    arrived = true;
+    broken = false;
+  });
   contents.on("dom-ready", () => {
     // Also comes for Chromium's own error page, and late for the page that this one takes the place of.
     if (!arrived) return;
@@ -134,8 +139,13 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     show();
   });
   contents.on("did-fail-load", (_event, code, _description, _address, isMainFrame) => {
-    // -3 is a load that was stopped or that another one took the place of. After any other failure Chromium can leave an empty page.
-    if (!isMainFrame || code === -3) return;
+    if (!isMainFrame) return;
+    // -3 is a load that was stopped or that another one took the place of. If its page had arrived, as after Back and Forward in
+    // quick succession, Chromium leaves it empty. After any other failure it can do the same.
+    if (code === -3) {
+      if (arrived) broken = true;
+      return;
+    }
     turn++;
     arrived = false;
     set("down");
@@ -145,6 +155,13 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (contents.isLoadingMainFrame()) return;
     disarm();
     if (trouble === "loading" && !arrived) set("down");
+    // A load that was stopped before its page arrived leaves the page before it, whose requests got no answer meanwhile.
+    // Not before this event, because a load that starts in the middle of a failure ends the same way.
+    else if (arrived ? broken : !trouble) {
+      const mine = turn;
+      // The load that took its place can start right after this event.
+      setTimeout(() => { if (mine === turn && !contents.isDestroyed()) reload(); }, 100);
+    }
   });
   contents.on("render-process-gone", () => {
     turn++;
