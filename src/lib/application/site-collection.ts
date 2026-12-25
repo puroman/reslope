@@ -39,8 +39,7 @@ async function publishSite(request: Request): Promise<Response> {
   const { anonId, cookie } = ensureAnonId(request);
   const actor: Actor = isAdmin(request) ? { kind: "admin", userId: null, anonId: null }
     : { kind: session ? "user" : "anon", userId: session?.userId ?? null, anonId };
-  const owner = session
-    ? { ownerId: session.userId, tenantId: request.headers.get("x-artifact-tenant") || undefined } : { anonOwnerId: anonId };
+  const owner = { tenantId: request.headers.get("x-artifact-tenant") || undefined, ...(session ? { ownerId: session.userId } : { anonOwnerId: anonId }) };
   const published = await createSite(input, owner, apiAuditContext(request, actor));
   const { site, version } = published;
   const response = json(await publicationDataGuidance({

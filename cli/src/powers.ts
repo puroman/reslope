@@ -8,7 +8,7 @@ import { keepPowers, type Forgotten, type Selection } from "./accounts.js";
 import type { Session } from "./cli.js";
 import type { DeviceApproval, DeviceStart, Me, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
-import { approval, tokensPage, type Ask } from "./login.js";
+import { approval, interruptible, tokensPage, type Ask } from "./login.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
 
 const POWERS = {
@@ -70,7 +70,9 @@ export async function ending<T>(session: Session, work: (gone: Forgotten[]) => P
 }
 
 /** Waits until `person` has approved, and hands the new token to `keep`. If anything fails from then on, the token is ended on the server. */
-export async function approved<T>({ make, context, err }: Session, c: ReslopeClient, start: DeviceStart, person: NonNullable<Me["user"]>, keep: (reply: DeviceApproval, me: Me) => Promise<T>) {
+export const approved = <T>(session: Session, c: ReslopeClient, start: DeviceStart, person: NonNullable<Me["user"]>, keep: (reply: DeviceApproval, me: Me) => Promise<T>) =>
+  interruptible(session, c.baseUrl, () => approve(session, c, start, person, keep));
+async function approve<T>({ make, context, err }: Session, c: ReslopeClient, start: DeviceStart, person: NonNullable<Me["user"]>, keep: (reply: DeviceApproval, me: Me) => Promise<T>) {
   const reply = await approval(c, start, { onPoll: () => err(".") }), fresh = make(c.baseUrl, reply.token).setContext(context());
   try {
     const me = await fresh.me(), { user } = me;
