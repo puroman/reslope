@@ -20,7 +20,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Fixed
 
-- **A forgotten value no longer swallows the next option on the command line.** With `--title --dry-run`, `--dry-run` became the title and the change was sent. Every command now stops with exit code 2. If a value really looks like an option, write `--title=--dry-run`. ([details](cli/README.md#exit-codes))
+- **A forgotten value no longer swallows the next option on the command line.** With `reslope update SLUG report.pdf --title --official`, `--official` became the title, and the version did not become official. Every command now stops with exit code 2. If a value really looks like an option, write `--title=--official`. ([details](cli/README.md#exit-codes))
 - **`reslope push` saves the description together with `--visibility`.** Before, it was dropped without a word. ([#180](https://github.com/puroman/reslope/issues/180))
 
 ## 0.3.3 (2026-12-24)
