@@ -83,6 +83,7 @@ jobs:
       # The check of each push has these tests on Linux only. Those of the sign-in need Docker, which these Macs do not have.
       - if: runner.os == 'macOS'
         run: |
+          swift apps/desktop/test/large-screen.swift
           bun run --cwd apps/desktop test:local
           (cd apps/desktop && bun test --timeout 60000 ./test/electron.test.mts ./test/local-screens.test.mts)
           bun run --cwd apps/desktop package
