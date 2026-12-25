@@ -1,4 +1,4 @@
-import { first, rbacQuery, rbacTransaction } from "@/lib/db";
+import { first, joinTransaction, rbacQuery, rbacTransaction } from "@/lib/db";
 import {
   createId, toDeviceGrant, toOauthAuthorization, toOauthClient, toOauthConnection, toOauthToken, toOidcFlow, toPublishToken, toSession, toUser, tuples,
   UserCodeConflictError, type CreateOidcFlowInput, type CreateSessionInput, type DeviceGrant, type PublishToken, type UpsertUserInput,
@@ -54,8 +54,10 @@ export function getUser(id: string): Promise<User | null> {
   return first(toUser, "SELECT * FROM users WHERE id=$1", id);
 }
 
-export function getUserByVerifiedEmail(email: string): Promise<User | null> {
-  return first(toUser, "SELECT * FROM users WHERE email_verified AND lower(email)=lower($1) ORDER BY created_at, id LIMIT 1", email);
+/** Several accounts can have verified one address. Without `id` the oldest counts, with it only that account. */
+export function getUserByVerifiedEmail(email: string, id: string | null = null): Promise<User | null> {
+  return first(toUser, `SELECT * FROM users WHERE email_verified AND lower(email)=lower($1) AND id=COALESCE(CAST($2 AS TEXT),id)
+    ORDER BY created_at, id LIMIT 1`, email, id);
 }
 
 export async function searchUsers(q: string, viewerId: string, limit = 10): Promise<User[]> {
@@ -64,7 +66,7 @@ export async function searchUsers(q: string, viewerId: string, limit = 10): Prom
 
 /** `at` null enables the account again. False when it already is in the asked state. */
 export async function setUserDisabled(id: string, at: number | null, reason: string | null): Promise<boolean> {
-  const changed = await rbacTransaction(q => q(
+  const changed = await joinTransaction(q => q(
     `UPDATE users SET disabled_at=$1, disabled_reason=$2, updated_at=$3
      WHERE id=$4 AND disabled_at IS ${at === null ? "NOT NULL" : "NULL"} RETURNING id`,
     [at, at === null ? null : reason, at ?? Date.now(), id]));
@@ -73,7 +75,7 @@ export async function setUserDisabled(id: string, at: number | null, reason: str
 
 /** How many were still valid. Takes the shared lock: a change that already checked this access commits first. */
 async function revoke(table: "sessions" | "publish_tokens" | "oauth_tokens", at: number, which: string, ...params: (string | null)[]): Promise<number> {
-  const revoked = await rbacTransaction(q => q(
+  const revoked = await joinTransaction(q => q(
     `UPDATE ${table} SET revoked_at=$1 WHERE revoked_at IS NULL AND ${which} RETURNING id`, [at, ...params]));
   return revoked.length;
 }
@@ -153,9 +155,10 @@ export function consumeOidcFlow(flowId: string, now = Date.now()): Promise<Creat
   return first(toOidcFlow, "UPDATE oidc_flows SET consumed_at=$2 WHERE flow_id=$1 AND consumed_at IS NULL AND expires_at>$2 RETURNING *", flowId, now);
 }
 
-type NewPublishToken = { id: string; userId: string; name: string; createdAt: number };
-const addPublishToken = (q: RbacQuery, { id, userId, name, createdAt }: NewPublishToken) =>
-  q("INSERT INTO publish_tokens (id, user_id, name, created_at) VALUES ($1, $2, $3, $4)", [id, userId, name, createdAt]);
+type NewPublishToken = { id: string; userId: string; name: string; createdAt: number; scopes?: string | null; expiresAt?: number | null };
+const addPublishToken = (q: RbacQuery, { id, userId, name, createdAt, scopes = null, expiresAt = null }: NewPublishToken) =>
+  q("INSERT INTO publish_tokens (id, user_id, name, created_at, scopes, expires_at) VALUES ($1, $2, $3, $4, $5, $6)",
+    [id, userId, name, createdAt, scopes, expiresAt]);
 
 export function insertPublishToken(token: NewPublishToken): Promise<void> {
   return issue(token.userId, q => addPublishToken(q, token));
@@ -170,7 +173,8 @@ export async function touchPublishToken(id: string, lastUsedAt: number): Promise
 }
 
 export async function listPublishTokens(userId: string): Promise<PublishToken[]> {
-  return (await rbacQuery("SELECT * FROM publish_tokens WHERE user_id=$1 AND revoked_at IS NULL ORDER BY created_at DESC, id", [userId])).map(toPublishToken);
+  return (await rbacQuery(`SELECT * FROM publish_tokens WHERE user_id=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>$2)
+    ORDER BY created_at DESC, id`, [userId, Date.now()])).map(toPublishToken);
 }
 
 export async function revokePublishToken(id: string, userId: string): Promise<boolean> {
@@ -289,10 +293,12 @@ export async function pruneOauth(now = Date.now()): Promise<number> {
   return requests.length + tokens.length + clients.length;
 }
 
-export async function insertDeviceGrant(grant: { deviceCode: string; userCode: string; createdAt: number; expiresAt: number }): Promise<void> {
+type NewDeviceGrant = { deviceCode: string; userCode: string; createdAt: number; expiresAt: number; name?: string | null; scopes?: string | null };
+export async function insertDeviceGrant(grant: NewDeviceGrant): Promise<void> {
   const saved = await rbacQuery(
-    `INSERT INTO device_grants (device_code, user_code, created_at, expires_at) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (user_code) DO NOTHING RETURNING device_code`, [grant.deviceCode, grant.userCode, grant.createdAt, grant.expiresAt]);
+    `INSERT INTO device_grants (device_code, user_code, created_at, expires_at, name, scopes) VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (user_code) DO NOTHING RETURNING device_code`,
+    [grant.deviceCode, grant.userCode, grant.createdAt, grant.expiresAt, grant.name ?? null, grant.scopes ?? null]);
   if (!saved.length) throw new UserCodeConflictError();
 }
 
@@ -300,22 +306,30 @@ export function getDeviceGrant(deviceCode: string): Promise<DeviceGrant | null> 
   return first(toDeviceGrant, "SELECT * FROM device_grants WHERE device_code=$1", deviceCode);
 }
 
-export async function approveDeviceGrant(userCode: string, userId: string, now = Date.now()): Promise<boolean> {
+export function getPendingDeviceGrant(userCode: string, now = Date.now()): Promise<DeviceGrant | null> {
+  return first(toDeviceGrant, "SELECT * FROM device_grants WHERE user_code=$1 AND status='pending' AND expires_at>$2", userCode, now);
+}
+
+/** Extra powers have to be named here. Without them it approves an ordinary request only. */
+export async function approveDeviceGrant(userCode: string, userId: string, now = Date.now(), extra?: { scopes: string; expiresAt: number }): Promise<boolean> {
   const approved = await rbacQuery(
-    "UPDATE device_grants SET status='approved', user_id=$1 WHERE user_code=$2 AND status='pending' AND expires_at>$3 RETURNING device_code",
-    [userId, userCode, now]);
+    `UPDATE device_grants SET status='approved', user_id=$1, token_expires_at=$4
+     WHERE user_code=$2 AND status='pending' AND expires_at>$3 AND COALESCE(scopes,'')=$5 RETURNING device_code`,
+    [userId, userCode, now, extra?.expiresAt ?? null, extra?.scopes ?? ""]);
   return approved.length > 0;
 }
 
-/** Trades an approved sign-in for a publishing token, once, while the account is active. Returns whose it is. */
+/** Trades an approved sign-in for a publishing token, once, while the account is active. Returns whose it is.
+ *  An older release can approve without showing the powers. That sets no end, and such a sign-in gives no token. */
 export function redeemDeviceGrant(deviceCode: string, token: { id: string; name: string }, now = Date.now()): Promise<string | null> {
   return rbacTransaction(async q => {
     const [grant] = await q(
       `UPDATE device_grants SET status='consumed', consumed_at=$1 WHERE device_code=$2 AND status='approved' AND expires_at>$1
-         AND EXISTS (SELECT 1 FROM users u WHERE u.id=device_grants.user_id AND u.disabled_at IS NULL) RETURNING user_id`, [now, deviceCode]);
+         AND (scopes IS NULL OR token_expires_at IS NOT NULL)
+         AND EXISTS (SELECT 1 FROM users u WHERE u.id=device_grants.user_id AND u.disabled_at IS NULL) RETURNING *`, [now, deviceCode]);
     if (!grant) return null;
-    const userId = String(grant.user_id);
-    await addPublishToken(q, { ...token, userId, createdAt: now });
+    const userId = String(grant.user_id), { name, scopes, tokenExpiresAt: expiresAt } = toDeviceGrant(grant);
+    await addPublishToken(q, { ...token, ...(name && { name }), userId, createdAt: now, scopes, expiresAt });
     return userId;
   });
 }

@@ -23,8 +23,6 @@ Supply the public loopback URL printed by the launcher, including its mount if c
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/browser-publish.test.mts` with the same environment to publish a file with the upload button and read the exact saved version through the installed CLI and MCP. The CLI creates a public link pinned to the initial version and a passcode-protected link to the latest version. An unsigned Chromium profile opens both through the web app, and the CLI revokes both links. The published artifact stays private.
 
-Run `bun test --timeout 120000 ./test/migration/multi-client/editor.test.mts` with `E2E_CHROME` set to check revision selection, visual and source saves, stale writes, and denied access. The test runs at root and under `/migration` using disposable stacks. Setting `RESLOPE_MULTI_CLIENT_URL` exercises the supplied local deployment once.
-
 Run `bun test --timeout 120000 ./test/migration/multi-client/discussions.test.mts` with the same browser settings to open a discussion bookmark, anchor a thread, post a reply and reopen it. This also checks private access and the separate discussion on a revocable, revision-pinned share link.
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/feed-actions.test.mts` to exercise the owner’s eight desktop actions, an old link to the removed update picker, mobile pinning and the public viewer’s permissions at both mounts.
@@ -43,7 +41,7 @@ Run `bun test --timeout 120000 ./test/migration/multi-client/claim-tenants.test.
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/admin-console.test.mts` to exercise the administrator console, assign an owner and verify its role gate at both mounts.
 
-Run `bun test --timeout 120000 ./test/migration/multi-client/public-discovery.test.mts` on disposable fixtures to check the signed-out home page, Explore search, sort, paging and owner visibility at both mounts.
+Run `bun test --timeout 120000 ./test/migration/multi-client/public-discovery.test.mts` on disposable fixtures to check the signed-out home page, the Public view's search, sort, paging and owner visibility at both mounts.
 
 Run `bun test --timeout 120000 ./test/migration/multi-client/reader-toolbar.test.mts ./test/migration/multi-client/reader-menu.test.mts` on disposable fixtures to verify reader metadata edits, pins, owner actions and signed-out prompts at both mounts.
 

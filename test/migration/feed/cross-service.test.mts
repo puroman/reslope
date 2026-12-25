@@ -145,8 +145,8 @@ for (const [basePath, callbackPath, account] of [
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 900 });
     await page.setExtraHTTPHeaders({ "accept-language": "en-US" });
-    await openPage(page, gateway.publicUrl + "/explore");
-    assert.deepEqual(await renderedDirectory(page), { ids: [sites.public], total: 1, scope: null });
+    await openPage(page, gateway.publicUrl + "/?scope=public");
+    assert.deepEqual(await renderedDirectory(page), { ids: [sites.public], total: 1, scope: "public" });
     await openPage(page, gateway.publicUrl + "/");
     await signIn(page, oidc, gateway, basePath, callbackPath, account);
 

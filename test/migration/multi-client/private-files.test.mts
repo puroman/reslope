@@ -60,16 +60,11 @@ for (const mount of ["", "/migration"]) {
       assert.ok(!(await shared!.evaluate(() => location.href + document.referrer + document.baseURI)).includes(token), "artifact code cannot learn the link");
       const linkedStyle = await styleAddress(shared!);
       assert.equal(await status(linkedStyle), 200);
-      await openPage(reader, address + "/edit?share=" + token);
-      const editing = await (await reader.waitForSelector("iframe"))!.contentFrame();
-      await editing!.waitForFunction(() => document.images[0]?.naturalWidth === 8);
       assert.equal((await call(reader, site, "DELETE")).status, 404, "an edit link does not manage the artifact");
       assert.equal((await call(owner, site + "/shares/" + share.id, "DELETE")).status, 200);
       assert.equal(await status(linkedStyle), 404);
-      for (const url of [publicUrl + "/v/" + token, address + "/edit?share=" + token]) {
-        await reader.goto(url);
-        assert.equal(await reader.$("iframe"), null);
-      }
+      await reader.goto(publicUrl + "/v/" + token);
+      assert.equal(await reader.$("iframe"), null);
 
       for (const audience of ["tenant", "login"]) {
         if (audience === "login") {

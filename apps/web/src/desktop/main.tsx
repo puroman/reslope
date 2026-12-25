@@ -4,13 +4,14 @@ import "@reslope/ui/design/tokens.css";
 import { createArtifactClient } from "@reslope/client";
 import { listenForBackSteps } from "@reslope/ui/comments/use-back-step";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, redirectDocument } from "react-router";
+import { createBrowserRouter, redirectDocument, type RouteObject } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { localeFor } from "../i18n";
 import { createPageLoader } from "../page-loader";
 import { READER_NAVIGATION_HEADER, type PageName } from "../presentation";
 import { routes } from "../routes";
 import { DocumentContext } from "./document";
+import { Loading } from "./loading";
 import "../base.css";
 import "../fonts.css";
 
@@ -27,11 +28,10 @@ const loadPage = createPageLoader({
   requestLocale: () => localeFor(navigator.language) ?? "en",
 });
 
-/** The page this document opened with. The web app gives some pages a document of their own, and so does this. */
+/** The page this document opened with. The web app gives a share page a document of its own, and so does this. */
 let opened: PageName | undefined;
-const ownDocument = (page: PageName) => page === "share" || page === "editor";
 const router = createBrowserRouter(routes(async (request, page, ...route) => {
-  if (opened && (ownDocument(opened) || ownDocument(page))) return redirectDocument(request.url);
+  if (opened && (opened === "share" || page === "share")) return redirectDocument(request.url);
   const headers = new Headers(request.headers);
   if (page === "artifact") headers.set(READER_NAVIGATION_HEADER, "1");
   const result = await loadPage(new Request(request, { headers }), page, ...route);
@@ -43,7 +43,7 @@ const router = createBrowserRouter(routes(async (request, page, ...route) => {
   }
   if (!request.signal.aborted) opened ??= page;
   return data;
-}), { basename: basePath || "/" });
+}).map(route => ({ ...route, HydrateFallback: Loading } as RouteObject)), { basename: basePath || "/" });
 
 listenForBackSteps();
 createRoot(document.getElementById("app")!).render(

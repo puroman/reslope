@@ -1,28 +1,8 @@
 import { expect, vi } from "vitest";
 import { signedIn } from "../src/accounts.js";
-import { run } from "../src/cli.js";
-import { ReslopeClient } from "../src/client.js";
+import { administrator, controls, nasty, writes } from "./administrator.js";
 import { it } from "./workspace.js";
-import type { FakeServer } from "./fake-server.js";
 
-type Intercept = (method: string, url: URL) => Response | void;
-interface Options { intercept?: Intercept; token?: string | null; ask?: (question: string) => Promise<string> }
-/** Runs `reslope admin …` with the operator token. `intercept` sees each call before the server does, and can answer it. */
-function administrator(server: FakeServer, { intercept, token = server.state.operatorToken, ask }: Options = {}) {
-  vi.stubEnv("RESLOPE_URL", server.url);
-  if (token) vi.stubEnv("RESLOPE_TOKEN", token);
-  const send = (async (input: string, init: RequestInit) => intercept?.(init.method!, new URL(input)) ?? fetch(input, init)) as typeof fetch;
-  return async (...args: string[]) => {
-    const out: string[] = [], err: string[] = [];
-    const code = await run(["admin", ...args], { out: line => out.push(line), err: line => err.push(line), stdin: async () => "", ask },
-      (baseUrl, token) => new ReslopeClient({ baseUrl, token, fetch: send, sleep: async () => {} }));
-    const json = args.includes("--json");
-    return { code, out: out.join("\n"), err: err.join("\n"), value: json && out.length ? JSON.parse(out.join("\n")) : undefined, error: json && code ? JSON.parse(err.at(-1)!).error : undefined };
-  };
-}
-const writes = (server: FakeServer) => server.state.requests.filter(request => request.method !== "GET").map(({ method, path }) => method + " " + path.slice("/api/v1/admin/".length));
-const nasty = "Eve\u001b[2J\u009b31m\nroot\u2028";
-const controls = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028]/;
 const fields = ["id", "email", "emailVerified", "displayName", "isAdmin", "defaultWorkspaceId", "workspaces", "artifactCount", "storageBytes", "lastLoginAt", "disabledAt", "disabledReason"];
 
 it("status shows the counts, the setup and the last actions, and a warning does not change the exit code", async ({ server }) => {
@@ -281,12 +261,22 @@ it("set-workspace changes the default, and names the workspaces when the ID is w
   expect(writes(server)).toHaveLength(2);
 });
 
+it("says the same when a newer server names the power or the role that is missing", async ({ server }) => {
+  for (const code of ["insufficient_scope", "role_required"]) {
+    const refused = administrator(server, { intercept: () => Response.json({ error: "Not with this token", code, scope: "admin" }, { status: 403 }) });
+    const { error } = await refused("status", "--json");
+    expect(error).toEqual({ code: "administrator_required", message: expect.stringMatching(/^error 403: Not with this token\nFrom the command line, the operator token/) });
+  }
+  const other = administrator(server, { intercept: () => Response.json({ error: "Not from here" }, { status: 403 }) });
+  expect(await other("status", "--json")).toMatchObject({ code: 1, error: { code: "forbidden" } });
+});
+
 it("passes on the refusal and says who may, without advice to sign in", async ({ server }) => {
   const ann = server.state.account("ann@example.com"), personal = server.token("ann@example.com");
   const commands = [["status"], ["log"], ["users", "list"], ["users", "disable", ann.id, "--reason", "Left", "--yes"], ["users", "enable", ann.id], ["users", "set-workspace", ann.id, "init"]];
   for (const command of commands) {
     const { error, ...rest } = await administrator(server, { token: personal })(...command, "--json");
-    expect({ ...rest, error }, command.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringMatching(/^error 401: Administrator access required\nFrom the command line, only the operator token/) } });
+    expect({ ...rest, error }, command.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringMatching(/^error 401: Administrator access required\nFrom the command line, the operator token/) } });
     expect(error).not.toHaveProperty("next");
     expect(rest.err).not.toMatch(/reslope login|--allow/);
     expect(rest.err).not.toContain(personal);

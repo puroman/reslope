@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { readLocal, subscribeStore, writeLocal } from "@reslope/ui/local-store";
-import { sourceLink, editHeaders, removed } from "../packages/ui/shell/core/links";
+import { sourceLink, removed } from "../packages/ui/shell/core/links";
 import { age } from "../packages/ui/shell/core/format";
 import { translatorFor } from "@reslope/contracts/i18n";
 
@@ -11,8 +11,6 @@ it("preserves encoded share references and the version selected for a copy", () 
   expect(sourceLink("/s/note?version=")).toEqual({ share: undefined, version: "" });
   expect(sourceLink("/s/note?share=ignored")).toEqual({ share: undefined, version: undefined });
   expect(() => sourceLink("/v/%")).toThrow(URIError);
-  expect(editHeaders("")).toEqual({});
-  expect(editHeaders("example")).toEqual({ "x-edit-token": "example" });
 });
 
 it("accepts an already missing site when deleting and keeps permission failures visible", () => {

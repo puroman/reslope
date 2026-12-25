@@ -10,12 +10,17 @@ import { translateSlugConflict, writePublicationCreation, writePublicationVersio
 import type { Permission } from "@/lib/rbac";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { resolveSession } from "@/lib/session";
+import { rejectBearer } from "@/lib/sign-in/errors";
 import type { Session, Site } from "@/lib/types";
 
 type Credential = Pick<Session, "id" | "userId">;
 
 async function liveCredential(q: RbacQuery, id: string) {
-  if (id.startsWith("pt:")) return q("SELECT id FROM publish_tokens WHERE id=$1 AND revoked_at IS NULL", [id.slice(3)]);
+  if (id.startsWith("pt:")) {
+    const tokens = await q("SELECT expires_at FROM publish_tokens WHERE id=$1 AND revoked_at IS NULL", [id.slice(3)]);
+    if (tokens[0]?.expires_at != null && Number(tokens[0].expires_at) <= Date.now()) rejectBearer(true, "expired");
+    return tokens;
+  }
   const oauth = id.startsWith("oat:");
   return q(`SELECT id FROM ${oauth ? "oauth_tokens" : "sessions"}
     WHERE id=$1 AND revoked_at IS NULL AND expires_at>$2 AND absolute_expires_at>$2${oauth ? "" : " AND " + connectionLives}`,

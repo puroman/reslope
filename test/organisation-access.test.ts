@@ -223,3 +223,36 @@ it("requires the member ID for removal and refuses a second removal", async () =
   expect(await role()).toBeNull();
   expect(await audited()).toEqual(["member", "removed"]);
 });
+
+it("adds exactly the named account when several have verified the address, or when it has moved", async () => {
+  const { person, put, role } = await membership();
+  const twin = await upsertUser({ authProvider: "test", providerSubject: randomUUID(), email: person.email.toUpperCase(), emailVerified: true });
+  const outsider = await account(), unverified = await account(false);
+  for (const body of [
+    { email: person.email, userId: outsider.id }, { email: person.email, userId: "usr_unknown" }, { email: person.email, userId: "" },
+    { email: unverified.email, userId: unverified.id },
+  ]) {
+    const refused = await put({ ...body, role: "admin" });
+    expect(refused.status).toBe(404);
+    expect(await refused.json()).toMatchObject({ code: "user_not_found" });
+  }
+  for (const userId of [7, null]) expect((await put({ email: person.email, userId, role: "member" })).status).toBe(400);
+  // A request that cannot succeed does not tell whether the two belong together.
+  for (const userId of [person.id, outsider.id]) expect((await put({ email: person.email, userId, role: null })).status).toBe(400);
+  const added = await put({ email: person.email, userId: twin.id, role: "member" });
+  expect(added.status).toBe(200);
+  expect(await added.json()).toEqual({ ok: true, userId: twin.id });
+  expect(await role()).toBeNull();
+  // The address leaves the account that the administrator looked up.
+  await db.rbacQuery("UPDATE users SET email=NULL WHERE id=$1", [person.id]);
+  expect((await put({ email: person.email, userId: person.id, role: "member" })).status).toBe(404);
+  expect(await role()).toBeNull();
+});
+
+it("adds nobody by ID alone, and says whom an address alone added", async () => {
+  const { person, put, add, role } = await membership();
+  expect((await put({ userId: person.id, role: "member" })).status).toBe(404);
+  expect(await role()).toBeNull();
+  const added = await add();
+  expect(await added.json()).toEqual({ ok: true, userId: person.id });
+});

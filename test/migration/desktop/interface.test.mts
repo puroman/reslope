@@ -82,7 +82,7 @@ for (const basePath of ["", "/tools"]) {
     // The server got page loads and API requests, and the page asked for nothing else.
     assert.deepEqual(shipped.refused, []);
     assert.deepEqual(traffic.filter(({ backend, pathname }) => backend === "api" && !pathname.startsWith(basePath + "/api/")), []);
-    assert.equal(traffic.filter(({ backend }) => backend === "web").length, shipped.pages.length + shipped.frames.length);
+    assert.equal(traffic.filter(({ backend }) => backend === "web").length, shipped.pages.length);
     const { origin } = new URL(gateway.publicUrl);
     assert.deepEqual(requests.filter(({ type, url }) => !["data:", "blob:"].includes(url.protocol) && url.origin !== shipped.origin &&
       !(url.origin === origin && (type === "document" || url.pathname.startsWith(basePath + "/api/")))).map(({ type, url }) => type + " " + url.href), []);

@@ -17,6 +17,8 @@ export interface AdminLogEntry {
   action: AdminAction;
   actorKind: AdminActorKind;
   actorUserId: string | null;
+  /** The personal token the person used, or null for a browser. */
+  token: { id: string; name: string } | null;
   targetKind: "user" | "site" | "system";
   targetId: string;
   reason: string | null;

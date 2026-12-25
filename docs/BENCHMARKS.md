@@ -8,7 +8,7 @@ Reslope 0.2.0 moved from Node.js 24 to Bun 1.5. **The servers answer about twice
 | --- | --- | --- | --- |
 | Artifact details, API | 1,553 → 2,930 (2.1×) | 9.5 → 5 ms | 0.67 → 0.32 ms |
 | Artifact page, API | 1,484 → 2,923 (1.9×) | 10 → 5 ms | 0.81 → 0.41 ms |
-| Explore page, web | 480 → 1,151 (2.0×) | 29 → 13 ms | 1.33 → 0.44 ms |
+| Public list page, web | 480 → 1,151 (2.0×) | 29 → 13 ms | 1.33 → 0.44 ms |
 
 These are medians of 12 rounds. The factor is the median of the 12 pairs. Bun was faster in every round, by 1.4 to 3.8 times, and no request failed.
 

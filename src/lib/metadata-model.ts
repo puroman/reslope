@@ -97,14 +97,17 @@ export const toOidcFlow = columns<CreateOidcFlowInput>("flowId", "verifier", "no
 
 export interface PublishToken extends Pick<Session, "id" | "userId" | "createdAt" | "revokedAt"> {
   name: string; lastUsedAt: number | null;
+  scopes: string | null; expiresAt: number | null;
 }
-export const toPublishToken = columns<PublishToken>("id", "userId", "name", "createdAt", "lastUsedAt", "revokedAt");
+export const toPublishToken = columns<PublishToken>("id", "userId", "name", "createdAt", "lastUsedAt", "revokedAt", "scopes", "expiresAt");
 
 export interface DeviceGrant extends Pick<OauthAuthorization, "createdAt" | "expiresAt" | "consumedAt"> {
   deviceCode: string; userCode: string; userId: string | null;
   status: "pending" | "approved" | "consumed";
+  name: string | null; scopes: string | null; tokenExpiresAt: number | null;
 }
-export const toDeviceGrant = columns<DeviceGrant>("deviceCode", "userCode", "status", "userId", "createdAt", "expiresAt", "consumedAt");
+export const toDeviceGrant = columns<DeviceGrant>("deviceCode", "userCode", "status", "userId", "createdAt", "expiresAt", "consumedAt",
+  "name", "scopes", "tokenExpiresAt");
 const clientFields = columns<OauthClientRecord>("id", "secretHash", "name", "tokenEndpointAuthMethod", "createdAt", "lastUsedAt");
 export const toOauthClient = (row: Row): OauthClientRecord => ({ ...clientFields(row), redirectUris: decode(row.redirect_uris) });
 export const toOauthAuthorization = columns<OauthAuthorization>("id", "clientId", "clientName", "redirectUri", "scope", "state",
@@ -135,7 +138,9 @@ export interface InsertAuditInput extends Omit<AuditEntry, "createdAt"> {
 }
 export const toAudit = columns<AuditEntry>("id", "siteId", "versionId", "action", "editorKind", "actorUserId", "actorAnonId",
   "method", "ip", "userAgent", "createdAt");
-export const toAdminLog = columns<AdminLogEntry>("id", "actorKind", "actorUserId", "action", "targetKind", "targetId", "reason", "ip", "createdAt");
+export const toAdminLog = columns<Omit<AdminLogEntry, "token">>("id", "actorKind", "actorUserId", "action", "targetKind", "targetId", "reason", "ip", "createdAt");
+/** From a log row joined with the token that made the change. */
+export const toLogToken = (row: Row) => row.token_id == null ? null : { id: String(row.token_id), name: String(row.token_name ?? "") };
 export const toSettingRow = columns<SettingRow>("scope", "key", "value", "updatedAt", "updatedBy");
 
 interface AdminPage { q: string; limit: number; offset: number }

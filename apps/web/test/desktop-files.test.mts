@@ -32,7 +32,7 @@ test("the shipped code has no unknown absolute address", () => {
 });
 
 test("the fonts, the lazy scripts and the licences are shipped", () => {
-  for (const part of ["InterVariable-", "InterVariable-Italic-", "full-emoji-picker-", "text-writeback-"]) {
+  for (const part of ["InterVariable-", "InterVariable-Italic-", "full-emoji-picker-"]) {
     assert.ok(names.some(name => name.startsWith("assets/" + part)), part);
   }
   assert.ok(names.includes("THIRD-PARTY.txt"));

@@ -5,7 +5,6 @@ import { packageStages } from "../account/job-stages";
 import { cn } from "../cn";
 import { Banner, Button, ButtonLink, Checkbox, Dialog, Progress } from "../design";
 import { smallText } from "../design/overlay";
-import { withShareContext } from "../editor/links";
 import { OFFICIAL_CHANGED } from "../reader/site-data";
 import { useUi } from "../runtime";
 import { browserUploads } from "./browser-uploads";
@@ -88,7 +87,7 @@ export default function VersionUpload({ target: { slug, title, kind, canOfficial
     setPercent(null);
   }
 
-  const reader = (version?: string) => path(withShareContext(`/s/${slug}${version ? `?version=${encodeURIComponent(version)}` : ""}`));
+  const reader = (version?: string) => path(`/s/${slug}${version ? `?version=${encodeURIComponent(version)}` : ""}`);
   const close = () => { if (canClose) setOpen(false); };
   const shell = { open, size: "wide" as const, disablePointerDismissal: true, closeDisabled: !canClose,
     description: t("The link, sharing settings and previous versions are preserved."),

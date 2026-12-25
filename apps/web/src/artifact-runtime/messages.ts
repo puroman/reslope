@@ -18,7 +18,6 @@ export const errors = {
   notGranted: failure("not_granted", "Data write is not allowed."),
   quota: failure("quota_exceeded", "Artifact data quota exceeded."),
   conflict: failure("conflict", "Data write conflicts with the stored document."),
-  readOnlyPublish: failure("not_granted", "Self-publishing is unavailable in this view."),
   notWriter: failure("not_writer", "Content editing is unavailable in this view."),
 };
 export const downloadErrors = {

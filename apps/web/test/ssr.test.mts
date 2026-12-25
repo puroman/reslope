@@ -85,20 +85,20 @@ for (const basePath of ["", "/team/artifacts"]) {
       }
     }
 
-    const exploreResponse = await fetch(base + "/explore?lang=zh-CN", {
+    const publicResponse = await fetch(base + "/?scope=public&lang=zh-CN", {
       headers: { "accept-language": "en", cookie: "reslope_locale=en", "x-forwarded-proto": "https , http" },
     });
-    assert.equal(exploreResponse.status, 200);
-    assertShellHeaders(exploreResponse);
-    assert.equal(exploreResponse.headers.get("strict-transport-security"), "max-age=31536000");
-    assert.equal(exploreResponse.headers.get("content-language"), "en");
-    assert.doesNotMatch(exploreResponse.headers.get("set-cookie") ?? "", /reslope_locale_url=/);
-    const explore = await exploreResponse.text();
-    assert.match(explore, /<h1 class="app-heading [^"]*" tabindex="-1">Explore<\/h1>/);
-    assert.match(explore, /<title>Explore — Sample Workspace<\/title>/);
-    assert.ok(explore.includes(`href="https://example.test${basePath}/explore"`));
+    assert.equal(publicResponse.status, 200);
+    assertShellHeaders(publicResponse);
+    assert.equal(publicResponse.headers.get("strict-transport-security"), "max-age=31536000");
+    assert.equal(publicResponse.headers.get("content-language"), "en");
+    assert.doesNotMatch(publicResponse.headers.get("set-cookie") ?? "", /reslope_locale_url=/);
+    const listing = await publicResponse.text();
+    assert.match(listing, /<h1 class="app-heading [^"]*" tabindex="-1">Public<\/h1>/);
+    assert.match(listing, /Public field guide/);
+    assert.ok(listing.includes(`href="https://example.test${basePath}/?scope=public"`));
 
-    const head = await fetch(base + "/explore", { method: "HEAD", headers: { "x-forwarded-proto": "http, https" } });
+    const head = await fetch(base + "/?scope=public", { method: "HEAD", headers: { "x-forwarded-proto": "http, https" } });
     assert.equal(head.status, 200);
     assertShellHeaders(head);
     assert.equal(head.headers.get("strict-transport-security"), null);
@@ -137,7 +137,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     for (const file of ["assets/missing.js", ".vite/manifest.json", "licenses.json"]) {
       assert.equal((await fetch(base + "/_web/" + file)).status, 404);
     }
-    if (basePath) assert.equal((await fetch(origin + "/explore")).status, 404);
+    if (basePath) assert.equal((await fetch(origin + "/for-agents")).status, 404);
 
     const down = await fetch(base + "/");
     assert.equal(down.status, 502);
@@ -149,7 +149,7 @@ for (const basePath of ["", "/team/artifacts"]) {
   });
 }
 
-test("SSR uses the account feed privately and exposes public Explore without credentials", async t => {
+test("SSR uses the account feed privately and shows a visitor the Public view without credentials", async t => {
   const api = await startFixtureApi(t, { apiPath: "/upstream" });
   const basePath = "/team/artifacts";
   const origin = await startWeb(t, api.apiUrl, { basePath, publicUrl: "https://work.example.test" + basePath });
@@ -191,13 +191,12 @@ test("SSR uses the account feed privately and exposes public Explore without cre
   assert.deepEqual(payload.presentation.items.map(({ id }: { id: any }) => id), ["team-13"]);
   assert.equal(payload.presentation.publicCount, 1);
 
-  const explore = await fetch(web + "/explore?scope=owned&folder=work", { headers: memberHeaders });
-  assert.equal(explore.status, 200);
-  const publicHtml = await explore.text();
+  const visitor = await fetch(web + "/?scope=public&folder=work");
+  assert.equal(visitor.status, 200);
+  const publicHtml = await visitor.text();
   assert.match(publicHtml, /Public field guide/);
+  assert.doesNotMatch(publicHtml, /data-ui-action="upload"/, "a visitor without an account cannot upload");
   assert.doesNotMatch(publicHtml, /Sample Member|Team planning notes|synthetic-private-user-id/);
-  const exploreRequest = api.requests.find(request => request.path === "/upstream/api/v1/explore");
-  assert.equal(exploreRequest!.search, "");
   assert.ok(api.requests.filter(request => !request.path.endsWith("/feed")).every(request =>
     request.cookie === undefined && request.protocol === undefined && request.authorization === undefined));
 });
@@ -235,7 +234,7 @@ test("anonymous, guest and forbidden feed states stay distinct", async t => {
     assert.equal(uploads(other), 1, query);
   }
   const setup = await (await fetch(web + "/for-agents")).text();
-  assert.match(setup, /Publish a page from your browser<\/h2>.*Drag this button to your bookmarks bar\..*<a [^>]*draggable="true"[^>]*>.*Publish this page<\/a>/s);
+  assert.match(setup, /<h1/);
   assert.doesNotMatch(guest, /data-sign-in|Team planning notes|synthetic-private-user-id|synthetic-private-guest-id/);
 
   const denied = await fetch(web, { headers: { cookie: "reslope_session=denied" } });
@@ -260,6 +259,30 @@ test("anonymous, guest and forbidden feed states stay distinct", async t => {
   assert.doesNotMatch(await (await fetch(disabledWeb)).text(), /data-sign-in/);
 });
 
+test("the addresses of removed pages lead to the pages that replace them", async t => {
+  const api = await startFixtureApi(t);
+  const basePath = "/workspace";
+  const web = await startWeb(t, api.apiUrl, { basePath, publicUrl: "https://work.example.test" + basePath });
+  for (const [old, next] of [
+    ["/explore", "/?scope=public"],
+    ["/explore?scope=owned&folder=work&sharing=shared&tab=mine&q=one%26two&sort=title", "/?scope=public&q=one%26two&sort=title"],
+    ["/notifications?unread=1", "/"],
+    ["/publish-from-page", "/"],
+    ["/s/q3/edit", "/s/q3"],
+    ["/s/q3/edit?version=ver-prior&t=edit-secret&entry=index.html", "/s/q3?version=ver-prior"],
+    ["/s/q3/edit?share=share-secret&t=edit-secret", "/v/share-secret"],
+    ["/s/q3/edit?share=share-secret&version=ver-prior", "/v/share-secret?version=ver-prior"],
+    ["/s/q3/edit?share=..%2F..%2Fadmin%3Fa", "/v/..%2F..%2Fadmin%3Fa"],
+  ]) {
+    const response = await fetch(web + basePath + old, { redirect: "manual" });
+    assert.equal(response.status, 307, old);
+    assert.equal(response.headers.get("location"), basePath + next.replace(/^\/(?=\?|$)/, ""), old);
+    assertShellHeaders(response);
+    assert.doesNotMatch(await response.text(), /secret/, old);
+  }
+  assert.deepEqual(api.requests, [], "a redirect needs nothing from the API");
+});
+
 test("SSR hydration JSON escapes upstream HTML", async t => {
   const api = await startFixtureApi(t);
   const web = await startWeb(t, api.apiUrl);
@@ -280,15 +303,15 @@ test("the shell honors a padded uppercase indexing opt-out", async t => {
   assert.match(homeHtml, /<title>Sample Workspace<\/title>/);
   assert.match(homeHtml, /<meta name="robots" content="noindex, nofollow"/);
 
-  const routeData = await fetch(web + "/explore", {
+  const routeData = await fetch(web + "/?scope=public", {
     headers: { accept: "application/vnd.reslope.shell+json" },
   });
   assert.equal(routeData.status, 200);
   assertShellHeaders(routeData);
   assert.equal(routeData.headers.get("x-robots-tag"), "noindex, nofollow");
-  const explore = await routeData.json();
-  assert.equal(explore.page, "explore");
-  assert.equal(explore.robots, "noindex, nofollow");
+  const listing = await routeData.json();
+  assert.equal(listing.page, "home");
+  assert.equal(listing.robots, "noindex, nofollow");
 
   const missing = await fetch(web + "/missing");
   assert.equal(missing.status, 404);
@@ -315,7 +338,7 @@ for (const basePath of ["", "/migration"]) {
     const api = await startFixtureApi(t);
     const publicUrl = "https://canonical.example.test" + basePath;
     const web = await startWeb(t, api.apiUrl, { basePath, publicUrl, redirectHosts: " Retired.Example.Test:9443, canonical.example.test " });
-    const page = basePath + "/explore?sort=title";
+    const page = basePath + "/for-agents?lang=en";
     const request = (path: string, host: any, method = "GET") => new Promise<Response>((resolve, reject) => {
       const req = httpRequest(web + path, { method, headers: { host } }, res => {
         const chunks: any[] = []; res.on("data", chunk => chunks.push(chunk));
@@ -325,7 +348,7 @@ for (const basePath of ["", "/migration"]) {
     });
     const redirected = await request(page, "retired.example.test:8443");
     assert.equal(redirected.status, 308);
-    assert.equal(redirected.headers.get("location"), publicUrl + "/explore?sort=title");
+    assert.equal(redirected.headers.get("location"), publicUrl + "/for-agents?lang=en");
     const head = await request(page, "retired.example.test", "HEAD");
     assert.equal(head.status, 308);
     assert.equal(await head.text(), "");
@@ -445,11 +468,11 @@ test("anonymous authorization uses the gateway address for API rate limits", asy
   assert.equal(authorization!.forwardedHost, undefined);
   assert.equal(authorization!.origin, undefined);
 
-  const explore = await fetch(web + "/explore", { headers });
-  assert.equal(explore.status, 200);
-  await explore.text();
-  const publicReads = api.requests.filter(request => /\/(instance|explore)$/.test(request.path));
-  assert.equal(publicReads.length, 3);
+  const setup = await fetch(web + "/for-agents", { headers });
+  assert.equal(setup.status, 200);
+  await setup.text();
+  const publicReads = api.requests.filter(request => /\/instance$/.test(request.path));
+  assert.equal(publicReads.length, 2);
   for (const request of publicReads) {
     assert.equal(request.realIp, undefined);
     assert.equal(request.forwardedFor, undefined);
@@ -616,28 +639,23 @@ for (const basePath of ["", "/team/artifacts"]) {
 }
 
 for (const basePath of ["", "/migration"]) {
-  test(`Account and Notification center SSR at ${basePath || "/"}`, async t => {
+  test(`Account SSR at ${basePath || "/"}`, async t => {
     const api = await startFixtureApi(t, { apiPath: "/internal" });
     const base = await startWeb(t, api.apiUrl, { basePath }) + basePath;
-    for (const route of ["/account?tab=tokens", "/notifications"]) {
-      const response = await fetch(base + route);
-      assert.equal(response.status, 200);
-      assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
-      const html = await response.text();
-      assert.match(html, /id="signin-landing-title"/);
-      assert.match(html, /Not on the team\? Sign in as a guest/);
-      assert.doesNotMatch(html, /id="account-panel"|class="notifications-inbox"/);
-      assert.ok(html.includes(basePath + "/for-agents#cli"));
-    }
+    const signedOut = await fetch(base + "/account?tab=tokens");
+    assert.equal(signedOut.status, 200);
+    assert.equal(signedOut.headers.get("x-robots-tag"), "noindex, nofollow");
+    const landing = await signedOut.text();
+    assert.match(landing, /id="signin-landing-title"/);
+    assert.match(landing, /Not on the team\? Sign in as a guest/);
+    assert.doesNotMatch(landing, /id="account-panel"/);
+    assert.ok(landing.includes(basePath + "/for-agents#cli"));
     const signedIn = { headers: { cookie: "reslope_session=fixture-member" } };
     const account = await (await fetch(base + "/account?tab=connections&lang=zh-CN", signedIn)).text();
     assert.match(account, /<html lang="en"/);
     assert.match(account, /<a(?=[^>]*aria-current="page")(?=[^>]*tab=connections)[^>]*>/);
     assert.match(account, /<h1 class="ds-settings-title [^"]*">[A-Za-z][^<]*<\/h1>/);
     assert.ok(account.includes(basePath + "/?scope=owned"));
-    const notifications = await (await fetch(base + "/notifications", signedIn)).text();
-    assert.match(notifications, /<h1 class="[^"]*">Notification center<\/h1>/);
-    assert.match(notifications, /aria-label="Filter notifications"/);
 
     const openApi = await startFixtureApi(t, { signInEnabled: false });
     const openBase = await startWeb(t, openApi.apiUrl, { basePath }) + basePath;
@@ -668,7 +686,7 @@ for (const basePath of ["", "/migration"]) {
     assert.equal(sitemap.status, 200);
     assert.equal(sitemap.headers.get("content-type"), "application/xml");
     assert.deepEqual([...(await sitemap.text()).matchAll(/<loc>(.+?)<\/loc>/g)].map(match => match[1]),
-      [publicUrl + "/", publicUrl + "/explore", publicUrl + "/for-agents"]);
+      [publicUrl + "/", publicUrl + "/?scope=public", publicUrl + "/for-agents"]);
     const manifest = await fetch(base + "/manifest.webmanifest");
     assert.equal(manifest.status, 200);
     assert.equal(manifest.headers.get("content-type"), "application/manifest+json");

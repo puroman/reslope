@@ -3,7 +3,7 @@ import { AuthError, isAdmin as isTokenAdmin } from "@/lib/auth";
 import { config } from "@/lib/config";
 import { policy } from "@/lib/settings";
 import { BadRequestError } from "@/lib/errors";
-import { rbacTransaction } from "@/lib/db";
+import { joinTransaction, rbacTransaction } from "@/lib/db";
 import { getUser, revokeCredentials, setUserDisabled } from "@/lib/db-accounts";
 import { hasRecentAdminLog, insertAdminLog } from "@/lib/db-admin";
 import {
@@ -12,12 +12,15 @@ import {
 } from "@/lib/db-sites";
 import { createId } from "@/lib/metadata-model";
 import { auditRequestMeta } from "@/lib/audit";
-import { isTokenSession } from "@/lib/publish-token";
+import { isTokenSession, publishTokenFromRequest } from "@/lib/publish-token";
+import type { RbacQuery } from "@/lib/rbac-store";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { getCleanup } from "@/lib/storage";
+import { personalTokenId, requirePower, tokenHas } from "@/lib/token-powers";
 import type { AdminAction, AdminLogEntry, Session, Site, User } from "@/lib/types";
 
-export type AdminActor = { kind: "token"; userId: null } | { kind: "user"; userId: string; email: string } | { kind: "system"; userId: null };
+export type AdminActor = ({ kind: "token"; userId: null } | { kind: "user"; userId: string; email: string } | { kind: "system"; userId: null })
+  & { tokenId?: string | null };
 
 export const SYSTEM_ACTOR: AdminActor = { kind: "system", userId: null };
 
@@ -28,13 +31,23 @@ export async function resolveAdmin(request: Request, session?: Session | null): 
   if (isTokenAdmin(request)) return { userId: null, kind: "token" };
   if (!config.adminEmails.size) return null;
   const login = session === undefined ? await resolveSession(request) : session;
-  const account = login && !isTokenSession(login) ? await getUser(login.userId) : null;
+  return login && !isTokenSession(login) ? administrator(login.userId) : null;
+}
+async function administrator(id: string): Promise<AdminActor | null> {
+  const account = await getUser(id);
   if (!account?.email || account.disabledAt != null || !isAdminUser(account)) return null;
   return { userId: account.id, email: account.email, kind: "user" };
+}
+/** The administrator behind a personal token that was given `admin`. For the few places that name it: `resolveAdmin` also opens other people's artifacts. */
+export async function tokenAdmin(session: Session | null): Promise<AdminActor | null> {
+  const admin = session && await tokenHas(session, "admin") ? await administrator(session.userId) : null;
+  return admin && { ...admin, tokenId: personalTokenId(session) };
 }
 export async function requireAdmin(request: Request): Promise<AdminActor> {
   const admin = await resolveAdmin(request);
   if (admin) return admin;
+  const session = publishTokenFromRequest(request) ? await resolveSession(request) : null;
+  if (session) return requirePower(session, "admin", () => tokenAdmin(session));
   throw new AuthError("Administrator access required");
 }
 export async function requireAdminWrite(request: Request): Promise<AdminActor> {
@@ -43,11 +56,16 @@ export async function requireAdminWrite(request: Request): Promise<AdminActor> {
   throw new AuthError("Cross-site request rejected");
 }
 
+/** An administrator's change in one transaction, which asks again who sent the request and whether they still may. */
+export function adminChange<T>(request: Request, change: (q: RbacQuery, actor: AdminActor) => Promise<T>): Promise<T> {
+  return rbacTransaction(async q => change(q, await requireAdminWrite(request)));
+}
+
 export async function recordAdminAction(request: Request | null, actor: AdminActor, action: AdminAction,
   target: { kind: AdminLogEntry["targetKind"]; id: string }, reason: string | null = null): Promise<void> {
   const ip = request && auditRequestMeta(request).ip;
   await insertAdminLog({ action, reason, ip, id: createId("adm"), createdAt: Date.now(),
-    actorUserId: actor.userId, actorKind: actor.kind, targetId: target.id, targetKind: target.kind });
+    actorUserId: actor.userId, actorKind: actor.kind, tokenId: actor.tokenId, targetId: target.id, targetKind: target.kind });
 }
 
 export async function recordAdminRead(request: Request, actor: AdminActor, site: Pick<Site, "id" | "visibility" | "takenDownAt">): Promise<void> {
@@ -68,7 +86,7 @@ function explanation(value: unknown, required: boolean) {
 
 async function disable(id: string, reason: string | null) {
   const now = Date.now();
-  await rbacTransaction(async query => {
+  await joinTransaction(async query => {
     const soleAdmin = await query(`SELECT t.id FROM tenants t
       JOIN authorization_tenant_members m ON m.tenant_id=t.id
       WHERE t.disabled_at IS NULL AND m.user_id=$1 AND m.role='admin'
