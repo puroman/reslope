@@ -60,10 +60,12 @@ function input<T>(parse: () => T) {
 }
 
 const marker = "\u0000slug:";
+/** Marks a slug that starts with a dash, and a value like an option that is joined to its own: --reason=--dry-run. */
 export function protectDashSlugs(args: string[]) {
   let options = true;
   return args.map(arg => {
     if (arg === "--") options = false;
+    if (options && /^--[^=]+=--?[A-Za-z]/.test(arg)) return arg.replace("=", "=" + marker);
     return options && /^-(?![fhlnopstv])[A-Za-z0-9_][A-Za-z0-9_-]{10}$/.test(arg) ? marker + arg : arg;
   });
 }
@@ -119,7 +121,7 @@ function session(io: Io, make: Factory, argv: string[]) {
     .option("--tenant <id>", t("destination tenant (or RESLOPE_TENANT)"))
     .option("--share-token <token>", t("share context (or RESLOPE_SHARE_TOKEN)"))
     .option("--json", t("machine-readable output"))
-    .configureOutput({ writeOut: (s) => { if (reportsJson()) printed += s; else io.out(s.replace(/\n$/, "")); }, writeErr: (s) => { if (!reportsJson()) io.err(s.replace(/\n$/, "")); } })
+    .configureOutput({ writeOut: (s) => { if (reportsJson()) printed += s; else io.out(s.replace(/\n$/, "")); }, writeErr: (s) => { if (!reportsJson()) io.err(s.replace(/\n$/, "").replaceAll(marker, "")); } })
     .exitOverride()
     .addHelpText("after", `
 Common tasks:
@@ -270,6 +272,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       return 0;
     }
     let { exit, code, message, next, denied, told } = describe(error);
+    message = message.replaceAll(marker, "");
     if (commander) {
       [exit, code] = [EXIT.usage, "usage"];
       // Commander has printed its own message, unless --json keeps it for the error below.
@@ -1496,19 +1499,19 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
 export const buildProgram = () => assemble().program;
 
 /** The parser takes any next word as a value. With a forgotten one, "--reason --dry-run" would lose the preview and send the change. */
-function refuseSwallowedOptions(command: Command, argv: string[], outer: string[] = ["--help", "-h"]) {
-  const known = [...outer, ...command.options.flatMap(({ long, short }) => [long, short].filter(flag => flag !== undefined))];
-  for (const option of command.options) if (option.required) (command as unknown as EventEmitter).prependListener("option:" + option.name(), (value: string) => {
-    // Not by position: options of the program, such as --json, are taken out before a command reads its own.
-    const flag = known.includes(value) && argv.find(word => word === option.long || word === option.short);
-    if (flag) usage(t("{flag} needs a value, but {value} follows it. If that is the value, write {joined}", { flag, value, joined: option.long + "=" + value }));
-  });
-  for (const child of command.commands) refuseSwallowedOptions(child, argv, known);
+function refuseSwallowedOptions(command: Command) {
+  for (const option of command.options)
+    if (option.required) (command as unknown as EventEmitter).prependListener("option:" + option.name(), (value: string) => {
+      // Shows only the name of what follows: a secret can be joined to it.
+      const word = /^(--[A-Za-z][^=\s]*|-[A-Za-z]|--$)/.exec(value)?.[0];
+      if (word) usage(t("{flag} needs a value, but {word} follows it. If that is the value, write {flag}=VALUE", { flag: option.long!, word }));
+    });
+  command.commands.forEach(refuseSwallowedOptions);
 }
 
 export async function run(argv: string[], io: Io = terminal, makeClient?: Factory): Promise<number> {
   const { program, succeeded, failed } = assemble(io, makeClient, argv);
-  refuseSwallowedOptions(program, argv);
+  refuseSwallowedOptions(program);
   try { await program.parseAsync(protectDashSlugs(argv), { from: "user" }); }
   catch (error) { return failed(error); }
   return succeeded();
