@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { ago } from "@/ago";
 import { useData, type Audience, type Data, type Library, type Version } from "@/data";
 import { t } from "@/i18n";
@@ -65,7 +65,7 @@ export function Versions({ library, answer, shown, open, onClose, onAgain, onCho
   return (
     <Sheet open={open} onClose={onClose} title={t("Versions")}>
       {!answer ? <View className="h-40"><Loading label={t("Loading…")} /></View>
-        : answer.ok ? <View className="pb-2">{answer.versions.map(version => <Row key={version.id} version={version} shown={version.id === shown} onPress={() => onChoose(version)} />)}</View>
+        : answer.ok ? <View className="pb-2">{answer.versions.map((version, index) => <Row key={version.id} version={version} first={!index} shown={version.id === shown} onPress={() => onChoose(version)} />)}</View>
           : (
             <View className="gap-6 px-6 pt-2 pb-6">
               <Text className="text-center text-base text-text-secondary">{answer.reason === "unreachable" ? t("{name} can’t be reached", { name: library.name }) : t("The versions didn’t load")}</Text>
@@ -76,11 +76,12 @@ export function Versions({ library, answer, shown, open, onClose, onAgain, onCho
   );
 }
 
-function Row({ version: { number: n, official, own, author, createdAt }, shown, onPress }: { version: Version; shown: boolean; onPress: () => void }) {
+function Row({ version: { number: n, official, own, author, createdAt }, first, shown, onPress }: { version: Version; first: boolean; shown: boolean; onPress: () => void }) {
   const title = n === undefined ? t("Version") : t("Version {n}", { n }), who = own ? t("You") : author, { short, words } = ago(createdAt);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={[title, official && t("Official"), who, words].filter(Boolean).join(", ")} aria-selected={shown}
       onPress={onPress} className="min-h-14 flex-row items-center gap-3 px-6 py-2.5 active:bg-bg-active">
+      {!first && Platform.OS === "ios" && <View className="absolute top-0 right-0 left-6 h-px bg-border" />}
       <View className="flex-1">
         <View className="flex-row flex-wrap items-center gap-x-2">
           <Text className="text-base text-foreground">{title}</Text>

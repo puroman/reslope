@@ -339,12 +339,24 @@ describe("the version on the screen", () => {
     }
   });
 
-  it("has the tick in the list, which also comes from the menu and takes the place of the controls", async () => {
-    card = undefined;
+  it("does not stay pressed after a tap on the button, which goes before it hears that the finger was lifted", async () => {
     await visit();
-    await press("Show controls");
-    await press("Versions");
-    assert.deepEqual([shown(), ticks()], [bare, [row("Version 4")!.getAttribute("aria-label")]]);
+    const pressed = () => document.querySelectorAll("[data-class*='opacity-70']").length;
+    await act(async () => pressables["Show controls"]!.onPressIn());
+    assert.equal(pressed(), 1);
+    await act(async () => pressables["Show controls"]!.onPress());
+    assert.deepEqual([shown(), pressed()], [open, 0]);
+  });
+
+  it("has the tick in the list, which also comes from the menu and takes the place of the controls", async () => {
+    for (const [opens, name] of [["v2", "Version 2, Mei Tanaka, 2 hours ago"], [undefined, "Version 4, You, 2 hours ago"]] as const) {
+      await act(async () => root.render(null));
+      [card, did] = [opens, []];
+      await visit();
+      await press("Show controls");
+      await press("Versions");
+      assert.deepEqual([shown(), ticks()], [bare, [name]]);
+    }
     await choose("Version 4");
     assert.deepEqual([page(), row("Version 4"), did], ["v4", undefined, ["ask v4", "versions"]]);
   });

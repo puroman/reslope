@@ -23,19 +23,20 @@ export interface RoundProps {
 export function Round({ icon, label, onPress, page, focus, tag, mirrored, alone }: RoundProps) {
   const button = useRef<HostInstance>(null), ink = useCapsuleInk(page), [pressed, setPressed] = useState(false);
   useEffect(() => { if (focus && !alone && button.current) AccessibilityInfo.sendAccessibilityEvent(button.current, "focus"); }, [focus, alone]);
-  const press = { onPressIn: () => setPressed(true), onPressOut: () => setPressed(false), accessibilityRole: "button" as const };
+  // A button that is gone after its tap does not hear that the finger was lifted.
+  const press = (act: () => void) => ({ onPressIn: () => setPressed(true), onPressOut: () => setPressed(false), onPress() { setPressed(false); act(); }, accessibilityRole: "button" as const });
   return (
     // Glass that is a little transparent is not drawn as glass any more, so there it grows, as the system's own does.
     <View className={pressed ? `${tag ? "ios:scale-105" : "ios:scale-110"} android:opacity-70` : ""}>
       <Capsule page={page}>
         <View className={mirrored ? "flex-row-reverse" : "flex-row"}>
           {tag && (
-            <Pressable {...press} accessibilityLabel={tag.label} onPress={tag.onPress} className={`min-h-11 shrink justify-center android:min-h-11.5 ${alone ? "px-4" : mirrored ? "pr-4" : "pl-4"}`}>
+            <Pressable {...press(tag.onPress)} accessibilityLabel={tag.label} className={`min-h-11 shrink justify-center android:min-h-11.5 ${alone ? "px-4" : mirrored ? "pr-4" : "pl-4"}`}>
               {/* It lies over the page, so it grows only as far as the capsule is high. */}
               <Text numberOfLines={1} maxFontSizeMultiplier={2} className="text-[15px]/[20px] font-medium" style={{ color: ink }}>{tag.text}</Text>
             </Pressable>
           )}
-          {!alone && <Pressable {...press} ref={button} accessibilityLabel={label} onPress={onPress}><View pointerEvents="none"><CapsuleIcon icon={icon} page={page} /></View></Pressable>}
+          {!alone && <Pressable {...press(onPress)} ref={button} accessibilityLabel={label}><View pointerEvents="none"><CapsuleIcon icon={icon} page={page} /></View></Pressable>}
         </View>
       </Capsule>
     </View>
