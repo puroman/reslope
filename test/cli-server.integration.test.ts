@@ -235,6 +235,12 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect((await elsewhere(folder, "unzip -l next.zip")).stdout).toContain("secret.txt");
     rmSync(join(folder, "report", "secret.txt"));
     const next = await done("owner", "uploads", "handoff", "next.zip", "--update", artifact.slug);
+    // A mistyped folder leaves the earlier archives as they are.
+    for (const [file, command] of [["next.zip", next.pack], [name, handed.pack]]) {
+      const before = readFileSync(join(folder, file));
+      await expect(elsewhere(folder, command.replace("FOLDER", "mistyped"))).rejects.toThrow();
+      expect(readFileSync(join(folder, file)).equals(before)).toBe(true);
+    }
     await elsewhere(folder, next.pack.replace("FOLDER", "report"));
     await elsewhere(folder, next.send);
     expect(await reslope("owner", "uploads", "publish", next.id)).toMatchObject({ code: 2, err: expect.stringContaining("wrong_target") });

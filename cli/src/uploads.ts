@@ -10,7 +10,7 @@ import { publicationId } from "./recovery.js";
 
 const LISTED = "The list has the last 50 folders and archives that were submitted, until they expire. An upload that is still open is not in it: use reslope uploads status ID.";
 const ARCHIVE = /\.(zip|rar|7z|tar|tar\.gz|tgz)$/i;
-const isArchiveName = (name: string) => ARCHIVE.test(name) && name.length <= 255 && !/[\\/\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(name);
+const isArchiveName = (name: string) => ARCHIVE.test(name) && name.length <= 255 && !/[\\/\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(name);
 const when = (ms: number | null) => ms === null ? "?" : new Date(ms).toISOString();
 /** Always in quotes, for a shell on another machine. */
 const word = (text: string) => "'" + text.replaceAll("'", "'\\''") + "'";
@@ -292,9 +292,10 @@ export function uploading({ program, io, client, emit, json, next, repair, confi
       const ticket = answered.headers?.["X-Upload-Ticket"], archive = name ?? answered.archiveName, expiresAt = Math.min(Date.parse(String(answered.expiresAt)), closes);
       if (typeof ticket !== "string" || !/^[\w-]{20,128}$/.test(ticket) || typeof archive !== "string" || !isArchiveName(archive) || Number.isNaN(expiresAt)) throw unusable(t("the answer is not valid"));
       // Built here, so that nothing the server wrote is run by a shell without quotes, or goes to another server.
-      // zip adds to an archive that is there, and would send what is no longer in the folder. Through a pipe it cannot.
       const file = word(archive), address = c.ticketAddress(id);
-      const pack = /\.zip$/i.test(archive) ? `(cd FOLDER && zip -qr - .) > ${file}` : /\.(tar\.gz|tgz)$/i.test(archive) ? `tar -czf ${file} -C FOLDER .` : /\.tar$/i.test(archive) ? `tar -cf ${file} -C FOLDER .` : null;
+      // Through a pipe, zip cannot keep what an archive of that name had. Opened after cd, so that a wrong folder leaves that archive alone.
+      const packer = /\.zip$/i.test(archive) ? "zip -qr -" : /\.(tar\.gz|tgz)$/i.test(archive) ? "tar -czf -" : /\.tar$/i.test(archive) ? "tar -cf -" : null;
+      const pack = packer && `(cd FOLDER && ${packer} . > "$OLDPWD"/${file})`;
       const send = `curl --fail-with-body -sS -g -T ${file} -H ${word("X-Upload-Ticket: " + ticket)} ${word(address)}`;
       const publish = next("uploads publish" + (version === undefined ? "" : ` --update=${quote(update!)} --expected-version=${quote(version)}`), id);
       const publishNote = [...existing === undefined ? [] : [t("If the upload was opened for an artifact that exists, add --update SLUG --expected-version ID.")],
