@@ -13,10 +13,10 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Access to one artifact | 33 | 0 | 1 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
 | Comments, likes, notifications | 12 | 0 | 13 |
-| Shared data and live connectors | 9 | 3 | 7 |
+| Shared data and live connectors | 16 | 3 | 0 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 185 | 9 | 33 |
+| **All** | 192 | 9 | 26 |
 
 ## Signing in and accounts
 
@@ -227,18 +227,18 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | List collections, limits and rules | reader | `reslope data ls` | `reslope_data_read` |
 | Get, list and query documents | reader | `reslope data get`, `reslope data query` | `reslope_data_read` |
-| Look up the people behind the data | reader | Not yet | `reslope_data_read` |
+| Look up the people behind the data | reader | `reslope data profiles` | `reslope_data_read` |
 | Create or replace a document | writer | `reslope data set` | `reslope_data_write` |
-| Update some fields, or replace text in a field | writer | Not yet | `reslope_data_write` |
-| Delete a document | writer | Not yet | `reslope_data_write` |
-| Write several changes as one | writer | Not yet | `reslope_data_write` |
-| Reserve a document for a time | writer | Not yet |  |
+| Update some fields, or replace text in a field | writer | `reslope data update --field --old --new` | `reslope_data_write` |
+| Delete a document | writer | `reslope data delete --yes --dry-run` | `reslope_data_write` |
+| Write several changes as one | writer | `reslope data batch --yes --dry-run` | `reslope_data_write` |
+| Reserve a document for a time | writer | `reslope data acquire --for` |  |
 | Import JSON or JSONL | writer | `reslope data import` |  |
 | Export as SQLite or JSON | editor | `reslope data export` |  |
 | List and restore earlier states | editor | `reslope data snapshots`, `reslope data restore` |  |
-| See when the data last changed | reader | Not yet |  |
+| See when the data last changed | reader | `reslope data ls` |  |
 | See connector state | editor | `reslope connectors status` | `reslope_connector_status` |
-| See the full connector declaration before approval | editor | Not yet |  |
+| See the full connector declaration before approval | editor | `reslope connectors show` |  |
 | Run an approved connector | editor | `reslope connectors run` | `reslope_connector_run` |
 | Remove a connector's key or connection | owner | `reslope connectors disconnect --yes --dry-run` |  |
 | Store or replace a connector's key (this also approves it) | owner | Only in a browser |  |

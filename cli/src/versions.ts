@@ -72,7 +72,7 @@ async function change(c: ReslopeClient, slug: string, { after, data, seconds }: 
     try {
       const { currentVersionId: versionId } = await c.listVersions(slug, { signal });
       if (versionId && versionId !== shown) return { changed: "version", versionId, after: shown };
-      if (data && (await c.dataFreshness(slug, signal)).updatedAt !== seen) return { changed: "data", versionId: shown, after: shown };
+      if (data && (await c.dataFreshness(slug, { signal })).updatedAt !== seen) return { changed: "data", versionId: shown, after: shown };
     } catch (error) {
       if (final(error)) throw error;
       lost = error;
