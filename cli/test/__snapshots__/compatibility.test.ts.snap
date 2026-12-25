@@ -22,7 +22,8 @@ Commands:
   login [options]                  Sign in once on this machine (device
                                    authorisation in the browser); stores the
                                    publish token
-  logout                           Forget the stored token for this server
+  logout [options]                 Forget the stored tokens for this server, and
+                                   end them there
   whoami                           Check the connected account and server;
                                    credentials are already stored after login
   accounts                         List, switch and remove connections: one
@@ -96,10 +97,13 @@ Commands:
                                    administrative actions, accounts, artifacts,
                                    settings, tag groups, the preview key,
                                    maintenance and its configuration as a file.
-                                   Needs the operator token of the server
+                                   Needs reslope login --allow admin, approved
+                                   by an administrator of the server, or the
+                                   operator token
   workspace                        List workspaces, create, rename, disable and
                                    enable them, and manage their members. All
-                                   but the list needs the operator token of the
+                                   but the list needs extra powers (reslope
+                                   login --allow) or the operator token of the
                                    server
   delete [options] <slug...>       Delete artifacts you own. Several are shown
                                    first, and need a yes
@@ -237,7 +241,7 @@ Options:
 Commands:
   list            Show connections; * marks the current one
   use <name>      Make a connection current for later calls
-  remove <name>   Remove a connection and forget its token
+  remove <name>   Remove a connection, and end its tokens on the server
   help [command]  display help for command",
   "reslope accounts list": "Usage: reslope accounts list [options]
 
@@ -247,7 +251,7 @@ Options:
   -h, --help  display help for command",
   "reslope accounts remove": "Usage: reslope accounts remove [options] <name>
 
-Remove a connection and forget its token
+Remove a connection, and end its tokens on the server
 
 Options:
   -h, --help  display help for command",
@@ -261,7 +265,8 @@ Options:
 
 Administer the server: its state, the log of administrative actions, accounts,
 artifacts, settings, tag groups, the preview key, maintenance and its
-configuration as a file. Needs the operator token of the server
+configuration as a file. Needs reslope login --allow admin, approved by an
+administrator of the server, or the operator token
 
 Options:
   -h, --help              display help for command
@@ -1168,14 +1173,19 @@ Sign in once on this machine (device authorisation in the browser); stores the
 publish token
 
 Options:
-  --no-open   do not try to open the browser
-  -h, --help  display help for command",
+  --no-open         do not try to open the browser
+  --allow <powers>  add powers for 30 days to the sign-in you have, with commas
+                    or repeated: admin, workspaces, sign-ins
+  -h, --help        display help for command
+--allow keeps a second token beside the everyday one, and only the commands that need it use it. A person has to approve it in the browser. The powers: admin (the server, if you administer it: every command of reslope admin and reslope workspace); workspaces (the workspaces you administer: reslope workspace show, rename, and members list, set and remove); sign-ins (your sign-ins, tokens and connected apps; no command uses it yet). End them with reslope logout --powers.",
   "reslope logout": "Usage: reslope logout [options]
 
-Forget the stored token for this server
+Forget the stored tokens for this server, and end them there
 
 Options:
-  -h, --help  display help for command",
+  --powers    end only the extra powers from login --allow, and stay signed in
+  -h, --help  display help for command
+If the server cannot be reached or is too old, the tokens are only forgotten here. Then endedOnServer is false, and the exit code is still 0. A token in RESLOPE_TOKEN stays as it is.",
   "reslope ls": "Usage: reslope ls [options] <slug>
 
 Compatibility alias: use outline
@@ -1656,15 +1666,18 @@ Options:
   "reslope workspace": "Usage: reslope workspace [options] [command]
 
 List workspaces, create, rename, disable and enable them, and manage their
-members. All but the list needs the operator token of the server
+members. All but the list needs extra powers (reslope login --allow) or the
+operator token of the server
 
 Options:
   -h, --help                           display help for command
 
 Commands:
-  list                                 List your workspaces with your role. The
-                                       operator token sees all of them, with
-                                       their numbers of artifacts and accounts
+  list                                 List your workspaces with your role. An
+                                       administrator of the server (login
+                                       --allow admin) and the operator token see
+                                       all of them, with their numbers of
+                                       artifacts and accounts
   show <workspace>                     Show a workspace: its numbers, the
                                        artifacts changed last, and the latest
                                        records of who changed its members, roles
@@ -1680,7 +1693,8 @@ Commands:
   enable [options] <workspace>         Open a disabled workspace again
   members                              List the members of a workspace, add and
                                        remove them, and change their role
-  help [command]                       display help for command",
+  help [command]                       display help for command
+show, rename, and members list, set and remove work with --allow workspaces in the workspaces you administer. create, disable, enable and members add need --allow admin.",
   "reslope workspace create": "Usage: reslope workspace create [options] <slug> <name>
 
 Create a workspace with its first administrator. Its slug and ID can never be
@@ -1723,8 +1737,9 @@ Options:
   -h, --help  display help for command",
   "reslope workspace list": "Usage: reslope workspace list [options]
 
-List your workspaces with your role. The operator token sees all of them, with
-their numbers of artifacts and accounts
+List your workspaces with your role. An administrator of the server (login
+--allow admin) and the operator token see all of them, with their numbers of
+artifacts and accounts
 
 Options:
   -h, --help  display help for command",
@@ -1926,6 +1941,7 @@ exports[`preserves JSON, diagnostics and all six exit statuses 1`] = `
   "email": null,
   "operator": false,
   "tokenStatus": "ok",
+  "powers": null,
   "uploadLimits": null,
   "dataLimits": null
 }",
