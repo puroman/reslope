@@ -125,6 +125,17 @@ it("starts the library with the app only if it was on the screen, and treats it 
   // It goes on behind the server, and says what is unread.
   await until(async () => (await lines())[0] === `${name} Local library 2 unread mentions and replies ${key}1`, "Nothing is unread");
   assert.equal(await app.ask("run", 0, `document.querySelectorAll(".marks .dot").length`), 1);
+  // It has no page yet, and still nothing is sent to its address when its server is gone.
+  const asked = await app.ask<number>("unreadAsked");
+  set("hold-end");
+  process.kill(server(), "SIGKILL");
+  const other = await another(JSON.parse(readFileSync(join(profile, "library/address.json"), "utf8")).port);
+  await lines();
+  await until(async () => await app.ask<number>("unreadAsked") > asked, "The app has not asked what is unread");
+  await pause(300);
+  other.end();
+  assert.deepEqual(other.asked, []);
+  unset("hold-end");
   await app.ask("menu", "Servers", name);
   await until(async () => await inFront() === 2, "The library is not there");
   await quit();
@@ -147,9 +158,12 @@ async function isBack() {
 /** Another program at a port, which counts the requests that reach it. */
 async function another(port: number) {
   const asked: string[] = [], other = createServer((request, response) => { asked.push(`${request.url} ${request.headers.cookie ?? ""}`); response.writeHead(500).end(); });
-  await until(() => new Promise(done => other.once("error", () => done(false)).listen(port, "127.0.0.1", () => done(true))), "The port is not free");
+  // At once when the port is free, because the first moments are the ones that matter.
+  other.setMaxListeners(0);
+  for (const end = Date.now() + 10_000; !await new Promise(done => other.once("error", () => done(false)).listen(port, "127.0.0.1", () => done(true)));) assert.ok(Date.now() < end, "The port is not free");
   return { asked, end: () => { other.closeAllConnections(); other.close(); } };
 }
+const asks = `fetch("/api/v1/notifications?unread=1").catch(() => {}); fetch("/api/v1/explore").catch(() => {}); new Image().src = "/api/preview/x";`;
 /** What has the keyboard in the app's own view. */
 const focused = () => app.ask<string>("run", 0, "document.activeElement.innerText");
 
@@ -201,11 +215,21 @@ it("opens the library at another address when a program has taken its port", asy
   await openLibrary();
   const before = new URL(await app.ask("address", 1));
   await until(() => app.ask("unreadAsked"), "The app has not asked what is unread");
+  set("hold-end");
   process.kill(server(), "SIGKILL");
   const other = await another(Number(before.port));
   try {
-    // The page goes on asking while the library starts.
-    await app.ask("run", 1, `void setInterval(() => { fetch("/api/v1/notifications?unread=1").catch(() => {}); fetch("/api/v1/explore").catch(() => {}); new Image().src = "/api/preview/x"; }, 200)`);
+    // From here the page asks all the time. Earlier, a request could be on its way before the system has told the app that the server is gone.
+    await app.ask("run", 1, `void setInterval(() => { ${asks} }, 5)`);
+    // The library still counts as running, because its database takes its time. The app asks what is unread when the menu opens, and that does not leave it.
+    const early = await app.ask<number>("unreadAsked");
+    await lines();
+    await until(async () => await app.ask<number>("unreadAsked") > early, "The app has not asked what is unread");
+    await pause(500);
+    assert.match((await lines())[0], /unread/);
+    assert.deepEqual(other.asked, []);
+    unset("hold-end");
+    await says(`Starting ${name} again`);
     // The app does not ask what is unread now, as it otherwise does when the menu opens.
     const asked = await app.ask("unreadAsked"), menu = `document.querySelector(".switch").click()`;
     await app.ask("run", 0, menu);
@@ -221,6 +245,22 @@ it("opens the library at another address when a program has taken its port", asy
     assert.equal(await app.ask("run", 2, `fetch("/api/v1/auth/me").then(answer => answer.json()).then(({ user }) => user.id)`), "local");
     assert.equal((log().match(/Restart \d/g) ?? []).length, 1);
     assert.deepEqual([...new Set(other.asked)], []);
+  } finally { other.end(); }
+});
+
+it("sends nothing to the library's address while a quit still waits for the database", async () => {
+  await openLibrary();
+  const { port } = new URL(await app.ask("address", 1));
+  set("hold-end");
+  app.kill();
+  const other = await another(Number(port));
+  try {
+    // Its server ends in this time, and its database goes on. The timers of a page without a window are slow, so the test asks.
+    for (let count = 0; count < 30; count++, await pause(50)) await app.ask("run", 1, `{ ${asks} }`);
+    assert.equal(await Promise.race([app.gone, "waits"]), "waits");
+    unset("hold-end");
+    assert.deepEqual(await app.gone, [0, null]);
+    assert.deepEqual(other.asked, []);
   } finally { other.end(); }
 });
 
