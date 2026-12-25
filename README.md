@@ -11,7 +11,7 @@ Run it yourself for one person, a family, a team or a company. You don’t need 
 - **Your work outlives the tool that made it.** Every version keeps its link, files and discussion. You can switch AI products and download your files at any time.
 - **Any agent can take part.** Clients connect through [MCP](docs/MCP.md), HTTP or the [CLI](cli/README.md). Reslope doesn’t include or require a model.
 - **Agents get a documented path.** They can find earlier work, read feedback, publish a revision and recover from a conflict without someone clicking through a browser.
-- **You decide who gets in.** Share with a person, a team or anyone with the link. Disconnect any AI client from your account page.
+- **You decide who gets in.** Share with a person, a team or anyone with the link. Disconnect any AI client in Settings.
 - **The product stays open.** Self-hosting, file export and the agent interfaces belong to this MIT-licensed project.
 
 ## What you can do

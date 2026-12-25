@@ -4,8 +4,8 @@ import type { AppSession, Attempt, Failure, Outcome, Reason, SignIn } from "@res
 /** The server to sign in to. With a connection, `expected` is the person who has to sign in to it again. */
 export interface Target { baseUrl: string; allowInsecureHttp: boolean; name: string; address: string; connectionId?: string; expected?: string }
 
-/** Where a sign-in is, or how it ended. `off` is a server without any sign-in. */
-export type Step = "starting" | "waiting" | "done" | "off" | Exclude<Reason, "invalid-return" | "signed-out">;
+/** Where a sign-in is, or how it ended. `finishing` is after the browser came back, `timed-out` when it did not in time, and `off` a server without any sign-in. */
+export type Step = "starting" | "waiting" | "finishing" | "timed-out" | "done" | "off" | Exclude<Reason, "invalid-return" | "signed-out" | "already-signed-in">;
 
 /** What the screen may know. The address that the browser opens is not part of it. */
 export interface SigningIn {
@@ -13,6 +13,8 @@ export interface SigningIn {
   name: string;
   address: string;
   expected?: string;
+  /** The server is not in the list yet. */
+  isNew: boolean;
   /** Who signed in. */
   account?: string;
   release?: string;
@@ -28,6 +30,8 @@ export interface Host {
   listen(arrive: (returned: string) => Promise<boolean>): Promise<{ address: string; close(): void }>;
   openBrowser(address: string): void;
   changed(): void;
+  /** The end of a sign-in, from the return of the browser on. The app does not quit in the middle, and the next sign-in to this server waits for it. */
+  hold(target: Target, work: Promise<unknown>): void;
   /** Runs once the tokens are stored, and opens the person's session. */
   open(connection: Connection, target: Target, added: boolean): Promise<Outcome<AppSession>>;
   /** Shows the server. Never runs for a sign-in that was cancelled. */
@@ -43,8 +47,15 @@ export const nameOf = ({ email, displayName }: Account = {}) => email ?? display
 function ended(failure: Failure): Partial<SigningIn> {
   const { reason } = failure;
   // The connection was removed while the browser was open, or the server took the sign-in back.
-  const step = reason === "signed-out" || reason === "invalid-return" ? "expired" : reason;
+  // `already-signed-in` needs `onlyNew`, which this app does not ask for yet.
+  const step = reason === "signed-out" || reason === "invalid-return" || reason === "already-signed-in" ? "expired" : reason;
   return { step, ...("account" in failure && { account: nameOf(failure.account) }), ...("release" in failure && { release: failure.release }) };
+}
+
+/** The secret that comes back with the browser. While the person chooses an account, it is in the address that follows. */
+function stateIn(address: string) {
+  const next = new URL(address).searchParams.get("return_to");
+  return (next ? URL.parse(next, address) : new URL(address))?.searchParams.get("state");
 }
 
 /** Takes a person through the browser and back, for one server at a time. */
@@ -60,7 +71,7 @@ export function createSignInFlow(host: Host) {
   async function begin(target: Target, chooseAccount = false) {
     stop();
     const { baseUrl, allowInsecureHttp, connectionId, name, address, expected } = target;
-    const mine: Run = now = { target, state: { step: "starting", name, address, expected }, close() {} };
+    const mine: Run = now = { target, state: { step: "starting", name, address, expected, isNew: !connectionId }, close() {} };
     function set(more: Partial<SigningIn>) {
       if (now !== mine) return;
       mine.state = { ...mine.state, ...more };
@@ -71,16 +82,24 @@ export function createSignInFlow(host: Host) {
     const server = await host.ask(target).catch(() => null);
     if (server?.can !== "ready") return set({ step: server?.can ?? "offline", release: server?.release });
 
-    let attempt: Attempt | null = null;
-    const listener = await host.listen(async returned => {
+    let attempt: Attempt | null = null, accepted = false;
+    const listener = await host.listen(returned => new Promise((answer, fail) => host.hold(target, take(returned, answer).catch(fail))));
+    async function take(returned: string, answer: (right: boolean) => void) {
+      // Other programs on this computer can call too.
+      if (attempt && stateIn(returned) === stateIn(attempt.address)) set({ step: "finishing" });
       const result = await attempt?.finish(returned);
-      if (!result || !result.ok && result.reason === "invalid-return") return false;
+      if (!result || !result.ok && result.reason === "invalid-return") {
+        // It had the right secret and was wrong all the same, so the browser can still come.
+        if (!accepted && mine.state.step === "finishing") set({ step: "waiting" });
+        return answer(false);
+      }
+      accepted = true;
       mine.close();
       // The browser gets its answer without waiting for the rest.
-      if (result.ok) void conclude(result.value);
+      answer(true);
+      if (result.ok) await conclude(result.value);
       else set(ended(result));
-      return true;
-    });
+    }
     /** The rest after the approval. Unless all of it works and the person still waits for it, nothing of it stays. */
     async function conclude({ connection, added }: { connection: Connection; added: boolean }) {
       const cancelled = new Promise<null>(done => { mine.close = () => done(null); });
@@ -98,7 +117,7 @@ export function createSignInFlow(host: Host) {
     }
     const timer = setTimeout(() => {
       mine.close();
-      set({ step: "expired" });
+      set({ step: "timed-out" });
     }, timeLimit);
     mine.close = () => {
       mine.close = () => {};
@@ -121,6 +140,8 @@ export function createSignInFlow(host: Host) {
   return {
     begin,
     state: () => now?.state ?? null,
+    /** The server that the sign-in is for. */
+    server: () => now?.target.baseUrl,
     /** After somebody else signed in, the browser lets the person choose. */
     retry: async () => { if (now) await begin(now.target, now.state.step === "wrong-account"); },
     /** The address for the browser, while the app waits for it. */

@@ -1,5 +1,5 @@
 import type { BrowserAccount } from "@reslope/contracts/browser";
-import { ChevronDown, LayoutGrid, LogIn, LogOut, ShieldCheck, User2, type LucideIcon } from "lucide-react";
+import { ChevronDown, LogIn, LogOut, Repeat, Settings, ShieldCheck, User2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "./account/classes";
 import { cn } from "./cn";
@@ -8,7 +8,6 @@ import { touchArea } from "./design/control-classes";
 import { overlaySurface, smallText } from "./design/overlay";
 import { Pressable } from "./design/pressable";
 import { useUi, type UiLink } from "./runtime";
-import { ThemeMenuChoices } from "./theme";
 import UserAvatar from "./user-avatar";
 
 export type AccountLink = UiLink;
@@ -23,6 +22,17 @@ type Props = {
   logoutAuth(): Promise<void>;
   refreshAuth(): void;
 };
+
+type ExitProps = { pending: boolean; leave: (switchAccount: boolean) => void };
+/* One component for each action, so that the desktop build can do something else for it. */
+function SwitchAccount({ pending, leave }: ExitProps) {
+  const { t } = useUi();
+  return <Button variant="menu" role="menuitem" className={menuRow} disabled={pending} onClick={() => leave(true)}><Repeat size={14} /> {t("Switch account")}</Button>;
+}
+function SignOut({ pending, leave }: ExitProps) {
+  const { t } = useUi();
+  return <Button variant="menu" role="menuitem" className={menuRow} disabled={pending} onClick={() => leave(false)}><LogOut size={14} /> {t("Sign out")}</Button>;
+}
 
 /* The slot of the account picture. The loading state has the same size, so the bar never shifts. */
 const slot = "auth-slot relative inline-flex min-h-8 flex-none items-center justify-end sm:min-h-7";
@@ -100,12 +110,9 @@ export default function AccountButton({ account, variant, configured, path, hasS
   }
 
   const name = user.displayName || user.email || t("Me");
-  const item = (href: string, Icon: LucideIcon, label: string) =>
+  const exits: ExitProps = { pending: exit === "pending", leave: switchAccount => void leave(switchAccount) };
+  const item = (href: string, Icon: typeof Settings, label: string) =>
     <ButtonLink variant="menu" component={Link} role="menuitem" href={href} onClick={close} className={menuRow}><Icon size={14} /> {label}</ButtonLink>;
-  const action = (switchAccount: boolean, Icon: LucideIcon, label: string) =>
-    <Button variant="menu" role="menuitem" className={menuRow} disabled={exit === "pending"} onClick={() => void leave(switchAccount)}>
-      <Icon size={14} /> {label}
-    </Button>;
   const triggerProps = { ref: trigger, onClick: toggle, title: user.email ?? undefined, "aria-expanded": open, "aria-haspopup": "menu" } as const;
 
   const control = <div ref={container} className="account-trigger relative inline-flex items-center">
@@ -116,17 +123,16 @@ export default function AccountButton({ account, variant, configured, path, hasS
       </Pressable>
       : <Button {...triggerProps}><User2 size={14} /> {name} <ChevronDown aria-hidden="true" size={14} /></Button>}
     {open && <div role="menu" className={menu}>
-      {user.email && <p title={user.email} className={cn(smallText, "m-0 truncate px-2 py-1.5 text-(--color-text-secondary)")}>{user.email}</p>}
-      {item("/?scope=owned", LayoutGrid, t("My sites"))}
-      {item("/account", User2, t("Account"))}
-      {item("/me/sharing", User2, t("Sharing preferences"))}
-      {isAdmin && item("/admin", ShieldCheck, t("Admin"))}
-      <div className="p-1"><ThemeMenuChoices /></div>
+      <div className="px-2 py-1.5">
+        <p className="m-0 truncate font-medium" title={name}>{name}</p>
+        {user.email && user.email !== name && <p title={user.email} className={cn(smallText, "m-0 truncate text-(--color-text-secondary)")}>{user.email}</p>}
+      </div>
+      {item("/account", Settings, t("Settings"))}
+      {isAdmin && item("/admin", ShieldCheck, t("Administration"))}
       {!localOwner && <>
-        <hr className="-mx-1 my-1 h-px border-0 bg-border" />
-        {action(true, User2, t("Switch account"))}
+        <SwitchAccount {...exits} />
         {exit === "failed" && <p role="alert" className={cn(errorText, "px-2 py-1")}>{t("Could not sign out. Please try again.")}</p>}
-        {action(false, LogOut, t("Sign out"))}
+        <SignOut {...exits} />
       </>}
     </div>}
   </div>;

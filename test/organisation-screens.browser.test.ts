@@ -345,7 +345,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Organisation screens in the browser", 
       api.roles({ init: "member" });
       await open("/tenants");
       await says("Tenant settings are available to administrators.");
-      expect(await page.$eval(".tenant-settings a", link => link.getAttribute("href"))).toBe("/me/sharing");
+      expect(await page.$eval(".tenant-settings a", link => link.getAttribute("href"))).toBe("/account?tab=sharing");
       expect(await page.$(".tenant-settings-sections")).toBeNull();
     });
 
