@@ -1,6 +1,6 @@
 /** `reslope workspace`: the workspaces of a server, and who belongs to them. */
 import { InvalidArgumentError, Option } from "commander";
-import { count, searchText, when, type AdminTools, type Save } from "./admin-shared.js";
+import { checkCursor, count, flag, searchText, when, type AdminTools, type Save } from "./admin-shared.js";
 import { quote, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { AdminAccount, ReslopeClient, Workspace, WorkspaceDetails } from "./client.js";
@@ -67,8 +67,9 @@ export const outsider = ({ id, email, displayName, disabledAt, tenantId }: Admin
 const word = (action: string) => action.replace(/(?<![a-z])tenant(?![a-z])/g, "workspace").replace(/(?<![a-z])site(?![a-z])/g, "artifact");
 const recordView = ({ created_at, action, actor_id, target_id, reason }: WorkspaceDetails["audit"][number]) =>
   ({ createdAt: Number(created_at), action: word(action), actorUserId: actor_id, targetId: target_id, reason });
-const artifactView = ({ id, slug, title, owner_id, deleted_at, taken_down_at }: WorkspaceDetails["sites"][number]) =>
+const artifactView = ({ id, slug, title, owner_id, deleted_at = null, taken_down_at }: Omit<WorkspaceDetails["sites"][number], "deleted_at"> & { deleted_at?: number | null }) =>
   ({ id, slug, title, state: deleted_at !== null ? "deleted" : taken_down_at !== null ? "taken-down" : "live", ownerId: owner_id });
+const artifactLine = ({ slug, title, state, ownerId }: Pick<ReturnType<typeof artifactView>, "slug" | "title" | "state" | "ownerId">) => [slug, title, state, ownerId ?? t("without an owner")].map(oneLine).join("\t");
 
 /** What the server does: `decideRead` in src/lib/access, `creationTenant` and `changeTenantMember` in src/lib/rbac-access.ts. */
 export const disabled = ({ defaultUserCount }: Pick<Workspace, "defaultUserCount">) => [
@@ -186,11 +187,11 @@ export function workspaceSteps({ next, repair }: Session, save: Save, search: (c
 
 export function administerWorkspaces(session: Session, shared: AdminTools,
   { account, search }: { account: (c: ReslopeClient, person: string) => Promise<AdminAccount>; search: (c: ReslopeClient, q: string) => Promise<AdminAccount[]> }) {
-  const { program, io, client, emit, next, repair, confirmation } = session, { say, asAdmin, save, reports } = shared;
+  const { program, io, client, base, emit, next, repair, confirmation, json } = session, { say, asAdmin, save, reports } = shared;
   const spaces = reports("workspace", { view: workspaceView, line: workspaceLine, name: workspaceName });
   const people = reports("member", { view: memberView, line: memberLine, name: memberName }), invited = reports<Invited>("member", { view: invitedView, line: ({ email }) => email!, name: ({ email, userId }) => userId === null ? email! : `${email} (${userId})` });
   const workspace = program.command("workspace").description(t("List workspaces, create, rename, disable and enable them, and manage their members. All but the list needs extra powers (reslope login --allow) or the operator token of the server"))
-    .addHelpText("after", t("show, rename, defaults and members work with --allow workspaces in the workspaces you administer. create, disable and enable need --allow admin."));
+    .addHelpText("after", t("show, artifacts, rename, defaults and members work with --allow workspaces in the workspaces you administer. create, disable and enable need --allow admin."));
 
   const { membersOf, accountClosed, addressOf, sendMember, sendEdit } = workspaceSteps(session, save, search);
   const platform = ({ role }: Workspace) => role === "platform-admin";
@@ -233,20 +234,40 @@ export function administerWorkspaces(session: Session, shared: AdminTools,
 
   reads(workspace.command("show")).description(t("Show a workspace: its numbers, the artifacts changed last, and the latest records of who changed its members, roles and settings"))
     .argument("<workspace>", id)
-    .addHelpText("after", t("The titles of private and deleted artifacts appear here too. A terminal shows the first {shown} artifacts and records, --json up to {sent} of each. A reason can be JSON of the server; it is passed on as text.", { shown: SHOWN, sent: SENT }))
+    .addHelpText("after", t("The titles of private and deleted artifacts appear here too. A terminal shows the first {shown} artifacts and records, --json up to {sent} of each. A reason can be JSON of the server; it is passed on as text. To find any other artifact: reslope workspace artifacts.", { shown: SHOWN, sent: SENT }))
     .action((name: string) => manage(async (c, rows) => {
       const row = await find(c, rows, name), { sites, audit } = await c.workspace(row.id);
       const artifacts = sites.map(artifactView), records = audit.map(recordView);
       emit({ workspace: workspaceView(row), artifacts, moreArtifactsMayExist: sites.length >= SENT, records, olderRecordsMayExist: audit.length >= SENT }, () => {
         io.out(workspaceLine(row));
         say([artifacts.length ? t("Artifacts, the last changed first:") : t("No artifacts.")]);
-        for (const { slug, title, state, ownerId } of artifacts.slice(0, SHOWN)) io.out("  " + [slug, title, state, ownerId ?? t("without an owner")].map(oneLine).join("\t"));
+        for (const { slug, title, state, ownerId } of artifacts.slice(0, SHOWN)) io.out("  " + artifactLine({ slug, title, state, ownerId }));
         say([records.length ? t("Latest records:") : t("No records.")]);
         for (const { createdAt, action, actorUserId, targetId, reason } of records.slice(0, SHOWN))
           io.out("  " + [when(createdAt), action, targetId, t("by {actor}", { actor: actorUserId ?? t("the operator token or the server") }), reason ?? ""].map(oneLine).join("\t").trimEnd());
         if (Math.max(artifacts.length, records.length) > SHOWN) say([t("There is more: add --json.")]);
       });
     }, "workspaces"));
+
+  reads(workspace.command("artifacts")).description(t("Find any artifact in a workspace by its title or slug, the newest first, also a private one or one that is taken down"))
+    .argument("<workspace>", id)
+    .option("--query <text>", t("only artifacts with this text in their title or slug, at most 100 characters"))
+    .option("--cursor <cursor>", t("nextCursor from the previous page; keep the other options"), checkCursor)
+    .addHelpText("after", t("It gives 50 at once and leaves out what is deleted. It says that an artifact is there and whose it is, and opens none."))
+    .action((name: string, { query, cursor }: { query?: string; cursor?: number }) => {
+      // The server would leave out the rest, and find more than was asked for.
+      if (query !== undefined && query.length > 100) usage("--query takes at most 100 characters");
+      return manage(async (c, rows) => {
+        const row = await find(c, rows, name), show = next("workspace show", row.id);
+        if (!(await c.features()).includes("workspace-artifacts")) throw new CliError(t("{base} cannot search in one workspace: its version is too old. See the artifacts changed last: {command}", { base: base(), command: show }), EXIT.failed, { code: "not_supported", next: show });
+        const { artifacts: found, nextCursor } = await c.workspaceArtifacts(row.id, { q: query, cursor }), artifacts = found.map(artifactView);
+        emit({ workspace: workspaceView(row), artifacts, nextCursor }, () => {
+          if (!artifacts.length) say([t(cursor ? "No more artifacts." : query ? "No artifacts match." : "No artifacts.")]);
+          for (const artifact of artifacts) io.out(artifactLine(artifact));
+        });
+        if (nextCursor !== null) io.err(t("Next page: {command}", { command: next(["workspace artifacts", ...flag("query", query), "--cursor " + nextCursor, ...json() ? ["--json"] : []].join(" "), row.id) }));
+      }, "workspaces");
+    });
 
   workspace.command("create").description(t("Create a workspace with its first administrator. Its slug and ID can never be changed"))
     .argument("<slug>", t("2 to 63 lower-case letters, digits or hyphens, beginning with a letter; permanent")).argument("<name>", t("name that people see; can be changed"), checkName)

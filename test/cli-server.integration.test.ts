@@ -1789,6 +1789,10 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await cli(...args)).toMatchObject({ code: 2, err: expect.stringContaining("exists already") });
       const [row] = (await ok("admin", "artifacts", "list", "--query", "Tide " + published)).artifacts, records = async () => (await ok("admin", "log", "--target", row.id)).entries;
       expect(await records()).toMatchObject([{ action: "artifact.download", actorKind: "user", actorUserId: boss.id, reason }]);
+      // The versions, for the one to download.
+      expect(await ok("admin", "artifacts", "versions", slug, "--reason", reason)).toMatchObject({ currentVersionId: versionId, versions: [{ id: versionId }], recorded: true });
+      expect((await records())[0]).toMatchObject({ action: "artifact.versions_view", actorUserId: boss.id, reason });
+      expect(await cli("admin", "artifacts", "versions", "nowhere", "--reason", reason)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
       const seen = await (await get("owner", `/api/v1/artifacts/${slug}/admin-activity`)).text();
       expect(seen).toContain(reason);
       expect(seen).not.toContain(boss.id);
@@ -1926,6 +1930,9 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       vi.stubEnv("RESLOPE_TOKEN", undefined);
       await ok("login");
       expect((await ok("login", "--allow", "workspaces")).powers.scopes).toEqual(["workspaces"]);
+      // They find the private artifact of somebody else there, and no other.
+      expect(await ok("workspace", "artifacts", "wharf")).toMatchObject({ workspace: { id }, artifacts: [{ slug, title: "Wharf", state: "live", ownerId: team.id }], nextCursor: null });
+      expect((await ok("workspace", "artifacts", id, "--query", away)).artifacts).toEqual([]);
       expect(await cli(...args("show", slug))).toMatchObject({ code: 3, value: undefined, err: expect.stringContaining("login --allow artifacts") });
       expect((await ok("login", "--allow", "artifacts")).powers.scopes).toEqual(["workspaces", "artifacts"]);
 
@@ -1950,6 +1957,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(other).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("not_found") });
       expect(other.err).toBe(none.err);
       expect(await theirs("admin", "artifacts", "export", slug, "--reason", reason, "--out", join(dir, "wharf.zip"))).toMatchObject({ code: 1, err: expect.stringMatching(/role_required.*Only an administrator of the server/) });
+      expect(await theirs("admin", "artifacts", "versions", slug, "--reason", reason)).toMatchObject({ code: 1, value: undefined, err: expect.stringMatching(/role_required.*Only an administrator of the server/) });
       const log = (await database!.pool.query("SELECT DISTINCT l.actor_user_id, l.reason, s.slug FROM admin_log l JOIN sites s ON s.id=l.target_id WHERE l.actor_user_id=$1", [lead.id])).rows;
       expect(log).toEqual([{ actor_user_id: lead.id, reason, slug }]);
 

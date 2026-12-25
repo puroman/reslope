@@ -463,3 +463,30 @@ it("members add adds nobody when the address belongs to another ID by then", asy
   expect(moved).toMatchObject({ code: 4, value: undefined, error: { code: "conflict", message: expect.stringMatching(new RegExp(`${cy.id}.* was not added to this workspace: cy@example.com is not their address`)) } });
   expect([role(cy.id), role(other.id)]).toEqual([null, null]);
 });
+
+it("artifacts finds any artifact in a workspace for its administrator, 50 at once, and opens none", async ({ server }) => {
+  const { ann, bo } = design(server), { state } = server, token = state.empowered(["workspaces"], "ann@example.com"), run = (...args: string[]) => workspace(server, { token })("artifacts", ...args);
+  for (let n = 0; n < 60; n++) state.artifact(`Tide ${n}`, bo, { tenantId: "tenant_1", slug: `tide-${n}` });
+  state.artifact("Tide gone", bo, { tenantId: "tenant_1", slug: "gone", deletedAt: 5 });
+  state.artifact("Tide down", bo, { tenantId: "tenant_1", slug: "down", takenDownAt: 5 });
+  state.artifact("Tide elsewhere", ann, { tenantId: "init", slug: "elsewhere" });
+  state.requests = [];
+  const first = await run("design", "--query", "tide", "--json");
+  expect(first).toMatchObject({ code: 0, value: { workspace: { id: "tenant_1" }, nextCursor: "50" }, err: expect.stringMatching(/^Next page: reslope \S+ workspace artifacts --query=tide --cursor 50 --json tenant_1$/) });
+  const second = await run("design", "--query", "tide", "--cursor", "50", "--json"), slugs = [...first.value.artifacts, ...second.value.artifacts].map(({ slug }: { slug: string }) => slug);
+  expect(second).toMatchObject({ err: "", value: { nextCursor: null } });
+  expect([slugs.length, new Set(slugs).size, slugs.includes("gone"), slugs.includes("elsewhere")]).toEqual([61, 61, false, false]);
+  expect((await run("design", "--query", "DOWN", "--json")).value.artifacts).toEqual([{ id: "site_down", slug: "down", title: "Tide down", state: "taken-down", ownerId: bo.id }]);
+  expect((await run("design", "--query", "tide-59")).out).toBe(`tide-59\tTide 59\tlive\t${bo.id}`);
+  expect((await run("design", "--query", "nothing")).out).toBe("No artifacts match.");
+  expect(state.requests.filter(({ path }) => path.startsWith("/api/v1/admin/") || path.startsWith("/api/v1/artifacts/"))).toEqual([]);
+
+  state.requests = [];
+  for (const args of [["--query", "x".repeat(101)], ["--cursor", "-1"]]) expect((await run("design", ...args)).code).toBe(2);
+  expect(state.requests).toEqual([]);
+  // Bo is only a member, and nobody asks with the everyday sign-in.
+  expect(await workspace(server, { token: state.empowered(["workspaces"], "bo@example.com") })("artifacts", "design", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "role_required" } });
+  expect(await workspace(server, { token: server.token("ann@example.com") })("artifacts", "design", "--json")).toMatchObject({ code: 3, value: undefined, error: { code: "insufficient_scope" } });
+  state.features = state.features.filter(name => name !== "workspace-artifacts");
+  expect(await run("design", "--json")).toMatchObject({ code: 1, value: undefined, error: { code: "not_supported", next: expect.stringMatching(/workspace show tenant_1$/) } });
+});
