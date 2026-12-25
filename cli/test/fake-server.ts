@@ -920,9 +920,12 @@ export class Library {
     const page = this.sites.get(slug), write = request.method !== "GET", owner = page?.owner ?? null;
     if (!page || page.deleted) return fail(404, "site not found");
     this.record(write ? "site.access_change" : "site.access_view", "site_" + slug, this.reasons.at(-1)![1], identity && { actorKind: "user", actorUserId: identity.id });
-    if (this.takenDown.has(slug) && identity) fail(403, "This site has been taken down by an administrator");
+    // As in src/lib/access/permissions.ts: a person may still look then, but the panel names nobody. The operator token is not held up.
+    const held = this.takenDown.has(slug) && !!identity;
+    if (held && write) fail(403, "This site has been taken down by an administrator");
     const body = write ? await request.text() : undefined, plain = new Request(url, { method: request.method, headers: { authorization: "Bearer " + this.operatorToken }, body: body || undefined });
     if (item === "shares") return this.site(plain, url, owner, slug, item, part);
+    if (held && item === "sharing") return json({ ...await (await this.mainLink(plain, page, null, item, true)).json(), owner: null, canManageSharing: false, canManageMembers: false, canManageAdmins: false, bindings: [], bindingCount: 0, nextCursor: null });
     if (item === "main-sharing" || !write && item === "sharing") return this.mainLink(plain, page, null, item, true);
     const input = JSON.parse(body || "{}"), stored = this.mainLinks.get(slug) ?? { revision: 0 };
     if (item === "bindings") {
@@ -1298,7 +1301,7 @@ export class Library {
   private rolesOf(slug: string, who: string | null) { return (this.mainLinks.get(slug)?.roles ?? []).filter(({ user }) => !user || user === who); }
   private can(page: Page, owner: string | null, operator = false) {
     const roles = this.rolesOf(page.slug, owner), mine = page.owner !== null && page.owner === owner, all = operator || mine, admin = all || roles.some(({ role }) => role === "admin");
-    const manages = admin || roles.some(({ role }) => role === "editor"), write = manages && !this.takenDown.has(page.slug);
+    const manages = admin || roles.some(({ role }) => role === "editor"), write = manages && (operator || !this.takenDown.has(page.slug));
     return { manages, permissions: { canEditContent: write, canManageSharing: write, canManageGrants: write, canManageAdmins: write && all, canReadAudit: admin, canReadSource: manages, canDelete: write && all } };
   }
   /** As in src/lib/application/main-sharing.ts, and what `access explain` reads. */
@@ -1325,7 +1328,7 @@ export class Library {
     if (request.method === "GET") return json({ ...state(), viewerAccess: { choice: stored.viewerAccess ?? "inherit", effective: stored.viewerAccess ?? "edit" }, organization: { name: "Design", canSelect: this.home?.id !== "init" }, follow: page.owner ? { policy: policy(follow), ...origin(follow.source) } : null,
       links: this.shares.filter(link => link.slug === slug && !link.revoked).length, members: stored.roles?.length ?? 0, canStop: permissions.canManageAdmins });
     const { action: change, expectedRevision, expectedFollow, policy: wanted } = await request.json();
-    if (this.takenDown.has(slug)) fail(403, "This site has been taken down by an administrator");
+    if (this.takenDown.has(slug) && !operator) fail(403, "This site has been taken down by an administrator");
     if (change === "stop" && !permissions.canManageAdmins) fail(403, "You do not have permission to perform this action on this report");
     if (expectedFollow && !this.features.includes("sharing-confirmation")) fail(400, "Invalid request");
     if (expectedRevision !== undefined && expectedRevision !== stored.revision || expectedFollow && JSON.stringify([policy(follow), origin(follow.source).source, origin(follow.source).sourceId]) !== JSON.stringify([policy(expectedFollow.policy), expectedFollow.source, expectedFollow.sourceId]))
@@ -1355,7 +1358,7 @@ export class Library {
     const q = query.get("q")?.toLowerCase(), offset = Number(query.get("cursor") ?? 0);
     if (q !== undefined) return json({ members: !manages || owner === null ? [] : this.people.filter(row => !row.gone && [row.name, row.confirmed === false ? undefined : row.email].some(word => word?.toLowerCase().startsWith(q))).slice(0, 10).map(({ id }) => ({ person: person(id), binding: null, access: access(id) })) });
     const shown = reads ? roles : [];
-    return json({ siteId: page.slug, viewerId: owner, owner: reads && page.owner ? person(page.owner) : null, audience, canManageMembers: manages, canManageAdmins: permissions.canManageAdmins, bindingCount: shown.length, nextCursor: shown.length > offset + 2 ? String(offset + 2) : null,
+    return json({ siteId: page.slug, viewerId: owner, owner: reads && page.owner ? person(page.owner) : null, audience, canManageSharing: permissions.canManageSharing, canManageMembers: manages, canManageAdmins: permissions.canManageAdmins, bindingCount: shown.length, nextCursor: shown.length > offset + 2 ? String(offset + 2) : null,
       bindings: shown.slice(offset, offset + 2).map(row => ({ ...this.binding(row), person: row.user ? person(row.user) : null, access: row.user ? access(row.user) : null })) });
   }
   /** As in src/lib/authorization.ts, with pages of two. */

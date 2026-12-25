@@ -256,7 +256,7 @@ export interface OtherAccess { inheritedRole: RoleId | "owner" | "tenant-admin" 
 export interface RoleRow { id: string; subject: RoleSubject; subjectName: string | null; roleId: RoleId; revision: number; person: RolePerson | null; access: OtherAccess | null }
 /** The Share dialog. `owner` and `bindings` are only there for whoever may see the people of the artifact. */
 export interface SharePanel {
-  siteId: string; viewerId: string | null; owner: RolePerson | null; audience: string; canManageMembers: boolean; canManageAdmins: boolean;
+  siteId: string; viewerId: string | null; owner: RolePerson | null; audience: string; canManageSharing: boolean; canManageMembers: boolean; canManageAdmins: boolean;
   bindings: RoleRow[]; bindingCount: number; nextCursor: string | null;
 }
 /** For the shared data of one artifact. */
@@ -285,6 +285,8 @@ export interface AdminAccount {
   tenantId: string | null; memberships: { id: string; name: string }[]; siteCount: number; byteTotal: number;
   lastLoginAt: number | null; disabledAt: number | null; disabledReason: string | null;
 }
+/** Whether the server refused for certain. After any other failure it may have done its work: a redirect that was not followed says nothing either. */
+export const isRefusal = (status?: number) => status !== undefined && status >= 400 && status < 500 && status !== 408;
 /** What an administrative change of an artifact answers. */
 export interface AdminArtifactState { deletedAt: number | null; takenDownAt: number | null; takenDownReason: string | null; updatedAt: number | null }
 export interface AdminArtifact extends AdminArtifactState {
@@ -382,9 +384,11 @@ export type OpenUpload = UploadStatus & Partial<UploadSummary> & { status: "uplo
 /** The ticket is a credential for this one upload. */
 export interface UploadTicket { headers: Record<string, string>; archiveName: string; maxBytes: number; expiresAt: string }
 type PackageFailure = (job: PackageJob) => Error;
+/** Stopped on this computer, so it is certain that the server did nothing. */
+export class NotSent extends Error {}
 /** One part of an address. Dots alone would lead to the address above it, such as from a link to its artifact. */
 function enc(part: string) {
-  if (/^\.{1,2}$/.test(part)) throw new Error(t("{part} is no identifier, so nothing was sent.", { part }));
+  if (/^\.{1,2}$/.test(part)) throw new NotSent(t("{part} is no identifier, so nothing was sent.", { part }));
   return encodeURIComponent(part);
 }
 const ROLES = "/api/v1/authorization/bindings";
@@ -556,7 +560,8 @@ export class ReslopeClient {
         let res = await send(destination.href, request);
         for (let redirects = 0; [301, 302, 303, 307, 308].includes(res.status); redirects++) {
           const location = res.headers.get("location");
-          if (!location || redirects === 20 || opts.secret) break;
+          // The server records each request that has a reason, so that is sent once.
+          if (!location || redirects === 20 || opts.secret || opts.headers) break;
           destination = new URL(location, destination);
           // Another path on the same host can be another server.
           if (!matches(this.baseUrl, destination.href)) break;
@@ -1187,11 +1192,10 @@ export class ReslopeClient {
     own.request = async (method, path, opts, decode) => {
       if (method === "GET" && ["/api/v1/admin/artifacts", "/api/v1/admin/users"].includes(path)) return send(method, path, opts, decode);
       const part = path.startsWith(everyday + "/") ? path.slice(everyday.length) : path.startsWith(ROLES) ? "/bindings" + path.slice(ROLES.length) : "";
-      if (!/^\/(sharing|main-sharing|shares|bindings)(\/(?!\.{1,2}$)[^/]+)?$/.test(part)) throw new Error(t("An administrator cannot ask for this, so nothing was sent: {path}", { path }));
+      if (!/^\/(sharing|main-sharing|shares|bindings)(\/(?!\.{1,2}$)[^/]+)?$/.test(part)) throw new NotSent(t("An administrator cannot ask for this, so nothing was sent: {path}", { path }));
       await ready();
       return send(method, "/api/v1/admin/artifacts/" + enc(slug) + part, { ...opts, headers: managementReasonHeaders(reason), retry: false }, decode).catch(error => {
-        // A redirect that was not followed says nothing about what happened before it.
-        if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500 || error.status === 408) error.message += "\n" + t("The server may have recorded this with your reason already.");
+        if (!isRefusal(error instanceof ApiError ? error.status : undefined)) error.message += "\n" + t("The server may have recorded this with your reason already.");
         throw error;
       });
     };

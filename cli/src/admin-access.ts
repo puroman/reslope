@@ -1,7 +1,7 @@
 /** `reslope admin artifacts access`: the everyday commands about who can open an artifact, for one of somebody else and with a reason that the server records. */
-import { Command, Option } from "commander";
+import { Command, InvalidArgumentError, Option } from "commander";
 import { changeOptions, policyOptions } from "./access-several.js";
-import { checkCursor, checkReason, type AdminTools } from "./admin-shared.js";
+import { checkReason, type AdminTools } from "./admin-shared.js";
 import { audienceHelp, audiences, serverWord, type Audience } from "./audience.js";
 import type { Session } from "./cli.js";
 import type { AdminAccount, AdminArtifact, ReslopeClient, ViewerAccess } from "./client.js";
@@ -18,9 +18,16 @@ export interface Administered {
   artifact(): Promise<AdminArtifact>;
   /** The one member of its workspace with this address or ID. */
   member(word: string): Promise<Who>;
+  /** Stops before a change, or its preview, that the server would refuse because the artifact is taken down. */
+  changeable(): Promise<void>;
   /** Why nobody can get or lose a role. */
   noRoles(): Promise<CliError>;
 }
+/** The server takes no longer one here, and it would record the attempt. */
+const panelCursor = (value: string) => {
+  if (/^\d{1,6}$/.test(value)) return value;
+  throw new InvalidArgumentError(t("cursor must be the nextCursor of a page"));
+};
 interface Lookup { open: (c: ReslopeClient, slug: string) => Promise<AdminArtifact>; account: (c: ReslopeClient, person: string) => Promise<AdminAccount> }
 type Work = (...args: any[]) => void | Promise<void>;
 
@@ -33,7 +40,7 @@ class Reasoned extends Command {
     return super.action((...args) => this.run(work, args));
   }
 }
-const recorded = () => t("Each request is recorded with the reason before it is answered, also one that only looks or that the server refuses, so --dry-run is recorded too. The owner sees that an administrator looked or changed something, and the reason, but not who it was.");
+const recorded = () => t("The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.");
 /** The everyday follow-up as one that works here. Nobody's reason is repeated. */
 const followUp = (command: string) => !command.startsWith("access ") ? command
   : "admin artifacts " + command.replace(/^access (explain|people)\b/, "access show").replace(/^access passcode\b/, "access set --audience=passcode") + " --reason=REASON";
@@ -45,7 +52,7 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
   const { emit, io, next, confirmation, json } = session, { say, settle } = tools(session);
   const artifact = () => current.row ??= open(current.c, current.slug);
 
-  const takenDown = (slug: string, cause?: unknown) => new CliError(t("An administrator has taken {slug} down. Until that ends, only the operator token of the server can see or change who can open it. To end it: {command}", { slug, command: next("admin artifacts restore", slug) }),
+  const takenDown = (slug: string, cause?: unknown) => new CliError(t("An administrator has taken {slug} down. Until that ends, only the operator token of the server can change who can open it, or see who has a role. To end it: {command}", { slug, command: next("admin artifacts restore", slug) }),
     EXIT.failed, { cause, code: "taken_down", denied: false, next: next("admin artifacts restore", slug) });
   const admin: Administered = {
     artifact,
@@ -55,6 +62,9 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
       // Whoever signs in can claim an address until it is confirmed.
       if (word.includes("@") && !emailVerified) refuse(current.slug, t("the account that gives {word} as its address has not confirmed it, so it can be somebody else. If you are sure, name it by its ID: {id}", { word, id }), "address_not_verified");
       return person({ id, name, email: emailVerified ? email : null });
+    },
+    async changeable() {
+      if ((await artifact()).takenDownAt !== null && !(await current.c.sharePanel(current.slug)).canManageSharing) throw takenDown(current.slug);
     },
     async noRoles() {
       const { slug, ownerId, takenDownAt } = await artifact(), command = next("admin artifacts set-owner", slug, "PERSON");
@@ -82,21 +92,25 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
     });
     current = { c: c.administering(slug, reason, ready), slug };
     try { await work(slug, ...args.slice(1, -2), flags); } catch (error) { throw await explained(error); }
-    if (flags.dryRun) err("The owner sees that an administrator looked, and the reason.");
+    if (flags.dryRun) err("The server has recorded this look with your reason, and the artifact's owner sees both. It can still refuse the change, for example when the owner is a guest.");
   }, "artifacts")).copyInheritedSettings(artifacts).description(t("See and change who can open anybody's artifact, for a reason that the server records"));
   artifacts.addCommand(access);
 
   const { look, set } = mainLinks(session, { say, settle }, admin);
   access.command("show").description(t("Show who can open an artifact: its main link, the people with a role, and its independent links without their secret addresses")).argument("<slug>")
-    .option("--cursor <cursor>", t("only the next people with a role: the nextCursor of the page before"), checkCursor)
-    .action(async (slug: string, { cursor }: { cursor?: number }) => {
-      const { c } = current, { title } = await artifact(), panel = c.sharePanel(slug, cursor === undefined ? undefined : String(cursor));
-      const [{ owner, bindings, bindingCount, nextCursor }, link, shares] = await Promise.all([panel, ...cursor === undefined ? [c.mainLink(slug), c.listShares(slug).then(({ shares }) => shares)] as const : [undefined, undefined] as const]);
+    .option("--cursor <cursor>", t("only the next people with a role: the nextCursor of the page before"), panelCursor)
+    .action(async (slug: string, { cursor }: { cursor?: string }) => {
+      const { c } = current, { title, ownerId, ownerName, takenDownAt } = await artifact(), panel = c.sharePanel(slug, cursor);
+      const [{ owner: named, bindings, bindingCount, nextCursor, canManageMembers }, link, shares] = await Promise.all([panel, ...cursor === undefined ? [c.mainLink(slug), c.listShares(slug).then(({ shares }) => shares)] as const : [undefined, undefined] as const]);
+      // The server then answers as if there were neither an owner nor roles.
+      const hidden = takenDownAt !== null && ownerId !== null && !canManageMembers, owner = hidden ? { id: ownerId, name: ownerName, email: null } : named;
+      if (hidden && cursor !== undefined) throw takenDown(slug);
       const rows = bindings.map(row => ({ who: holder(row), role: ourRole(row.roleId) })), hasPasscode = link?.policy.audience === "passcode", viewers = link?.viewerAccess;
       emit({ slug, title, owner: owner && whoView(person(owner)), ...link && { mainLink: { ...termsView(link), hasPasscode, viewers: viewers && { choice: viewers.choice, effective: viewers.effective } } },
-        roles: rows.map(({ who, role }) => ({ ...whoView(who), role })), roleCount: bindingCount, nextCursor, ...shares && { links: shares.map(linkView) } }, () => [cells(`${slug} "${title}"`), cells("owner", owner ? whoText(person(owner)) : t("nobody")),
+        ...takenDownAt !== null && { takenDown: true }, roles: hidden ? null : rows.map(({ who, role }) => ({ ...whoView(who), role })), roleCount: hidden ? null : bindingCount, nextCursor, ...shares && { links: shares.map(linkView) } }, () => [cells(`${slug} "${title}"`), cells("owner", owner ? whoText(person(owner)) : t("nobody")),
         ...link ? [t("Main link: {terms}", { terms: oneLine(termsText(link)) }), ...hasPasscode ? [t("It has a passcode.")] : [], ...viewers ? [t(viewers.effective === "edit" ? "Signed-in people whom the main link lets in can edit it." : "Signed-in people whom the main link lets in can only view it.")] : []] : [],
-        ...rows.map(({ who, role }) => cells(role, whoText(who))), ...rows.length ? [] : [t("Nobody else has a role.")], ...shares ? shares.length ? shares.map(linkLine) : [t("No independent links.")] : []].forEach(line => io.out(line)));
+        ...rows.map(({ who, role }) => cells(role, whoText(who))), ...rows.length ? [] : [hidden ? t("Not shown: who has a role.") : bindingCount ? t("Nobody is on this page. {n} have a role in all.", { n: bindingCount }) : t("Nobody else has a role.")], ...shares ? shares.length ? shares.map(linkLine) : [t("No independent links.")] : []].forEach(line => io.out(line)));
+      if (hidden) err(takenDown(slug).message);
       if (nextCursor) err(t("More people have a role ({n} in all): {command}", { n: bindingCount, command: next(`access show --cursor=${nextCursor}${json() ? " --json" : ""}`, slug) }));
     });
 
@@ -104,6 +118,7 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
   async function setViewers(slug: string, viewers: ViewerAccess, { dryRun, yes }: MainLinkFlags) {
     const confirm = confirmation(yes ?? dryRun), { c } = current, { link, title } = await look(c, slug), { choice = null, effective: before = null } = link.viewerAccess ?? {};
     if (choice === viewers) return emit({ slug, title, changed: false, dryRun, viewers: { choice, effective: before } }, () => say([t("Nothing changed. It is so already: {line}", { line: `${slug} "${title}": ${viewers}` })]));
+    await admin.changeable();
     const head = t("Change what signed-in people whom the main link lets in may do"), line = (after: string) => `${slug} "${title}": ${before} -> ${after}`, planned = viewers === "inherit" ? t("the default of its workspace or the server") : viewers;
     if (!dryRun) await confirm([head + "?", line(planned)]);
     const saved = dryRun ? undefined : (await settle(() => c.setViewerAccess(slug, viewers, undefined, link.revision), "viewerAccess", next("access show", slug))).viewerAccess!;

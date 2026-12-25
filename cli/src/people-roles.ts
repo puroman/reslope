@@ -60,7 +60,8 @@ type Roster = SharePanel & { title: string };
 /** Everybody with a role. A role that comes or goes meanwhile moves the others between the pages, so every page has to give the same number. */
 async function look(c: ReslopeClient, slug: string, admin?: Administered): Promise<Roster> {
   const everybody = () => everyPage(cursor => c.sharePanel(slug, cursor));
-  const [pages, { title }] = admin ? [await admin.artifact().then(everybody), await admin.artifact()] : await Promise.all([everybody(), c.siteTitle(slug)]).catch(refused(slug));
+  // For an administrator the artifact comes first, because the look at its people is recorded.
+  const [{ title }, pages] = admin ? [await admin.artifact(), await everybody()] : await Promise.all([c.siteTitle(slug), everybody()]).catch(refused(slug));
   const bindings = [...new Map(pages.flatMap(page => page.bindings).map(row => [row.id, row])).values()], last = pages.at(-1)!;
   if (pages.some(page => page.bindingCount !== bindings.length)) throw new CliError("The roles changed while they were read. Try again.", EXIT.changed);
   return { ...last, bindings, title };
@@ -163,7 +164,7 @@ export function givingRoles(session: Session, access: Command, admin?: Administe
 
   changing(access.command("grant").description(t("Give a role on an artifact to a person, its workspace or everyone, or change the one they have")).argument("<slug>", slugText)
     .requiredOption("--to <whom>", t("email address or user ID of a member of its workspace, or workspace, or everyone"), whom).addOption(new Option("--role <role>", admin ? t("what they may do; each includes the ones before it") : t("what they may do: see access roles SLUG")).choices(roles).makeOptionMandatory()))
-    .addHelpText("after", (admin ? t("The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL.") : t("The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL. Only the owner or the operator token can give the role admin here.")) + " " + asks)
+    .addHelpText("after", (admin ? t("The address must be the whole address of one member. For people outside the workspace and for guests: {command}", { command: "admin artifacts access links create SLUG --to EMAIL --reason REASON." }) : t("The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL. Only the owner or the operator token can give the role admin here.")) + " " + asks)
     .action(async (slug: string, { to, role, ...flags }: Flags & { to: string; role: Role }) => {
       const kind = group(to);
       if (kind === "everyone" && role === "admin") usage("The role admin is for people or for the workspace, not for everyone");

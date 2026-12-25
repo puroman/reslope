@@ -3,7 +3,7 @@ import { InvalidArgumentError } from "commander";
 import { dropPowers } from "./accounts.js";
 import { quote } from "./arguments.js";
 import type { Session } from "./cli.js";
-import type { ReslopeClient } from "./client.js";
+import { isRefusal, NotSent, type ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT } from "./outcome.js";
 import { covers, wordFor, type Need, type Power } from "./powers.js";
@@ -109,8 +109,7 @@ export function adminTools({ io, client, chosen, emit, json, next, login }: Sess
     }
     catch (error) {
       const { status, explained } = answer(error) ?? {};
-      // A redirect that was not followed says nothing about what happened before it.
-      if (status !== undefined && status >= 400 && status < 500 && status !== 408) throw error;
+      if (isRefusal(status) || error instanceof NotSent || error instanceof CliError && error.exitCode !== undefined) throw error;
       // Without a message from the server, the client would speak of an upload to resume.
       throw new CliError((status !== undefined && !explained ? t("The server or a gateway answered with status {status} and gave no reason.", { status }) : describe(error).message) + "\n" + await doubt(), undefined, { cause: error, next });
     }

@@ -332,7 +332,7 @@ Options:
   --add <email...>       invite these people to a link with policy people
   --remove <person...>   take these people off the link: email address, or the
                          user ID that access links list shows
-  --dry-run              show the link before and after, and send nothing
+  --dry-run              show the link before and after, and change nothing
   -h, --help             display help for command
 Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.",
   "reslope access managed": "Usage: reslope access managed [options] [text...]
@@ -606,8 +606,8 @@ Options:
   --yes            do it without asking
   --reason <text>  why; the artifact's owner and the administrators see it
   -h, --help       display help for command
-The address must be the whole address of one member. For people outside the workspace and for guests, use access links create --to EMAIL. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: the role changed meanwhile, and nothing was saved.
-Each request is recorded with the reason before it is answered, also one that only looks or that the server refuses, so --dry-run is recorded too. The owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+The address must be the whole address of one member. For people outside the workspace and for guests: admin artifacts access links create SLUG --to EMAIL --reason REASON. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: the role changed meanwhile, and nothing was saved.
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts access links": "Usage: reslope admin artifacts access links [options] [command]
 
 Advanced: independent links with their own access and isolated discussion
@@ -643,7 +643,7 @@ Options:
                          generated
   --reason <text>        why; the artifact's owner and the administrators see it
   -h, --help             display help for command
-Each request is recorded with the reason before it is answered, also one that only looks or that the server refuses, so --dry-run is recorded too. The owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts access links list": "Usage: reslope admin artifacts access links list [options] <slug>
 
 Show the independent links of an artifact: name, who can open it, what they may
@@ -653,7 +653,7 @@ Options:
   --show-urls      also show the address of each link, which is a secret
   --reason <text>  why; the artifact's owner and the administrators see it
   -h, --help       display help for command
-Each request is recorded with the reason before it is answered, also one that only looks or that the server refuses, so --dry-run is recorded too. The owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts access links revoke": "Usage: reslope admin artifacts access links revoke [options] <slug> <share-id>
 
 Revoke an independent link; main-link access is unchanged
@@ -661,7 +661,7 @@ Revoke an independent link; main-link access is unchanged
 Options:
   --reason <text>  why; the artifact's owner and the administrators see it
   -h, --help       display help for command
-Each request is recorded with the reason before it is answered, also one that only looks or that the server refuses, so --dry-run is recorded too. The owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts access links update": "Usage: reslope admin artifacts access links update [options] <slug> <link-id>
 
 Change an independent link in place: its address stays the same
@@ -683,11 +683,11 @@ Options:
   --add <email...>       invite these people to a link with policy people
   --remove <person...>   take these people off the link: email address, or the
                          user ID that access links list shows
-  --dry-run              show the link before and after, and send nothing
+  --dry-run              show the link before and after, and change nothing
   --reason <text>        why; the artifact's owner and the administrators see it
   -h, --help             display help for command
 Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.
-Each request is recorded with the reason before it is answered, also one that only looks or that the server refuses, so --dry-run is recorded too. The owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts access revoke": "Usage: reslope admin artifacts access revoke [options] <slug>
 
 Remove the role of a person, the workspace or everyone from an artifact
@@ -703,7 +703,7 @@ Options:
   --reason <text>  why; the artifact's owner and the administrators see it
   -h, --help       display help for command
 It ends this one role. It also says what can still let them in, such as the main link, an independent link or another role. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: the role changed meanwhile, and nothing was saved.
-Each request is recorded with the reason before it is answered, also one that only looks or that the server refuses, so --dry-run is recorded too. The owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts access set": "Usage: reslope admin artifacts access set [options] <slug>
 
 Change who can open an artifact through its main link
@@ -733,7 +733,7 @@ Audiences:
 
 It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved. Roles and independent links stay as they are.
 
-Each request is recorded with the reason before it is answered, also one that only looks or that the server refuses, so --dry-run is recorded too. The owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts access show": "Usage: reslope admin artifacts access show [options] <slug>
 
 Show who can open an artifact: its main link, the people with a role, and its
@@ -744,7 +744,7 @@ Options:
                      page before
   --reason <text>    why; the artifact's owner and the administrators see it
   -h, --help         display help for command
-Each request is recorded with the reason before it is answered, also one that only looks or that the server refuses, so --dry-run is recorded too. The owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts delete": "Usage: reslope admin artifacts delete [options] <slug>
 
 Delete an artifact of anybody. It can be recovered until the server starts to

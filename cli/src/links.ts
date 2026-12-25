@@ -6,7 +6,8 @@ import { quote, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { LinkMode, ReslopeClient, ShareLink, SharePolicy } from "./client.js";
 import { t } from "./i18n.js";
-import { answer, CliError, EXIT, usage } from "./outcome.js";
+import { tools } from "./library.js";
+import { CliError, EXIT, usage } from "./outcome.js";
 import { assertPeopleFit, linkLine, linkView, moreAccess, newPasscode, passcodeOptions, personName, planLink, writePasscode, type LinkRequest, type PasscodePlace } from "./share-links.js";
 
 export function parsePolicy(value: string) {
@@ -32,7 +33,7 @@ export const link = (share: { url: string; passcode?: string }) =>
   share.url + (share.passcode ? "  (passcode " + share.passcode + ")" : "");
 
 export function linkCommands(s: Session, access: Command, admin?: Administered) {
-  const { io, program, emit, out, err, client, next, repair } = s;
+  const { io, program, emit, out, err, client, next, repair } = s, { save, look } = tools(s), listing = (slug: string) => next("access links list", slug);
   const links = access.command("links").description(t("Advanced: independent links with their own access and isolated discussion"));
   // For an administrator each look is recorded.
   (admin ? (command: Command) => command : reads)(links.command("list")).description(t("Show the independent links of an artifact: name, who can open it, what they may do, version, expiry and people. Leaves out the secret addresses"))
@@ -44,7 +45,7 @@ export function linkCommands(s: Session, access: Command, admin?: Administered) 
         for (const share of shares) io.out(linkLine(share) + (showUrls ? "\t" + (share.url ?? t("(address not stored)")) : ""));
       });
     });
-  const revoke = async (slug: string, id: string) => emit(await client().revokeShare(slug, id), () => out("Independent share revoked."));
+  const revoke = async (slug: string, id: string) => emit(await save(() => client().revokeShare(slug, id), { need: ["ok"], ...look(listing(slug)) }), () => out("Independent share revoked."));
   for (const command of [...admin ? [] : [program.command("revoke-share", { hidden: true }).description(t("Compatibility alias: use access links revoke"))],
     links.command("revoke").description(t("Revoke an independent link; main-link access is unchanged"))])
     command.argument("<slug>").argument("<share-id>").action(revoke);
@@ -66,14 +67,15 @@ export function linkCommands(s: Session, access: Command, admin?: Administered) 
       if (to && policy !== "people") usage("--to invites people, so it needs --policy people");
       const emails = [...new Set(to)];
       assertPeopleFit(emails);
-      const c = client(), created = await c.createShare(slug, { ...options, policy, expiresInDays: expires });
+      const c = client(), created = await save(() => c.createShare(slug, { ...options, policy, expiresInDays: expires }), { need: ["share"], ...look(listing(slug)) });
       let { share } = created, failure: unknown;
       if (emails.length) {
-        try { ({ share } = await c.updateShare(slug, share.id, { grants: emails.map(email => ({ email })) }, share.revision)); }
+        try { ({ share } = await save(() => c.updateShare(slug, created.share.id, { grants: emails.map(email => ({ email })) }, created.share.revision), { need: ["share"], doubt: () => t("The link was created, but the server did not confirm that these people are invited.") })); }
         catch (error) { failure = error; }
       }
-      const { people } = linkView(share);
-      emit({ ...created, share, ...policy === "people" && { people } }, r => {
+      // Only save makes this kind of error, when it is not clear what happened.
+      const { people } = linkView(share), unclear = failure instanceof CliError;
+      emit({ ...created, share, ...policy === "people" && { people: unclear ? null : people } }, r => {
         out(link(r));
         if (people.length) io.out(t("Invited: {names}", { names: people.map(personName).join(", ") }));
         if (people.some(person => person.pending)) out("Pending: no account here has this verified address yet. The link opens for them once they sign in with it, if this server lets them sign in.");
@@ -81,7 +83,8 @@ export function linkCommands(s: Session, access: Command, admin?: Administered) 
       if (failure) {
         // Each address is part of its option, which would otherwise take the slug as well.
         const { line, next } = repair(["access links update", ...emails.map(email => "--add=" + quote(email))].join(" "), slug, share.id);
-        throw new CliError(`The link was created, but inviting people failed: ${failure instanceof Error ? failure.message : failure}. Invite them with: ${line}`, EXIT.partly, { next });
+        const message = failure instanceof Error ? failure.message : String(failure);
+        throw new CliError(unclear ? message + "\n" + t("This looks first, and invites whoever is missing: {command}", { command: line }) : `The link was created, but inviting people failed: ${message}. Invite them with: ${line}`, EXIT.partly, { next });
       }
       if (policy === "people" && !to) err("Nobody is invited yet, so nobody can open this link. Invite people with: " + next("access links update --add=EMAIL", slug, share.id));
     });
@@ -101,7 +104,7 @@ export function linkCommands(s: Session, access: Command, admin?: Administered) 
     .option("--new-passcode", t("replace the passcode; needs --out or --show-passcode")))
     .option("--add <email...>", t("invite these people to a link with policy people"), parseEmail)
     .option("--remove <person...>", t("take these people off the link: email address, or the user ID that access links list shows"), parsePerson)
-    .option("--dry-run", t("show the link before and after, and send nothing"))
+    .option("--dry-run", t("show the link before and after, and change nothing"))
     .addHelpText("after", t("Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link."))
     .action(async (slug: string, id: string, { out: file, showPasscode, dryRun, ...request }: Update) => {
       if (!Object.keys(request).length) usage("Give at least one of --label, --policy, --mode, --expires, --version-id, --new-passcode, --add or --remove");
@@ -115,7 +118,7 @@ export function linkCommands(s: Session, access: Command, admin?: Administered) 
         const more = changed ? moreAccess(present, link) : [];
         emit({ slug, link: linkView(link), changed, ...changed && { before: linkView(present), moreAccess: more }, dryRun, ...extra }, () => {
           if (!changed) return io.out(t("Nothing changed: {link}", { link: linkLine(link) }));
-          if (dryRun) out("Nothing was sent.");
+          if (dryRun) out("Nothing was changed.");
           io.out(t("Before: {link}", { link: linkLine(present) }));
           io.out(t(dryRun ? "It would be: {link}" : "Now: {link}", { link: linkLine(link) }));
           for (const line of more) io.out(t("More access: {line}", { line }));
@@ -125,6 +128,7 @@ export function linkCommands(s: Session, access: Command, admin?: Administered) 
       };
       if (!changed) return report(present);
       if (dryRun) {
+        await admin?.changeable();
         if (admin && terms.versionId) return report(after, { notChecked: unchecked() });
         if (terms.versionId && !(await c.listVersions(slug)).versions.some(version => version.id === terms.versionId))
           throw new CliError(t("{slug} has no version {id}", { slug, id: terms.versionId }), EXIT.failed, { code: "not_found", next: next("versions list", slug) });
@@ -134,12 +138,14 @@ export function linkCommands(s: Session, access: Command, admin?: Administered) 
       // Before the server knows it: a passcode that cannot be stored must not replace the one in use.
       if (passcode && file !== undefined) await writePasscode(file, passcode);
       let saved: ShareLink;
-      try { saved = (await c.updateShare(slug, id, { ...terms, passcode }, present.revision)).share; }
-      catch (error) {
-        if (!passcode || file === undefined) throw error;
-        const status = answer(error)?.status;
-        if (status !== undefined && status < 500) { await rm(file, { force: true }); throw error; }
-        throw new CliError(t("{message}\nThe server did not confirm the change. If it was saved, the passcode in {file} is the valid one.", { message: (error as Error).message, file }), undefined, { cause: error });
+      const seen = look(listing(slug)), stored = passcode !== undefined && file !== undefined;
+      try {
+        saved = (await save(() => c.updateShare(slug, id, { ...terms, passcode }, present.revision), { need: ["share"], ...seen,
+          ...stored && { doubt: () => seen.doubt() + "\n" + t("If it was saved, the passcode in {file} is the valid one.", { file }) } })).share;
+      } catch (error) {
+        // It is the only copy, so it goes only when the server refused for certain.
+        if (stored && !(error instanceof CliError)) await rm(file, { force: true });
+        throw error;
       }
       report(saved, { ...passcode && { passcodeFile: file, passcode: showPasscode && passcode } });
       if (passcode && !s.json()) {

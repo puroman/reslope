@@ -172,6 +172,11 @@ it("follows no redirect to another host with the token or the reason", async ({ 
   const run = operator(server, { intercept: (_, url) => url.pathname.endsWith("/download") ? new Response(null, { status: 307, headers: { location } }) : undefined });
   expect(await run(slug, "--out", join(dir, "x.zip"), "--json")).toMatchObject({ code: 1, value: undefined });
   expect(seen).toEqual([]);
+  // Nor on the same server, because each request is recorded.
+  let sent = 0;
+  const same = operator(server, { intercept: (_, url) => { if (url.pathname.includes("/download")) { sent++; return new Response(null, { status: 307, headers: { location: url.pathname + "/" } }); } } });
+  expect(await same(slug, "--out", join(dir, "x.zip"), "--json")).toMatchObject({ code: 1, error: { message: expect.stringContaining("may have recorded") } });
+  expect(sent).toBe(1);
   expect(existsSync(join(dir, "x.zip"))).toBe(false);
 });
 

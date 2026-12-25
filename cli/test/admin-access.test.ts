@@ -90,8 +90,8 @@ it("shows the main link, the people and the links with one request for each, and
 it("previews and changes who can open it, and says that also a preview is recorded", async ({ server }) => {
   const { slug } = await bobs(server), access = operator(server), now = () => server.state.followed.get(slug);
   const preview = await access("set", slug, "--audience", "login", "--comments", "off", "--dry-run");
-  expect(preview).toMatchObject({ code: 0, err: "The owner sees that an administrator looked, and the reason." });
-  expect(preview.out).toMatch(/Nothing was changed\. This would happen:[^]*private, comments on \(set by hand\) -> signed-in people, comments off \(set by hand\); open to more people[^]*admin artifacts access set SLUG --viewers view changes that/);
+  expect(preview).toMatchObject({ code: 0, err: expect.stringMatching(/has recorded this look with your reason.*can still refuse.*guest/) });
+  expect(preview.out).toMatch(/Nothing was changed\. This would happen:[^]*private, comments on \(set by hand\) -> signed-in people, comments off \(set by hand\); open to more people[^]*This changes that: reslope \S+ admin artifacts access set --viewers=view --reason=REASON /);
   expect(asked(server, slug)).toEqual(["GET main-sharing"]);
   expect(now()).toMatchObject({ audience: "private" });
   const saved = await access("set", slug, "--audience", "login", "--comments", "off", "--yes", "--json");
@@ -197,7 +197,7 @@ it("lists, makes, changes and ends links", async ({ server }) => {
   expect(listed.out).not.toContain(state.shares[0].token);
   expect(asked(server, slug)).toEqual(["GET shares"]);
   const preview = await access("links update", slug, id, "--version-id", "ver_other", "--dry-run");
-  expect(preview).toMatchObject({ code: 0, out: expect.stringContaining("Not checked: whether the artifact has this version"), err: expect.stringContaining("administrator looked") });
+  expect(preview).toMatchObject({ code: 0, out: expect.stringContaining("Not checked: whether the artifact has this version"), err: expect.stringContaining("recorded this look") });
   expect(asked(server, slug)).toEqual(["GET shares"]);
   expect((await access("links update", slug, id, "--mode", "comment", "--json")).value).toMatchObject({ changed: true, link: { mode: "comment" } });
   expect(asked(server, slug)).toEqual(["GET shares", "PATCH shares/" + id]);
@@ -244,6 +244,32 @@ it("does not send the reason again to the address of an older server", async ({ 
     expect(sent.filter(call => !call.includes(` /api/v1/admin/artifacts/${slug}/`)), args[0]).toEqual([]);
     expect(new Set(sent).size, args[0]).toBe(sent.length);
   }
+});
+
+it("sends the reason once, also when its own server redirects, and never calls an empty answer a success", async ({ server }) => {
+  const { slug } = await bobs(server), sent: string[] = [];
+  await operator(server)("links create", slug, "--policy", "public");
+  const { id } = server.state.shares[0];
+  for (const [method, words, ...args] of [["GET", "links list"], ["POST", "links create", "--policy", "public"], ["PATCH", "links update", id, "--label", "x"], ["DELETE", "links revoke", id]])
+    for (const status of [307, 204]) {
+      if (method === "GET" && status === 204) continue;
+      const access = operator(server, { intercept: (asked, url) => { if (asked !== method || !url.pathname.includes(slug)) return; sent.push(url.pathname); return new Response(null, { status, headers: status === 307 ? { location: url.pathname + "/" } : {} }); } });
+      sent.length = 0;
+      const { code, value, error } = await access(words, slug, ...args, "--json");
+      expect({ code, value }, words + status).toEqual({ code: 1, value: undefined });
+      expect(sent, words + status).toHaveLength(1);
+      if (method === "GET") expect(error.message).toContain("may have recorded this");
+      else expect(error).toMatchObject({ message: expect.stringContaining("Look before you repeat it"), next: expect.stringContaining("admin artifacts access links list --reason=REASON " + slug) });
+    }
+});
+
+it("says that a page is empty, and refuses a cursor before anything is recorded", async ({ server }) => {
+  const { slug } = await bobs(server), access = operator(server);
+  await access("grant", slug, "--to", CARA, "--role", "viewer", "--yes");
+  expect((await access("show", slug, "--cursor", "50")).out).toMatch(/Nobody is on this page\. 1 have a role in all\./);
+  server.state.requests = [];
+  expect((await access("show", slug, "--cursor", "1000000")).code).toBe(2);
+  expect(server.state.requests).toEqual([]);
 });
 
 it("sends no reason to a server without the feature", async ({ server }) => {
@@ -298,9 +324,15 @@ it("says that a personal sign-in cannot act while it is taken down, and what is 
   const { slug, page } = await bobs(server), { access, cli } = await ann(server, ["admin", "artifacts"]), restore = { code: 1, error: { code: "taken_down", next: expect.stringMatching(new RegExp(`admin artifacts restore ${slug}$`)), message: expect.stringContaining("operator token") } };
   server.state.takenDown.add(slug);
   page.admin = { ...page.admin, takenDownAt: 5, takenDownReason: "x" };
-  expect(await access("show", slug)).toMatchObject(restore);
-  expect(await access("set", slug, "--audience", "private", "--yes")).toMatchObject(restore);
-  expect(await access("links list", slug)).toMatchObject(restore);
+  server.state.mainLinks.set(slug, { revision: 0, roles: [{ id: "b1", subject_type: "user", role: "editor", user: CARA_ID }] } as never);
+  server.state.shares.push({ id: "share_1", slug, policy: "login", mode: "view", token: "t", revision: 0, grants: [] } as never);
+  // It may look, but the server names nobody then, and that must not read as nobody.
+  expect((await access("show", slug)).value).toMatchObject({ takenDown: true, owner: { id: "account_" + BOB }, roles: null, roleCount: null, mainLink: { audience: "private" } });
+  expect((await access("links list", slug)).code).toBe(0);
+  expect(await access("show", slug, "--cursor", "2")).toMatchObject(restore);
+  for (const args of [["set", "--audience", "public"], ["set", "--viewers", "view"], ["grant", "--to", CARA, "--role", "viewer"], ["revoke", "--from", CARA], ["links update", "share_1", "--label", "x"]])
+    for (const how of ["--dry-run", ...args[0].startsWith("links") ? [] : ["--yes"]]) expect(await access(args[0], slug, ...args.slice(1), how), args.join(" ") + how).toMatchObject(restore);
+  expect(await access("links update", slug, "share_1", "--label", "x")).toMatchObject(restore);
   server.state.reasons = [];
   for (const args of [["show"], ["links list"]]) expect(await access(args[0], "nowhere")).toMatchObject({ code: 1, error: { code: "not_found", next: expect.stringContaining("admin artifacts list --query=nowhere") } });
   page.deleted = true;
@@ -309,6 +341,15 @@ it("says that a personal sign-in cannot act while it is taken down, and what is 
   // The list of all artifacts knows it before a reason is sent.
   expect(server.state.reasons.map(([call]) => call)).toEqual(["GET /api/v1/admin/artifacts/nowhere/shares"]);
   expect((await cli("whoami")).code).toBe(0);
+});
+
+it("does not hold up the operator token while it is taken down", async ({ server }) => {
+  const { slug, page } = await bobs(server), access = operator(server);
+  server.state.takenDown.add(slug);
+  page.admin = { ...page.admin, takenDownAt: 5, takenDownReason: "x" };
+  expect((await access("grant", slug, "--to", CARA, "--role", "editor", "--yes", "--json")).value).toMatchObject({ changed: true });
+  expect((await access("set", slug, "--audience", "login", "--yes", "--json")).value).toMatchObject({ changed: true });
+  expect((await access("show", slug, "--json")).value).toMatchObject({ takenDown: true, owner: { email: BOB }, roles: [{ email: CARA, role: "editor" }], roleCount: 1 });
 });
 
 it("reaches nothing else of the artifact", async ({ server }) => {
