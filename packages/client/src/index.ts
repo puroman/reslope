@@ -317,7 +317,6 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       const status = artifactStatusSchema.safeParse(data.status).data;
       return { kind: "read", slug, title, description, artifactKind, mode, version: { id: data.version.id }, publicCard,
         ...(status && { status }),
-        ...(discussion && data.forkNeedsLogin === true ? { forkNeedsLogin: true } : {}),
         ...(publicCard && typeof data.cardImageKey === "string" ? { cardImageKey: data.cardImageKey } : {}),
         ...(visit ? { visit } : {}), ...(scope ? { discussion: scope } : {}) };
     },
@@ -381,9 +380,6 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
         ...(status && { status }),
         ...(publicCard ? { publicCard } : {}),
         ...(details ? { details } : {}), ...(visit ? { visit } : {}), ...(scope ? { discussion: scope } : {}),
-        ...(controls === "reader" && typeof data.canFork === "boolean" ? { canFork: data.canFork } : {}),
-        ...(controls === "reader" && data.forkNeedsLogin === true ? { forkNeedsLogin: true } : {}),
-        ...(controls === "reader" && data.forkData === true ? { forkData: true } : {}),
         ...(controls === "reader" && typeof data.dataCopyAllowed === "boolean" ? { dataCopyAllowed: data.dataCopyAllowed } : {}),
         ...(controls === "reader" && data.liveSetup === true ? { liveSetup: true as const } : {}),
         ...(controls === "reader" && (data.dataLevel === "admin" || data.dataLevel === "owner") ? { dataLevel: data.dataLevel } : {}),
