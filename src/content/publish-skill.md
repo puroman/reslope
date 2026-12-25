@@ -47,6 +47,11 @@ installation, ask for the real one. Keep each connection on its own server.
 | MCP client | Connect to `$BASE/mcp` over Streamable HTTP. Use native OAuth consent where available, otherwise a configured personal or operator Bearer credential. For a stdio-only client, run `reslope mcp` as the relay. Check `reslope_connection` for identity and limits. |
 | Direct API | Check `GET /api/v1/auth/me`. The examples below use Bash and a personal Bearer token. Public reads can omit authentication where permitted. |
 
+In the CLI, add `--json` and decide by the exit code: 0 done, 1 failed or not found, 2 wrong usage, 3 sign in
+needed, 4 changed meanwhile, 5 partly done. Only `grep` differs: 1 without an error means no match. Standard output
+holds one JSON value or nothing. An error is the last line on standard error,
+`{"error":{"code","message","next"}}`, where `next`, if present, is the command to run.
+
 Use `reslope://skill` for this reference and `docs/MCP.md` in the repository for the catalog and migration
 notes. Prompt clients can run `publish-to-team`, `share-with-team`, `iterate-on-comments`, `find-template` and
 `tidy-artifact` as slash commands. Otherwise request `reslope_guide` with `topic: "workflows"`. For `find`,
@@ -532,6 +537,7 @@ publicly searchable.
   `/api/v1/artifacts/<slug>/shares/<shareId>` to revoke one. Neither replacement nor switching the main URL to private
   revokes old links. To stop external sharing, make the main URL private and revoke the applicable links too.
   Review named memberships independently.
+- CLI for managers: `reslope access links list|create|update|revoke SITE` shows, creates, changes and revokes these links. Options: `reslope access links update --help`.
 - A share token is a credential. Obtain the slug from the artifact context. Never derive it from the token.
   Supply the exact token as `X-Artifact-Share`, MCP `share_token` or CLI `RESLOPE_SHARE_TOKEN`. Keep it out of
   logs and generated content.
@@ -723,6 +729,8 @@ reslope export SITE --version-id BASELINE --out source.zip --json
 # Check the edited output against the latest exported baseline before saving.
 reslope update SITE ./output --expected-version BASELINE --operation-key feedback-fix-001 --json
 ```
+
+CLI for managers: `reslope comments policy SITE [off|login|members]` shows or sets who may comment, `reslope views SITE` shows who opened it.
 
 ### Private comment images
 

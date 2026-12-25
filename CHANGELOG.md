@@ -6,11 +6,21 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Added
 
+- **An app can make sure that a request is for the right account.** With the header `Reslope-Account`, the server refuses a request whose session has ended or belongs to someone else, instead of publishing it for nobody. ([details](docs/API.md#say-which-account-a-request-is-for), [#178](https://github.com/puroman/reslope/issues/178))
+- **`rslp` is a short second name for `reslope` on the command line.** It has the same commands, connections and output. ([details](cli/README.md#from-checkout-to-first-report))
+- **You can choose who may comment, and see who opened an artifact, from the command line.** `reslope comments policy` turns comments off or limits them to signed-in people or members. `reslope views` shows the opens of the last seven days, then who and when. ([details](cli/README.md#choose-who-may-comment))
+- **You can change a separate link from the command line, and its address stays the same.** `reslope access links update` changes its name, who can open it, what they may do, its expiry, version, passcode and people. `reslope access links list` shows the links, and `access links create --to` invites people right away. ([details](cli/README.md#independent-links))
 - **The desktop app signs you in.** Your usual browser opens, you approve the app, and it shows the server as you, also after a restart. The tokens are encrypted with the system's keychain. ([details](apps/desktop/README.md#how-signing-in-works), [#35](https://github.com/puroman/reslope/issues/35))
 
 ### Changed
 
+- **`reslope info --shares --json` no longer contains the secret address of a link.** That address helps to open the link, so it does not belong in logs. **If you have scripts that read `url` there:** use `reslope access links list <slug> --show-urls --json`. ([details](cli/README.md#independent-links))
+- **Scripts and agents can rely on the exit codes and `--json` of the command line.** Each exit code has one meaning in every command, and a token the server does not accept always gives 3. With `--json`, standard output holds one JSON value or nothing, and an error is one line of JSON on standard error. **If you have scripts:** `grep` and `set` now exit with 1 for an artifact that does not exist, `whoami` exits with 3 for a refused token, commands that need your own library, such as `find` and `folders list`, exit with 1 for an operator token, `data import` exits with 5 when it stops halfway, `update --title --description` exits with 5 when only the title was saved, and `skill --json` and `--help --json` print JSON. ([details](cli/README.md#exit-codes), [#179](https://github.com/puroman/reslope/issues/179))
 - **The desktop app shows its own interface.** It no longer loads web pages from a server. The screens ship with the app, and a server is asked only for data and previews. ([details](apps/desktop/README.md#where-the-interface-comes-from), [#162](https://github.com/puroman/reslope/pull/162))
+
+### Fixed
+
+- **`reslope push` saves the description together with `--visibility`.** Before, it was dropped without a word. ([#180](https://github.com/puroman/reslope/issues/180))
 
 ## 0.3.3 (2026-12-24)
 

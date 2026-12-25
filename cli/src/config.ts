@@ -4,6 +4,9 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { t } from "./i18n.js";
 
+/** A server address that cannot be one. */
+export class AddressError extends Error { override name = "AddressError"; }
+
 export interface StoredConfig { baseUrl?: string; email?: string }
 
 export const configDir = () => process.env.RESLOPE_CONFIG_DIR ||
@@ -61,7 +64,7 @@ export function clearToken(base: string) {
 export function resolveBaseUrl(explicit?: string) {
   const url = (explicit || process.env.RESLOPE_URL || readStoredConfig().baseUrl || "").trim().replace(/\/+$/, "");
   if (!url) return null;
-  if (!URL.canParse(url)) throw new Error(t("Base URL is not a valid URL: {url}", { url }));
-  if (!/^https?:$/.test(new URL(url).protocol)) throw new Error(t("Base URL must start with http:// or https://: {url}", { url }));
+  if (!URL.canParse(url)) throw new AddressError(t("Base URL is not a valid URL: {url}", { url }));
+  if (!/^https?:$/.test(new URL(url).protocol)) throw new AddressError(t("Base URL must start with http:// or https://: {url}", { url }));
   return url;
 }

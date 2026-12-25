@@ -78,8 +78,10 @@ test("gives an iPhone the web's colors and shadows, and Android the same but for
     const shared = values(block(native, `@variant ${mode}`));
     const [ios, android] = systems.map(system => Object.fromEntries(Object.entries(shared)
       .map(([name, value]) => [name, value.replace(/var\(--([\w-]+)\)/, (_, source) => system[source])])));
-    assert.deepEqual(ios, { ...expected, "color-sheet": expected["color-card"] });
-    for (const name of ["background", "muted", "bg-active", "sheet"]) assert.notEqual(android[`color-${name}`], ios[`color-${name}`], `${mode} ${name}`);
+    const phoneOnly = Object.fromEntries(["accent-text", "sheet", "grouped", "tone"].map(name => [`color-${name}`, ios[`color-${name}`]]));
+    assert.deepEqual(ios, { ...expected, ...phoneOnly });
+    assert.equal(phoneOnly["color-sheet"], expected["color-card"]);
+    for (const name of ["background", "muted", "bg-active", "sheet", "grouped", "tone"]) assert.notEqual(android[`color-${name}`], ios[`color-${name}`], `${mode} ${name}`);
     assert.equal(android["color-foreground"], ios["color-foreground"]);
     return ios;
   });

@@ -17,10 +17,23 @@ const systems = {
 const run = promisify(execFile);
 const pause = ms => new Promise(done => setTimeout(done, ms));
 
-/** The id on the screen that `src/samples/state.tsx` shows: the state's name, if it knows it, and the width in points. */
+/** The id on the screen that `src/samples/state.tsx` shows: the state's name, if it knows it, the width in points, and a
+    button to press before the picture with what has to appear then. */
 function sample(snapshot) {
-  const id = snapshot.match(/sample-state:([\w-]*):([\d.]+)/);
-  return id && { state: id[1], width: Number(id[2]) };
+  const id = snapshot.match(/sample-state:([\w-]*):([\d.]+):(?:([^">]+)>([^"]+))?/);
+  return id && { state: id[1], width: Number(id[2]), button: id[3], item: id[4] };
+}
+
+async function tap(device, { state, button, item }) {
+  let rect;
+  JSON.parse(await device("snapshot", "--json", "--raw"), (_, value) => {
+    // The page around a button can have its name too, so the smallest one that is drawn is the button.
+    if (value?.label === button && value.rect?.width > 0 && value.rect.height > 0 && !(rect?.width * rect?.height <= value.rect.width * value.rect.height)) rect = value.rect;
+    return value;
+  });
+  if (!rect) throw new Error(`"${state}" has no button "${button}"`);
+  await device("press", ...[rect.x + rect.width / 2, rect.y + rect.height / 2].map(at => String(Math.round(at))));
+  await device("wait", `label="${item}"`, "5000").catch(() => { throw new Error(`"${state}": a tap on "${button}" did not bring "${item}"`); });
 }
 
 async function shoot(system, command, states, out) {
@@ -42,6 +55,7 @@ async function shoot(system, command, states, out) {
           if (Date.now() > end) throw new Error(`${system}: "${state}" did not open. Is this a development build, and is \`expo start\` running?`);
         }
         await device("wait", "stable", "500", "5000");
+        if (shown.button) await tap(device, shown);
         await device("screenshot", join(out, "app", `${state}-${mode}-${system}.png`), "--normalize-status-bar", ...screenshot);
         widths[state] = shown.width;
         console.log(`${system} ${mode} ${state}`);

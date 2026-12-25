@@ -345,7 +345,7 @@ describe("installed executable", () => {
 
   it("preserves the exit code and writes URL errors exclusively to stderr", ({ dir }) => {
     const child = spawnSync(process.execPath, [bin, "--base", "file:///example", "list"], { env: environment(dir), encoding: "utf8" });
-    expect(child.status).toBe(1);
+    expect(child.status).toBe(2);
     expect(child.stdout).toBe("");
     expect(child.stderr).toBe("Base URL must start with http:// or https://: file:///example\n");
   });

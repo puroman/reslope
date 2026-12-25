@@ -54,7 +54,8 @@ it("never falls back to public results when personal listing requires login", as
   const denied = Response.json({ error: "sign in" }, { status: 401 });
   const { history, command } = session({ "/api/v1/me/artifacts": denied });
   await command(3, "find");
-  expect(history.map(entry => entry.path)).toEqual(["/api/v1/me/artifacts"]);
+  // The second request asks whether the server accepts the token.
+  expect(history.map(entry => entry.path)).toEqual(["/api/v1/me/artifacts", "/api/v1/auth/me"]);
 });
 
 it("lists public pages only when explicitly requested", async () => {

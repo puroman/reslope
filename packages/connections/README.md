@@ -50,6 +50,10 @@ await checkServer(typed, agreed, read);          // { found: { baseUrl, allowIns
 Both answer `{ problem, address }` for an address that cannot be used. Each app has its
 own words for a problem. `old` carries the server's `release` if it says one.
 
+An app that needs more than the first version of the API passes the
+[names of the features](../../docs/API.md#what-a-server-can-do) as the last argument. A
+server that lacks one is `old`. Servers up to 0.3.2 list none.
+
 - A bare name means `https`. `localhost`, `127.x` and `[::1]` mean `http`, and so does a
   name that ends in `.localhost`.
 - Schemes other than `http` and `https`, and a user or password, are `invalid`.
