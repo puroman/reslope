@@ -1393,7 +1393,7 @@ Commands:
   list <workspace>                       List members with their role, number of artifacts, default workspace, and what blocks their removal
   add [options] <workspace> <person>     Add an account to a workspace, as a member or as an administrator
   set [options] <workspace> <person>     Change the role of a member
-  remove [options] <workspace> <person>  Remove somebody from a workspace, with every role they have on its artifacts
+  remove [options] <workspace> <person>  Remove somebody from a workspace, with the roles given to them on single artifacts of it
   help [command]                         display help for command",
   "reslope workspace members add": "Usage: reslope workspace members add [options] <workspace> <person>
 
@@ -1421,7 +1421,8 @@ Options:
   -h, --help  display help for command",
   "reslope workspace members remove": "Usage: reslope workspace members remove [options] <workspace> <person>
 
-Remove somebody from a workspace, with every role they have on its artifacts
+Remove somebody from a workspace, with the roles given to them on single
+artifacts of it
 
 Arguments:
   workspace   ID or slug of the workspace, in full

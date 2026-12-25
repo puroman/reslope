@@ -162,7 +162,7 @@ it("members list says in words what blocks a removal", async ({ server }) => {
   expect(value.members).toEqual([
     { workspaceId: "tenant_1", userId: ann.id, email: "ann@example.com", displayName: "Ann", role: "admin", disabledAt: null, defaultWorkspace: false, artifactCount: 0, removalBlockers: [{ code: "last_administrator", text: expect.stringContaining("workspace members set --role admin tenant_1 PERSON") }] },
     { workspaceId: "tenant_1", userId: bo.id, email: "bo@example.com", displayName: nasty, role: "member", disabledAt: 5, defaultWorkspace: true, artifactCount: 1, removalBlockers: [
-      { code: "default_workspace", text: expect.stringContaining(`admin users set-workspace ${bo.id} WORKSPACE_ID`) }, { code: "owns_artifacts", text: expect.stringContaining("admin artifacts list --owner " + bo.id) }] }]);
+      { code: "default_workspace", text: expect.stringContaining(`admin users set-workspace ${bo.id} WORKSPACE_ID`) }, { code: "owns_artifacts", text: expect.stringMatching(new RegExp(`workspaceId tenant_1 .*admin artifacts list --owner ${bo.id} --json`)) }] }]);
   expect(out).not.toMatch(/"(tenant|site)\w*":/i);
   const lines = (await workspace(server)("members", "list", "design")).out;
   expect(lines).not.toMatch(controls);
@@ -175,7 +175,7 @@ it("members add sends the one verified address and compares the members afterwar
   expect(await add("cy@example.com", "--dry-run")).toMatchObject({ code: 0, value: { dryRun: true, before: { role: null }, member: { userId: cy.id, role: "member" }, notChecked: expect.stringContaining("guest") } });
   expect(role(cy.id)).toBeNull();
   expect(await add("cy@example.com")).toMatchObject({ code: 0, err: "", value: { changed: true, before: { role: null, artifactCount: null }, member: { role: "member", artifactCount: 0, defaultWorkspace: false } } });
-  expect((await add(dee.id, "--role", "admin")).value.effects.join()).toMatch(/administrator.*also private ones/);
+  expect((await add(dee.id, "--role", "admin")).value.effects.join()).toMatch(/administrator.*artifacts of others in it, also private ones.*cannot open deleted ones/);
   expect([role(cy.id), role(dee.id)]).toEqual(["member", "admin"]);
   // Already in it: only another role that was asked for is a failure.
   for (const args of [["cy@example.com"], [ann.id], [ann.id, "--role", "admin"]]) expect((await add(...args)).value).toMatchObject({ changed: false });
@@ -197,21 +197,54 @@ it("members add refuses an address that several accounts verified, or nobody did
   // The second account has not verified the address, so the server can only mean the first.
   two.emailVerified = false;
   expect((await add(one.id)).value).toMatchObject({ changed: true, member: { userId: one.id } });
+  // The server looks for an address without spaces around it, and would find Fay.
+  const spaced = state.account(" fay@example.com"), fay = state.account("fay@example.com");
+  expect(await add(spaced.id)).toMatchObject({ code: 1, error: { code: "address_not_verified" } });
+  expect(fay.memberships).toHaveLength(1);
+  expect(writes(server)).toHaveLength(1);
+});
+
+it("members add sends nothing when the address moved to another account before", async ({ server }) => {
+  design(server);
+  const { state } = server, cy = state.account("cy@example.com"), other = state.account("other@example.com");
+  for (const person of [cy.id, "cy@example.com"]) {
+    let lookups = 0;
+    const moved = await workspace(server, { intercept: (_, url) => { if (url.pathname.endsWith("/admin/users") && ++lookups === 2) { cy.email = "moved@example.com"; other.email = "cy@example.com"; } } })("members", "add", "design", person, "--role", "admin", "--json");
+    expect(moved).toMatchObject({ code: 4, value: undefined, error: { message: expect.stringMatching(new RegExp(`^Nothing was changed.*${cy.id}`)) } });
+    Object.assign(cy, { email: "cy@example.com" });
+    other.email = "other@example.com";
+  }
+  expect(writes(server)).toEqual([]);
 });
 
 it("members add says so when the server added another account, or somebody else was faster", async ({ server }) => {
   const { role } = design(server), { state } = server, cy = state.account("cy@example.com"), other = state.account("other@example.com");
   const moved = await workspace(server, { intercept: method => { if (method === "PUT") { cy.email = "moved@example.com"; other.email = "cy@example.com"; } } })("members", "add", "design", "cy@example.com", "--json");
-  expect(moved).toMatchObject({ code: 4, value: undefined, error: { code: "conflict", message: expect.stringMatching(new RegExp(`${cy.id}\\) is not in the workspace\\. New in it.*${other.id}.*members remove tenant_1 USER_ID`)) } });
+  expect(moved).toMatchObject({ code: 4, value: undefined, error: { code: "conflict", message: expect.stringMatching(new RegExp(`${other.id}\\) now, who is new.*${cy.id}.*workspace members list tenant_1`)) } });
+  // Also when somebody else has added the right one, and nobody would miss them.
+  state.leave(other, "tenant_1");
+  Object.assign(other, { email: "other@example.com" });
+  cy.email = "cy@example.com";
+  const both = await workspace(server, { intercept: method => { if (method === "PUT") { cy.email = "moved@example.com"; other.email = "cy@example.com"; state.join(cy, "tenant_1"); } } })("members", "add", "design", cy.id, "--json");
+  expect(both).toMatchObject({ code: 4, value: undefined, error: { message: expect.stringMatching(new RegExp(`${other.id}.*${cy.id}`)) } });
+  for (const row of [cy, other]) state.leave(row, "tenant_1");
+  Object.assign(other, { email: "other@example.com" });
+  cy.email = "cy@example.com";
+  // Other new members say nothing about this command.
+  expect(await workspace(server, { intercept: method => { if (method === "PUT") state.join(other, "tenant_1"); } })("members", "add", "design", cy.id, "--json")).toMatchObject({ code: 0, value: { changed: true, member: { userId: cy.id } } });
+  state.leave(cy, "tenant_1");
   expect(await workspace(server, { intercept: method => { if (method === "PUT") state.join(cy, "tenant_1"); } })("members", "add", "design", cy.id, "--json")).toMatchObject({ code: 0, value: { changed: false, member: { role: "member" } } });
   state.leave(cy, "tenant_1");
   let saved = false;
-  const unread = await workspace(server, { intercept: (method, url) => {
+  const unread = (...args: string[]) => workspace(server, { intercept: (method, url) => {
     if (method === "PUT") saved = true;
     else if (saved && url.pathname.endsWith("/members")) return Response.json({ error: "down" }, { status: 400 });
-  } })("members", "add", "design", cy.id, "--json");
-  expect(unread).toMatchObject({ code: 0, value: { changed: true, member: { role: "member" } }, err: expect.stringContaining("reading it again failed") });
+  } })("members", ...args, "--json");
+  expect(await unread("add", "design", cy.id)).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringMatching(new RegExp(`accepted the change, but who was added could not be checked.*${cy.id}.*members list tenant_1`)) } });
   expect(role(cy.id)).toBe("member");
+  // To a user ID the server cannot give the role to anybody else.
+  saved = false;
+  expect(await unread("set", "design", cy.id, "--role", "admin")).toMatchObject({ code: 0, value: { changed: true, member: { role: "admin" } }, err: expect.stringContaining("reading it again failed") });
 });
 
 it("members set promotes at once, asks before it demotes, and keeps the last administrator", async ({ server }) => {
@@ -260,7 +293,7 @@ it("members remove says before the question that roles on artifacts go for good"
   expect(state.requests).toEqual([]);
   expect((await workspace(server)(...remove, "--dry-run", "--json")).value).toMatchObject({ dryRun: true, before: { role: "member" }, member: { role: null } });
   expect(await answering("n")(...remove)).toMatchObject({ code: 1 });
-  expect(asked[0]).toMatch(/^Remove bo@example\.com .* from the workspace Design \(tenant_1\)\?\n[^]*Every role they have on an artifact of this workspace is removed for good/);
+  expect(asked[0]).toMatch(/^Remove bo@example\.com .* from the workspace Design \(tenant_1\)\?\n[^]*Roles given to this person on single artifacts of this workspace are removed for good\. What comes with membership comes back/);
   for (const meanwhile of [() => { bo.tenantId = "tenant_1"; }, () => { bo.email = "new@example.com"; }, () => { state.workspaceAdmins.add("tenant_1 " + bo.id); }]) {
     expect(await answering("yes", meanwhile)(...remove)).toMatchObject({ code: 4, out: "", err: expect.stringContaining("Nothing was changed") });
     Object.assign(bo, { tenantId: "init", email: "bo@example.com" });
@@ -276,9 +309,13 @@ it("members remove says before the question that roles on artifacts go for good"
   expect(writes(server)).toEqual(["PUT tenants/tenant_1/members"]);
 });
 
-it("two members with one address are named by user ID, and a disabled workspace keeps its members", async ({ server }) => {
-  const { bo, row } = design(server), { state } = server, twin = state.join(state.account("BO@example.com"), "tenant_1");
-  expect(await workspace(server)("members", "remove", "design", "bo@example.com", "--yes", "--json")).toMatchObject({ code: 2, error: { code: "several_accounts", message: expect.stringMatching(new RegExp(`${bo.id}[^]*${twin.id}`)) } });
+it("an address of several accounts is refused, also when only one is a member, and a disabled workspace keeps its members", async ({ server }) => {
+  const { bo, row, role } = design(server), { state } = server, twin = state.account("BO@example.com");
+  for (const args of [["set", "design", "bo@example.com", "--role", "admin"], ["remove", "design", "bo@example.com", "--yes"]])
+    expect(await workspace(server)("members", ...args, "--json"), args[0]).toMatchObject({ code: 2, value: undefined, error: { code: "several_accounts", message: expect.stringMatching(new RegExp(`(?=[^]*${bo.id})[^]*${twin.id}`)) } });
+  expect(writes(server)).toEqual([]);
+  expect((await workspace(server)("members", "set", "design", bo.id, "--role", "admin", "--dry-run", "--json")).value).toMatchObject({ member: { userId: bo.id, role: "admin" } });
+  expect(role(bo.id)).toBe("member");
   row.disabledAt = 5;
   const cy = state.account("cy@example.com");
   for (const args of [["add", "design", cy.id], ["set", "design", bo.id, "--role", "admin"], ["remove", "design", bo.id, "--yes"]])
@@ -293,7 +330,8 @@ it("says when nobody knows whether a change was saved, sends it once, and exits 
     for (const broken of [() => new Response("<h1>504</h1>", { status: 504 }), () => { throw new TypeError("connection lost"); }, () => new Response("{}")]) {
       let sent = 0;
       const lost = await workspace(server, { intercept: method => { if (method !== "GET") { sent++; return broken(); } } })(...args, "--json");
-      expect(lost, args.join(" ")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringMatching(/may have been saved. You can repeat/) } });
+      expect(lost, args.join(" ")).toMatchObject({ code: 1, value: undefined, error: { message: args[0] === "members" ? expect.stringMatching(/usr_\S+\) may (be|have been).*Look before you decide.*workspace members list tenant_1/) : expect.stringMatching(/may have been saved. You can repeat/) } });
+      if (args[0] === "members") expect(lost.error.message).not.toMatch(/repeat/);
       expect(sent).toBe(1);
     }
     const reversed = await workspace(server, { intercept: method => method === "GET" ? undefined : Response.json({ ok: true }) })(...args, "--json");
@@ -307,14 +345,19 @@ it("passes on a refusal, and says who may when the token is a person's", async (
   const guest = await workspace(server, { intercept: refusing("PUT", () => Response.json({ error: "Guest accounts cannot be added\u001b[2J" }, { status: 403 })) })("members", "add", "design", cy.id);
   expect(guest).toMatchObject({ code: 1, out: "", err: "error 403: Guest accounts cannot be added [2J" });
 
-  // Ann administers the workspace, but only in the browser.
-  const token = server.token("ann@example.com");
-  for (const args of [["show", "design"], ["rename", "design", "Mine", "--dry-run"], ["disable", "design", "--yes"], ["enable", "design"], ["members", "list", "design"], ["members", "add", "design", cy.id],
+  // Ann administers the workspace, but only in the browser. Cy is not in it, and Dee is in none: they learn no more than Ann.
+  const texts = new Set<string>();
+  for (const token of ["ann", "cy", "dee"].map(name => server.token(name + "@example.com"))) for (const args of [["show", "design"], ["show", "nowhere"], ["rename", "design", "Mine", "--dry-run"], ["disable", "design", "--yes"], ["enable", "design"], ["members", "list", "design"], ["members", "add", "design", cy.id],
     ["members", "set", "design", bo.id, "--role", "admin"], ["members", "remove", "design", bo.id, "--yes"], ["create", "sales", "Sales", "--admin", ann.id]]) {
     const { error, ...rest } = await workspace(server, { token })(...args, "--json");
-    expect({ ...rest, error }, args.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringMatching(/only the operator token/) } });
+    expect({ ...rest, error }, args.join(" ")).toMatchObject({ code: 1, value: undefined, error: { code: "administrator_required", message: expect.stringMatching(/^From the command line, only the operator token/) } });
+    texts.add(error.message);
     expect(error).not.toHaveProperty("next");
-    expect(rest.err).not.toMatch(/reslope login|--allow|scope/);
+    expect(rest.err).not.toMatch(/reslope login|--allow|scope|tenant/i);
   }
+  expect(texts.size).toBe(1);
+  // The operator of a server that lists no workspaces is still the operator.
+  const empty = await workspace(server, { intercept: (_, url) => url.pathname.endsWith("/v1/tenants") ? Response.json({ tenants: [] }) : undefined })("show", "design", "--json");
+  expect(empty).toMatchObject({ code: 1, error: { code: "not_found" } });
   expect(writes(server)).toEqual([]);
 });
