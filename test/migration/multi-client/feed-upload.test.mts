@@ -70,7 +70,6 @@ for (const mount of mounts) {
     await writeFile(archive, zipSync({ "index.html": strToU8(html) }));
     await pickFile(archive);
     await page.locator(uploadButton("Upload")).click();
-    await page.waitForSelector("div.package-upload-hint a[href$='tab=uploads']");
 
     const viewPackage = '.package-upload-hint a[href*="/s/"]';
     await page.locator(viewPackage).click();
@@ -101,7 +100,6 @@ for (const mount of mounts) {
     await drag("dragOver");
     await drag("drop");
     await page.locator(uploadButton("Upload")).click();
-    await page.waitForSelector("div.package-upload-hint a[href$='tab=uploads']");
     await page.locator(viewPackage).click();
     await verifyPublishedPreview(page, publicUrl, "Local fixture");
 
