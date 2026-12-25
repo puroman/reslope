@@ -167,6 +167,21 @@ describe("Android's message", () => {
     await act(async () => asked.end!("dismissed"));
     assert.deepEqual(calls, ["done"]);
   });
+
+  it("ends a message that Compose never draws, once", async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const wait = async (times: number) => { for (; times; times--) await act(async () => { asked.undrawn = true; mock.timers.tick(50); }); };
+      asked.undrawn = true;
+      await draw(<Message text="Signed in" onDone={call("done")} />);
+      await wait(98);
+      assert.deepEqual(calls, []);
+      await wait(20);
+      assert.deepEqual(calls, ["done"]);
+    } finally {
+      mock.timers.reset();
+    }
+  });
 });
 
 describe("Android's sheet", () => {
