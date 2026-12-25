@@ -52,7 +52,10 @@ export function checkSignature(app, before, team) {
   if ([...code].join() !== [...before.code].join()) faults.push("Other programs than before");
   for (const path of new Set([...others.keys(), ...before.others.keys()])) if (others.get(path) !== before.others.get(path)) faults.push(path + " has changed");
   for (const [path, runs] of code) {
-    const file = join(app, path), about = execFileSync("sh", ["-c", 'codesign -dvvv "$1" 2>&1', "sh", file], { encoding: "utf8" });
+    const file = join(app, path);
+    // For the app as a whole, what lies in Resources is only a file, so its own signature needs its own look.
+    try { codesign("--verify", "--strict", file); } catch (error) { faults.push(`${path} is not as it was signed: ${String(error.stderr).trim()}`); }
+    const about = execFileSync("sh", ["-c", 'codesign -dvvv "$1" 2>&1', "sh", file], { encoding: "utf8" });
     const given = [...codesign("-d", "--entitlements", "-", "--xml", file).matchAll(/<key>(.+?)<\/key>(<true\/>)?/g)].map(([, name, on]) => on ? name : name + " with a value");
     const wanted = runs ? rightsOf(path, !!team) : []; // A library has the rights of the program that loads it.
     if (given.sort().join() !== wanted.sort().join()) faults.push(`${path} may do ${given.join(", ") || "nothing"} and not ${wanted.join(", ") || "nothing"}`);
