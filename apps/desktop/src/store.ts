@@ -24,9 +24,12 @@ export async function replaceFile(path: string, content: string | Buffer) {
   }
 }
 
-/** Keeps the list of servers in one file. It holds addresses and names, and no secrets. */
-export function fileStore(path: string): ConnectionStore {
+/** Keeps the list of servers in one file. It holds addresses and names, and no secrets. `damaged` says that the file was set aside, until the next change is saved, and `unsaved` how many changes could not be. */
+export function fileStore(path: string): ConnectionStore & { damaged(): boolean; unsaved(): number } {
+  let aside = false, unsaved = 0;
   return {
+    damaged: () => aside,
+    unsaved: () => unsaved,
     async read() {
       let json: string;
       try { json = await readFile(path, "utf8"); } catch (error) {
@@ -36,8 +39,17 @@ export function fileStore(path: string): ConnectionStore {
       if (!damaged(json)) return json;
       // The next change would write over it.
       await rename(path, `${path}.damaged-${randomUUID()}`);
+      aside = true;
       return null;
     },
-    write: json => replaceFile(path, json),
+    async write(json) {
+      try {
+        await replaceFile(path, json);
+        aside = false;
+      } catch (error) {
+        unsaved++;
+        throw error;
+      }
+    },
   };
 }

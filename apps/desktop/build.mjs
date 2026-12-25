@@ -17,6 +17,7 @@ export async function build() {
     define: { ICONS: JSON.stringify(Object.fromEntries(drawings)) } });
   for (const name of ["index.html", "returned.html", "app.css"]) await copyFile(at("src/app/" + name), at("dist/app/" + name));
   await copyFile(fileURLToPath(import.meta.resolve("@reslope/ui/design/tokens.css")), at("dist/app/tokens.css"));
+  await copyFile(at("../../node_modules/inter-ui/variable/InterVariable.woff2"), at("dist/app/InterVariable.woff2"));
   const web = Bun.spawnSync([process.execPath, "run", "build:desktop"], { cwd: at("../web"), stdout: "ignore", stderr: "pipe" });
   if (!web.success) throw new Error("The web interface was not built\n" + web.stderr);
   await cp(at("../web/dist/desktop"), at("dist/interface"), { recursive: true });

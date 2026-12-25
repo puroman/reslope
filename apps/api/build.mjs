@@ -28,6 +28,11 @@ const result = await Bun.build({
   external,
 });
 
+// The notices of the images and of the desktop app list the declared packages, so none may come in without a word.
+// The one exception is a table of names, with its terms in licenses/emoji-picker-react.txt. The package itself has 40 MB.
+for (const path of Object.keys(result.metafile.inputs)) {
+  if (path.includes("node_modules/") && !path.endsWith("node_modules/emoji-picker-react/src/data/emojis.json")) throw new Error(`Undeclared API package in the bundle: ${path}`);
+}
 for (const { imports } of Object.values(result.metafile.outputs)) {
   for (const { path, external: outside } of imports) {
     const dependency = path.split("/").slice(0, path.startsWith("@") ? 2 : 1).join("/");

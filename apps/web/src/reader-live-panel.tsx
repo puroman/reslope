@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, Chip } from "@reslope/ui/design";
+import { Banner, Chip, Waiting } from "@reslope/ui/design";
 import { useUi } from "@reslope/ui/runtime";
 import { Connector, type Busy } from "./live-connector";
 import { authorizationNotes } from "./live-view";
@@ -27,11 +27,8 @@ export function ReaderLivePanel({ slug, title, viewerId, initialGoogleResult, in
     {value?.connectors.map(connector => <Connector key={connector.name} connector={connector} declarationHash={value.declarationHash} viewerId={viewerId}
       busy={busy} setBusy={setBusy} load={load} send={send} onConnect={() => setResults({ google: null, linear: null })} onLater={close} />)}
     {value && !value.connectors.length && <p className={panelNote} role="status">{t("This artifact declares no connectors.")}</p>}
-    {!value && !problem && <p className={panelNote} role="status">{t("Loading Live status…")}</p>}
+    {!value && !problem && <Waiting />}
     {problem === "unavailable" && <p className={panelNote} role="status">{t("Live is unavailable for this artifact.")}</p>}
-    {problem === "failed" && <div>
-      <p className={panelNote} role="alert">{t("Could not load the Live status.")}</p>
-      <Button size="sm" onClick={retry}>{t("Retry")}</Button>
-    </div>}
+    {problem === "failed" && <Banner again={retry}>{t("Could not load the Live status.")}</Banner>}
   </ReaderPanel>;
 }

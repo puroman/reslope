@@ -14,6 +14,7 @@ export interface ScopeContext {
   ownerIsGuest(): Promise<boolean>;
   followed(site: Site, moved?: { folderId?: string | null; withoutScope?: string }): Promise<Followed>;
   assertMayShare(site: Site): Promise<void>;
+  mayRead(site: Site): Promise<boolean>;
   setMainLink(site: Site, policy: SharingPolicy, origin: Origin): Promise<void>;
 }
 export interface ScopeChange { enabled: boolean; policy?: SharingPolicy; confirmation?: string; deleteFolder?: boolean }
@@ -129,12 +130,12 @@ export async function moveSites(q: RbacQuery, slugs: string[], folderId: string 
       `SELECT s.*,t.name AS tenant_name,a.folder_id AS filed_in,st.source AS sharing_source FROM sites s JOIN tenants t ON t.id=s.tenant_id AND t.disabled_at IS NULL
          LEFT JOIN site_sharing_state st ON st.site_id=s.id
          LEFT JOIN folder_assignments a ON a.site_id=s.id AND a.user_id=$2
-        WHERE s.slug=$1 AND s.deleted_at IS NULL AND (s.owner_id=$2
-          OR EXISTS (SELECT 1 FROM authorization_site_members m WHERE m.site_id=s.id AND m.user_id=$2))`,
+        WHERE s.slug=$1 AND s.deleted_at IS NULL`,
       [slug, context.userId],
     );
-    if (!row) throw new SharingRuleError("Document not found", 404);
-    const site = toSite(row), before = await readMainLink(q, site), filedIn = row.filed_in ?? null;
+    const site = row && toSite(row);
+    if (!site || (site.ownerId !== context.userId && !await context.mayRead(site))) throw new SharingRuleError("Document not found", 404);
+    const before = await readMainLink(q, site), filedIn = row.filed_in ?? null;
     ids.push(site.id);
     seen.push([site.id, site.ownerId, site.updatedAt, before.revision, filedIn]);
     if (site.ownerId !== context.userId) { excluded++; continue; }

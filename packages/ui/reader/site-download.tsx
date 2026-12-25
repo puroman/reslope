@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { Download, Loader2 } from "lucide-react";
+import { Download } from "lucide-react";
 import type { ReaderVersion } from "@reslope/contracts/browser";
 import { managementReasonHeaders } from "@reslope/contracts/management-reason";
 import { cn } from "../cn";
@@ -48,7 +48,7 @@ export function DownloadDialog({ request, slug, versionId, management, onClose }
   async function loadVersions() {
     setState({ busy: true });
     try {
-      setVersions((await call<{ versions: ReaderVersion[] }>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/versions`, t("Failed to load"), { headers })).versions);
+      setVersions((await call<{ versions: ReaderVersion[] }>(request, `/api/v1/artifacts/${encodeURIComponent(slug)}/versions`, t("Could not load the versions."), { headers })).versions);
       setState({});
     } catch (failure) { setState({ error: (failure as Error).message }); }
   }
@@ -57,9 +57,9 @@ export function DownloadDialog({ request, slug, versionId, management, onClose }
     if (!ready) return;
     setState({ busy: true });
     try {
-      await downloadSite(request, slug, selected || undefined, headers, () => setState({ error: t("The browser could not start the download. Please try again.") }));
+      await downloadSite(request, slug, selected || undefined, headers, () => setState({ error: t("Could not start the download.") }));
       setState({ done: true });
-    } catch (failure) { setState({ error: (failure as Error).message || t("Failed to download") }); }
+    } catch (failure) { setState({ error: (failure as Error).message || t("Could not start the download.") }); }
   }
 
   return <NativeDialog ref={dialog} className={dialogClass} aria-labelledby={titleId} onClose={onClose} onCancel={event => { if (busy) event.preventDefault(); }}>
@@ -87,8 +87,8 @@ export function DownloadDialog({ request, slug, versionId, management, onClose }
       {done && <p className={noteClass} role="status">{t("Download started")}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="secondary" size="md" disabled={busy} onClick={onClose}>{t("Close")}</Button>
-        <Button type="submit" variant="primary" size="md" disabled={!ready}>
-          {busy ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}{t("Download")}
+        <Button type="submit" variant="primary" size="md" disabled={!ready} busy={busy}>
+          <Download size={14} aria-hidden="true" />{t("Download")}
         </Button>
       </div>
     </form>

@@ -4,6 +4,8 @@ import type { SigningIn } from "../sign-in/flow";
 import type { Unread } from "../unread";
 
 export type Screen = "add" | "servers" | "sign-in";
+/** What the main process can ask the app's own view for: a screen, the other accounts of the server, the next part of the window for the keyboard, or no screen. */
+export type Show = Screen | "switch-account" | "next-part" | null;
 
 /**
  * Why the interface for a server cannot be shown: it is still opening, the server gave no answer, the page's process ended, the person signed out,
@@ -17,12 +19,19 @@ export type Account = Entry & { signedIn?: boolean; expired?: boolean; unread?: 
 /** Whether the page on the screen has its sidebar open. Null if it has none, or does not answer. */
 export type Sidebar = "open" | "closed" | null;
 
+/** What the person has chosen in the interface. */
+export type Theme = "system" | "light" | "dark";
+
 export interface State {
   servers: Account[];
   /** About the page of the current server. */
   trouble: Trouble | null;
   sidebar: Sidebar;
+  /** The theme of the page on the screen, which the strip and the app's own screens share. */
+  theme: Theme;
   signingIn: SigningIn | null;
+  /** The file that keeps the list of servers was damaged and set aside. */
+  damaged: boolean;
   /** When the server on the screen takes requests again, if it is busy and said so. */
   busyUntil?: number;
   mac: boolean;
@@ -38,12 +47,15 @@ export interface Calls {
   open(id: string): Promise<void>;
   /** Opens or closes the sidebar of the page on the screen. */
   toggleSidebar(): Promise<void>;
+  /** Moves the window by this much from where it was at the last call with `start`. Only macOS does that by itself. */
+  moveWindow(x: number, y: number, start: boolean): Promise<void>;
   /** Asks the address whether it is a Reslope server. Nothing is added yet. */
-  check(address: string, allowInsecureHttp: boolean): Promise<{ name: string; signIn: boolean } | { problem: Problem; address: string; release?: string }>;
+  check(address: string, allowInsecureHttp: boolean): Promise<{ name: string; signIn: boolean } | { problem: Problem; address: string; release?: string; status?: number }>;
   /** Signs in to the server that the last check found, which adds it. A server without any sign-in is added at once. */
   add(): Promise<void>;
   remove(id: string): Promise<void>;
-  retry(): Promise<void>;
+  /** Asks the current server again. False if it still cannot be used. */
+  retry(): Promise<boolean>;
   /** Signs in to an account that is in the list. */
   signIn(id: string): Promise<void>;
   /** Signs in to the server of this connection as somebody who is not signed in there yet. */
@@ -63,15 +75,16 @@ export interface Calls {
 export interface Bridge extends Calls {
   onState(listener: (state: State) => void): void;
   /** The menu bar or a number key asks for a screen, or for the server itself. The server on the screen can ask for its other accounts. */
-  onShow(listener: (screen: Screen | "switch-account" | null) => void): void;
+  onShow(listener: (screen: Show) => void): void;
 }
 
 const id = (value: unknown) => typeof value === "string" && value.length <= 100;
 const flag = (value: unknown) => typeof value === "boolean";
+const distance = (value: unknown) => Number.isInteger(value) && Math.abs(value as number) < 100_000;
 
 /** The calls that exist, with a check for each argument. The preload script and the main process both follow this list. */
 export const calls: { [Name in keyof Calls]: ((value: unknown) => boolean)[] } = {
-  state: [], cover: [flag], open: [id], toggleSidebar: [], check: [value => typeof value === "string" && value.length <= 2000, flag],
+  state: [], cover: [flag], open: [id], toggleSidebar: [], moveWindow: [distance, distance, flag], check: [value => typeof value === "string" && value.length <= 2000, flag],
   add: [], remove: [id], retry: [], signIn: [id], addAccount: [id], signOut: [id], signInAgain: [], openBrowser: [], copyAddress: [], stopSignIn: [],
 };
 

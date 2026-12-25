@@ -27,7 +27,14 @@ for (const mount of ["", "/migration"]) {
     await openPage(owner, reader + "?version=" + fixture.first);
     const versions = async () => { await openReaderMore(owner); await owner.locator(readerItem("Versions")).click(); await owner.waitForSelector(".ver-row"); };
     const opened = (id: string) => owner.waitForFunction(id => (document.querySelector("[data-artifact-version]") as HTMLElement)?.dataset.artifactVersion === id, {}, id);
-    const uploadNew = '::-p-aria([name="Upload new version"][role="button"])', uploadPanel = "[role=dialog] .version-file-picker";
+    const uploadNew = '::-p-aria([name="Upload new version"][role="button"])', question = "[role=dialog][data-open]:has(.upload-content)";
+    const file = join(directory, "replacement.html");
+    await writeFile(file, "<h1>Updated report</h1>");
+    const chooseNext = async () => {
+      const [chooser] = await Promise.all([owner.waitForFileChooser(), owner.locator(uploadNew).click()]);
+      await chooser.accept([file]);
+      await owner.waitForSelector(question);
+    };
     for (const [width, row, id] of [[390, 1, fixture.second], [1440, 2, fixture.first]] as const) {
       await owner.setViewport({ width, height: 900 });
       await versions();
@@ -44,12 +51,12 @@ for (const mount of ["", "/migration"]) {
     await openPage(owner, reader);
     await versions();
     assert.deepEqual(await owner.$$eval(".ver-row", rows => rows.map(row => !!row.querySelector(".ver-official"))), [false, true]);
-    await owner.locator(uploadNew).click();
-    await owner.waitForSelector(uploadPanel);
-    // The upload panel replaces the list.
+    await chooseNext();
+    // The question replaces the list.
     await owner.waitForSelector(".version-list", { hidden: true });
+    assert.match(await owner.$eval(question, dialog => dialog.textContent!), /It becomes version 3 of .*Version 1 stays the official one\./);
     await owner.locator('[role=dialog] ::-p-aria([name="Cancel"][role="button"])').click();
-    await owner.waitForSelector(uploadPanel, { hidden: true });
+    await owner.waitForSelector(question, { hidden: true });
     await openPage(owner, reader + "?version=" + fixture.first);
     await versions();
     const [restored] = await Promise.all([owner.waitForResponse(r => r.url().endsWith("/rollback") && r.request().method() === "POST"),
@@ -91,22 +98,20 @@ for (const mount of ["", "/migration"]) {
     await openPage(owner, reader + "?version=" + fixture.first);
     await versions();
     assert.equal(await owner.$eval("[data-artifact-version]", el => (el as HTMLElement).dataset.artifactVersion), fixture.first);
-    await owner.locator(uploadNew).click();
-    await owner.waitForSelector(uploadPanel);
+    await chooseNext();
     await owner.setViewport({ width: 390, height: 844 });
-    assert.ok(await owner.$eval(uploadPanel, el => {
-      const bounds = el.closest('[role="dialog"]')!.getBoundingClientRect();
+    assert.ok(await owner.$eval(question, el => {
+      const bounds = el.getBoundingClientRect();
       return bounds.left >= 0 && bounds.right <= innerWidth;
     }));
-    const file = join(directory, "replacement.html");
-    await writeFile(file, "<h1>Updated report</h1>");
-    const [chooser] = await Promise.all([owner.waitForFileChooser(), owner.locator(uploadPanel + " ::-p-text(Choose file)").click()]);
-    await chooser.accept([file]);
     const published = owner.waitForResponse(r => new URL(r.url()).pathname.endsWith("/versions") && r.request().method() === "POST");
-    await owner.locator('[role=dialog] ::-p-aria([name="Publish new version"][role="button"])').click();
+    await owner.locator('[role=dialog] ::-p-aria([name="Upload"][role="button"])').click();
     const response = await published;
     assert.equal(new URL(response.url()).searchParams.get("expected_version"), version);
     assert.equal(response.status(), 200);
+    // The reader keeps the old version, as its address says, and offers the new one.
+    await owner.locator(".reader-way-out ::-p-text(Open version 4)").click();
+    await opened((await response.json()).versionId);
     await owner.close();
   });
 }
