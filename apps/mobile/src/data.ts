@@ -26,6 +26,13 @@ export interface Library {
 export const appearances = ["system", "light", "dark"] as const;
 export type Appearance = (typeof appearances)[number];
 
+/** Where the round button of an open artifact stands. */
+export interface Place {
+  side: "left" | "right";
+  /** As a part of the room between the highest and the lowest place, so that it fits every screen: 0 is the top. */
+  height: number;
+}
+
 /** Half of an emoji: a long text is cut anywhere, and with one it cannot be part of an address. */
 export const half = /[\uD800-\uDFFF]/gu;
 
@@ -166,6 +173,8 @@ export interface Data {
   /** The setting "Appearance". */
   appearance: Appearance;
   setAppearance(appearance: Appearance): void;
+  controlsPlace: Place;
+  setControlsPlace(place: Place): void;
   /** The setting "Allow unencrypted servers". */
   allowsHttp: boolean;
   setAllowsHttp(on: boolean): void;
