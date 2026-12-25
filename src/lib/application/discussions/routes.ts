@@ -8,7 +8,7 @@ import { getAgentContext } from "@/lib/comments/agent-context";
 import { agentCommentListSchema, listAgentComments } from "@/lib/comments/agent-list";
 import { discardCommentAttachment } from "@/lib/comments/attachments";
 import { isCommentEmoji } from "@/lib/comments/emoji";
-import { assertNoCommentQuery, commentBody, commentResponse, queryObject, type CommentRouteContext } from "@/lib/comments/http";
+import { assertNoCommentQuery, commentBody, queryObject, siteCommentResponse, type CommentRouteContext } from "@/lib/comments/http";
 import {
   commentSite, commentUnread, createComment, getCommentDetail, getCommentPermissions, getMessages,
   listAggregate, listComments, mutateMessage, overviewComments, replyComment, resolveComment, setCommentReaction,
@@ -24,7 +24,7 @@ type Attachment = Site & { id: string };
 
 function route<P extends Site = Site>(handle: (request: Request, params: P) => Promise<unknown>) {
   return (request: Request, { params }: CommentRouteContext<P>) =>
-    commentResponse(async () => handle(request, await params));
+    siteCommentResponse(request, params, place => handle(request, place));
 }
 
 function withoutQuery<P extends Site>(handle: (request: Request, params: P) => Promise<unknown>) {
