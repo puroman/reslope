@@ -200,6 +200,9 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "workspace members add": { args: ["init", "ann@example.com"], refused: 3, missing: none },
   "workspace members set": { args: ["init", "ann@example.com", "--role", "admin"], refused: 3, missing: none },
   "workspace members remove": { args: ["init", "ann@example.com", "--yes"], refused: 3, missing: none },
+  "workspace defaults show": { args: ["init"], refused: 3, missing: none },
+  "workspace defaults set": { args: ["init", "--comments", "off"], refused: 3, missing: none },
+  "server info": { refused: local, missing: none },
   "mcp": { refused: "keeps running and answers each call with the reason", missing: none },
   "skill": { refused: 0, missing: none },
 };

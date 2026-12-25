@@ -225,7 +225,7 @@ it("refuses in our own words what the server would refuse", async ({ server }) =
 });
 
 it("access roles, managed, people search and audit only read", async ({ server }) => {
-  const slug = await publish(server, [one("editor")]), others = await Promise.all([publish(server), publish(server)]);
+  const slug = await publish(server, [one("editor")]), others = [await publish(server), await publish(server)];
   server.state.mainLinks.get(slug)!.roles = [{ id: "role_0", ...one("editor") }];
   const { value } = await as(server)("roles", slug, "--json");
   expect(value.roles.map((row: { role: string; to: string[] }) => [row.role, row.to])).toEqual([...["viewer", "commenter", "editor"].map(role => [role, ["person", "workspace", "everyone"]]), ["admin", ["person", "workspace"]]]);
