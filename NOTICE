@@ -22,7 +22,8 @@ Web
 - Tailwind CSS, Copyright Tailwind Labs, Inc., MIT. Its notice stays in the built stylesheet.
 - Inter Variable and Inter Variable Italic from inter-ui, SIL OFL 1.1.
 - Lucide React, ISC, including the Feather-derived icons under MIT.
-- Emoji Picker React, MIT. PostHog JS includes Apache-2.0 and MIT notices.
+- Emoji Picker React, MIT. The API has its table of emoji names.
+  See licenses/emoji-picker-react.txt. PostHog JS includes Apache-2.0 and MIT notices.
 - Google G is a trademark of Google LLC, used for Google sign-in.
   Source https://www.gstatic.com/images/branding/productlogos/googleg/v6/24px.svg
   https://developers.google.com/identity/branding-guidelines
