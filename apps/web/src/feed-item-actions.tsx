@@ -73,9 +73,10 @@ export function useFeedItemActions({ folders = [], viewer, anonymous }: Pick<Pre
     const href = item.history?.href ?? artifactReferenceHref(slug, item.status);
     const own = Boolean(viewer || anonymous);
     return <FeedActionsMenu slug={slug} href={href} title={title} request={request} SiteLink={FeedLink} folders={folders} folderId={folderId} pinned={Boolean(item.pinned)}
-      onCopy={viewer ? undefined : () => void actions.copyLink(slug, item.history?.href)} onFork={anonymous ? () => void actions.fork(slug, href) : undefined}
+      onCopy={viewer ? undefined : () => void actions.copyLink(slug, item.history?.href)}
+      download={!item.history || item.history.href === artifactReferenceHref(slug)} onFork={anonymous ? () => void actions.fork(slug, href) : undefined}
       onShare={permissions?.canManageSharing ? anchor => setSharing({ item, anchor }) : undefined} onPin={own ? () => void togglePin(item) : undefined}
-      onFile={own && folders.length ? id => void fileIn(item, id) : undefined} onDelete={permissions?.canDelete ? () => actions.remove(slug, title) : undefined} />;
+      onFile={own && folders.length && (anonymous || item.relationship !== "public") ? id => void fileIn(item, id) : undefined} onDelete={permissions?.canDelete ? () => actions.remove(slug, title) : undefined} />;
   }
   const dialogs = <>
     {sharing && <SharePanel key={sharing.item.id} slug={sharing.item.id} artifactTitle={sharing.item.title ?? sharing.item.id} visibility={sharing.item.visibility ?? "private"} anchor={sharing.anchor}

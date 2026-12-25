@@ -297,7 +297,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
 
   it("says who will be able to open the upload", async () => {
     const file = await save("audience.html", "<h1>Who</h1>");
-    let library: object = {}, own = "";
+    let library: object = {}, own = "", who = "";
     await page.setRequestInterception(true);
     page.on("request", request => {
       const url = new URL(request.url());
@@ -307,15 +307,22 @@ describe.skipIf(!process.env.E2E_CHROME)("Uploads in the browser", () => {
       else answer(url.searchParams.get("tenantId") === "team a" ? { policy: { audience: own } } : { defaultTenant: { id: "team a" }, policy: { audience: "public" } });
     });
     const sentence = async (wanted: string) => {
-      await page.goto(origin);
+      await page.goto(origin + who);
+      const answered = own ? page.waitForResponse(response => response.url().includes("tenantId=")).catch(() => null) : page.waitForResponse(response => response.url().endsWith("/scopes"));
       await pick(() => page.click(".home-upload-trigger"), file);
+      if (!who && !Object.keys(library).length) await answered;
       await page.waitForFunction(text => document.querySelector('[role="dialog"][data-open] [role=status]')?.textContent === text, {}, wanted);
     };
-    await sentence("You can change who can open it in Share.");
+    await sentence("");
     own = "private";
-    await sentence("Only you will be able to open it.");
+    await sentence("Only you and workspace administrators will be able to open it.");
     own = "tenant";
-    await sentence("Members of your organization will be able to open it.");
+    await sentence("Members of this workspace will be able to open it.");
+    own = "login";
+    await sentence("Signed-in users will be able to open it.");
+    who = "/?guest";
+    await sentence("Only you and workspace administrators will be able to open it.");
+    who = "";
     library = { enabled: true, policy: { audience: "anyone" } };
     await sentence("Anyone with the link will be able to open it.");
   });

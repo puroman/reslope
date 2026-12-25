@@ -73,7 +73,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const [draft, setDraft] = useState(search);
   const lastSubmission = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const change: FilterChange = patch => {
+  const change = (patch: Parameters<FilterChange>[0], replace = false) => {
     setParams(current => {
       const next = new URLSearchParams(current);
       next.delete("page"); next.delete("tab");
@@ -82,14 +82,14 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
         for (const entry of Array.isArray(value) ? value : [value]) if (entry) next.append(key, entry);
       }
       return next;
-    }, { replace: true, preventScrollReset: true });
+    }, { replace, preventScrollReset: true });
   };
   const changeSearch = (value: string) => {
     clearTimeout(timer.current);
     setDraft(value);
     timer.current = setTimeout(() => {
       lastSubmission.current = value.trim();
-      change({ q: value.trim() || null });
+      change({ q: value.trim() || null }, true);
     }, 220);
   };
   useEffect(() => {
@@ -100,7 +100,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const closeRail = () => rail.setMobileRailOpen(false);
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
   const content = recent ? <Directory listing={navigationListing} recent={shelf} t={t} /> : anonymousListing ? <Directory listing={anonymousListing} t={t} /> : children;
-  const workspace = <FeedUpload {...actions} closed={isVisitor(listing)} renderJob={versionId =>
+  const workspace = <FeedUpload {...actions} closed={isVisitor(listing)} guest={listing?.viewer?.guest} renderJob={versionId =>
     <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}     side={<FeedFilters listing={navigationListing} createLocalFolder={anonymous ? name => { const id = newFolderId(); const result = createFolder(localFolders, name, id, Date.now()); return result !== localFolders && writeLocal(FOLDERS_KEY, serializeFolders(result)) ? id : null; } : undefined} recent={recent} close={closeRail}
       search={(listing || recent) && <div className="mb-2"><RailSearch value={draft} inputRef={rail.searchInputRef} change={changeSearch} /></div>}
       change={patch => { clearTimeout(timer.current); setDraft(""); change(patch); }} />}>

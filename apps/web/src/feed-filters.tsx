@@ -66,7 +66,7 @@ export function FeedFilters({ listing, close, change, recent, createLocalFolder,
       {error && <p className={errorClass} role="alert">{error}</p>}
     </NavGroup>}
     {tags.length > 0 && <NavGroup id="feed-tags" heading={t("Tags")} folded={!open} onToggleFold={() => setOpen(!open)}>
-      {tags.filter(tag => open || query.tags.includes(tag)).map(tag => <NavButton key={tag} icon={<Hash />} onClick={() => go({ tag })}
+      {tags.filter(tag => open || query.tags.includes(tag)).map(tag => <NavButton key={tag} icon={<Hash />} onClick={() => go({ tag, ...(query.scope === "public" && { scope: "public" }) })}
         {...entry(query.tags.includes(tag))} title={tag}>{tag}</NavButton>)}
     </NavGroup>}
   </>;

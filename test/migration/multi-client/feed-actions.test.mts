@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { strFromU8, unzipSync } from "fflate";
 import test from "node:test";
-import { mountPath, openPage, settleWelcome, signedOutContext, startClientHarness } from "./fixture.mts";
+import { mountPath, openPage, openReaderMore, readerItem, settleWelcome, signedOutContext, startClientHarness } from "./fixture.mts";
 import type { Page } from "puppeteer-core";
 
 const dialog = ':is(dialog[open], [role=dialog]:not([data-closed]))';
@@ -32,9 +36,22 @@ async function expandedMenu(page: Page, trigger: any) {
   return menu;
 }
 
+/** Presses Download in the open dialog and gives the text of the files in the ZIP that Chrome saved. */
+async function downloaded(page: Page, folder: string) {
+  await mkdir(folder);
+  await (page.browserContext() as any).setDownloadBehavior({ policy: "allow", downloadPath: folder });
+  await page.locator("dialog[open] button[type=submit]").click();
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const archive = (await readdir(folder)).find(file => file.endsWith(".zip"));
+    if (archive) return Object.values(unzipSync(await readFile(join(folder, archive)))).map(bytes => strFromU8(bytes)).join("\n");
+    await delay(50);
+  }
+  throw new Error("Chrome saved no archive");
+}
+
 for (const mount of mounts) {
   test("Feed row actions preserve the artifact and respect the viewer at " + (mount || "/"), { timeout: 120_000 }, async t => {
-    const { browser, publicUrl } = await startClientHarness(t, mount);
+    const { browser, publicUrl, directory } = await startClientHarness(t, mount);
     const page = await browser.newPage();
     page.setDefaultTimeout(10_000);
     await page.setViewport({ width: 1440, height: 960 });
@@ -77,7 +94,11 @@ for (const mount of mounts) {
     await page.locator(link).click();
     await page.waitForSelector("[data-artifact-version]");
     assert.equal(await page.$eval("[data-artifact-version]", el => (el as HTMLElement).dataset.artifactVersion), versionId);
-    await page.locator('button[aria-label="Show artifact actions"]').click();
+    await openReaderMore(page);
+    await page.locator(readerItem("Download")).click();
+    assert.match(await downloaded(page, join(directory, "from the reader")), /First revision/);
+    await named(page, "dialog[open]", "Close", "button").click();
+    await page.waitForSelector("dialog[open]", { hidden: true });
     await page.locator('a[data-viewer-return]').click();
     await page.waitForSelector(trigger);
     assert.equal(new URL(page.url()).pathname.replace(/\/$/, ""), mount);
@@ -141,6 +162,9 @@ for (const mount of mounts) {
     const other = await signedOutContext(browser, publicUrl);
     const member = await other.newPage();
     await member.setViewport({ width: 1440, height: 960 });
+    await openPage(member, publicUrl + "/?" + new URLSearchParams({ scope: "public", q: title }));
+    await named(member, await openActions(member), "Download", "menuitem").click();
+    assert.match(await downloaded(member, join(directory, "from the card")), /Second revision/);
     await signIn(member, publicUrl, mount, "team");
     await openPage(member, publicUrl + "/?" + new URLSearchParams({ scope: "public", q: title }));
     const visible = await member.$eval(await openActions(member), labels);

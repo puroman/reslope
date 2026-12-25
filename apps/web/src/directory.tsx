@@ -32,7 +32,10 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
   const folderId = "folder" in query ? query.folder : "all";
   const folder = folders?.find(({ id }) => id === folderId);
   const q = query.q.trim();
-  const filtered = Boolean(q || query.tags.length || query.includeDrafts || query.includeRetired) || query.kind !== "all" || ("sharing" in query && query.sharing !== "all");
+  /** Filters without a control of their own: only an old address turns them on, so the title names them. */
+  const hidden = [(query.kind !== "all" || ("sharing" in query && query.sharing !== "all")) && t("filtered"),
+    query.includeDrafts && t("with drafts"), query.includeRetired && t("with retired")].filter(Boolean);
+  const filtered = Boolean(q || query.tags.length || hidden.length || folderId === "unfiled");
   const pageSize = query.pageSize ?? DIRECTORY_PAGE_SIZE;
   const pages = Math.max(1, Math.ceil(total / pageSize));
   useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [query.page, pageSize]);
@@ -47,10 +50,11 @@ export function Directory({ listing, t, recent }: { listing: Presentation; recen
     if (recent && await confirm({ title: t("Clear your view history? The sites themselves are not affected."), confirmLabel: t("Clear history"), danger: true })) recent.clear();
   }
 
-  const heading = q ? <><span className="max-sm:hidden">{t("Results for “{q}”", { q })}</span><span className="sm:hidden">“{q}”</span></>
+  const name = q ? <><span className="max-sm:hidden">{t("Results for “{q}”", { q })}</span><span className="sm:hidden">“{q}”</span></>
     : folder?.name ?? (folderId === "unfiled" ? t("No folder") : query.tags.join(", ") || t(SCOPES.find(([scope]) => scope === place)![1]));
+  const heading = hidden.length ? <>{name}{", " + hidden.join(", ")}</> : name;
   const menu = filtered ? <Tooltip label={t("Clear filters")}>
-    <Button variant="ghost" size="sm" iconOnly aria-label={t("Clear filters")} onClick={() => change(Object.fromEntries(FILTERS.map(name => [name, ""])))}><X aria-hidden="true" /></Button>
+    <Button variant="ghost" size="sm" iconOnly aria-label={t("Clear filters")} onClick={() => change({ ...Object.fromEntries(FILTERS.map(filter => [filter, ""])), ...(folderId === "unfiled" && { folder: "" }) })}><X aria-hidden="true" /></Button>
   </Tooltip> : folder || (viewer && place === "owned" && folderId === "all")
     ? <FolderControls key={folderId} folder={folder} local={!viewer} onSaved={() => void revalidate()} onDeleted={() => change({ folder: "" })} />
     : recent && recent.items.length > 0 && <PlaceMenu label={t("View history")}><MenuItem label={t("Clear history")} onClick={() => void clearHistory()} /></PlaceMenu>;

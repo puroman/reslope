@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { hideReader, openChromium, openReaderMore, readerItem, readerMenu, revealReader } from "./chromium.mts";
 import { startFixtureApi, startWeb } from "./fixtures.mts";
 
@@ -255,7 +255,7 @@ for (const basePath of ["", "/team/artifacts"]) {
     await page.waitForSelector(tag + "[aria-current=true]");
     assert.equal(new URL(page.url()).search, "?tag=project%3Aalpha", "a tag is a place of its own");
     await page.goto(base + "/?tag=project:alpha&tag=format:report&kind=single");
-    await heading("project:alpha, format:report");
+    await heading("project:alpha, format:report, filtered");
     assert.deepEqual(await page.$$eval("#feed-tags button[aria-current=true]", tags => tags.map(item => item.title)), ["format:report", "project:alpha"],
       "an old address opens, and the closed group shows its tags");
 
@@ -848,4 +848,55 @@ test("a phone shows the whole name of the place, and a server name cannot turn t
   await page.keyboard.press("k");
   await page.keyboard.up("Control");
   assert.equal(await page.evaluate(() => (document.activeElement as HTMLInputElement).type), "search");
+});
+
+async function openLibrary(t: TestContext, search: string, signedIn = true) {
+  const api = await startFixtureApi(t);
+  api.routeWeb(await startWeb(t, api.apiUrl, { publicUrl: api.apiUrl }));
+  const page = await (await openChromium(t)).newPage();
+  page.setDefaultTimeout(5000);
+  await page.setViewport({ width: 1280, height: 800 });
+  if (signedIn) await page.browser().defaultBrowserContext().setCookie({ name: "reslope_session", value: "member", domain: new URL(api.apiUrl).hostname });
+  const at = (heading: string, wanted: string) => page.waitForFunction((title, address) =>
+    document.querySelector("h1")?.textContent === title && location.search === address && !document.getElementById("web-state"), {}, heading, wanted);
+  await page.goto(api.apiUrl + "/" + search);
+  return { page, at, origin: api.apiUrl };
+}
+
+test("filters from an old address are named and can be cleared", { timeout: 30_000 }, async t => {
+  const { page, at, origin } = await openLibrary(t, "");
+  for (const [search, heading, clean, rest] of [
+    ["?scope=owned&kind=single", "Yours, filtered", "Yours", "?scope=owned"],
+    ["?sharing=private", "All, filtered", "All", ""],
+    ["?include_drafts=1&include_retired=1", "All, with drafts, with retired", "All", ""],
+    ["?folder=unfiled", "No folder", "All", ""],
+  ]) {
+    await page.goto(origin + "/" + search);
+    await at(heading, search);
+    await page.click('main button[aria-label="Clear filters"]');
+    await at(clean, rest);
+  }
+});
+
+test("a tag keeps a visitor in Public", { timeout: 30_000 }, async t => {
+  const { page, at } = await openLibrary(t, "?tag=guide&scope=public", false);
+  await at("guide", "?tag=guide&scope=public");
+  await page.click("#feed-tags button[title=guide]");
+  await new Promise(resolve => setTimeout(resolve, 300));
+  await at("guide", "?tag=guide&scope=public");
+});
+
+test("Back returns to the place before, not to each typed letter", { timeout: 30_000 }, async t => {
+  const { page, at } = await openLibrary(t, "");
+  await at("All", "");
+  await page.click("#feed-scope-owned");
+  await at("Yours", "?scope=owned");
+  await page.type("input[type=search]", "team", { delay: 300 });
+  await page.waitForFunction(() => location.search === "?scope=owned&q=team");
+  await page.click("#feed-scope-pinned");
+  await at("Pinned", "?scope=pinned");
+  await page.goBack();
+  await page.waitForFunction(() => location.search === "?scope=owned&q=team");
+  await page.goBack();
+  await at("All", "");
 });
