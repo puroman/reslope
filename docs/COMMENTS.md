@@ -146,6 +146,9 @@ again never posts it twice. Two rare cases need a hand:
 - If you choose another place for the text instead, the first comment can stay at the old place. Delete it there.
 - If the text went on as a separate edit and somebody changed the comment meanwhile, discard one of the two drafts.
 
+A discussion opens with its first 30 messages. A draft that edits a later one comes back when you load the later
+replies and choose “Edit” there.
+
 ## HTTP API
 
 All paths start with `/api/v1/artifacts/<slug>`. Send a share link's token in the `x-artifact-share` header.
