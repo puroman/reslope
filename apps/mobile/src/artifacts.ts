@@ -4,7 +4,7 @@ import { parseFolders } from "@reslope/contracts/folders";
 import { RequestError } from "@reslope/connections/requests";
 import { fetchFor } from "@/accounts";
 import { keepCover, tidyCovers } from "@/covers";
-import type { Artifact, Folder, Library, Page, Where } from "@/data";
+import { half, type Artifact, type Folder, type Library, type Page, type Where } from "@/data";
 import { renewOpened } from "@/recents";
 import { readBytes } from "@/request";
 
@@ -71,9 +71,6 @@ export async function readArtifacts(library: Library, page: number, signal: Abor
   });
 }
 
-/** Half of an emoji: the server cuts a long name anywhere, and with one the name cannot be part of an address. */
-const half = /[\uD800-\uDFFF]/gu;
-
 export function readFolders(library: Library, signal: AbortSignal): Promise<Page<Folder>> {
   return answer(signal, async stop => {
     const response = await fetchFor(library.id)(`${library.baseUrl}/api/v1/me/folders`, { signal: stop, headers: { accept: "application/json" } });
@@ -85,9 +82,11 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
 }
 
 /** Goes on after the page is closed: the person has asked for it. */
-export async function setPinned(library: Library, { slug }: Artifact, pinned: boolean) {
-  const address = `${library.baseUrl}/api/v1/me/pins/${encodeURIComponent(slug)}`;
-  return within(20_000, new AbortController().signal, async signal => (await fetchFor(library.id)(address, { method: pinned ? "PUT" : "DELETE", signal })).ok).catch(() => false);
+export async function setPinned(library: Library, artifact: Artifact, pinned: boolean) {
+  const address = `${library.baseUrl}/api/v1/me/pins/${encodeURIComponent(artifact.slug)}`;
+  const done = await within(20_000, new AbortController().signal, async signal => (await fetchFor(library.id)(address, { method: pinned ? "PUT" : "DELETE", signal })).ok).catch(() => false);
+  if (done) renewOpened(library, [{ ...artifact, pinned }]);
+  return done;
 }
 
 /** Whether these are a PNG, a JPEG or a WebP, told by the first bytes. What the server calls them does not count. */

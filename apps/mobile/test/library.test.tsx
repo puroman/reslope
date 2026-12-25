@@ -785,6 +785,28 @@ describe("the page of a library", () => {
     assert.deepEqual(shown(), ["Title of three"]);
   });
 
+  it("ends the first request too if the person goes on typing, and shows nothing of it", async () => {
+    sites.alex = [site("one"), site("two")];
+    const ended: string[] = [], { fetch } = phone;
+    await add("alex");
+    await draw();
+    phone.fetch = (address, init) => { init.signal?.addEventListener("abort", () => { ended.push(new URL(address).searchParams.get("q")!); }); return fetch(address, init); };
+    const [late, slow] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    held = { one: late.promise, two: slow.promise };
+    await search.open();
+    await search.type("one");
+    await search.pause();
+    await search.type("two");
+    await search.pause();
+    assert.deepEqual([shown(), ended], [[], ["one"]]);
+    late.resolve();
+    await wait();
+    assert.deepEqual(shown(), []);
+    slow.resolve();
+    await wait();
+    assert.deepEqual(shown(), ["Title of two"]);
+  });
+
   it("shows no results for a word that the person has deleted, not even late ones", async () => {
     sites.alex = [site("one")];
     await add("alex");
@@ -820,13 +842,15 @@ describe("the page of a library", () => {
     assert.deepEqual(shown(), ["Title of two"]);
   });
 
-  it("sends at most 200 letters, and never half of one", async () => {
+  it("sends as much of a long word as the server takes, and never half an emoji", async () => {
     await add("alex");
     await draw();
     await search.open();
-    await search.type("x".repeat(199) + "🙂🙂");
-    await search.send();
-    assert.deepEqual(words(), [`${"x".repeat(199)}🙂`]);
+    for (const letters of [199, 198]) {
+      await search.type("x".repeat(letters) + "🙂🙂");
+      await search.send();
+    }
+    assert.deepEqual(words(), ["x".repeat(199), `${"x".repeat(198)}🙂`]);
   });
 
   it("goes back to the list as it was, and starts with an empty field the next time", async () => {
@@ -886,6 +910,31 @@ describe("the page of a library", () => {
     assert.deepEqual(shown(), []);
     await act(async () => { await signOut(alex.id); await settled(); });
     assert.deepEqual([files(), recentsOf(alex)], [[], { opened: [], words: [] }]);
+  });
+
+  it("leaves nothing behind if the person opens something while the account goes", async t => {
+    const alex = await add("alex"), remove = connections.remove.bind(connections);
+    t.mock.method(connections, "remove", async (id: string) => { rememberOpened(alex, { ...art("a"), page: "/s/a" }); return remove(id); });
+    await signOut(alex.id);
+    assert.deepEqual([[...phone.files.keys()].filter(name => name.includes("recent-")), recentsOf(alex).opened], [[], []]);
+  });
+
+  it("offers the right change of a recent artifact's pin, also after a change in the browser", async () => {
+    sites.alex = [site("a")];
+    await add("alex");
+    await draw();
+    await press("Title of a");
+    const offered = async () => {
+      await search.open();
+      const [item] = Object.keys(Object.entries(cardMenus).findLast(([name]) => name.startsWith("Title of a"))![1]);
+      await search.close();
+      return item;
+    };
+    await choose("Title of a", "Pin");
+    assert.equal(await offered(), "Unpin");
+    pins.alex = [];
+    await pull();
+    assert.equal(await offered(), "Pin");
   });
 
   it("knows the newest title of a recent artifact, and the last one if it is gone", async () => {
