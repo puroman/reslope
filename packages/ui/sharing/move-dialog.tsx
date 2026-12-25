@@ -28,10 +28,10 @@ export default function MoveSharingDialog({ slugs, folder, initialPreview, onClo
     onSaved();
     onClose();
   }
-  return <SharingDialog title={t("Move and update sharing?")} confirmLabel={t(preview.items.length ? "Move and update" : "Confirm move")} onClose={onClose} onSubmit={move}>
+  return <SharingDialog title={t("Move and change who has access?")} confirmLabel={t(preview.items.length ? "Move and update" : "Confirm move")} onClose={onClose} onSubmit={move}>
     <p className="scope-object m-0">{folder ? t("Move to {name}", { name: folder.name }) : t("Move out of the folder")}</p>
     <ImpactPreview preview={preview} />
-    {preview.items.some(({ source }) => source === "folder") && <Banner icon={<Info size={16} />}>{t("These artifacts will follow the folder's sharing settings.")}</Banner>}
-    <p className={hint}>{t("When leaving, other applicable scopes take precedence over your current defaults. Independent links remain unchanged.")}</p>
+    {preview.items.some(({ source }) => source === "folder") && <Banner icon={<Info size={16} />}>{t("They will be shared like the folder.")}</Banner>}
+    <p className={hint}>{t("Outside the folder, wider sharing rules count before your own defaults. Separate links stay as they are.")}</p>
   </SharingDialog>;
 }

@@ -110,7 +110,7 @@ export async function assertShareFlow({ browser, cli, mcp, publicUrl, slug, vers
     for (const [link, id] of [[publicLink, pinned.share.id], [protectedLink, protectedShare.share.id]]) {
       await cli.run("revoke-share", "--", slug, id);
       await readShare(reader, link);
-      assert.equal(await reader.$eval("main h1", element => element.textContent), "This link is no longer valid");
+      assert.equal(await reader.$eval("main h1", element => element.textContent), "This link no longer works");
       assert.equal(await reader.$("main iframe"), null);
       assert.equal(await reader.$("main [data-artifact-version]"), null);
     }

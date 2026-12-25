@@ -33,7 +33,7 @@ export function canStopSharing(link: LinkState) {
 
 export const roleLabel: Record<EffectiveShareRole, string> = {
   viewer: "Can view", commenter: "Can comment", editor: "Can edit", "site-admin": "Can manage",
-  "tenant-admin": "Workspace admin · full access", owner: "Owner",
+  "tenant-admin": "Manages the workspace · full access", owner: "Owner",
 };
 export const roleVerb: Record<ShareRole, string> = { viewer: "view", commenter: "comment", editor: "edit", "site-admin": "manage" };
 
