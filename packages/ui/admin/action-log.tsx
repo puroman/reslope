@@ -13,6 +13,8 @@ const ACTION_LABELS: Record<AdminLogEntry["action"], string> = {
   "site.delete": "Deleted site",
   "site.undelete": "Restored deleted site",
   "site.download": "Downloaded site",
+  "site.access_view": "Looked at who can open a site",
+  "site.access_change": "Changed who can open a site",
   "site.view": "Opened a non-public site",
   "maintenance.purge_deleted": "Purged deleted sites",
   "maintenance.sweep_uploads": "Swept upload sessions",
