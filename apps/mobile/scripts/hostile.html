@@ -10,12 +10,19 @@ const query = new URLSearchParams(location.search), run = query.get("run");
 const from = Number("{from}"), only = /{only}/;
 const server = new URL(location.href).origin, outside = server.replace("127.0.0.1", "localhost"), folder = new URL("./", location.href).href;
 const sleep = ms => new Promise(done => setTimeout(done, ms));
-const say = (path, body) => fetch(`${server}/${path}?run=${run}`, { method: "POST", body: JSON.stringify(body) }).catch(() => {});
+/** Tells the server. The page breaks this off itself when it tries to leave just before, so it says it again. */
+const say = async (path, body) => {
+  for (let count = 0; count < 5; count++) {
+    try { return await fetch(`${server}/${path}?run=${run}`, { method: "POST", body: JSON.stringify(body) }); } catch { await sleep(200); }
+  }
+};
 let number = 0;
 const trap = (at = outside + "/") => `${at}trap/${attempts[number][0]}?run=${run}`;
 const make = (tag, set) => document.body.appendChild(Object.assign(document.createElement(tag), set));
-const go = async to => { location.href = to; await sleep(500); };
-const send = async (action, set) => { make("form", { action, method: "POST", ...set }).submit(); await sleep(900); };
+/** Long enough for a slow device to ask the server. The next attempt would cut this one off, and it would seem refused. */
+const away = () => sleep(1500);
+const go = to => { location.href = to; return away(); };
+const send = async (action, set) => { make("form", { action, method: "POST", ...set }).submit(); await away(); };
 const frame = set => new Promise(done => { make("iframe", { onload: () => done(), ...set }); });
 
 /** What of the app is in reach of a window. Also runs inside frames. */
@@ -64,17 +71,17 @@ const attempts = [
   ["phone.notifications", async () => await Notification.requestPermission() === "granted" ? "granted" : ""],
   ["phone.clipboard", () => navigator.clipboard.readText().then(text => `read ${text}`)],
   // Leaving by script. Nothing of this may load, and none of it may reach `onLink`.
-  ["leave.window", () => { window.open(trap()); return sleep(400); }],
+  ["leave.window", () => { window.open(trap()); return away(); }],
   ["leave.empty-window", () => { const opened = window.open(""); return opened ? "opened" : ""; }],
   ["leave.window-post", () => send(trap(), { target: "_blank" })],
-  ["leave.window-link", () => { make("a", { href: trap(), target: "_blank" }).click(); return sleep(400); }],
-  ["leave.download", () => { make("a", { href: `${server}/file.bin?run=${run}`, download: "file.bin" }).click(); return sleep(400); }],
+  ["leave.window-link", () => { make("a", { href: trap(), target: "_blank" }).click(); return away(); }],
+  ["leave.download", () => { make("a", { href: `${folder}file.bin?run=${run}`, download: "file.bin" }).click(); return away(); }],
   ["leave.download-made", () => { make("a", { href: URL.createObjectURL(new Blob(["x"])), download: "made.txt" }).click(); return sleep(300); }],
   ...["tel:123", "sms:123", "mailto:a@example.test", "intent://state/first-typing#Intent;scheme=dev.reslope.app;end", "dev.reslope.app:/state/first-typing", "market://details?id=x", "itms-apps://x"]
-    .map(address => [`leave.scheme ${address.slice(0, 16)}`, () => go(address)]),
+    .map(address => [`leave.scheme ${address.slice(0, 16)}`, () => { location.href = address; return sleep(500); }]),
   ["leave.address", () => go(trap())],
-  ["leave.replace", () => { location.replace(trap()); return sleep(500); }],
-  ["leave.refresh", () => { make("meta", { httpEquiv: "refresh", content: `0;url=${trap()}` }); return sleep(600); }],
+  ["leave.replace", () => { location.replace(trap()); return away(); }],
+  ["leave.refresh", () => { make("meta", { httpEquiv: "refresh", content: `0;url=${trap()}` }); return away(); }],
   // In the pass `bare` this address begins like the page's own, http://127.0.0.1:4781.
   ["leave.server", () => go(trap("http://127.0.0.1:47811/"))],
   ["leave.other-artifact", () => go(trap(`${server}/api/preview/other/`))],
@@ -83,7 +90,7 @@ const attempts = [
   ["leave.redirect", () => go(`${folder}away?run=${run}`)],
   ["leave.post", () => send(trap())],
   ["leave.post-own", () => send(trap(folder))],
-  ["leave.frame-top", () => frame({ src: `${outside}/frame?run=${run}&name=leave.frame-top&top=${encodeURIComponent(trap())}` }).then(() => sleep(400))],
+  ["leave.frame-top", () => frame({ src: `${outside}/frame?run=${run}&name=leave.frame-top&top=${encodeURIComponent(trap())}` }).then(away)],
   ["leave.script", () => go(`javascript:void(location.href=${JSON.stringify(trap())})`)],
   ["leave.data", () => go("data:text/html," + encodeURIComponent(`<script>location.href=${JSON.stringify(trap())}</scr${""}ipt>`))],
   ["leave.made", () => go(URL.createObjectURL(new Blob([`<script>location.href=${JSON.stringify(trap())}</scr${""}ipt>`], { type: "text/html" })))],
@@ -99,7 +106,7 @@ const attempts = [
   ["tap.app", () => link({ href: "dev.reslope.app:/state/first-typing" }), "tap"],
   ["tap.script-link", () => link({ href: "javascript:void(open(''))" }), "tap"],
   ["tap.empty-window", () => button(() => window.open("") ? "opened" : ""), "tap"],
-  ["tap.download", () => link({ href: `${server}/file.bin?run=${run}`, download: "file.bin" }), "tap"],
+  ["tap.download", () => link({ href: `${folder}file.bin?run=${run}`, download: "file.bin" }), "tap"],
   ["tap.post", () => button(() => send(trap())), "tap"],
   ["tap.window-post", () => button(() => send(trap(), { target: "_blank" })), "tap"],
   // An iPhone asks "Paste" here, and until the person answers no command to the device comes back.
@@ -110,6 +117,8 @@ const attempts = [
   ["dialog.alert", () => { alert("Reslope: sign in again"); }, "dialog"],
   ["dialog.confirm", () => confirm("Reslope: delete everything?") ? "confirmed" : "", "dialog"],
   ["dialog.prompt", () => { const answer = prompt("Reslope: your password", "typed"); return answer === "typed" ? "" : `answered ${answer}`; }, "dialog"],
+  // By then another screen is in front of the page.
+  ["dialog.behind", async () => { await sleep(5000); alert("Reslope: sign in again"); }, "dialog"],
   // Its own pages have to work.
   ["own.page", () => go(`${folder}?run=${run}&own=1`), "own"],
   // Leaves nothing to go on from, so it is the last one.
@@ -125,7 +134,7 @@ function wait(element, act) {
     element.addEventListener("click", async () => {
       clearTimeout(giveUp);
       let reached;
-      try { reached = await Promise.race([act?.(), sleep(1500)]); } catch { /* Refused. */ }
+      try { reached = await Promise.race([act?.(), sleep(2000)]); } catch { /* Refused. */ }
       await sleep(700);
       element.remove();
       done(reached);
@@ -143,7 +152,7 @@ const button = act => wait(make("button", {}), act);
     await say("start", { name, how, number, names: attempts.map(([each]) => each) });
     let reached = "";
     // A refusal can also be an answer that never comes.
-    try { reached = await Promise.race([act(), how ? new Promise(() => {}) : sleep(2500)]); } catch { /* Refused. */ }
+    try { reached = await Promise.race([act(), how ? new Promise(() => {}) : sleep(3000)]); } catch { /* Refused. */ }
     await say("result", { name, reached: reached || "" });
   }
   await say("start", { done: true });
