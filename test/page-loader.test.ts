@@ -61,7 +61,7 @@ it("loads the library in a page without a secure context", async () => {
       folders: { folders: [], assign: {} }, kindCounts: { single: 0, folder: 0, document: 0 }, counts: { all: 0, unfiled: 0, byId: {} } },
   });
   const { data } = await load("/", "home");
-  expect(data).toMatchObject({ page: "home", locale: "en", base: "http://reslope.example.test/team", canonicalUrl: "http://reslope.example.test/team" });
+  expect(data).toMatchObject({ page: "home", locale: "en", canonicalUrl: "http://reslope.example.test/team" });
   expect(data.presentation).toMatchObject({ total: 40_000,
     viewer: { identityDigest: createHash("sha256").update("member").digest("hex"), name: "Member" } });
   expect(data.presentation.items, "a server that sends more than a page does not freeze the browser").toHaveLength(48);

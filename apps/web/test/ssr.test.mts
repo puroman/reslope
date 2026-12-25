@@ -146,8 +146,8 @@ for (const basePath of ["", "/team/artifacts"]) {
     assert.match(downHtml, /Try again/);
     assert.doesNotMatch(downHtml, /Synthetic internal details/);
     // Agents still find their guide in the source and in the answer, but a person does not read about it.
-    assert.match(downHtml, /<meta name="artifact-agent-help" content="[^"]*for-agents\.md[^"]*"/);
-    assert.doesNotMatch(downHtml.slice(downHtml.indexOf("<body")).replace(/<script[\s\S]*?<\/script>/g, ""), /Agent access|for-agents\.md/);
+    assert.match(downHtml, /<meta name="artifact-agent-help" content="To connect an agent, add [^" ]*\/mcp /);
+    assert.doesNotMatch(downHtml.slice(downHtml.indexOf("<body")).replace(/<script[\s\S]*?<\/script>/g, ""), /Agent access|device\/start/);
   });
 }
 
@@ -660,7 +660,7 @@ for (const basePath of ["", "/migration"]) {
     assert.match(account, /<html lang="en"/);
     assert.match(account, /<h1[^>]*>Settings<\/h1>/);
     for (const id of ["appearance", "new-artifacts", "apps"]) assert.ok(account.includes(`<section id="${id}"`), id);
-    assert.ok(account.includes(basePath + "/?scope=owned"));
+    assert.ok(account.includes('id="feed-scope-owned"'), "the places of the library stay beside it");
 
     for (const [old, tab] of [["/me/sharing", "sharing"], ["/me/claim", "claim"]]) {
       const moved = await fetch(base + old + "?lang=en", { ...signedIn, redirect: "manual" });
@@ -807,8 +807,9 @@ test("one web build follows each instance name across the shell and install meta
     api.setDisplayName(name);
     const home = await (await fetch(origin + "/")).text();
     assert.ok(home.includes(`id="signin-landing-title">${name}</h1>`));
-    assert.ok(home.includes(`aria-label="${name} home"`));
-    assert.ok(home.includes(`artifacts with ${name}.`));
+    const guide = await (await fetch(origin + "/for-agents")).text();
+    assert.ok(guide.includes(`aria-label="${name} home"`));
+    assert.ok(guide.includes(`artifacts with ${name}.`));
     assert.ok(home.includes(`property="og:site_name" content="${name}"`));
     const manifest = await (await fetch(origin + "/manifest.webmanifest")).json();
     assert.equal(manifest.name, name);

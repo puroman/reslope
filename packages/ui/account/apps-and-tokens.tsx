@@ -11,7 +11,7 @@ type Token = { id: string; name: string; createdAt: number; lastUsedAt: number |
 type App = { id: string; clientName: string; clientHost: string | null; scope: string; connectedAt: number; lastUsedAt: number | null };
 type Entry = { path: string; name: string; title: string; details: string[]; lastUsedAt: number | null };
 
-/** The token appears where the button was, which can be below the screen. */
+/** The token stands above the list, which can be off the screen when the button was pressed. */
 function reveal(node: HTMLElement | null) {
   node?.scrollIntoView({ block: "center" });
   node?.focus({ preventScroll: true });
@@ -65,17 +65,18 @@ export default function AppsAndTokens({ accountId, opened }: { accountId: string
   return <PageSection id="apps" title={t("Apps and tokens")} opened={opened} about={t("These can publish and read artifacts as you.")}>
     {error && <Banner announce="assertive" tone="danger">{error}</Banner>}
     <SettingsRows>
+      {secret && <div role="status" tabIndex={-1} ref={reveal} className="token-secret grid gap-2 border-border px-4 py-3 outline-none not-last:border-b">
+        <p className="m-0">{t("Copy this token now. It is shown only once.")}</p>
+        <CommandBlock command={secret} copyLabel={t("Copy token")} />
+        <Button size="sm" className="justify-self-start" onClick={() => setSecret(undefined)}>{t("Done")}</Button>
+      </div>}
       {entries.map(entry => <SettingsItem inline key={entry.path} title={entry.title}
         description={[...entry.details, entry.lastUsedAt ? t("Last used {date}", { date: date(entry.lastUsedAt) }) : t("Never used")].join(" · ")}>
         <Button size="sm" disabled={busy} aria-label={t("Revoke “{name}”", { name: entry.name })} onClick={() => void revoke(entry)}>{t("Revoke")}</Button>
       </SettingsItem>)}
       {unread(apps, t("Could not load your apps."))}
       {unread(tokens, t("Could not load your tokens."))}
-      {secret ? <div role="status" tabIndex={-1} ref={reveal} className="token-secret grid gap-2 border-border px-4 py-3 outline-none not-first:border-t">
-        <p className="m-0">{t("Copy this token now. It is shown only once.")}</p>
-        <CommandBlock command={secret} copyLabel={t("Copy token")} />
-        <Button size="sm" className="justify-self-start" onClick={() => setSecret(undefined)}>{t("Done")}</Button>
-      </div> : <SettingsItem>
+      {!secret && <SettingsItem>
         <Button variant="ghost" size="sm" className="-ms-2" disabled={busy} onClick={() => void create()}><Plus aria-hidden="true" />{t("New token")}</Button>
       </SettingsItem>}
     </SettingsRows>
