@@ -77,6 +77,8 @@ interface PublicationEffects extends Artifact, VersionCapabilities {
   description?: string | null;
   descriptionError?: string;
   visibilityError?: string;
+  /** Not from the server: what a repeated publication could not confirm. */
+  unconfirmed?: string[];
 }
 
 export interface CreatedSite extends PublicationEffects {
@@ -92,6 +94,7 @@ export interface VersionResult extends PublicationEffects {
 }
 
 export interface SiteInfo extends Artifact {
+  description?: string | null;
   status?: ArtifactStatus;
   site: Record<string, unknown> & { visibility?: string; updatedAt?: number; createdAt?: number };
   version: VersionCapabilities & { id: string; createdAt?: number; source?: string; fileCount?: number;

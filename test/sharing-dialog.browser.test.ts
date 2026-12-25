@@ -245,7 +245,58 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await item("View", "radio").click();
     await button("Stop editing by link").click();
     await page.waitForSelector('[role="radio"][aria-label="View"][aria-checked="true"]');
-    expect(api.writes().map(call => call.body)).toEqual([{ viewerAccess: "edit" }, { viewerAccess: "view" }]);
+    expect(api.writes().map(call => call.body)).toEqual([{ viewerAccess: "edit", expectedRevision: 1 }, { viewerAccess: "view", expectedRevision: 2 }]);
+  });
+
+  const restore = async () => {
+    await page.locator("summary").click();
+    await button("Restore default sharing").click();
+    await shows("Restore default sharing?");
+  };
+  const yes = () => page.locator("footer button:last-of-type:not(:disabled)").click();
+  const follow = { policy: { audience: "tenant", comments: true }, source: "folder", sourceId: "f1", sourceName: "Launch" } as const;
+  it.each([
+    ["editing", () => item("Edit", "radio").click(), { revision: 2, policy: { audience: "public", comments: true } }],
+    ["following", restore, { follow: { ...follow, policy: { audience: "public", comments: true } } }],
+  ] as const)("changes nothing when access changed elsewhere while its question was open (%s)", async (_, go, change) => {
+    api.setup({ main: { viewerAccess, follow } });
+    await open();
+    await go();
+    await focusOn("Cancel");
+    api.setup({ main: change });
+    await yes();
+    await shows("It changed elsewhere or couldn't be loaded.");
+    expect(api.writes()).toHaveLength(1);
+    expect(api.main()).toMatchObject({ source: "manual", viewerAccess: { effective: "view" } });
+  });
+
+  it.each([
+    ["editing", () => item("Edit", "radio").click()],
+    ["following", restore],
+  ] as const)("says that nothing changed when it can't ask what the server compares, and tries again (%s)", async (_, go) => {
+    api.setup({ main: { viewerAccess, follow } });
+    await open();
+    api.refuse(504, ({ path }) => path === "/api/v1/instance");
+    await go();
+    await yes();
+    await shows("Could not update permissions. Current settings remain in effect.");
+    expect(await page.evaluate(() => document.body.textContent)).not.toContain("may have been saved");
+    expect(api.writes()).toEqual([]);
+    await button("Try again").click();
+    await shows("Share “Pricing and plans”");
+    expect(api.writes()).toHaveLength(1);
+  });
+
+  it("still changes both on a server that doesn't compare", async () => {
+    api.setup({ main: { viewerAccess, follow }, oldServer: true });
+    await open();
+    await item("Edit", "radio").click();
+    await button("Allow editing").click();
+    await page.waitForSelector('[role="radio"][aria-label="Edit"][aria-checked="true"]');
+    await restore();
+    await yes();
+    await shows("Share “Pricing and plans”");
+    expect(api.writes().map(call => call.body)).toEqual([{ viewerAccess: "edit" }, { action: "follow", expectedRevision: 2 }]);
   });
 
   it.each([

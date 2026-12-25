@@ -290,8 +290,8 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await done("owner", "uploads", "retry", id, "--no-wait")).toMatchObject({ id, reason: null });
     expect(await reslope("owner", "uploads", "status", id, "--wait")).toMatchObject({ code: 1, value: { status: "failed", attempts: 1 } });
     expect(await done("owner", "uploads", "cancel", id, "--yes")).toMatchObject({ cancelled: true });
-    expect(await done("owner", "uploads", "status", id)).toMatchObject({ status: "failed", retryable: false });
-    expect(await reslope("owner", "uploads", "cancel", id, "--yes")).toMatchObject({ code: 1, err: expect.stringContaining("not_open") });
+    for (const command of [["status"], ["cancel", "--yes"]]) expect(await reslope("owner", "uploads", ...command, id)).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("upload_not_found") });
+    expect((await done("owner", "uploads", "list")).uploads).not.toContainEqual(expect.objectContaining({ id }));
   }, 60_000);
 
   it("uploads finds a publication by the key that publish takes", async () => {
@@ -845,5 +845,40 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     write({ version: 1, workspaces: [{ id, members: [{ id: actors.guest.id, role: "member" }] }] });
     const refused = await reslope(operator, "admin", "apply", file, "--yes");
     expect(refused).toMatchObject({ code: 1, value: { changed: false, failed: { code: "guest_account", maybeSaved: false } }, err: expect.stringContaining("is a guest account") });
+  });
+
+  it("admin apply --prune removes the member and the tag group that were deleted from the file", async () => {
+    const { collaborator, team, owner } = actors, file = join(dir, "prune.yaml"), write = (content: unknown) => writeFileSync(file, JSON.stringify(content));
+    const { workspace: { id } } = await workspace("create", "orchard", "Orchard", "--admin", collaborator.id);
+    await workspace("members", "add", id, team.id);
+    await workspace("members", "add", id, owner.id);
+    await admin("tag-groups", "add", "orchard", "--label", "Orchard");
+    const old = await admin("export");
+    const without = (content: typeof old, ...gone: string[]) => ({ ...content, tagGroups: content.tagGroups.filter((row: { name: string }) => row.name !== "orchard"),
+      workspaces: content.workspaces.map((row: { id: string; members: { id: string }[] }) => row.id === id ? { ...row, members: row.members.filter(member => !gone.includes(member.id)) } : row) });
+    const members = async () => (await workspace("members", "list", id)).members.map((row: { userId: string }) => row.userId).sort();
+
+    // The only administrator stays, and so does everybody when the file has no revision or an old one.
+    write(without(old, collaborator.id));
+    expect(await reslope(operator, "admin", "apply", file, "--prune", "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("nobody would be left") });
+    write({ ...without(old, team.id), revision: undefined });
+    expect(await reslope(operator, "admin", "apply", file, "--prune", "--yes")).toMatchObject({ code: 2, err: expect.stringContaining("revision: is missing") });
+    await workspace("rename", id, "Orchard two");
+    write(without(old, team.id));
+    expect(await reslope(operator, "admin", "apply", file, "--prune", "--yes")).toMatchObject({ code: 4, err: expect.stringContaining("export again") });
+    expect(await members()).toEqual([collaborator.id, owner.id, team.id].sort());
+
+    // The administrator is replaced and removed, and another member goes too.
+    const now = without(await admin("export"), collaborator.id, team.id), orchard = now.workspaces.find((row: { id: string }) => row.id === id);
+    orchard.members[0].role = "admin";
+    write(now);
+    expect(await admin("apply", file, "--prune", "--dry-run")).toMatchObject({ peopleRemoved: 2, revision: now.revision });
+    const applied = await admin("apply", file, "--prune", "--yes");
+    expect(applied).toMatchObject({ changed: true, peopleRemoved: 2, failed: null, notDone: [], differences: [], onlyOnServer: [] });
+    expect(applied.done.map(({ step }: { step: string }) => step)).toEqual(["tagGroup.remove", "member.role", "member.remove", "member.remove"]);
+    expect(await members()).toEqual([owner.id]);
+    expect((await admin("tag-groups", "list")).tagGroups.map((row: { name: string }) => row.name)).not.toContain("orchard");
+    expect(await admin("diff", file)).toMatchObject({ same: true, differences: [], onlyOnServer: [], revision: applied.revision });
+    expect(await admin("apply", file, "--prune", "--yes")).toMatchObject({ changed: false, done: [], peopleRemoved: 0 });
   });
 });

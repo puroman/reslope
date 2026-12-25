@@ -5,7 +5,7 @@ import type { AppSession, Attempt, Failure, Outcome, Reason, SignIn } from "@res
 export interface Target { baseUrl: string; allowInsecureHttp: boolean; name: string; address: string; connectionId?: string; expected?: string }
 
 /** Where a sign-in is, or how it ended. `off` is a server without any sign-in. */
-export type Step = "starting" | "waiting" | "done" | "off" | Exclude<Reason, "invalid-return" | "signed-out">;
+export type Step = "starting" | "waiting" | "done" | "off" | Exclude<Reason, "invalid-return" | "signed-out" | "already-signed-in">;
 
 /** What the screen may know. The address that the browser opens is not part of it. */
 export interface SigningIn {
@@ -28,6 +28,8 @@ export interface Host {
   listen(arrive: (returned: string) => Promise<boolean>): Promise<{ address: string; close(): void }>;
   openBrowser(address: string): void;
   changed(): void;
+  /** The end of a sign-in, from the return of the browser on. The app does not quit in the middle, and the next sign-in to this server waits for it. */
+  hold(target: Target, work: Promise<unknown>): void;
   /** Runs once the tokens are stored, and opens the person's session. */
   open(connection: Connection, target: Target, added: boolean): Promise<Outcome<AppSession>>;
   /** Shows the server. Never runs for a sign-in that was cancelled. */
@@ -43,7 +45,8 @@ export const nameOf = ({ email, displayName }: Account = {}) => email ?? display
 function ended(failure: Failure): Partial<SigningIn> {
   const { reason } = failure;
   // The connection was removed while the browser was open, or the server took the sign-in back.
-  const step = reason === "signed-out" || reason === "invalid-return" ? "expired" : reason;
+  // `already-signed-in` needs `onlyNew`, which this app does not ask for yet.
+  const step = reason === "signed-out" || reason === "invalid-return" || reason === "already-signed-in" ? "expired" : reason;
   return { step, ...("account" in failure && { account: nameOf(failure.account) }), ...("release" in failure && { release: failure.release }) };
 }
 
@@ -72,15 +75,16 @@ export function createSignInFlow(host: Host) {
     if (server?.can !== "ready") return set({ step: server?.can ?? "offline", release: server?.release });
 
     let attempt: Attempt | null = null;
-    const listener = await host.listen(async returned => {
+    const listener = await host.listen(returned => new Promise((answer, fail) => host.hold(target, take(returned, answer).catch(fail))));
+    async function take(returned: string, answer: (right: boolean) => void) {
       const result = await attempt?.finish(returned);
-      if (!result || !result.ok && result.reason === "invalid-return") return false;
+      if (!result || !result.ok && result.reason === "invalid-return") return answer(false);
       mine.close();
       // The browser gets its answer without waiting for the rest.
-      if (result.ok) void conclude(result.value);
+      answer(true);
+      if (result.ok) await conclude(result.value);
       else set(ended(result));
-      return true;
-    });
+    }
     /** The rest after the approval. Unless all of it works and the person still waits for it, nothing of it stays. */
     async function conclude({ connection, added }: { connection: Connection; added: boolean }) {
       const cancelled = new Promise<null>(done => { mine.close = () => done(null); });
