@@ -116,6 +116,15 @@ export interface ListingPage {
   total?: number; hasMore?: boolean; nextCursor?: string | null; next?: string | null;
 }
 
+/** An artifact in the library as the website lists it. The server's word for work of others is "shared", or "public" if only that opens it. */
+export interface FeedRow extends SiteRow { relationship: "owned" | "shared" | "public"; authorName: string | null; pinned: boolean; description?: string; tags?: string[]; thumbnailVersion?: string }
+export interface FeedAnswer { sites: FeedRow[]; total: number; query: { page: number; folder: string }; folders: FolderState }
+/** What a visitor may see of a shared folder or library. Only "ready" has a name and items. */
+export interface SharedCollection {
+  state: "ready" | "empty" | "login" | "unavailable"; name?: string; owner?: string | null; folders?: { id: string; name: string; count: number }[];
+  items: { slug: string; title: string; folderId: string | null; tenantName: string | null; updatedAt: number; comments: boolean }[];
+}
+
 export type CommentPolicy = "off" | "login" | "members";
 /** `readerAccess`: everyone who can open the artifact may read its comments, unless only members may. */
 export interface CommentSettings { mainPolicy: CommentPolicy; readerAccess: boolean }
@@ -617,6 +626,8 @@ export class ReslopeClient {
   setLifecycle(slug: string, change: LifecycleChange) { return this.put<{ slug: string; status: ArtifactStatus }>(site(slug) + "/lifecycle", change); }
   publicSites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/artifacts", { limit, cursor }); }
   mySites(limit?: number, cursor?: string) { return this.get<ListingPage>("/api/v1/me/artifacts", { limit, cursor }); }
+  feed(params: URLSearchParams) { return this.get<FeedAnswer>("/api/v1/feed?" + params); }
+  collection(token: string) { return this.get<SharedCollection>("/api/v1/collections/" + enc(token)); }
   listFolders() { return this.get<FolderState>("/api/v1/me/folders"); }
   createFolder(name: string) { return this.post<{ folder: Folder }>("/api/v1/me/folders", { name }); }
   renameFolder(id: string, name: string) { return this.request<{ ok: boolean }>("PATCH", "/api/v1/me/folders/" + enc(id), { body: { name } }); }
