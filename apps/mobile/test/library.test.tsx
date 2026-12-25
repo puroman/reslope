@@ -9,7 +9,7 @@ import { ago } from "../src/ago.ts";
 import Start from "../src/app/index.tsx";
 import { loadCover, readArtifacts } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
-import { keptCover, tidyCovers } from "../src/covers.ts";
+import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { DataProvider } from "../src/data.ts";
 import { sampleData } from "../src/samples/data.ts";
 import { setAllowsHttp, useAllowsHttp } from "../src/settings.ts";
@@ -115,7 +115,7 @@ describe("a cover", () => {
     assert.equal(kept().length, 3);
   });
 
-  it("is asked for once and stays on the phone, until there is a new version", async () => {
+  it("stays on the phone under its own version", async () => {
     const alex = await add("alex");
     covers = { a: [png] };
     assert.equal(keptCover(alex, art("a")), undefined);
@@ -145,7 +145,7 @@ describe("a cover", () => {
     const running = loadCover(alex, art("a", "v2"), never);
     await signOut(alex.id);
     late.resolve();
-    await running;
+    await assert.rejects(running);
     assert.deepEqual(kept(), [`cache/covers/${sam.id}/a.v1`]);
   });
 
@@ -163,6 +163,25 @@ describe("a cover", () => {
     body.resolve();
     await running;
     assert.deepEqual(kept(), []);
+  });
+
+  it("is no cover if the server has a newer one, which a later list names", async () => {
+    const alex = await add("alex");
+    covers = { a: [png, { "x-thumbnail-version": "v2" }] };
+    assert.equal(await loadCover(alex, art("a", "v1"), never), undefined);
+    assert.deepEqual(kept(), []);
+    assert.equal(await loadCover(alex, art("a", "v2"), never), `file:///cache/covers/${alex.id}/a.v2`);
+  });
+
+  it("is kept again if the account could not leave the phone", async t => {
+    const alex = await add("alex");
+    t.mock.method(connections, "remove", async () => { throw new Error("The list is locked"); }, { times: 1 });
+    assert.equal(await signOut(alex.id), false);
+    assert.ok(keepCover(alex, art("a"), bytes(png)));
+    phone.stuck = true;
+    assert.equal(await signOut(alex.id), false);
+    phone.stuck = false;
+    assert.ok(keepCover(alex, art("a"), bytes(png)));
   });
 
   it("keeps the account in the list if the phone cannot delete it", async () => {
@@ -267,6 +286,66 @@ describe("the page of a library", () => {
     assert.deepEqual([images().length, pictures().length], [2, 3]);
   });
 
+  it("asks once for a picture that the phone keeps, also after the page was closed", async () => {
+    sites.alex = [site("a", { thumbnailVersion: "v1" })];
+    covers = { a: [png] };
+    await add("alex");
+    await draw();
+    await pull();
+    await act(async () => root.unmount());
+    root = createRoot(document.querySelector("main")!);
+    await draw();
+    assert.deepEqual([images().length, pictures().length, feeds().length], [1, 1, 3]);
+  });
+
+  it("asks once in each round for a picture that the system cannot draw", async () => {
+    sites.alex = [site("a", { thumbnailVersion: "v1" })];
+    covers = { a: [png] };
+    await add("alex");
+    await draw();
+    const damaged = async () => {
+      for (let n = 0; n < 4; n++) await act(async () => { document.querySelector("img")?.dispatchEvent(new window.Event("error")); await settled(); });
+    };
+    await damaged();
+    assert.deepEqual([images(), pictures().length], [[], 1]);
+    await pull();
+    await damaged();
+    assert.deepEqual([images(), pictures().length], [[], 2]);
+    // The file from before is as bad. The new page only learns that from the system.
+    await act(async () => root.unmount());
+    root = createRoot(document.querySelector("main")!);
+    await draw();
+    await damaged();
+    assert.deepEqual([images(), pictures().length], [[], 3]);
+  });
+
+  it("asks again for a picture of shared data with each new list, and shows the earlier one until then", async () => {
+    const shared = { "cache-control": "private, no-store" };
+    sites.alex = [site("a", { thumbnailVersion: "v1" })];
+    covers = { a: [png, shared] };
+    await add("alex");
+    await draw();
+    const [first] = images();
+    const answer = Promise.withResolvers<void>();
+    held = { "alex /api/thumbnails/a": answer.promise };
+    covers = { a: [`${png}new`, shared] };
+    await pull();
+    assert.deepEqual([images(), pictures().length], [[first], 2]);
+    answer.resolve();
+    await wait();
+    const [second] = images();
+    assert.notEqual(second, first);
+    // No answer says nothing about the picture, a 404 does.
+    const { fetch } = phone;
+    phone.fetch = (address, init) => address.includes("thumbnails") ? Promise.reject(new Error("No route")) : fetch(address, init);
+    await pull();
+    assert.deepEqual(images(), [second]);
+    phone.fetch = fetch;
+    covers = {};
+    await pull();
+    assert.deepEqual([images(), pictures().length], [[], 3]);
+  });
+
   it("shows nothing of one account under another on the same server, not even a late answer", async () => {
     sites = { alex: [site("a", { title: "Only for Alex", thumbnailVersion: "v1" })], sam: [site("s", { title: "Only for Sam", thumbnailVersion: "v1" })] };
     covers = { a: [png], s: [png] };
@@ -298,7 +377,7 @@ describe("the page of a library", () => {
     asked = [];
     await draw();
     assert.match(text(), /isn’t encrypted/);
-    assert.equal(await loadCover(alex, art("a"), never), undefined);
+    await assert.rejects(loadCover(alex, art("a"), never));
     assert.equal((await readArtifacts(alex, 0, never)).ok, false);
     assert.deepEqual(asked, []);
   });

@@ -1,5 +1,5 @@
 import { Icon } from "@expo/ui";
-import { Box, DropdownMenuGroup, DropdownMenuItem, DropdownMenuPopup, IconButton, Row, SelectableDropdownMenuItem, Spacer, Text, TextButton } from "@expo/ui/jetpack-compose";
+import { Box, DropdownMenuGroup, DropdownMenuItem, DropdownMenuPopup, IconButton, Row, SelectableDropdownMenuItem, Shape, Spacer, Text, TextButton } from "@expo/ui/jetpack-compose";
 import { background, clip, height, IntrinsicSize, padding, semantics, Shapes, size, weight, width } from "@expo/ui/jetpack-compose/modifiers";
 import { Fragment, useState } from "react";
 import { View } from "react-native";
@@ -10,6 +10,7 @@ import type { MenuItem, MenuProps } from "./menu";
 
 const body = { fontSize: 16, lineHeight: 24 };
 const small = { fontSize: 14, lineHeight: 20 };
+const corners = { topStart: 8, topEnd: 8, bottomStart: 8, bottomEnd: 8 };
 
 export function Menu({ label, icon, about = label, warning, maxWidth, groups }: MenuProps) {
   const colors = useColors();
@@ -20,7 +21,9 @@ export function Menu({ label, icon, about = label, warning, maxWidth, groups }: 
         {icon ? (
           <IconButton onClick={() => setOpen(true)}><Icon name={icons[icon]} size={24} color={colors.foreground} accessibilityLabel={about} /></IconButton>
         ) : (
-          <TextButton onClick={() => setOpen(true)} modifiers={[semantics({ contentDescription: about })]}>
+          // The name begins on the same line as the page below, so all of the button's space is behind it. Round ends would cut into the name.
+          <TextButton onClick={() => setOpen(true)} modifiers={[semantics({ contentDescription: about })]} contentPadding={{ start: 0, end: 24 }}
+            shape={Shape.RoundedCorner({ cornerRadii: corners })}>
             {/* As wide as it wants to be, and then the text gives way, not the arrow. */}
             <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: 4 }} modifiers={[width(IntrinsicSize.Max)]}>
               <Text color={colors.foreground} style={{ fontSize: 22, lineHeight: 28 }} maxLines={1} overflow="ellipsis" modifiers={[weight(1)]}>{label}</Text>
