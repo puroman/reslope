@@ -8,6 +8,7 @@ This file lists the changes people notice in each release: what is new, what is 
 
 - **Publishing several files again with the same key works after the first try stopped and its upload expired.** Before, the server kept answering 404 for up to seven days. ([#273](https://github.com/puroman/reslope/issues/273))
 - **A key is free again once a failed folder or archive has expired.** Before, publishing the same files with the same key was refused for up to seven days. ([#294](https://github.com/puroman/reslope/issues/294))
+- **Publishing again works after the server refused the files and the upload was cancelled.** Before, the same command could say that its key was used with different content. ([#303](https://github.com/puroman/reslope/issues/303))
 
 ## 0.3.5 (2026-12-25)
 

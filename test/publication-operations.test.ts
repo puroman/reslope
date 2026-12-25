@@ -36,6 +36,18 @@ describe("publication operations", () => {
     expect(await rbacQuery("SELECT state,result FROM publish_operations WHERE id=$1", [first.id])).toEqual([{ state: "expired", result: null }]);
   });
 
+  it("lets another request take the key of an attempt that was released, but not of one that only ran out", async () => {
+    const refused = attempt(randomUUID()), other = { ...attempt(refused.id), fingerprint: "other" };
+    await claim(refused);
+    await expect(claim(other, NOW + LEASE_MS)).rejects.toMatchObject({ code: "idempotency_conflict" });
+    await rbacTransaction(q => releaseOperation(q, refused));
+    expect(await claim(other)).toBeNull();
+    await expect(complete(refused, "refused")).rejects.toMatchObject({ code: "operation_superseded" });
+    await expect(claim(refused, NOW + LEASE_MS)).rejects.toMatchObject({ code: "idempotency_conflict" });
+    await complete(other, "other");
+    expect(await claim({ ...attempt(refused.id), fingerprint: "other" })).toMatchObject({ result: '"other"' });
+  });
+
   it("finds an operation only for its owner, and judges it by the time after the row was read", async () => {
     const running = attempt(randomUUID());
     await claim(running);

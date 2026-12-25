@@ -67,13 +67,16 @@ export async function claimOperation(
     throw new OperationError("Publication is still in progress; retry the same key", "operation_in_progress");
   }
   if (row.state === "expired") throw new OperationError("The seven-day recovery window has expired; inspect the artifact before starting a new operation", "operation_expired", 410);
-  if (row.fingerprint !== attempt.fingerprint) throw new OperationError("This Idempotency-Key was already used with different content or parameters", "idempotency_conflict");
+  // A released attempt ended without publishing, so its key may serve another request.
+  const released = row.state === "running" && Number(row.lease_until) === 0;
+  if (row.fingerprint !== attempt.fingerprint && !released) throw new OperationError("This Idempotency-Key was already used with different content or parameters", "idempotency_conflict");
   const operation = describe(row, now);
   if (operation.state === "completed") return operation;
   if (operation.state === "running") throw new OperationError("Publication is still in progress; query operation status or retry the same key later", "operation_in_progress");
   const taken = await q(
-    "UPDATE publish_operations SET lease=$1,lease_until=$2 WHERE id=$3 AND lease=$4 AND state='running' AND lease_until<=$5 RETURNING id",
-    [attempt.lease, leaseUntil, attempt.id, String(row.lease), now],
+    `UPDATE publish_operations SET lease=$1,lease_until=$2,fingerprint=$6,client_fingerprint=$7
+      WHERE id=$3 AND lease=$4 AND state='running' AND lease_until<=$5 RETURNING id`,
+    [attempt.lease, leaseUntil, attempt.id, String(row.lease), now, attempt.fingerprint, attempt.clientFingerprint],
   );
   if (taken.length) return null;
   throw new OperationError("Publication state changed; query operation status or retry the same key", "operation_in_progress");

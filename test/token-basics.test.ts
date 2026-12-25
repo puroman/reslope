@@ -403,6 +403,18 @@ describe("Giving up an upload", () => {
     expect(await rbacQuery("SELECT state FROM publish_operations WHERE lease=$1", [lease])).toEqual([{ state: "running" }]);
   });
 
+  it("accepts the key of a refused submission for the next upload, but not once one was published", async () => {
+    const { headers } = await member(), keyed = { ...headers, "idempotency-key": randomUUID() };
+    const commit = (id: string) => send("POST", `uploads/${id}/commit`, keyed, {});
+    const { versionId: empty } = await made("POST", "uploads", headers, { title: "Transect" });
+    expect((await commit(empty)).status).toBeGreaterThanOrEqual(400);
+    expect(await cancel(empty, headers)).toEqual([200, true]);
+    const next = await upload(headers), other = await upload(headers);
+    expect(await commit(next.id)).toMatchObject({ status: 201, json: { versionId: next.id } });
+    expect((await commit(next.id)).json.versionId).toBe(next.id);
+    expect(brief(await commit(other.id))).toEqual([409, "idempotency_conflict"]);
+  });
+
   it("preserves a completed publication even if a failed job still names its lease", async () => {
     const { id: ownerId, headers } = await member(), key = randomUUID();
     const publish = () => made("POST", "artifacts", { ...headers, "idempotency-key": key }, draft);
