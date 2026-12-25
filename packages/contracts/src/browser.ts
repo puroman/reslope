@@ -113,7 +113,6 @@ export interface ArtifactMetadata {
   forkData?: boolean;
   dataCopyAllowed?: boolean;
   liveSetup?: true;
-  editorAction?: "edit" | "new-version";
   publicCard?: { description: string | null; imageKey: string | null };
   version: { id: string };
 }

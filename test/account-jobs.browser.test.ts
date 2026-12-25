@@ -16,7 +16,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
     if (list(call)) return [200, { jobs: [{
       versionId: "ver_one", status, title: "Research notes", stage: status, attempts: 1,
       generation: "first", processedFiles: 3, totalFiles: 5, retryable: true, expiresAt: Date.now() + 60000,
-      result: status === "completed" ? { slug: "notes", editToken: "synthetic" } : undefined,
+      result: status === "completed" ? { slug: "notes" } : undefined,
     }] }];
     if (submit(call)) { claimed = true; return [200, { adopted: 1 }]; }
     if (call.path === "/api/v1/me/adopt") return [200, { sites: claimed ? [] : [{ id: "site_draft", slug: "draft", title: "Browser draft" }] }];
@@ -152,7 +152,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
     expect(await page.$("main [role=alert]")).toBeNull();
   });
 
-  it("drops a delayed job result before saving its edit token after another tab signs out", async () => {
+  it("drops a delayed job result after another tab signs out", async () => {
     await open();
     await page.waitForSelector(row);
     const slow = api.hold(list);
@@ -164,8 +164,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Account tasks and ownership", () => {
       account = null;
       slow.release();
       await page.waitForFunction(() => document.querySelector(".session-guard")?.getAttribute("data-state") === "checking");
-      await page.waitForFunction(() => !document.querySelector("[data-job-id]") || localStorage.getItem("sites:editToken:notes"));
-      expect(await page.evaluate(() => localStorage.getItem("sites:editToken:notes"))).toBeNull();
+      await page.waitForFunction(() => !document.querySelector("[data-job-id]"));
       expect(await page.$(row)).toBeNull();
     } finally { account = "sam"; check.release(); }
   });
