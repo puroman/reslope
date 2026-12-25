@@ -6,7 +6,7 @@ import type { AdminAccount, AdminLogRow, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, describe, EXIT, usage } from "./outcome.js";
 
-const who = "From the command line, only the operator token administers a server: put its RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Accounts in RESLOPE_ADMIN_EMAILS administer it in the browser.";
+const who = "From the command line, only the operator token administers a server: put its RESLOPE_PUBLISH_API_TOKEN into RESLOPE_TOKEN. Accounts with a verified address in RESLOPE_ADMIN_EMAILS administer it in the browser.";
 const PAGE = 200;
 
 /** What an administrator needs of an account. The server sends more. */
@@ -104,8 +104,12 @@ export function administration({ program, io, client, emit, json, next, confirma
   }
 
   /** Sends a change. Without a clear answer nobody knows whether it was saved. */
-  async function save<T>(send: () => Promise<T>) {
-    try { return await send(); }
+  async function save<T extends object>(send: () => Promise<T>) {
+    try {
+      const saved = await send();
+      if (!Object.keys(saved).length) throw new Error(t("The server sent an empty answer."));
+      return saved;
+    }
     catch (error) {
       const status = answer(error)?.status;
       if (status !== undefined && status < 500 && status !== 408) throw error;
@@ -190,6 +194,10 @@ export function administration({ program, io, client, emit, json, next, confirma
   async function setDisabled(c: ReslopeClient, before: AdminAccount, disabled: boolean, reason?: string) {
     try {
       const { user: { disabledAt, disabledReason } } = await save(() => c.setUserDisabled(before.id, disabled, reason));
+      if (disabled !== (disabledAt !== null)) throw new CliError([
+        disabled ? t("The account was disabled, and somebody else enabled it again.") : t("The account was enabled, and somebody else disabled it again: {reason}", { reason: disabledReason ?? t("(no reason)") }),
+        t("Earlier sign-ins, personal tokens and connected apps stay ended."),
+      ].join(" "), EXIT.changed);
       return { row: { ...before, disabledAt, disabledReason }, changed: true };
     } catch (error) {
       if (answer(error)?.status !== 400) throw error;
@@ -207,7 +215,7 @@ export function administration({ program, io, client, emit, json, next, confirma
   users.command("disable").description(t("Disable an account: end every sign-in, token and connected app of the person, and refuse new ones"))
     .argument("<person>", person).requiredOption("--reason <text>", t("why; the person sees it when they try to sign in, and the log keeps it"), checkReason)
     .option("--dry-run", t("show the account and what would happen, and send no change")).option("--yes", t("do it without asking"))
-    .addHelpText("after", t("Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Artifacts stay online, with their links. Enabling the account later does not bring the sign-ins, tokens and apps back. The server refuses to disable an administrator in RESLOPE_ADMIN_EMAILS and the only active administrator of a workspace."))
+    .addHelpText("after", t("Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Artifacts stay online, with their links. Enabling the account later does not bring the sign-ins, tokens and apps back. The server refuses to disable an administrator (a verified address in RESLOPE_ADMIN_EMAILS) and the only active administrator of a workspace."))
     .action((name: string, { reason, dryRun, yes }: { reason: string; dryRun?: true; yes?: true }) => {
       const confirm = confirmation(yes ?? dryRun);
       return asAdmin(async c => {
@@ -220,6 +228,9 @@ export function administration({ program, io, client, emit, json, next, confirma
             unchecked: t("The server refuses this for the only active administrator of a workspace.") });
         }
         await confirm([t("Disable {account}?", { account: accountName(before) }), ...effects]);
+        // Somebody may take the time to answer, and an address can move to another account meanwhile.
+        const now = yes ? before : await account(c, name);
+        if (now.id !== before.id) throw new CliError(t("{name} belongs to another account now: {account}. Nothing was changed.", { name, account: accountName(now) }), EXIT.changed);
         const { row, changed } = await setDisabled(c, before, true, reason);
         if (changed) report({ title, before, after: row, effects });
         else unchanged(row, row.disabledReason === reason ? undefined : kept);
