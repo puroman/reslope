@@ -2,14 +2,13 @@ import { Button, ButtonLink, ConfirmProvider, Dialog, LucideProvider, Menu, Menu
 import { cn } from "@reslope/ui/cn";
 import "@reslope/ui/reader/reader.css";
 import "./floating-reader.css";
-import { DataCopySettings } from "@reslope/ui/reader/fork-data-dialog";
 import { ReaderLivePanel } from "./reader-live-panel";
 import { ReaderIndicator, spotClass, spotHeight, useReaderSpot } from "./reader-indicator";
 import { stageWrapClass, viewerClass } from "./reader-frame";
 import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type CSSProperties, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useRevalidator } from "react-router";
-import { ArrowLeft, Database, Download, Ellipsis, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
+import { ArrowLeft, Download, Ellipsis, History, Link2, Pencil, Pin, PinOff, Radio, Share, Trash2, X } from "lucide-react";
 import SiteDeleteDialog from "@reslope/ui/reader/site-delete-action";
 import VersionUpload from "@reslope/ui/upload/version-upload";
 import { PREVIEW_INTERACTION_EVENT, PREVIEW_SCROLL_EVENT, type ArtifactMetadata, type ReaderVersion } from "@reslope/contracts/browser";
@@ -63,7 +62,7 @@ function VersionLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>
   return <Link to={href} state={state} {...props} />;
 }
 
-type Surface = "menu" | "versions" | "rename" | "download" | "delete" | "copying";
+type Surface = "menu" | "versions" | "rename" | "download" | "delete";
 
 export function ArtifactPage(props: ArtifactPageProps) {
   return <LucideProvider><ConfirmProvider><ArtifactReader {...props} /></ConfirmProvider></LucideProvider>;
@@ -282,7 +281,6 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
   const pick = (next: Surface) => () => setSurface(next);
   /** What closes late takes only itself away, not what the reader opened since. */
   const show = (name: Surface) => (open: boolean) => setSurface(now => open ? name : now === name ? undefined : now);
-  const mayCopy = !shareToken && artifact.dataCopyAllowed !== undefined;
   const menu = <>
     {(level || freshness || Boolean(details?.participants?.length)) && <div role="presentation" className="reader-access grid gap-1.5 px-2 py-1.5">
       {level && <span className="flex items-center gap-2 [&>svg]:flex-none [&>svg]:text-muted-foreground"><AccessIcon size={16} aria-hidden="true" />{level}</span>}
@@ -298,9 +296,8 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
       {permissions?.canRename && <MenuItem label={t("Rename")} icon={<Pencil size={16} />} onClick={pick("rename")} />}
       {permissions?.canDelete && <MenuItem label={t("Delete")} tone="danger" icon={<Trash2 size={16} />} onClick={pick("delete")} />}
     </>}
-    {(liveSetup || mayCopy) && <Separator />}
+    {liveSetup && <Separator />}
     {liveSetup && <MenuItem label={t("Connections")} icon={<Radio size={16} />} onClick={() => setLiveOpen(true)} />}
-    {mayCopy && <MenuItem label={t("Copying data")} icon={<Database size={16} />} onClick={pick("copying")} />}
   </>;
   const versionList = <VersionHistory slug={slug} list={list} selected={selectedVersion} href={({ id }) => versionHref(id)} Link={VersionLink}
     onChoose={follow}
@@ -318,10 +315,6 @@ function ArtifactReader({ artifact, previewFile, shareToken, shareMode, collecti
         {preview}
       </div>
     </div>
-    {surface === "copying" && artifact.dataCopyAllowed !== undefined &&
-      <DataCopySettings slug={slug} title={title} allowed={artifact.dataCopyAllowed} request={request}
-        onSaved={() => { closeSurface(); refresh(); setMessage(t("Data settings saved.")); }}
-        onClose={closeSurface} restoreFocus={() => moreTrigger.current ?? toggle.current} />}
     {surface === "rename" && <RenameDialog slug={slug} title={title} onSaved={() => { refresh(); setMessage(t("Renamed")); }} onClose={closeSurface} finalFocus={moreTrigger} />}
     {surface === "delete" && <SiteDeleteDialog slug={slug} title={title} onClose={closeSurface} onDeleted={() => { void navigate("/"); }} />}
     {surface === "download" && createPortal(<DownloadDialog slug={slug} request={request} versionId={selectedVersion} onClose={closeSurface} />, document.body)}

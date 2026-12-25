@@ -339,10 +339,11 @@ async function start() {
 
   /** Brings the views, the menu bar and the strip in line with the list. A view that stays is not touched. */
   async function update() {
-    const current = await servers.current();
+    const current = await servers.current(), kept = !!current && !!await servers.kept.get(current.id);
     if (window.isDestroyed()) return;
+    // Nothing waits from here until the view is in `views`. Else two updates at once would open the server twice.
     if (current && !views.has(current.id)) {
-      const { id } = current, kept = !!await servers.kept.get(id);
+      const { id } = current;
       const server: ServerView = createServerView(isolated, current, partition(current, kept), {
         inFront: () => server.view === front(),
         reached: () => reached(current.baseUrl),

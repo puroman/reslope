@@ -26,10 +26,13 @@ const refused = (problem: Problem["problem"], address: string) => <OpenLibrary i
 const waiting = (reason: "closed" | "declined" | "offline") => <SignInWaiting address={servers.team.host} problem={{ ok: false, reason }} onOpen={() => {}} onCancel={() => {}} />;
 
 /** The library that is open, as the first page shows it. */
-function Current({ signedIn }: { signedIn?: boolean }) {
+function Current({ signedIn, searchFor }: { signedIn?: boolean; searchFor?: string }) {
   const { current } = useData().accounts;
-  return <Library key={current!.id} library={current!} signedIn={signedIn} onAccount={() => {}} onSettings={() => {}} onFolder={() => {}} />;
+  return <Library key={current!.id} library={current!} signedIn={signedIn} searchFor={searchFor} onAccount={() => {}} onSettings={() => {}} onFolder={() => {}} />;
 }
+
+/** What opens search: the field of an iPhone, Android's button. */
+const search = Platform.OS === "ios" ? "Search Team" : "Search";
 
 /** An Android dialog hides the page with its id, so this one opens after a tap. */
 function Leaving() {
@@ -93,6 +96,9 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "library-problem": { screen: <Current />, ...answer("refused") },
   "library-folder": { screen: <FolderPage library={team} folder={{ id: "harbour", name: "Harbour" }} /> },
   "library-folders": { screen: <Current />, tap: ["Folders", "Finance, 1 artifact"] },
+  "library-search": { screen: <Current />, tap: [search, "Recently opened"] },
+  "library-results": { screen: <Current searchFor="northwind" />, tap: [search, "Customer interview notes, Lena Fischer, 9 days ago"] },
+  "library-none": { screen: <Current searchFor="inventory" />, tap: [search, "No results for “inventory”"] },
   // Short, so that the end is on the screen.
   "library-tail": { screen: <Current />, data: { readArtifacts: async (_, page) => page ? { ok: false, reason: "offline" } : { ok: true, more: true, pinned: [], items: library("team").items.slice(-1) } } },
   "reader-controls": { screen: <Reader dark={false} /> },

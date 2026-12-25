@@ -6,7 +6,7 @@ import { administerConfig } from "./admin-config.js";
 import { administerFile } from "./admin-file.js";
 import { administerServer } from "./admin-server.js";
 import { adminTools, checkCursor, checkReason, count, everyRow, flag, PAGE, searchText, size, when } from "./admin-shared.js";
-import { quote, range } from "./arguments.js";
+import { quote, range, reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { AdminAccount, AdminLogRow, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
@@ -71,7 +71,7 @@ export function administration(session: Session) {
     return found[0];
   }
 
-  admin.command("status").description(t("Show accounts, artifacts, storage, warnings and errors of the server's setup, and the last administrative actions"))
+  reads(admin.command("status")).description(t("Show accounts, artifacts, storage, warnings and errors of the server's setup, and the last administrative actions"))
     .addHelpText("after", t("Warnings and errors of the setup do not change the exit code: it is 0 when the server answered. With --json, look at runtime.warnings and runtime.errors."))
     .action(() => asAdmin(async c => {
       const { overview, runtime, recent } = await c.adminOverview();
@@ -93,7 +93,7 @@ export function administration(session: Session) {
       });
     }));
 
-  admin.command("log").description(t("Show what administrators did on this server, newest first"))
+  reads(admin.command("log")).description(t("Show what administrators did on this server, newest first"))
     .option("--target <id>", t("only this account (user ID or email address), or this artifact or maintenance task (ID as the log shows it)"))
     .option("--limit <n>", t("how many entries (1-500, default 100)"), range(500, "limit must be an integer from 1 to 500"))
     .addHelpText("after", t("The log has no pages. To see older entries, use --limit 500 or name a --target. A change of somebody's default workspace is always recorded with that workspace; older servers do not show it here."))
@@ -111,7 +111,7 @@ export function administration(session: Session) {
 
   const users = admin.command("users").description(t("Find accounts, disable and enable them, and set their default workspace"));
   const person = t("email address or user ID");
-  users.command("list").description(t("List accounts with their workspaces, number of artifacts, storage, last sign-in and state"))
+  reads(users.command("list")).description(t("List accounts with their workspaces, number of artifacts, storage, last sign-in and state"))
     .option("--query <text>", t("only accounts with this text in their address or name"))
     .addOption(new Option("--sort <order>", t("last sign-in, storage or number of artifacts, highest first (default recent)")).choices(["recent", "storage", "artifacts"]))
     .option("--disabled", t("only disabled accounts"))
