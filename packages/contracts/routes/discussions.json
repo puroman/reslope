@@ -741,15 +741,34 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "activity",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Include recent likes if permitted."
           }
         ],
         "security": [
           {},
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
@@ -780,10 +799,19 @@
         "security": [
           {},
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
           }
         ],
         "responses": {
@@ -795,6 +823,40 @@
           },
           "404": {
             "description": "The requested resource is unavailable."
+          },
+          "400": {
+            "description": "Invalid like request."
+          },
+          "401": {
+            "description": "Invalid credential or origin."
+          },
+          "413": {
+            "description": "Request exceeds 64 KiB."
+          },
+          "429": {
+            "description": "Too many changes."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "liked"
+                ],
+                "properties": {
+                  "liked": {
+                    "type": "boolean"
+                  },
+                  "activity": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
           }
         }
       }
