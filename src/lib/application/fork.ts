@@ -109,8 +109,7 @@ export const POST = answer(async (request, slug) => {
 
   const { anonId, cookie } = ensureAnonId(request);
   const actor = resolveActor({ ...resolveViewer(request, session), anonId });
-  const owner = session
-    ? { ownerId: session.userId, tenantId: request.headers.get("x-artifact-tenant") || undefined } : { anonOwnerId: anonId };
+  const owner = { tenantId: request.headers.get("x-artifact-tenant") || undefined, ...(session ? { ownerId: session.userId } : { anonOwnerId: anonId }) };
   const copyData = input.data === "copy"
     ? (from: Site, siteId: string) => stageForkData(request, from, siteId, input.version_id ?? source) : undefined;
   const forked = await forkSite(slug, owner, apiAuditContext(request, actor), site.currentVersionId, copyData, source);
