@@ -10,7 +10,6 @@ import { packageJobContext } from "@/lib/package-job-context";
 import { packageJobStatus, readablePackageJob } from "@/lib/package-jobs";
 import type { PackageProgress } from "@/lib/package-processing";
 import { giveUpFailedJob } from "@/lib/packages/jobs";
-import { OPERATION_RETENTION_MS } from "@/lib/publishing/operations";
 import { getUploads, safeRelativePath } from "@/lib/storage";
 import {
   assertUploadClaim, assertUploadComplete, claimUpload, discardUploadSession, getUploadSession, ownerKeyFor, recordUploadedFile, type UploadSession,
@@ -151,9 +150,9 @@ export async function cancelUpload(request: Request, id: string) {
       if (operation) await q("DELETE FROM publish_operations WHERE id=$1 AND lease=$2 AND state='running' AND owner_key=$3",
         [operation.id, operation.lease, key]);
       // Only an upload opening saves this exact answer. A published version also has a slug. The time only keeps the search short.
-      await q(`DELETE FROM publish_operations WHERE expires_at BETWEEN $3 AND $4
+      await q(`DELETE FROM publish_operations WHERE expires_at>=$3
         AND owner_key=$1 AND state='completed' AND http_status=201 AND result=$2`,
-      [key, JSON.stringify({ versionId: id }), Date.now(), upload.createdAt + OPERATION_RETENTION_MS]);
+      [key, JSON.stringify({ versionId: id }), Date.now()]);
     });
     if (!await discardUploadSession(id)) throw uploadBusy();
     return { cancelled: true };
