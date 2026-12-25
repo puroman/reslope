@@ -119,7 +119,7 @@ index 209b85525f0ceadae168b7575de00eafe4dba1d0..46d069f0661d69919f18a4e454e56b50
            webView,
            code,
 diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
-index f83033b3597a425da159555233bacce250ccfce0..191d6377c2d649d5becc890f4216b81f04efbf0e 100644
+index f83033b3597a425da159555233bacce250ccfce0..2dcb722ea84ef32ee6b601719c041d35828159ed 100644
 --- a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 +++ b/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewManagerImpl.kt
 @@ -13,9 +13,12 @@ import android.view.ViewGroup
@@ -171,14 +171,24 @@ index f83033b3597a425da159555233bacce250ccfce0..191d6377c2d649d5becc890f4216b81f
                  val previousUrl = view.url
                  if (previousUrl != null && previousUrl == url) {
                      return
-@@ -475,6 +482,11 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+@@ -449,7 +456,11 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
+                       }
+                     }
+                 }
+-                view.loadUrl(url!!, headerMap)
++                // Loads only when all that pages stored is gone, in case something on the way took out the server's policy. An older web
++                // view does not say when that is, and leaves the cache of a page.
++                val load = Runnable { view.loadUrl(url!!, headerMap) }
++                if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) WebStorageCompat.deleteBrowsingData(WebStorage.getInstance(), load)
++                else WebStorage.getInstance().deleteAllData().also { load.run() }
+                 return
+             }
+         }
+@@ -475,6 +486,8 @@ class RNCWebViewManagerImpl(private val newArch: Boolean = false) {
  
          // Remove all previous cookies
          CookieManager.getInstance().removeAllCookies(null);
 +        CookieManager.getInstance().setAcceptCookie(false)
-+        // Nor what a page stored, if something on the way took out the server's policy. Older systems leave its cache.
-+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) WebStorageCompat.deleteBrowsingData(WebStorage.getInstance()) {}
-+        else WebStorage.getInstance().deleteAllData()
 +        ServiceWorkerController.getInstance().serviceWorkerWebSettings.blockNetworkLoads = true
  
          // Disable caching
@@ -233,19 +243,20 @@ index 1f637c1d761c867ac5b63c1e16de866798944fc8..07db79cec56df390d3a04ae843216efb
  @property (nonatomic, assign) BOOL cacheEnabled;
  @property (nonatomic, assign) BOOL javaScriptEnabled;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 38904266dc37b006274104f4680778ffbfece369..b7d3847a297d3b0e195c13b0f7cd47318b4f51fa 100644
+index 38904266dc37b006274104f4680778ffbfece369..b187d7410c16093a504fa2adc28312d2e75f2e87 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
-@@ -145,6 +145,8 @@ @implementation RNCWebViewImpl
+@@ -145,6 +145,9 @@ @implementation RNCWebViewImpl
    UIStatusBarStyle _savedStatusBarStyle;
  #endif // !TARGET_OS_OSX
    BOOL _savedStatusBarHidden;
++  NSString *_loaded;
 +  NSInteger _quickDialogs;
 +  NSTimeInterval _dialogClosed;
  
  #if defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 110000 /* __IPHONE_11_0 */
    UIScrollViewContentInsetAdjustmentBehavior _savedContentInsetAdjustmentBehavior;
-@@ -389,6 +391,7 @@ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
+@@ -389,6 +392,7 @@ - (BOOL)canPerformAction:(SEL)action withSender:(id)sender
   */
  - (WKWebView *)webView:(WKWebView *)webView createWebViewWithConfiguration:(WKWebViewConfiguration *)configuration forNavigationAction:(WKNavigationAction *)navigationAction windowFeatures:(WKWindowFeatures *)windowFeatures
  {
@@ -253,7 +264,7 @@ index 38904266dc37b006274104f4680778ffbfece369..b7d3847a297d3b0e195c13b0f7cd4731
    if (!navigationAction.targetFrame.isMainFrame) {
      NSURL *url = navigationAction.request.URL;
  
-@@ -418,6 +421,11 @@ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelPara
+@@ -418,6 +422,11 @@ - (void)webView:(WKWebView *)webView runOpenPanelWithParameters:(WKOpenPanelPara
        completionHandler(nil);
    }];
  }
@@ -265,7 +276,7 @@ index 38904266dc37b006274104f4680778ffbfece369..b7d3847a297d3b0e195c13b0f7cd4731
  #endif //Target_OS_OSX
  
  - (WKWebViewConfiguration *)setUpWkWebViewConfig
-@@ -487,9 +495,6 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
+@@ -487,9 +496,6 @@ - (WKWebViewConfiguration *)setUpWkWebViewConfig
    }
  #endif
  
@@ -275,7 +286,7 @@ index 38904266dc37b006274104f4680778ffbfece369..b7d3847a297d3b0e195c13b0f7cd4731
    [self resetupScripts:wkWebViewConfig];
  
    if(@available(macos 10.11, ios 9.0, *)) {
-@@ -808,11 +813,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
+@@ -808,11 +814,7 @@ - (void)userContentController:(WKUserContentController *)userContentController
  - (void)setSource:(NSDictionary *)source
  {
    if (![_source isEqualToDictionary:source]) {
@@ -288,7 +299,7 @@ index 38904266dc37b006274104f4680778ffbfece369..b7d3847a297d3b0e195c13b0f7cd4731
    }
  }
  
-@@ -1210,14 +1211,24 @@ - (void)                    webView:(WKWebView *)webView
+@@ -1210,14 +1212,24 @@ - (void)                    webView:(WKWebView *)webView
  
  #pragma mark - WKNavigationDelegate methods
  
@@ -315,7 +326,7 @@ index 38904266dc37b006274104f4680778ffbfece369..b7d3847a297d3b0e195c13b0f7cd4731
      completionHandler();
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1235,11 +1246,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
+@@ -1235,11 +1247,14 @@ - (void)webView:(WKWebView *)webView runJavaScriptAlertPanelWithMessage:(NSStrin
   */
  - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSString *)message initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))completionHandler{
  #if !TARGET_OS_OSX
@@ -332,7 +343,7 @@ index 38904266dc37b006274104f4680778ffbfece369..b7d3847a297d3b0e195c13b0f7cd4731
      completionHandler(NO);
    }]];
    [[self topViewController] presentViewController:alert animated:YES completion:NULL];
-@@ -1260,15 +1274,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
+@@ -1260,15 +1275,18 @@ - (void)webView:(WKWebView *)webView runJavaScriptConfirmPanelWithMessage:(NSStr
   */
  - (void)webView:(WKWebView *)webView runJavaScriptTextInputPanelWithPrompt:(NSString *)prompt defaultText:(NSString *)defaultText initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))completionHandler{
  #if !TARGET_OS_OSX
@@ -354,17 +365,23 @@ index 38904266dc37b006274104f4680778ffbfece369..b7d3847a297d3b0e195c13b0f7cd4731
      completionHandler(nil);
    }];
    [alert addAction:cancelAction];
-@@ -1335,6 +1352,19 @@ -(UIViewController *)topViewController{
+@@ -1335,6 +1353,25 @@ -(UIViewController *)topViewController{
  
  #endif // !TARGET_OS_OSX
  
++/** The address of what really loaded. A page can give itself another one without loading anything. */
++- (void)webView:(WKWebView *)webView didCommitNavigation:(WKNavigation *)navigation
++{
++  _loaded = [webView.URL.absoluteString componentsSeparatedByString:@"#"][0];
++}
++
 +/** The main frame loads only the address from the app and what lies beside or under it, and only by GET. */
 +- (BOOL)refuses:(WKNavigationAction *)action
 +{
 +  if (action.targetFrame && !action.targetFrame.isMainFrame) return NO;
 +  // A place in the open page loads nothing. That page keeps its old address when it gets a new one.
-+  NSArray *to = [action.request.URL.absoluteString componentsSeparatedByString:@"#"], *now = [_webView.URL.absoluteString componentsSeparatedByString:@"#"];
-+  if (to.count > 1 && [action.request.HTTPMethod isEqualToString:@"GET"] && [to[0] isEqual:now[0]]) return NO;
++  NSArray *to = [action.request.URL.absoluteString componentsSeparatedByString:@"#"];
++  if (action.targetFrame && to.count > 1 && [action.request.HTTPMethod isEqualToString:@"GET"] && [to[0] isEqual:_loaded]) return NO;
 +  NSString *address = _source[@"uri"] ?: @"";
 +  NSRange lock = [address rangeOfString:@"^https?://[^/?#@]+(/[^?#]*(?=/))?" options:NSRegularExpressionSearch];
 +  return lock.location == NSNotFound || ![action.request.HTTPMethod isEqualToString:@"GET"]
@@ -374,7 +391,7 @@ index 38904266dc37b006274104f4680778ffbfece369..b7d3847a297d3b0e195c13b0f7cd4731
  /**
   * Decides whether to allow or cancel a navigation.
   * @see https://fburl.com/42r9fxob
-@@ -1362,6 +1392,16 @@ - (void)                  webView:(WKWebView *)webView
+@@ -1362,6 +1399,16 @@ - (void)                  webView:(WKWebView *)webView
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -391,7 +408,7 @@ index 38904266dc37b006274104f4680778ffbfece369..b7d3847a297d3b0e195c13b0f7cd4731
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1844,6 +1884,7 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
+@@ -1844,6 +1891,7 @@ - (void)syncCookiesToWebView:(void (^)(void))completion {
  
  - (void)resetupScripts:(WKWebViewConfiguration *)wkWebViewConfig {
    [wkWebViewConfig.userContentController removeAllUserScripts];

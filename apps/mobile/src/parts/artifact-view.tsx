@@ -13,7 +13,8 @@ interface Props {
   address: string;
   /** Which page it is, such as the id of the version. Another one gets a new view. */
   page: string;
-  /** A person tapped a link that leads elsewhere, always http or https. The page chose the address, so ask before opening it. */
+  /** A person tapped a link that leads elsewhere, always http or https and never to a preview of this server. The page chose the
+      address, so ask before opening it. */
   onLink: (address: string) => void;
   /** The page did not come: `missing` if the server has none at this address, `unreachable` without an answer, or `problem`. The
       view is empty from then on, until it gets another address or is drawn anew. */
@@ -56,8 +57,6 @@ const locked: WebViewProps = {
   webviewDebuggingEnabled: false,
   // With a shorter list the library itself opens every other address outside the app.
   originWhitelist: ["*"],
-  // Without a function here, an iPhone shows a download as a page.
-  onFileDownload: () => {},
   // In place of the library's own page in English.
   renderError: () => <View />,
 };
@@ -67,7 +66,7 @@ const locked: WebViewProps = {
 const TAP = { within: 1000, points: 10 };
 
 /** What the first answer may take, in milliseconds. */
-const SLOW = 30_000;
+const SLOW = 20_000;
 
 /** Shows a page that nobody vouches for. It reaches no message to the app, no account, no file and no other address. */
 export function ArtifactView({ address, page, onLink, onFail, onStop }: Props) {
@@ -113,6 +112,7 @@ function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onL
     return () => clearTimeout(timer);
   }, [answered]);
 
+  const loaded = useRef(false);
   const touch = useRef({ inPlace: false, x: 0, y: 0, ended: -Infinity });
   const moved = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
     if (Math.hypot(pageX - touch.current.x, pageY - touch.current.y) > TAP.points) touch.current.inPlace = false;
@@ -135,12 +135,14 @@ function Page({ uri, onLink, onFail, onStop }: { uri: string; onLink: Props["onL
         source={{ uri }}
         onOpenWindow={({ nativeEvent }) => {
           const link = web(nativeEvent.targetUrl);
-          if (link && Date.now() - touch.current.ended < TAP.within) onLink(link.href);
+          if (link && !isPreview(link, uri) && Date.now() - touch.current.ended < TAP.within) onLink(link.href);
         }}
         // Both systems start at a tenth and go on with the first bytes of the answer.
         onLoadProgress={({ nativeEvent }) => { if (nativeEvent.progress > 0.15) setAnswered(true); }}
         // A page that was on its way during the renewal still has the old address.
-        onLoad={renew}
+        onLoad={() => { loaded.current = true; renew(); }}
+        // An iPhone gives up a page that is a download and says only this. What the page itself offers later goes nowhere.
+        onFileDownload={({ nativeEvent }) => { if (!loaded.current && nativeEvent.downloadUrl === uri) onFail("problem"); }}
         // Both tell of the page itself, never of a picture or a script in it.
         onError={() => onFail("unreachable")}
         onHttpError={({ nativeEvent: { statusCode } }) => onFail(statusCode === 404 || statusCode === 410 ? "missing" : "problem")}
@@ -160,6 +162,16 @@ function web(address: string) {
     return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** Whether it leads to a preview on the server of that page. Such an address holds the key to an artifact, so it stays in here. */
+function isPreview({ hostname, pathname }: URL, page: string) {
+  if (hostname !== new URL(page).hostname) return false;
+  try {
+    return /\/api\/+preview(\/|$)/i.test(decodeURIComponent(pathname));
+  } catch {
+    return true;
   }
 }
 
