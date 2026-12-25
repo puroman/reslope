@@ -108,8 +108,8 @@ it("says that the earlier sign-in still works after a renewal, and how to end it
   const current = () => { const token = saved(dir, "tokens", hostFile(server)); issued.push(token); return token; };
   const alive = (token: string) => !server.state.tokens.get(token)!.ended;
   expect(await login()).not.toHaveProperty("earlierSignIn");
-  const first = current(), again = await login(), { id, next } = again.earlierSignIn, second = current();
-  expect(id).toEqual(expect.any(String));
+  const first = current(), again = await login(), { confirmed, id, next } = again.earlierSignIn, second = current();
+  expect([confirmed, id]).toEqual([true, expect.any(String)]);
   expect(next).toBe("reslope --account=ann@127.0.0.1 tokens revoke " + id);
   expect([alive(first), alive(second)]).toEqual([true, true]);
 
@@ -125,9 +125,18 @@ it("says that the earlier sign-in still works after a renewal, and how to end it
     return input.endsWith("/auth/me") ? Response.json({ ...await reply.json() as object, token: undefined }) : reply;
   }) as typeof fetch);
   const unnamed = await quiet.command(0, "login", "--no-open", "--json");
-  expect(unnamed.json().earlierSignIn).toEqual({ id: null, next: null });
+  expect(unnamed.json().earlierSignIn).toEqual({ confirmed: true, id: null, next: null });
   expect(unnamed.error).toContain(server.url + "/account?tab=tokens");
   expect(alive(third)).toBe(true);
+
+  // Without an answer it claims nothing, and the new sign-in is stored all the same.
+  const held = current(), silent = terminal(issued, (async (input: string, init: RequestInit) =>
+    input.endsWith("/auth/me") && new Headers(init.headers).get("authorization") === "Bearer " + held ? new Response("busy", { status: 503 }) : fetch(input, init)) as typeof fetch);
+  const unsure = await silent.command(0, "login", "--no-open", "--json");
+  expect(unsure.json().earlierSignIn).toEqual({ confirmed: false, id: null, next: null });
+  expect(unsure.error).toContain("the server did not say whether it still works");
+  expect(unsure.error).not.toContain("still works on the server");
+  expect(current()).not.toBe(held);
 
   // One that the server refuses already is not worth a word, and neither is the sign-in of somebody else.
   server.state.tokens.get(current())!.ended = "token_revoked";

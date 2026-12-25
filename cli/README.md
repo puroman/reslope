@@ -92,9 +92,9 @@ reslope mcp --account anna@work                  # an MCP relay that stays on th
   another server is current. `RESLOPE_URL` and `RESLOPE_TOKEN` turn this off.
 - **`logout`** ends the tokens and keeps the connection, so `login` can renew it. `whoami` names
   the connection in use.
-- **`login` again for the same account** stores the new token, and the earlier one still works on the server, because another
-  machine may use a copy of it. The command says so and names the [`tokens revoke`](#your-tokens-apps-and-notifications) that ends it (`earlierSignIn` in `--json`, with `id` and
-  `next`; both are `null` if the server does not say which token it is). To replace a token without leaving it behind, run `logout` first.
+- **`login` again for the same account** stores the new token and does not end the earlier one on the server, because another
+  machine may use a copy of it. If that one still works, the command says so and names the [`tokens revoke`](#your-tokens-apps-and-notifications) that ends it (`earlierSignIn` in `--json`, with `id` and
+  `next`; both are `null` if the server does not say which token it is, and `confirmed` is `false` if it does not say whether that one still works). To replace a token without leaving it behind, run `logout` first.
 - **Ctrl+C while `login` waits** stores nothing. If you had just approved, a token may exist that nobody has: the command names the
   page that ends it, and exits with 130. `login --allow` and `tokens create` do the same.
 - **Storage:** `connections.json` lists connections without tokens. Each token is in
