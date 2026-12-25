@@ -14,6 +14,17 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Find what the website's library finds from the command line.** `reslope find` filters by folder, kind, pins, access and what others share with you, and sorts by title. In a search, `--current` leaves out retired and replaced work and drafts of other people; your own drafts stay, marked as such. `find --collection` opens a shared folder or library by its link, also without signing in. ([details](cli/README.md#filter-your-library))
 - **See and end what can act for you, from the command line.** `reslope tokens` lists your personal tokens, ends them, and makes one for another program after you approve it in the browser. `reslope apps` lists and disconnects connected apps, `reslope connectors disconnect` removes the key of a Live connector, and `reslope notifications` shows your notifications and marks them as read. ([details](cli/README.md#your-tokens-apps-and-notifications))
 
+### Changed
+
+- **The desktop app says which account you are using.** The account stands next to the server's name at the top, and "Sign in" is always for that one. ([details](apps/desktop/README.md))
+- **Clearer sign-in screens in the desktop app.** They say when the app finishes your sign-in, how long a busy server wants you to wait, and that nothing was added after you declined. ([details](apps/desktop/README.md#how-signing-in-works), [#282](https://github.com/puroman/reslope/issues/282))
+
+### Fixed
+
+- **What you end in the desktop app stays ended.** After you sign out, remove a server or cancel a sign-in, the app finishes the job at its next start if it was closed or crashed before the end. ([#245](https://github.com/puroman/reslope/issues/245), [#246](https://github.com/puroman/reslope/issues/246))
+- **The desktop app keeps your work when a session ends.** It opens a new session without loading the page again, so an open dialog, a chosen file or an unfinished comment stays. ([#279](https://github.com/puroman/reslope/issues/279))
+- **The desktop app no longer gets stuck on "Loading…"** when it is started on a busy computer.
+
 ## 0.3.5 (2026-12-25)
 
 Share now fits in one dialog, and commands replace the browser editor, the publishing bookmark, Explore and the notifications page. You can administer a server from the command line and approve extra permissions for a personal token in your browser.
