@@ -1,7 +1,7 @@
 import { membershipRefusal, strongestGrant } from "@/lib/access/membership";
 import { recordAdminAction, resolveAdmin, tokenAdmin } from "@/lib/admin";
 import { administers } from "@/lib/administered-site";
-import { EditForbiddenError } from "@/lib/auth";
+import { EditForbiddenError, isAdmin } from "@/lib/auth";
 import { rbacQuery, rbacTransaction } from "@/lib/db";
 import { getUser } from "@/lib/db-accounts";
 import { isGuestUser } from "@/lib/guest";
@@ -110,7 +110,9 @@ export async function requireTenantManager(request: Request, tenant: string, exi
  * is left to its own record. Ask before the change, which can take that role away, and call the answer inside its transaction.
  */
 export async function serverManager(request: Request, tenant: string, session: Session | null) {
-  const local = session && await memberRole(tenant, session.userId) === "admin";
+  // Neither the operator token nor a personal token without the power "workspaces" acts for the workspace's administrator.
+  const local = session && !isAdmin(request) && (!personalTokenId(session) || await tokenHas(session, "workspaces"))
+    && await memberRole(tenant, session.userId) === "admin";
   const admin = local ? null : await resolveAdmin(request, session) ?? await tokenAdmin(session);
   return async (action: AdminAction, detail: string, target: Parameters<typeof recordAdminAction>[3] = { kind: "tenant", id: tenant }) => {
     if (admin) await recordAdminAction(request, admin, action, target, detail);
