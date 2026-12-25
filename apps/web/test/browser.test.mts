@@ -998,3 +998,57 @@ test("Searching keeps the place of an old address", { timeout: 30_000 }, async t
   await page.type("input[type=search]", "team");
   await page.waitForFunction(() => location.search === "?scope=public&q=team");
 });
+
+test("a part of the library that cannot be loaded leaves the one on the screen", { timeout: 60_000 }, async t => {
+  const { page, at, origin } = await openLibrary(t, "");
+  const banner = "[role=alert]", again = async () => { await page.locator(".ds-banner button").click(); };
+  const seen = () => page.evaluate(() => ({ heading: document.querySelector("h1")!.textContent, address: location.search,
+    current: document.querySelector("#feed-filters [aria-current]")?.textContent.replace(/\d+$/, ""), items: document.querySelectorAll(".lib-item").length,
+    alert: document.querySelector("[role=alert]")?.textContent, step: history.state?.idx }));
+  const settled = async () => { await page.waitForSelector(banner); return seen(); };
+  await at("All", "");
+  const before = await seen();
+  assert.ok(before.items > 0);
+  assert.equal(before.current, "All");
+  const failed = { ...before, alert: "Could not load that part of the library." };
+
+  await page.setOfflineMode(true);
+  await page.click("#feed-scope-pinned");
+  assert.deepEqual(await settled(), failed);
+  // A second failure keeps the page as well.
+  await again();
+  await page.waitForNetworkIdle();
+  assert.deepEqual(await seen(), failed);
+  await page.setOfflineMode(false);
+  await again();
+  await at("Pinned", "?scope=pinned");
+  assert.equal(await page.$(banner), null);
+  assert.equal((await seen()).current, "Pinned");
+
+  // Back without a connection, and then with one, ends where it would have ended.
+  await page.setOfflineMode(true);
+  await page.goBack();
+  const stayed = await settled();
+  assert.deepEqual([stayed.heading, stayed.address, stayed.current], ["Pinned", "?scope=pinned", "Pinned"]);
+  await page.setOfflineMode(false);
+  await again();
+  await at("All", "");
+  await page.goForward();
+  await at("Pinned", "?scope=pinned");
+
+  // What was typed stays when its search fails.
+  await page.setOfflineMode(true);
+  await page.type("input[type=search]", "team");
+  await settled();
+  assert.equal(await page.$eval("input[type=search]", input => (input as HTMLInputElement).value), "team");
+  await page.setOfflineMode(false);
+  await again();
+  await page.waitForFunction(() => location.search === "?scope=pinned&q=team");
+
+  // Another kind of page has nothing to keep, and neither has a first visit.
+  await page.goto(origin + "/for-agents");
+  await page.waitForFunction(() => !document.getElementById("web-state"));
+  await page.setOfflineMode(true);
+  await page.evaluate(() => { history.pushState({ idx: 1 }, "", "/"); dispatchEvent(new PopStateEvent("popstate", { state: { idx: 1 } })); });
+  await page.waitForFunction(() => document.querySelector("h1")?.textContent === "Could not load this page");
+});

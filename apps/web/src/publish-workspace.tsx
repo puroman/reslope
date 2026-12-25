@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate, useRouteLoaderData, useSearchParams } from "react-router";
 import { useWorkspaceAccount } from "./use-workspace-account";
 import { PackageUploadHint } from "@reslope/ui/account/package-jobs";
 import { usePackageJobs } from "@reslope/ui/account/use-package-jobs";
@@ -12,7 +12,7 @@ import { RailSearch, useFeedRail } from "@reslope/ui/feed/rail-header";
 import { useRecentShelf } from "@reslope/ui/feed/use-recent-shelf";
 import { recentListing } from "./recent-directory";
 import { Directory } from "./directory";
-import { isVisitor, type Presentation } from "./presentation";
+import { isVisitor, type HomePage, type Presentation } from "./presentation";
 import { FeedFilters, type FilterChange } from "./feed-filters";
 import { AppShell } from "./app-shell";
 import { useLocalFolders } from "./page-workspace";
@@ -69,6 +69,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   }, [anonymous, listing, locale, pins.slugs, pins.pinnedSet, localFolders]);
   const navigationListing = recent || !listing ? recentListing(shelf, params, locale, anonymousListing ?? listing, anonymous && pins.pinnedSet) : anonymousListing ?? listing;
   const search = params.get("q") ?? "";
+  const missed = useRouteLoaderData<HomePage>("home")?.missed;
   const [draft, setDraft] = useState(search);
   const lastSubmission = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -94,9 +95,10 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
     }, 220);
   };
   useEffect(() => {
-    if (lastSubmission.current !== search) setDraft(search);
+    // A search that could not be loaded stays in the field.
+    if (lastSubmission.current === null || (!missed && lastSubmission.current !== search)) setDraft(search);
     lastSubmission.current = null;
-  }, [search]);
+  }, [search, missed]);
   useEffect(() => {
     // Back and forward also drop what was typed but not searched yet.
     const moved = () => { clearTimeout(timer.current); setDraft(new URLSearchParams(window.location.search).get("q") ?? ""); };

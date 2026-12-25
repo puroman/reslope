@@ -9,6 +9,7 @@ import { createBrowserRouter, redirectDocument } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { DocumentContext, type DocumentState } from "./document";
 import { localeFor } from "./i18n";
+import { keepLibrary } from "./keep-library";
 import { READER_NAVIGATION_HEADER, SHELL_MEDIA_TYPE, type ShellPage } from "./presentation";
 import { routes } from "./routes";
 import "./base.css";
@@ -31,7 +32,7 @@ if (marker || mayStartLogin) {
 }
 const standaloneDocument = Object.hasOwn(state.hydration.loaderData ?? {}, "share");
 listenForBackSteps();
-const router = createBrowserRouter(routes(async (request, page) => {
+const router = createBrowserRouter(routes(keepLibrary(async (request, page) => {
   if (standaloneDocument || page === "share" || page === "authorize" || page === "activate") return redirectDocument(request.url);
   try {
     const headers = new Headers({ accept: SHELL_MEDIA_TYPE });
@@ -43,7 +44,7 @@ const router = createBrowserRouter(routes(async (request, page) => {
     if (request.signal.aborted) throw error;
     return { page: "unavailable", locale: localeFor(document.documentElement.lang) ?? "en" } satisfies ShellPage;
   }
-}), { basename: state.basename, hydrationData: state.hydration });
+}, () => router)), { basename: state.basename, hydrationData: state.hydration });
 
 hydrateRoot(document, (
   <DocumentContext.Provider value={state}>

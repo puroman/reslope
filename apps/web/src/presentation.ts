@@ -37,7 +37,8 @@ export type ShellPage = {
   canonicalUrl?: string;
   robots?: "noindex" | "noindex, nofollow";
 } & (
-  | { page: "home"; presentation?: Presentation }
+  /** `missed` is the part of the library that could not be loaded while this one was on the screen. */
+  | { page: "home"; presentation?: Presentation; missed?: { search: string; stepped: boolean } }
   | { page: "admin-console"; view: AdminRoute["view"]; tenantId?: string; account: BrowserAccount }
   | { page: AccountRoute; account: BrowserAccount }
   | { page: "notification-target"; target: (BrowserNotificationTarget & { notificationId: string; userId: string; oidcEnabled: boolean }) | null }
@@ -53,6 +54,8 @@ export type ShellPage = {
   | { page: "main-passcode"; slug: string; version?: string; error?: "wrong" | "empty" | "slow"; identity: BrowserIdentity }
   | { page: "not-found" | "forbidden" | "gone" | "unavailable" }
 );
+
+export type HomePage = Extract<ShellPage, { page: "home" }>;
 
 export const SHELL_MEDIA_TYPE = "application/vnd.reslope.shell+json";
 export const READER_NAVIGATION_HEADER = "x-reslope-reader-navigation";
