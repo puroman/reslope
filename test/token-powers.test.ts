@@ -56,7 +56,8 @@ const opened = {
     "DELETE /api/v1/admin/artifacts/:slug", "POST /api/v1/admin/artifacts/:slug/owner", "GET /api/v1/admin/tag-groups", "POST /api/v1/admin/tag-groups",
     "DELETE /api/v1/admin/tag-groups", "GET /api/v1/admin/tenants/availability", "GET /api/v1/admin/users", "PATCH /api/v1/admin/users/:id",
     "PATCH /api/v1/admin/users/:id/tenant", "POST /api/v1/tenants"],
-  artifacts: ["GET /api/v1/admin/artifacts/:slug/download"],
+  artifacts: ["GET /download", "GET /sharing", "PUT /sharing", "GET /main-sharing", "PUT /main-sharing", "GET /shares", "POST /shares", "PATCH /shares/:shareId", "DELETE /shares/:shareId", "POST /shares/:shareId/grants", "DELETE /shares/:shareId/grants", "GET /bindings", "POST /bindings", "PATCH /bindings/:id", "DELETE /bindings/:id"]
+    .map(name => name.replace(" ", " /api/v1/admin/artifacts/:slug")),
 };
 /** Open to every token, and `admin` shows more: every workspace, and that its person administers the server. */
 const fuller = ["GET /api/v1/tenants", "GET /api/v1/auth/me"];

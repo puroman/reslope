@@ -68,9 +68,12 @@ it("sends one that is taken down, and none that is deleted or in a disabled work
   await rbacQuery("UPDATE tenants SET disabled_at=1 WHERE id=$1", [workspace]);
   try { expect((await get(address(slug), sent)).status).toBe(404); }
   finally { await rbacQuery("UPDATE tenants SET disabled_at=NULL WHERE id=$1", [workspace]); }
-  const other = await library((await member()).headers);
-  for (const path of [address("nothing"), `${address(slug)}?version=nothing`, `${address(slug)}?version=${other.versionId}`]) expect((await get(path, sent)).status, path).toBe(404);
+  expect((await get(address("nothing"), sent)).status).toBe(404);
   expect(await entries(slug)).toEqual(before);
+  // The record says what was asked for, so it is there although this artifact has no such version.
+  const other = await library((await member()).headers);
+  for (const version of ["nothing", other.versionId]) expect((await get(`${address(slug)}?version=${version}`, sent)).status, version).toBe(404);
+  expect(await entries(slug)).toHaveLength(before.length + 2);
 });
 
 it("needs a usable reason, and says nothing about the artifact without one", async () => {
