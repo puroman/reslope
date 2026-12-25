@@ -18,6 +18,7 @@ import { authorityPermissions, databaseRoleAllows, everyoneRole } from "@/lib/ro
 import { resolveSession } from "@/lib/session";
 import { policy } from "@/lib/settings";
 import { canReadSite, requestShareAccess, shareTokenFromRequest } from "@/lib/share";
+import { auditor } from "@/lib/token-powers";
 import type { Session, Site } from "@/lib/types";
 
 export interface Viewer {
@@ -108,7 +109,7 @@ export async function requirePermission(request: Request, site: Site, permission
   if (error === "scope") throw new InsufficientScopeError(SCOPE_WRITE);
   if (error) throw new EditForbiddenError(error);
   if (audit && authority.source === "management") {
-    await recordRbacAudit(rbacQuery, site.tenantId, viewer.session?.userId ?? null, "site.management", site.id, managementReason(request) ?? "");
+    await recordRbacAudit(rbacQuery, site.tenantId, auditor(viewer.session), "site.management", site.id, managementReason(request) ?? "");
   }
   return { actor: resolveActor(viewer), viewer, ...authority };
 }
