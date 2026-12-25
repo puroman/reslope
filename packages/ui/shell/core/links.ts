@@ -4,7 +4,4 @@ export function sourceLink(href: string) {
   return { share, version: new URLSearchParams(query).get("version") ?? undefined };
 }
 
-export function editHeaders(token?: string): Record<string, string> {
-  return token ? { "x-edit-token": token } : {};
-}
 export const removed = (ok: boolean, status: number) => ok || status === 404;

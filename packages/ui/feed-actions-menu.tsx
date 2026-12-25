@@ -12,13 +12,13 @@ type ActionPermissions = Partial<Pick<FeedPermissions, "canManageSharing" | "can
 type ItemLink = ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { slug: string; href: string }>;
 
 export default function FeedActionsMenu({ slug, href, title, permissions, SiteLink, request,
-  pinned, folderId, folders, moving, sharingOpening, appearance = "card", onShare, onCopy, onPin, onUpload, onFork, onMove, onNewFolder, onDelete, onLifecycle }: {
+  pinned, folderId, folders, moving, sharingOpening, appearance = "card", onShare, onCopy, onPin, onUpload, onFork, onFile, onDelete, onLifecycle }: {
   href?: string; slug: string; title: string; permissions?: ActionPermissions; SiteLink: ItemLink;
   request: typeof fetch; pinned: boolean; folderId: string | null;
   folders: readonly { id: string; name: string }[]; moving: boolean; sharingOpening?: boolean;
   appearance?: "card" | "row";
   onShare: (anchor: HTMLElement) => void; onCopy: () => void; onPin?: () => void; onUpload: () => void;
-  onFork?: () => void; onMove: (id: string | null) => void; onNewFolder: (name: string) => void; onDelete: () => void;
+  onFork?: () => void; onFile?: (folderId: string | null, newFolder?: string) => void; onDelete: () => void;
   onLifecycle?: (anchor: HTMLElement) => void;
 }) {
   const { t } = useUi();
@@ -39,14 +39,14 @@ export default function FeedActionsMenu({ slug, href, title, permissions, SiteLi
       <MenuItem label={t("Copy link")} icon={<Link2 />} onClick={onCopy} />
       {onPin && <MenuItem label={pinned ? t("Unpin artifact") : t("Pin artifact")} icon={<Pin />} onClick={onPin} />}
       <MenuItem label={t("Download")} icon={<Download />} onClick={() => setDownload(count => count + 1)} />
-      <Separator />
+      {(permissions?.canEditContent || onLifecycle || onFork || onFile) && <Separator />}
       {permissions?.canEditContent && <MenuItem label={t("Upload new version")} icon={<FileUp />} onClick={onUpload} />}
       {onLifecycle && <MenuItem label={t("Artifact status")} icon={<Tag />} onClick={() => trigger.current && onLifecycle(trigger.current)} />}
       {onFork && <MenuItem label={t("Save a copy")} icon={<Copy />} onClick={onFork} />}
-      <MenuSubmenu label={t("Move to folder")} icon={<FolderInput />}>
+      {onFile && <MenuSubmenu label={t("Move to folder")} icon={<FolderInput />}>
         <MenuRadioGroup value={folderId ?? "unfiled"} onValueChange={value => {
           if (value === NEW_FOLDER) return;
-          onMove(value === "unfiled" ? null : String(value));
+          onFile(value === "unfiled" ? null : String(value));
         }}>
           <MenuRadioItem value="unfiled" label={t("Unfiled")} icon={<Inbox />} disabled={moving} />
           {folders.map(folder => <MenuRadioItem key={folder.id} value={folder.id} label={folder.name} icon={<Folder />} disabled={moving} />)}
@@ -54,9 +54,9 @@ export default function FeedActionsMenu({ slug, href, title, permissions, SiteLi
         <Separator />
         <MenuItem label={t("+ New folder…")} icon={<FolderPlus />} disabled={moving} onClick={() => {
           void prompt({ title: t("New folder name"), label: t("Folder name"), required: true, confirmLabel: t("Create folder") })
-            .then(name => { if (name?.trim()) onNewFolder(name); });
+            .then(name => { if (name?.trim()) onFile(null, name); });
         }} />
-      </MenuSubmenu>
+      </MenuSubmenu>}
       {permissions?.canDelete && <>
         <Separator />
         <MenuItem label={t("Delete")} icon={<Trash2 />} tone="danger" onClick={onDelete} />

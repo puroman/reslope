@@ -29,7 +29,7 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const refresh = () => { void revalidator.revalidate(); };
-  const actions = useSiteActions({}, { request, navigate, refresh });
+  const actions = useSiteActions({ request, navigate, refresh });
   const { add: showToast } = useToast();
   useEffect(() => { if (actions.toast) showToast({ title: actions.toast }); }, [actions.toast, showToast]);
   const [sharing, setSharing] = useState<{ item: Item; anchor: HTMLElement } | null>(null);
@@ -79,15 +79,15 @@ export function useFeedItemActions(folders: NonNullable<Presentation["folders"]>
       actions.flash(t("Could not move artifacts. {error}", { error: error instanceof Error ? error.message : t("Failed to load") }));
     } finally { moving.current = false; setBusy(false); }
   }
-  function render(item: Item, canPin: boolean, appearance: "card" | "row" = "card") {
+  function render(item: Item, ownLibrary: boolean, appearance: "card" | "row" = "card") {
     const { id: slug, title, permissions } = item;
     const href = item.history?.href ?? artifactReferenceHref(slug, item.status);
     return <FeedActionsMenu slug={slug} href={href} title={title} permissions={permissions} request={request} SiteLink={FeedLink}
         folders={folders} folderId={item.folderId ?? null} pinned={Boolean(item.pinned)} moving={busy} appearance={appearance}
-        onShare={anchor => setSharing({ item, anchor })} onCopy={() => void actions.copyLink(slug, item.history?.href)} onFork={item.history?.unavailable ? undefined : () => void actions.fork(slug, href)}
-        onPin={canPin ? () => void togglePin(item) : undefined} onUpload={() => setUpload(item)} onDelete={() => actions.remove(slug, title)}
+        onShare={anchor => setSharing({ item, anchor })} onCopy={() => void actions.copyLink(slug, item.history?.href)} onFork={!ownLibrary || item.history?.unavailable ? undefined : () => void actions.fork(slug, href)}
+        onPin={ownLibrary ? () => void togglePin(item) : undefined} onUpload={() => setUpload(item)} onDelete={() => actions.remove(slug, title)}
         onLifecycle={permissions?.canManageLifecycle ? anchor => setLifecycle({ item, anchor }) : undefined}
-        onMove={id => void fileIn(item, id)} onNewFolder={name => void fileIn(item, null, name)} />;
+        onFile={ownLibrary ? (id, name) => void fileIn(item, id, name) : undefined} />;
   }
   const dialogs = <>
     {lifecycle && <ArtifactLifecycleDialog key={lifecycle.item.id} slug={lifecycle.item.id} title={lifecycle.item.title}

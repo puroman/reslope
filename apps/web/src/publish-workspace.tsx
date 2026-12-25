@@ -14,7 +14,7 @@ import { RailSearch, useFeedRail } from "@reslope/ui/feed/rail-header";
 import { useRecentShelf } from "@reslope/ui/feed/use-recent-shelf";
 import { recentListing } from "./recent-directory";
 import { Directory } from "./directory";
-import type { Presentation } from "./presentation";
+import { isVisitor, type Presentation } from "./presentation";
 import { FeedFilters, type FilterChange } from "./feed-filters";
 import { AppShell } from "./app-shell";
 import { SessionGuard } from "./account-page";
@@ -105,7 +105,7 @@ export function FeedWorkspace({ children, signInEnabled, listing }: {
   const { account, refreshAuth } = useWorkspaceAccount(signInEnabled);
   const searchable = Boolean(listing) || recent;
   const content = recent ? <Directory listing={navigationListing} recent={shelf} t={t} /> : anonymousListing ? <Directory listing={anonymousListing} t={t} /> : children;
-  const workspace = <FeedUpload {...actions} renderJob={versionId =>
+  const workspace = <FeedUpload {...actions} closed={!recent && isVisitor(listing)} renderJob={versionId =>
     <JobHint versionId={versionId} userId={account.loading ? undefined : account.user?.id ?? null} />}><AppShell rail={rail} account={account} hasSessionHint={hasViewer} refreshAuth={refreshAuth}
     searchable={searchable}
     side={<FeedFilters listing={navigationListing} createLocalFolder={anonymous ? name => { const id = newFolderId(); const result = createFolder(localFolders, name, id, Date.now()); return result !== localFolders && writeLocal(FOLDERS_KEY, serializeFolders(result)) ? id : null; } : undefined} recent={recent} recentCount={shelf.items.length} close={closeRail}
