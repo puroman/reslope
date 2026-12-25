@@ -41,7 +41,7 @@ function icon(name: string, size = 16, look = "") {
 const button = (label: Child, look: string, click: () => void, properties: Properties = {}) =>
   h("button", { type: "button", class: look, click, ...properties }, label);
 
-let state: State = { servers: [], trouble: null, sidebar: null, signingIn: null, damaged: false, mac: true };
+let state: State = { servers: [], trouble: null, sidebar: null, theme: "system", signingIn: null, damaged: false, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
 let form: { address: string; problem?: Problem | "unsaved"; shown?: string; release?: string; status?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
@@ -446,7 +446,7 @@ function dialog() {
     }))));
 }
 
-const focusFirst = () => document.querySelector<HTMLElement>("[data-first]")?.focus();
+const focusFirst = (how?: FocusOptions) => document.querySelector<HTMLElement>("[data-first]")?.focus(how);
 /** The state of the sidebar button and what is new, set in place like the countdown. */
 function markNews(within: ParentNode) {
   const sidebar = within.querySelector<HTMLButtonElement>("#sidebar"), name = within.querySelector<HTMLElement>(".switch"), server = current();
@@ -481,6 +481,8 @@ function draw() {
   if (!screen) under[1].setAttribute("data-server", current()?.id ?? "");
   if (asks) for (const part of under) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
+  if (state.theme === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = state.theme;
   const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : []), ...(toast ? [h("div", { class: "toast", role: "status" }, toast)] : [])];
   countDown();
   // Also in the parts on the screen, which then stay, with the focus and a click that has just begun.
@@ -514,7 +516,29 @@ document.addEventListener("keydown", event => {
   else if (asking) document.querySelector<HTMLElement>(".dialog button")?.click();
   else if (screen) go(null);
 });
-app.onShow(next => next === "switch-account" ? switchAccount() : go(next));
+/** From the strip to what is below it in this view, and back. The ring shows also after a click with the mouse. */
+function nextPart() {
+  if (menu || asking) return;
+  const how = { focusVisible: true };
+  if (showing() && document.activeElement?.closest(".strip")) focusFirst(how);
+  else document.querySelector<HTMLElement>(".switch, .back")?.focus(how);
+}
+
+/** The empty part of the strip moves the window. On macOS the system does that. */
+let dragged: { x: number; y: number } | null = null;
+document.addEventListener("pointerdown", event => {
+  const strip = (event.target as Element).closest<HTMLElement>(".strip");
+  if (state.mac || event.button || !strip || (event.target as Element).closest("button:enabled")) return;
+  dragged = { x: event.screenX, y: event.screenY };
+  document.documentElement.setPointerCapture(event.pointerId);
+  void app.moveWindow(0, 0, true);
+});
+document.addEventListener("pointermove", event => {
+  if (dragged) void app.moveWindow(Math.round(event.screenX - dragged.x), Math.round(event.screenY - dragged.y), false);
+});
+for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
+
+app.onShow(next => next === "switch-account" ? switchAccount() : next === "next-part" ? nextPart() : go(next));
 app.onState(next => {
   told++;
   state = next;

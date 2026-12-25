@@ -4,12 +4,14 @@ import type { Trouble } from "./app/calls";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
 import { createSidebar, type PageSidebar } from "./sidebar";
-import { destination, isSignOut, mayInterfaceRequest, namesAccount, serverOf, wantsSession } from "./rules";
+import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, serverOf, wantsSession } from "./rules";
 
 interface Host {
   /** Called with null when the page can be shown. */
   onTrouble(trouble: Trouble | null): void;
   onSidebar(): void;
+  /** The page has another address, so there can be another way back or forward. */
+  onAddress(): void;
   /** The page is the one that people see, without a menu or a screen of the app above it. */
   inFront(): boolean;
   /** Whether the server answers, and is neither too old nor too new. */
@@ -37,10 +39,12 @@ export interface ServerView {
   retry(): Promise<boolean>;
   /** The person has signed out outside the page. */
   signedOut(): void;
+  /** The address of the page, if the browser may open it. */
+  address(): string | null;
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, inFront, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, inFront, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -177,7 +181,9 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     arrived = true;
     broken = false;
     sidebar.page(false);
+    onAddress();
   });
+  contents.on("did-navigate-in-page", onAddress);
   contents.on("dom-ready", () => {
     // Also comes for Chromium's own error page, and late for the page that this one takes the place of.
     if (!arrived) return;
@@ -242,5 +248,5 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     return result === "ready";
   }
   open(home);
-  return { view, sidebar, reload, retry, signedOut: () => settle("signed-out") };
+  return { view, sidebar, reload, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
 }

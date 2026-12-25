@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createConnections, memoryStores } from "@reslope/connections";
-import { destination, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayRequest, mayUse, namesAccount, opensInBrowser, partition, serverOf, wantsSession } from "../src/rules.ts";
+import { destination, isPress, isSignOut, mayInterfaceRequest, mayNavigate, mayOpenPage, mayRequest, mayUse, namesAccount, opensInBrowser, partition, serverOf, wantsSession } from "../src/rules.ts";
 
 const hosted = "https://pages.example.test";
 const local = "http://127.0.0.1:4310";
@@ -169,6 +169,7 @@ describe("The interface", () => {
       ["/tools/api/auth/login?return_to=/&switch_account=1", "switch-account"], ["/tools/api/auth/login?silent=1&switch_account=1", null], ["/api/auth/login?switch_account=1", null], ["/tools/api/v1/feed?switch_account=1", null],
       ["/tools/api/v1/instance", null], ["/tools/oauth/decision", null], ["/", null], ["/toolshed", null], ["/api/auth/login", null]] as const) {
       assert.equal(destination(hosted + address, tools), to, address);
+      assert.equal(mayOpenPage(hosted + address, tools), to === "page", address);
     }
     for (const user of ["ada@", "ada:x@", ":x@"]) assert.equal(destination(hosted.replace("//", "//" + user) + "/tools/for-agents", tools), null, user);
   });
