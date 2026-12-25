@@ -60,7 +60,7 @@ it("listens on this computer only, for one address, and only for the return it w
 
   assert.deepEqual(await arrive(), [200, "Welcome back"]);
   await settled();
-  assert.deepEqual(flow.state(), { step: "done", name: "Team", address: "team.example.test", expected: undefined, account: "ada@example.test", release: undefined });
+  assert.deepEqual(flow.state(), { step: "done", name: "Team", address: "team.example.test", expected: undefined, isNew: true, account: "ada@example.test", release: undefined });
   assert.deepEqual([seen.finished, seen.opened.length, seen.undone], [1, 1, []]);
   assert.equal(await arrive(), null, "It still listens after the sign-in");
 });
@@ -75,7 +75,7 @@ it("says how each sign-in ended, and stops listening", async () => {
     await flow.begin(target);
     assert.equal((await arrive())?.[0], 200);
     await settled();
-    assert.deepEqual({ ...flow.state() }, { name: "Team", address: "team.example.test", expected: undefined, step, ...more });
+    assert.deepEqual({ ...flow.state() }, { name: "Team", address: "team.example.test", expected: undefined, isNew: true, step, ...more });
     assert.equal(await arrive(), null, step);
     assert.deepEqual([seen.finished, seen.cancelled, flow.browser(), seen.undone], [0, 1, undefined, []]);
     // The next try starts from the beginning. After somebody else signed in, the browser asks who it is.
@@ -96,7 +96,7 @@ it("undoes a sign-in whose session does not open or that cannot be stored, and s
     await flow.begin(target);
     assert.equal((await arrive())?.[0], 200);
     await settled();
-    assert.deepEqual({ ...flow.state() }, { name: "Team", address: "team.example.test", expected: undefined, step, ...more });
+    assert.deepEqual({ ...flow.state() }, { name: "Team", address: "team.example.test", expected: undefined, isNew: true, step, ...more });
     assert.deepEqual([seen.undone, seen.steps.includes("done")], [[["one", true]], false]);
   }
 });
@@ -106,12 +106,16 @@ it("undoes a sign-in that was cancelled while its session opens", async () => {
     let answer = (_session: typeof session) => {};
     const { flow, seen, arrive } = setup({ ok: true, value: { connection, added } }, { open: () => new Promise(done => { answer = done; }) });
     await flow.begin(target);
+    // Not for a return that another program made up.
+    await arrive("?code=1&state=wrong");
+    assert.deepEqual([flow.state()?.step, seen.steps.includes("finishing")], ["waiting", false]);
     await arrive();
-    assert.equal(flow.state()?.step, "waiting");
-    assert.equal(seen.ended, 0, "Quitting would not wait for it");
+    assert.deepEqual([flow.state()?.step, flow.browser()], ["finishing", undefined]);
+    // Only the return with the wrong secret is done.
+    assert.equal(seen.ended, 1, "Quitting would not wait for it");
     flow.stop();
     await settled();
-    assert.deepEqual([seen.undone, seen.ended], [[["one", added]], 1]);
+    assert.deepEqual([seen.undone, seen.ended], [[["one", added]], 2]);
     answer(session);
     await settled();
     assert.deepEqual([flow.state(), seen.undone.length, seen.shown, seen.steps.includes("done")], [null, 1, 0, false]);
@@ -159,6 +163,6 @@ it("stops listening when the person cancels, starts again or waits for ten minut
   }) as typeof setTimeout;
   try { await flow.begin(target); } finally { globalThis.setTimeout = wait; }
   end();
-  assert.equal(flow.state()?.step, "expired");
+  assert.equal(flow.state()?.step, "timed-out");
   assert.equal(await arrive(), null);
 });

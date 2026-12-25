@@ -4,8 +4,8 @@ import type { AppSession, Attempt, Failure, Outcome, Reason, SignIn } from "@res
 /** The server to sign in to. With a connection, `expected` is the person who has to sign in to it again. */
 export interface Target { baseUrl: string; allowInsecureHttp: boolean; name: string; address: string; connectionId?: string; expected?: string }
 
-/** Where a sign-in is, or how it ended. `off` is a server without any sign-in. */
-export type Step = "starting" | "waiting" | "done" | "off" | Exclude<Reason, "invalid-return" | "signed-out" | "already-signed-in">;
+/** Where a sign-in is, or how it ended. `finishing` is after the browser came back, `timed-out` when it did not in time, and `off` a server without any sign-in. */
+export type Step = "starting" | "waiting" | "finishing" | "timed-out" | "done" | "off" | Exclude<Reason, "invalid-return" | "signed-out" | "already-signed-in">;
 
 /** What the screen may know. The address that the browser opens is not part of it. */
 export interface SigningIn {
@@ -13,6 +13,8 @@ export interface SigningIn {
   name: string;
   address: string;
   expected?: string;
+  /** The server is not in the list yet. */
+  isNew: boolean;
   /** Who signed in. */
   account?: string;
   release?: string;
@@ -50,6 +52,12 @@ function ended(failure: Failure): Partial<SigningIn> {
   return { step, ...("account" in failure && { account: nameOf(failure.account) }), ...("release" in failure && { release: failure.release }) };
 }
 
+/** The secret that comes back with the browser. */
+function stateIn(address: string): string | null {
+  const url = new URL(address), next = url.searchParams.get("return_to");
+  return next ? stateIn(new URL(next, url).href) : url.searchParams.get("state");
+}
+
 /** Takes a person through the browser and back, for one server at a time. */
 export function createSignInFlow(host: Host) {
   interface Run { target: Target; state: SigningIn; browser?: string; close(): void }
@@ -63,7 +71,7 @@ export function createSignInFlow(host: Host) {
   async function begin(target: Target, chooseAccount = false) {
     stop();
     const { baseUrl, allowInsecureHttp, connectionId, name, address, expected } = target;
-    const mine: Run = now = { target, state: { step: "starting", name, address, expected }, close() {} };
+    const mine: Run = now = { target, state: { step: "starting", name, address, expected, isNew: !connectionId }, close() {} };
     function set(more: Partial<SigningIn>) {
       if (now !== mine) return;
       mine.state = { ...mine.state, ...more };
@@ -77,6 +85,8 @@ export function createSignInFlow(host: Host) {
     let attempt: Attempt | null = null;
     const listener = await host.listen(returned => new Promise((answer, fail) => host.hold(target, take(returned, answer).catch(fail))));
     async function take(returned: string, answer: (right: boolean) => void) {
+      // Other programs on this computer can call too.
+      if (attempt && stateIn(returned) === stateIn(attempt.address)) set({ step: "finishing" });
       const result = await attempt?.finish(returned);
       if (!result || !result.ok && result.reason === "invalid-return") return answer(false);
       mine.close();
@@ -102,7 +112,7 @@ export function createSignInFlow(host: Host) {
     }
     const timer = setTimeout(() => {
       mine.close();
-      set({ step: "expired" });
+      set({ step: "timed-out" });
     }, timeLimit);
     mine.close = () => {
       mine.close = () => {};
@@ -125,6 +135,8 @@ export function createSignInFlow(host: Host) {
   return {
     begin,
     state: () => now?.state ?? null,
+    /** The server that the sign-in is for. */
+    server: () => now?.target.baseUrl,
     /** After somebody else signed in, the browser lets the person choose. */
     retry: async () => { if (now) await begin(now.target, now.state.step === "wrong-account"); },
     /** The address for the browser, while the app waits for it. */

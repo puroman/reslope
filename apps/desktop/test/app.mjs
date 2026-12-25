@@ -221,6 +221,11 @@ const actions = {
   jar: async view => (await sessions[view].cookies.get({})).map(({ name, httpOnly, session }) => `${name} ${httpOnly ? "http-only" : ""} ${session ? "session" : "kept"}`),
   /** The person's session cookie gets lost, as after a long time. */
   loseCookies: view => sessions[view].clearStorageData({ storages: ["cookies"] }),
+  /** The session cookie gets another value: one that the server does not know, or one of somebody else. */
+  spoilCookies: async (view, url, value = "ended") => {
+    const { cookies } = sessions[view], [{ name, path, expirationDate }] = (await cookies.get({ url })).filter(({ name }) => name.endsWith("reslope_session"));
+    await cookies.set({ url, name, path, expirationDate, httpOnly: true, value });
+  },
   /** Puts a cookie where the app sends its sign-in requests from. */
   plantCookie: url => session.fromPartition("sign-in").cookies.set({ url, name: "planted", value: "1" }),
   windows: () => BaseWindow.getAllWindows().length,

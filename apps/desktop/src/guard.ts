@@ -6,14 +6,17 @@ import { destination, isPress, mayInterfaceRequest, mayNavigate, mayRequest, may
 export const fromInterface = ({ frame, initiatorOrigin }: { frame?: { parent: unknown } | null; initiatorOrigin?: string }, server: Server) =>
   frame ? !frame.parent : initiatorOrigin === server.origin;
 
-/** `isPrepared` says whether the app is about to answer a page load at this address itself, and `account` whose interface it is. */
-export function guardSession(session: Session, server: Server, isPrepared: (address: string) => boolean, account: () => Promise<string | undefined>) {
+/** `isPrepared` says whether the app is about to answer a page load at this address itself, `account` whose interface it is, and `ready` is what a request of the interface waits for. */
+export function guardSession(session: Session, server: Server, isPrepared: (address: string) => boolean, account: () => Promise<string | undefined>, ready: (method: string, address: string) => Promise<unknown>) {
   session.webRequest.onBeforeRequest((details, done) => {
-    const { url, resourceType } = details;
+    const { method, url, resourceType } = details;
     // The page of the window never comes over the network. No other request can take the answer that the app has for it.
     const page = resourceType === "mainFrame" && !url.startsWith("devtools:"), prepared = isPrepared(url);
     if (page || prepared) return done({ cancel: !(page && prepared) });
-    done({ cancel: !(fromInterface(details, server) ? isShipped(url) || mayInterfaceRequest(url, server) : mayRequest(url, server.origin)) });
+    if (!fromInterface(details, server)) return done({ cancel: !mayRequest(url, server.origin) });
+    if (isShipped(url) || !mayInterfaceRequest(url, server)) return done({ cancel: !isShipped(url) });
+    const go = () => done({});
+    ready(method, url).then(go, go);
   });
   // Without a session the server then refuses the request. Otherwise it could take an upload as one from a visitor.
   session.webRequest.onBeforeSendHeaders((details, done) => {
