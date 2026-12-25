@@ -14,6 +14,8 @@ export interface PreviewGrant {
   versionId: string;
   readerBinding?: string;
   publicReader?: true;
+  /** Asked for by an app, whose web view shows the page alone. */
+  forApp?: true;
   shareId: string | null;
   userId: string | null;
   anonOwnerHash: string | null;

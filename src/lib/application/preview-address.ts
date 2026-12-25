@@ -3,12 +3,14 @@
 import { randomUUID } from "node:crypto";
 import { errorResponse, privateJson } from "@/lib/api-http";
 import { getVersion } from "@/lib/db-sites";
+import { hasViewer } from "@/lib/documents/pages";
 import { authorizePreview, previewReaderBinding } from "@/lib/preview-access";
 import { previewBaseHref, readScopedPreviewKey } from "@/lib/preview-key";
 import { requestBase } from "@/lib/public-base";
 import { resolveSession } from "@/lib/session";
 import { bearer } from "@/lib/sign-in/credentials";
 import { getSiteView } from "@/lib/sites";
+import { getStorage } from "@/lib/storage";
 import type { PreviewAddress } from "@reslope/contracts/browser";
 import { usedCapabilities } from "@reslope/contracts/capabilities";
 
@@ -23,17 +25,19 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
 
     const site = (await getSiteView((await context.params).slug))?.site;
     // With a binding, a public version gets a key too.
-    const access = site && await authorizePreview(request, site, null, false, binding);
+    const access = site && await authorizePreview(request, site, null, false, binding, true);
     const grant = access && await readScopedPreviewKey(access.key, site);
     const session = grant?.sessionId ? await resolveSession(request) : null;
     if (!grant || (grant.sessionId && session?.id !== grant.sessionId)) return privateJson({ error: "site not found" }, 404);
     const version = await getVersion(access.versionId);
+    // The page of a document without a viewer is one button that downloads the file.
+    const downloads = site.kind === "document" && !hasViewer(await getStorage("website").list(site.id, access.versionId));
     const answer: PreviewAddress = {
       url: new URL(previewBaseHref(site.slug, access.key), requestBase(request)).href,
       versionId: access.versionId,
       binding,
       expiresAt: Math.min(grant.expiresAt, session?.expiresAt ?? Infinity, session?.absoluteExpiresAt ?? Infinity),
-      uses: usedCapabilities(version?.capabilities ?? {}),
+      uses: usedCapabilities({ ...version?.capabilities, ...(downloads && { downloads }) }),
     };
     return privateJson(answer);
   } catch (error) {

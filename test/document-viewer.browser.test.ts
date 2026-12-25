@@ -3,13 +3,15 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { buildDocumentWrapperFiles } from "@/lib/documents/pages";
+import { buildDocumentWrapperFiles, refreshDocumentWrapper } from "@/lib/documents/pages";
 import { buildCommentPdf } from "./fixtures/comment-pdf";
 
 const PAGES = 60;
+/** What Chrome had not got yet in version 133, taken away again. */
+const OLDER = "delete Uint8Array.prototype.toHex; delete Uint8Array.fromBase64; delete Map.prototype.getOrInsertComputed; delete Math.sumPrecise;\n";
 
 describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
-  let browser: Browser, server: Server, origin: string, page: Page, stuck: boolean;
+  let browser: Browser, server: Server, origin: string, page: Page, stuck: boolean, older: boolean;
 
   beforeAll(async () => {
     const pdf = buildCommentPdf(PAGES);
@@ -23,12 +25,15 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
       } else if (pathname === "/doc/") {
         response.setHeader("Content-Type", "text/html");
         response.end(viewer.bytes);
+      } else if (pathname === "/app/") {
+        response.setHeader("Content-Type", "text/html");
+        response.end(refreshDocumentWrapper("", new TextDecoder().decode(viewer.bytes), false, true)!.replace("<head>", '<head><base href="/doc/">'));
       } else if (pathname === "/doc/original/Report.pdf") response.end(pdf);
       else if (pathname.startsWith("/vendor/pdfjs/")) {
         if (stuck) return;
         response.setHeader("Content-Type", "text/javascript");
         const bytes = await readFile(path.join("public", pathname)).catch(() => null);
-        response.writeHead(bytes ? 200 : 404).end(bytes);
+        response.writeHead(bytes ? 200 : 404).end(bytes && older && pathname.endsWith(".mjs") ? OLDER + bytes : bytes);
       } else response.writeHead(404).end();
     });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -41,7 +46,7 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
     server?.close();
   });
   beforeEach(async () => {
-    stuck = false;
+    stuck = older = false;
     page = await browser.newPage();
     page.setDefaultTimeout(15_000);
     await page.setViewport({ width: 1280, height: 800 });
@@ -68,16 +73,47 @@ describe.skipIf(!process.env.E2E_CHROME)("PDF viewer in the browser", () => {
     expect(await page.$eval("#stage canvas", canvas => (canvas as HTMLCanvasElement).width)).toBe(0);
   });
 
+  /** The viewer waits 20 seconds before it says that it still loads. */
+  const hurry = () => page.evaluateOnNewDocument(() => {
+    const wait = window.setTimeout;
+    window.setTimeout = ((run: () => void, ms: number) => wait(run, ms === 20_000 ? 50 : ms)) as typeof setTimeout;
+  });
+
+  it("runs in a browser that lacks the newest functions", async () => {
+    older = true;
+    await open();
+    expect(await page.$eval("#err", notice => getComputedStyle(notice).display)).toBe("none");
+  });
+
+  it("leaves the toolbar and the downloads out for an app, and follows light and dark", async () => {
+    const ground = () => page.$eval("body", body => getComputedStyle(body).backgroundColor);
+    await page.goto(origin + "/app/");
+    await expect.poll(drawn, { timeout: 15_000 }).toContain(1);
+    expect(await page.$$eval("a, button", all => all.filter(each => (each as HTMLElement).checkVisibility()).length)).toBe(0);
+    for (const [value, color] of [["light", "rgb(228, 228, 230)"], ["dark", "rgb(34, 37, 42)"]]) {
+      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value }]);
+      expect(await ground()).toBe(color);
+    }
+    await page.goto(origin + "/doc/");
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+    expect([await ground(), await page.$$eval(".bar button, .bar a", all => all.filter(each => (each as HTMLElement).checkVisibility()).length)]).toEqual(["rgb(34, 37, 42)", 4]);
+  });
+
+  it("promises an app no download while the document loads", async () => {
+    stuck = true;
+    await hurry();
+    await page.goto(origin + "/app/", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("#err", { visible: true });
+    expect(await page.$eval("#err", notice => notice.textContent)).toBe("Still loadingLarge file, still loading.");
+  });
+
   it("offers the original when the viewer does not start", async () => {
     stuck = true;
-    // The viewer waits 20 seconds before it says so.
-    await page.evaluateOnNewDocument(() => {
-      const wait = window.setTimeout;
-      window.setTimeout = ((run: () => void, ms: number) => wait(run, ms === 20_000 ? 50 : ms)) as typeof setTimeout;
-    });
+    await hurry();
     await page.goto(origin + "/doc/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#err", { visible: true });
     expect(await page.$eval("#errtitle", title => title.textContent)).toBe("Still loading");
+    expect(await page.$eval("#errmsg", text => text.textContent)).toContain("You can download the original");
     expect(await page.$eval("#err a", link => link.getAttribute("href"))).toBe("original/Report.pdf?__artifact_download=1");
   });
 

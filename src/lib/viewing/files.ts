@@ -38,6 +38,8 @@ export interface FileRequest extends Pick<PageFrame, "root" | "mount" | "reader"
   image?: boolean;
   download?: boolean;
   thumbnail?: boolean;
+  /** An app shows the page and has its own controls. */
+  forApp?: boolean;
   /** Show a package's file list even when it has an index page. */
   listing?: boolean;
   /** Let the page load its pictures one by one through the reader. */
@@ -151,7 +153,7 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     }
     if (packaged && ask.download) return refuse(403, "Individual package downloads are not supported");
     const original = version.kind === "document" && target.startsWith("original/");
-    if (ask.navigation && extension === ".pdf" && !ask.download && !original) return sendPage(bundledPdfViewer(mount, target, ask.thumbnail), { path: target, document: true });
+    if (ask.navigation && extension === ".pdf" && !ask.download && !original) return sendPage(bundledPdfViewer(mount, target, ask.thumbnail, ask.forApp), { path: target, document: true });
     const location = packaged ? packageLocationScript(directory, reader) : "";
     if (ask.image && PICTURE.test(target)) return sendPage(insertInHead(imagePage(target), location), { path: target });
 
@@ -170,7 +172,7 @@ export async function openFile(version: OpenVersion, ask: FileRequest): Promise<
     const fragment = !ask.download && (target === entry || target === index) ? completeFragment(html) : null;
     if (fragment) html = fragment.html;
     if (directory) html = html.replaceAll("<details open>", "<details>"); // lists stored by earlier releases
-    if (document) html = refreshDocumentWrapper(mount, html, ask.thumbnail) ?? html;
+    if (document) html = refreshDocumentWrapper(mount, html, ask.thumbnail, ask.forApp) ?? html;
     if (packaged && !directory) ({ html, base } = packageHtml(html, target, root));
     if (ask.gallery) html = prepareRasterGallery(html, base, root, () => { extra = rasterBootstrap(root) + location; });
     const page = sendPage(insertInHead(html, extra), {

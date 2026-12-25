@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { drainAfterResponseWork } from "@/lib/deferred-work";
 import { documentFormatOf, documentTitleOf, looksLikeOpcPackage } from "@/lib/documents/formats";
-import { buildDocumentFiles, buildDocumentWrapperFiles, refreshDocumentWrapper } from "@/lib/documents/pages";
+import { buildDocumentFiles, buildDocumentWrapperFiles, hasViewer, refreshDocumentWrapper } from "@/lib/documents/pages";
 import { servePreviewFile } from "@/lib/preview";
 import { createSite, editSite, listVersions, replaceDocument } from "@/lib/sites";
 import { getPublisher } from "@/lib/storage";
@@ -136,6 +136,7 @@ describe("Generated files for streamed and in-memory uploads", () => {
     expect(buildDocumentFiles("", standalone, bytes, null)).toEqual([...generated, { relpath: "line.pdf", bytes }]);
     const named = buildDocumentFiles("", metadata("pdf", "车站.pdf"), pdf, null);
     expect(viewer(markup(named)).name).toBe("车站.pdf");
+    expect(hasViewer(paths(buildDocumentFiles("", metadata("pdf", "MAP.PDF"), pdf, null)))).toBe(true);
   });
 
   it("displays the preview and downloads the original presentation", () => {
@@ -145,6 +146,7 @@ describe("Generated files for streamed and in-memory uploads", () => {
     expect(generated[1].bytes).toEqual(preview);
     const full = buildDocumentFiles("", slides, office, pdf);
     expect(paths(full)).toEqual([entry, "preview.pdf", slides.originalRelpath]);
+    expect(hasViewer(paths(full))).toBe(true);
     expect(viewer(markup(full))).toEqual({ name: slides.originalName, original: slides.originalRelpath, file: "preview.pdf" });
   });
 
@@ -155,6 +157,7 @@ describe("Generated files for streamed and in-memory uploads", () => {
     expect(markup(generated)).toContain("转换失败");
     const full = buildDocumentFiles("", slides, office, null, "Conversion timed out");
     card(markup(full));
+    expect(hasViewer(paths(full))).toBe(false);
     expect(markup(full)).toContain("Conversion timed out");
   });
 });
