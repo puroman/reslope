@@ -12,7 +12,7 @@ anyone | Sign in on this machine (a person approves in the browser) | POST /api/
 anyone | Sign out, forget the stored token | - | logout | -
 signed-in person | End this sign-in on the server too | DELETE /api/v1/me/tokens/current | gap | -
 anyone | See who is signed in | GET /api/v1/auth/me | whoami | reslope_connection
-signed-in person | See my upload and data limits | GET /api/v1/auth/me | gap | reslope_connection
+signed-in person | See my upload and data limits | GET /api/v1/auth/me | whoami | reslope_connection
 anyone | List connections on this machine | - | accounts list | -
 anyone | Switch the current connection | - | accounts use | -
 anyone | Remove a connection | - | accounts remove | -
@@ -40,12 +40,12 @@ author | Change declared capabilities | POST /api/v1/publications | update --cap
 author | Publish into a chosen workspace | POST /api/v1/artifacts | --tenant | reslope_publish
 author | Keep a folder linked: push, pull, status | GET /api/v1/artifacts/{slug}/export | push, pull, status | -
 author | Recover a publication by its operation key | GET /api/v1/operations/{key} | publish --operation-key | reslope_operation_status
-author | Look up the result of an operation key | GET /api/v1/operations/{key} | gap | reslope_operation_status
-author | List my uploads and their failures | GET /api/v1/uploads/jobs | gap | -
-author | See one upload | GET /api/v1/uploads/{versionId} | gap | reslope_upload_status
-author | Retry a failed upload without sending it again | POST /api/v1/uploads/{versionId}/retry | gap | reslope_upload_retry
-author | Cancel an unfinished upload | DELETE /api/v1/uploads/{versionId} | gap | reslope_upload_cancel
-author | Hand an upload to another machine (one-time ticket) | POST /api/v1/uploads/{versionId}/handoff, PUT /api/v1/uploads/{versionId}/handoff | gap | reslope_upload_link, reslope_upload_start
+author | Look up the result of an operation key | GET /api/v1/operations/{key} | uploads operation KEY | reslope_operation_status
+author | List my uploads and their failures | GET /api/v1/uploads/jobs | uploads list | -
+author | See one upload | GET /api/v1/uploads/{versionId} | uploads status ID | reslope_upload_status
+author | Retry a failed upload without sending it again | POST /api/v1/uploads/{versionId}/retry | uploads retry ID | reslope_upload_retry
+author | Cancel an unfinished upload | DELETE /api/v1/uploads/{versionId} | uploads cancel ID | reslope_upload_cancel
+author | Hand an upload to another machine (one-time ticket) | POST /api/v1/uploads/{versionId}/handoff, PUT /api/v1/uploads/{versionId}/handoff | uploads handoff ARCHIVE_NAME, uploads publish ID | reslope_upload_link, reslope_upload_start
 author | Rename, set the description | PATCH /api/v1/artifacts/{slug}, PUT /api/v1/artifacts/{slug}/description, GET /api/v1/artifacts/{slug}/description | set | reslope_update
 author | Show and replace tags | GET /api/v1/artifacts/{slug}/tags, PUT /api/v1/artifacts/{slug}/tags | tags | reslope_tags
 author | Show, set and clear the feed card | GET /api/v1/artifacts/{slug}/preview, PUT /api/v1/artifacts/{slug}/preview, DELETE /api/v1/artifacts/{slug}/preview | preview | reslope_set_preview
