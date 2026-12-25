@@ -116,7 +116,7 @@ function session(place: Io, make: Factory, argv: string[]) {
   const opened: Opened = {};
   /** Also when the server repeats the token of a link, or the proof that `claim` sends. */
   const hidden = (line: string) => {
-    const shown = [opened.token, opened.claimed].reduce<string>((text, secret) => secret ? text.replaceAll(secret, "[redacted]") : text, line);
+    const shown = [opened.token, opened.claimed, program.opts<{ shareToken?: string }>().shareToken, process.env.RESLOPE_SHARE_TOKEN].reduce<string>((text, secret) => secret ? text.replaceAll(secret, "[redacted]") : text, line);
     return used?.anonymous ? used.redact(shown) : shown;
   };
   const io: Io = { ...place, out: line => place.out(hidden(line)), err: line => place.err(hidden(line)), ask: place.ask && (question => place.ask!(hidden(question))) };
