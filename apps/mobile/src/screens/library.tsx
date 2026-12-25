@@ -1,6 +1,6 @@
 import { shortAddress } from "@reslope/connections/check";
-import { useState } from "react";
-import { View } from "react-native";
+import { useCallback, useState } from "react";
+import { Platform, View } from "react-native";
 import { tellApart, useData, type Folder, type Library as Shown } from "@/data";
 import { t } from "@/i18n";
 import { Button } from "@/parts/button";
@@ -8,28 +8,42 @@ import { Centered } from "@/parts/centered";
 import { Header } from "@/parts/header";
 import type { MenuItem } from "@/parts/menu";
 import { Message } from "@/parts/message";
+import { Pane } from "@/parts/pane";
+import { SearchField } from "@/parts/search-field";
 import { Artifacts } from "@/screens/artifacts";
 import { useAttempt } from "@/screens/attempt";
+import { Search, useWord } from "@/screens/search";
 import { SignInWaiting } from "@/screens/sign-in-waiting";
+import { useFailedPin } from "@/screens/failed-pin";
 import { SignedOut } from "@/screens/signed-out";
 
 interface Props {
   library: Shown;
   /** The person has just signed in. */
   signedIn?: boolean;
+  /** The word that is in the search field when the person opens it first. */
+  searchFor?: string;
   onAccount: () => void;
   onSettings: () => void;
   onFolder: (folder: Folder) => void;
 }
 
 /** The library that is open: its artifacts, or why they cannot be shown, below the menu with the accounts. */
-export function Library({ library, signedIn, onAccount, onSettings, onFolder }: Props) {
-  const { accounts: { libraries, left }, openLibrary, allowsHttp } = useData();
-  const [message, setMessage] = useState(signedIn);
+export function Library({ library, signedIn, searchFor, onAccount, onSettings, onFolder }: Props) {
+  const { accounts: { libraries, left }, openLibrary, allowsHttp, rememberWord } = useData();
+  const [message, setMessage] = useState(signedIn), said = useFailedPin(library);
   const { attempt, open, cancel } = useAttempt();
+  const [searching, setSearching] = useState(false), { text, word, type } = useWord(searchFor);
+  const close = useCallback(() => {
+    setSearching(false);
+    type("");
+    // `type` only uses what never changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { id, name, baseUrl, person, email, insecure } = library, several = libraries.length > 1, whose = { name, person: email || person };
   // Without http nobody can sign in either, so that comes first.
   const refused = insecure && !allowsHttp, expired = library.expired && !refused;
+  const usable = !refused && !expired;
   const again = () => open({ baseUrl, allowInsecureHttp: insecure, name }, id);
 
   const about = several ? t("{name}, {person}. Switch server", whose) : t("{name}, {person}. Account and settings", whose);
@@ -52,10 +66,17 @@ export function Library({ library, signedIn, onAccount, onSettings, onFolder }: 
     </Centered>
   );
   else page = (
-    <>
-      <Artifacts library={library} onFolder={onFolder} />
-      {message && !left && <Message text={t("Signed in to {name}", { name })} onDone={() => setMessage(false)} />}
-    </>
+    <SearchField name={name} open={searching} text={text} onOpen={() => setSearching(true)} onText={type} onClose={close} onSend={() => {
+      const sent = type(text, true);
+      if (sent) rememberWord(library, sent);
+    }}>
+      <View className="flex-1">
+        <Pane shown={!searching}><Artifacts library={library} quiet={Boolean(said)} onFolder={onFolder} /></Pane>
+        {searching && <Pane shown><Search library={library} word={word} quiet={Boolean(said)} onWord={chosen => type(chosen, true)} /></Pane>}
+        {said ?? (message && !left && <Message text={t("Signed in to {name}", { name })} onDone={() => setMessage(false)} />)}
+        <SignedOut />
+      </View>
+    </SearchField>
   );
   return (
     <View className="flex-1 bg-background">
@@ -64,9 +85,10 @@ export function Library({ library, signedIn, onAccount, onSettings, onFolder }: 
         about: expired ? `${about}. ${t("Your session has expired.")}` : about,
         warning: expired,
         groups: [{ items: accounts }, { items: [{ title: t("Settings"), icon: "settings", onPress: onSettings }] }],
-      }} />
+      }} hidden={Platform.OS === "android" && usable && searching}
+        buttons={Platform.OS === "android" && usable ? [{ icon: "search", label: t("Search"), onPress: () => setSearching(true) }] : []} />
       {page}
-      <SignedOut />
+      {!usable && <SignedOut />}
     </View>
   );
 }

@@ -7,8 +7,6 @@ export interface MessageProps {
   /** A new text takes the place of the one shown. To show the same text again, give the message a new `key`. */
   text: string;
   action?: { label: string; onPress: () => void };
-  /** Height of what stays at the bottom of the screen, such as a search field. */
-  above?: number;
   /** It stays until it is left out, instead of going by itself. */
   stays?: boolean;
   /** It is over. A message ends once, with this or with its action: leave it out then. */
@@ -16,7 +14,7 @@ export interface MessageProps {
 }
 
 /** A short message over the bottom of the page. An iPhone has no part of its own for this, so it is drawn here. */
-export function Message({ text, action, above = 0, stays, onDone }: MessageProps) {
+export function Message({ text, action, stays, onDone }: MessageProps) {
   const { bottom } = useSafeAreaInsets();
   const ended = useRef(false);
   const end = (how: () => void) => {
@@ -35,7 +33,7 @@ export function Message({ text, action, above = 0, stays, onDone }: MessageProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, stays]);
   return (
-    <Animated.View entering={FadeInDown} exiting={FadeOutDown} pointerEvents="box-none" style={{ position: "absolute", left: 16, right: 16, bottom: bottom + above + 16, alignItems: "center" }}>
+    <Animated.View entering={FadeInDown} exiting={FadeOutDown} pointerEvents="box-none" style={{ position: "absolute", left: 16, right: 16, bottom: bottom + 16, alignItems: "center" }}>
       <View className="min-h-12 max-w-full flex-row items-center gap-4 rounded-[25px] bg-tooltip px-5.5">
         <Text className="shrink py-3 text-[15px]/[20px] font-medium text-on-tooltip">{text}</Text>
         {action && (
