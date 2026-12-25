@@ -136,25 +136,63 @@ it("a change meanwhile is exit 4, and nothing is changed", async ({ server }) =>
   expect(scope(server)).toBeUndefined();
 });
 
-it("after a lost answer it reads again, and claims only what it finds", async ({ server }) => {
+it("an empty folder ID never means the library, and sends nothing", async ({ server }) => {
+  await fixture(server);
+  for (const target of ["", "  "]) for (const args of [["sharing", target], ["share", target, "--audience", "public", "--yes"], ["unshare", target, "--yes"]])
+    expect(await folders(server)(...args, "--json"), args[0]).toMatchObject({ code: 2, value: undefined, error: { code: "usage", message: expect.stringContaining("write all") } });
+  expect(server.state.requests).toEqual([]);
+});
+
+it("stops with exit 4 when the sharing was stopped or changed between reading it and the preview", async ({ server }) => {
+  const { hidden } = await fixture(server), cli = folders(server);
+  await cli("share", "fld_a", "--audience", "public", "--yes");
+  follow(server, hidden, "manual", "private");
+  for (const [args, change] of [[["share", "fld_a", "--comments", "off"], { enabled: false, revision: 2 }], [["share", "fld_a", "--comments", "off"], { audience: "private", revision: 3 }], [["unshare", "fld_a"], { enabled: true, revision: 4 }]] as const) {
+    let done = false;
+    server.state.requests = [];
+    const meanwhile = folders(server, { intercept: method => { if (method === "POST" && !done) { done = true; Object.assign(scope(server)!, change); } } });
+    if (!scope(server)!.enabled) scope(server)!.enabled = true;
+    expect(await meanwhile(...args, "--yes", "--json")).toMatchObject({ code: 4, value: undefined, error: { message: expect.stringMatching(/^Nothing was changed\./), next: expect.stringMatching(/ folders sharing fld_a$/) } });
+    expect(changes(server)).toBe(1);
+  }
+  expect(server.state.followed.get(hidden)).toEqual({ source: "manual", audience: "private", comments: true });
+});
+
+it("says before and after that the link also shows what is more open than the audience", async ({ server }) => {
+  await fixture(server);
+  await folders(server)("share", "fld_a", "--audience", "unlisted", "--yes");
+  const text = /The link shows each person everything in it that they can open, also artifacts that are open to more people/;
+  expect((await folders(server)("share", "all", "--audience", "private", "--dry-run", "--json")).value).toMatchObject({ unchanged: 3, effects: expect.arrayContaining([expect.stringMatching(text)]) });
+  for (const args of [["--audience", "private"], ["--comments", "off"]]) expect((await folders(server)("share", "all", ...args, "--yes")).out).toMatch(text);
+  expect((await folders(server)("unshare", "all", "--yes")).out).not.toMatch(text);
+});
+
+it("a lost answer is never reported as done, also when the server has done it", async ({ server }) => {
   await fixture(server);
   const start = ["share", "fld_a", "--audience", "login", "--yes", "--json"], stop = ["unshare", "fld_a", "--yes", "--json"];
   for (const args of [start, stop]) {
-    for (const reply of [dropped, () => new Response("", { status: 502 }), () => Response.json({})]) {
-      const { code, value, error } = await atChange(server, reply)(...args);
+    for (const [reply, after] of [[() => new Response("", { status: 502 })], [() => Response.json({})], [dropped, true]] as const) {
+      const { code, value, error } = await atChange(server, reply, after)(...args);
       expect([code, value]).toEqual([1, undefined]);
       expect(error).toMatchObject({ message: expect.stringContaining("may have been saved"), next: expect.stringMatching(/ folders sharing fld_a$/) });
       expect(error.message).not.toMatch(/\b(rerun|site|tenant|scope)\b/);
     }
-    expect(await atChange(server, dropped, true)(...args)).toMatchObject({ code: 0, value: { changed: true, shared: args === start } });
+    expect(scope(server)!.enabled).toBe(args === start);
   }
+});
+
+it("gives no link of a sharing that somebody changed right after", async ({ server }) => {
+  await fixture(server);
+  let posts = 0;
+  const cli = folders(server, { after: method => { if (method === "POST" && ++posts === 2) scope(server)!.audience = "public"; } });
+  expect(await cli("share", "fld_a", "--audience", "private", "--yes", "--json")).toMatchObject({ code: 0, value: { audience: "private", link: null, notChecked: expect.stringContaining("changed it since") } });
 });
 
 it("a saved sharing whose link cannot be read is still reported as saved", async ({ server }) => {
   await fixture(server);
   let saved = 0;
   const cli = folders(server, { intercept: (method, url) => { if (method === "POST") saved++; else if (saved === 2 && url.pathname.endsWith("/scopes")) return Response.json({ error: "busy" }, { status: 500 }); } });
-  expect(await cli("share", "fld_a", "--audience", "login", "--yes", "--json")).toMatchObject({ code: 0, value: { changed: true, link: null, notChecked: expect.stringMatching(/is saved, but its link could not be read.*folders sharing fld_a/) } });
+  expect(await cli("share", "fld_a", "--audience", "login", "--yes", "--json")).toMatchObject({ code: 0, value: { changed: true, link: null, notChecked: expect.stringMatching(/was saved, but its link could not be read.*folders sharing fld_a/) } });
 });
 
 it("reads what more than a hundred artifacts follow in several calls", async ({ server }) => {

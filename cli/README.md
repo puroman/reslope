@@ -133,7 +133,8 @@ Reuse an ID only on that server and account. Folders and pins belong to a person
   and nothing was moved. Artifacts of other people (`ownedByOthers`) are filed for you only.
 - **A move into or out of a shared folder** changes how your artifacts are shared. `set --folder` then lists each change and asks.
   Without a terminal and with `--json` it exits with 2, unless you add `--confirm`. `--dry-run` shows the changes. Both work only with
-  `--folder` alone. Out of a shared folder an artifact follows your shared library or your sharing defaults, which can be more open.
+  `--folder` alone. Into a shared folder, access that you set by hand is replaced. Out of it, what
+  followed the folder follows your shared library or your sharing defaults, which can be more open; what you set by hand stays as it is.
 - **`folders create` and `rename`** refuse a name of more than 40 characters, and one you already have, in upper or lower case.
 - **`folders delete`** asks first; without a terminal it needs `--yes`, and `--dry-run` only shows. The artifacts stay and are
   in no folder then. For a shared folder it also stops the sharing, and shows first what that changes for each artifact.
@@ -319,12 +320,13 @@ reslope folders unshare fld_EXAMPLE
 ```
 
 Your artifacts in a shared folder follow its audience and comments, also those you add later. One link opens the folder and shows
-each person what they can open. `all` in place of the folder ID is the whole library; a shared folder in it counts first.
+each person everything in it that they can open, also artifacts that are open to more people by themselves or through a folder: a
+library shared as `private` still lists your public artifacts to whoever has its link. `all` in place of the folder ID is the whole library; a shared folder in it counts first.
 
 | `--audience` | Who can open the artifacts |
 | --- | --- |
 | `private` | Only you, and people whom you gave access |
-| `team` | Members of the workspace of each artifact. An account without an organization cannot choose it (exit code 2) |
+| `team` | Members of the workspace of each artifact, except guests. An account without an organization cannot choose it (exit code 2), while `access <slug> team` then means every signed-in person except guests |
 | `login` | Every signed-in person on the server, except guests |
 | `unlisted` | Anyone who has the link, without signing in |
 | `public` | Everybody, and it is listed in Discover |
@@ -335,8 +337,8 @@ each person what they can open. `all` in place of the folder ID is the whole lib
 - **Starting to share replaces access you set by hand**, for example private; these are listed separately (`setByHand`). What you
   set by hand after that stays when you change the sharing.
 - **To change it,** run `share` again. An option you leave out keeps its value; only a start needs `--audience`.
-- **`unshare` does not mean private.** The artifacts then follow a shared folder, your shared library or your sharing defaults.
-  The link never works again, and sharing anew makes another one.
+- **`unshare` does not mean private.** What followed it then follows a shared folder, your shared library or your sharing
+  defaults; what you set by hand stays as it is. The link never works again, and sharing anew makes another one.
 - **Never included** (`notIncluded`): artifacts of other people in your folder, and yours that are taken down or in a workspace you left.
 - **[Independent links](#independent-links) stay as they are**, and so do people with access of their own.
 

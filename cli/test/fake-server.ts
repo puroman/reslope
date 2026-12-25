@@ -131,7 +131,7 @@ export class Library {
   filing = new Map<string, { folders: Folder[]; assign: Record<string, string> }>();
   pins = new Map<string, string[]>();
   /** How each folder ID is shared, or with "" the whole library of whoever asks, in the server's words. Who files into a shared folder, or takes something out, changes who can open it. */
-  scopes = new Map<string, Policy & { enabled: boolean; token: string }>();
+  scopes = new Map<string, Policy & { enabled: boolean; token: string; revision?: number }>();
   /** What an artifact follows; without an entry, the defaults of its owner. `source` is a folder ID, "" for the library, or one of these words. */
   followed = new Map<string, Policy & { source: string }>();
   sharingDefault: Policy = { audience: "private", comments: true };
@@ -759,6 +759,7 @@ export class Library {
     const known = (id: string | null) => { if (id !== null && !folders.some(row => row.id === id)) fail(404, "Folder not found"); };
     const policy = ({ audience, comments }: Policy) => ({ audience, comments }), stateOf = (slug: string) => this.followed.get(slug) ?? { ...this.sharingDefault, source: "default" };
     const origin = (source: string) => ["manual", "default"].includes(source) ? { source, sourceName: null } : source ? { source: "folder", sourceName: folders.find(row => row.id === source)?.name ?? null } : { source: "all", sourceName: null };
+    const revision = (scope?: { revision?: number }) => scope ? scope.revision ?? 1 : 0;
     const follows = (folder: string | null | undefined, without?: string) => {
       const source = [folder, ""].find(id => id != null && id !== without && this.scopes.get(id)?.enabled);
       return source === undefined ? { ...this.sharingDefault, source: "default" } : { ...policy(this.scopes.get(source)!), source };
@@ -774,7 +775,7 @@ export class Library {
     if (request.method === "GET") {
       const folderId = query.get("folderId"), scope = this.scopes.get(folderId ?? ""), slugs = mine(folderId), from = (test: (source: string) => boolean) => slugs.filter(slug => test(stateOf(slug).source)).length;
       known(folderId);
-      return json({ canSelectOrganization: this.organization, enabled: !!scope?.enabled, policy: scope ? policy(scope) : { audience: this.organization ? "tenant" : "private", comments: true }, url: scope?.enabled ? "/c/" + scope.token : null,
+      return json({ canSelectOrganization: this.organization, enabled: !!scope?.enabled, revision: revision(scope), policy: scope ? policy(scope) : { audience: this.organization ? "tenant" : "private", comments: true }, url: scope?.enabled ? "/c/" + scope.token : null,
         name: folders.find(row => row.id === folderId)?.name ?? "My entire collection", folderId, eligible: slugs.length, following: from(source => source === (folderId ?? "")), custom: from(source => source === "manual"),
         folders: from(source => origin(source).source === "folder"), excluded: others(folderId) });
     }
@@ -793,11 +794,11 @@ export class Library {
     }
     const items = [...changes].map(([slug, next]) => impact(slug, next)), excluded = area === "move" ? slugs.filter(slug => live(slug)!.owner !== owner).length : others(folderId);
     const preview = { items, excluded, unchanged: slugs.length - items.length - (area === "move" ? excluded : 0), confirmation: JSON.stringify([input.policy, input.enabled, input.deleteFolder, slugs.map(slug => live(slug)!.title), slugs, assign, stored, items]) };
-    if (!confirmation) return json({ ...preview, requiresConfirmation: false });
+    if (!confirmation) return json({ ...preview, requiresConfirmation: false, ...area === "scopes" && { scope: { enabled: !!stored?.enabled, revision: revision(stored) } } });
     if (confirmation !== preview.confirmation) fail(409, "Sharing changed; review the updated impact before confirming");
     for (const [slug, next] of changes) this.followed.set(slug, next);
     if (area === "move") for (const slug of slugs) if (folderId === null) delete assign[slug]; else assign[slug] = folderId;
-    if (area === "scopes") this.scopes.set(key, { ...policy(terms), enabled: input.enabled, token: stored?.enabled ? stored.token : this.key("tok_") });
+    if (area === "scopes") this.scopes.set(key, { ...policy(terms), enabled: input.enabled, revision: revision(stored) + 1, token: stored?.enabled ? stored.token : this.key("tok_") });
     if (input.deleteFolder) {
       folders.splice(folders.findIndex(row => row.id === folderId), 1);
       for (const slug of Object.keys(assign)) if (assign[slug] === folderId) delete assign[slug];

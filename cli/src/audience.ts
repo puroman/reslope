@@ -4,7 +4,7 @@ import { t } from "./i18n.js";
 
 const words = {
   private: { server: "private", label: "private", means: "only you, and people whom you gave access" },
-  team: { server: "tenant", label: "members of the workspace", means: "members of the workspace of each artifact" },
+  team: { server: "tenant", label: "members of the workspace", means: "members of the workspace of each artifact, except guests" },
   login: { server: "login", label: "signed-in people", means: "every signed-in person on this server, except guests" },
   unlisted: { server: "anyone", label: "anyone with the link", means: "anyone who has the link, without signing in" },
   public: { server: "public", label: "public", means: "everybody, and it is listed in Discover" },

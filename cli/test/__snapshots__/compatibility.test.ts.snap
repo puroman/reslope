@@ -153,7 +153,8 @@ Options:
 
 Commands:
   links               Advanced: independent links with their own access and
-                      isolated discussion",
+                      isolated discussion
+For an artifact outside the workspace of an organization, team means every signed-in person except guests. folders share calls these people login, and refuses team for an account without an organization.",
   "reslope access links": "Usage: reslope access links [options] [command]
 
 Advanced: independent links with their own access and isolated discussion
@@ -1074,7 +1075,7 @@ Options:
 
 Audiences:
   private   only you, and people whom you gave access
-  team      members of the workspace of each artifact
+  team      members of the workspace of each artifact, except guests
   login     every signed-in person on this server, except guests
   unlisted  anyone who has the link, without signing in
   public    everybody, and it is listed in Discover
@@ -1101,7 +1102,7 @@ Options:
   --dry-run   show what would change for each artifact, and change nothing
   --yes       do it without asking
   -h, --help  display help for command
-What followed it then follows its shared folder, your shared library or your sharing defaults. That can be more open than before, and is not always private. It always shows first which artifacts change, and how. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are.",
+What followed it then follows its shared folder, your shared library or your sharing defaults. That can be more open than before, and is not always private. What you set by hand stays as it is. It always shows first which artifacts change, and how. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved. Independent links (access links) stay as they are.",
   "reslope fork": "Usage: reslope fork [options] <slug>
 
 Copy a remote artifact into a new independent artifact, leaving its source
@@ -1404,7 +1405,7 @@ Options:
   --dry-run             with --folder alone: show what the move would change,
                         and change nothing
   -h, --help            display help for command
-Several artifacts move together or not at all. Moving into or out of a shared folder changes who can open an artifact: then the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding.",
+Several artifacts move together or not at all. Moving into a shared folder replaces the access of an artifact, also one that you set by hand. Moved out, what followed the folder follows your shared library or your sharing defaults, and what you set by hand stays as it is. If sharing changes, the command lists each change and asks in a terminal. Elsewhere and with --json it needs --confirm, and stops with exit code 2 without it. Use preview for the feed card and lifecycle for retiring or superseding.",
   "reslope share": "Usage: reslope share [options] <slug>
 
 Compatibility alias: use access links create
