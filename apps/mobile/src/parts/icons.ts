@@ -1,0 +1,32 @@
+import { Icon } from "@expo/ui";
+import { Platform } from "react-native";
+
+/** A symbol that an older iPhone does not have is not drawn there at all. */
+const ios26 = Platform.OS === "ios" && Number.parseInt(Platform.Version, 10) >= 26;
+
+/** Every icon by its name in the app: SF Symbols on an iPhone, Material Symbols on Android. A bundle holds only its own
+    system's side, because Expo removes the other from `Icon.select`. */
+export const icons = {
+  add: Icon.select({ ios: "plus", android: import("@expo/material-symbols/add.xml") }),
+  back: Icon.select({ ios: "chevron.left", android: import("@expo/material-symbols/arrow_back.xml") }),
+  check: Icon.select({ ios: "checkmark", android: import("@expo/material-symbols/check.xml") }),
+  choice: Icon.select({ ios: "chevron.up.chevron.down", android: import("@expo/material-symbols/arrow_drop_down.xml") }),
+  close: Icon.select({ ios: "xmark", android: import("@expo/material-symbols/close.xml") }),
+  comments: Icon.select({ ios: "bubble", android: import("@expo/material-symbols/chat_bubble.xml") }),
+  external: Icon.select({ ios: "arrow.up.right.square", android: import("@expo/material-symbols/open_in_new.xml") }),
+  filter: Icon.select({ ios: "line.3.horizontal.decrease", android: import("@expo/material-symbols/filter_list.xml") }),
+  history: Icon.select({ ios: "clock.arrow.circlepath", android: import("@expo/material-symbols/history.xml") }),
+  more: Icon.select({ ios: "ellipsis", android: import("@expo/material-symbols/more_vert.xml") }),
+  notifications: Icon.select({ ios: "bell", android: import("@expo/material-symbols/notifications.xml") }),
+  official: Icon.select({ ios: "checkmark.seal", android: import("@expo/material-symbols/verified.xml") }),
+  offline: Icon.select({ ios: "arrow.down.to.line", android: import("@expo/material-symbols/download.xml") }),
+  "offline-off": Icon.select({ ios: ios26 ? "arrow.down.circle.badge.xmark" : "iphone.slash", android: import("@expo/material-symbols/file_download_off.xml") }),
+  open: Icon.select({ ios: "chevron.down", android: import("@expo/material-symbols/arrow_drop_down.xml") }),
+  "pin-off": Icon.select({ ios: "pin.slash", android: import("@expo/material-symbols/keep_off.xml") }),
+  search: Icon.select({ ios: "magnifyingglass", android: import("@expo/material-symbols/search.xml") }),
+  send: Icon.select({ ios: "arrow.up", android: import("@expo/material-symbols/arrow_upward.xml") }),
+  settings: Icon.select({ ios: "gearshape", android: import("@expo/material-symbols/settings.xml") }),
+  share: Icon.select({ ios: "square.and.arrow.up", android: import("@expo/material-symbols/share.xml") }),
+};
+
+export type IconName = keyof typeof icons;

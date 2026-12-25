@@ -40,7 +40,8 @@ function cleanName(value: string) {
   return [...value.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, " ").trim()].slice(0, 60).join("");
 }
 
-export async function checkServer(text: string, allowInsecureHttp: boolean, read: Read): Promise<Checked> {
+/** `requires` names the features the app cannot work without, as docs/API.md lists them. A server that lacks one is `old`. */
+export async function checkServer(text: string, allowInsecureHttp: boolean, read: Read, requires: readonly string[] = []): Promise<Checked> {
   const server = readAddress(text, allowInsecureHttp);
   if ("problem" in server) return server;
   const address = shortAddress(server);
@@ -54,10 +55,10 @@ export async function checkServer(text: string, allowInsecureHttp: boolean, read
   try { instance = JSON.parse(answer.body); } catch { return fail("other"); }
   if (answer.status !== 200 || typeof instance?.displayName !== "string" || typeof instance.signInEnabled !== "boolean") return fail("other");
   // Servers list the versions of their API since 0.3.0. Those up to 0.3.2 do not say which release they run.
-  if (!Array.isArray(instance.apiVersions)) {
-    const { release } = instance;
+  const { apiVersions, features, release } = instance, listed = Array.isArray(apiVersions);
+  if (listed && !apiVersions.includes("1")) return fail("new");
+  if (!listed || !requires.every(name => Array.isArray(features) && features.includes(name))) {
     return { ...fail("old"), ...(typeof release === "string" && /^\d{1,5}(?:\.\d{1,5}){2}$/.test(release) && { release }) };
   }
-  if (!instance.apiVersions.includes("1")) return fail("new");
   return { found: { ...server, name: cleanName(instance.displayName) || address } };
 }

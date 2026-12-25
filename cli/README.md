@@ -14,7 +14,9 @@ bun link --cwd cli
 reslope --version
 ```
 
-If `reslope` is not found, put the directory printed by `bun pm bin -g` on `PATH`. Optionally set `alias rslp=reslope`.
+If `reslope` is not found, put the directory printed by `bun pm bin -g` on `PATH`.
+
+`rslp` is a short second name for the same command. Only run it once this package is installed: `npx rslp` or `bunx rslp` without it fetches an unrelated npm package of that name.
 
 From the folder with your report, connect to a server with OIDC enabled.
 
@@ -37,7 +39,7 @@ server settings can change that. Check the returned URL and access before sharin
 | Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts) |
 | Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
 | Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
-| Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership |
+| Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
 
 Browser sign-in is separate. `logout` removes the local token only. It neither revokes the
 credential on the server nor unsets an environment override.
@@ -45,7 +47,8 @@ credential on the server nor unsets an environment override.
 Use `reslope whoami --json` to diagnose access. Never publish a test artifact to identify a token.
 `email` comes from the server or is `null`. Check `tokenStatus` for `none`, `ok`, `operator` or
 `unidentified` (formerly `rejected`). Keep explicit rejection codes separate. Older servers may
-leave operators unidentified.
+leave operators unidentified. `whoami` exits with code 3 when the server does not accept the token,
+and with 0 when you have none.
 
 Keyword `find`, `find --public`, `read`, `info` and `skill` work without a token where permitted.
 CLI publication, updates, sharing and deletion require one. An open local install issues none. Use
@@ -202,7 +205,7 @@ slug. Never overwrite blindly.
 `set <slug>` changes metadata without a new version: `--title <title>`, `--description <text>` (one
 line of up to 200 characters, `""` removes it), `--tags a,b` (the complete set, `""` removes all) and
 `--folder <id|none>`. Combine them in one call. If one change fails, the others are still saved and
-the command exits with code 5. `publish --description <text>` and
+the command exits with code 5. If none was saved, it exits with the code of the cause. `publish --description <text>` and
 `update <slug> [path] --description <text>` can set the description along with other changes.
 
 ### Work from comments
@@ -229,6 +232,25 @@ and `--status open|resolved` as needed. Managers can use `--aggregate` with `--s
 `continuation.messagesCursor` from context to `comments read --cursor`, then follow the top-level
 `nextCursor` until it runs out.
 
+### Choose who may comment
+
+```bash
+reslope comments policy SLUG                 # show it
+reslope comments policy SLUG off --dry-run   # what would change, without changing it
+reslope comments policy SLUG members
+```
+
+| Policy | Who may comment through the main link |
+| --- | --- |
+| `login` | Everyone who can open the artifact and is signed in, except guests |
+| `members` | Only people whose access includes commenting, given to them here or through a wider grant. Others who open it do not see the comments |
+| `off` | Nobody. Readers still see the existing comments. On some older artifacts readers do not see them, and editors and the people who run it can still comment; the command says so |
+
+Setting a policy separates the artifact from the sharing of its folder or your default, so later changes
+there no longer reach it. Who can open it stays as it is, with one exception: if its owner has become a
+guest account, its main link closes. Setting the present policy changes nothing. With `--json`, `before` is
+the policy the command read first, and `changed` compares with that. Independent links keep their own mode. You need to manage the artifact.
+
 ## Choose the audience
 
 Creating or copying an artifact never gives permission to share it. `reslope access <slug>`
@@ -245,15 +267,48 @@ reslope update SLUG report.html --expected-version BASELINE \
   --operation-key review-001 --description "Review draft" --visibility unlisted
 ```
 
-For an independent reader URL and discussion, use `reslope access links create <slug>` after publishing.
-Revoke one with `reslope access links revoke <slug> <share-id>`. A public
-share leaves main-link access alone.
+### Independent links
 
-| Option | Choices |
-| --- | --- |
-| `--policy` | `public` (default), `login`, `people` (also `email`), `passcode`. Supply `--passcode` or let the server generate one |
-| `--mode` | `view` (default), `comment` or `edit`. Only view and comment links accept `--version-id`. A pinned link stays on that version after updates |
-| `--label`, `--expires` | Name the link and optionally expire it in 7, 30 or 90 days |
+An independent link has its own address, audience and discussion. It leaves main-link access alone. You need
+to manage the artifact.
+
+```bash
+reslope access links create SLUG --to anna@example.com ben@example.com --mode comment
+reslope access links list SLUG
+reslope access links update SLUG LINK_ID --mode view --expires 30 --dry-run
+reslope access links update SLUG LINK_ID --add cy@example.com --remove ben@example.com
+reslope access links update SLUG LINK_ID --new-passcode --out passcode.txt
+reslope access links revoke SLUG LINK_ID
+```
+
+| Option | `create` | `update` |
+| --- | --- | --- |
+| `--policy` | `public` (default), `login`, `people` (also `email`) or `passcode` | The same |
+| `--mode` | `view` (default), `comment` or `edit` | The same |
+| `--version-id` | Pins a view or comment link to a version. It stays there after updates | A version, or `latest` to follow the newest. That also opens the official version |
+| `--label` | Names the link | The same. `""` removes the name |
+| `--expires` | 7, 30 or 90 days. Without it the link never expires | 7, 30 or 90 days from now, or `never` |
+| People | `--to EMAIL...`. The link then has policy `people` | `--add EMAIL...` and `--remove EMAIL...`, for a link with policy `people` |
+| Passcode | `--passcode CODE`, or the server generates one and `create` prints it with the address | `--new-passcode` |
+
+- **The address of a link is a secret.** For a `public` link it is all that somebody needs. `create` prints it.
+  `list` leaves it out, also with `--json`, unless you add `--show-urls`. `info --shares` never has it.
+- **`update` changes only what you name,** and keeps the address. Each version has its own discussion, so with
+  another `--version-id` the link leads to the discussion of that version. Everything you name is saved together
+  or not at all. If somebody else changed the link meanwhile, it saves nothing and exits with code 4.
+- **Taking access away reaches this link only.** Whoever loses it keeps access they have another way: a role, the
+  main link or another independent link.
+- **`--dry-run`** shows the link before and after. Lines with `More access` (`moreAccess` with `--json`)
+  say what lets more people in or lets them do more. You also see them when you save.
+- **Repeating is safe.** What is already so is not sent again. If nothing is left, the command exits with 0
+  and `"changed": false`. `--new-passcode` and a number of days are always a change: the days count from now.
+- **People:** `pending` marks somebody invited by address and not by account. The link opens for whoever signs in
+  with that verified address, if the server lets them sign in. The mark stays after that. `list` shows a user ID for somebody without a verified address,
+  and `--remove` takes that ID too. At most 500 people can be saved on a link at once. Without `--to`, a new `people` link opens for nobody. If `create` makes the link
+  but cannot invite the people, it exits with code 5 and names the command that invites them.
+- **A new passcode** needs a place: `--out FILE` writes it to a new file with mode 0600, `--show-passcode`
+  prints it. The same goes for `--policy passcode` on a link that had no passcode. Nobody can look it up later.
+- Write the slug and the link ID before `--to`, `--add` and `--remove`. These take every word up to the next option.
 
 `publish --share` remains for older scripts. Leave it at `none` when using `--visibility`.
 
@@ -283,6 +338,13 @@ also lists files.
 
 If your installed CLI lacks these commands, build this checkout or use HTTP or MCP as described
 under Live in `/for-agents.md`.
+
+### See who opened it
+
+`reslope views <slug>` counts the opens and visitors of the last seven days, without the people who run
+the artifact. Below that it lists who opened it and when, newest first and with your own opens. It shows
+200, or as many as `--limit` says, up to 500. Your server may delete old opens. With `--json` you get the server's `views` and `summary`,
+including the network address and browser of each open. You need to manage the artifact.
 
 ## Check what will upload
 
@@ -361,7 +423,7 @@ reslope data export SLUG -o reviews.sqlite
   integer or valid path segment. It stays in the row. The CLI fetches current versions, skips
   identical rows and replaces changed rows in atomic batches of at most 50 writes and 1 MiB.
   Automatic retries keep the batch and receipt key. If confirmation fails, import stops and reports
-  confirmed batches. Inspect affected rows before restarting. A new run reads fresh versions and can
+  confirmed batches. It exits with code 5 if there are any. Inspect affected rows before restarting. A new run reads fresh versions and can
   overwrite later changes.
 - Data managers can export to a new file. SQLite defaults to `<slug>-data.sqlite`. JSON needs
   `--collection` and goes to stdout unless you give `--out`.
@@ -417,19 +479,59 @@ The old names still work but are hidden from help. They will be removed in a lat
 
 ## Scripts and development
 
-Use `--json` for structured results. `reslope skill` prints the publishing guide. Hidden aliases
-`list`, `search` and `rename` correspond to `find`, `find <words…>` and `update --title`. A
-12-character slug can start with a dash (`reslope read -ZewUxS6Qjq4`). If it resembles a short flag
-such as `-t`, put all options before `--` as in `reslope --json read -- -YOUR_SLUG`.
+`reslope skill` prints the publishing guide. Hidden aliases `list`, `search` and `rename` correspond to
+`find`, `find <words…>` and `update --title`. A 12-character slug can start with a dash
+(`reslope read -ZewUxS6Qjq4`). If it resembles a short flag such as `-t`, put all options before `--`
+as in `reslope --json read -- -YOUR_SLUG`.
 
-| Exit | Meaning |
-| --- | --- |
-| 0 | Success |
-| 1 | Local or server error |
-| 2 | Invalid usage |
-| 3 | Missing credential or HTTP 401 |
-| 4 | Conflict (HTTP 409) |
-| 5 | Saved content with a failed access, description or link step |
+### Exit codes
+
+Every command follows this table.
+
+| Exit | Meaning | What to do |
+| --- | --- | --- |
+| 0 | Done | |
+| 1 | Failed. Also: not found, or not allowed | Read the message |
+| 2 | Wrong usage | Change the command |
+| 3 | Sign in needed: no token, or the server does not accept it | `reslope login`, or replace `RESLOPE_TOKEN` |
+| 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
+| 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
+| 6 | Differences found. Reserved, no command uses it yet | |
+
+- **The one exception is `grep`.** Without a match it exits with 1, as `grep` does, and prints no error.
+- **A token the server does not accept** gets the answers of a visitor, often "not found". So when a
+  command fails with HTTP 403 or 404, the CLI asks the server once about the token, and exits with 3 if
+  that is the reason. If the command succeeds because the artifact is public, it exits with 0 and
+  prints a warning on standard error.
+- **An accepted token without a personal account,** such as an operator's, exits with 1 and
+  `personal_sign_in_required` where a command needs your own library, for example `folders list`.
+- **`operation_in_progress` exits with 1.** The same publication is still being finished, so nothing changed
+  meanwhile.
+- **`push` exits with 5 if it saved the artifact but could not write `.reslope.json`.** The message says how
+  to link a folder to it.
+
+### Output for scripts and agents
+
+With `--json`, standard output holds one JSON value or nothing. A command that exits with 5 prints what
+was saved there. Progress, warnings, the command for the next page and the approval text of `login` go
+to standard error as text. An error is one line of JSON on standard error, and always the last:
+
+```json
+{"error":{"code":"token_revoked","message":"error 404: site not found\nhttps://your-host.example does not accept …","next":"reslope login --base https://your-host.example"}}
+```
+
+- `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
+  `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
+  `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+- `message` is the text you see without `--json`.
+- `next` is a command that continues from here. It names the account or the server, and the tenant if you
+  gave one, so it works the same after you switch connections. It is absent if there is no single one, and
+  for a command that writes while `RESLOPE_TOKEN` is set. Then `message` says what to do.
+
+`--help` with `--json` prints `{"help": "…"}`. `--version` always prints the bare number, and `mcp` speaks its
+own protocol.
+
+### Development
 
 Run these from `cli/`.
 
@@ -444,3 +546,11 @@ The executable loads `dist/`. Keep `test/fake-server.ts` in sync with API respon
 `/for-agents.md` for unit and contract tests. At the repository root run
 `bun run generate:mcp-tools` to update `cli/src/mcp-tools.json` from server registrations. A test
 checks the bundled catalog.
+
+`test/cli-server.integration.test.ts` runs commands against a real server and a disposable database. It
+is skipped unless you ask for it. At the repository root, with Docker running:
+
+```bash
+bun run --cwd apps/api build
+RESLOPE_CLI_SERVER_TEST=1 bun --bun vitest run test/cli-server.integration.test.ts
+```

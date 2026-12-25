@@ -1,0 +1,311 @@
+# What the command line covers
+
+<!-- Made from cli/test/abilities.txt with "bun run generate:cli-coverage". Do not edit. -->
+
+Everything you can do in Reslope, and the command that does it. "Not yet" means that the ability has no command, or that the command lacks a part of it.
+
+| Area | Command | Only in a browser | Not yet |
+| --- | ---: | ---: | ---: |
+| Signing in and accounts | 6 | 4 | 8 |
+| Publishing and editing | 14 | 0 | 17 |
+| Finding and reading | 11 | 3 | 17 |
+| Versions and status | 4 | 0 | 2 |
+| Access to one artifact | 16 | 0 | 18 |
+| Folders, pins, sharing defaults | 2 | 0 | 19 |
+| Comments, likes, notifications | 3 | 0 | 22 |
+| Shared data and live connectors | 8 | 3 | 8 |
+| Workspaces | 0 | 0 | 13 |
+| Running the server | 0 | 0 | 27 |
+| **All** | 64 | 10 | 151 |
+
+## Signing in and accounts
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| Sign in on this machine (a person approves in the browser) | anyone | `reslope login` |  |
+| Sign out, forget the stored token | anyone | `reslope logout` |  |
+| End this sign-in on the server too | signed-in person | Not yet |  |
+| See who is signed in | anyone | `reslope whoami` | `reslope_connection` |
+| See my upload and data limits | signed-in person | Not yet | `reslope_connection` |
+| List connections on this machine | anyone | `reslope accounts list` |  |
+| Switch the current connection | anyone | `reslope accounts use` |  |
+| Remove a connection | anyone | `reslope accounts remove` |  |
+| See the server's name, version, sign-in options | anyone | Not yet |  |
+| List my personal tokens, with last use | signed-in person | Not yet |  |
+| Revoke a personal token | signed-in person | Not yet |  |
+| Create a named personal token for another program | signed-in person | Not yet |  |
+| List connected apps and what they may do | signed-in person | Not yet |  |
+| Disconnect an app | signed-in person | Not yet |  |
+| Approve a new device or command line | signed-in person | Only in a browser |  |
+| Sign in at the identity provider | signed-in person | Only in a browser |  |
+| Allow or refuse an app that asks for access | signed-in person | Only in a browser |  |
+| Claim artifacts that were made in a browser before signing in | signed-in person | Only in a browser |  |
+
+## Publishing and editing
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| Publish a file, folder, ZIP or HTML from stdin | author | `reslope publish` | `reslope_publish`, `reslope_upload_start`, `reslope_upload_write` |
+| Publish with tags and a card in the same call | author | Not yet | `reslope_publish` |
+| Publish straight into a folder | author | Not yet |  |
+| Publish without an account, keep the proof, claim it after signing in | anyone | Not yet |  |
+| List and edit what I published without an account | anyone | Not yet |  |
+| Replace the content as a new version | author | `reslope update` | `reslope_update` |
+| Edit one file (replacement or patch) | author | `reslope edit` | `reslope_edit` |
+| Edit on top of an earlier version | author | Not yet |  |
+| Change declared capabilities | author | `reslope update --capabilities` | `reslope_update`, `reslope_edit` |
+| Publish into a chosen workspace | author | `reslope --tenant` | `reslope_publish` |
+| Keep a folder linked: push, pull, status | author | `reslope push`, `reslope pull`, `reslope status` |  |
+| Recover a publication by its operation key | author | `reslope publish --operation-key` | `reslope_operation_status` |
+| Look up the result of an operation key | author | Not yet | `reslope_operation_status` |
+| List my uploads and their failures | author | Not yet |  |
+| See one upload | author | Not yet | `reslope_upload_status` |
+| Retry a failed upload without sending it again | author | Not yet | `reslope_upload_retry` |
+| Cancel an unfinished upload | author | Not yet | `reslope_upload_cancel` |
+| Hand an upload to another machine (one-time ticket) | author | Not yet | `reslope_upload_link`, `reslope_upload_start` |
+| Rename, set the description | author | `reslope set` | `reslope_update` |
+| Show and replace tags | author | `reslope tags` | `reslope_tags` |
+| Show, set and clear the feed card | author | `reslope preview` | `reslope_set_preview` |
+| Delete an artifact | owner | `reslope delete` | `reslope_delete` |
+| Save a copy as my own artifact | reader | `reslope fork` | `reslope_fork` |
+| Copy a chosen version, or copy including its shared data | reader | Not yet | `reslope_fork` |
+| See whether data can be copied, and how much | reader | Not yet |  |
+| Allow or forbid copying the data | owner | Not yet |  |
+| Transfer an artifact to another member | owner | Not yet |  |
+| Read the publishing guide | author | `reslope skill` | `reslope_guide` |
+| Get the agent skill, editor rule or project instructions as files | author | Not yet |  |
+| Get the set-up for connecting an agent, or the bookmark that publishes a page | anyone | Not yet |  |
+| Give an agent on this machine the agent tools | author | `reslope mcp` |  |
+
+## Finding and reading
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| List my artifacts | reader | `reslope find` | `reslope_find` |
+| List public artifacts | reader | `reslope find --public` | `reslope_find` |
+| Search text, titles and tags | reader | `reslope find` | `reslope_find` |
+| Search only current work, or include drafts | reader | Not yet | `reslope_find` |
+| Filter by kind, folder, unfiled or pinned; sort by title | reader | Not yet |  |
+| List what others share with me | reader | Not yet |  |
+| List what I share, or keep private | reader | Not yet |  |
+| Find drafts and retired artifacts in my library | reader | Not yet |  |
+| Find work marked as a template | reader | `reslope find --tag` | `reslope_templates` |
+| List tags in use | reader | `reslope tags` | `reslope_tags` |
+| Inspect one artifact: kind, version, files, status | reader | `reslope info` | `reslope_get_artifact` |
+| Inspect an earlier version: its files and details | reader | Not yet | `reslope_get_artifact` |
+| Read the text or one file | reader | `reslope read` | `reslope_read` |
+| Show the outline | reader | `reslope outline` |  |
+| Search inside one artifact | reader | `reslope grep` | `reslope_grep` |
+| Download a version as ZIP, or its manifest | reader | `reslope export` | `reslope_export` |
+| Download a public artifact without signing in | reader | Not yet |  |
+| Download the original file byte for byte | reader | Not yet |  |
+| Download a version together with its data | editor | Not yet |  |
+| Save the picture of an artifact, to look at it without a browser | reader | Not yet |  |
+| Save the picture that chats show for a link | reader | Not yet |  |
+| Open an artifact or version in the browser, or print its address | reader | Not yet |  |
+| Read through a share link | reader | `reslope --share-token` | `reslope_read` |
+| Open a share link from its address alone: what it is, what it allows | reader | Not yet |  |
+| Read through a passcode (main link or share link) | reader | Not yet |  |
+| List a shared folder or library by its link | reader | Not yet |  |
+| Wait for a new version, or for a change of the data | reader | Not yet |  |
+| What may I do with this artifact, and why | reader | Not yet |  |
+| Look at an artifact with the eyes: full screen, phone size, side by side | signed-in person | Only in a browser |  |
+| Edit by clicking in the page (commands edit the same files) | signed-in person | Only in a browser |  |
+| Browser-only habits: theme, grid or list, recently viewed, unsent drafts | signed-in person | Only in a browser |  |
+
+## Versions and status
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| List versions with the current and official one | reader | `reslope versions list` | `reslope_get_artifact` |
+| See who made each version | reader | Not yet |  |
+| Restore an earlier version | editor | `reslope versions restore` | `reslope_restore_version` |
+| Set or clear the official version | editor | `reslope versions official` | `reslope_set_official`, `reslope_clear_official` |
+| Compare two versions | reader | Not yet |  |
+| Draft, retired, superseded, active again | editor | `reslope lifecycle set` | `reslope_set_lifecycle` |
+
+## Access to one artifact
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| See and set who can open the main link | editor | `reslope access` | `reslope_get_visibility`, `reslope_set_visibility` |
+| Let viewers edit, view only, or inherit | editor | `reslope access --viewers` | `reslope_set_visibility` |
+| Open to every signed-in person, not only the workspace | editor | Not yet |  |
+| Protect the main link with a passcode | editor | Not yet |  |
+| Read the main passcode again | editor | Not yet |  |
+| Replace the main passcode | editor | Not yet |  |
+| Turn comments on or off for one artifact | editor | `reslope comments policy` |  |
+| Choose who may comment: signed-in readers or members | editor | `reslope comments policy` |  |
+| See where the current access comes from | editor | Not yet |  |
+| Follow the folder or default sharing again | editor | Not yet |  |
+| Stop all sharing at once | owner | Not yet |  |
+| See who has access | editor | Not yet |  |
+| Give a person a role | editor | Not yet |  |
+| Give the workspace or everyone a role | editor | Not yet |  |
+| Appoint an artifact administrator | owner | Not yet |  |
+| Change a role | editor | Not yet |  |
+| Remove a role | editor | Not yet |  |
+| List the roles I can give | editor | Not yet |  |
+| List what I can manage | editor | Not yet |  |
+| Manage someone else's artifact with a reason | workspace admin | Not yet |  |
+| Look up a person by name or address | signed-in person | Not yet |  |
+| List separate links | editor | `reslope access links list` | `reslope_get_artifact` |
+| Create a separate link (audience, mode, expiry, version, label) | editor | `reslope access links create` | `reslope_share` |
+| Invite people when creating a link | editor | `reslope access links create --to` |  |
+| Rename a link | editor | `reslope access links update --label` |  |
+| Change who can open a link | editor | `reslope access links update --policy` |  |
+| Change view, comment or edit on a link | editor | `reslope access links update --mode` |  |
+| Change or remove the expiry of a link | editor | `reslope access links update --expires` |  |
+| Fix a link to one version, or let it follow the newest | editor | `reslope access links update --version-id` |  |
+| Change the passcode of a link | editor | `reslope access links update --new-passcode` |  |
+| Add or remove people on a link | editor | `reslope access links update --add --remove` |  |
+| Revoke a link | editor | `reslope access links revoke` | `reslope_revoke_share` |
+| See who opened an artifact, and how often | editor | `reslope views` |  |
+| See what administrators did to an artifact | editor | Not yet |  |
+
+## Folders, pins, sharing defaults
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| List folders | signed-in person | `reslope folders list` | `reslope_folders` |
+| Move an artifact to a folder | signed-in person | `reslope set --folder` | `reslope_move` |
+| Create a folder | signed-in person | Not yet |  |
+| Rename a folder | signed-in person | Not yet |  |
+| Delete a folder | signed-in person | Not yet |  |
+| Restore folders from a file | signed-in person | Not yet |  |
+| Save folders and what is in them to a file | signed-in person | Not yet |  |
+| List pinned artifacts | signed-in person | Not yet |  |
+| Pin or unpin | signed-in person | Not yet |  |
+| See my sharing defaults and where they come from | signed-in person | Not yet |  |
+| Set or clear my default audience and comments | signed-in person | Not yet |  |
+| See which folders are shared | signed-in person | Not yet |  |
+| See how a folder or the library is shared, and its link | signed-in person | Not yet |  |
+| Share a folder or the library, with a preview first | signed-in person | Not yet |  |
+| Stop sharing a folder or the library | signed-in person | Not yet |  |
+| Delete a shared folder | signed-in person | Not yet |  |
+| Move artifacts when sharing changes with the move | signed-in person | Not yet |  |
+| Change access or comments of several artifacts at once | signed-in person | Not yet |  |
+| See how several artifacts are shared, in one call | signed-in person | Not yet |  |
+| Show or hide several artifacts in Discover | signed-in person | Not yet |  |
+| Move or delete several artifacts at once | signed-in person | Not yet |  |
+
+## Comments, likes, notifications
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| List comments | reader | `reslope comments list` | `reslope_comments_list`, `reslope_feedback` |
+| Search comments, or only those I took part in | reader | Not yet | `reslope_comments_list` |
+| Filter comments: unread, mentions me, answered, by author, over all links | reader | Not yet |  |
+| Count comments, by place, author and version | reader | Not yet |  |
+| What may I do in this discussion | reader | Not yet |  |
+| Collect open comments as one request for an agent | author | Not yet | `reslope_feedback` |
+| Read a thread | reader | `reslope comments read` | `reslope_comment_read` |
+| Read the exact context of a comment | reader | `reslope comments context` | `reslope_comment_context` |
+| Download an image from a comment | reader | Not yet | `reslope_comment_image` |
+| Start a thread | reader | Not yet |  |
+| Comment on an exact place: a quote, a point in a picture, a page of a PDF | reader | Not yet |  |
+| Reply | reader | Not yet | `reslope_comment_result` |
+| Edit my message | reader | Not yet |  |
+| Delete a message | reader | Not yet |  |
+| Resolve or reopen a thread | reader | Not yet | `reslope_comment_status` |
+| Link the version that answers a comment | editor | Not yet | `reslope_comment_result` |
+| Attach or discard an image | reader | Not yet |  |
+| React to a message | reader | Not yet |  |
+| Follow or unfollow a thread | reader | Not yet |  |
+| See unread comments, mark them read | reader | Not yet |  |
+| Find people to mention | reader | Not yet |  |
+| Like or unlike, see likes | reader | Not yet |  |
+| See versions, likes and comments as one history | reader | Not yet |  |
+| Read my notifications | signed-in person | Not yet |  |
+| Mark notifications read | signed-in person | Not yet |  |
+
+## Shared data and live connectors
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| List collections, limits and rules | reader | `reslope data ls` | `reslope_data_read` |
+| Get, list and query documents | reader | `reslope data get`, `reslope data query` | `reslope_data_read` |
+| Look up the people behind the data | reader | Not yet | `reslope_data_read` |
+| Create or replace a document | writer | `reslope data set` | `reslope_data_write` |
+| Update some fields, or replace text in a field | writer | Not yet | `reslope_data_write` |
+| Delete a document | writer | Not yet | `reslope_data_write` |
+| Write several changes as one | writer | Not yet | `reslope_data_write` |
+| Reserve a document for a time | writer | Not yet |  |
+| Import JSON or JSONL | writer | `reslope data import` |  |
+| Export as SQLite or JSON | editor | `reslope data export` |  |
+| List and restore earlier states | editor | `reslope data snapshots`, `reslope data restore` |  |
+| See when the data last changed | reader | Not yet |  |
+| See connector state | editor | `reslope connectors status` | `reslope_connector_status` |
+| See the full connector declaration before approval | editor | Not yet |  |
+| Run an approved connector | editor | `reslope connectors run` | `reslope_connector_run` |
+| Remove a connector's key or connection | owner | Not yet |  |
+| Store or replace a connector's key (this also approves it) | owner | Only in a browser |  |
+| Approve a new or changed connector | owner | Only in a browser |  |
+| Connect Google Docs or Linear (consent at the provider) | owner | Only in a browser |  |
+
+## Workspaces
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| List my workspaces | member | Not yet |  |
+| See a workspace: artifacts, latest records | workspace admin | Not yet |  |
+| Rename a workspace | workspace admin | Not yet |  |
+| List members and what blocks their removal | workspace admin | Not yet |  |
+| Add a member | workspace admin | Not yet |  |
+| Change a member's role | workspace admin | Not yet |  |
+| Remove a member | workspace admin | Not yet |  |
+| See the workspace's sharing defaults | workspace admin | Not yet |  |
+| Set the default audience and comments | workspace admin | Not yet |  |
+| See and set whether viewers may edit | workspace admin | Not yet |  |
+| Check whether an identifier is free | server admin | Not yet |  |
+| Create a workspace with its first administrator | server admin | Not yet |  |
+| Disable or enable a workspace | server admin | Not yet |  |
+
+## Running the server
+
+| Ability | Who | Command | Agent tool |
+| --- | --- | --- | --- |
+| Overview: accounts, artifacts, storage, warnings, runtime | server admin | Not yet |  |
+| Read the administrator log | server admin | Not yet |  |
+| Find accounts, with storage and workspaces | server admin | Not yet |  |
+| Disable an account, with a reason | server admin | Not yet |  |
+| Enable an account | server admin | Not yet |  |
+| Change an account's default workspace | server admin | Not yet |  |
+| Find any artifact: live, taken down, deleted, anonymous | server admin | Not yet |  |
+| Take an artifact down, with a reason | server admin | Not yet |  |
+| Bring a taken-down artifact back | server admin | Not yet |  |
+| Delete any artifact, with a reason | server admin | Not yet |  |
+| Recover a deleted artifact | server admin | Not yet |  |
+| Give an ownerless artifact an owner | server admin | Not yet |  |
+| Download any artifact with a recorded reason | server admin | Not yet |  |
+| Read the live settings and where each value comes from | server admin | Not yet |  |
+| Change live settings, or return one to the environment value | server admin | Not yet |  |
+| See the age of the preview key | server admin | Not yet |  |
+| Replace the preview key | server admin | Not yet |  |
+| List tag groups with their labels | server admin | Not yet |  |
+| Add a tag group | server admin | Not yet |  |
+| Remove a tag group | server admin | Not yet |  |
+| Run maintenance: purge deleted | server admin | Not yet |  |
+| Run maintenance: expire unclaimed | server admin | Not yet |  |
+| Run maintenance: prune the audit log | server admin | Not yet |  |
+| Run maintenance: sweep uploads | server admin | Not yet |  |
+| Run maintenance: index text | server admin | Not yet |  |
+| Find unused stored files, then remove them | server admin | Not yet |  |
+| Check that the server is up and ready | server admin | Not yet |  |
+
+## Only in a browser
+
+What gives an agent more power needs a person. What only shows or takes away access is a command.
+
+| Ability | Reason |
+| --- | --- |
+| Approve a new device or command line | A token could otherwise create more tokens. |
+| Sign in at the identity provider | The identity provider needs the person. |
+| Allow or refuse an app that asks for access | A token could otherwise let more programs in. |
+| Claim artifacts that were made in a browser before signing in | Only that browser holds the proof. |
+| Look at an artifact with the eyes: full screen, phone size, side by side | It needs eyes. |
+| Edit by clicking in the page (commands edit the same files) | It needs a mouse. |
+| Browser-only habits: theme, grid or list, recently viewed, unsent drafts | They are stored only in that browser. |
+| Store or replace a connector's key (this also approves it) | Storing the key also approves the connector. |
+| Approve a new or changed connector | It lets an artifact call an outside service with the owner's key. |
+| Connect Google Docs or Linear (consent at the provider) | The consent page belongs to the provider. |

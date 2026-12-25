@@ -1,3 +1,4 @@
+import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { errorResponse } from "@/lib/api-http";
 import { InsufficientScopeError, isAdmin } from "@/lib/auth";
 import { rateLimit } from "@/lib/config";
@@ -26,7 +27,7 @@ export async function admitAgent(request: Request) {
   const authorization = headers.get("authorization");
   if (!authorization?.startsWith("Bearer ")) return challenge(request, 401, { code: "unauthorized", error: "A Bearer token is required: an OAuth access token, a personal token or the operator token" });
   const identity = new Request(request.url, { headers: { authorization } });
-  for (const key of ["host", "x-forwarded-proto"]) if (headers.has(key)) identity.headers.set(key, headers.get(key)!);
+  for (const key of [ACCOUNT_HEADER, "host", "x-forwarded-proto"]) if (headers.has(key)) identity.headers.set(key, headers.get(key)!);
   const operator = isAdmin(identity);
   const session = operator ? null : await resolveSession(identity);
   if (!operator && !session) return challenge(request, 401, { code: "invalid_token", error: "The Bearer token is invalid, expired or revoked" });
