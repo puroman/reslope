@@ -52,8 +52,21 @@ async function browser() {
   const exchange = (fields: object, secret = client_secret) => post("/oauth/token", fields, {
     authorization: "Basic " + Buffer.from(client_id + ":" + secret).toString("base64"),
   });
-  return { ask, allow, grant, exchange, client_secret };
+  return { ask, allow, grant, exchange, client_secret, user, params };
 }
+
+it("tells the email address only to the account that is asked", async () => {
+  const log = vi.spyOn(console, "log"), error = vi.spyOn(console, "error");
+  const { ask, user, params } = await browser();
+  expect(await (await ask()).json()).toMatchObject({ kind: "consent", accountLabel: user.email, accountEmail: user.email });
+  await upsertUser({ authProvider: "fixture", providerSubject: user.email!.split("@")[0], email: user.email, emailVerified: true, displayName: "Alex Morgan" });
+  expect(await (await ask()).json()).toMatchObject({ kind: "consent", accountLabel: "Alex Morgan", accountEmail: user.email });
+  const others = [await ask({ client_id: "unknown" }), await app.request(origin + "/api/v1/oauth/authorize?" + new URLSearchParams(params))];
+  const answers = await Promise.all(others.map(answer => answer.json()));
+  expect(answers.map(({ kind }) => kind)).toEqual(["invalid", "login"]);
+  for (const answer of answers) expect(answer).not.toHaveProperty("accountEmail");
+  expect(JSON.stringify([answers, log.mock.calls, error.mock.calls])).not.toContain(user.email);
+});
 
 it("uses constant-time comparison for the client secret and S256 proof", async () => {
   const { exchange, grant, client_secret } = await browser();

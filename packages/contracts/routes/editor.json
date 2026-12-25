@@ -17,10 +17,22 @@
         "security": [
           {},
           {
-            "ArtifactSession": []
+            "SessionCookie": []
           },
           {
-            "ArtifactBearer": []
+            "DevelopmentSessionCookie": []
+          },
+          {
+            "AutomaticSessionCookie": []
+          },
+          {
+            "DevelopmentAutomaticSessionCookie": []
+          },
+          {
+            "UserBearer": []
+          },
+          {
+            "OperatorBearer": []
           }
         ],
         "responses": {

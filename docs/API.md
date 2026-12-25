@@ -20,6 +20,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | --- | --- |
 | `admin-download` | `GET /api/v1/admin/artifacts/<slug>/download` gives an administrator any artifact for a recorded reason, also with a personal token that has the scope `artifacts` |
 | `admin-sharing` | At `sharing`, `main-sharing`, `shares` and `bindings` under `/api/v1/admin/artifacts/<slug>/` an administrator sees and changes who can open any artifact, for a recorded reason. A personal token needs the scope `artifacts` |
+| `admin-versions` | `GET /api/v1/admin/artifacts/<slug>/versions` lists the versions of any artifact for an administrator of the server, for a recorded reason. A personal token needs the scope `artifacts` |
 | `app-session` | `POST /api/v1/auth/app-session` opens a web session for the built-in client `reslope-app`, which signs in through the browser and returns to `127.0.0.1` or `[::1]` |
 | `app-sign-in-phone` | Sign-in for `reslope-app` may also return to exactly `dev.reslope.app:/signed-in` |
 | `comments-overview` | `GET /api/v1/artifacts/<slug>/comments/overview` gives the totals of the open threads, and where the 300 most recently updated ones are. `versionId` is required |
@@ -33,6 +34,7 @@ Within a version, public addresses stay, and answers can gain fields. Ignore fie
 | `upload-cancel` | `DELETE /api/v1/uploads/<versionId>` gives up an open upload |
 | `upload-list` | `GET /api/v1/uploads` lists your open uploads. The list and each upload show the target and progress. `GET /api/v1/operations/<key>` identifies the upload holding the key |
 | `workspace-admin-sharing` | The addresses of `admin-sharing` also serve an administrator of a workspace, for the artifacts in it, with a personal token that has the scope `artifacts`. The download does not |
+| `workspace-artifacts` | `GET /api/v1/tenants/<tenantId>/artifacts` finds any artifact in a workspace for its administrator, by title or slug. A personal token needs the scope `workspaces` |
 
 **If you write a client:**
 
@@ -83,7 +85,11 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `POST /api/v1/auth/app-session` | [Open a web session in an app's own window](APP-SIGN-IN.md) |
 | `POST /api/v1/device/start` | Start a sign-in that a person approves in the browser |
 | `POST /api/v1/device/poll` | Collect the token once it is approved |
+| `GET /api/v1/me/tokens` | [List your personal tokens](#list-personal-tokens) |
+| `DELETE /api/v1/me/tokens/<id>` | [Revoke a personal token](#revoke-a-personal-token) |
 | `DELETE /api/v1/me/tokens/current` | End the personal token that the request carries. An app ends its own at `/oauth/revoke`, a browser signs out |
+| `GET /api/v1/me/connections` | [List your connected apps](#list-connected-apps) |
+| `DELETE /api/v1/me/connections/<id>` | [Disconnect an app](#disconnect-an-app) |
 
 `POST /api/v1/device/start` takes two optional fields. `name` is what your program calls itself: one line, at most 60 characters. It becomes the name of the token. `scopes` asks for more than an ordinary token has: `sign-ins`, `workspaces`, `admin` or `artifacts`. A server without the feature `admin-download` does not know `artifacts` and refuses the request.
 
@@ -101,6 +107,9 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `POST /api/v1/publications` | Create or replace, with title, tags, preview and access in one call |
 | `POST /api/v1/artifacts/<slug>/edit` | Change one file |
 | `GET, POST /api/v1/artifacts/<slug>/versions` | History; replace the content |
+| `GET /api/v1/artifacts/<slug>/events` | [Watch for changes](#watch-for-changes) |
+| `GET /api/v1/artifacts/<slug>/permissions` | [Check your permissions](#check-your-permissions) |
+| `GET /api/v1/artifacts/<slug>/admin-activity` | [Read administrator activity](#read-administrator-activity) |
 | `POST /api/v1/artifacts/<slug>/rollback` | Bring back an earlier version |
 | `GET, POST, PATCH /api/v1/artifacts/<slug>/fork` | Whether it may be copied; copy it; allow copying |
 | `GET /api/v1/artifacts/<slug>/download` | The original file |
@@ -123,9 +132,15 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | `GET /api/v1/search` | Search titles, text and tags |
 | `GET /api/v1/tags` | Tags in use |
 | `GET /api/v1/feed` | [Your library](#show-a-persons-library), page by page: your artifacts and those shared with you, with folders and pins |
+| `GET /api/v1/explore` | [Browse public artifacts](#browse-public-artifacts) |
+| `GET /api/v1/anonymous-feed` | [List artifacts published without an account](#list-artifacts-published-without-an-account) |
+| `GET /api/v1/users/search` | [Find people](#find-people) |
 | `GET /api/v1/me/artifacts` | Your artifacts |
 | `GET, POST /api/v1/me/adopt` | Artifacts published from this browser before you signed in |
 | `GET, POST /api/v1/me/folders` | Your folders |
+| `PATCH /api/v1/me/folders/<id>` | [Rename a folder](#rename-a-folder) |
+| `DELETE /api/v1/me/folders/<id>` | [Delete a folder](#delete-a-folder) and keep its artifacts |
+| `POST /api/v1/me/folders/import` | [Import folders](#import-folders) and file artifacts by slug |
 | `PUT /api/v1/me/folders/assignments` | Move an artifact to a folder |
 | `GET, POST /api/v1/me/pins` | The names of what you pinned, as `slugs`; pin several, sent as `slugs` |
 | `PUT, DELETE /api/v1/me/pins/<slug>` | Pin or unpin one |
@@ -136,6 +151,7 @@ Send `Reslope-Account: <account id>` with every request to `/api/v1`. The id is 
 | --- | --- |
 | `POST /api/v1/uploads` | Open an upload |
 | `GET /api/v1/uploads` | Up to 50 of your open uploads, newest first |
+| `GET /api/v1/uploads/jobs` | [List submitted uploads](#list-submitted-uploads) |
 | `GET, DELETE /api/v1/uploads/<versionId>` | Its progress; give it up. `cancelled` is `false` if you have no open upload with this id, and a package that is being processed answers `409` |
 | `PUT /api/v1/uploads/<versionId>/files/<relpath>` | Send a whole file |
 | `PUT /api/v1/uploads/<versionId>/chunks` | Send part of an archive |
@@ -154,8 +170,21 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | Address | What it does |
 | --- | --- |
 | `GET, PUT /api/v1/artifacts/<slug>/sharing` | Who can open the main link |
+| `GET, PUT /api/v1/artifacts/<slug>/main-sharing` | [Manage the main link](#manage-the-main-link) |
+| `GET /api/v1/shares/<token>` | [Open a separate link](#open-a-separate-link) |
+| `POST /api/v1/shares/<token>/unlock` | [Unlock a separate link](#unlock-a-link) |
+| `POST /api/v1/artifacts/<slug>/main-sharing/unlock` | [Unlock the main link](#unlock-a-link) |
+| `GET, PATCH /api/v1/artifacts/<slug>/comment-settings` | [Choose who may comment](#choose-who-may-comment) |
 | `GET, POST /api/v1/artifacts/<slug>/shares` | Separate share links |
 | `PATCH, DELETE /api/v1/artifacts/<slug>/shares/<shareId>` | Change or revoke one |
+| `POST, DELETE /api/v1/artifacts/<slug>/shares/<shareId>/grants` | [Invite someone to a separate link](#invite-someone-to-a-separate-link) or [remove an invitation](#remove-an-invitation) |
+| `GET /api/v1/artifacts/<slug>/views` | [List visits](#list-visits) |
+| `GET, PUT /api/v1/me/sharing/preferences` | [Choose a sharing default](#choose-a-sharing-default) or [list workspaces](#list-workspaces-for-sharing) |
+| `GET /api/v1/me/sharing/summary` | [Summarize sharing](#summarize-sharing) |
+| `GET, POST /api/v1/me/sharing/scopes` | [Read folder or collection sharing](#read-folder-or-collection-sharing) or [change it](#change-folder-or-collection-sharing) |
+| `POST /api/v1/me/sharing/move` | [Preview a folder change or move](#preview-a-folder-change-or-move) and confirm it |
+| `POST /api/v1/me/sharing/batch` | [Change several main links](#change-several-main-links) |
+| `GET /api/v1/collections/<token>` | [Open a collection address](#open-a-collection-address) |
 
 ### [Comments](COMMENTS.md)
 
@@ -178,6 +207,7 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET /api/v1/artifacts/<slug>/comments/options` | Filter choices |
 | `GET /api/v1/artifacts/<slug>/comments/mentions` | People you can mention |
 | `GET, POST /api/v1/notifications` | Your [notifications](COMMENTS.md#notifications), `unread=1` for the unread ones, `badge=1` for whether there are any; mark one (`id`) or all up to a time (`through`) as read |
+| `GET, PUT /api/v1/artifacts/<slug>/likes` | [Read or change a like](#read-or-change-a-like) |
 | `POST /api/v1/artifacts/<slug>/comments/attachments` | Add an image |
 | `GET, DELETE /api/v1/artifacts/<slug>/comments/attachments/<id>` | Read or delete one |
 
@@ -205,7 +235,9 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | --- | --- |
 | `GET, POST /api/v1/tenants` | Your workspaces; create one |
 | `GET, PATCH /api/v1/tenants/<tenantId>` | One workspace |
+| `GET /api/v1/tenants/<tenantId>/artifacts` | [Find an artifact in it](#find-an-artifact-in-a-workspace) |
 | `GET, PUT /api/v1/tenants/<tenantId>/members` | Its members |
+| `GET, PUT /api/v1/tenants/<tenantId>/sharing-defaults` | [Set workspace sharing defaults](#set-workspace-sharing-defaults) |
 | `GET, PUT /api/v1/tenants/<tenantId>/viewer-access` | Whether viewers may edit by default |
 | `GET, POST /api/v1/authorization/bindings` | Roles given on a resource |
 | `PATCH, DELETE /api/v1/authorization/bindings/<id>` | Change or remove one |
@@ -221,6 +253,11 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `GET /api/v1/admin/artifacts` | Every artifact on the server |
 | `POST /api/v1/admin/artifacts/<slug>/owner` | Give one to another owner |
 | `POST /api/v1/admin/reconcile` | Clean up files no version uses |
+| `POST /api/v1/admin/maintenance` | [Run maintenance](#run-maintenance) |
+| `GET, POST /api/v1/admin/preview-key` | [Check or rotate the preview key](#rotate-the-preview-key) |
+| `GET, PUT /api/v1/admin/settings` | [Read live settings](#read-live-settings) or [change them](#change-live-settings) |
+| `GET, POST, DELETE /api/v1/admin/tag-groups` | [List or remove tag groups](#list-or-remove-tag-groups) or [save one](#save-a-tag-group) |
+| `GET /api/v1/admin/tenants/availability` | [Check a workspace slug](#check-a-workspace-slug) |
 | `GET /api/v1/admin/overview` | [The state of the server](#administer-a-server) |
 | `GET /api/v1/admin/log` | What administrators did |
 | `GET /api/v1/admin/users` | Find accounts |
@@ -228,11 +265,23 @@ While a job holds a publication key, `GET /api/v1/operations/<key>` returns `sta
 | `PATCH /api/v1/admin/users/<id>/tenant` | Set somebody's default workspace |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>` | Take any artifact down, bring it back or delete it |
 | `GET /api/v1/admin/artifacts/<slug>/download` | Download any artifact, with a reason |
+| `GET /api/v1/admin/artifacts/<slug>/versions` | List its versions, with a reason |
 | `GET, PUT /api/v1/admin/artifacts/<slug>/sharing` | See and change who can open any artifact, with a reason |
+| `GET, PUT /api/v1/admin/artifacts/<slug>/main-sharing` | [Manage the main link](#manage-the-main-link) with a reason |
 | `GET, POST /api/v1/admin/artifacts/<slug>/shares` | Its separate share links |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>/shares/<shareId>` | Change or revoke one |
+| `POST, DELETE /api/v1/admin/artifacts/<slug>/shares/<shareId>/grants` | [Invite someone to a separate link](#invite-someone-to-a-separate-link) or remove them, with a reason |
 | `GET, POST /api/v1/admin/artifacts/<slug>/bindings` | Roles given on it |
 | `PATCH, DELETE /api/v1/admin/artifacts/<slug>/bindings/<id>` | Change or remove one |
+
+## Find an artifact in a workspace
+
+`GET /api/v1/tenants/<tenantId>/artifacts` is for administrators of the workspace or of the server. It also lists private artifacts and those taken down, but not deleted ones. Finding one does not open it.
+
+- `q`: part of the title or the slug, up to 100 characters. Without it you get all
+- `cursor`: the `nextCursor` of the last answer
+
+The answer has up to 50 `artifacts`, the newest first, and `nextCursor`, which is `null` at the end. Each artifact has `id`, `slug`, `title`, `owner_id` (or `null`) and `taken_down_at` (in milliseconds, or `null`).
 
 ## Give a token extra powers
 
@@ -241,9 +290,9 @@ A personal token publishes and works with your artifacts. For more, ask for a sc
 | Scope | Opens | Role |
 | --- | --- | --- |
 | `sign-ins` | `GET /me/tokens`, `DELETE /me/tokens/<id>`, `GET /me/connections`, `DELETE /me/connections/<id>`, `DELETE /artifacts/<slug>/connectors/<name>/secret` | It is about your own account. For the key of a connector: you own the artifact |
-| `workspaces` | `GET, PATCH /tenants/<tenantId>`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
-| `admin` | Everything under `/admin/` except the download and the sharing of an artifact, `POST /tenants`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /tenants` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
-| `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else. An administrator of the server also needs `admin` to find artifacts | Administrator of the server. For everything but `download` also of the workspace that the artifact is in |
+| `workspaces` | `GET, PATCH /tenants/<tenantId>`, `GET` of its `artifacts`, `GET, PUT` of its `members`, `sharing-defaults` and `viewer-access`; everything under `/authorization/` except `effective`, for a resource of the type `tenant` | Administrator of that workspace |
+| `admin` | Everything under `/admin/` except the download, the versions and the sharing of an artifact, `POST /tenants`, enabling and disabling a workspace, and what `workspaces` opens, for every workspace. `GET /tenants` lists all of them, and `isAdmin` in `GET /auth/me` can be `true` | [Administrator of the server](#administer-a-server) |
+| `artifacts` | Under `/admin/artifacts/<slug>/`: `download`, `versions`, `sharing`, `main-sharing`, `shares` and `bindings`, with a reason each time. Nothing else. An administrator of the server also needs `admin` to find artifacts | Administrator of the server. For everything but `download` and `versions` also of the workspace that the artifact is in |
 
 All addresses start with `/api/v1`.
 
@@ -255,7 +304,7 @@ All addresses start with `/api/v1`.
 
 ## Administer a server
 
-These are the details of the last twelve rows above. The OpenAPI file has the type of every field.
+These operations use addresses under `/api/v1/admin/`. Reads return the current state. Success gives 200. The OpenAPI file has the type of every field.
 
 **Who may call them:** the operator token (`RESLOPE_PUBLISH_API_TOKEN`) as a bearer token, and the web session of an active account whose verified address is in `RESLOPE_ADMIN_EMAILS`. A change with a web session also needs the `Origin` header of the server. An administrator can also use a personal token with the [scope `admin`](#give-a-token-extra-powers), and to download or share any artifact with `artifacts`. Other personal tokens and tokens of apps are refused, also those of an administrator.
 
@@ -299,22 +348,25 @@ An account has `id`, `email`, `emailVerified`, `displayName`, `isAdmin` (the ver
 
 These three answer with `site`, which has `id`, `slug`, `updatedAt`, `takenDownAt`, `takenDownReason` and `deletedAt`.
 
-**Act on any artifact, with a reason.** This is for the addresses in the next two parts.
+**Act on any artifact, with a reason.** This is for the addresses in the next three parts.
 
 - **Reason:** required in the header `X-Management-Reason`, up to 500 characters. With `X-Management-Reason-Encoding: percent` the server decodes it, which you need for anything but plain ASCII. Without a usable reason you get `400` with the code `reason_required`.
-- **Log:** `site.download`, `site.access_view` or `site.access_change`, with the person, their token and the reason. It is saved before the server does anything else. If that fails, so does the request. The entry says what was asked for, so it is also there if the server then refuses the change. The artifact's owner sees the action and the reason, but not who it was.
-- **Who:** as above, but a personal token needs the scope `artifacts`. The scope `admin` alone is refused. With that scope an administrator of a workspace may also see and change who can open the artifacts in it, but not download them.
+- **Log:** `site.download`, `site.versions_view`, `site.access_view` or `site.access_change`, with the person, their token and the reason. It is saved before the server does anything else. If that fails, so does the request. The entry says what was asked for, so it is also there if the server then refuses the change. The artifact's owner sees the action and the reason, but not who it was.
+- **Who:** as above, but a personal token needs the scope `artifacts`. The scope `admin` alone is refused. With that scope an administrator of a workspace may also see and change who can open the artifacts in it, but not download them or list their versions.
 - **Not found:** `404` if the artifact does not exist or is deleted, or if its workspace is disabled. An administrator of a workspace gets the same answer for an artifact in another one.
 
 **Download any artifact.** `GET /api/v1/admin/artifacts/<slug>/download` sends the current version as it was uploaded, or as a ZIP of its files. With `version` it sends another version. It also works for an artifact that is private or taken down.
 
 Shared data and comments are not included.
 
+**List its versions.** `GET /api/v1/admin/artifacts/<slug>/versions` gives `versions`, the newest first, and `currentVersionId`. Each version has `id`, `number`, `createdAt`, `current` and `official`. Send an `id` as `version` to download it.
+
 **See and change who can open any artifact.** These addresses under `/api/v1/admin/artifacts/<slug>/` take and answer the same as those of the owner under `/api/v1/artifacts/<slug>/`:
 
 - `GET, PUT sharing`: the access level, and with `?panel=1` the people and roles
-- `GET, PUT main-sharing`: the main link with its passcode. `GET` also has `artifact` with the `title`, `tenantId`, `ownerId` and `takenDownAt`
-- `GET, POST shares`; `PATCH, DELETE shares/<shareId>`; `POST, DELETE shares/<shareId>/grants`: separate links and who is invited to them
+- `GET, PUT main-sharing` use the [main link](#manage-the-main-link) fields. `GET` adds [artifact details](#artifact-details-for-administrators)
+- `GET, POST shares` and `PATCH, DELETE shares/<shareId>` manage separate links
+- `POST, DELETE shares/<shareId>/grants` use the same [invitation](#invite-someone-to-a-separate-link) and [removal](#remove-an-invitation) fields
 - `GET, POST bindings`; `PATCH, DELETE bindings/<id>`: roles. They work like `/api/v1/authorization/bindings`, but without `resource`, because the address names the artifact
 
 While an artifact is taken down, only the operator token can change who can open it.
@@ -323,13 +375,158 @@ While an artifact is taken down, only the operator token can change who can open
 | --- | --- |
 | `400` | A parameter or field is missing or outside its limits. For an account: it does not exist, is already in that state, or cannot be disabled, because it is your own, administers the server or is the only active administrator of an enabled workspace. For a workspace: it is unknown, disabled or `anonymous`, or the account is a guest and it is not `init`. For an artifact: it does not exist, is already in that state, is deleted when you take it down or end that, or the server has started to remove its files |
 | `401` | You don't administer this server, or a change with a web session came without the right `Origin`. The answer does not say whether a token has ended or belongs to nobody. `GET /api/v1/auth/me` does |
-| `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
+| `403` with `code: "insufficient_scope"` | A personal token without the scope `admin`, for `download`, `versions` and the sharing of an artifact `artifacts`, or a token of an app that lacks the scope for reading or writing. With that scope an app's token gets a `401` |
 | `403` with `code: "role_required"` | A personal token with the scope, but its person does not administer this server. For the sharing of an artifact: nor any workspace |
-| `429` | Too many requests. Not for the default workspace |
+| `429` | Too many requests, except when setting the default workspace or checking a workspace slug |
 
 Every error has `error`, a sentence for people.
 
 **Not part of the contract:** answers have more fields than these, which the web app uses and which can change in any release. They are `limit`, `offset` and `quota` in the list of accounts, `authProvider`, `avatarUrl`, `createdAt` and `updatedAt` of an account, and everything but the named fields in the answers to a change of an account or artifact.
+
+### Artifact details for administrators
+
+Only the administrator's `GET main-sharing` adds these fields to the [main link answer](#read-the-main-link).
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `artifact` | object | The artifact being managed |
+| `artifact.title` | string | Its title |
+| `artifact.tenantId` | string | Its workspace id |
+| `artifact.ownerId` | string or null | Its account owner, if any |
+| `artifact.takenDownAt` | integer or null | When it was taken down in Unix milliseconds, or null if it is up |
+
+### Rotate the preview key
+
+`GET /api/v1/admin/preview-key` gives the current revision. Send it as `revision` in a JSON object to `POST` at the same address. Rotation invalidates all outstanding preview keys. The signing secret stays on the server. Administrators see only the revision and timestamp, even at rotation.
+
+Send a string of 1 to 100 characters or get 400. A stale revision, including a repeat after success, gives 409. Read the current revision before deciding whether to rotate again.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `revision` | string | Identifies this generation of the key |
+| `updatedAt` | integer | When the server set it |
+
+### Read live settings
+
+`GET /api/v1/admin/settings` gives the current settings. The list can change. Discover the keys on each server and ignore unknown ones.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `settings[]` | object | One setting |
+| `settings[].key` | string | Name to use in a change |
+| `settings[].kind` | "enum" or "int" or "list" | A choice, a whole number or a comma-separated string |
+| `settings[].options` | array or missing | Allowed choices, only for an `enum` |
+| `settings[].value` | string or integer | Effective value |
+| `settings[].source` | "console" or "environment" | Whether a saved value overrides the environment |
+| `settings[].env` | string | Environment variable name |
+| `settings[].envValue` | string or integer | Value without an override |
+| `settings[].updatedAt` | integer or null | When the override was saved, or null if none |
+
+### Change live settings
+
+`PUT /api/v1/admin/settings` takes `{"values":{"<key>":42}}` for an integer. For a list or choice, send a string instead. Send `null` to restore the environment value. An unknown key or invalid value gives 400 and saves nothing. Success returns [all settings](#read-live-settings) and the following list. Repeating the same change leaves the list empty unless someone changed a value in between.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `changed` | array | Keys changed by this request |
+| `changed[]` | string | One changed key |
+
+### List or remove tag groups
+
+`GET /api/v1/admin/tag-groups` lists groups. `DELETE` with `?name=<name>` removes the group and returns the remaining list. Existing tags stay. An unknown name or a second deletion gives 404.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `groups[]` | object | One group |
+| `groups[].name` | string | Group name for tags and deletion |
+| `groups[].label` | string | Display label |
+
+### Save a tag group
+
+`POST /api/v1/admin/tag-groups` takes `name` and an optional `label`, each up to 100 characters. The server lowercases the name and replaces spaces with hyphens. Use 1 to 24 ASCII letters, digits, hyphens or underscores, starting with a letter or digit. An invalid name or oversized field gives 400. The server keeps up to 40 characters of the trimmed label. A blank or omitted label uses the name with its first letter capitalized. Sending the same name again replaces its label.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `group.name` | string | Saved name |
+| `group.label` | string | Saved label |
+
+### Check a workspace slug
+
+`GET /api/v1/admin/tenants/availability?slug=maps` checks without reserving. Someone else can take the slug between calls. Use 2 to 63 ASCII letters, digits or hyphens, starting with a letter. Invalid or reserved names (`init`, `anonymous`) give 400.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `slug` | string | Trimmed, lowercase name |
+| `available` | boolean | Whether you can use it now |
+
+### Run maintenance
+
+`POST /api/v1/admin/maintenance` takes a `task` named below. Each call starts another pass over eligible items. Earlier work can survive a failure. Unknown tasks give 400. Only `reconcile` accepts `dryRun: true`.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `result` | object | Counts for this pass, by task below |
+
+### purge-deleted
+
+Permanently remove deleted artifacts past the retention period.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `purged` | integer | Artifacts removed |
+| `errors` | integer | Failed removals |
+
+### expire-anonymous
+
+Delete unclaimed artifacts past their lifetime. They can be recovered until removal begins.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `expired` | integer | Artifacts deleted |
+
+### sweep-uploads
+
+Remove expired uploads.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `swept` | integer | Expired uploads found |
+
+### prune-audit
+
+Permanently remove old log entries.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `deleted.admin_log` | integer | Administrator entries removed |
+| `deleted.audit_log` | integer | Artifact entries removed |
+| `deleted.rbac_audit` | integer | Permission entries removed |
+| `budgetExhausted` | boolean | Whether another pass may be needed |
+
+### backfill-text
+
+Index text for search.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `indexed` | integer | Successfully indexed |
+| `skipped` | integer | Skipped this pass |
+| `failed` | integer | Failed attempts |
+| `remaining` | integer | Zero when nothing is waiting |
+
+### reconcile
+
+Find unused files. Send `{"task":"reconcile","dryRun":true}` to count them or `dryRun: false` to remove them permanently. This task defaults to a preview. The separate `POST /api/v1/admin/reconcile` **deletes** unless you pass `?dryRun=1`. It returns these fields directly.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `dryRun` | boolean | True for a preview |
+| `scannedVersions` | integer | Stored versions examined |
+| `orphanVersions` | integer | Unused versions found |
+| `skippedByGrace` | integer | Unused versions still too new to remove |
+| `deletedVersions` | integer | Versions removed |
+| `orphanContentObjects` | integer or missing | Unused shared objects on stores that count them |
+| `errors` | integer | Failed removals |
 
 ## Show a version in an app
 
@@ -340,9 +537,12 @@ A web view in an app has no session cookie. `GET /api/v1/artifacts/<slug>/previe
   "url": "https://your-server/api/preview/q3~v3.…/",
   "versionId": "ver_…",
   "binding": "5f0c1c1e-…",
-  "expiresAt": 1798144200000
+  "expiresAt": 1798144200000,
+  "uses": ["db", "downloads"]
 }
 ```
+
+`uses` names the [capabilities](ARTIFACT-RUNTIME.md#ask-for-a-capability) that the version declares: `db`, `user`, `comments`, `downloads`, `artifact` (also for `self`) and `connectors`, or `[]` for none. They need the reader around the page, so they do not work at this address. If there is a name your app cannot handle, or does not know, open the artifact in the browser. You get names only, never rules, scopes or connectors. A server before 0.3.9 leaves the field out.
 
 Check that `url` is on the server you asked, as `previewAddress` in `packages/client` does, and load it in the web view. The page stays in the same [sandbox](../SECURITY.md#uploaded-pages) as in the web app.
 
@@ -419,6 +619,613 @@ Treat a value you don't know like a missing one: a later release can add another
 - **Folders:** `GET /api/v1/me/folders` gives `folders`, a list with `id` and `name`, and `assign`, which has the folder id for each slug that is in a folder. A person can file every artifact they can open. It gives nobody access.
 - **Pins:** `PUT` and `DELETE /api/v1/me/pins/<slug>` answer with `pinned`. Repeating one is fine. `PUT` answers 404 if the person cannot open the artifact.
 
+## Find artifacts and people
+
+These reads return the current results each time. Times are Unix milliseconds. See also [account checks](#say-which-account-a-request-is-for).
+
+### Browse public artifacts
+
+Anyone can call `GET /api/v1/explore`. Signing in adds no private results. Use the [library](#show-a-persons-library) parameters `page`, `pageSize`, `q`, `kind`, `sort`, `include_drafts` and `include_retired`. Repeat `tag` to require every listed tag. An unsupported page size falls back to 12. An empty page means no matches.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `total` | integer | Matches across all pages |
+| `query.page` | integer | Page returned, starting at zero |
+| `query.pageSize` | integer | Maximum items on a page |
+| `query.q` | string | Title search |
+| `query.scope` | "public" | Public directory |
+| `query.sort` | string | `updated` or `title` |
+| `query.kind` | string | Selected kind or `all` |
+| `query.tags[]` | string | Selected tag |
+| `query.includeDrafts` | boolean or missing | True when drafts were requested |
+| `query.includeRetired` | boolean or missing | True when retired artifacts were requested |
+| `kindCounts.single` | integer | Single pages |
+| `kindCounts.folder` | integer | Folders |
+| `kindCounts.document` | integer | Documents |
+| `sites[]` | object | One matching artifact |
+| `sites[].slug` | string | Name in its address |
+| `sites[].title` | string | Title |
+| `sites[].kind` | string | `single`, `folder` or `document` |
+| `sites[].createdAt` | integer | When published |
+| `sites[].updatedAt` | integer | Last change |
+| `sites[].tags[]` | string | One tag on the artifact |
+| `sites[].description` | string or missing | Description if supplied |
+| `sites[].thumbnailVersion` | string or missing | Picture revision if available |
+| `sites[].status` | object | Version and lifecycle as in the [library](#show-a-persons-library) |
+
+### List artifacts published without an account
+
+Send the cookie from publication to `GET /api/v1/anonymous-feed` without signing in. Without proof the list is empty. Servers with sign-in and a configured public URL return 404. Use [the library](#show-a-persons-library) after signing in.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `owned[]` | object | One artifact tied to this browser |
+| `owned[].slug` | string | Name in its address |
+| `owned[].title` | string | Title |
+| `owned[].kind` | string | Artifact kind |
+| `owned[].visibility` | string | `private`, `unlisted` or `public` |
+| `owned[].createdAt` | integer | When published |
+| `owned[].updatedAt` | integer | Last change |
+| `owned[].status` | object | Version and lifecycle as in the [library](#show-a-persons-library) |
+
+### Find people
+
+`GET /api/v1/users/search?q=ma` finds active accounts in an enabled workspace you share. Give the start of a name or verified email address. Guests see no results and never appear. A missing or short query (under two characters after trimming) gives 400. You get 401 without a sign-in. An app needs `artifacts:read` or `artifacts:write`, or gets 403.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `users[]` | object | Up to ten matches, most recent sign-in first |
+| `users[].id` | string | Account id |
+| `users[].displayName` | string or null | Name if set |
+| `users[].email` | string or null | Verified address if available |
+
+### List submitted uploads
+
+`GET /api/v1/uploads/jobs` returns up to 50 unexpired jobs, newest first. Use the account, operator token or anonymous cookie that submitted them. No identity gives an empty list. An invalid personal token gives 401. A completed job disappears if you lose access to its source. Polling never restarts a job.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `jobs[]` | object | One submitted folder or archive |
+| `jobs[].versionId` | string | Upload id |
+| `jobs[].title` | string | Upload title |
+| `jobs[].targetSlug` | string or null | Artifact being replaced, or null for a new one |
+| `jobs[].status` | string | `queued`, `processing`, `failed` or `completed` |
+| `jobs[].stage` | string | Current processing step |
+| `jobs[].processedFiles` | integer | Files processed |
+| `jobs[].totalFiles` | integer or null | Total if known |
+| `jobs[].attempts` | integer | Processing attempts |
+| `jobs[].retryable` | boolean | Whether a failed job can be retried |
+| `jobs[].error` | string or missing | Failure message |
+| `jobs[].result` | object or missing | [Publication result](#completed-upload) on completion |
+| `jobs[].expiresAt` | integer | When the job expires |
+
+### Completed upload
+
+Inside `result`, a failed change to the metadata leaves the content published. Retry just that change.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `slug` | string | Published artifact |
+| `versionId` | string | Published version |
+| `title` | string | Title |
+| `kind` | string | Artifact kind |
+| `url` | string | Reader address |
+| `visibilityError` | string or missing | Access change failed |
+| `descriptionError` | string or missing | Description change failed |
+| `tagsError` | string or missing | Tag change failed |
+| `previewError` | string or missing | Preview change failed |
+
+## Read an artifact
+
+Use the same credentials as for the artifact. An app needs `artifacts:read` or `artifacts:write` to read and `artifacts:write` to change a like. Unless noted, a missing or hidden artifact gives 404. Repeating a read gives the current answer.
+
+### Check your permissions
+
+Any reader can call `GET /api/v1/artifacts/<slug>/permissions`. Permissions can change between requests.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `permissions.canEditContent` | boolean | Edit content |
+| `permissions.canManageSharing` | boolean | Change links and access |
+| `permissions.canManageGrants` | boolean | Assign roles |
+| `permissions.canManageAdmins` | boolean | Appoint administrators |
+| `permissions.canReadAudit` | boolean | Read the artifact's audit trail |
+| `permissions.canReadSource` | boolean | Export source files |
+| `permissions.canDelete` | boolean | Delete the artifact |
+
+### Read administrator activity
+
+`GET /api/v1/artifacts/<slug>/admin-activity` needs `canReadAudit`. Without it you get 403 if you can open the artifact and 404 if not. Too many requests give 429. Entries omit the administrator's identity.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `entries[]` | object | Up to 200 actions, newest first |
+| `entries[].id` | string | Log entry id |
+| `entries[].action` | string | Action name |
+| `entries[].at` | integer | Unix milliseconds |
+| `entries[].reason` | string or null | Reason if given |
+| `truncated` | boolean | Whether older entries were left out |
+
+### Watch for changes
+
+`GET /api/v1/artifacts/<slug>/events?version=<id>` opens a `text/event-stream` for readers. Pass the version you already show. The default is the current one. A fixed-version link gives 403 and too many requests give 429.
+
+Each event carries JSON. A `data` event signals a change to visible shared data and has no required fields. Events can combine changes. Read again after a signal or disconnect and reconnect with the version now shown. There is no replay.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `hello.slug` | string | Artifact named by the greeting |
+| `version.slug` | string | Artifact that changed |
+| `version.versionId` | string | Current version to fetch |
+
+### Read or change a like
+
+Readers use `GET /api/v1/artifacts/<slug>/likes`. Send `{"liked":true}` or `{"liked":false}` by `PUT` to set the state. Repeating it leaves the count unchanged for the same account or anonymous cookie. Keep the cookie returned by an anonymous write. Signing in can attach that like to your account.
+
+Invalid input gives 400, a missing or wrong browser `Origin` gives 401, a refused write gives 403, a body over 64 KiB gives 413 and too many changes give 429.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `count` | integer | Total likes |
+| `liked` | boolean | Whether you like it |
+| `activity` | array or missing | [Recent likes](#recent-likes) if requested and allowed |
+
+### Recent likes
+
+Add `?activity=1` to `GET` or `"activity":true` to the `PUT` body. Only signed-in readers who open the artifact without a separate link get this list.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `activity[]` | object | Up to 100 likes, newest first |
+| `activity[].id` | string | Like id |
+| `activity[].name` | string or null | Name if visible |
+| `activity[].createdAt` | integer | Unix milliseconds |
+| `activity[].own` | boolean | Whether it is yours |
+
+### Open a separate link
+
+Anyone with the token from `/v/<token>` can call `GET /api/v1/shares/<token>`. Keep it private. Use `version` to request a particular version. The answer is 200 even when access is denied. A successful read can record a visit on each call.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `kind` | "read" or "login" or "forbidden" or "passcode" or "gone" | Open the artifact, sign in, use an invited account, unlock the link or stop because the link or version is unavailable |
+
+### Read through a separate link
+
+Only `kind: "read"` includes artifact details. Send the token as `X-Artifact-Share` on subsequent artifact requests.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `slug` | string | Artifact to open |
+| `mode` | string | `view`, `comment` or `edit` |
+| `title` | string | Artifact title |
+| `artifactKind` | string | Artifact kind |
+| `description` | string or null | Description if available |
+| `publicCard` | boolean | Whether a public link preview may show this version |
+| `version.id` | string | Version the link opens |
+| `status` | object | Version and lifecycle as in the [library](#show-a-persons-library) |
+
+### Unlock a link
+
+Anyone with the passcode can send `passcode` in an `application/json` object to `POST /api/v1/shares/<token>/unlock` or `POST /api/v1/artifacts/<slug>/main-sharing/unlock`. Keep the returned cookie private and send it on subsequent reads. Repeating the request checks the passcode again and issues a cookie on success.
+
+An empty code gives 400, a wrong code 403, a missing link 404, a body over 4096 bytes 413 and too many attempts 429. A separate link rejects cross-site requests with 401. If no code is needed, a separate link gives 400 and the main link gives 404.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `ok` | boolean | True on success |
+| `url` | string | Reader address |
+
+## Manage folders and sign-ins
+
+These addresses work on your own account. You can use a browser session for all of them. For changes, the browser must send an `Origin` header that matches the server.
+
+- **Folders** also accept an ordinary personal token or an app token with `artifacts:write`.
+- To **list or revoke tokens and app connections**, you can also use a personal token with [`sign-ins`](#give-a-token-extra-powers). An app token cannot manage sign-ins.
+
+Success gives 200 unless stated otherwise. Times are milliseconds since the Unix epoch. See [errors](#errors-for-folders-and-sign-ins) below.
+
+### Rename a folder
+
+Send `PATCH /api/v1/me/folders/<id>` with `{"name":"Trip maps"}`. The server trims the name, turns several spaces in a row into one and keeps the first 40 characters. Repeating the change succeeds. A missing, blank or non-string name gives 400. A folder you don't have gives 404.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `ok` | boolean | True when the server saved the name |
+
+### Delete a folder
+
+`DELETE /api/v1/me/folders/<id>` leaves its artifacts unfiled. A missing folder gives 404, including on a second delete. If sharing is on for the folder, you get 409. Review its sharing first.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `deleted` | boolean | True when the server deleted the folder |
+| `id` | string | Which folder it deleted |
+
+### Import folders
+
+To file `paris` in Maps, send `POST /api/v1/me/folders/import` with `{"folders":[{"id":"a","name":"Maps"}],"assign":{"paris":"a"}}`. The ids in the file connect slugs to folders. The server chooses its own ids and creation times.
+
+- The server takes the first 50 distinct, nonblank string ids. A missing or blank name becomes `Untitled folder`.
+- Names match without regard to case. The server creates new folders until you have 50. A repeat matches the ones it made.
+- The server tries the first 500 assignments with a nonempty slug and an id from those folders. It skips artifacts you cannot open, ones already filed and destinations that are shared or could not be created. Each change is saved separately. You can repeat an interrupted import.
+
+The answer includes all your folders and assignments. The counts cover just this request.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `folders[]` | object | One of your folders |
+| `folders[].id` | string | Its id on this server |
+| `folders[].name` | string | Its name |
+| `folders[].createdAt` | integer | When the server created it |
+| `assign` | object | Where each filed artifact belongs |
+| `assign.<slug>` | string | The folder id for this artifact |
+| `report` | object | What this import did |
+| `report.foldersCreated` | integer | How many folders it added |
+| `report.foldersMatched` | integer | How many names it reused, including repeats in the file |
+| `report.sitesFiled` | integer | How many artifacts it filed |
+| `report.sitesSkipped` | integer | Assignments it tried but did not save |
+
+### List personal tokens
+
+`GET /api/v1/me/tokens` gives your current tokens, newest first. Repeat it to refresh the list. It never shows the secrets.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `tokens[]` | object | One active personal token |
+| `tokens[].id` | string | The id to revoke |
+| `tokens[].name` | string | The name given at sign-in or creation |
+| `tokens[].createdAt` | integer | When the server issued it |
+| `tokens[].lastUsedAt` | integer or null | Its last recorded use, or null before the first use |
+| `tokens[].scopes[]` | string | One extra power. The list is empty for an ordinary token |
+| `tokens[].expiresAt` | integer or null | When it expires, or null for no expiry |
+
+### Revoke a personal token
+
+`DELETE /api/v1/me/tokens/<id>` ends the token with that id. An unknown or already revoked id gives 404. If you revoke the token you sent, using it again gives 401.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `ok` | boolean | True when the server revoked the token |
+
+### List connected apps
+
+`GET /api/v1/me/connections` gives the connections that can still refresh their access, newest first. Repeat it to refresh the list.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `connections[]` | object | One grant of access to an app |
+| `connections[].id` | string | The grant id to disconnect |
+| `connections[].clientId` | string | The app's OAuth client id |
+| `connections[].clientName` | string | The name of the app |
+| `connections[].clientHost` | string or null | The hostname if the client id is an HTTPS URL, otherwise null |
+| `connections[].scope` | string | Granted scopes separated by spaces |
+| `connections[].connectedAt` | integer | When you connected the app |
+| `connections[].lastUsedAt` | integer or null | The last recorded use of any token for this grant, or null if unused |
+
+### Disconnect an app
+
+`DELETE /api/v1/me/connections/<id>` revokes the access and refresh tokens for that grant. An unknown or already disconnected grant gives 404.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `ok` | boolean | True when the server disconnected the app |
+| `revoked` | integer | How many tokens it revoked |
+
+### Errors for folders and sign-ins
+
+You get 401 without a valid sign-in, with the wrong kind of credential or without the right browser origin for a change. A missing scope gives 403 with `insufficient_scope`. Folder changes can give 429 if you send too many requests. The [account header](#say-which-account-a-request-is-for) has its own checks.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `error` | string | What went wrong |
+| `code` | string or missing | The reason, such as `insufficient_scope` or `token_expired` |
+| `scope` | string or missing | The scope missing on a 403 |
+
+## Manage sharing
+
+Use a browser session or personal token. An app token needs `artifacts:read` or `artifacts:write` to read and `artifacts:write` to make or preview a change. For changes and previews, a browser must send an `Origin` that matches the server.
+
+- Under `/api/v1/me/sharing/` you must sign in. These are your settings and folders.
+- Under `/api/v1/artifacts/<slug>/` the owner, artifact administrators and assigned editors normally have the permissions below. An edit link alone gives none of these powers. See also [artifacts made without an account](RBAC.md#artifacts-made-without-an-account) and [administrator access](#administer-a-server).
+- A guest account can keep only a private main link. It can invite named people through a separate `people` link. It cannot join a workspace or give or receive roles. The owner's limits apply whoever changes the link.
+
+Success gives 200. Times are milliseconds since the Unix epoch. See [sharing errors](#sharing-errors).
+
+### Sharing policy
+
+Each `policy`, `tenantPolicy`, `before` and `after` below has these fields.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `audience` | string | `private` gives no access through the link. `tenant` admits workspace members and `login` admits signed-in users, both excluding guests. `anyone` admits anyone with the link. `public` also lists it in Discover. `passcode` asks for a code and is only for one artifact |
+| `comments` | boolean | Whether comments are on for the main link. [Comment settings](#choose-who-may-comment) can limit who may post |
+
+### Set workspace sharing defaults
+
+`GET /api/v1/tenants/<tenantId>/sharing-defaults` shows the starting policy for new artifacts. `PUT` takes a [sharing policy](#sharing-policy) directly, for example `{"audience":"tenant","comments":false}`. Passcodes and null give 400. A repeat saves the policy again and records another change. Personal defaults still take precedence.
+
+Sign in as a workspace administrator (personal token scope `workspaces`) or server administrator (`admin`). App tokens and the operator token are refused. A browser change needs the server's `Origin`. Expect 401 without a sign-in, 403 without the role, scope or correct origin, and 404 for an unknown workspace you may look up.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `policy` | object | Effective [sharing policy](#sharing-policy) |
+| `inherited` | boolean | True while the workspace follows the server default |
+
+### Where sharing comes from
+
+Both the current main link and the choice it could follow have these fields.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `policy` | object | The [sharing policy](#sharing-policy) |
+| `source` | string | `manual` for a choice on this artifact, `folder` for a shared folder, `all` for the shared collection or `default` for the publishing default |
+| `sourceId` | string or null | Id of the sharing rule for a folder or collection, otherwise null. A folder has its own separate `folderId` |
+| `sourceName` | string or null | Folder name, otherwise null |
+
+### Main link state
+
+The main link, each summary entry and each batch item give [where sharing comes from](#where-sharing-comes-from) plus these fields.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `revision` | integer | Version of this artifact's sharing settings. Send it as `expectedRevision` to guard a change |
+
+### Manage the main link
+
+`GET` and `PUT main-sharing` require `site.sharing.manage`. Both give the [main link state](#main-link-state) and the field below. Keep the code private.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `passcode` | string or null | The saved code, or null without one |
+
+For `PUT`, send one `action` and the last `revision` as `expectedRevision`. Without this optional check you can overwrite a newer choice.
+
+- `custom` sets a `policy` by hand. For example, `{"action":"custom","policy":{"audience":"anyone","comments":false},"expectedRevision":3}`.
+- `follow` uses the owner's shared folder first, then their shared collection, then their publishing default. It needs an account owner. On servers with `sharing-confirmation`, also send `expectedFollow` with just `policy`, `source` and `sourceId` from `follow`. The choice can change independently of `revision`.
+- `reset-passcode` replaces the code and ends access through the old one. It gives 409 if the link does not use a code.
+- `stop` also requires `site.admins.manage`, normally held by the owner. It makes the link private, turns off comments, revokes separate links and removes roles given on the artifact.
+
+A stale `expectedRevision` or `expectedFollow` gives 409. Read again before retrying.
+
+### Read the main link
+
+`GET main-sharing` also gives these fields.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `follow` | object or null | [Where sharing would come from](#where-sharing-comes-from) after `follow`, or null without an account owner |
+| `organization` | object | The artifact's workspace |
+| `organization.name` | string | Workspace name |
+| `organization.canSelect` | boolean | Whether you can choose the workspace audience |
+| `viewerAccess` | object | What signed-in readers admitted by the main link may do |
+| `viewerAccess.choice` | string | The artifact's choice of `view`, `edit` or `inherit` |
+| `viewerAccess.inherited` | string | What `inherit` gives, `view` or `edit` |
+| `viewerAccess.effective` | string | What applies now, `view` or `edit` |
+| `viewerAccess.source` | string | Which choice applies, `artifact`, `organization` or `installation` |
+| `links` | integer | Live separate links |
+| `members` | integer | Roles given directly on this artifact |
+| `canStop` | boolean | Whether you can stop all sharing |
+
+### Choose who may comment
+
+`GET` and `PATCH comment-settings` require access to the artifact and `comment.aggregate`. A change also needs a signed-in account that can write to the discussion. Send only `{"mainPolicy":"members"}` or another choice below. This sets sharing by hand, so the artifact stops following a folder or collection. Query parameters give 400. A body over 64 KiB gives 413.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `mainPolicy` | "off" or "login" or "members" | Comments off, signed-in readers or members with comment access. For guests, `login` works like `members` |
+| `readerAccess` | boolean | Whether all readers may see the discussion unless `mainPolicy` is `members` |
+
+### Invite someone to a separate link
+
+Use `POST` and `DELETE shares/<shareId>/grants` with `site.sharing.manage`. Invitations give access through a live `people` link. Repeating an invitation to the same account or pending address leaves it in place.
+
+Send `{"userId":"…"}` or `{"email":"reader@example.org"}` in the `POST` body. An id wins if you give both. An unknown id gives 404 with `user_not_found`. Use a valid email of at most 254 characters. The server trims it and matches without regard to case.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `status` | "linked" or "pending" | The invitation names an account or waits for someone to sign in with that verified address |
+| `grant` | object | The [invited person](#invited-person) |
+| `code` | string or missing | `pending_email` when waiting |
+| `message` | string or missing | Why the invitation is pending |
+
+### Remove an invitation
+
+Send `DELETE shares/<shareId>/grants?userId=…` or use `?email=…`. This removes matching invitations by both account and verified address. It succeeds even if none match. A change to the list advances the separate link's `revision`. Both methods give 400 without a target and 404 for a link outside this artifact.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `ok` | boolean | True on success |
+| `grants[]` | object | One remaining [invited person](#invited-person) |
+| `grants[].grantedAt` | integer | When they were invited |
+
+### Invited person
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `userId` | string or null | Account id, or null for an invitation by address alone |
+| `email` | string or null | Invited address or verified account email, if available |
+| `displayName` | string or null | Account name, if available |
+| `pending` | boolean | True when the invitation names only an email address |
+
+### List visits
+
+`GET views` requires `site.audit.read`. It lists the newest visits first. Use `?limit=50` to change the list size. The default is 200 and the maximum is 500. The summary ignores this limit. It leaves out the owner and accounts directly assigned as editors or administrators.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `views[]` | object | One recorded visit |
+| `views[].viewedAt` | integer | When it was opened |
+| `views[].shareId` | string or null | Separate link id, or null for a direct visit |
+| `views[].userId` | string or null | Signed-in account id, if any |
+| `views[].displayName` | string or null | Account name, if known |
+| `views[].email` | string or null | Verified email, if known |
+| `summary` | object | Visits by the audience |
+| `summary.windowMs` | integer | Length of the counting period in milliseconds, seven days |
+| `summary.opens` | integer | Visits in that period |
+| `summary.uniqueViewers` | integer | Distinct readers in that period, by account, browser or IP address |
+| `summary.lastViewedAt` | integer or null | Latest recorded audience visit even outside that period, or null if none |
+
+### List workspaces for sharing
+
+`GET /api/v1/me/sharing/preferences` without a workspace lists your choices.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `defaultTenant` | object or null | Your publishing workspace, even if disabled, or null if none is available |
+| `defaultTenant.id` | string | Workspace id |
+| `defaultTenant.name` | string | Workspace name |
+| `defaultTenant.disabledAt` | integer or null | When disabled, or null while active |
+| `tenants[]` | object | An active workspace you belong to |
+| `tenants[].id` | string | Id to send as `tenantId` |
+| `tenants[].name` | string | Workspace name |
+
+### Choose a sharing default
+
+`GET /api/v1/me/sharing/preferences?tenantId=…` reads your choice for new artifacts. To set it, `PUT` to the same address without the query and send `{"tenantId":"…","policy":{"audience":"private","comments":true}}`. Use `"policy":null` to clear it. Both give 404 outside your active workspaces. This leaves existing links alone.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `policy` | object | The [sharing policy](#sharing-policy) your new artifacts start with |
+| `tenantPolicy` | object | Workspace policy, or the server default if the workspace has none |
+| `inherited` | boolean | True when you have no choice of your own |
+| `configured` | boolean | Whether you, the workspace or the server set a default |
+
+### Summarize sharing
+
+`GET /api/v1/me/sharing/summary?slug=paris&slug=rome` takes the first 100 distinct `slug` values. It skips deleted artifacts and ones you do not own. Omit the slugs to ask just about folders and the whole collection.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `states` | object | Results by slug |
+| `states.<slug>` | object | This artifact's [main link state](#main-link-state) |
+| `sharedFolders[]` | string | Id of a folder you share |
+| `allShared` | boolean | Whether sharing is on for your entire collection |
+
+### Read folder or collection sharing
+
+`GET /api/v1/me/sharing/scopes?folderId=…` reads one of your folders. Omit `folderId` for your whole collection. Only your own artifacts in active workspaces you still belong to can follow the rule. Deleted artifacts and those taken down are left out.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `folderId` | string or null | Folder id, or null for the whole collection |
+| `name` | string | Folder or collection name |
+| `enabled` | boolean | Whether sharing is on |
+| `revision` | integer | Version of this rule, separate from each main link's revision |
+| `url` | string or null | Path `/c/<token>` to share, or null while off |
+| `policy` | object | Saved [sharing policy](#sharing-policy) or a suggested starting choice |
+| `canSelectOrganization` | boolean | Whether you can choose the workspace audience |
+| `eligible` | integer | Artifacts that can follow this rule |
+| `following` | integer | How many of those follow it now |
+| `custom` | integer | How many have a choice made by hand |
+| `folders` | integer | How many follow a folder |
+| `excluded` | integer | Other artifacts filed here, or zero for the whole collection |
+
+### Preview and confirm changes
+
+`POST` to `scopes`, `move` and `batch` under `/api/v1/me/sharing/` works in two steps. First send the change without `confirmation`. Review the preview. Then send the same body with the returned `confirmation` string added. Only this second request saves changes. A stale confirmation gives 409. Get a new preview and review it before trying again.
+
+A preview can succeed even if the server later refuses to save, for example when a guest would open a main link. The second answer still describes the preview, with `applied: true` and the results. Read again for the new settings and revisions.
+
+### Change folder or collection sharing
+
+Send `POST /api/v1/me/sharing/scopes` with `{"folderId":"…","enabled":true,"policy":{"audience":"anyone","comments":true}}`. Use `null` for the whole collection. You can omit `policy` to keep a saved choice. Give it explicitly the first time.
+
+Turning sharing on can replace choices made by hand. New artifacts also follow the rule. A shared folder takes priority over the whole collection. Later changes affect only followers. Turning sharing off retires the address. Followers return to the next rule, which can still let people in.
+
+Add `"deleteFolder":true` with `"enabled":false` to delete the folder and unfile its artifacts. You cannot delete the whole collection this way.
+
+Both answers include the [folder preview](#preview-a-folder-change-or-move) and these fields. Compare `scope.enabled` and `scope.revision` with the settings you read. If either changed, read again before confirming.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `scope` | object | The rule before this change |
+| `scope.enabled` | boolean | Whether it was on |
+| `scope.revision` | integer | Which revision the preview used |
+| `requiresConfirmation` | boolean | Whether to ask the person before saving. Even when false, send `confirmation` to save |
+
+### Preview a folder change or move
+
+For a move, send `POST /api/v1/me/sharing/move` with `{"slugs":["paris","rome"],"folderId":"…"}`. Give 1 to 100 distinct slugs. Use `null` to unfile. You can file other people's artifacts if you can read them. Only your own links can change, when entering or leaving a shared folder. You need `site.sharing.manage` on your own artifacts to move them or change their links through a folder or collection.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `confirmation` | string | Value to [send back to save](#preview-and-confirm-changes) |
+| `items[]` | object | One artifact whose sharing rule will be set |
+| `items[].slug` | string | Artifact name in the address |
+| `items[].title` | string | Artifact title |
+| `items[].tenantName` | string | Workspace name |
+| `items[].before` | object | Current [sharing policy](#sharing-policy) |
+| `items[].after` | object | Proposed policy |
+| `items[].source` | string | [Where sharing will come from](#where-sharing-comes-from) |
+| `items[].sourceName` | string or null | Name of the folder it will follow, otherwise null |
+| `items[].changed` | boolean | Whether the policy itself changes |
+| `unchanged` | integer | Eligible artifacts outside `items` |
+| `excluded` | integer | Artifacts outside the rule, including those owned by others |
+| `applied` | boolean or missing | True after saving |
+
+### Change several main links
+
+Send `POST /api/v1/me/sharing/batch` with `{"slugs":["paris","rome"],"changes":{"audience":"anyone","comments":false}}`. Give 1 to 12 distinct slugs of up to 200 characters each. Each artifact needs an account owner and you need `site.sharing.manage` on each.
+
+In `changes`, omit what you want to keep. Choose `private`, `tenant`, `login` or `anyone` for `audience`. Only with `anyone` can you add `listInDiscover`, a boolean. If omitted, a listed artifact stays listed when you choose `anyone`. The batch succeeds or fails as a whole. Only changed links switch to `manual`. [Preview and confirm](#preview-and-confirm-changes) as above.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `snapshot` | string | Send as `expectedSnapshot` to preview another choice against the same starting state. A mismatch gives 409 |
+| `confirmation` | string | Value to send back to apply this choice |
+| `canSelectOrganization` | boolean | Whether you can choose `tenant` for the whole selection |
+| `items[]` | object | One selected artifact, including its [main link state](#main-link-state) before the change |
+| `items[].slug` | string | Artifact name in the address |
+| `items[].title` | string | Artifact title |
+| `items[].after` | object | Proposed [sharing policy](#sharing-policy) |
+| `items[].changed` | boolean | Whether that policy differs from `policy` |
+| `applied` | boolean or missing | True after saving |
+| `updated` | integer | Links changed |
+| `unchanged` | integer | Links left alone |
+
+Both counts are zero in the preview.
+
+### Open a collection address
+
+Anyone can call `GET /api/v1/collections/<token>` with the token from `/c/<token>`. The address itself grants no access. Sign in to include artifacts your account can open.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `state` | "ready" or "login" or "empty" or "unavailable" | `ready` has visible items. With none visible, visitors get `login` and signed-in readers get `empty`. An unknown or inactive address gives `unavailable` |
+| `items` | array | Empty unless ready |
+
+### Read a shared collection
+
+Only `ready` includes the name, owner and folders. A shared folder has no subfolders. The whole collection lists only folders with visible items.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `name` | string | Folder or collection name |
+| `owner` | string or null | Owner's name if available. Outside their workspaces you see only their public name |
+| `folders[]` | object | One visible folder |
+| `folders[].id` | string | Folder id |
+| `folders[].name` | string | Folder name |
+| `folders[].count` | integer | Visible items in it |
+| `items[]` | object | One artifact you can open |
+| `items[].slug` | string | Artifact name in the address |
+| `items[].title` | string | Title you can see |
+| `items[].folderId` | string or null | Id in `folders`, otherwise null |
+| `items[].tenantName` | string | Workspace name |
+| `items[].updatedAt` | integer | When the artifact last changed |
+| `items[].comments` | boolean | Whether comments are on for the main link |
+
+### Sharing errors
+
+Invalid input gives 400. You get 401 when a sign-in is required. You can get 403 for a missing permission, a missing scope or a guest restriction. A wrong browser origin gives 403 under `/me/sharing/` and 401 for artifact changes. Missing or hidden resources give 404. A conflict gives 409. Comment changes and administrator requests can give 429 for too many requests. The [account header](#say-which-account-a-request-is-for) has its own checks.
+
+| Field | Type | What it says |
+| --- | --- | --- |
+| `error` | string | What went wrong |
+| `code` | string or missing | Reason such as `user_not_found` or `insufficient_scope` |
+| `scope` | string or missing | The scope at issue on a 403 |
+| `issues` | array or missing | Details of invalid fields, when available |
+
 ## Addresses that never move
 
 Other services, stored pages or browsers hold these, so they stay outside the version.
@@ -442,47 +1249,14 @@ Other services, stored pages or browsers hold these, so they stay outside the ve
 
 Only the web app uses these. They can change in any release. If you need one, [open an issue](https://github.com/puroman/reslope/issues) and we can make it public.
 
-- `GET, PUT /api/v1/admin/artifacts/<slug>/main-sharing`
-- `POST, DELETE /api/v1/admin/artifacts/<slug>/shares/<shareId>/grants`
-- `POST /api/v1/admin/maintenance`
-- `GET, POST /api/v1/admin/preview-key`
-- `GET, PUT /api/v1/admin/settings`
-- `GET, POST, DELETE /api/v1/admin/tag-groups`
-- `GET /api/v1/admin/tenants/availability`
-- `GET /api/v1/anonymous-feed`
-- `GET /api/v1/artifacts/<slug>/admin-activity`
-- `GET, PATCH /api/v1/artifacts/<slug>/comment-settings`
 - `POST /api/v1/artifacts/<slug>/data/runtime`
 - `POST /api/v1/artifacts/<slug>/data/runtime/publish`
-- `GET /api/v1/artifacts/<slug>/events`
-- `GET, PUT /api/v1/artifacts/<slug>/likes`
-- `GET, PUT /api/v1/artifacts/<slug>/main-sharing`
-- `POST /api/v1/artifacts/<slug>/main-sharing/unlock`
-- `GET, POST /api/v1/artifacts/<slug>/permissions`
-- `POST, DELETE /api/v1/artifacts/<slug>/shares/<shareId>/grants`
-- `GET /api/v1/artifacts/<slug>/views`
+- `POST /api/v1/artifacts/<slug>/permissions`
 - `POST /api/v1/auth/logout`
-- `GET /api/v1/collections/<token>`
 - `POST /api/v1/device/approve`
-- `GET /api/v1/explore`
-- `GET /api/v1/me/connections`
-- `DELETE /api/v1/me/connections/<id>`
-- `PATCH, DELETE /api/v1/me/folders/<id>`
-- `POST /api/v1/me/folders/import`
-- `POST /api/v1/me/sharing/batch`
-- `POST /api/v1/me/sharing/move`
-- `GET, PUT /api/v1/me/sharing/preferences`
-- `GET, POST /api/v1/me/sharing/scopes`
-- `GET /api/v1/me/sharing/summary`
-- `GET, POST /api/v1/me/tokens`
-- `DELETE /api/v1/me/tokens/<id>`
+- `POST /api/v1/me/tokens`
 - `GET /api/v1/notifications/<id>`
 - `GET /api/v1/oauth/authorize`
-- `GET /api/v1/shares/<token>`
-- `POST /api/v1/shares/<token>/unlock`
-- `GET, PUT /api/v1/tenants/<tenantId>/sharing-defaults`
-- `GET /api/v1/uploads/jobs`
-- `GET /api/v1/users/search`
 
 Retired, always answered with 410:
 
