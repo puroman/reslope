@@ -65,6 +65,70 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
   let published = 0;
   const publish = async (): Promise<string> => (await done("owner", "publish", page, "--title", "Tide " + ++published)).slug;
 
+  it("comments add, reply, edit, resolve, reopen, react and delete, each within the rights of the person", async () => {
+    const slug = await publish(), { pool } = database!, comments = (caller: Caller, ...args: string[]) => done(caller, "comments", ...args);
+    await done("owner", "access", "set", slug, "--audience", "login", "--comments", "on", "--yes");
+    const stored = async (id: string) => (await pool.query("SELECT body, rich_content, deleted_at FROM comment_messages WHERE id=$1", [id])).rows[0];
+    const requestId = crypto.randomUUID(), started = await comments("owner", "add", slug, "More **contrast**", "--request-id", requestId), { threadId: thread, messageId: first } = started;
+    expect(started).toMatchObject({ slug, file: "index.html", shareId: null });
+    expect(await comments("owner", "add", slug, "More **contrast**", "--request-id", requestId)).toEqual(started);
+    expect(await reslope("owner", "comments", "add", slug, "Something else", "--request-id", requestId)).toMatchObject({ code: 4, value: undefined });
+    expect((await pool.query("SELECT 1 FROM comment_messages m JOIN comment_threads t ON t.id=m.thread_id JOIN comment_spaces s ON s.id=t.space_id JOIN sites a ON a.id=s.site_id WHERE a.slug=$1", [slug])).rows).toHaveLength(1);
+    expect((await stored(first)).rich_content).toMatchObject({ body: "More **contrast**", format: "plain" });
+
+    const { messageId: answer } = await comments("team", "reply", slug, thread, "Use blue");
+    // An edit keeps the format and the mention, which only the browser can write today.
+    const { rows: [{ display_name: label }] } = await pool.query("SELECT display_name FROM users WHERE id=$1", [actors.owner.id]), body = `@${label} **use** blue`;
+    const reply = await fetch(`${server!.base}/api/v1/artifacts/${slug}/comments/${thread}/messages`, { method: "POST", headers: { authorization: "Bearer " + actors.team.token, "content-type": "application/json" },
+      body: JSON.stringify({ clientRequestId: crypto.randomUUID(), body, bodyFormat: "lightweight", mentions: [{ userId: actors.owner.id, label, start: 0, end: label.length + 1 }] }) });
+    expect(reply.status, await reply.clone().text()).toBeLessThan(300);
+    const { id: mentioning } = await reply.json();
+    expect(await comments("team", "edit", slug, thread, mentioning, `Please, @${label} **use** blue`)).toMatchObject({ changed: true, mentionsRemoved: [] });
+    expect((await stored(mentioning)).rich_content).toMatchObject({ body: `Please, @${label} **use** blue`, format: "lightweight", mentions: [{ userId: actors.owner.id, start: 8 }] });
+    expect(await comments("team", "edit", slug, thread, mentioning, `Please, @${label} **use** blue`)).toMatchObject({ changed: false });
+
+    expect(await reslope("team", "comments", "delete", slug, thread, first, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("does not let you delete") });
+    expect(await reslope("team", "comments", "edit", slug, thread, first, "Mine")).toMatchObject({ code: 1, value: undefined });
+    expect(await reslope("team", "comments", "resolve", slug, thread)).toMatchObject({ code: 1, value: undefined });
+    expect((await stored(first)).deleted_at).toBeNull();
+
+    expect(await comments("team", "react", slug, thread, first, "❤")).toMatchObject({ reacted: true, changed: true });
+    expect(await comments("team", "react", slug, thread, first, "❤️")).toMatchObject({ changed: false });
+    expect(await comments("team", "react", slug, thread, first, "❤", "--remove")).toMatchObject({ reacted: false, changed: true });
+
+    const other = (await comments("team", "add", slug, "Second")).threadId;
+    expect(await comments("owner", "resolve", slug, thread, other)).toMatchObject({ changed: true, threads: [{ id: thread, changed: true }, { id: other, changed: true }] });
+    expect(await comments("owner", "resolve", slug, thread)).toMatchObject({ changed: false });
+    expect(await reslope("team", "comments", "reopen", slug, thread, other)).toMatchObject({ code: 5, value: { threads: [{ id: thread, changed: false }, { id: other, changed: true }] } });
+
+    // Whoever runs the artifact may delete what others wrote. The thread stays without its first message.
+    expect(await comments("owner", "delete", slug, thread, answer, "--dry-run")).toMatchObject({ message: { id: answer, firstLine: "Use blue" }, dryRun: true });
+    expect((await stored(answer)).deleted_at).toBeNull();
+    await comments("owner", "delete", slug, thread, answer, "--yes");
+    await comments("owner", "delete", slug, thread, first, "--yes");
+    expect(await stored(first)).toMatchObject({ body: null, rich_content: null });
+    expect(await comments("owner", "delete", slug, thread, first, "--yes")).toMatchObject({ changed: false });
+    const left = await comments("team", "read", slug, thread);
+    expect(left.messages.items.map((row: { content: { state: string } }) => row.content.state)).toEqual(["deleted", "deleted", "visible"]);
+    expect(left.messages.items[0]).toMatchObject({ id: first, authorUserId: actors.owner.id });
+
+    // Through a link that is pinned to the first version, while the artifact has a new one.
+    const { share, token } = await (await fetch(`${server!.base}/api/v1/artifacts/${slug}/shares`, { method: "POST", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ policy: "login", mode: "comment", versionId: started.versionId }) })).json();
+    const newer = join(dir, "newer.html");
+    writeFileSync(newer, "<!doctype html><title>Tide</title><p>Newer table</p>");
+    await done("owner", "update", slug, newer, "--expected-version", started.versionId);
+    const apart = await comments("team", "add", slug, "On the link", "--share-token", token);
+    expect(apart).toMatchObject({ versionId: started.versionId, shareId: share.id, file: "index.html" });
+    expect((await comments("team", "list", slug, "--version-id", apart.versionId, "--share-id", share.id, "--share-token", token)).items).toMatchObject([{ threadId: apart.threadId }]);
+    expect((await comments("owner", "add", slug, "On the new one")).versionId).not.toBe(started.versionId);
+
+    expect(await reslope(operator, "comments", "add", slug, "Nobody")).toMatchObject({ code: 2, value: undefined });
+    await done("owner", "comments", "policy", slug, "off");
+    expect(await reslope("team", "comments", "reply", slug, thread, "Late")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Comments may also be off") });
+    await done("owner", "comments", "policy", slug, "members");
+    expect(await reslope("team", "comments", "add", slug, "Late")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("Comments may also be off") });
+  }, 60_000);
+
   it("comments policy shows and sets who may comment", async () => {
     // The owner's default is what the artifact follows until somebody sets something on it.
     await database!.pool.query(`INSERT INTO sharing_defaults (tenant_id, user_id, audience, comments, updated_at)
