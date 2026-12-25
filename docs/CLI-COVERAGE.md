@@ -8,15 +8,15 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 15 | 4 | 1 |
 | Publishing and editing | 21 | 0 | 11 |
-| Finding and reading | 17 | 3 | 11 |
+| Finding and reading | 18 | 3 | 10 |
 | Versions and status | 4 | 0 | 2 |
-| Access to one artifact | 18 | 0 | 16 |
+| Access to one artifact | 23 | 0 | 11 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
-| Comments, likes, notifications | 5 | 0 | 20 |
+| Comments, likes, notifications | 6 | 0 | 19 |
 | Shared data and live connectors | 9 | 3 | 7 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 145 | 10 | 73 |
+| **All** | 152 | 10 | 66 |
 
 ## Signing in and accounts
 
@@ -111,7 +111,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Read through a passcode (main link or share link) | reader | Not yet |  |
 | List a shared folder or library by its link | reader | `reslope find --collection` |  |
 | Wait for a new version, or for a change of the data | reader | Not yet |  |
-| What may I do with this artifact, and why | reader | Not yet |  |
+| What may I do with this artifact, and why | reader | `reslope access explain` |  |
 | Look at an artifact with the eyes: full screen, phone size, side by side | signed-in person | Only in a browser |  |
 | Edit by clicking in the page (commands edit the same files) | signed-in person | Only in a browser |  |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | signed-in person | Only in a browser |  |
@@ -134,14 +134,14 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | See and set who can open the main link | editor | `reslope access` | `reslope_get_visibility`, `reslope_set_visibility` |
 | Let viewers edit, view only, or inherit | editor | `reslope access --viewers` | `reslope_set_visibility` |
 | Open to every signed-in person, not only the workspace | editor | `reslope access set --audience` |  |
-| Protect the main link with a passcode | editor | Not yet |  |
-| Read the main passcode again | editor | Not yet |  |
-| Replace the main passcode | editor | Not yet |  |
+| Protect the main link with a passcode | editor | `reslope access set --audience --out --show-passcode` |  |
+| Read the main passcode again | editor | `reslope access passcode --out --show-passcode` |  |
+| Replace the main passcode | editor | `reslope access passcode --reset --yes --dry-run` |  |
 | Turn comments on or off for one artifact | editor | `reslope comments policy` |  |
 | Choose who may comment: signed-in readers or members | editor | `reslope comments policy` |  |
 | See where the current access comes from | editor | `reslope access show` |  |
-| Follow the folder or default sharing again | editor | Not yet |  |
-| Stop all sharing at once | owner | Not yet |  |
+| Follow the folder or default sharing again | editor | `reslope access follow --yes --dry-run` |  |
+| Stop all sharing at once | owner | `reslope access stop --yes --dry-run` |  |
 | See who has access | editor | Not yet |  |
 | Give a person a role | editor | Not yet |  |
 | Give the workspace or everyone a role | editor | Not yet |  |
@@ -200,7 +200,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Search comments, or only those I took part in | reader | Not yet | `reslope_comments_list` |
 | Filter comments: unread, mentions me, answered, by author, over all links | reader | Not yet |  |
 | Count comments, by place, author and version | reader | Not yet |  |
-| What may I do in this discussion | reader | Not yet |  |
+| What may I do in this discussion | reader | `reslope access explain` |  |
 | Collect open comments as one request for an agent | author | Not yet | `reslope_feedback` |
 | Read a thread | reader | `reslope comments read` | `reslope_comment_read` |
 | Read the exact context of a comment | reader | `reslope comments context` | `reslope_comment_context` |

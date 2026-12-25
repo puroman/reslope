@@ -194,6 +194,18 @@ export interface ScopeSettings {
   enabled: boolean; revision: number; policy: FollowedPolicy; url: string | null; name: string; folderId: string | null; canSelectOrganization: boolean;
   eligible: number; following: number; custom: number; folders: number; excluded: number;
 }
+/** The main link of one artifact, as whoever manages it sees it. `follow` is what it would follow, null without an owner. */
+export interface MainLink extends Followed {
+  policy: FollowedPolicy; sourceId: string | null; revision: number; passcode?: string | null; viewerAccess?: { effective: string };
+  follow: (Followed & Pick<MainLink, "policy" | "sourceId">) | null; links: number; members: number; canStop: boolean;
+}
+export interface MainLinkChange {
+  action: "custom" | "follow" | "stop" | "reset-passcode"; expectedRevision: number; policy?: FollowedPolicy;
+  /** Only for a server with the feature `sharing-confirmation`. */
+  expectedFollow?: Pick<MainLink, "policy" | "source" | "sourceId">;
+}
+/** What I may do with an artifact. `sources` are my roles and through whom I have them. */
+export interface Effective { permissions: Partial<Record<"canEditContent" | "canManageSharing" | "canManageGrants" | "canManageAdmins" | "canReadAudit" | "canReadSource" | "canDelete", boolean>>; sources: { subject_type: string; role: string }[] }
 /** For the shared data of one artifact. */
 export interface DataLimits { maxBytes: number; maxDocs: number; keepGenerations: number }
 /** A personal token as its owner sees it: never the secret. */
@@ -761,6 +773,24 @@ export class ReslopeClient {
     });
   }
 
+  /** Its answer can hold the passcode, so nothing of an answer that cannot be read may get into an error. */
+  private async mainSharing(method: "GET" | "PUT", slug: string, body?: MainLinkChange) {
+    const link = await this.request<MainLink>(method, site(slug) + "/main-sharing", { body, ...body && { retry: false } }, async res => {
+      const answer = await res.json().catch(() => null) as MainLink | null;
+      if (!answer?.policy?.audience || answer.policy.audience === "passcode" && !answer.passcode) throw new Error(t("The server sent an empty or incomplete answer."));
+      return answer;
+    });
+    this.passcode = link.passcode ?? undefined;
+    return link;
+  }
+  mainLink(slug: string) { return this.mainSharing("GET", slug); }
+  /** Sent once: a repeat could undo what somebody changed since. */
+  changeMainLink(slug: string, change: MainLinkChange): Promise<Pick<MainLink, "policy" | "source" | "sourceName" | "passcode">> { return this.mainSharing("PUT", slug, change); }
+  permissions(slug: string) { return this.get<Pick<Effective, "permissions">>(site(slug) + "/permissions"); }
+  effective(siteId: string) { return this.get<Effective>("/api/v1/authorization/effective", { resourceType: "site", resourceId: siteId }); }
+  commentPermissions(slug: string, versionId: string) { return this.get<Record<"canRead" | "canCreate" | "canResolveAny" | "canModerate", boolean>>(site(slug) + "/comments/permissions", { versionId }); }
+  /** `owner` is only there for whoever may see the people of the artifact. */
+  sharePanel(slug: string) { return this.get<{ siteId: string; viewerId: string | null; owner: { id: string } | null; audience: string; canManageMembers: boolean }>(site(slug) + "/sharing", { panel: 1 }); }
   getVisibility(slug: string) { return this.get<VisibilityResult>(site(slug) + "/sharing"); }
   setVisibility(slug: string, visibility: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { visibility }); }
   setViewerAccess(slug: string, viewerAccess: ViewerAccess, visibility?: AccessLevel) { return this.put<VisibilityResult>(site(slug) + "/sharing", { viewerAccess, visibility }); }
@@ -789,7 +819,7 @@ export class ReslopeClient {
   tagCatalog() { return this.get<{ groups: { name: string; label: string }[]; tags: { tag: string; count: number }[] }>("/api/v1/tags"); }
   siteTags(slug: string) { return this.get<{ tags: string[] }>(site(slug) + "/tags"); }
   setSiteTags(slug: string, tags: string[]) { return this.put<{ tags: string[]; newTags: string[] }>(site(slug) + "/tags", { tags }); }
-  siteTitle(slug: string, version_id?: string) { return this.get<{ title: string }>(site(slug), { view: "metadata", version_id }); }
+  siteTitle(slug: string, version_id?: string) { return this.get<{ title: string; version: { id: string } }>(site(slug), { view: "metadata", version_id }); }
   siteDescription(slug: string) { return this.get<{ description: string | null }>(site(slug) + "/description"); }
   setSiteDescription(slug: string, description: string) { return this.put<{ description: string | null }>(site(slug) + "/description", { description }); }
   sitePreview(slug: string, publication_version?: string) { return this.get<SitePreview>(site(slug) + "/preview", { publication_version }); }

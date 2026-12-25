@@ -368,10 +368,35 @@ reslope access set SLUG SLUG --audience unlisted --discover    # the same as pub
   (`stopFollowing`). One that is so already is left alone.
 - **`unlisted` takes a public artifact out of Discover.** `--discover` with it lists the artifacts there, like `public`.
 - **`team`** needs an organization for your account and for each artifact (otherwise exit code 2).
-- **`--viewers`** is for one artifact: `reslope access SLUG --viewers view`. With `set`, `show` and `links` it stops with exit code 2.
-- **An artifact whose own identifier is `set`, `show` or `links`:** use `visibility` in place of `access`, for example `reslope visibility show private`.
+- **`--viewers`** is for one artifact: `reslope access SLUG --viewers view`. With `set`, `show`, `links` and the commands below it stops with exit code 2.
+- **An artifact whose own identifier is one of these words** (`set`, `show`, `links`, `passcode`, `follow`, `stop`, `explain`): use `visibility` in place of `access`, for example `reslope visibility show private`.
 - **`access show`** takes up to 100 of your own artifacts. `source` is `manual` (set by hand), `folder`, `all` (your shared library) or
   `default` (from the sharing defaults when it was published or last went back to them). Exit code 5: some are not there or not yours; `notFound` names them.
+
+### The main link of one artifact
+
+```bash
+reslope access explain SLUG                                        # what I may do with it, and why
+reslope access set SLUG --audience passcode --out passcode.txt     # anyone with the link and the passcode
+reslope access passcode SLUG --out passcode.txt                    # read the passcode again
+reslope access passcode SLUG --reset --out new-passcode.txt
+reslope access follow SLUG                                         # follow its folder, the library or the defaults again
+reslope access stop SLUG                                           # close the link, end every independent link and role
+```
+
+- **Each change shows what it does first.** In a terminal it asks; elsewhere and with `--json` it needs `--yes` (otherwise exit
+  code 2). `--dry-run` only shows. Exit code 4: something changed meanwhile, and nothing was saved.
+- **A passcode** needs a place: `--out FILE` writes it to a new file with mode 0600, `--show-passcode` prints it. A file that
+  exists is refused before anything is sent. The server makes the passcode. If it cannot be written after the change, the exit
+  code is 5, and `access passcode` reads it again. A passcode is for one artifact, and it lets nobody edit.
+- **`--reset`** ends the old passcode at once, also for people who have entered it already. Without a reset, whoever enters a
+  passcode can open the artifact in that browser for 12 hours.
+- **`follow`** takes the shared folder first, then the shared library, then the sharing defaults of the owner. It gets the
+  defaults of this moment. A server that is too old to compare is never asked to open the artifact to more people this way.
+- **`stop`** names how many independent links and roles end. They do not come back: `follow` or `set` later opens only the main
+  link. Only the owner and people who administer the artifact can do it. Comments are turned off, and none are deleted.
+- **`explain`** changes nothing. With `--json`, `may` has each answer, `why` the reasons, `roles` your roles and through whom you
+  have them, and `comments` what you may do in the discussion of the main link.
 
 ### What new artifacts start with
 
@@ -382,7 +407,7 @@ reslope defaults clear                                   # back to the workspace
 ```
 
 - **Artifacts that exist already keep their access,** also those whose `source` is `default`. One gets the defaults of that moment
-  only when it stops following a shared folder or library, or when you restore its default sharing on the website.
+  only when it stops following a shared folder or library, or with `access follow`.
 - **New artifacts that you publish** start with the default, unless you choose their access when you publish or your whole library is
   shared. A copy never opens further than its original, and artifacts of guest accounts stay private.
 - **Exit code 4:** the defaults changed while you were answering, and nothing was saved.

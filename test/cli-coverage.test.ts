@@ -162,7 +162,7 @@ it.each<[string, (lists: Lists) => unknown, string]>([
   ["a removed command", ({ code }) => code.commands.delete("grep"), '"Search inside one artifact" is covered by "grep", which does not exist'],
   ["a removed option", ({ code }) => code.commands.set("access", []), '"Let viewers edit, view only, or inherit" is covered by "access --viewers", which does not exist'],
   ["a new gap", lists => { row(lists, "List folders").how = "gap"; row(lists, "Move an artifact to a folder").how = "folders list, set --folder"; }, '"List folders" is a new gap'],
-  ["a closed gap that is still listed", lists => { row(lists, "Stop all sharing at once").how = "find"; }, '"Stop all sharing at once" is no longer a gap'],
+  ["a closed gap that is still listed", ({ gaps }) => gaps.set("List folders", "folders tree"), '"List folders" is no longer a gap'],
   ["a gap whose planned command exists", ({ gaps }) => gaps.set("Stop all sharing at once", "find --public"), '"Stop all sharing at once" is a gap, but "find --public" exists'],
   ["an exception nobody approved", lists => { row(lists, "Approve a new device or command line").how = "exception E11"; }, "Exception E11 is not approved"],
   ["a route that is an ability and is not", ({ table }) => table.at(-1)!.uses.push("GET /healthz"), "GET /healthz is listed twice"],
