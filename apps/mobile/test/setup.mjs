@@ -21,6 +21,21 @@ mock.module("react-native", () => ({ ...web, TextInput, PlatformColor: name => n
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
 mock.module("expo", () => ({ uuid: { v4: () => crypto.randomUUID() } }));
 mock.module("expo/fetch", () => ({ fetch: (...request) => phone.fetch(...request) }));
+/** The phone's secure store, and what a test makes the system's browser do. */
+Object.assign(phone, { secrets: new Map(), browser: async () => ({ type: "cancel" }) });
+const refuses = () => { if (phone.locked) throw new Error("The keychain is locked"); };
+mock.module("expo-secure-store", () => ({
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: "after first unlock, this device only",
+  getItemAsync: async name => { refuses(); return phone.secrets.get(name)?.value ?? null; },
+  setItemAsync: async (name, value, options) => { refuses(); phone.secrets.set(name, { value, ...options }); },
+  deleteItemAsync: async name => { refuses(); phone.secrets.delete(name); },
+}));
+mock.module("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digest: (algorithm, bytes) => crypto.subtle.digest(algorithm, bytes),
+  getRandomValues: bytes => crypto.getRandomValues(bytes),
+}));
+mock.module("expo-web-browser", () => ({ openAuthSessionAsync: (...asked) => phone.browser(...asked) }));
 mock.module("expo-file-system", () => ({
   Paths: { document: "documents" },
   File: class {

@@ -9,10 +9,15 @@ import { Hostile } from "@/samples/hostile";
 import { useMarker } from "@/samples/marker";
 import { Library, Reader } from "@/samples/over";
 import { Account, HeaderAndIcons, Settings } from "@/samples/parts";
+import { Library as SignedIn } from "@/screens/library";
 import { OpenLibrary } from "@/screens/open-library";
+import { SignInWaiting } from "@/screens/sign-in-waiting";
 
 /** The first screen after an answer that the app cannot use the server. */
 const refused = (problem: Problem["problem"], address: string) => <OpenLibrary initialAddress={address} initialProblem={{ problem, address }} />;
+
+/** The person came back from the browser without being signed in. */
+const waiting = (reason: "closed" | "declined" | "offline") => <SignInWaiting address={servers.team.host} problem={{ ok: false, reason }} onOpen={() => {}} onCancel={() => {}} />;
 
 /** The states of the approved prototype that the app can show, by the prototype's names. */
 export const states: Record<string, { screen: ReactElement; data?: Partial<Data>; tap?: [button: string, item: string] }> = {
@@ -27,6 +32,13 @@ export const states: Record<string, { screen: ReactElement; data?: Partial<Data>
   "first-off": { screen: refused("off", "nologin.example.test") },
   "first-moved": { screen: refused("moved", "moved.example.test") },
   "first-invalid": { screen: refused("invalid", "team example") },
+  // The browser lies over this one.
+  "first-browser": { screen: <OpenLibrary initialAddress={servers.team.host} signingIn /> },
+  "first-waiting": { screen: waiting("closed") },
+  "first-declined": { screen: waiting("declined") },
+  "first-no-answer": { screen: waiting("offline") },
+  "first-signed-in": { screen: <SignedIn library={{ id: "sample", name: servers.team.name, insecure: false }} signedIn /> },
+  "accounts-insecure": { screen: <SignedIn library={{ id: "sample", name: servers.team.name, insecure: true }} /> },
   "settings-main": { screen: <Settings /> },
   "accounts-signout": { screen: <Account server={servers.team} signingOut /> },
   "accounts-two": { screen: <Library />, tap: ["Team", "Settings"] },

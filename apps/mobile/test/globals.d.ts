@@ -7,6 +7,11 @@ declare const phone: {
   full?: boolean;
   /** The app is ended in the middle of moving a file. */
   ends?: boolean;
+  /** The secure store by name, and whether it refuses everything. */
+  secrets: Map<string, { value: string; keychainAccessible?: string }>;
+  locked?: boolean;
+  /** What the system's browser does with an address. */
+  browser: (address: string, returnAddress: string) => Promise<{ type: string; url?: string }>;
 };
 /** The web view of the library: what it was told last, and how many there were. */
 declare const webView: { told: import("react-native-webview").WebViewProps; made: number };

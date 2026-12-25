@@ -9,6 +9,7 @@ const ios26 = Platform.OS === "ios" && Number.parseInt(Platform.Version, 10) >= 
 export const icons = {
   add: Icon.select({ ios: "plus", android: import("@expo/material-symbols/add.xml") }),
   back: Icon.select({ ios: "chevron.left", android: import("@expo/material-symbols/arrow_back.xml") }),
+  browser: Icon.select({ ios: "globe", android: import("@expo/material-symbols/language.xml") }),
   check: Icon.select({ ios: "checkmark", android: import("@expo/material-symbols/check.xml") }),
   choice: Icon.select({ ios: "chevron.up.chevron.down", android: import("@expo/material-symbols/arrow_drop_down.xml") }),
   close: Icon.select({ ios: "xmark", android: import("@expo/material-symbols/close.xml") }),

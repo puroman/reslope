@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, it } from "node:test";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { BackHandler } from "react-native";
+import { DataProvider, type Data, type SignInProblem, type SigningIn } from "../src/data.ts";
+import { FirstRun } from "../src/screens/first-run.tsx";
+import { Library } from "../src/screens/library.tsx";
+import { words } from "../src/screens/sign-in-waiting.tsx";
+
+type Result = Awaited<ReturnType<SigningIn["open"]>>;
+let root: Root;
+/** How often the browser was opened, for how many attempts, and what the person has given up. */
+let opened: ((result: Result) => Promise<void>)[], attempts: number, cancelled: number, shown: string[];
+let back: (() => boolean | null | undefined) | undefined;
+const library = { id: "a", name: "Team", insecure: false };
+const data: Data = {
+  checkServer: async () => ({ found: { baseUrl: "https://team.example.test", allowInsecureHttp: false, name: "Team" } }),
+  signIn: () => {
+    attempts++;
+    return { open: () => new Promise(resolve => { opened.push(result => act(async () => resolve(result))); }), cancel: () => { cancelled++; } };
+  },
+  allowsHttp: false,
+  setAllowsHttp() {},
+};
+const text = () => document.body.textContent!;
+const button = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(each => each.textContent === name)!;
+const press = (name: string) => act(async () => button(name).click());
+const input = () => document.querySelector("input");
+
+BackHandler.addEventListener = ((_: string, handler: typeof back) => { back = handler; return { remove() { back = undefined; } }; }) as typeof BackHandler.addEventListener;
+
+beforeEach(async () => {
+  [opened, attempts, cancelled, shown, back] = [[], 0, 0, [], undefined];
+  announced.length = 0;
+  root = createRoot(document.body.appendChild(document.createElement("main")));
+  await act(async () => root.render(<DataProvider value={data}><FirstRun onSignedIn={({ name }) => shown.push(name)} /></DataProvider>));
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(input(), "team.example.test");
+    input()!.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  await press("Continue");
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+});
+
+it("opens the browser after Continue and hands over the library", async () => {
+  assert.equal(opened.length, 1);
+  assert.equal(button("Signing in…").getAttribute("aria-disabled"), "true");
+  assert.equal(back, undefined);
+  await opened[0]({ ok: true, value: library });
+  assert.deepEqual([shown, announced], [["Team"], []]);
+});
+
+it("waits after the browser was closed, and opens it again for the same attempt", async () => {
+  await opened[0]({ ok: false, reason: "closed" });
+  assert.match(text(), /Finish signing inteam\.example\.test hasn’t approved this phone yet\./);
+  assert.deepEqual(announced, ["Finish signing in. team.example.test hasn’t approved this phone yet."]);
+  await press("Reopen");
+  assert.equal(button("Signing in…").getAttribute("aria-busy"), "true");
+  assert.deepEqual([opened.length, attempts], [2, 1]);
+  await opened[1]({ ok: true, value: library });
+  assert.deepEqual(shown, ["Team"]);
+});
+
+for (const way of ["Cancel", "Android's way back"]) {
+  it(`goes back to the address with ${way}, and hears nothing more of the attempt`, async () => {
+    await opened[0]({ ok: false, reason: "closed" });
+    await press("Reopen");
+    announced.length = 0;
+    if (way === "Cancel") await press("Cancel");
+    else await act(async () => assert.equal(back!(), true));
+    assert.equal(cancelled, 1);
+    assert.equal(input()!.value, "team.example.test");
+    await opened[1]({ ok: false, reason: "invalid-return" });
+    assert.ok(input());
+    assert.deepEqual(announced, []);
+    assert.equal(back, undefined);
+    await press("Continue");
+    assert.equal(attempts, 2);
+  });
+}
+
+it("shows the library if Cancel came too late", async () => {
+  await opened[0]({ ok: false, reason: "closed" });
+  await press("Reopen");
+  await press("Cancel");
+  await opened[1]({ ok: true, value: library });
+  assert.deepEqual(shown, ["Team"]);
+});
+
+it("has words for every reason", async () => {
+  const reasons: SignInProblem[] = [...(["closed", "no-browser", "offline", "signed-out", "declined", "wrong-account", "invalid-return", "expired", "too-old", "storage"] as const)
+    .map(reason => ({ ok: false as const, reason })), { ok: false, reason: "busy", retryAfter: 60 }, { ok: false, reason: "busy", retryAfter: 300 }];
+  let round = 0;
+  for (const problem of reasons) {
+    await opened[round++](problem);
+    const said = words(problem, "team.example.test");
+    assert.ok(text().includes(said.title + said.text), problem.reason);
+    assert.equal(announced.at(-1), `${said.title}. ${said.text}`);
+    await press(["closed", "invalid-return"].includes(problem.reason) ? "Reopen" : "Try again");
+  }
+  assert.match(words(reasons.at(-1)!, "").text, /5 minutes/);
+});
+
+it("says once who is signed in", async () => {
+  const draw = (signedIn?: boolean, insecure = false) => act(async () => root.render(
+    <DataProvider value={data}><Library key={`${signedIn}${insecure}`} library={{ ...library, insecure }} signedIn={signedIn} /></DataProvider>));
+  await draw(true);
+  assert.match(text(), /Signed in to Team/);
+  await draw();
+  assert.equal(text(), "Team");
+  // The setting was switched off after signing in.
+  await draw(true, true);
+  assert.match(text(), /Team’s address isn’t encrypted/);
+  assert.equal(document.querySelector("[role=switch]")!.getAttribute("aria-checked"), "false");
+});

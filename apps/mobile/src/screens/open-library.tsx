@@ -1,10 +1,11 @@
 import type { Found } from "@reslope/connections/check";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useData, type Problem } from "@/data";
 import { t } from "@/i18n";
+import { Button } from "@/parts/button";
 import { Notice, type NoticeProps } from "@/parts/notice";
 import { SwitchCard } from "@/parts/switch";
 
@@ -14,10 +15,12 @@ interface Props {
   /** Said about that address from the start, with the keyboard closed. */
   initialProblem?: Problem;
   onFound?: (server: Found) => void;
+  /** The server was found and the person is signing in to it. */
+  signingIn?: boolean;
 }
 
 /** The first screen of a new installation: it asks for the server's address, and says at once if the app cannot use it. */
-export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Props) {
+export function OpenLibrary({ initialAddress = "", initialProblem, onFound, signingIn }: Props) {
   const { top, bottom } = useSafeAreaInsets();
   const { checkServer, allowsHttp, setAllowsHttp } = useData();
   const [typed, setTyped] = useState(initialAddress);
@@ -29,8 +32,9 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
   const notice = problem && words(problem);
   const wrong = notice?.kind === "problem";
   const address = typed.trim();
-  const action = asking ? t("Checking…") : wrong ? t("Try again") : t("Continue");
-  const ready = address !== "" && !asking && (problem?.problem !== "insecure" || allowsHttp);
+  const busy = asking || signingIn === true;
+  const action = signingIn ? t("Signing in…") : asking ? t("Checking…") : wrong ? t("Try again") : t("Continue");
+  const ready = address !== "" && !busy && (problem?.problem !== "insecure" || allowsHttp);
 
   const drop = useCallback(() => {
     question.current = undefined;
@@ -82,7 +86,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
         autoCapitalize="none"
         autoComplete="url"
         autoCorrect={false}
-        autoFocus={initialAddress !== "" && !initialProblem}
+        autoFocus={initialAddress !== "" && !initialProblem && !signingIn}
         inputMode="url"
         enterKeyHint="go"
         value={typed}
@@ -110,21 +114,7 @@ export function OpenLibrary({ initialAddress = "", initialProblem, onFound }: Pr
           />
         </View>
       )}
-      <Pressable
-        accessibilityRole="button"
-        // Without it, Android names the button "busy" while it asks, and an iPhone reads the spinner first.
-        accessibilityLabel={action}
-        android_ripple={{ borderless: false }}
-        aria-busy={asking}
-        className="mt-4 min-h-12.5 flex-row items-center justify-center gap-2.5 overflow-hidden rounded-full bg-primary px-4.5 disabled:opacity-64 ios:active:opacity-80"
-        disabled={!ready}
-        // Without this, Android dims the label a second time.
-        needsOffscreenAlphaCompositing
-        onPress={submit}
-      >
-        {asking && <ActivityIndicator colorClassName="accent-primary-foreground" />}
-        <Text className="text-base font-medium text-primary-foreground">{action}</Text>
-      </Pressable>
+      <View className="mt-4"><Button label={action} busy={busy} disabled={!ready} onPress={submit} /></View>
     </ScrollView>
   );
 }
