@@ -301,7 +301,7 @@ Options:
   --dry-run        show the account and what would happen, and send no change
   --yes            do it without asking
   -h, --help       display help for command
-Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Artifacts stay online, with their links. Enabling the account later does not bring the sign-ins, tokens and apps back. The server refuses to disable an administrator in RESLOPE_ADMIN_EMAILS and the only active administrator of a workspace.",
+Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Artifacts stay online, with their links. Enabling the account later does not bring the sign-ins, tokens and apps back. The server refuses to disable an administrator (a verified address in RESLOPE_ADMIN_EMAILS) and the only active administrator of a workspace.",
   "reslope admin users enable": "Usage: reslope admin users enable [options] <person>
 
 Let a disabled account sign in again. Earlier sign-ins, tokens and connected

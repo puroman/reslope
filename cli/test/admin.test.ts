@@ -165,6 +165,27 @@ it("disable asks in a terminal, and stops elsewhere before it reads anything", a
   for (const reason of ["  ", "x".repeat(501)]) expect((await administrator(server)("users", "disable", "ann@example.com", "--yes", "--reason", reason)).code).toBe(2);
 });
 
+it("a forgotten reason does not swallow --dry-run or --yes", async ({ server }) => {
+  const admin = administrator(server), { state } = server;
+  state.account("ann@example.com");
+  state.account("bo@example.com", { disabledAt: 5 });
+  for (const args of [["disable", "ann@example.com", "--yes", "--reason", "--dry-run"], ["disable", "ann@example.com", "--reason", "--yes"], ["enable", "bo@example.com", "--reason", "--dry-run"],
+    ["enable", "bo@example.com", "--reason", "--json", "--dry-run"]])
+    expect(await admin("users", ...args, ...args.includes("--json") ? [] : ["--json"]), args.join(" ")).toMatchObject({ code: 2, value: undefined, error: { code: "usage", message: expect.stringContaining("--reason needs a value") } });
+  expect(state.requests).toEqual([]);
+  // Joined to its option, any text is a value.
+  expect((await admin("users", "enable", "bo@example.com", "--reason=--dry-run")).code).toBe(0);
+  expect(state.adminLog[0]).toMatchObject({ reason: "--dry-run" });
+});
+
+it("disables nobody when the address belongs to another account after the question", async ({ server }) => {
+  const { state } = server, ann = state.account("ann@example.com"), other = state.account("new@example.com");
+  const during = (change: () => void) => administrator(server, { ask: async () => { change(); return "yes"; } })("users", "disable", "ann@example.com", "--reason", "Left");
+  expect(await during(() => { ann.email = "moved@example.com"; other.email = "ann@example.com"; })).toMatchObject({ code: 4, out: "", err: expect.stringContaining(other.id) });
+  expect(await during(() => { ann.email = "ann@example.com"; })).toMatchObject({ code: 2, out: "", err: expect.stringContaining("2 accounts have the address") });
+  expect(writes(server)).toEqual([]);
+});
+
 it("shows what would happen without sending it", async ({ server }) => {
   const admin = administrator(server), { state } = server;
   state.workspaces.push({ id: "design", name: "Design", disabledAt: null });
@@ -212,11 +233,22 @@ it("counts it as done when somebody else was faster", async ({ server }) => {
   expect(refused).toMatchObject({ code: 1, out: "", err: "error 400: Assign another [2J active administrator" });
 });
 
+it("exits 4 when somebody else reversed the change before the server answered", async ({ server }) => {
+  const { state } = server;
+  state.account("ann@example.com");
+  state.account("bo@example.com", { disabledAt: 5 });
+  const answering = (user: object) => administrator(server, { intercept: method => method === "PATCH" ? Response.json({ user }) : undefined });
+  expect(await answering({ disabledAt: null, disabledReason: null })("users", "disable", "ann@example.com", "--reason", "Left", "--yes", "--json"))
+    .toMatchObject({ code: 4, value: undefined, error: { code: "conflict", message: expect.stringMatching(/enabled it again.*stay ended/) } });
+  expect(await answering({ disabledAt: 9, disabledReason: "Theirs" })("users", "enable", "bo@example.com", "--json"))
+    .toMatchObject({ code: 4, value: undefined, error: { code: "conflict", message: expect.stringMatching(/disabled it again: Theirs/) } });
+});
+
 it("says when nobody knows whether a change was saved, and does not send it twice", async ({ server }) => {
   server.state.workspaces.push({ id: "design", name: "Design", disabledAt: null });
   server.state.account("ann@example.com");
   for (const args of [["disable", "ann@example.com", "--reason", "Left", "--yes"], ["set-workspace", "ann@example.com", "design"]])
-    for (const broken of [() => Response.json({ error: "internal error" }, { status: 500 }), () => { throw new TypeError("connection lost"); }]) {
+    for (const broken of [() => Response.json({ error: "internal error" }, { status: 500 }), () => { throw new TypeError("connection lost"); }, () => new Response(null, { status: 204 }), () => new Response("", { status: 200 })]) {
       let sent = 0;
       const admin = administrator(server, { intercept: method => { if (method === "PATCH") { sent++; return broken(); } } });
       expect(await admin("users", ...args, "--json")).toMatchObject({ code: 1, value: undefined, error: { message: expect.stringMatching(/may have been saved/) } });

@@ -431,8 +431,8 @@ reslope data export SLUG -o reviews.sqlite
 ## Administer a server
 
 These commands need the operator token of the server, its `RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. A personal
-sign-in does not administer from the command line, whatever its role. Accounts in `RESLOPE_ADMIN_EMAILS` use the
-administration pages in the browser. The server decides; the commands pass on its refusal.
+sign-in does not administer from the command line, whatever its role. Accounts with a verified address in
+`RESLOPE_ADMIN_EMAILS` use the administration pages in the browser. The server decides; the commands pass on its refusal.
 
 ```bash
 reslope admin status                       # accounts, artifacts, storage, setup, last actions
@@ -454,14 +454,16 @@ reslope admin users set-workspace anna@example.com WORKSPACE_ID
   several accounts have it, the command exits with 2, lists their IDs and changes nothing.
 - **`disable`** ends every sign-in, personal token and connected app of the person, and refuses new sign-ins. The person sees
   the reason when they try. Their artifacts stay, with their links, but the page of a folder or library they share is closed. The
-  server refuses to disable an account in `RESLOPE_ADMIN_EMAILS` or the only active administrator of a workspace.
+  server refuses to disable an account with a verified address in `RESLOPE_ADMIN_EMAILS` or the only active administrator of a workspace.
 - **`enable`** lets them sign in again. The ended sign-ins, tokens and connected apps do not come back.
 - **`set-workspace`** decides where new artifacts go when they name no workspace. The person joins it as a member if
   they are not in it. Other memberships, roles and existing artifacts stay. Guests can only have the shared workspace, `init`.
 - **`disable` asks first.** In a terminal you type `yes`. Elsewhere, and with `--json`, it exits with 2 unless you add `--yes`.
 - **`--dry-run`** shows the account and what would happen. It cannot check everything: `notChecked` with `--json` names what
   only the server can refuse.
-- **Repeating is safe.** What is already so exits with 0 and `"changed": false`, also when somebody else was faster.
+- **Repeating is safe.** What is already so exits with 0 and `"changed": false`. For `disable` and `enable` that also holds
+  when somebody else was faster; if they reversed your change, the exit code is 4. `set-workspace` compares with what it read
+  first, because the server does not say more: two people who set the same workspace at once both read `"changed": true`.
 
 ## Connect an MCP client
 
@@ -533,6 +535,8 @@ Every command follows this table.
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
 | 6 | Differences found. Reserved, no command uses it yet | |
 
+- **An option that needs a value never takes the next option as its value.** `--reason --dry-run` exits with 2. If a value
+  really looks like an option, join the two: `--reason=--dry-run`.
 - **The one exception is `grep`.** Without a match it exits with 1, as `grep` does, and prints no error.
 - **A token the server does not accept** gets the answers of a visitor, often "not found". So when a
   command fails with HTTP 403 or 404, the CLI asks the server once about the token, and exits with 3 if
