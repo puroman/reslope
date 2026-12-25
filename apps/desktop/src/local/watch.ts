@@ -16,7 +16,8 @@ const lasting: Reason[] = ["in-use", "newer", "parts"];
 
 /** Why a start failed, or a library that ran has ended. */
 export class Ended extends Error {
-  constructor(readonly reason: Reason, detail: string) { super(detail); }
+  readonly reason: Reason;
+  constructor(reason: Reason, detail: string) { super(detail); this.reason = reason; }
 }
 
 export type Step = "folder" | "database" | "library";
