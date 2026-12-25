@@ -225,7 +225,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
   it("comments on an exact place, with pictures, a mention and the version that answers", async () => {
     const folder = join(dir, "places"), chart = join(folder, "chart.png"), saved = join(dir, "saved.png"), comments = (caller: Caller, ...args: string[]) => done(caller, "comments", ...args);
-    const source = "<!doctype html><html><head><title>Tide table</title></head><body><h1>Tide table</h1><p>Low <b>water</b>, at noon.</p><ul><li>High water at six.<li>Low water at midnight.</ul>";
+    const source = "<!doctype html><html><head><title>Tide table</title></head><body><h1>Tide table</h1><p>Low <b>water</b>, at noon.</p><p><button>Copy</button> Unique words</p><ul><li>High water at six.<li>Low water at midnight.</ul>";
     mkdirSync(folder);
     writeFileSync(join(folder, "index.html"), source);
     writeFileSync(join(folder, "guide.pdf"), buildCommentPdf(3));
@@ -235,7 +235,8 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     const read = async (id: string) => (await comments("owner", "read", slug, id)).thread;
 
     // The passage comes back, and the code of the reader finds exactly these words with it.
-    for (const quote of ["High water at six", "water, at noon. High", "Low water at"]) {
+    // The reader leaves out the button, and the text of the server has it.
+    for (const quote of ["High water at six", "Low water, at noon.", "Unique words", "words High", "Low water at"]) {
       const { threadId, passage } = await comments("team", "add", slug, "Unit?", "--file", "index.html", "--quote", quote), { anchor, context } = await read(threadId);
       expect([passage, context.excerpt]).toEqual([quote, quote]);
       const { window } = new JSDOM(source);

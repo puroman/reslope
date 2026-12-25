@@ -99,14 +99,17 @@ export async function findMentions(c: ReslopeClient, slug: string, { versionId, 
   const found: CommentMention[] = [];
   // The longest name first: "@Ann Lee" is not a mention of Ann.
   for (const [userId, label] of [...people].sort((a, b) => b[1].length - a[1].length)) {
-    const at = [...body.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_])@${escaped(label)}(?![\\p{L}\\p{N}_])`, "gu"))].find(({ index }) => !found.some(row => index < row.end && row.start < index + label.length + 1));
+    const at = [...body.matchAll(new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_])@${escaped(label)}(?![\\p{L}\\p{M}\\p{N}_])`, "gu"))].find(({ index }) => !found.some(row => index < row.end && row.start < index + label.length + 1));
     if (!at) usage(t("Write {name} in the text, where the mention belongs. The text stays as you wrote it, so the command does not add it", { name: "@" + oneLine(label) }));
     found.push({ userId, label, start: at.index, end: at.index + label.length + 1 });
   }
   return found.length ? found.sort((a, b) => a.start - b.start) : undefined;
 }
 
-/** Where a passage stands in the text that the server has of a page, with the word before and after it on the same line. */
+/**
+ * The passage as an anchor, if the text that the server has of the page has it exactly once. So the words around it add nothing,
+ * and they could be from a button, which the reader leaves out.
+ */
 async function findQuote(c: ReslopeClient, slug: string, versionId: string, file: string, exact: string) {
   let text = "";
   for (let at: string | undefined = `text:file/${file}@0#000000`; at;) {
@@ -116,14 +119,13 @@ async function findQuote(c: ReslopeClient, slug: string, versionId: string, file
     text += page.text;
     at = page.next;
   }
-  // The server puts a space where a tag was, also inside "Tide</b>,". So the text may have more spaces than the quote, never fewer.
-  const pattern = new RegExp(exact.split(" ").map(word => [...word].map(escaped).join("\\s*")).join("\\s+"), "g"), found: [start: number, end: number][] = [];
+  // The server puts a space where a tag was, also in "Tide</b>,". So the text may have one more beside a sign, but never inside a word.
+  const pattern = new RegExp(exact.split(" ").map(word => word.match(/[\p{L}\p{M}\p{N}_]+|[^]/gu)!.map(escaped).join("\\s*")).join("\\s+"), "g"), found: [start: number, end: number][] = [];
   for (let match; (match = pattern.exec(text)); pattern.lastIndex = match.index + 1) found.push([match.index, match.index + match[0].length]);
   if (!found.length) throw new CliError(t("Nothing was written. The text of {file} does not have this passage. Write it as the page shows it, with the same capital letters and punctuation.", { file }), EXIT.failed, { code: "quote_not_found" });
   if (found.length > 1) usage([t("{file} has this passage {n} times. Give a longer quote, also across paragraphs. The title in the browser tab counts too:", { file, n: found.length }),
     ...found.slice(0, 5).map(([start, end]) => "  …" + oneLine(text.slice(Math.max(0, start - 40), end + 40).replace(/\s+/g, " ").trim()) + "…"), ...found.length > 5 ? ["  …"] : []].join("\n"));
-  const [[start, end]] = found;
-  return { exact, prefix: /(\S*) *$/.exec(text.slice(Math.max(0, start - 200), start))![1], suffix: /^ *(\S*)/.exec(text.slice(end, end + 200))![1] };
+  return { exact, prefix: "", suffix: "" };
 }
 
 /** Before anything is sent: options that never fit together. */

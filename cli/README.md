@@ -492,7 +492,8 @@ reslope comments result SLUG THREAD --version-id VERSION                   # thi
 - **`--quote`** must stand in the page exactly once. Write it as the page shows it; a line break counts as a space. If it is not there,
   the command exits with 1. If it is there more often, it exits with 2 and shows the surroundings of each, and you give a longer quote.
   A quote can go on in the next paragraph. The website marks the passage by its words. It cannot mark text that the page hides, or keeps
-  in a form or a button. `passage` in `--json` is what the server found on the page, or `null`.
+  in a form or a button, or that comes after the first 100,000 characters.
+  A word with formatting inside it, such as H₂O with a small 2, cannot be in a quote. `passage` in `--json` is what the server found on the page, or `null`.
 - **`--at` and `--page`.** Percent count from the top left. In a folder, name the picture or PDF with `--file`. For a document, `--page` finds
   the PDF by itself. An option that does not fit the file exits with 2 and names the one that does.
 - **`--image`** takes up to 4 PNG, JPEG or WebP files of at most 5 MB. All are checked before anything is sent. If the comment is refused,

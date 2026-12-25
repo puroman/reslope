@@ -27,13 +27,13 @@ const sent = (server: FakeServer) => server.state.requests.filter(row => row.met
 const last = (server: FakeServer) => server.state.threads.at(-1)!;
 const lose = (): never => { throw new TypeError("socket closed"); };
 
-it("a quote that stands in the page once becomes a place, with the words beside it", async ({ server }) => {
+it("a quote that stands in the page once becomes a place, without the words beside it", async ({ server }) => {
   const { slug, version } = await fixture(server), cli = comments(server);
   server.state.textPage = 7;
   const add = async (quote: string) => { expect(await cli("add", slug, "Unit?", "--quote", quote, "--json")).toMatchObject({ code: 0, value: { file: "index.html", versionId: version.id, passage: quote.trim().replace(/\s+/g, " ") } }); return last(server).anchor; };
-  expect(await add("High  water\nat six")).toEqual({ kind: "html", schemaVersion: 1, filePath: "index.html", selector: "html>body:nth-of-type(1)", viewport: { width: 1, height: 1 }, quote: { exact: "High water at six", prefix: "", suffix: "." } });
+  expect(await add("High  water\nat six")).toEqual({ kind: "html", schemaVersion: 1, filePath: "index.html", selector: "html>body:nth-of-type(1)", viewport: { width: 1, height: 1 }, quote: { exact: "High water at six", prefix: "", suffix: "" } });
   // The server's text has a space where a tag was, and the page has none. A quote can go on in the next paragraph.
-  expect((await add("water, at noon. High")).quote).toEqual({ exact: "water, at noon. High", prefix: "Low", suffix: "water" });
+  expect((await add("water, at noon. High")).quote).toEqual({ exact: "water, at noon. High", prefix: "", suffix: "" });
   // This is only in the title of the tab.
   const hidden = await cli("add", slug, "Unit?", "--quote", "Tab title");
   expect(hidden).toMatchObject({ code: 0, out: expect.stringContaining("the website cannot mark it") });
@@ -42,7 +42,7 @@ it("a quote that stands in the page once becomes a place, with the words beside 
 it("a quote that is not there, stands there twice, is empty or too long writes nothing", async ({ server }) => {
   const { slug } = await fixture(server), quote = (text: string) => comments(server)("add", slug, "x", "--quote", text, "--json");
   expect(await quote("low water")).toMatchObject({ code: 1, value: undefined, error: { code: "quote_not_found" } });
-  expect(await quote("Lo w water")).toMatchObject({ code: 1, error: { code: "quote_not_found" } });
+  for (const text of ["Lo w water", "Highwater", "atnoon"]) expect(await quote(text), text).toMatchObject({ code: 1, error: { code: "quote_not_found" } });
   const twice = await quote("Low water");
   expect(twice).toMatchObject({ code: 2, value: undefined, error: { code: "usage", message: expect.stringMatching(/2 times[^]*longer quote[^]*…Tab title Tide table Low water , at noon[^]*six\. Low water again/) } });
   for (const text of [" ", "x".repeat(2001)]) expect(await quote(text)).toMatchObject({ code: 2 });
@@ -138,7 +138,7 @@ it("--mention finds one person by whole address or ID, and their @name in the te
 
   server.state.requests = [];
   Object.assign(server.state.people[1], { confirmed: false });
-  for (const [who, text, code, says] of [["ben@example", "@Ben", 1, "Nobody in your workspaces"], [ben, "@Ben", 1, "has confirmed it"], ["ben", "@Ben", 1, "cannot be mentioned"], [ann, "@Ann", 1, "somebody else than you"], ["nobody", "@x", 1, "cannot be mentioned"], [cat.id, "Ben Lee", 2, "Write @Ben Lee in the text"], [cat.id, "@ben lee", 2, "Write @Ben Lee"], [" ", "x", 2, "--mention needs"]] as const)
+  for (const [who, text, code, says] of [["ben@example", "@Ben", 1, "Nobody in your workspaces"], [ben, "@Ben", 1, "has confirmed it"], ["ben", "@Ben", 1, "cannot be mentioned"], [ann, "@Ann", 1, "somebody else than you"], ["nobody", "@x", 1, "cannot be mentioned"], [cat.id, "Ben Lee", 2, "Write @Ben Lee in the text"], [cat.id, "@ben lee", 2, "Write @Ben Lee"], [cat.id, "@Ben Lee\u0301", 2, "Write @Ben Lee"], [" ", "x", 2, "--mention needs"]] as const)
     expect(await cli("add", slug, text, "--mention", who, "--json"), who).toMatchObject({ code, value: undefined, error: { message: expect.stringContaining(says) } });
   Object.assign(server.state.people[1], { confirmed: undefined });
   cat.name = "Ben";
