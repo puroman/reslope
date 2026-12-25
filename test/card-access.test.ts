@@ -59,17 +59,21 @@ it("renders an icon whose label is the hover tooltip and the accessible name, an
   expect(renderToStaticMarkup(createElement(AccessBadge, { site: { visibility: "private" } }))).toBe("");
 });
 
-it("puts the access icon first, then the collaborators, in the card's caption", () => {
-  const site = { slug: "q3", title: "Q3", kind: "single", visibility: "private", access: "team", updatedAt: Date.now(), createdAt: Date.now(), relationship: "owned",
-    participants: [{ id: "u1", name: "Alice", role: "author" }, { id: "u2", name: "Bob", role: "commenter" }] } as unknown as SiteSummary;
-  const html = renderToStaticMarkup(createElement(ArtifactCard, { SiteLink, site, variant: "feed" }));
-  const caption = html.slice(html.indexOf('class="ds-card-meta '));
-  expect(caption.indexOf("lib-access is-team")).toBeGreaterThan(-1);
-  expect(caption.indexOf("lib-access")).toBeLessThan(caption.indexOf("lib-faces"));
-  const alone = renderToStaticMarkup(createElement(ArtifactCard, { SiteLink, site: { ...site, participants: [] } }));
-  expect(alone).toContain("lib-access is-team");
-  expect(alone).not.toContain("lib-faces");
-  expect(renderToStaticMarkup(createElement(ArtifactCard, { SiteLink, site: { ...site, access: undefined, participants: [] } }))).not.toContain("lib-access");
+it("says who can open a card, whose it is, when it changed, and one word for its state", () => {
+  const site = { slug: "q3", title: "Q3", kind: "single", visibility: "private", access: "team", updatedAt: Date.now() - 2 * 3600_000, createdAt: 1, relationship: "owned" } as unknown as SiteSummary;
+  const caption = (more: object) => {
+    const html = renderToStaticMarkup(createElement(ArtifactCard, { SiteLink, site: { ...site, ...more } }));
+    return html.slice(html.indexOf('class="ds-card-meta '));
+  };
+  const words = (more: object) => caption(more).replace(/^[^>]*>/, "").replace(/<[^>]+>/g, "|").split("|").filter(Boolean);
+  expect(caption({}).indexOf("lib-access is-team")).toBeGreaterThan(-1);
+  expect(caption({}).indexOf("lib-access")).toBeLessThan(caption({}).indexOf("You · "));
+  expect(words({})).toEqual(["You · 2 hours ago", "You · 2h"]);
+  expect(words({ relationship: undefined, authorName: "Alice" })[0]).toBe("Alice · 2 hours ago");
+  expect(caption({ access: undefined })).not.toContain("lib-access");
+  const status = (more: object) => ({ status: { lifecycle: { state: "active" }, official: null, draft: false, ...more } });
+  for (const [more, word] of [[status({}), undefined], [status({ draft: true }), "Draft"], [status({ official: {} }), "Official"], [status({ official: {}, lifecycle: { state: "retired" } }), "Retired"],
+    [status({ lifecycle: { state: "superseded" } }), "Superseded"], [{ takenDownAt: 1 }, "Taken down"]] as const) expect(words(more)[2]).toBe(word);
 });
 
 it("gives each feed row its access level", async () => {
