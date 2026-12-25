@@ -8,6 +8,7 @@ import { smallText } from "../design/overlay";
 import { useUi } from "../runtime";
 import { readNewArtifactPolicy } from "../sharing/new-artifact-policy";
 import { fmtBytes, sizeOf, type Picked } from "./core/files";
+import type { NextVersion } from "./use-upload";
 
 type Audience = SharingPolicy["audience"];
 const READERS: Record<Audience, string> = {
@@ -19,30 +20,35 @@ const READERS: Record<Audience, string> = {
   public: "Everyone will be able to find and open it.",
 };
 
-/** Says who can open the next upload. Without an account the server decides and does not say, so nothing is promised. */
-function useReaders(guest: boolean) {
+/** Says who can open the next upload. A new version keeps the access of its artifact.
+    Without an account the server decides and does not say, so nothing is promised. */
+function useReaders(guest: boolean, version?: NextVersion) {
   const { t, json } = useUi();
   const [next, setNext] = useState<Awaited<ReturnType<typeof readNewArtifactPolicy>>>(null);
   useEffect(() => {
-    if (guest) return;
+    if (guest || version) return;
     let current = true;
     readNewArtifactPolicy(json).then(answer => { if (current) setNext(answer); }, () => {});
     return () => { current = false; };
-  }, [json, guest]);
+  }, [json, guest, version]);
+  if (version) return version.audience && t(version.audience === "private" ? "Only the owner, people added to it and administrators will be able to open it." : READERS[version.audience]);
   if (guest) return t(READERS.private);
   return next && (next.several && next.policy.audience === "tenant" ? t("Members of {workspace} will be able to open it.", { workspace: next.workspace.name }) : t(READERS[next.policy.audience]));
 }
 
-/** Asks before a new page is uploaded. Closing it any other way than with the upload button gives false. */
-export function UploadConfirmation({ content, guest = false, onClose }: { content: Picked; guest?: boolean; onClose: (agreed: boolean) => void }) {
+/** Asks before a new page or a new version is uploaded. Closing it any other way than with the upload button gives false.
+    `overtaken` says that someone else published a version since the file was chosen. */
+export function UploadConfirmation({ content, version, overtaken, guest = false, onClose }: {
+  content: Picked; version?: NextVersion; overtaken?: boolean; guest?: boolean; onClose: (agreed: boolean) => void;
+}) {
   const { t } = useUi();
   const [open, setOpen] = useState(true);
   const agreed = useRef(false);
-  const readers = useReaders(guest);
+  const readers = useReaders(guest, version);
   const { files, folder } = content;
   const name = folder?.name ?? (files.length === 1 ? files[0].path : countText(t, files.length, "{n} file", "{n} files"));
   return <Dialog open={open} disablePointerDismissal onOpenChange={setOpen} onOpenChangeComplete={shown => { if (!shown) onClose(agreed.current); }}
-    title={t(folder ? "Upload this folder?" : files.length === 1 ? "Upload this file?" : "Upload these files?")}
+    title={t(overtaken ? "Someone published a newer version" : version ? "Upload a new version" : folder ? "Upload this folder?" : files.length === 1 ? "Upload this file?" : "Upload these files?")}
     footer={<>
       <Button onClick={() => setOpen(false)}>{t("Cancel")}</Button>
       <Button variant="primary" onClick={() => { agreed.current = true; setOpen(false); }}>{t("Upload")}</Button>
@@ -52,6 +58,11 @@ export function UploadConfirmation({ content, guest = false, onClose }: { conten
       <span className="grid min-w-0"><span className="font-medium wrap-anywhere">{name}</span>
         <small className={cn("text-muted-foreground", smallText)}>{fmtBytes(sizeOf(content))}</small></span>
     </div>
-    <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{readers}</p>
+    <p className="m-0 min-h-5 text-pretty text-(--color-text-secondary)" role="status">{[
+      version && overtaken && t("Version {n} is new since you chose this file. It stays in the list.", { n: version.number - 1 }),
+      version && t("It becomes version {n} of “{title}”.", { n: version.number, title: version.title }),
+      version?.official && t("Version {n} stays the official one.", { n: version.official }),
+      readers,
+    ].filter(Boolean).join(" ")}</p>
   </Dialog>;
 }
