@@ -14,6 +14,10 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Find what the website's library finds from the command line.** `reslope find` filters by folder, kind, pins, access and what others share with you, and sorts by title. In a search, `--current` leaves out retired and replaced work and drafts of other people; your own drafts stay, marked as such. `find --collection` opens a shared folder or library by its link, also without signing in. ([details](cli/README.md#filter-your-library))
 - **See and end what can act for you, from the command line.** `reslope tokens` lists your personal tokens, ends them, and makes one for another program after you approve it in the browser. `reslope apps` lists and disconnects connected apps, `reslope connectors disconnect` removes the key of a Live connector, and `reslope notifications` shows your notifications and marks them as read. ([details](cli/README.md#your-tokens-apps-and-notifications))
 
+### Fixed
+
+- **A refused publication key now says what to do.** If the key of `reslope publish` or `update` belongs to other files or options, or to a cancelled upload, the command says that this attempt published nothing, how to see what the key published, and to choose a new `--operation-key`.
+
 ## 0.3.5 (2026-12-25)
 
 Share now fits in one dialog, and commands replace the browser editor, the publishing bookmark, Explore and the notifications page. You can administer a server from the command line and approve extra permissions for a personal token in your browser.
