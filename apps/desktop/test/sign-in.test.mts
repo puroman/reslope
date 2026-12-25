@@ -1141,7 +1141,7 @@ for (const [ending, killed] of [["a sign-out", false], ["a sign-out", true], ["a
   });
 }
 
-it("tells an uploaded page in one account nothing of the other", async () => {
+it("gives an uploaded page no cookie, storage, person or message, whichever account shows it", async () => {
   await startWithTwo();
   server.answerInstead((path, response) => path === "/api/preview/curious/" && !!response.writeHead(200, { "content-type": "text/html" }).end(`<script>
     const heard = [], attempt = async read => { try { return await read(); } catch { return "refused"; } };

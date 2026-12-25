@@ -1073,6 +1073,32 @@ it("tells several accounts on one server apart, also with long names in the smal
   await eventually(() => text(".switch > :not(svg)"), ["Team", host + "/Team", "ben@example.test"]);
 });
 
+it("removes the server on the screen when another one looks the same", async () => {
+  await stop();
+  profile = mkdtempSync(join(profiles, "next-"));
+  const servers = ["one", "two"], host = installationsAddress.replace("http://", "");
+  // Nobody has the tokens of these two, so both ask for a sign-in, with the same words.
+  writeFileSync(join(profile, "servers.json"), JSON.stringify({ version: 1, currentId: "one", connections: servers.map(id =>
+    ({ id, baseUrl: `${installationsAddress}/${id}`, allowInsecureHttp: true, label: "Team", account: { subject: "1", email: "ann@example.test" }, createdAt: 1 })) }));
+  await startAgain();
+  const card = () => ask("run", 0, "document.querySelector('main')?.innerText");
+  const texts = new Set<string>();
+  for (const place of [1, 2, 1, 2, 1]) {
+    await ask("key", 0, String(place), [modifier]);
+    await eventually(() => shows(".switch span"), `${host}/${servers[place - 1]}`);
+    await eventually(() => shows("h1"), "Sign in to Team again");
+    texts.add(await card());
+    await click(".btn", "Remove");
+    await eventually(() => shows(".dialog .lead"), `${host}/${servers[place - 1]}`);
+    await click(".dialog .btn", "Cancel");
+    await eventually(() => shows(".dialog"), null);
+  }
+  assert.equal(texts.size, 1);
+  await click(".btn", "Remove");
+  await click(".btn.danger", "Remove");
+  await eventually(() => JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).connections.map(({ id }: { id: string }) => id), ["two"]);
+});
+
 /** The control that has the focus in the app's own view. */
 const focus = () => ask("run", 0, "document.activeElement.ariaLabel ?? document.activeElement.innerText.trim()").catch(() => null);
 
