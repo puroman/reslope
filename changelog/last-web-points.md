@@ -4,3 +4,4 @@
 - **The page that approves a program always notices a change of account,** even when its first check failed.
 - **A comment whose answer got lost is no longer posted twice** when you change its text before sending it again.
 - **The library stays on the screen when another part of it cannot be loaded,** with one sentence and "Try again".
+- **A server that sends more artifacts than a page holds** no longer slows the library down.
