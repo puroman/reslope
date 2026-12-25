@@ -28,7 +28,7 @@ const packages = {
 /** Libraries that are no packages, by the name of their text in `licenses/`. Whatever else declares Apache-2.0 needs no line here. */
 const libraries = {
   Bolts: "BSD-3-Clause", Boost: "BSL-1.0", Brotli: "MIT", "double-conversion": "BSD-3-Clause", fast_float: "MIT", fmt: "MIT", Folly: "Apache-2.0, MIT", Fresco: "MIT", giflib: "MIT", glog: "BSD-3-Clause", Hermes: "MIT",
-  Infer: "MIT", "libc++": "Apache-2.0 WITH LLVM-exception", "libjpeg-turbo": "IJG, BSD-3-Clause, Zlib", libwebp: "BSD-3-Clause", SocketRocket: "BSD-3-Clause", Zstandard: "BSD-3-Clause",
+  Infer: "MIT", "libc++": "Apache-2.0 WITH LLVM-exception", "libjpeg-turbo": "IJG, BSD-3-Clause, Zlib", libwebp: "BSD-3-Clause", "Public Suffix List": "MPL-2.0", SocketRocket: "BSD-3-Clause", Zstandard: "BSD-3-Clause",
 };
 /** What a Maven group or a pod is called, by how it begins. `package:` is a part of that package, by the same people and under its license. */
 const names = {
@@ -39,7 +39,7 @@ const names = {
   "hermes-engine": "Hermes", DoubleConversion: "double-conversion", "RCT-Folly": "Folly", boost: "Boost", folly: "Folly",
 };
 /** Built into the library files of others, so no list has them. Found by looking into those files. */
-const inside = { Fresco: ["giflib", "libjpeg-turbo", "libwebp"], "zstd-kmp": ["Zstandard"], "package:react-native": ["libc++"] };
+const inside = { Fresco: ["giflib", "libjpeg-turbo", "libwebp"], OkHttp: ["Public Suffix List"], "zstd-kmp": ["Zstandard"], "package:react-native": ["libc++"] };
 /** The app itself, and where the look of its controls comes from. See NOTICE. */
 const own = { Reslope: "LICENSE", "T3 Code": "licenses/t3code.txt", "coss ui": "licenses/coss-ui.txt" };
 
@@ -63,7 +63,7 @@ const allNative = () => Object.fromEntries(Object.keys(systems).map(system => [s
 const versions = packages => Object.fromEntries([...new Map(Object.values(packages).flatMap(each => [...each]))]
   .map(([name, folder]) => [name, json(join(folder, "package.json")).version]).sort(([a], [b]) => a < b ? -1 : 1));
 
-/** Every package with code or a picture in a release bundle, and its folders. */
+/** The folder of every package with code or a picture in a release bundle, and its files with code. */
 function bundled(output, system) {
   const folder = join(output, "_expo/static/js", system);
   const sources = readdirSync(folder).filter(file => file.endsWith(".map")).flatMap(file => json(join(folder, file)).sources);
@@ -73,7 +73,20 @@ function bundled(output, system) {
   const found = new Map();
   for (const path of [...sources.map(source => join(repository, source)), ...assets.map(asset => asset.fileSystemLocation + "/")]) {
     const [, at] = path.match(/^(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//) ?? [];
-    if (at) found.set(at, json(join(at, "package.json")).name);
+    if (at) found.set(at, [...(found.get(at) ?? []), ...(!path.endsWith("/") && existsSync(path) ? [path] : [])]);
+  }
+  return found;
+}
+
+/** Notices in the code itself that name somebody whom the texts of the package do not name. */
+export function noticesIn(code, texts) {
+  const comments = code.flatMap(text => text.match(/\/\*[\s\S]*?\*\/|(?:^[ \t]*\/\/.*\n?)+/gm) ?? []).map(comment => comment.replace(/^[ \t]*(\/\*+|\*+\/|\*|\/\/) ?|\*\/$/gm, "").trim());
+  const found = [];
+  // The longest first, as it may have the whole license.
+  for (const comment of [...new Set(comments)].sort((a, b) => b.length - a.length || (a < b ? -1 : 1))) {
+    const holders = comment.split("\n").filter(line => /copyright|©|\d{4}\W+MIT licen/i.test(line)).flatMap(line => line.match(/\p{Lu}\p{L}{2,}/gu) ?? []);
+    const known = [...texts, ...found].join("\n");
+    if (holders.some(word => !/^(Copyright|Portions|Original|Modified|All|Rights|Reserved|Inc|The|MIT|License)$/i.test(word) && !known.includes(word))) found.push(comment);
   }
   return found;
 }
@@ -82,7 +95,7 @@ function bundled(output, system) {
 export function unwrap(text) {
   const lines = text.replace(/\r/g, "").split("\n").map(line => line.trim());
   return lines.reduce((all, line, index) => {
-    const before = lines[index - 1] ?? "", goesOn = before.length > 54 && line && !/^([-*•=]|\(?[a-z\d]{1,3}[.)] |copyright |https?:)/i.test(line);
+    const before = lines[index - 1] ?? "", goesOn = before.length > 54 && !/(={3}|reserved\.)$/i.test(before) && line && !/^([-*•=]|\(?([a-zA-Z]|[ivx\d]{1,4})[.)] |Copyright |https?:)/.test(line);
     return all + (goesOn ? " " : "\n") + line;
   }, "").replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -101,12 +114,13 @@ export function licenses(output) {
       for (const text of texts) part.texts.add(unwrap(text));
     };
     for (const [name, file] of Object.entries(own)) add(name, "MIT", [read(join(repository, file))]);
-    const folders = new Map([...bundled(output, system), ...[...linked[system]].map(([name, folder]) => [folder, name])]);
-    for (const [folder, name] of [...folders].sort()) {
+    const code = bundled(output, system);
+    for (const folder of [...new Set([...code.keys(), ...linked[system].values()])].sort()) {
+      const { name } = json(join(folder, "package.json"));
       const { license, rest } = textsIn(folder), known = packages[name], same = ["react-native", "expo"].map(each => join(root, each)).find(each => from(each) === from(folder));
       const texts = license.length ? license : known ? known.texts.map(kept) : same ? textsIn(same).license : [];
       if (!texts.length) throw new Error(`${name} has no license text. Add it to scripts/licenses.mjs.`);
-      add(name, known?.license ?? json(join(folder, "package.json")).license, [...texts, ...rest]);
+      add(name, known?.license ?? json(join(folder, "package.json")).license, [...texts, ...rest, ...noticesIn((code.get(folder) ?? []).map(read), [...texts, ...rest])]);
     }
     for (const { name, license, texts } of native[system]) add(name, license, texts.map(kept));
     const key = ([name]) => name.replace(/^@/, "").toLowerCase(), sorted = [...parts].sort((a, b) => key(a) < key(b) ? -1 : 1);
