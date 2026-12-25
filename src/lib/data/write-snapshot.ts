@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { DATA_RECEIPT_WINDOW_MS } from "@reslope/contracts/artifact-data";
 import { dataLimits } from "@/lib/config";
-import type { RbacQuery } from "@/lib/rbac-store";
 import type { SiteDataPointer } from "@/lib/site-data-pointer";
 import {
   DocumentEngine, DocumentEngineError, prepareDocumentAcquire, prepareDocumentBatch,
@@ -15,7 +14,7 @@ export { DATA_RECEIPT_WINDOW_MS };
 type Idempotency = { callerId: string; key: string };
 
 export type DataWriteRequest = DocumentWriteContext & {
-  authorizeCommit?: (q: RbacQuery) => Promise<void>;
+  authorizeCommit?: () => Promise<void>;
   ifGeneration?: number;
   idempotency?: Idempotency;
 } & (

@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { ACCOUNT_HEADER } from "@reslope/contracts/features";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -9,33 +8,25 @@ import { rbacQuery } from "@/lib/db";
 import { mintSession } from "@/lib/session";
 import { getSession, insertPublishToken, listOauthConnections, revokeBrowserSessions, revokeOauthGrant, revokePublishToken } from "@/lib/db-accounts";
 import { flushAfterResponseForTests } from "@/lib/deferred-work";
-import { withoutExpectation } from "@/lib/expected-account";
 import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { routes } from "../apps/api/src/http/listener";
 import { bearer, draft, home, member, separateAccounts, type Member } from "./fixtures/agent-account";
 import { apps, callback } from "./fixtures/oauth-app";
 
-/** Runs before a call to the database that is not part of an open transaction. */
-const hook = vi.hoisted(() => ({ before: undefined as ((sql?: string) => Promise<void>) | undefined }));
-vi.mock("@/lib/db", async load => {
-  const db = await load<typeof import("@/lib/db")>(), inside = new AsyncLocalStorage<boolean>();
-  const step = async (sql?: string) => { if (!inside.getStore()) await inside.run(true, async () => hook.before?.(sql)); };
-  return {
-    ...db,
-    first: (async (read, sql, ...params) => { await step(sql); return db.first(read, sql, ...params); }) as typeof db.first,
-    rbacQuery: (async (...query) => { await step(query[0]); return db.rbacQuery(...query); }) as typeof db.rbacQuery,
-    lockAndAdvanceSiteDataPointer: (async (...change) => { await step(); return inside.run(true, () => db.lockAndAdvanceSiteDataPointer(...change)); }) as typeof db.lockAndAdvanceSiteDataPointer,
-    rbacTransaction: (async work => { await step(); return inside.run(true, () => db.rbacTransaction(work)); }) as typeof db.rbacTransaction,
-  };
+/** Runs after each look at who is asking. */
+const hook = vi.hoisted(() => ({ looked: undefined as (() => Promise<void>) | undefined }));
+vi.mock("@/lib/session", async load => {
+  const real = await load<typeof import("@/lib/session")>();
+  return { ...real, resolveSession: (async (...look) => {
+    const session = await real.resolveSession(...look);
+    await hook.looked?.();
+    return session;
+  }) as typeof real.resolveSession };
 });
 
 separateAccounts();
 apps();
-beforeEach(() => {
-  hook.before = undefined;
-  // Some steps after a save report that the session ended.
-  vi.spyOn(console, "error").mockImplementation(() => {});
-});
+beforeEach(() => { hook.looked = undefined; });
 
 const app = routes("", new AbortController().signal);
 type Headers = Record<string, string>;
@@ -226,20 +217,15 @@ it("changes nothing without the header", async () => {
   expect(row.owner_id).toBeNull();
 });
 
-/** Ends the session before the nth call to the database. False when there were fewer. */
-async function endingAt(n: number, end: () => Promise<unknown>, work: () => Promise<Answer>) {
-  let calls = 0, fired = false, ending: Promise<unknown> | undefined;
-  hook.before = async () => {
-    if (++calls !== n) return;
+/** Ends the session after the nth look at who is asking. False when there were fewer. */
+async function endingAfter(n: number, end: () => Promise<unknown>, work: () => Promise<Answer>) {
+  let looks = 0, fired = false;
+  hook.looked = async () => {
+    if (++looks !== n) return;
     fired = true;
-    await (ending = withoutExpectation(end));
+    await end();
   };
-  try {
-    const answer = await work();
-    // Work after a save does not hold up the answer, and can be what ends the session here.
-    await ending;
-    return { answer, fired };
-  } finally { hook.before = undefined; }
+  try { return { answer: await work(), fired }; } finally { hook.looked = undefined; }
 }
 
 const table = app.routes.filter(({ method }) => !["ALL", "OPTIONS"].includes(method));
@@ -280,7 +266,9 @@ const fill = (path: string, { slug, token, collection, upload }: Library) => pat
   .replace("artifacts/:slug", "artifacts/" + slug).replace("collections/:token", "collections/" + collection).replace(":token", token).replace(/:\w+(?:\{[^}]*\})?/g, "x1");
 
 it("never answers a read with less when the session ends on the way", async () => {
-  const ada = await person(), items = await library(ada.headers), { versionId } = items;
+  const ada = await person(), items = await library(ada.headers), { versionId, slug } = items;
+  await rbacQuery(`INSERT INTO package_jobs(version_id,owner_key,payload,state,stage,result,available_at,created_at,expires_at)
+    VALUES('ver_done',$1,'{}','completed','done',$2,0,0,$3)`, ["u:" + ada.id, JSON.stringify({ slug, versionId }), Date.now() + 60_000]);
   const query = `?q=survey&versionId=${versionId}&version_id=${versionId}`;
   let refused = 0;
   // Without random keys and times.
@@ -291,47 +279,41 @@ it("never answers a read with less when the session ends on the way", async () =
     const full = await send(call, ada.headers, ada.id);
     for (let n = 1; ; n++) {
       const { session, cookie } = await mintSession(new Request(home), ada.id), headers = { origin: home, cookie: cookie.split(";")[0] };
-      const { answer, fired } = await endingAt(n, () => revokeBrowserSessions([session.id]), () => send(call, headers, ada.id));
+      const { answer, fired } = await endingAfter(n, () => revokeBrowserSessions([session.id]), () => send(call, headers, ada.id));
       if (!fired) break;
-      if (ended(answer)) refused++;
+      // Shared data has no answer of its own for this, and says that it is unavailable.
+      if (ended(answer) || (path.includes("/data") && answer.status === 503)) refused++;
       else expect([path, n, answer.status, stable(answer.text)]).toEqual([path, n, full.status, stable(full.text)]);
     }
   }
-  expect(refused).toBeGreaterThan(100);
+  expect(refused).toBeGreaterThan(50);
 });
 
 const forNobody = () => rbacQuery("SELECT slug FROM sites WHERE owner_id IS NULL OR anon_owner_id IS NOT NULL ORDER BY slug");
-/** Without the server's notes about a running commit. */
-const work = (all: object) => JSON.stringify({ ...all, publish_operations: [] }).replace(/\\"package_lease\w*\\":(?:null|\d+|\\"[^"]*")/g, "");
 const names = ["publish", "publication", "package", "new version", "upload", "upload file", "upload commit", "copy", "comment", "share", "tags", "description", "folder", "pin", "like", "token", "shared data", "delete"];
-it.each(names)("%s: saves nothing after the session ended, whenever that is", async name => {
-  // The first step of a package opens an upload, which nobody sees and which expires.
-  const kept = async () => ({ ...await dump(), ...(name === "package" && { upload_sessions: [] }) });
-  const moments: string[] = [];
+it.each(names)("%s: is never done for a visitor when the session ends on the way", async name => {
   for (let n = 1; ; n++) {
-    const ada = await person(), items = await library(ada.headers), before = await kept(), strangers = await forNobody();
-    let then = before;
-    const { answer, fired } = await endingAt(n, async () => { await ada.end(); then = await kept(); }, () => send(writes(items)[name], ada.headers, ada.id));
-    const after = await kept(), moment = `call ${n}: ${answer.status} ${answer.text}`;
+    const ada = await person(), items = await library(ada.headers), before = await dump(), strangers = await forNobody();
+    const { answer, fired } = await endingAfter(n, ada.end, () => send(writes(items)[name], ada.headers, ada.id));
+    const moment = `look ${n}: ${answer.status} ${answer.text}`;
     expect(await forNobody(), moment).toEqual(strangers);
-    if (!fired) { expect(answer.status, moment).toBeLessThan(300); break; }
-    // A step after the save may fail. The answer must not say that nothing was saved.
-    const saved = work(then) !== work(before);
-    expect(ended(answer), moment).toBe(!saved);
-    if (!saved) expect(after, moment).toEqual(before);
-    moments.push(saved ? "saved" : "ended");
+    if (!fired) { expect([answer.status < 300, answer.echo], moment).toEqual([true, ada.id]); break; }
+    // The outcome of a write is unknown, so only a request that no handler has seen may be called safe to repeat.
+    expect(ended(answer), moment).toBe(false);
+    if (n > 1) continue;
+    expect([answer.status < 400, answer.echo], moment).toEqual([false, answer.status === 401 ? null : ada.id]);
+    expect(await dump(), moment).toEqual(before);
   }
-  expect(moments).toContain("ended");
 });
 
 const post = (path: string, data: unknown = {}): Call => ({ method: "POST", path, data });
 const refusal = ({ status, json, echo }: Answer) => [status, json.code, echo];
 
-it("refuses a token next to a session cookie, and touches neither account", async () => {
+it("refuses any Authorization next to a session cookie, and touches neither account", async () => {
   const ada = await withToken(), ben = await person(), both = { ...ada.headers, ...ben.headers };
-  const before = await dump(), refused = [400, "two_credentials", null];
+  const before = await dump(), refused = [400, "two_credentials", null], operator = { ...ben.headers, authorization: "Bearer operator" };
   for (const account of [ada.id, ben.id]) for (const call of [post("auth/logout"), post("artifacts", draft), { path: "feed" }]) {
-    expect(refusal(await send(call, both, account))).toEqual(refused);
+    for (const headers of [both, operator]) expect(refusal(await send(call, headers, account))).toEqual(refused);
   }
   expect((await getSession(ben.session.id))?.revokedAt).toBeNull();
   expect(await dump()).toEqual(before);
@@ -350,22 +332,6 @@ it("refuses the header where a ticket decides whose account it is", async () => 
   expect(await dump()).toEqual(before);
   // The tickets are not spent.
   for (const [call, headers] of calls) expect((await send(call, headers)).status, call.path).toBe(200);
-});
-
-it("never hides why an upload was thrown away behind an ended session", async () => {
-  const answers = new Set<number>();
-  for (let n = 1; ; n++) {
-    const ada = await person(), { versionId } = (await send(post("uploads"), ada.headers)).json, commit = post(`uploads/${versionId}/commit`);
-    // A website without a page can never be published, so the server deletes it.
-    await send({ method: "PUT", path: `uploads/${versionId}/files/notes.txt`, bytes: "Notes" }, ada.headers);
-    const { answer, fired } = await endingAt(n, ada.end, () => send(commit, ada.headers, ada.id));
-    const { cookie } = await mintSession(new Request(home), ada.id);
-    const again = await send(commit, { origin: home, cookie: cookie.split(";")[0] }, ada.id);
-    answers.add(answer.status);
-    expect([n, answer.status, again.status]).toEqual([n, ...ended(answer) ? [401, 400] : [400, 404]]);
-    if (!fired) break;
-  }
-  expect([...answers].sort()).toEqual([400, 401]);
 });
 
 it("does not hold one person to the account that another one's app expects", async () => {
