@@ -3,6 +3,7 @@ import { errorResponse, privateJson } from "../../api-http";
 import { requirePermission } from "../../authz";
 import { setMainLink } from "../../main-link";
 import { changeInBulk } from "../../sharing/bulk";
+import { auditor } from "../../token-powers";
 import { commitSharing } from "../sharing-input";
 
 const changes = z.strictObject({
@@ -21,7 +22,7 @@ async function apply(request: Request) {
     return changeInBulk(query, input, {
       userId,
       async assertMayShare(site, applying) { await requirePermission(request, site, "site.sharing.manage", session, applying); },
-      setByHand: (site, policy) => setMainLink(query, site, policy, { source: "manual", sourceId: null }, userId),
+      setByHand: (site, policy) => setMainLink(query, site, policy, { source: "manual", sourceId: null }, auditor(session)),
     });
   });
 }

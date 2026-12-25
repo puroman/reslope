@@ -11,6 +11,7 @@ import { recordRbacAudit } from "@/lib/rbac-access";
 import { csrfSafe, resolveSession } from "@/lib/session";
 import { clearGoogleDocsOwnership } from "@/lib/site-connectors";
 import { getSiteView } from "@/lib/sites";
+import { auditor } from "@/lib/token-powers";
 import type { Session } from "@/lib/types";
 
 type Context = { params: Promise<{ slug: string }> };
@@ -31,14 +32,15 @@ function transfer(request: Request, session: Session | null, id: string, ownerId
     if (!member) throw new EditForbiddenError("The new owner must be an active member of this tenant");
     await assertMayOwn(q, ownerId);
 
-    const record = (event: string, detail: string) => recordRbacAudit(q, site.tenantId, actor.userId, event, id, detail);
+    const by = { ...auditor(session), userId: actor.userId };
+    const record = (event: string, detail: string) => recordRbacAudit(q, site.tenantId, by, event, id, detail);
     if (site.ownerId !== ownerId) {
       for (const name of await clearGoogleDocsOwnership(q, id)) {
         await record("site.connector.google.disconnected", JSON.stringify({ name, reason: "owner_transfer" }));
       }
     }
     await q("UPDATE sites SET owner_id=$1,edit_token='',anon_owner_id=NULL,updated_at=$2 WHERE id=$3", [ownerId, Date.now(), id]);
-    await detachMainLink(q, { ...site, ownerId });
+    await detachMainLink(q, { ...site, ownerId }, {}, by);
     await record("site.owner.transfer", ownerId);
     return actor;
   });

@@ -88,7 +88,7 @@ export async function listConnections(request: Request) {
 export async function disconnect(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await context.params;
-    const revoked = await endSignIn(request, owner => accounts.revokeOauthGrant(id, Date.now(), owner));
+    const revoked = await endSignIn(request, "app.disconnect", id, owner => accounts.revokeOauthGrant(id, Date.now(), owner));
     return revoked ? json({ ok: true, revoked }) : json({ error: "No active connection with this ID" }, 404);
   } catch (error) { return errorResponse(error); }
 }

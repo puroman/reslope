@@ -159,7 +159,7 @@ export async function detachMainLink(q: RbacQuery, site: Site, patch: Partial<Sh
   const next = { ...(await readMainLink(q, site)).policy, ...patch };
   const shut = site.visibility === "private" && visibilityFor(next.audience) !== "private";
   if (!patch.audience && next.audience !== "private" && (shut || await context.ownerIsGuest())) next.audience = "private";
-  await write(q, site, next, MANUAL, context);
+  await setMainLink(q, site, next, MANUAL, context);
 }
 
 /** Access for a new artifact. `ceiling` is the source's visibility for a copy; `waiting` keeps it private until access is chosen. */

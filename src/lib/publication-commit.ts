@@ -14,13 +14,17 @@ import type { RbacQuery } from "@/lib/rbac-store";
 import { writeOfficial } from "@/lib/sharing/official";
 import { reconcileSiteConnectors } from "@/lib/site-connectors";
 import { insertInitialSiteDataPointer, type SiteDataSnapshot } from "@/lib/site-data-pointer";
+import type { Auditor } from "@/lib/token-powers";
 import type { Site } from "@/lib/types";
 import { assertUploadClaim } from "@/lib/upload-session";
 
 /** `fixture` lets tests publish without a request, so it is refused everywhere else. */
 type PublicationContext =
-  | { kind: "authorized"; request: Request; audit: InsertAuditInput; keepCapabilities?: boolean }
+  | { kind: "authorized"; request: Request; audit: InsertAuditInput; tokenId: string | null; keepCapabilities?: boolean }
   | { kind: "fixture"; audit?: InsertAuditInput };
+
+const publisher = (context: PublicationContext): Auditor =>
+  ({ userId: context.audit?.actorUserId ?? null, tokenId: context.kind === "authorized" ? context.tokenId : null });
 
 export function assertPublicationFixture(): void {
   if (!process.env.VITEST) throw new Error("Publication requires an authorizationRequest; fixture writes are test-only");
@@ -72,9 +76,9 @@ async function finishPublication(
     return;
   }
   if (changed) {
-    const { actorUserId, editorKind: actorKind } = context.audit;
+    const { editorKind: actorKind } = context.audit;
     const detail = { versionId: version.id, previousVersionId: creating ? null : site.currentVersionId, actorKind };
-    await recordRbacAudit(q, site.tenantId, actorUserId, "site.data.declaration.change", site.id, JSON.stringify(detail));
+    await recordRbacAudit(q, site.tenantId, publisher(context), "site.data.declaration.change", site.id, JSON.stringify(detail));
   }
   await publicationPolicy.commitVersion({ q, site, versionId: version.id, request: context.request, creating, official, publishOfficial });
 }
@@ -100,7 +104,7 @@ export async function writePublicationCreation(
   await q("INSERT INTO site_comment_settings(site_id,main_policy,reader_access,updated_at) VALUES($1,'login',1,$2)", [input.id, now]);
 
   const load = async () => toSite((await q("SELECT * FROM sites WHERE id=$1", [input.id]))[0]);
-  const startLink = async () => startMainLink(q, await load(), { ceiling: version.source === "fork" ? visibility : undefined, waiting });
+  const startLink = async () => startMainLink(q, await load(), publisher(context), { ceiling: version.source === "fork" ? visibility : undefined, waiting });
   if (!authorized) await startLink();
   await finishPublication(q, await load(), version, context, now, { creating: true, changed });
   if (!authorized) return;
@@ -118,7 +122,7 @@ export async function writePublicationVersion(q: RbacQuery, site: Site, version:
     throw new EditForbiddenError("Only the owner and editors can change this artifact's capabilities. Leave them out to update the content.");
   }
   for (const key of changed ? await reconcileSiteConnectors(q, site.id, before, after) : []) {
-    await recordRbacAudit(q, site.tenantId, context.audit?.actorUserId ?? null, "site.connector.key.discarded", site.id,
+    await recordRbacAudit(q, site.tenantId, publisher(context), "site.connector.key.discarded", site.id,
       JSON.stringify({ ...key, versionId: version.id }));
   }
   await q("UPDATE sites SET current_version_id=$1,updated_at=$2 WHERE id=$3", [version.id, now, site.id]);
