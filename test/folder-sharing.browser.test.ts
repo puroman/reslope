@@ -46,7 +46,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Deleting a folder, moving and default 
     expect(await submitDisabled()).toBe(true);
     for (const { release } of previews) release();
     await ready("button[type=submit]");
-    expect(await text()).toMatch(/2 artifacts will have this access.*The folder link stops working for good\. The artifacts do not become private/s);
+    expect(await text()).toMatch(/2 artifacts will have this access.*The folder link stops working for good\. Others may still be able to open the artifacts/s);
     await page.click("summary");
     expect(await page.$$eval("tbody tr", rows => rows.map(row => row.textContent))).toEqual([
       expect.stringMatching(/Pricing and plans.*Members of this workspace.*Signed-in users/), expect.stringMatching(/Quarterly report/)]);
