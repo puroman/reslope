@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Connection } from "@reslope/connections";
-import { createSignIn } from "@reslope/connections/sign-in";
+import { createSignIn, type Outcome } from "@reslope/connections/sign-in";
 import { translatorFor } from "@reslope/contracts/i18n";
 import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, session, shell, type Input, type MenuItemConstructorOptions, type WebContentsView, type WebPreferences } from "electron";
 import type { Screen, Trouble } from "./app/calls";
 import { createAppView } from "./app/view";
+import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
 import { listen } from "./listener";
 import { askSignIn, fetchIn, platform } from "./network";
@@ -36,7 +37,9 @@ async function start() {
   const { values } = parseArgs({ options: { server: { type: "string" } }, strict: false });
   await app.whenReady();
   const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
-  const servers = await createServers(fileStore(join(data, "servers.json")), secrets);
+  const cleanUp = await createCleanUp(join(data, "clean-up.json"));
+  const removed = cleanUp.left().filter(([, ending]) => ending === "remove").map(([id]) => id);
+  const servers = await createServers(fileStore(join(data, "servers.json")), secrets, removed);
   const signIn = createSignIn({ connections: servers.kept, platform });
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
 
@@ -46,10 +49,10 @@ async function start() {
   const waits = new Map<string, number>();
   let shown: WebContentsView | undefined, covered = false;
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0;
-  /** Removals and sign-outs that still go on. */
-  let leaving: Promise<unknown> = Promise.resolve();
-  function leave<T>(work: Promise<T>) {
-    leaving = Promise.allSettled([leaving, work]);
+  /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
+  const leaving = new Map<string, Promise<unknown>>();
+  function leave<T>(key: string, work: Promise<T>) {
+    leaving.set(key, Promise.allSettled([leaving.get(key), work]));
     return work;
   }
 
@@ -87,7 +90,11 @@ async function start() {
       if (server.signIn) return beginSignIn(server);
       await settled(await servers.add(server));
     },
-    remove,
+    remove: id => {
+      // Also a sign-in to it that still waits for the server.
+      stopSignIn();
+      return remove(id);
+    },
     retry: async () => {
       const id = (await servers.current())?.id;
       if (!id) return;
@@ -108,16 +115,20 @@ async function start() {
       const address = flow.browser();
       if (address) clipboard.writeText(address);
     },
-    stopSignIn: async () => {
-      signIns++;
-      flow.stop();
-    },
+    stopSignIn: async () => stopSignIn(),
   });
+  function stopSignIn() {
+    signIns++;
+    flow.stop();
+  }
 
   const returned = readFileSync(join(import.meta.dirname, "app/returned.html"), "utf8");
   // Only the calls of the app's own view start it. A server's view can do no more than ask for the screen with the button.
   const flow = createSignInFlow({
-    signIn,
+    signIn: { start: async options => {
+      const attempt = await signIn.start(options);
+      return { ...attempt, finish: async returned => heed(options.baseUrl, await attempt.finish(returned)) };
+    } },
     canKeep: secrets.available,
     ask: async ({ baseUrl }) => secondsToWait(baseUrl) ? { can: "busy" } : askSignIn(baseUrl),
     listen: arrive => listen(returned, async address => {
@@ -127,15 +138,18 @@ async function start() {
     }),
     openBrowser: address => void shell.openExternal(address),
     changed: () => void state().then(ownView.sendState),
+    hold: ({ baseUrl }, work) => void leave(baseUrl, work),
     open: async (connection, { name }, added) => {
       if (added) await servers.kept.rename(connection.id, name);
       return openSession(connection);
     },
     show: async connection => {
+      // Not earlier, because a sign-in that does not work out leaves the person signed out.
+      await cleanUp.done(connection.id, "sign-out", "undo");
       views.get(connection.id)?.reload();
       await settled(await servers.settle(connection));
     },
-    undo: (id, added) => added ? remove(id) : signOut(id),
+    undo: (id, added) => added ? remove(id) : endNow(id, "undo").ended,
   });
 
   /**
@@ -143,10 +157,12 @@ async function start() {
    * so that a cancel can never end one.
    */
   async function beginSignIn({ baseUrl, allowInsecureHttp, name }: Found, turn = ++signIns) {
-    await leaving;
+    // What still ends there could take the new sign-in with it.
+    const there = (await servers.kept.list()).filter(item => item.baseUrl === baseUrl);
+    await Promise.all([baseUrl, ...there.map(item => item.id)].map(key => leaving.get(key)));
     const known = await servers.keptAt(baseUrl), session = known && await sessionOf(known.id);
     if (turn !== signIns) return;
-    if (known && session && session !== "signed-out") {
+    if (known && session && session !== "signed-out" && session !== "expired") {
       if (session !== "ready" || troubles.has(known.id)) views.get(known.id)?.reload();
       return settled(await servers.settle(known));
     }
@@ -156,32 +172,40 @@ async function start() {
 
   const secondsToWait = (baseUrl: string) => Math.max(0, Math.ceil(((waits.get(baseUrl) ?? 0) - Date.now()) / 1000));
 
+  /** Remembers how long a busy server wants to be left alone. */
+  function heed<T>(baseUrl: string, result: Outcome<T>) {
+    if (!result.ok && result.reason === "busy") waits.set(baseUrl, Date.now() + result.retryAfter * 1000);
+    return result;
+  }
+
   async function openSession({ id, baseUrl }: Connection) {
     const retryAfter = secondsToWait(baseUrl);
     if (retryAfter) return { ok: false, reason: "busy", retryAfter } as const;
-    const result = await signIn.openSession(id, fetchIn(partition({ id }, true)));
-    if (!result.ok && result.reason === "busy") waits.set(baseUrl, Date.now() + result.retryAfter * 1000);
-    return result;
+    return heed(baseUrl, await signIn.openSession(id, fetchIn(partition({ id }, true))));
   }
 
   /** What a page of this server can count on. Null without a person. */
   async function sessionOf(id: string): Promise<SessionState | null> {
     const connection = await servers.kept.get(id);
     if (!connection?.account.subject) return null;
+    const ending = cleanUp.get(id);
+    if (ending) return ending === "undo" ? "expired" : "signed-out";
     const result = await openSession(connection);
     if (result.ok) return result.value.expiresAt ? "renewed" : "ready";
     switch (result.reason) {
       case "busy": case "too-old": case "storage": return result.reason;
-      case "signed-out": case "wrong-account": return "signed-out";
+      // Not by the person, who is asked above.
+      case "signed-out": case "wrong-account": return "expired";
       default: return "down";
     }
   }
 
   async function keepSignedIn() {
-    for (const { id, account } of await servers.kept.list()) if (account.subject) void signIn.keepAlive(id);
+    for (const { id, account } of await servers.kept.list()) if (account.subject && !cleanUp.get(id)) void signIn.keepAlive(id);
   }
 
   function toFront() {
+    if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
     window.show();
     app.focus({ steal: true });
@@ -224,7 +248,7 @@ async function start() {
         reached: async () => "found" in await checkServer(current.baseUrl, true, read),
         session: () => sessionOf(id),
         account: async () => (await servers.kept.get(id))?.account.subject,
-        signOut: () => signOut(id),
+        signOut: () => endNow(id, "sign-out").noted,
         signIn: () => { if (server.view === front()) ownView.show("sign-in"); },
         onTrouble: trouble => {
           if (views.get(id) !== server) return;
@@ -266,30 +290,45 @@ async function start() {
 
   /** Shows a server that was just added or signed in to. */
   async function settled({ replaced }: Awaited<ReturnType<typeof servers.settle>>) {
-    if (replaced) void leave(forget(replaced));
+    if (replaced) void leave(replaced, forget(replaced));
     await update();
   }
 
   /** Takes a server out of the list at once, then clears all that the app stored for it. */
   function remove(id: string) {
-    return leave((async () => {
-      if (!await servers.remove(id)) return;
-      const forgotten = leave(forget(id));
+    return leave(id, (async () => {
+      if (!(await servers.connections()).some(item => item.id === id)) return;
+      // First, so that the next start removes it even if the list cannot be written now.
+      await cleanUp.add(id, "remove");
+      await servers.remove(id);
+      const forgotten = leave(id, finish(id, "remove"));
       try { await update(); } finally { await forgotten; }
     })());
   }
 
-  /** Ends a person's sign-in on the server and here, also if the keychain does not open. The server stays in the list. False without a person. */
-  function signOut(id: string) {
-    return leave((async () => {
+  /** Ends a person's sign-in. The server stays in the list. `noted` is false without a person. From then on nothing brings the sign-in back, and `ended` comes after the server's answer. */
+  function endNow(id: string, ending: "sign-out" | "undo") {
+    const noted = (async () => {
       if (!(await servers.kept.get(id))?.account.subject) return false;
-      await signIn.signOut(id);
-      await secrets.remove(id);
-      const stored = session.fromPartition(partition({ id }, true));
-      await stored.clearStorageData({ storages: ["cookies"] });
-      await stored.cookies.flushStore();
+      await cleanUp.add(id, ending);
       return true;
-    })());
+    })();
+    return { noted, ended: leave(id, noted.then(async person => { if (person) await finish(id, ending); })) };
+  }
+
+  /** Does what the clean-up list says about a connection. Once the tokens are gone, a sign-out asks the server nothing more. */
+  async function finish(id: string, ending: Ending) {
+    await (ending === "remove" ? forget(id) : endSignIn(id));
+    if (ending !== "sign-out") await cleanUp.done(id, ending);
+  }
+
+  /** On the server, which is asked once, and here in any case, also if the keychain does not open. */
+  async function endSignIn(id: string) {
+    await signIn.signOut(id);
+    await secrets.remove(id);
+    const stored = session.fromPartition(partition({ id }, true));
+    await stored.clearStorageData({ storages: ["cookies"] });
+    await stored.cookies.flushStore();
   }
 
   /**
@@ -386,6 +425,7 @@ async function start() {
     arrange();
   }, 200));
   nativeTheme.on("updated", () => {
+    if (window.isDestroyed()) return;
     window.setBackgroundColor(background());
     for (const { view } of views.values()) view.setBackgroundColor(background());
   });
@@ -396,17 +436,20 @@ async function start() {
   window.on("restore", () => front().webContents.focus());
   // Without a window this app is about to end, and a new one starts then.
   app.on("second-instance", () => window.isDestroyed() ? app.relaunch() : toFront());
-  // The window is closed by now. A sign-out that did not end would leave the person signed in at the next start.
+  // The Dock on macOS.
+  app.on("activate", () => { if (window.isDestroyed()) app.relaunch(); });
+  // The window is closed by now. What does not end in this time ends at the next start.
   let finished = false;
   app.on("will-quit", event => {
     if (finished) return;
     event.preventDefault();
-    void Promise.race([leaving, new Promise(done => setTimeout(done, 15_000))]).then(() => setImmediate(() => {
+    void Promise.race([Promise.all(leaving.values()), new Promise(done => setTimeout(done, 3000))]).then(() => setImmediate(() => {
       // One step later, because Electron ignores this while it still handles a quit that a signal of the system started.
       finished = true;
       app.quit();
     }));
   });
+  for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
   await Promise.all([ownView.load(), update(), keepSignedIn()]);
 }
