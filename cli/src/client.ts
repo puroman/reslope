@@ -321,7 +321,7 @@ export interface PreviewKey { revision: string; updatedAt: number }
 export class ApiError extends Error {
   override name = "ApiError";
   /** `explained` says that the message is the server's own. */
-  constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false) { super(message); }
+  constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false, /** In milliseconds. */ readonly retryAfter?: number) { super(message); }
   private get fields() { return this.body as Record<string, unknown> | null; }
   get code() { return typeof this.fields?.code === "string" ? this.fields.code : undefined; }
   get currentVersionId() { return typeof this.fields?.currentVersionId === "string" ? this.fields.currentVersionId : undefined; }
@@ -330,6 +330,14 @@ export class ApiError extends Error {
 
 /** The server gave up on an accepted package and published nothing. */
 export class PackageError extends Error { override name = "PackageError"; }
+
+/** What the server gives for a passcode. It goes only with requests about what is named in `for`: a slug, or the token of a link. */
+export interface PasscodeProof { cookie: string; for: string[] }
+/** What a separate link opens, or what is missing. */
+export interface SharedArtifact { kind: "read" | "login" | "forbidden" | "passcode" | "gone"; slug?: string; mode?: LinkMode }
+/** Whether the address is about one of these, wherever the server is mounted. */
+const concerns = (names: string[], pathname: string) => pathname.split("/").some((part, i, parts) =>
+  ["artifacts", "sites", "shares", "s", "v"].includes(parts[i - 1]) && names.some(name => encodeURIComponent(name) === part));
 
 export interface ClientOptions {
   tenantId?: string;
@@ -349,6 +357,8 @@ type Query = Record<string, string | number | boolean | undefined>;
 type Options = {
   query?: Query; body?: object; receipt?: string; retry?: false; chunk?: boolean;
   mcp?: RequestInit;
+  /** Leaves out the header Origin, which a server behind another address would refuse. */
+  origin?: false;
 };
 export type PackageInput = { source: "folder" | "archive"; name?: string; directories?: string[] };
 type UploadStatus = {
@@ -372,6 +382,12 @@ const site = (slug: string) => "/api/v1/artifacts/" + enc(slug);
 const session = (id: string) => "/api/v1/uploads/" + enc(id);
 const filePath = (id: string, name: string) => session(id) + "/files/" + safeRelativePath(name, true).split("/").map(enc).join("/");
 const version = (expected_version?: string) => ({ expected_version });
+const shared = (token: string) => "/api/v1/shares/" + enc(token);
+/** How long the server asks to wait, in milliseconds. */
+function retryAfter({ headers }: Response) {
+  const after = headers.get("retry-after");
+  return after ? Math.max(0, Number(after) * 1000 || Date.parse(after) - Date.now() || 0) : undefined;
+}
 const bytesOf = (res: Response) => res.bytes();
 function decoded(value?: string) { try { return value && decodeURIComponent(value); } catch { return undefined; } }
 
@@ -394,7 +410,7 @@ export class ReslopeClient {
   private passcode?: string;
   /** The server is 0.2, which only knows the addresses from before /api/v1/artifacts. */
   private before03 = false;
-  private context: Pick<ClientOptions, "tenantId" | "shareToken">;
+  private context: Pick<ClientOptions, "tenantId" | "shareToken"> & { passcode?: string; proof?: PasscodeProof };
   constructor(private readonly options: ClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.context = options;
@@ -413,7 +429,8 @@ export class ReslopeClient {
   }
   withOperation<T>(key: string, work: () => Promise<T>) { return this.operation.run(key, work); }
   redact(text: string) {
-    for (const secret of [this.options.token, this.context.shareToken, this.cookie?.split("=")[1], this.passcode])
+    const { shareToken, proof, passcode } = this.context;
+    for (const secret of [this.options.token, shareToken, this.cookie?.split("=")[1], this.passcode, proof?.cookie.split("=")[1], passcode, passcode?.toUpperCase()])
       // Also as it looks inside JSON, where a quote or backslash is escaped.
       if (secret) text = text.replaceAll(secret, "[redacted]").replaceAll(JSON.stringify(secret).slice(1, -1), "[redacted]");
     return text;
@@ -430,7 +447,13 @@ export class ReslopeClient {
     // The server says "not found" here too, and only this header tells the two apart.
     if (res.headers.get("x-artifact-runtime-db-disabled") === "1") body = { ...body, error: t("This artifact has no shared data. Both the version you asked for and the current one have to declare it") };
     const own = typeof body?.message === "string" && "hint" in body ? body.message : body?.error, explained = typeof own === "string";
-    return new ApiError(status, explained ? own : message, body, explained && own !== "");
+    return new ApiError(status, explained ? own : message, body, explained && own !== "", retryAfter(res));
+  }
+  /** Set anew for each address, because a redirect can lead to another artifact. */
+  private setCookies(headers: Headers, { pathname }: URL) {
+    const { proof } = this.context, cookies = [this.cookie, proof && concerns(proof.for, pathname) ? proof.cookie : undefined].filter(Boolean);
+    if (cookies.length) headers.set("cookie", cookies.join("; "));
+    else headers.delete("cookie");
   }
 
   // Keep body consumption inside the attempt. An interrupted response is uncertain
@@ -446,14 +469,14 @@ export class ReslopeClient {
     const { tenantId, shareToken } = this.context;
     const { mcp, receipt, body } = opts;
     const headers = new Headers(mcp?.headers);
-    headers.set("origin", url.origin);
+    if (opts.origin !== false) headers.set("origin", url.origin);
     if ([token, shareToken].some(value => value && /[\r\n\0]/.test(value))) throw new Error(t("Invalid credential"));
     if (token) headers.set("authorization", "Bearer " + token);
     if (tenantId) headers.set("x-artifact-tenant", tenantId);
     if (shareToken) headers.set("x-artifact-share", shareToken);
     const key = receipt ?? this.operation.getStore();
     if (key && method === "POST") headers.set("idempotency-key", key);
-    const init: RequestInit = { ...mcp, method, headers, redirect: "manual" };
+    const init: RequestInit & { headers: Headers } = { ...mcp, method, headers, redirect: "manual" };
     if (body instanceof FormData || body instanceof Blob) init.body = body;
     else if (body) {
       init.body = JSON.stringify(body);
@@ -468,10 +491,10 @@ export class ReslopeClient {
     const limit = opts.retry === false ? 0 : retries;
     for (let attempt = 0; ; attempt++) {
       let wait = Math.min(8000, 1000 * 2 ** attempt);
-      if (this.cookie) headers.set("cookie", this.cookie);
       try {
         await assertUnchanged(body);
         let destination = url, request = init;
+        this.setCookies(headers, url);
         let res = await send(destination.href, request);
         for (let redirects = 0; [301, 302, 303, 307, 308].includes(res.status); redirects++) {
           const location = res.headers.get("location");
@@ -487,6 +510,7 @@ export class ReslopeClient {
             clean.delete("idempotency-key");
             request = { ...init, method: "GET", headers: clean, body: undefined };
           }
+          this.setCookies(request.headers, destination);
           res = await send(destination.href, request);
         }
         // No route answered, so nothing ran and the call can be sent again.
@@ -504,8 +528,7 @@ export class ReslopeClient {
         if (res.ok) return decode ? await decode(res) : JSON.parse(await res.text() || "{}");
         const retry = res.status === 429 || (safe && res.status >= 500) || (receipt && res.status === 408) || (opts.chunk && res.status === 409);
         if (!retry || attempt >= limit) throw await this.failure(res);
-        const after = res.headers.get("retry-after");
-        if (after) wait = Math.min(60000, Math.max(wait, Number(after) * 1000 || Date.parse(after) - Date.now() || 0));
+        wait = Math.min(60000, Math.max(wait, retryAfter(res) ?? 0));
         await res.body?.cancel().catch(() => {});
       } catch (error) {
         if (error instanceof ApiError) throw error;
@@ -745,6 +768,20 @@ export class ReslopeClient {
         line = lines.at(-1)!.slice(-100);
       }
       else await res.body?.cancel();
+    });
+  }
+  /** With `once` it is not repeated. */
+  shared(token: string, version?: string, once?: boolean) { return this.look<SharedArtifact>(shared(token), once ? AbortSignal.timeout(15_000) : undefined, { version }); }
+  /** What the page of the reader gets. If it cannot open the artifact, the code of the error says what is missing. */
+  reader(slug: string) { return this.look<{ permissions?: { canEditContent?: boolean } }>(site(slug), AbortSignal.timeout(15_000), { view: "metadata", controls: "reader" }); }
+  /** Sends the passcode of this call, once. Undefined if the server asks for none here. */
+  unlock(place: { slug: string } | { token: string }) {
+    const main = "slug" in place, name = main ? place.slug : place.token;
+    return this.request("POST", main ? site(name) + "/main-sharing/unlock" : shared(name) + "/unlock", { body: { passcode: this.context.passcode }, retry: false, origin: false, mcp: {} }, async (res): Promise<PasscodeProof | undefined> => {
+      const cookie = res.ok ? res.headers.getSetCookie().map(line => line.split(";")[0]).find(row => /^(__Host-)?ah_(main|pass)_[^=]+=./.test(row)) : undefined;
+      if (!cookie && res.status !== (main ? 404 : 400)) throw res.ok ? new Error(t("The server did not confirm the passcode.")) : await this.failure(res);
+      await res.body?.cancel();
+      return cookie === undefined ? undefined : { cookie, for: [name] };
     });
   }
   getOfficial(slug: string) { return this.get<{ officialVersionId: string | null; officialRevision?: number }>(site(slug) + "/official"); }

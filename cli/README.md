@@ -39,7 +39,7 @@ server settings can change that. Check the returned URL and access before sharin
 | Credential | `RESLOPE_TOKEN`, saved token of the [connection](#several-servers-and-accounts). `admin`, `workspace`, and [what shows or ends your sign-ins](#your-tokens-apps-and-notifications) use its [extra powers](#administer-under-your-own-name) |
 | Settings directory | `RESLOPE_CONFIG_DIR`, `$XDG_CONFIG_HOME/reslope`, `~/.config/reslope` |
 | Destination tenant | `--tenant <id>`, `RESLOPE_TENANT`, account default |
-| Independent link | `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
+| Independent link | The [address](#open-a-link-or-read-with-a-passcode) in place of the slug, `--share-token <token>`, `RESLOPE_SHARE_TOKEN`. This gives no tenant membership. No printed command repeats the token |
 
 Browser sign-in is separate. `logout` forgets the saved tokens and ends them on the server. If the server cannot be
 reached, does not confirm it or is too old, they are only forgotten here: the command says until when they still work, exits with 0 and has
@@ -298,6 +298,31 @@ line of up to 200 characters, `""` removes it), `--tags a,b` (the complete set, 
 `--folder <id|none>`. Combine them in one call. If one change fails, the others are still saved and
 the command exits with code 5. If none was saved, it exits with the code of the cause. `publish --description <text>` and
 `update <slug> [path] --description <text>` can set the description along with other changes.
+
+### Open a link, or read with a passcode
+
+```sh
+reslope info https://your-host.example/v/TOKEN                     # what it opens and allows, or what is missing
+reslope read "https://your-host.example/s/SLUG?version=VERSION_ID"
+reslope pull https://your-host.example/v/TOKEN report --passcode-file code.txt
+printf %s "$CODE" | reslope read SLUG --passcode-file -
+```
+
+- **An address in place of the slug** works in every command that only reads one artifact: `info`, `read`, `outline`, `grep`,
+  `export`, `open`, `pull`, `likes`, `activity`, `versions list`, `diff` and `wait`, `comments list`, `summary`, `unread`, `read`,
+  `context`, `handoff` and `image`, and `data ls`, `get`, `query` and `profiles`. Any other command takes the slug, which `info` shows.
+  With `?version=`, the command needs the option `--version-id`.
+- **It must be an address of the server in use.** For another one, nothing is sent and the exit code is 2. Name that server with `--base`.
+- **`info ADDRESS`** adds `link` to its answer: `kind` is `main` or `separate`, `allows` is `view`, `comment`, `edit`, or `null` if
+  the server does not say, and `signInFirst` says that more than viewing needs a sign-in.
+- **If a link does not open,** the code says what is missing: `sign_in_required` (exit code 3), `other_account`, `passcode_required` or
+  `link_unavailable` (exit code 1).
+- **`--passcode-file FILE`** is for the same commands, and for `status` and `pull` in a linked folder. The file holds only the passcode;
+  space and a line end around it do not count. No option takes the passcode itself, because other programs can see a command line.
+- **The passcode is sent once,** and nothing is stored. A wrong one ends with the code `wrong_passcode` and is not tried again, because
+  the server limits guesses. If no passcode is needed, the command reads normally and says so on standard error.
+- **The token of a link and the passcode are never printed.** A command for the next page says what to give again. A folder that you
+  pulled through a separate link does not keep its token: set `RESLOPE_SHARE_TOKEN` to the last part of the address for `status` and `pull`.
 
 ### Compare versions and save files
 
@@ -1439,7 +1464,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `workspace_disabled`, `address_not_verified`, `not_ready`, `not_reachable`, `removal_blocked`, `conflict`, `rate_limited`, `reserved` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `insufficient_scope`, `role_required`, `administrator_required`, `not_supported`, `other_account`, `other_powers`, `own_sign_in`, `invalid_file`, `sharing_would_change`, `artifact_deleted`, `already_owned`, `slug_taken`, `workspace_disabled`, `address_not_verified`, `not_ready`, `not_reachable`, `removal_blocked`, `conflict`, `rate_limited`, `reserved`, `passcode_required`, `wrong_passcode`, `link_unavailable` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and
