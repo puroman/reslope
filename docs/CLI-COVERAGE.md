@@ -14,9 +14,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
 | Comments, likes, notifications | 25 | 0 | 0 |
 | Shared data and live connectors | 16 | 3 | 0 |
-| Workspaces | 13 | 0 | 1 |
-| Running the server | 28 | 0 | 1 |
-| **All** | 220 | 9 | 2 |
+| Workspaces | 14 | 0 | 0 |
+| Running the server | 29 | 0 | 0 |
+| **All** | 222 | 9 | 0 |
 
 ## Signing in and accounts
 
@@ -150,7 +150,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Remove a role | editor | `reslope access revoke --from --yes --dry-run` |  |
 | List the roles I can give | editor | `reslope access roles` |  |
 | List what I can manage | editor | `reslope access managed` |  |
-| See and change who can open someone else's artifact, with a recorded reason | workspace admin | `reslope admin artifacts access show --reason --cursor`, `reslope admin artifacts access set --audience --comments --viewers --out --show-passcode`, `reslope admin artifacts access grant --to --role`, `reslope admin artifacts access revoke --from`, `reslope admin artifacts access links list`, `reslope admin artifacts access links create`, `reslope admin artifacts access links update`, `reslope admin artifacts access links revoke` |  |
+| See and change who can open someone else's artifact, with a recorded reason | workspace admin | `reslope admin artifacts access show --reason --cursor`, `reslope admin artifacts access set --audience --comments --viewers --out --show-passcode`, `reslope admin artifacts access passcode --reset --out --show-passcode`, `reslope admin artifacts access follow`, `reslope admin artifacts access stop`, `reslope admin artifacts access grant --to --role`, `reslope admin artifacts access revoke --from`, `reslope admin artifacts access links list`, `reslope admin artifacts access links create`, `reslope admin artifacts access links update`, `reslope admin artifacts access links revoke` |  |
 | Look up a person by name or address | signed-in person | `reslope people search` |  |
 | List separate links | editor | `reslope access links list` | `reslope_get_artifact` |
 | Create a separate link (audience, mode, expiry, version, label) | editor | `reslope access links create` | `reslope_share` |
@@ -252,7 +252,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | --- | --- | --- |
 | List my workspaces | member | `reslope workspace list` |  |
 | See a workspace: artifacts, latest records | workspace admin | `reslope workspace show` |  |
-| Find an artifact in the workspace | workspace admin | Not yet |  |
+| Find an artifact in the workspace | workspace admin | `reslope workspace artifacts --query --cursor` |  |
 | Rename a workspace | workspace admin | `reslope workspace rename`, `reslope admin apply` |  |
 | List members and what blocks their removal | workspace admin | `reslope workspace members list`, `reslope admin export`, `reslope admin diff` |  |
 | Add a member | workspace admin | `reslope workspace members add`, `reslope admin apply` |  |
@@ -260,7 +260,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Remove a member | workspace admin | `reslope workspace members remove`, `reslope admin apply --prune` |  |
 | See the workspace's sharing defaults | workspace admin | `reslope workspace defaults show` |  |
 | Set the default audience and comments | workspace admin | `reslope workspace defaults set --audience --comments --yes --dry-run` |  |
-| See and set whether viewers may edit | workspace admin | `reslope workspace defaults show`, `reslope workspace defaults set --viewers` |  |
+| See and set whether viewers may edit, or follow the server | workspace admin | `reslope workspace defaults show`, `reslope workspace defaults set --viewers` |  |
 | Check whether an identifier is free | server admin | `reslope workspace create --dry-run` |  |
 | Create a workspace with its first administrator | server admin | `reslope workspace create --admin`, `reslope admin apply` |  |
 | Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable`, `reslope admin apply` |  |
@@ -282,8 +282,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Recover a deleted artifact | server admin | `reslope admin artifacts undelete` |  |
 | Give an ownerless artifact an owner | server admin | `reslope admin artifacts set-owner` |  |
 | Download any artifact with a recorded reason | server admin | `reslope admin artifacts export --reason --version-id --out` |  |
-| List the versions of any artifact with a recorded reason | server admin | Not yet |  |
-| See and change who can open any artifact with a recorded reason | server admin | `reslope admin artifacts access show --reason --cursor`, `reslope admin artifacts access set --audience --comments --viewers --out --show-passcode`, `reslope admin artifacts access grant --to --role`, `reslope admin artifacts access revoke --from`, `reslope admin artifacts access links list`, `reslope admin artifacts access links create`, `reslope admin artifacts access links update`, `reslope admin artifacts access links revoke` |  |
+| List the versions of any artifact with a recorded reason | server admin | `reslope admin artifacts versions --reason` |  |
+| See and change who can open any artifact with a recorded reason | server admin | `reslope admin artifacts access show --reason --cursor`, `reslope admin artifacts access set --audience --comments --viewers --out --show-passcode`, `reslope admin artifacts access passcode --reset --out --show-passcode`, `reslope admin artifacts access follow`, `reslope admin artifacts access stop`, `reslope admin artifacts access grant --to --role`, `reslope admin artifacts access revoke --from`, `reslope admin artifacts access links list`, `reslope admin artifacts access links create`, `reslope admin artifacts access links update`, `reslope admin artifacts access links revoke` |  |
 | Read the live settings and where each value comes from | server admin | `reslope admin config get`, `reslope admin export`, `reslope admin diff` |  |
 | Change live settings, or return one to the environment value | server admin | `reslope admin config set`, `reslope admin config unset`, `reslope admin apply` |  |
 | See the age of the preview key | server admin | `reslope admin preview-key status` |  |
