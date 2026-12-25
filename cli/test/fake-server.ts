@@ -1,15 +1,19 @@
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
 import type { UploadLimits } from "../src/upload-contract.js";
-import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, DataLimits, LinkPerson, LiveNextSteps, PackageJob, ShareLink, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
+import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRow, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, Notification, PackageJob, ShareLink, SharedCollection, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
-type Identity = { id: string; email: string | null };
-type Grant = { status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
-type Ticket = { versionId: string; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
+/** The server names a token by its hash. */
+export const tokenId = (key: string) => createHash("sha256").update(key).digest("hex");
+/** `ended` is why the server does not accept the token any more. */
+type Identity = { id: string; email: string | null; name?: string; createdAt?: number; lastUsedAt?: number | null; scopes?: string[]; expiresAt?: number; ended?: "token_revoked" | "token_expired" };
+type Grant = { name?: string; scopes?: string[];  status: "pending" | "consumed" | "expired" | "approved"; attempts: number; token?: string };
+type Ticket = { versionId: string; createdAt: number; source: "folder" | "archive" | null; files: Tree; owner: string | null; slug?: string; title?: string; archive?: string; handoff?: string };
 type Job = PackageJob & { owner: string | null };
 type Edition = { createdAt: number; id: string; source: string; files: Tree };
 type Page = {
@@ -19,6 +23,7 @@ type Page = {
   officialRevision: number; officialVersionId: string | null;
   /** What an administrator sees and changes. A purged artifact is gone for good. */
   admin?: Partial<AdminArtifact>; purged?: boolean;
+  updatedAt?: number; status?: { draft?: boolean; state?: "retired" | "superseded" };
   mainPolicy?: string; readerAccess?: boolean; followsSharing?: boolean; opens?: Record<string, unknown>[];
 };
 type Link = Omit<ShareLink, "url" | "status" | "hasPasscode"> & { slug: string; token: string; passcode?: string; revoked?: boolean };
@@ -114,6 +119,7 @@ function read(page: Page, query: URLSearchParams) {
 const environment = (key: string, env: string, kind: AdminSetting["kind"], value: string | number): AdminSetting => ({ key, env, kind, value, envValue: value, source: "environment", updatedAt: null });
 const choice = (key: string, env: string, options: string[], value: string) => ({ ...environment(key, env, "enum", value), options });
 
+interface Policy { audience: string; comments: boolean }
 export class Library {
   tokens = new Map<string, Identity>();
   grants = new Map<string, Grant>();
@@ -122,10 +128,34 @@ export class Library {
   jobs = new Map<string, Job>();
   /** Why the server gives up on the next archive, and whether it would try again. */
   nextFailure?: { error: string; retryable: boolean };
-  features = ["upload-cancel"];
+  features = ["upload-cancel", "upload-list", "token-scopes", "token-sign-out", "token-notifications"];
+  apps: AppRow[] = [];
+  /** Newest first. */
+  notifications: Notification[] = [];
+  /** The connectors of each artifact. */
+  connectors = new Map<string, ConnectorKey[]>();
+  /** The addresses that administer the server. A token needs the power too. */
+  administrators = new Set<string>();
+  /** What the server gives instead of the powers that were asked for. */
+  givenScopes?: string[];
   uploadLimits?: UploadLimits;
   dataLimits?: DataLimits;
   shares: Link[] = [];
+  /** The folders and pins of each account. Pins are newest first. */
+  filing = new Map<string, { folders: Folder[]; assign: Record<string, string> }>();
+  pins = new Map<string, string[]>();
+  /** How each folder ID is shared, or with "" the whole library of whoever asks, in the server's words. Who files into a shared folder, or takes something out, changes who can open it. */
+  scopes = new Map<string, Policy & { enabled: boolean; token: string; revision?: number }>();
+  /** What an artifact follows; without an entry, the defaults of its owner. `source` is a folder ID, "" for the library, or one of these words. */
+  followed = new Map<string, Policy & { source: string }>();
+  sharingDefault: Policy = { audience: "private", comments: true };
+  /** What each link of a shared folder or library shows to whoever asks. */
+  collections = new Map<string, (identity?: Identity) => SharedCollection>();
+  organization = true;
+  /** The workspaces of whoever asks, their default one, and their own defaults by workspace. `sharingDefault` is the one of each workspace. */
+  memberOf = [{ id: "ws_design", name: "Design" }, { id: "ws_sales", name: "Sales" }];
+  home: { id: string; name: string; disabledAt: number | null } | null = { id: "ws_design", name: "Design", disabledAt: null };
+  ownDefaults = new Map<string, Policy>();
   requests: { method: string; path: string; auth: string | null }[] = [];
   approveAfterPolls = 1;
   /** Who the next device sign-in approves. A server reports no email for an account without a verified one. */
@@ -173,6 +203,22 @@ export class Library {
     this.tokens.set(key, { id: "account_" + email, email });
     return key;
   };
+  /** A token with extra powers. */
+  empowered(scopes: string[], email = "user@example.com") {
+    const key = this.token(email);
+    Object.assign(this.tokens.get(key)!, { scopes, expiresAt: Date.now() + 30 * DAY_MS });
+    return key;
+  }
+  /** Refuses whoever may not administer the server, or this workspace. */
+  private admit(request: Request, identity?: Identity, workspace?: string) {
+    if (request.headers.get("authorization") === "Bearer " + this.operatorToken) return;
+    const scope = workspace === undefined ? "admin" : "workspaces", { scopes = [], email = null } = identity ?? {};
+    if (!identity || !this.features.includes("token-scopes")) workspace === undefined ? fail(401, "Administrator access required") : fail(403, "Tenant administrator access required");
+    if (this.administers(identity)) return;
+    if (!scopes.includes(scope)) fail(403, "This token was not given the power", { code: "insufficient_scope", scope });
+    if (workspace === undefined || !this.membersOf(workspace).some(row => row.email === email && row.role === "admin")) fail(403, "This account does not have the role", { code: "role_required", scope });
+  }
+  private administers = (identity?: Identity) => !!identity?.scopes?.includes("admin") && this.administrators.has(identity.email ?? "");
 
   private authorize(code: string) {
     const grant = this.grants.get(code);
@@ -184,7 +230,10 @@ export class Library {
     const email = this.loginEmail;
     grant.token = this.token(email ?? "");
     if (email === null) this.tokens.set(grant.token, { id: this.loginId, email });
-    return json({ user: { email }, status: "approved", token: grant.token });
+    if (grant.name) this.tokens.get(grant.token)!.name = grant.name;
+    const scopes = grant.scopes && (this.givenScopes ?? grant.scopes), expiresAt = scopes?.length ? Date.now() + 30 * DAY_MS : null;
+    if (scopes?.length) Object.assign(this.tokens.get(grant.token)!, { scopes, expiresAt });
+    return json({ user: { email }, status: "approved", token: grant.token, scopes: scopes ?? [], expiresAt });
   }
 
   private search(params: URLSearchParams, owner: string | null) {
@@ -199,6 +248,26 @@ export class Library {
       if (words.every(word => match.includes(word))) results.push({ ...listing(page), url: "/s/" + page.slug, snippet: text.slice(0, 100) });
     }
     return json({ query, results: results.slice(0, Number(params.get("limit") ?? 10)) });
+  }
+
+  /** Like the server, it ignores what it does not know, and sends the last page again behind the end. */
+  private feed(params: URLSearchParams, owner: string) {
+    const { folders, assign } = this.filing.get(owner) ?? { folders: [], assign: {} }, pins = this.pins.get(owner) ?? [];
+    const get = (name: string) => params.get(name) ?? "", scope = get("scope"), q = get("q").toLowerCase(), tags = params.getAll("tag");
+    const folder = get("folder") === "unfiled" || folders.some(row => row.id === get("folder")) ? get("folder") : "all", inventory = scope === "owned" || scope === "pinned";
+    const found = [...this.sites.values()].filter(page => {
+      const mine = page.owner === owner, open = page.visibility !== "private", { draft, state } = page.status ?? {};
+      return !page.deleted && ({ owned: mine, collab: !mine && open, feed: mine || open, public: page.visibility === "public", pinned: pins.includes(page.slug) && (mine || open) })[scope]
+        && (mine || inventory || (!draft || get("include_drafts") === "1") && (!state || !!(q || tags.length) || get("include_retired") === "1"))
+        && (folder === "all" || scope === "public" || (assign[page.slug] ?? "unfiled") === folder) && (!["single", "folder", "document"].includes(get("kind")) || page.kind === get("kind"))
+        && (inventory && scope === "pinned" || !get("sharing") || (get("sharing") === "shared") === open) && page.title.toLowerCase().includes(q) && tags.every(tag => page.tags?.includes(tag));
+    }).sort((a, b) => get("sort") === "title" ? a.title.localeCompare(b.title) : (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    const size = [12, 24, 48].find(n => String(n) === get("pageSize")) ?? 12, page = Math.min(Number(get("page")), Math.floor(Math.max(0, found.length - 1) / size));
+    return json({ total: found.length, query: { page, folder }, folders: { folders, assign }, sites: found.slice(page * size, (page + 1) * size).map(row => ({
+      ...listing(row), access: row.visibility, thumbnailVersion: "ver_thumb", relationship: row.owner === owner ? "owned" : row.visibility === "public" ? "public" : "shared",
+      authorName: row.owner?.replace(/^account_|@.*$/g, "") ?? null, pinned: pins.includes(row.slug), updatedAt: row.updatedAt ?? 0,
+      status: { lifecycle: { state: row.status?.state ?? "active" }, official: null, recommended: null, draft: !!row.status?.draft },
+    })) });
   }
 
   private create(input: Submission, owner: string | null) {
@@ -223,10 +292,10 @@ export class Library {
 
   /** An archive that was submitted. It is done, or failed, when somebody asks for the first time. */
   private process(ticket: Ticket, publish: () => Record<string, unknown>) {
-    const { versionId, archive, slug, owner } = ticket, failure = this.nextFailure;
+    const { versionId, archive, slug, owner, createdAt } = ticket, failure = this.nextFailure;
     this.nextFailure = undefined;
     const job: Job = { owner, versionId, title: archive, targetSlug: slug ?? null, status: "queued", stage: "queued", processedFiles: 0, totalFiles: null,
-      attempts: 1, retryable: false, expiresAt: Date.now() + 21_600_000 };
+      attempts: 1, retryable: false, expiresAt: createdAt + 21_600_000 };
     this.jobs.set(versionId, failure ? { ...job, ...failure, status: "failed", stage: "failed" }
       : { ...job, status: "completed", stage: "completed", processedFiles: 2, totalFiles: 2, result: publish() as unknown as Job["result"] });
     return json(job, 202);
@@ -234,6 +303,10 @@ export class Library {
 
   private async transfer(request: Request, url: URL, owner: string | null, id: string, action: string | undefined, path: string[]) {
     const mine = (job: Job) => job.owner === owner, show = ({ owner: _, ...job }: Job) => job, command = request.method + " " + (action ?? "");
+    const lists = !!this.features?.includes("upload-list");
+    const summary = ({ versionId, source, archive, title, slug, files, createdAt }: Ticket) => ({ versionId, source, name: archive ?? null, title: title ?? null, targetSlug: slug ?? null,
+      receivedFiles: Object.keys(files).length, receivedBytes: Object.values(files).reduce((sum, file) => sum + file.length, 0), createdAt, expiresAt: createdAt + 21_600_000 });
+    if (id === undefined && lists) return json({ uploads: [...this.uploads.values()].filter(ticket => ticket.owner === owner).map(summary).sort((a, b) => b.createdAt - a.createdAt).slice(0, 50) });
     if (id === "jobs") return json({ jobs: [...this.jobs.values()].filter(mine).map(show) });
     const job = this.jobs.get(id), open = this.uploads.get(id);
     if (command === "PUT handoff") {
@@ -245,6 +318,12 @@ export class Library {
     }
     if (command === "DELETE ") {
       if (job && mine(job) && job.status !== "failed" && job.status !== "completed") fail(409, "Submitted package processing cannot be cancelled; inspect upload_status");
+      if (lists && (job ? mine(job) && job.status === "failed" : open?.owner === owner)) {
+        this.jobs.delete(id);
+        this.uploads.delete(id);
+        for (const [key, saved] of this.receipts) if ((saved as { versionId?: string }).versionId === id) this.receipts.delete(key);
+        return json({ cancelled: true });
+      }
       if (job && mine(job) && job.status === "failed" && job.retryable) {
         Object.assign(job, { retryable: false, error: "The upload was cancelled" });
         return json({ cancelled: true });
@@ -262,7 +341,7 @@ export class Library {
       }
     }
     if (["GET ", "POST retry"].includes(command) && open?.owner !== owner) fail(404, "Upload session not found or expired", { code: "upload_not_found" });
-    if (command === "GET ") return json({ versionId: id, status: "uploading", partialFiles: [], expiresAt: Date.now() + 21_600_000,
+    if (command === "GET ") return json({ ...lists && summary(open!), versionId: id, status: "uploading", partialFiles: [], expiresAt: open!.createdAt + 21_600_000,
       files: Object.entries(open!.files).map(([relpath, bytes]) => ({ relpath, bytes: bytes.length })) });
     const ticket = this.uploads.get(id);
     if (!ticket || ticket.owner !== owner) fail(404, "The upload session does not exist or has expired; please start again");
@@ -335,7 +414,7 @@ export class Library {
     const command = method + " " + action;
     const query = url.searchParams;
     switch (command) {
-      case "GET ": return json({ ...metadata(page), description: page.description ?? null, version: version(head), site: listing(page), sourceAccess: canEdit,
+      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit } }), description: page.description ?? null, version: version(head), site: listing(page), sourceAccess: canEdit,
         ...(canEdit && { files: Object.keys(head.files), content: "", file: "index.html" }) });
       case "GET text": return read(page, query);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(version) });
@@ -354,6 +433,7 @@ export class Library {
       }
       return json({ mainPolicy: page.mainPolicy ?? "login", readerAccess: page.readerAccess ?? true });
     }
+    if (command === "GET connectors") return json({ declarationHash: "0".repeat(64), connectors: canEdit ? this.connectors.get(slug) ?? [] : fail(403, "Connectors are available to the owner and editors only") });
     if (!canEdit && !["GET description", "GET preview"].includes(command)) fail(403, "forbidden");
     switch (action) {
       case "tags":
@@ -482,8 +562,8 @@ export class Library {
     this.adminLog.unshift({ id: this.key("adm_"), createdAt: Date.now(), action, actorKind: "token", actorUserId: null, targetKind: action.split(".")[0], targetId, reason, ip: "192.0.2.7", ...fields });
   }
 
-  private async administer(request: Request, url: URL, area: string, id?: string, item?: string) {
-    if (request.headers.get("authorization") !== "Bearer " + this.operatorToken) fail(401, "Administrator access required");
+  private async administer(request: Request, url: URL, identity: Identity | undefined, area: string, id?: string, item?: string) {
+    this.admit(request, identity);
     const query = url.searchParams, limit = Number(query.get("limit") ?? 50), offset = Number(query.get("offset") ?? 0);
     const live = [...this.sites.values()].filter(page => !page.deleted);
     const row = (account: Account) => ({ isAdmin: false, siteCount: 0, byteTotal: 0, ...account });
@@ -563,9 +643,9 @@ export class Library {
       display_name: row.displayName, email: row.email, disabled_at: row.disabledAt, is_default: row.tenantId === tenant,
       site_count: [...this.sites.values()].map(page => this.adminRow(page)).filter(page => page.ownerId === row.id && page.tenantId === tenant && page.deletedAt === null).length }));
   }
-  /** The workspaces. A token of a person sees its own, and manages none, whatever its role. */
+  /** The workspaces. A token of a person sees its own, and manages those that its powers and the person's role allow. */
   private async tenants(request: Request, identity?: Identity, id?: string, item?: string) {
-    const operator = request.headers.get("authorization") === "Bearer " + this.operatorToken, write = request.method !== "GET";
+    const operator = request.headers.get("authorization") === "Bearer " + this.operatorToken || this.administers(identity), write = request.method !== "GET";
     const sites = [...this.sites.values()].map(page => this.adminRow(page));
     if (!id && !write) {
       const rows = this.workspaces.map(row => ({ slug: row.id, ...row }));
@@ -575,7 +655,7 @@ export class Library {
       return json({ tenants: rows.flatMap(row => this.membersOf(row.id).filter(({ email }) => email === identity.email).map(({ role }) => ({ ...row, role }))) });
     }
     if (!id) {
-      if (!operator) fail(401, "Administrator access required");
+      this.admit(request, identity);
       const { slug, name, adminUserId } = await request.json(), manager = this.accounts.find(row => row.id === adminUserId);
       if (!manager || manager.disabledAt !== null) fail(400, "Select an active account to administer this workspace");
       if (this.workspaces.some(row => (row.slug ?? row.id) === slug)) fail(409, "A workspace already uses that slug");
@@ -584,7 +664,7 @@ export class Library {
       this.join(manager, created.id, true);
       return json({ id: created.id, slug }, 201);
     }
-    if (!operator) fail(403, "Tenant administrator access required");
+    this.admit(request, identity, id);
     const tenant = this.workspaces.find(row => row.id === id);
     if (!tenant) fail(404, "Tenant not found");
     if (id === "anonymous") fail(403, "The anonymous tenant has no editable membership");
@@ -592,6 +672,7 @@ export class Library {
       sites: sites.filter(page => page.tenantId === id).slice(0, 200).map(page => ({ id: page.id, slug: page.slug, title: page.title, owner_id: page.ownerId, deleted_at: page.deletedAt, taken_down_at: page.takenDownAt })) });
     const input = await request.json();
     if (!item) {
+      if (input.disabled !== undefined) this.admit(request, identity);
       if (input.disabled && id === "init") fail(400, "Built-in workspaces must remain enabled");
       if (input.name !== undefined) tenant.name = input.name;
       if (input.disabled !== undefined) tenant.disabledAt = input.disabled ? Date.now() : null;
@@ -686,22 +767,203 @@ export class Library {
     return saved("take_down", { takenDownAt: Date.now(), takenDownReason: reason });
   }
 
+  /** Folders and pins, with the limits and the silence of src/lib/catalog/filing.ts. */
+  private async personal(request: Request, owner: string, area: string, id = "") {
+    const state = this.filing.get(owner) ?? { folders: [], assign: {} }, { folders, assign } = state, command = request.method + " " + area;
+    this.filing.set(owner, state);
+    const live = (slug: string) => { const page = this.sites.get(slug); return page && !page.deleted ? page : undefined; };
+    const input = async () => request.json();
+    const name = (value: string) => value.trim().replace(/\s+/g, " ").slice(0, 40) || fail(400, "A folder name cannot be empty");
+    const known = (folderId: string) => folders.find(row => row.id === folderId) ?? fail(404, "Folder not found");
+    const add = (title: string) => {
+      const folder = { id: this.key("fld_"), name: title, createdAt: 1 };
+      if (folders.length < 50) folders.push(folder);
+      return folders.includes(folder) ? folder : undefined;
+    };
+    if (area === "pins") {
+      const pins = this.pins.get(owner) ?? [], others = pins.filter(slug => slug !== id);
+      if (request.method === "GET") return json({ slugs: pins.filter(live) });
+      if (request.method === "PUT" && !live(id)) fail(404, "Site not found");
+      this.pins.set(owner, request.method === "PUT" ? [id, ...others] : others);
+      return json({ pinned: request.method === "PUT", slug: id });
+    }
+    if (area === "sharing") return this.sharing(request, owner, id, state);
+    switch (command) {
+      case "GET folders": return json({ folders, assign: Object.fromEntries(Object.entries(assign).filter(([slug]) => live(slug))) });
+      case "POST folders": {
+        if (id !== "import") return json({ folder: add(name((await input()).name)) ?? fail(400, "At most 50 folders") }, 201);
+        const file = await input(), places = new Map<string, string>(), report = { foldersCreated: 0, sitesFiled: 0 };
+        for (const row of file.folders) {
+          const old = folders.find(folder => folder.name.toLowerCase() === row.name.toLowerCase()), folder = old ?? add(name(row.name));
+          if (folder) places.set(row.id, folder.id);
+          if (folder && !old) report.foldersCreated++;
+        }
+        for (const [slug, from] of Object.entries<string>(file.assign).slice(0, 500)) {
+          const folder = places.get(from);
+          if (!folder || this.scopes.get(folder)?.enabled || assign[slug] || live(slug)?.owner !== owner) continue;
+          assign[slug] = folder;
+          report.sitesFiled++;
+        }
+        return json({ folders, assign, report });
+      }
+      case "PUT folders": {
+        const { slug, folderId } = await input();
+        if (!live(slug)) fail(404, "site not found");
+        if ([folderId, assign[slug]].some(id => this.scopes.get(id)?.enabled)) fail(409, "Review sharing changes before moving or deleting this folder");
+        if (folderId === null) delete assign[slug]; else assign[slug] = known(folderId).id;
+        return json({ ok: true, slug, folderId });
+      }
+      case "PATCH folders": known(id).name = name((await input()).name); return json({ ok: true });
+      case "DELETE folders":
+        known(id);
+        if (this.scopes.get(id)?.enabled) fail(409, "Review sharing changes before moving or deleting this folder");
+        folders.splice(folders.findIndex(row => row.id === id), 1);
+        for (const slug of Object.keys(assign)) if (assign[slug] === id) delete assign[slug];
+        return json({ deleted: true, id });
+    }
+    return fail(404, "not found");
+  }
+
+  /** As in src/lib/sharing/scopes.ts: a preview, and with its confirmation the change. */
+  private async sharing(request: Request, owner: string, area: string, { folders, assign }: { folders: Folder[]; assign: Record<string, string> }) {
+    const live = (slug: string) => { const page = this.sites.get(slug); return page && !page.deleted ? page : undefined; }, query = new URL(request.url).searchParams;
+    const known = (id: string | null) => { if (id !== null && !folders.some(row => row.id === id)) fail(404, "Folder not found"); };
+    const policy = ({ audience, comments }: Policy) => ({ audience, comments }), stateOf = (slug: string) => this.followed.get(slug) ?? { ...this.sharingDefault, source: "default" };
+    const origin = (source: string) => ["manual", "default"].includes(source) ? { source, sourceName: null } : source ? { source: "folder", sourceName: folders.find(row => row.id === source)?.name ?? null } : { source: "all", sourceName: null };
+    const revision = (scope?: { revision?: number }) => scope ? scope.revision ?? 1 : 0;
+    const follows = (folder: string | null | undefined, without?: string) => {
+      const source = [folder, ""].find(id => id != null && id !== without && this.scopes.get(id)?.enabled);
+      return source === undefined ? { ...this.sharingDefault, source: "default" } : { ...policy(this.scopes.get(source)!), source };
+    };
+    const impact = (slug: string, next: Policy & { source: string }) => ({ slug, title: live(slug)!.title, tenantName: "Design", before: policy(stateOf(slug)), after: policy(next), ...origin(next.source) });
+    const mine = (folder: string | null) => [...this.sites.values()].filter(page => live(page.slug) && page.owner === owner && (folder === null || assign[page.slug] === folder)).map(page => page.slug);
+    const others = (folder: string | null) => folder === null ? 0 : Object.keys(assign).filter(slug => assign[slug] === folder && live(slug)?.owner !== owner).length;
+    if (area === "summary") {
+      const slugs = query.getAll("slug").slice(0, 100).filter(slug => live(slug)?.owner === owner);
+      return json({ states: Object.fromEntries(slugs.map(slug => [slug, { policy: policy(stateOf(slug)), ...origin(stateOf(slug).source) }])),
+        sharedFolders: [...this.scopes].filter(([id, scope]) => id && scope.enabled).map(([id]) => id), allShared: !!this.scopes.get("")?.enabled });
+    }
+    if (area === "preferences") {
+      const input = request.method === "PUT" ? await request.json() : undefined, id: string | null = input?.tenantId ?? query.get("tenantId");
+      if (!id) return input ? fail(400, "Invalid request") : json({ defaultTenant: this.home, tenants: this.memberOf });
+      if (!this.memberOf.some(row => row.id === id)) fail(404, "Tenant not found");
+      if (input?.policy) this.ownDefaults.set(id, policy(input.policy)); else if (input) this.ownDefaults.delete(id);
+      const own = this.ownDefaults.get(id);
+      return json({ policy: own ?? this.sharingDefault, tenantPolicy: this.sharingDefault, inherited: !own, configured: true });
+    }
+    if (area === "batch") return this.batch(await request.json(), owner);
+    if (request.method === "GET") {
+      const folderId = query.get("folderId"), scope = this.scopes.get(folderId ?? ""), slugs = mine(folderId), from = (test: (source: string) => boolean) => slugs.filter(slug => test(stateOf(slug).source)).length;
+      known(folderId);
+      return json({ canSelectOrganization: this.organization, enabled: !!scope?.enabled, revision: revision(scope), policy: scope ? policy(scope) : { audience: this.organization ? "tenant" : "private", comments: true }, url: scope?.enabled ? "/c/" + scope.token : null,
+        name: folders.find(row => row.id === folderId)?.name ?? "My entire collection", folderId, eligible: slugs.length, following: from(source => source === (folderId ?? "")), custom: from(source => source === "manual"),
+        folders: from(source => origin(source).source === "folder"), excluded: others(folderId) });
+    }
+    const input = await request.json(), { folderId, confirmation } = input, key = folderId ?? "", stored = this.scopes.get(key);
+    known(folderId);
+    const changes = new Map<string, Policy & { source: string }>(), slugs: string[] = area === "move" ? input.slugs : mine(folderId);
+    const terms = input.policy ?? stored ?? { audience: "tenant", comments: true };
+    for (const slug of slugs) {
+      if (!live(slug)) fail(404, "Document not found");
+      const { source } = stateOf(slug);
+      if (area === "move") {
+        const next = follows(folderId);
+        if (live(slug)!.owner === owner && (assign[slug] ?? null) !== folderId && [next.source, source].some(from => origin(from).source === "folder")) changes.set(slug, next);
+      } else if (input.enabled && folderId === null && origin(follows(assign[slug]).source).source === "folder") continue;
+      else if (input.enabled && !stored?.enabled || source === key) changes.set(slug, input.enabled ? { ...terms, source: key } : follows(assign[slug], key));
+    }
+    const items = [...changes].map(([slug, next]) => impact(slug, next)), excluded = area === "move" ? slugs.filter(slug => live(slug)!.owner !== owner).length : others(folderId);
+    const preview = { items, excluded, unchanged: slugs.length - items.length - (area === "move" ? excluded : 0), confirmation: JSON.stringify([input.policy, input.enabled, input.deleteFolder, slugs.map(slug => live(slug)!.title), slugs, assign, stored, items]) };
+    if (!confirmation) return json({ ...preview, requiresConfirmation: false, ...area === "scopes" && { scope: { enabled: !!stored?.enabled, revision: revision(stored) } } });
+    if (confirmation !== preview.confirmation) fail(409, "Sharing changed; review the updated impact before confirming");
+    for (const [slug, next] of changes) this.followed.set(slug, next);
+    if (area === "move") for (const slug of slugs) if (folderId === null) delete assign[slug]; else assign[slug] = folderId;
+    if (area === "scopes") this.scopes.set(key, { ...policy(terms), enabled: input.enabled, revision: revision(stored) + 1, token: stored?.enabled ? stored.token : this.key("tok_") });
+    if (input.deleteFolder) {
+      folders.splice(folders.findIndex(row => row.id === folderId), 1);
+      for (const slug of Object.keys(assign)) if (assign[slug] === folderId) delete assign[slug];
+    }
+    return json({ ...preview, applied: true });
+  }
+
+  /** As in src/lib/sharing/bulk.ts and the schema in src/lib/application/account/sharing-batch.ts. */
+  private batch({ slugs, changes, confirmation }: { slugs: string[]; changes: { audience?: string; comments?: boolean; listInDiscover?: boolean }; confirmation?: string }, owner: string) {
+    const { audience, comments, listInDiscover } = changes;
+    if (!slugs.length || slugs.length > 12 || slugs.some(slug => !slug) || new Set(slugs).size !== slugs.length || audience !== undefined && !["private", "tenant", "login", "anyone"].includes(audience)
+      || listInDiscover !== undefined && audience !== "anyone") fail(400, "Invalid request");
+    const items = [...slugs].sort().map(slug => {
+      const page = this.sites.get(slug);
+      if (!page || page.deleted) return fail(404, "Site not found");
+      if (page.owner !== owner) fail(403, "You cannot manage sharing for this site");
+      const { source, ...policy } = this.followed.get(slug) ?? { ...this.sharingDefault, source: "default" }, folder = !["manual", "default", ""].includes(source);
+      const after = { audience: audience === "anyone" && (listInDiscover ?? policy.audience === "public") ? "public" : audience ?? policy.audience, comments: comments ?? policy.comments };
+      return { slug, title: page.title, policy, source: folder ? "folder" : source || "all", sourceName: folder ? "Atlases" : null, after, changed: after.audience !== policy.audience || after.comments !== policy.comments };
+    });
+    if (audience === "tenant" && !this.organization) fail(400, "Organization access is unavailable for the selected sites");
+    const preview = { items, canSelectOrganization: this.organization, confirmation: JSON.stringify([changes, items]) };
+    if (!confirmation) return json(preview);
+    if (confirmation !== preview.confirmation) fail(409, "Sharing settings changed. Refresh before applying your changes.");
+    for (const { slug, after, changed } of items) if (changed) this.followed.set(slug, { ...after, source: "manual" });
+    return json({ ...preview, applied: true });
+  }
+
+  /** Only a token with the power sign-ins. */
+  private mine(identity?: Identity) {
+    if (!identity) fail(401, "Sign in with a browser to continue");
+    if (!identity.scopes?.includes("sign-ins")) fail(403, "This token was not given the power", { code: "insufficient_scope", scope: "sign-ins" });
+    return identity;
+  }
+  private signIns(request: Request, identity: Identity | undefined, kind: string, id?: string) {
+    const { id: person } = this.mine(identity), tokens = [...this.tokens].filter(([, row]) => row.id === person && !row.ended);
+    if (request.method === "GET") return json(kind === "connections" ? { connections: this.apps } : { tokens: tokens.map(([key, { name = "Device", createdAt = 1000, lastUsedAt = null, scopes = [], expiresAt = null }]) => ({ id: tokenId(key), name, createdAt, lastUsedAt, scopes, expiresAt })) });
+    if (kind === "connections") {
+      if (!this.apps.some(row => row.id === id)) fail(404, "No active connection with this ID");
+      this.apps = this.apps.filter(row => row.id !== id);
+      return json({ ok: true, revoked: 2 });
+    }
+    const found = tokens.find(([key]) => tokenId(key) === id) ?? fail(404, "No active token with this id");
+    found[1].ended = "token_revoked";
+    return json({ ok: true });
+  }
+  private connectorKey(request: Request, identity: Identity | undefined, slug: string, name: string) {
+    const { id } = this.mine(identity), row = this.connectors.get(slug)?.find(row => row.name === name) ?? fail(404, "connector not found");
+    if (this.sites.get(slug)?.owner !== id) fail(403, "This account does not have the role", { code: "role_required", scope: "sign-ins" });
+    Object.assign(row, { addedAt: null, state: "needs_key" });
+    return new Response(null, { status: 204 });
+  }
+  /** Pages of three. */
+  private async inbox(request: Request, url: URL, identity?: Identity) {
+    if (!identity) fail(401, "Sign in to see your notifications");
+    if (request.method === "POST") {
+      const { id, through = Infinity } = await request.json();
+      for (const row of this.notifications) if (id === undefined ? row.createdAt <= through : row.id === id) row.readAt ??= 5000;
+      return json({ ok: true });
+    }
+    const { unread, before, id } = Object.fromEntries(url.searchParams), time = Number(before);
+    const rows = this.notifications.filter(row => (!unread || row.readAt === null && row.available) && (!before || row.createdAt < time || row.createdAt === time && row.id < id)), last = rows[2];
+    return json({ items: rows.slice(0, 3), nextCursor: rows.length > 3 ? { time: last.createdAt, id: last.id } : null });
+  }
+
   private async route(request: Request, url: URL, identity?: Identity) {
     const { origin, pathname } = url;
     const owner = identity?.id ?? null;
     // Most reads answer an unknown token as if none had been sent. These say so.
     const unknown = !identity && /^Bearer ah[po]_/.test(request.headers.get("authorization") ?? "");
-    if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|publications|uploads(\/.*)?|operations\/.*)$/.test(pathname))
-      fail(401, "This server does not know this publish token", { code: "token_unknown" });
+    if (unknown && /^\/api\/v1\/(auth\/me|me\/.*|search|publications|uploads(\/.*)?|operations\/.*|notifications)$/.test(pathname))
+      fail(401, "This server does not know this publish token", { code: this.tokens.get(request.headers.get("authorization")!.slice(7))?.ended ?? "token_unknown" });
     switch (request.method + " " + pathname) {
       case "GET /for-agents.md": return new Response("# Publishing artifacts\n\n**Base URL**: " + origin + "\n", { headers: { "content-type": "text/markdown; charset=utf-8" } });
       case "GET /api/v1/auth/me":
-        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ?? null,
-          uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
+        return json({ oidcEnabled: true, operator: request.headers.get("authorization") === "Bearer " + this.operatorToken, user: identity ? { id: identity.id, email: identity.email } : null,
+          token: identity && { id: tokenId(request.headers.get("authorization")!.slice(7)), scopes: identity.scopes ?? [], expiresAt: identity.expiresAt ?? null }, uploadLimits: this.uploadLimits, dataLimits: this.dataLimits });
       case "GET /api/v1/instance": return json({ name: "Shelf", features: this.features });
+      case "DELETE /api/v1/me/tokens/current":
+        if (!identity) fail(401, "Send the personal token that should end");
+        identity.ended = "token_revoked";
+        return json({ ok: true });
       case "POST /api/v1/device/start": {
-        const device_code = this.key("dev_");
-        this.grants.set(device_code, { status: "pending", attempts: 0 });
+        const device_code = this.key("dev_"), { name, scopes } = await request.json().catch(() => ({}));
+        this.grants.set(device_code, { status: "pending", attempts: 0, name, scopes });
         return json({ device_code, user_code: "ABCD-EFGH", verification_url_manual: origin + "/activate",
           verification_url: origin + "/activate?code=ABCD-EFGH", user_message: "Open " + origin + "/activate and enter ABCD-EFGH", expires_in: 600, interval: 1 });
       }
@@ -710,6 +972,7 @@ export class Library {
         if (!identity) fail(401, "Please sign in first");
         return json({ owned: [...this.sites.values()].filter(page => !page.deleted && page.owner === owner).map(listing), collaborating: [] });
       case "POST /api/v1/publications": return this.publication(await request.json(), owner);
+      case "GET /api/v1/feed": return this.feed(url.searchParams, owner ?? fail(401, "Please sign in to read the feed", { code: "authentication_required" }));
       case "GET /api/v1/search": return this.search(url.searchParams, owner);
       case "POST /api/v1/artifacts": {
         const input = await submission(request);
@@ -721,7 +984,7 @@ export class Library {
         const { slug, title, package: bundle } = await request.json().catch(() => ({}));
         if (slug && !this.sites.has(slug)) fail(404, "site not found");
         const versionId = this.key("ver_");
-        this.uploads.set(versionId, { slug, title, versionId, owner, files: {}, archive: bundle?.source === "archive" ? bundle.name : undefined });
+        this.uploads.set(versionId, { slug, title, versionId, owner, createdAt: Date.now(), source: bundle?.source ?? null, files: {}, archive: bundle?.source === "archive" ? bundle.name : undefined });
         return json({ versionId }, 201);
       }
     }
@@ -730,8 +993,13 @@ export class Library {
       if (!this.receipts.has(id)) fail(404, "Operation not found", { code: "operation_not_found" });
       return json({ status: "completed", result: this.receipts.get(id) });
     }
+    if (area === "me" && ["tokens", "connections"].includes(id)) return this.signIns(request, identity, id, action);
+    if (area === "notifications") return this.inbox(request, url, identity);
+    if (area === "artifacts" && action === "connectors" && tail[1] === "secret") return this.connectorKey(request, identity, id, tail[0]);
+    if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
+    if (area === "collections") return json(this.collections.get(id)?.(identity) ?? { state: "unavailable", items: [] });
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
-    if (area === "admin") return this.administer(request, url, id, action, tail[0]);
+    if (area === "admin") return this.administer(request, url, identity, id, action, tail[0]);
     if (area === "tenants") return this.tenants(request, identity, id, action);
     if (area === "artifacts") return this.site(request, url, owner, id, action, tail[0]);
     return fail(404, "not found");
@@ -745,7 +1013,7 @@ export class Library {
       --this.rateLimitNext;
       return json({ error: "rate limited" }, 429);
     }
-    const identity = auth?.startsWith("Bearer ") ? this.tokens.get(auth.slice(7)) : undefined;
+    const known = auth?.startsWith("Bearer ") ? this.tokens.get(auth.slice(7)) : undefined, identity = known?.ended ? undefined : known;
     const key = request.headers.get("idempotency-key");
     // A repeat gets the answer that was saved, with the access of that time. A job answers for itself.
     const saved = key && request.method === "POST" ? this.receipts.get(key) as { slug?: string; status?: string } | undefined : undefined;

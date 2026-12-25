@@ -57,7 +57,7 @@ const enabling = () => [
 export function administration(session: Session) {
   const { program, io, emit, json, next, confirmation } = session, tools = adminTools(session), { say, asAdmin, save } = tools;
   const { changed: report, unchanged, page } = tools.reports("account", { view: accountView, line: accountLine, name: accountName });
-  const admin = program.command("admin").description(t("Administer the server: its state, the log of administrative actions, accounts, artifacts, settings, tag groups, the preview key, maintenance and its configuration as a file. Needs the operator token of the server"));
+  const admin = program.command("admin").description(t("Administer the server: its state, the log of administrative actions, accounts, artifacts, settings, tag groups, the preview key, maintenance and its configuration as a file. Needs reslope login --allow admin, approved by an administrator of the server, or the operator token"));
 
   /** The one account that somebody means with an email address or a user ID. */
   async function account(c: ReslopeClient, person: string) {
