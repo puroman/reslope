@@ -51,8 +51,8 @@ export async function requireAdmin(request: Request, scope: AdminScope = "admin"
   if (session) return requirePower(session, scope, () => tokenAdmin(session, scope));
   throw new AuthError("Administrator access required");
 }
-export async function requireAdminWrite(request: Request): Promise<AdminActor> {
-  const admin = await requireAdmin(request);
+export async function requireAdminWrite(request: Request, scope?: AdminScope): Promise<AdminActor> {
+  const admin = await requireAdmin(request, scope);
   if (admin.kind !== "user" || csrfSafe(request)) return admin;
   throw new AuthError("Cross-site request rejected");
 }

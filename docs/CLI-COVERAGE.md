@@ -15,8 +15,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Comments, likes, notifications | 20 | 0 | 5 |
 | Shared data and live connectors | 16 | 3 | 0 |
 | Workspaces | 13 | 0 | 0 |
-| Running the server | 26 | 0 | 1 |
-| **All** | 205 | 9 | 13 |
+| Running the server | 26 | 0 | 2 |
+| **All** | 205 | 9 | 14 |
 
 ## Signing in and accounts
 
@@ -280,6 +280,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Recover a deleted artifact | server admin | `reslope admin artifacts undelete` |  |
 | Give an ownerless artifact an owner | server admin | `reslope admin artifacts set-owner` |  |
 | Download any artifact with a recorded reason | server admin | Not yet |  |
+| See and change who can open any artifact with a recorded reason | server admin | Not yet |  |
 | Read the live settings and where each value comes from | server admin | `reslope admin config get`, `reslope admin export`, `reslope admin diff` |  |
 | Change live settings, or return one to the environment value | server admin | `reslope admin config set`, `reslope admin config unset`, `reslope admin apply` |  |
 | See the age of the preview key | server admin | `reslope admin preview-key status` |  |

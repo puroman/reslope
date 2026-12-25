@@ -675,6 +675,1468 @@
         ]
       }
     },
+    "/api/v1/admin/artifacts/{slug}/sharing": {
+      "get": {
+        "operationId": "readAdminSharing",
+        "summary": "See who can open any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      },
+      "put": {
+        "operationId": "changeAdminSharing",
+        "summary": "Set the access level of any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artifacts/{slug}/main-sharing": {
+      "get": {
+        "operationId": "readAdminMainSharing",
+        "summary": "See the main link of any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      },
+      "put": {
+        "operationId": "changeAdminMainSharing",
+        "summary": "Change the main link of any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artifacts/{slug}/shares": {
+      "get": {
+        "operationId": "listAdminShares",
+        "summary": "List the separate links of any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createAdminShare",
+        "summary": "Create a separate link to any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artifacts/{slug}/shares/{shareId}": {
+      "patch": {
+        "operationId": "changeAdminShare",
+        "summary": "Change a separate link of any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "revokeAdminShare",
+        "summary": "Revoke a separate link of any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artifacts/{slug}/shares/{shareId}/grants": {
+      "post": {
+        "operationId": "inviteToAdminShare",
+        "summary": "Invite somebody to a separate link of any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "removeFromAdminShare",
+        "summary": "Remove somebody from a separate link of any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artifacts/{slug}/bindings": {
+      "get": {
+        "operationId": "listAdminSiteBindings",
+        "summary": "List the roles on any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createAdminSiteBinding",
+        "summary": "Give a role on any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/artifacts/{slug}/bindings/{id}": {
+      "patch": {
+        "operationId": "changeAdminSiteBinding",
+        "summary": "Change a role on any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteAdminSiteBinding",
+        "summary": "Take away a role on any artifact, for an administrator with a reason",
+        "security": [
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          },
+          {
+            "OperatorBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The same answer as at the owner's address."
+          },
+          "400": {
+            "description": "`reason_required`: no usable reason in `X-Management-Reason`. Or the change was not accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not an administrator of this server, or a change from a browser without a same-origin Origin header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`insufficient_scope` for a personal token without the scope `artifacts`. `role_required` if the token has the scope and its person is not an administrator. Without a code: the artifact is taken down.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, a deleted artifact, or one in a disabled workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Why, in at most 500 characters. The log keeps it, and the artifact's owner can read it."
+          },
+          {
+            "in": "header",
+            "name": "X-Management-Reason-Encoding",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "percent"
+              ]
+            },
+            "description": "Set it if the reason is percent-encoded."
+          }
+        ]
+      }
+    },
     "/api/v1/admin/artifacts/{slug}/owner": {
       "post": {
         "operationId": "createAdminSiteOwner",
