@@ -67,9 +67,9 @@ it("shows an invalid request as text and only links home", async () => {
 });
 
 it.each([
-  ["web", "Only allow connections you started yourself.", "sent back to app.example.org."],
-  ["native", "another app could claim it", "sent back to an app on this device (app.example.org)."],
-  ["loopback", "on your own computer", "sent back to app.example.org."],
+  ["web", "Only allow a connection that you started yourself.", "sent back to app.example.org."],
+  ["native", "Another app could claim that address", "sent back to an app on this device (app.example.org)."],
+  ["loopback", "on your own computer", "sent back to app.example.org, on"],
 ] as const)("shows the %s warning and posts only the request and decision", async (returnKind, warning, destination) => {
   const result: BrowserAuthorization = {
     kind: "consent", clientName: "Example", clientHost: null, accountLabel: user.email,
@@ -77,7 +77,7 @@ it.each([
     requestId: "pending-request", returnKind, returnHost: "app.example.org",
   };
   await show(h(AuthorizationPage, { basename, t, result }));
-  for (const copy of [warning, user.email, destination, "Read", "Change", "Identity", "Email", "constructor"]) {
+  for (const copy of [warning, "registered application", user.email, "revoke it in Settings", destination, "Read", "Change", "Identity", "Email", "constructor"]) {
     expect(host.textContent).toContain(copy);
   }
   const form = host.querySelector("form")!;
@@ -93,6 +93,13 @@ it("keeps the encoded device code across login without offering approval before 
   await show(h(DeviceActivationPage, { basename, t, initialCode: "A+B &", identity: { oidcEnabled: true, user: null } }));
   expect(login("a").searchParams.get("return_to")).toBe("/team/activate?code=A%2BB+%26");
   expect(host.querySelector("form")).toBeNull();
+});
+
+it("says who the program acts as, what it may do and how to stop it, with one button", async () => {
+  await show(h(DeviceActivationPage, { basename, t, initialCode: code, identity: { oidcEnabled: true, user } }));
+  expect(host.querySelector("header")!.textContent).toBe("Allow this program to publish as you?It can read, publish, change and delete artifacts as member@example.org " +
+    "until you revoke it in Settings. Only allow a code from a program you started yourself, never one somebody sent you.");
+  expect([...host.querySelectorAll("a, button")].map(control => control.textContent.trim())).toEqual(["Allow"]);
 });
 
 it("offers no approval when sign-in is unavailable", async () => {
@@ -123,12 +130,12 @@ async function answering(...answers: [number, object][]) {
 
 it("shows the name, only the powers asked for and the end before it allows them", async () => {
   const sent = await answering([409, { code: "confirm_scopes", ...allowing }], [200, { ok: true }]);
-  for (const copy of ['It calls itself "reslope on <b>mac</b>".', "Manage your workspaces", "Access ends on January 24, 2027", user.email]) expect(host.textContent).toContain(copy);
+  for (const copy of ['It calls itself "reslope on <b>mac</b>".', "Manage your workspaces", "started yourself just now", "Access ends on January 24, 2027", "revoke it in Settings", user.email]) expect(host.textContent).toContain(copy);
   for (const copy of ["Manage your sign-ins", "Manage this server"]) expect(host.textContent).not.toContain(copy);
   expect(sent()).toEqual([{ user_code: code }]);
   await press();
   expect(sent()[1]).toEqual({ user_code: code, scopes: ["workspaces"] });
-  expect(host.querySelector("[role=status]")?.textContent).toBe("Authorized");
+  expect(host.querySelector("[role=status]")?.textContent).toBe("Allowed");
 });
 
 it("goes back without allowing anything", async () => {
@@ -140,8 +147,8 @@ it("goes back without allowing anything", async () => {
 });
 
 it.each([
-  [403, { code: "role_required", scope: "admin" }, "a power that your account does not have"],
-  [409, { code: "confirm_scopes", ...allowing, scopes: ["workspaces", "everything"] }, "authorization failed"],
+  [403, { code: "role_required", scope: "admin" }, "more than your account can do"],
+  [409, { code: "confirm_scopes", ...allowing, scopes: ["workspaces", "everything"] }, "Something went wrong"],
 ])("offers no approval after %i %j", async (status, body, message) => {
   await answering([status, body]);
   expect(host.querySelector("[role=alert]")?.textContent).toContain(message);
@@ -167,12 +174,12 @@ it("waits for explicit approval, refuses redirects and never displays the respon
     headers: { "content-type": "application/json" }, body: JSON.stringify({ user_code: code }),
   });
   await act(async () => resolve(Response.json({ ok: true }, { status: 404 })));
-  expect(host.querySelector("[role=alert]")?.textContent).toContain("invalid, expired or already used");
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("wrong, expired or already used");
   await submit();
-  expect(host.querySelector("[role=alert]")?.textContent).toContain("authorization failed");
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("Something went wrong");
   await submit();
   expect(host.querySelector("form")).toBeNull();
-  expect(host.querySelector("[role=status]")?.textContent).toBe("Authorized");
+  expect(host.querySelector("[role=status]")?.textContent).toBe("Allowed");
   expect(host.innerHTML).not.toContain("synthetic-only");
   expect(login("a").pathname + login("a").search).toBe("/team/account?tab=tokens");
 });
