@@ -30,6 +30,7 @@ export const icons = {
   send: Icon.select({ ios: "arrow.up", android: import("@expo/material-symbols/arrow_upward.xml") }),
   settings: Icon.select({ ios: "gearshape", android: import("@expo/material-symbols/settings.xml") }),
   share: Icon.select({ ios: "square.and.arrow.up", android: import("@expo/material-symbols/share.xml") }),
+  stopped: Icon.select({ ios: "arrow.triangle.2.circlepath", android: import("@expo/material-symbols/refresh.xml") }),
   unlocked: Icon.select({ ios: "lock.open", android: import("@expo/material-symbols/lock_open.xml") }),
 };
 

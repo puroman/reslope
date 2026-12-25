@@ -15,7 +15,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **Manage any artifact on your server from the command line.** `reslope admin artifacts` finds an artifact, takes it down, deletes it, brings it back, or gives one without an owner an owner. It needs the operator token. ([details](cli/README.md#administer-a-server))
 - **Change server settings and run maintenance from the command line.** `reslope admin config` shows and changes the live settings, and explains each change before you confirm it. `reslope admin tag-groups` manages tag groups, `reslope admin preview-key` replaces the preview key, and `reslope admin maintenance` runs a cleanup or indexing task now. They need the operator token. ([details](cli/README.md#settings-of-the-server))
 - **Manage workspaces and their members from the command line.** `reslope workspace` lists, creates, renames, disables and enables workspaces. `reslope workspace members` adds and removes people and changes their role, and says what blocks a removal. Everybody can list their own workspaces; the rest needs the operator token. ([details](cli/README.md#manage-workspaces-and-their-members))
-- **Keep the configuration of a server in a file.** `reslope admin export` writes settings, tag groups, workspaces and members as YAML, `reslope admin diff` shows where a file and the server differ, and `reslope admin apply` brings the server to the file without removing anybody. They need the operator token. ([details](cli/README.md#the-configuration-as-a-file))
+- **Keep the configuration of a server in a file.** `reslope admin export` writes settings, tag groups, workspaces and members as YAML, `reslope admin diff` shows where a file and the server differ, and `reslope admin apply` brings the server to the file. It removes nobody, unless you add `--prune`: then members and tag groups that you deleted from the file go from the server too. They need the operator token. ([details](cli/README.md#the-configuration-as-a-file))
 - **See why an upload failed, and try it again without sending the files.** `reslope uploads` lists the folders and archives you submitted, shows one with the reason it failed, retries it, or gives it up. `uploads operation` finds a publication by its key, and `uploads handoff` lets a machine without your credentials send an archive. `reslope whoami` also shows the limits for uploads and data. ([details](cli/README.md#look-after-an-upload))
 
 ### Changed
@@ -25,13 +25,14 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ### Fixed
 
-- **After cancelling a failed upload, you can publish the same files again with the same key.** Previously the key stayed reserved until the upload expired. ([#244](https://github.com/puroman/reslope/issues/244))
 - **The desktop app contacts only your servers.** On Linux and Windows it looked up a Google server at every start, for spell-check dictionaries. There is no spell checking on these two for now. ([#208](https://github.com/puroman/reslope/issues/208))
 - **The desktop app shows “Loading…” until a slow server answers.** Before, the page stayed blank. ([#209](https://github.com/puroman/reslope/issues/209))
 - **Back and Forward in quick succession no longer leave the desktop app's page empty or with an error.** ([#210](https://github.com/puroman/reslope/issues/210))
 - **The reader offers "Connections" only when the artifact has a connector.** Before, the menu of every artifact of yours had it, also with nothing to set up. ([#226](https://github.com/puroman/reslope/issues/226))
 - **A folder packed again for a shell upload no longer brings back deleted files.** The command that an agent gets for a ZIP file added to an archive of the same name, so files deleted since the last time were published again. If you kept the old command, delete the archive before you pack. ([#247](https://github.com/puroman/reslope/issues/247))
 - **The administrator log shows a changed default workspace.** It says who changed it, for whom, and the old and new workspace. Before, only the workspace's own record had it. ([#207](https://github.com/puroman/reslope/issues/207))
+- **`reslope publish` and `update` with `--visibility` can be repeated after their upload was cancelled or has expired.** The command sends the files again if the server has no publication for the key, returns the artifact with its access as it is now if it was, and stops when the outcome is unknown. Before, every repetition ended with 404. A repetition from another machine with the same key and settings finds the artifact too. ([#265](https://github.com/puroman/reslope/issues/265))
+- **After cancelling a failed upload, you can publish the same files again with the same key.** Previously the key stayed reserved until the upload expired. ([#244](https://github.com/puroman/reslope/issues/244))
 
 ### Removed
 

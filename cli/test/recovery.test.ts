@@ -3,8 +3,10 @@ import { join } from "node:path";
 import { zipSync } from "fflate";
 import { expect, vi } from "vitest";
 import { extractZip, preflightTree, zipFiles } from "../src/archive.js";
+import { run } from "../src/cli.js";
 import { ReslopeClient } from "../src/client.js";
 import { recovery } from "../src/recovery.js";
+import type { FakeServer } from "./fake-server.js";
 import { it, put } from "./workspace.js";
 
 function resume(token = "ahp_station") {
@@ -100,4 +102,145 @@ it("checks the expanded bytes against the deployment budget", async ({ dir }) =>
   await expect(extractZip(path, { maxBytes: 5, maxFileBytes: 100, maxFiles: 5 })).rejects.toThrow(/expanded size/);
   const tree = await extractZip(path, generous);
   try { expect(tree.files).toHaveLength(1); } finally { await tree.cleanup(); }
+});
+
+type Command = "publish" | "update";
+/** `publish` or `update --expected-version` of one page that goes through an upload and loses its answer. */
+async function interrupted(dir: string, server: FakeServer, command: Command, { arrives, access = true, extra = [] }: { arrives: boolean; access?: boolean; extra?: string[] }) {
+  vi.stubEnv("RESLOPE_URL", server.url);
+  vi.stubEnv("RESLOPE_TOKEN", server.token("ann@example.com"));
+  const api = new ReslopeClient({ baseUrl: server.url, token: process.env.RESLOPE_TOKEN });
+  const before = command === "update" ? await api.createPaste("<p>Ebb</p>") : undefined;
+  const expected = before && (await api.listVersions(before.slug)).currentVersionId;
+  vi.stubEnv("RESLOPE_ONE_SHOT_LIMIT", "1");
+  const file = put(dir, "tide.html", "<html><body>Flood</body></html>");
+  const args = [...before ? ["update", before.slug, file, "--expected-version", expected!] : ["publish", file], "--operation-key", "tide-1", ...access ? ["--visibility", "team"] : [], ...extra, "--json"];
+  async function repeat(send: typeof fetch = fetch) {
+    const out: string[] = [], err: string[] = [];
+    const code = await run(args, { out: line => out.push(line), err: line => err.push(line), stdin: async () => "" },
+      (baseUrl, token) => new ReslopeClient({ baseUrl, token, fetch: send, sleep: async () => {} }));
+    return { code, value: out.length ? JSON.parse(out.join("\n")) : undefined, error: err.length ? JSON.parse(err.at(-1)!).error : undefined };
+  }
+  let commit: (() => Promise<Response>) | undefined;
+  expect((await repeat(async (url, init) => {
+    if (init?.method !== "POST" || !/\/(publications|commit)(\?|$)/.test(String(url))) return fetch(url, init);
+    commit ??= () => fetch(url, { ...init, signal: undefined });
+    if (arrives && server.state.uploads.size) await commit();
+    throw new TypeError("connection lost");
+  })).code).toBe(1);
+  expect(server.state.uploads.size).toBe(arrives ? 0 : 1);
+  const versions = () => [...server.state.sites.values()].flatMap(page => page.versions.map(version => version.id));
+  const writes = (from: number) => server.state.requests.slice(from).filter(row => row.method !== "GET").map(row => row.method + " " + row.path.replace(/ver_\w+/, "ID"));
+  return { repeat, commit: commit!, versions, writes, count: before ? 2 : 1, page: () => [...server.state.sites.values()][0] };
+}
+/** Another machine with the same account and key: it has no record of what was sent. */
+const forget = (dir: string) => rmSync(join(dir, "profile", "uploads"), { recursive: true });
+type Rule = [method: string, path: RegExp, body: unknown, status?: number];
+/** Something between here and the server answers the requests that match. */
+const between = (...rules: Rule[]): typeof fetch => async (url, init) => {
+  const hit = rules.find(([method, path]) => (init?.method ?? "GET") === method && path.test(new URL(String(url)).pathname));
+  return hit ? Response.json(hit[2], { status: hit[3] ?? 200, headers: { "Reslope-Api-Version": "1" } }) : fetch(url, init);
+};
+const lost = { error: "not found" };
+const noAnswer: Rule = ["POST", /\/publications$/, lost, 404], noUpload: Rule = ["GET", /\/uploads\/ver_\w+$/, lost, 404];
+const operation = (body: unknown, status?: number): Rule => ["GET", /\/operations\//, body, status];
+const unknown = { code: 1, value: undefined, error: { message: expect.stringMatching(/cannot confirm/), next: expect.stringMatching(/^reslope --base=\S+ find$/) } };
+
+for (const command of ["publish", "update"] as const) {
+  for (const [way, rules] of [["the saved answer", []], ["the lookup", [noAnswer]]] as [string, Rule[]][])
+    it(command + " --visibility reports the access as it is now, found by " + way, async ({ dir, server }) => {
+      const { repeat, versions, count, page, writes } = await interrupted(dir, server, command, { arrives: true });
+      const from = server.state.requests.length, { slug } = page();
+      expect(await repeat(between(...rules))).toMatchObject({ code: 0, value: { slug, versionId: versions().at(-1), access: "team" } });
+      page().visibility = "unlisted";
+      const changed = await repeat(between(...rules));
+      expect(changed).toMatchObject({ code: 5, value: { slug, access: "unlisted" },
+        error: { code: "partly_done", message: expect.stringContaining("the main link is unlisted now, not team: somebody may have changed it"), next: expect.stringMatching(new RegExp(` access ${slug}$`)) } });
+      const unread = await repeat(between(...rules, ["GET", /\/sharing$/, { error: "no" }, 403]));
+      expect(unread).toMatchObject({ code: 5, error: { message: expect.stringContaining("the access could not be read"), next: expect.stringMatching(new RegExp(` access ${slug}$`)) } });
+      expect(unread.value.access).toBeUndefined();
+      expect(changed.error.message + unread.error.message).not.toMatch(/rerun|same command|unknown/i);
+      expect(page().visibility).toBe("unlisted");
+      expect(versions()).toHaveLength(count);
+      expect(writes(from).filter(row => row !== "POST /api/v1/publications")).toEqual([]);
+    });
+
+  for (const access of [true, false])
+    it(command + (access ? " --visibility" : "") + " on another machine finds what the first one published", async ({ dir, server }) => {
+      const { repeat, versions, count, page } = await interrupted(dir, server, command, { arrives: true, access });
+      forget(dir);
+      for (const _ of [1, 2, 3]) expect(await repeat()).toMatchObject({ code: 0, value: { slug: page().slug } });
+      expect(versions()).toHaveLength(count);
+    });
+
+  it(command + " on another machine does not trust a 404 that is not the server's own", async ({ dir, server }) => {
+    const { repeat, versions, count } = await interrupted(dir, server, command, { arrives: false });
+    forget(dir);
+    expect((await repeat(between(["PUT", /\/files\//, lost, 404]))).code).toBe(1);
+    expect(await repeat(between(noUpload))).toMatchObject(unknown);
+    expect(server.state.uploads.size).toBe(1);
+    expect(versions()).toHaveLength(count - 1);
+  });
+
+  it(command + " --visibility sends the files again when its upload is gone and nothing was published", async ({ dir, server }) => {
+    const { repeat, versions, count, page } = await interrupted(dir, server, command, { arrives: false });
+    server.state.uploads.clear();
+    const done = await repeat();
+    expect(done).toMatchObject({ code: 0, value: { slug: page()?.slug, access: "team" } });
+    expect(page().visibility).toBe("team");
+    expect(versions()).toHaveLength(count);
+    expect(done.value.versionId).toBe(versions().at(-1));
+  });
+
+  it(command + " --visibility publishes no second copy when the outcome cannot be known", async ({ dir, server }) => {
+    const { repeat, versions, count, writes } = await interrupted(dir, server, command, { arrives: true });
+    const from = server.state.requests.length;
+    for (const row of [operation(lost, 404), operation({}), operation({ status: "completed" }), operation({ status: "completed", result: { slug: "bay" } }), operation({ status: "paused" })])
+      expect(await repeat(between(noAnswer, row)), JSON.stringify(row[2])).toMatchObject(unknown);
+    expect(await repeat(between(noAnswer, operation({ error: "The recovery window has expired", code: "operation_expired" }, 410)))).toMatchObject({ code: 1, error: { code: "operation_expired", next: expect.stringMatching(/ find$/) } });
+    expect((await repeat(between(noAnswer, operation({ status: "running", expiresAt: 9 })))).error.message).toMatch(/still running/);
+    expect(writes(from)).toEqual([]);
+    expect(versions()).toHaveLength(count);
+  });
+
+  it(command + " --visibility does not send again while the first request may still arrive", async ({ dir, server }) => {
+    const { repeat, commit, versions, count } = await interrupted(dir, server, command, { arrives: false });
+    expect(await repeat(between(noAnswer, noUpload))).toMatchObject(unknown);
+    expect((await commit()).ok).toBe(true);
+    expect(await repeat()).toMatchObject({ code: 0, value: { versionId: versions().at(-1), access: "team" } });
+    expect(versions()).toHaveLength(count);
+  });
+
+  it(command + " without --visibility sees a publication that ends while it looks", async ({ dir, server }) => {
+    const { repeat, commit, versions, count, page } = await interrupted(dir, server, command, { arrives: false, access: false });
+    let ended = false;
+    const { code, value } = await repeat(async (url, init) => {
+      if (!ended && /\/uploads\/ver_\w+$/.test(String(url))) { ended = true; expect((await commit()).ok).toBe(true); }
+      return fetch(url, init);
+    });
+    expect({ code, ended }).toEqual({ code: 0, ended: true });
+    expect(value.slug).toBe(page().slug);
+    expect(versions()).toHaveLength(count);
+  });
+}
+
+it("says that the server lost the result of a publication it confirmed", async ({ dir, server }) => {
+  const { repeat, versions } = await interrupted(dir, server, "publish", { arrives: true });
+  expect((await repeat()).code).toBe(0);
+  server.state.receipts.clear();
+  expect(await repeat()).toMatchObject({ code: 1, error: { message: expect.stringMatching(/cannot verify/), next: expect.stringMatching(/ find$/) } });
+  expect(versions()).toHaveLength(1);
+});
+
+it("says when nobody knows whether the description was saved", async ({ dir, server }) => {
+  const { repeat, page, versions } = await interrupted(dir, server, "publish", { arrives: true, extra: ["--description", "Low tide"] });
+  expect((await repeat()).code).toBe(0);
+  // The server's operation status has the content only.
+  const { slug, title, kind } = page(), result = { slug, title, kind, url: "/s/" + slug, versionId: versions()[0] };
+  const found = await repeat(between(noAnswer, operation({ status: "completed", expiresAt: 9, result })));
+  expect(found).toMatchObject({ code: 5, value: { access: "team" }, error: { message: expect.stringMatching(/not known whether the description was saved/), next: expect.stringMatching(new RegExp(` info ${slug}$`)) } });
+  expect(found.error.message).not.toMatch(/rerun/i);
+  const shown: string[] = [];
+  expect(await run(["info", slug], { out: line => shown.push(line), err: () => {}, stdin: async () => "" })).toBe(0);
+  expect(shown).toContain("description: Low tide");
 });
