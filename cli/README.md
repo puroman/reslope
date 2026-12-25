@@ -117,6 +117,42 @@ separately from `access` and `visibility`. Never call mixed or public results �
 list, permission error or network failure cannot establish login state. Check `whoami` and choose
 the public catalog explicitly if useful. There is no automatic fallback.
 
+### Filter your library
+
+```bash
+reslope find --folder fld_EXAMPLE --kind document
+reslope find budget --private --sort title      # words in the title
+reslope find --shared-with-me --drafts
+reslope find quarterly report --current         # search the contents, only current work
+reslope find --collection https://your-server/c/TOKEN
+```
+
+These filters list your own artifacts, unless the table says otherwise. They need a personal sign-in, except `--collection`.
+
+| Option | Lists |
+| --- | --- |
+| `--folder ID` | What is in this folder of yours, also what others own |
+| `--unfiled` | Yours that are in no folder |
+| `--pinned` | What you pinned |
+| `--kind document`, `page` or `files` | A PDF, Word or PowerPoint file (`document`); one HTML page (`single` in the list); a page with its files (`folder` in the list) |
+| `--shared`, `--private` | Yours that others can open, or only you |
+| `--shared-with-me` | What others share with you |
+| `--drafts`, `--retired` | Adds drafts, or retired and replaced work, of other people, with `--shared-with-me`, `--folder` or `--public`. Yours are always listed. In a search, `--drafts` is the new name of `--include-drafts` |
+| `--current` | Only for a search with words or `-t`: leaves out drafts and retired or replaced work |
+| `--sort updated` or `title` | Newest change first, or by title |
+| `--collection LINK` | A shared folder or library, by its link or token, also without a sign-in |
+
+- **Combining.** All filters must fit. With them, words are looked for in the title only, and tags of the same group are alternatives.
+  A combination that the server would ignore, such as `--pinned --shared`, exits with 2 and says why. An unknown folder exits with 1.
+- **Pages.** `total` is the number in all. `next` is the command for the next page with the same filters, also printed on stderr.
+- **Whose it is.** `relationship` is `owned`, `shared` or `public`, `authorName` names the owner, and the text says “shared by” or “public, by”.
+  `folder` and `pinned` are yours.
+- **`--collection`** shows everything at once and takes words, `--folder` and `--unfiled`. A link of another server exits with 2 and
+  sends nothing. A link that opens nothing exits with 1 (`collection_unavailable`), one that needs a sign-in with 3. If you
+  are signed in and nothing in it is open to you, `state` is `empty` and the exit code 0.
+
+### Folders and pins
+
 ```bash
 reslope folders list --json
 reslope folders create "Quarterly reports"            # prints the ID

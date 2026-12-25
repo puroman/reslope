@@ -8,7 +8,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 10 | 4 | 6 |
 | Publishing and editing | 20 | 0 | 12 |
-| Finding and reading | 11 | 3 | 17 |
+| Finding and reading | 17 | 3 | 11 |
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 18 | 0 | 16 |
 | Folders, pins, sharing defaults | 21 | 0 | 0 |
@@ -16,7 +16,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 130 | 10 | 88 |
+| **All** | 136 | 10 | 82 |
 
 ## Signing in and accounts
 
@@ -87,11 +87,11 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | List my artifacts | reader | `reslope find` | `reslope_find` |
 | List public artifacts | reader | `reslope find --public` | `reslope_find` |
 | Search text, titles and tags | reader | `reslope find` | `reslope_find` |
-| Search only current work, or include drafts | reader | Not yet | `reslope_find` |
-| Filter by kind, folder, unfiled or pinned; sort by title | reader | Not yet |  |
-| List what others share with me | reader | Not yet |  |
-| List what I share, or keep private | reader | Not yet |  |
-| Find drafts and retired artifacts in my library | reader | Not yet |  |
+| Search only current work, or include drafts | reader | `reslope find --current`, `reslope find --drafts` | `reslope_find` |
+| Filter by kind, folder, unfiled or pinned; sort by title | reader | `reslope find --kind --folder --unfiled --pinned --sort` |  |
+| List what others share with me | reader | `reslope find --shared-with-me` |  |
+| List what I share, or keep private | reader | `reslope find --shared`, `reslope find --private` |  |
+| Find drafts and retired artifacts in my library | reader | `reslope find --drafts --retired` |  |
 | Find work marked as a template | reader | `reslope find --tag` | `reslope_templates` |
 | List tags in use | reader | `reslope tags` | `reslope_tags` |
 | Inspect one artifact: kind, version, files, status | reader | `reslope info` | `reslope_get_artifact` |
@@ -109,7 +109,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Read through a share link | reader | `reslope --share-token` | `reslope_read` |
 | Open a share link from its address alone: what it is, what it allows | reader | Not yet |  |
 | Read through a passcode (main link or share link) | reader | Not yet |  |
-| List a shared folder or library by its link | reader | Not yet |  |
+| List a shared folder or library by its link | reader | `reslope find --collection` |  |
 | Wait for a new version, or for a change of the data | reader | Not yet |  |
 | What may I do with this artifact, and why | reader | Not yet |  |
 | Look at an artifact with the eyes: full screen, phone size, side by side | signed-in person | Only in a browser |  |

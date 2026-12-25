@@ -67,11 +67,11 @@ author | Give an agent on this machine the agent tools | POST /mcp | mcp | -
 reader | List my artifacts | GET /api/v1/me/artifacts | find | reslope_find
 reader | List public artifacts | GET /api/v1/artifacts | find --public | reslope_find
 reader | Search text, titles and tags | GET /api/v1/search | find | reslope_find
-reader | Search only current work, or include drafts | GET /api/v1/search | gap | reslope_find
-reader | Filter by kind, folder, unfiled or pinned; sort by title | GET /api/v1/feed, GET /api/v1/explore | gap | -
-reader | List what others share with me | GET /api/v1/feed | gap | -
-reader | List what I share, or keep private | GET /api/v1/feed | gap | -
-reader | Find drafts and retired artifacts in my library | GET /api/v1/feed | gap | -
+reader | Search only current work, or include drafts | GET /api/v1/search | find --current, find --drafts | reslope_find
+reader | Filter by kind, folder, unfiled or pinned; sort by title | GET /api/v1/feed, GET /api/v1/explore | find --kind --folder --unfiled --pinned --sort | -
+reader | List what others share with me | GET /api/v1/feed | find --shared-with-me | -
+reader | List what I share, or keep private | GET /api/v1/feed | find --shared, find --private | -
+reader | Find drafts and retired artifacts in my library | GET /api/v1/feed | find --drafts --retired | -
 reader | Find work marked as a template | GET /api/v1/search | find --tag | reslope_templates
 reader | List tags in use | GET /api/v1/tags | tags | reslope_tags
 reader | Inspect one artifact: kind, version, files, status | GET /api/v1/artifacts/{slug} | info | reslope_get_artifact
@@ -89,7 +89,7 @@ reader | Open an artifact or version in the browser, or print its address | GET 
 reader | Read through a share link | GET /api/v1/artifacts/{slug}/text | --share-token | reslope_read
 reader | Open a share link from its address alone: what it is, what it allows | GET /api/v1/shares/{token} | gap | -
 reader | Read through a passcode (main link or share link) | POST /api/v1/shares/{token}/unlock, POST /api/v1/artifacts/{slug}/main-sharing/unlock | gap | -
-reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | gap | -
+reader | List a shared folder or library by its link | GET /api/v1/collections/{token} | find --collection | -
 reader | Wait for a new version, or for a change of the data | GET /api/v1/artifacts/{slug}/events | gap | -
 reader | What may I do with this artifact, and why | GET /api/v1/authorization/effective, GET /api/v1/artifacts/{slug}/permissions | gap | -
 signed-in person | Look at an artifact with the eyes: full screen, phone size, side by side | - | exception E8 | -

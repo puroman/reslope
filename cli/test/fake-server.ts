@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
 import type { UploadLimits } from "../src/upload-contract.js";
-import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, DataLimits, Folder, LinkPerson, LiveNextSteps, PackageJob, ShareLink, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
+import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, DataLimits, Folder, LinkPerson, LiveNextSteps, PackageJob, ShareLink, SharedCollection, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 /** `ended` is why the server does not accept the token any more. */
@@ -20,6 +20,7 @@ type Page = {
   officialRevision: number; officialVersionId: string | null;
   /** What an administrator sees and changes. A purged artifact is gone for good. */
   admin?: Partial<AdminArtifact>; purged?: boolean;
+  updatedAt?: number; status?: { draft?: boolean; state?: "retired" | "superseded" };
   mainPolicy?: string; readerAccess?: boolean; followsSharing?: boolean; opens?: Record<string, unknown>[];
 };
 type Link = Omit<ShareLink, "url" | "status" | "hasPasscode"> & { slug: string; token: string; passcode?: string; revoked?: boolean };
@@ -140,6 +141,8 @@ export class Library {
   /** What an artifact follows; without an entry, the defaults of its owner. `source` is a folder ID, "" for the library, or one of these words. */
   followed = new Map<string, Policy & { source: string }>();
   sharingDefault: Policy = { audience: "private", comments: true };
+  /** What each link of a shared folder or library shows to whoever asks. */
+  collections = new Map<string, (identity?: Identity) => SharedCollection>();
   organization = true;
   /** The workspaces of whoever asks, their default one, and their own defaults by workspace. `sharingDefault` is the one of each workspace. */
   memberOf = [{ id: "ws_design", name: "Design" }, { id: "ws_sales", name: "Sales" }];
@@ -236,6 +239,26 @@ export class Library {
       if (words.every(word => match.includes(word))) results.push({ ...listing(page), url: "/s/" + page.slug, snippet: text.slice(0, 100) });
     }
     return json({ query, results: results.slice(0, Number(params.get("limit") ?? 10)) });
+  }
+
+  /** Like the server, it ignores what it does not know, and sends the last page again behind the end. */
+  private feed(params: URLSearchParams, owner: string) {
+    const { folders, assign } = this.filing.get(owner) ?? { folders: [], assign: {} }, pins = this.pins.get(owner) ?? [];
+    const get = (name: string) => params.get(name) ?? "", scope = get("scope"), q = get("q").toLowerCase(), tags = params.getAll("tag");
+    const folder = get("folder") === "unfiled" || folders.some(row => row.id === get("folder")) ? get("folder") : "all", inventory = scope === "owned" || scope === "pinned";
+    const found = [...this.sites.values()].filter(page => {
+      const mine = page.owner === owner, open = page.visibility !== "private", { draft, state } = page.status ?? {};
+      return !page.deleted && ({ owned: mine, collab: !mine && open, feed: mine || open, public: page.visibility === "public", pinned: pins.includes(page.slug) && (mine || open) })[scope]
+        && (mine || inventory || (!draft || get("include_drafts") === "1") && (!state || !!(q || tags.length) || get("include_retired") === "1"))
+        && (folder === "all" || scope === "public" || (assign[page.slug] ?? "unfiled") === folder) && (!["single", "folder", "document"].includes(get("kind")) || page.kind === get("kind"))
+        && (inventory && scope === "pinned" || !get("sharing") || (get("sharing") === "shared") === open) && page.title.toLowerCase().includes(q) && tags.every(tag => page.tags?.includes(tag));
+    }).sort((a, b) => get("sort") === "title" ? a.title.localeCompare(b.title) : (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    const size = [12, 24, 48].find(n => String(n) === get("pageSize")) ?? 12, page = Math.min(Number(get("page")), Math.floor(Math.max(0, found.length - 1) / size));
+    return json({ total: found.length, query: { page, folder }, folders: { folders, assign }, sites: found.slice(page * size, (page + 1) * size).map(row => ({
+      ...listing(row), access: row.visibility, thumbnailVersion: "ver_thumb", relationship: row.owner === owner ? "owned" : row.visibility === "public" ? "public" : "shared",
+      authorName: row.owner?.replace(/^account_|@.*$/g, "") ?? null, pinned: pins.includes(row.slug), updatedAt: row.updatedAt ?? 0,
+      status: { lifecycle: { state: row.status?.state ?? "active" }, official: null, recommended: null, draft: !!row.status?.draft },
+    })) });
   }
 
   private create(input: Submission, owner: string | null) {
@@ -892,6 +915,7 @@ export class Library {
         if (!identity) fail(401, "Please sign in first");
         return json({ owned: [...this.sites.values()].filter(page => !page.deleted && page.owner === owner).map(listing), collaborating: [] });
       case "POST /api/v1/publications": return this.publication(await request.json(), owner);
+      case "GET /api/v1/feed": return this.feed(url.searchParams, owner ?? fail(401, "Please sign in to read the feed", { code: "authentication_required" }));
       case "GET /api/v1/search": return this.search(url.searchParams, owner);
       case "POST /api/v1/artifacts": {
         const input = await submission(request);
@@ -913,6 +937,7 @@ export class Library {
       return json({ status: "completed", result: this.receipts.get(id) });
     }
     if (area === "me" && ["folders", "pins", "sharing"].includes(id)) return this.personal(request, owner ?? fail(401, "Please sign in first"), id, action);
+    if (area === "collections") return json(this.collections.get(id)?.(identity) ?? { state: "unavailable", items: [] });
     if (area === "uploads") return this.transfer(request, url, owner, id, action, tail);
     if (area === "admin") return this.administer(request, url, identity, id, action, tail[0]);
     if (area === "tenants") return this.tenants(request, identity, id, action);
