@@ -1,4 +1,4 @@
-import { createConnections, memoryStores, type Connection, type ConnectionStore, type SecretStore } from "@reslope/connections";
+import { createConnections, memoryStores, type Account, type Connection, type ConnectionStore, type SecretStore } from "@reslope/connections";
 import { shortAddress, type Found } from "./check";
 
 /** One line of the switcher. `title` tells it from all others in one line of text, and `shared` says that the server is there with another account too. */
@@ -8,7 +8,7 @@ export interface Entry { id: string; name: string; address: string; account?: st
 const together = (list: Connection[]) => [...Map.groupBy(list, item => item.baseUrl).values()].flat();
 
 /** The servers in the switcher: those kept between starts, then those added for this run only. The app still clears what it stored for `removed` ones. */
-export async function createServers(store: ConnectionStore, secrets: SecretStore = memoryStores().secrets, removed: string[] = []) {
+export async function createServers(nameOf: (account: Account) => string | undefined, store: ConnectionStore, secrets: SecretStore = memoryStores().secrets, removed: string[] = []) {
   const kept = createConnections({ store, secrets });
   const forThisRun = createConnections(memoryStores());
   /** Removed, while the app still clears what it stored for them. */
@@ -51,10 +51,10 @@ export async function createServers(store: ConnectionStore, secrets: SecretStore
       const ids = new Set((await kept.list()).map(item => item.id)), list = await connections(), seen = new Map<string, number>();
       return list.map(item => {
         const { id, baseUrl, label: name } = item, address = shortAddress(item), others = list.filter(other => other.id !== id);
-        let account = item.account.email ?? item.account.displayName;
+        let account = nameOf(item.account);
         const same = seen.get(baseUrl + " " + account) ?? 0, shared = others.some(other => other.baseUrl === baseUrl);
         seen.set(baseUrl + " " + account, same + 1);
-        // Two guests can have the same name.
+        // Two guests can have the same name, or none.
         if (account && same) account += ` (${same + 1})`;
         const title = [name, others.some(other => other.label === name && other.baseUrl !== baseUrl) && address !== name && address, shared && (account ?? address)];
         return { id, name, address, account, title: title.filter(Boolean).join(" · "), shared, current: id === currentId, saved: ids.has(id) };

@@ -1,5 +1,5 @@
 import { translatorFor } from "@reslope/contracts/i18n";
-import type { Bridge, Screen, State, Trouble } from "./calls";
+import type { Account, Bridge, Screen, State, Trouble } from "./calls";
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
 
@@ -42,7 +42,7 @@ const button = (label: Child, look: string, click: () => void, properties: Prope
   h("button", { type: "button", class: look, click, ...properties }, label);
 
 let state: State = { servers: [], trouble: null, signingIn: null, mac: true };
-let screen: Screen | null = null, menu = false, removing: string | null = null;
+let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
 let form: { address: string; problem?: Problem; shown?: string; release?: string; checking?: boolean } = { address: "" };
 /** Counts the forms, so that an answer for one that was cancelled is dropped. */
 let turn = 0;
@@ -63,7 +63,7 @@ function go(next: typeof screen) {
   if (next !== "sign-in") void app.stopSignIn();
   screen = next;
   menu = false;
-  removing = null;
+  asking = null;
   form = { address: "" };
   draw();
   document.querySelector<HTMLElement>("[data-first]")?.focus();
@@ -163,7 +163,7 @@ function addScreen() {
 }
 
 /** What a sign-in that did not work, or a session that cannot be used, looks like. `declined` and `expired` are one screen in the prototype. */
-function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done">, { name, address, account = "", expected, release, isNew }: Omit<SigningIn, "step">): Child[] {
+function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done">, { name, address, account = "", expected, release, isNew, there }: Omit<SigningIn, "step">): Child[] {
   const say = (drawing: string, tone: string, title: string, text: string) => [glyph(drawing, tone), h("h1", {}, title), h("p", {}, text)];
   const added = isNew ? " " + t("Nothing was added.") : "";
   switch (step) {
@@ -171,7 +171,10 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
       t("{address} said the request was declined or timed out.", { address }) + added);
     case "timed-out": return say("circle-x", "danger", t("Sign-in wasn’t approved"), t("Your browser didn’t come back within ten minutes.") + added);
     case "wrong-account": return say("user-round-check", "warn", t("You signed in as {account}", { account }),
-      t("{name} belongs to {expected} in this app. In the browser, choose Switch account and sign in as that one.", { name, expected: expected ?? "" }));
+      t("This sign-in is for {expected} on {name}. In the browser, choose Switch account and sign in as that one.", { name, expected: expected ?? "" }));
+    case "already-signed-in": return there?.ended
+      ? say("key-round", "warn", t("Your sign-in as {account} has ended", { account }), t("This account on {name} is already in the app. Sign in to it again, or choose another one in the browser.", { name }))
+      : say("user-round-check", "warn", t("You’re already signed in as {account}", { account }), t("This account on {name} is already in the app. In the browser, choose Switch account and sign in as the other one.", { name }));
     case "offline": return say("cloud-off", "warn", t("No answer from {address}", { address }), t("Check the address and your connection. Some servers can only be reached on a company network or VPN."));
     case "busy": return say("circle-alert", "warn", t("{name} is busy", { name }), busyText());
     case "too-old": return say("circle-arrow-up", "warn", release ? t("This server runs Reslope {release}", { release }) : t("This server runs an older Reslope"),
@@ -208,7 +211,7 @@ setInterval(() => {
 const stopped = (step: Extract<Trouble, "busy" | "too-old" | "storage">) =>
   card(...reason(step, { name: "", address: "", ...current(), isNew: false }), h("div", { class: "acts" }, againButton(step, () => void app.retry())));
 
-const signInButton = () => h("button", { type: "button", class: "btn primary", disabled: form.checking, "data-first": true, click: () => void signIn(app.signIn) },
+const signInButton = () => h("button", { type: "button", class: "btn primary", disabled: form.checking, "data-first": true, click: () => void signIn(() => app.signIn(current()?.id ?? "")) },
   form.checking && icon("loader-circle", 16, "spin"), form.checking ? t("Checking…") : t("Sign in"));
 
 function signInScreen() {
@@ -219,11 +222,12 @@ function signInScreen() {
     return card(glyph("globe"), h("h1", {}, t("Sign in to {name}", { name })), h("p", {}, t("Your browser opens {address}. Sign in there and approve full access for Reslope. Then you return here.", { address })),
       h("div", { class: "acts" }, signInButton(), back));
   }
-  const { step, name, address, expected, account = "", release } = now;
+  const { step, name, address, expected, account = "", release, another, there } = now;
   if (step === "starting" || step === "waiting") {
     const open = step === "waiting";
-    return card(glyph("globe"), h("h1", {}, t("Finish signing in in your browser")),
-      h("p", {}, expected ? t("Sign in to {name} as {expected} and approve full access for Reslope. Then you return here.", { name, expected })
+    return card(glyph("globe"), h("h1", {}, another ? t("Add another account on {name}", { name }) : t("Finish signing in in your browser")),
+      h("p", {}, another ? t("Sign in as the other account in your browser and approve full access for Reslope. Then you return here.")
+        : expected ? t("Sign in to {name} as {expected} and approve full access for Reslope. Then you return here.", { name, expected })
         : t("We opened {address} in your browser. Sign in there and approve full access for Reslope. Then you return here.", { address })),
       h("div", { class: "msg", role: "status" }, icon("loader-circle", 16, "spin"), h("span", {}, t("Waiting for your browser…"))),
       h("div", { class: "acts" }, button(t("Open the browser again"), "btn", () => void app.openBrowser(), { "data-first": true, disabled: !open }),
@@ -236,16 +240,22 @@ function signInScreen() {
   if (step === "done") {
     return card(glyph("check", "good"), h("h1", {}, t("Signed in to {name}", { name })),
       h("div", { class: "rows" }, h("div", { class: "row" }, h("i", { class: "who", "aria-hidden": "true" }, [...account][0]?.toUpperCase()),
-        h("div", { class: "main" }, h("b", {}, account), h("small", {}, release ? `${address} · Reslope ${release}` : address)))),
+        h("div", { class: "main wrap" }, h("b", {}, ...breakable(account)), h("small", {}, release ? `${address} · Reslope ${release}` : address)))),
       h("div", { class: "acts" }, button(t("Open {name}", { name }), "btn primary", () => go(null), { "data-first": true })));
+  }
+  if (step === "already-signed-in") {
+    const other = (look: string, first: boolean) => button(t("Try another account"), look, () => void app.signInAgain(), { "data-first": first });
+    return card(...reason(step, now), h("div", { class: "acts" }, ...there?.ended
+      ? [button(t("Sign in again"), "btn primary", () => void signIn(() => app.signIn(there.id)), { "data-first": true }), other("btn", false)]
+      : [other("btn primary", true), there && button(t("Open {name}", { name }), "btn", () => openServer(there.id))]));
   }
   const again = step !== "too-old" && step !== "off";
   return card(...reason(step, now), h("div", { class: "acts" },
     again && againButton(step, () => void app.signInAgain()), again ? back : button(t("Back"), "btn", () => go(null), { "data-first": true })));
 }
 
-function askToRemove(id: string) {
-  removing = id;
+function ask(what: "remove" | "sign-out", id: string) {
+  asking = { id, what };
   draw();
   document.querySelector<HTMLElement>(".dialog button")?.focus();
 }
@@ -258,7 +268,7 @@ function signedOut(expired: boolean) {
       h("p", {}, t("Your session as {account} has expired. The account stays in the menu, and your settings are kept.", { account }))]
     : [glyph("log-out"), h("h1", {}, t("Signed out of {name}", { name })),
       h("p", {}, t("{account} stays in the menu. The artifacts stay on the server.", { account }))],
-  h("div", { class: "acts" }, signInButton(), button(t("Remove"), "btn ghost", () => askToRemove(id))));
+  h("div", { class: "acts" }, signInButton(), button(t("Remove"), "btn ghost", () => ask("remove", id))));
 }
 
 const screens = {
@@ -280,13 +290,28 @@ const screens = {
   storage: () => stopped("storage"),
   servers: () => h("main", { class: "page" }, h("div", { class: "head" }, h("h1", {}, t("Settings"))),
     h("div", { class: "scroll" }, h("div", { class: "col" },
-      h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, t("You sign in to each server separately."))),
+      h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, state.mac ? t("Each account has its own browser session. Sign-ins are kept in the macOS keychain.")
+        : t("Each account has its own browser session. Sign-ins are kept in this computer’s password store."))),
         h("button", { type: "button", class: "btn", "data-first": true, click: () => go("add") }, icon("plus"), t("Add server"))),
-      state.servers.length > 0 && h("div", { class: "rows" }, ...state.servers.map(({ id, name, address, account, title, shared, saved }) => h("div", { class: "row", "data-id": id },
-        h("div", { class: "main" }, h("b", {}, name), h("small", {}, !saved ? t("{address} · until you quit", { address }) : shared && account ? `${address} · ${account}` : address)),
-        button(t("Open"), "btn sm", () => openServer(id)),
-        button(icon("trash"), "btn ghost icon", () => askToRemove(id), { "aria-label": t("Remove {name}", { name: title }) }))))))),
+      ...Map.groupBy(state.servers, ({ address }) => address).values().map(serverSection)))),
 };
+
+/** A server with its accounts. */
+function serverSection(accounts: Account[]) {
+  const [{ id, name, address }] = accounts;
+  return h("section", {}, h("div", { class: "sec" }, h("div", {}, h("h3", {}, name), h("p", {}, address)),
+    h("button", { type: "button", class: "btn sm", "aria-label": t("Add account on {address}", { address }), click: () => void signIn(() => app.addAccount(id)) }, icon("user-plus"), t("Add account"))),
+  h("div", { class: "rows" }, ...accounts.map(({ id, account, title, signedIn, saved }) => {
+    const person = signedIn !== undefined, who = account ?? t("No account");
+    const about = person ? signedIn ? t("Signed in") : t("Signed out") : saved ? "" : t("Until you quit");
+    const act = (label: string, look: string, named: string, click: () => void) => button(label, look + " sm", click, { "aria-label": named });
+    return h("div", { class: "row", "data-id": id }, h("i", { class: "who", "aria-hidden": "true" }, person ? [...who][0].toUpperCase() : icon("server", 14)),
+      h("div", { class: "main wrap" }, h("b", {}, ...breakable(who)), about && h("small", {}, about)),
+      person && !signedIn ? act(t("Sign in"), "btn", t("Sign in to {name}", { name: title }), () => void signIn(() => app.signIn(id))) : act(t("Open"), "btn", t("Open {name}", { name: title }), () => openServer(id)),
+      signedIn && act(t("Sign out"), "btn ghost", t("Sign out of {name}", { name: title }), () => ask("sign-out", id)),
+      button(icon("trash"), "btn ghost icon", () => ask("remove", id), { "aria-label": t("Remove {name}", { name: title }) }));
+  })));
+}
 
 function strip() {
   const server = current();
@@ -297,10 +322,12 @@ function strip() {
   // Two servers can have the same name, and then only the address tells them apart.
   const namesake = server && state.servers.some(({ name, address }) => name === server.name && address !== server.address);
   const about = !server ? [] : server.account ? [namesake && server.address, server.account] : [server.address];
-  return h("header", { class: "strip" }, h("button", { type: "button", class: "switch", title: server?.title, "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
+  return h("header", { class: "strip" }, h("button", { type: "button", class: "switch", title: server && inFull(server), "aria-haspopup": "menu", "aria-expanded": String(menu), click: () => toggleMenu(!menu) },
     h("b", {}, server?.name ?? t("No server yet")), ...about.map(text => text && text !== server!.name && h("span", {}, text)), icon("chevrons-up-down", 14)));
 }
 
+/** For the tooltip, because the strip and the menu cut off what is too long. */
+const inFull = ({ name, address, account }: Account) => [name, address !== name && address, account].filter(Boolean).join(" · ");
 /** A long account goes on in the next line at its "@". */
 const breakable = (account: string): Child[] => account.split(/(?=@)/).flatMap((part, index) => index ? [h("wbr"), part] : [part]);
 
@@ -309,12 +336,13 @@ function switcher() {
   const item = (name: string, label: string, click: () => void, hint?: string) =>
     h("button", { type: "button", role: "menuitem", click }, icon(name), h("span", {}, label), hint && h("kbd", {}, hint));
   return h("div", { class: "menu", role: "menu", "aria-label": t("Servers"), keydown: moveInMenu },
-    ...state.servers.flatMap(({ id, name, address, account, title, shared, current }, index, list) => {
+    ...state.servers.flatMap((server, index, list) => {
+      const { id, name, address, account, title, shared, current } = server;
       const about = address !== name && h("small", {}, address);
       return [
         // A server with several accounts stands once above them.
         shared && list[index - 1]?.address !== address && h("div", { class: "server", role: "presentation" }, h("b", {}, name), about),
-        h("button", { type: "button", class: shared ? "conn under" : "conn", role: "menuitemradio", "data-id": id, "aria-checked": String(current), "aria-label": shared && title,
+        h("button", { type: "button", class: shared ? "conn under" : "conn", role: "menuitemradio", "data-id": id, "aria-checked": String(current), "aria-label": shared && title, title: inFull(server),
           click: () => openServer(id) },
         icon("check", 16, current ? "on" : "off"), h("span", { class: "what" }, ...shared ? [h("span", {}, ...breakable(account ?? address))] : [h("b", {}, name), about]),
         index < 9 && h("kbd", {}, key + (index + 1))),
@@ -335,21 +363,27 @@ function moveInMenu(event: Event) {
   if (next !== undefined) items.at(next % items.length)?.focus();
 }
 
-function removeDialog() {
-  const server = state.servers.find(({ id }) => id === removing);
-  if (!server) return null;
+function dialog() {
+  const server = state.servers.find(({ id }) => id === asking?.id);
+  if (!asking || !server) return null;
+  const { id, name, address, account, shared, signedIn } = server, { what } = asking, out = what === "sign-out", person = signedIn !== undefined;
   const close = () => {
-    removing = null;
+    asking = null;
     draw();
-    document.querySelector<HTMLElement>(`[data-id="${server.id}"] .icon`)?.focus();
+    document.querySelector<HTMLElement>(`[data-id="${id}"] ${out ? ".btn.ghost" : ".icon"}`)?.focus();
   };
-  return h("div", { class: "scrim" }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "remove" },
-    h("div", { class: "body" }, h("h2", { id: "remove" }, t("Remove {name}?", { name: server.name })), h("p", { class: "lead" }, server.address), server.shared && server.account && h("p", { class: "lead" }, server.account),
-      h("ul", {}, h("li", {}, icon("server"), t("The artifacts stay on the server.")),
-        h("li", {}, icon("trash"), t("What this app stored for this server on this computer is removed too, such as your sign-in and cookies.")))),
-    h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(t("Remove"), "btn danger", () => {
+  const point = (drawing: string, text: string) => h("li", {}, icon(drawing), text);
+  return h("div", { class: "scrim" }, h("div", { class: "dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "asks" },
+    h("div", { class: "body" }, h("h2", { id: "asks" }, out ? t("Sign out of {name}?", { name }) : person ? t("Remove this {name} account?", { name }) : t("Remove {name}?", { name })),
+      h("p", { class: "lead" }, ...person && account ? breakable(account) : [address]), person && h("p", { class: "lead" }, address),
+      h("ul", {}, point("server", t("The artifacts stay on the server.")),
+        out ? point("users", t("The account stays in the menu."))
+          : point("trash", person ? t("What this app stored for this account on this computer is removed too, such as your sign-in and cookies.")
+            : t("What this app stored for this server on this computer is removed too, such as your sign-in and cookies.")),
+        !out && person && point("users", shared ? t("Your other accounts stay.") : t("It is the only account on {name} here, so the server leaves the app too.", { name })))),
+    h("div", { class: "acts" }, button(t("Cancel"), "btn", close), button(out ? t("Sign out") : t("Remove"), out ? "btn primary" : "btn danger", () => {
       close();
-      void app.remove(server.id);
+      void (out ? app.signOut(id) : app.remove(id));
     }))));
 }
 
@@ -357,14 +391,14 @@ const focusFirst = () => document.querySelector<HTMLElement>("[data-first]")?.fo
 let covered = false, drawn: ReturnType<typeof showing> = null, drawnStep: Step | undefined;
 /** Parts that look the same stay in place, so that a message from the main process does not take a click or the focus away. */
 function draw() {
-  const name = showing(), dialog = removeDialog();
+  const name = showing(), asks = dialog();
   // Without a screen its place stays, so that the menu keeps its own when a screen comes or goes.
   const under = [strip(), name ? screens[name]() : h("div")];
   // The cards of two servers can look the same, and the buttons of each mean its own server.
   if (!screen) under[1].setAttribute("data-server", current()?.id ?? "");
-  if (dialog) for (const part of under) part.setAttribute("inert", "");
+  if (asks) for (const part of under) part.setAttribute("inert", "");
   document.documentElement.toggleAttribute("data-mac", state.mac);
-  const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(dialog ? [dialog] : [])];
+  const parts = [...under, ...(menu ? [h("div", { class: "away", click: () => toggleMenu(false) }), switcher()] : []), ...(asks ? [asks] : [])];
   countDown();
   const old = [...document.body.children];
   for (const [index, part] of parts.entries()) {
@@ -384,7 +418,7 @@ function draw() {
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   if (menu) toggleMenu(false);
-  else if (removing) document.querySelector<HTMLElement>(".dialog button")?.click();
+  else if (asking) document.querySelector<HTMLElement>(".dialog button")?.click();
   else if (screen) go(null);
 });
 app.onShow(next => go(next));

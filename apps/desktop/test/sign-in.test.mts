@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,9 +93,9 @@ async function enterAddress(address = server.address) {
   await press("Continue");
 }
 /** Waits until the app has opened the browser once more than `count` times. */
-async function browserOpens(count = 0) {
+async function browserOpens(count = 0, title = "Finish signing in in your browser") {
   await eventually(() => opened.length, count + 1);
-  await eventually(() => shows("h1"), "Finish signing in in your browser");
+  await eventually(() => shows("h1"), title);
   return opened.at(-1)!;
 }
 const redirectOf = (address: string) => {
@@ -853,7 +853,7 @@ it("starts no sign-in to a server that was removed meanwhile", async () => {
     await press("Sign in");
     await eventually(() => held.length, 1);
     await press("Remove");
-    await eventually(() => shows(".dialog h2"), "Remove Reslope?");
+    await eventually(() => shows(".dialog h2"), "Remove this Reslope account?");
     await press("Remove");
     await eventually(() => shows("h1"), "Welcome to Reslope");
     held[0].writeHead(400, { "content-type": "application/json" }).end('{"error":"invalid_grant"}');
@@ -1012,25 +1012,35 @@ async function show(view: number, wait = true) {
   await ask("menu", "Servers", "Reslope · " + emails[view - 1]);
   if (wait) await eventually(() => shows(".switch"), "Reslope " + emails[view - 1]);
 }
-/** Starts the app with both accounts on the server. Nothing in the app adds the second one yet, so it comes from a profile of its own. */
+/** Signs in to the server with one account, then adds the other. Returns their browsers. */
 async function startWithTwo() {
   await startFresh();
-  const owner = await signIn(), first = profile;
-  await startFresh();
-  const other = await signIn("collaborator"), [added] = listed();
-  await stop();
-  cpSync(join(profile, "sign-ins"), join(first, "sign-ins"), { recursive: true });
-  profile = first;
-  const path = join(profile, "servers.json"), list = JSON.parse(readFileSync(path, "utf8"));
-  list.connections.push(added);
-  writeFileSync(path, JSON.stringify(list));
-  await start();
-  await eventually(() => shows(".switch"), "Reslope " + emails[0]);
+  const owner = await signIn(), other = server.browser("collaborator");
+  await press("Open Reslope");
   await showsPage(1, "Owned 13");
-  await show(2);
+  await fetch(await other.approve(await addAccount()));
+  await eventually(() => shows("h1"), "Signed in to Reslope");
+  await press("Open Reslope");
+  await eventually(() => shows(".switch"), "Reslope " + emails[1]);
   await showsPage(2, "Collaborator handoff");
   return [owner, other];
 }
+/** Opens Settings from wherever the app is. */
+async function openSettings() {
+  await ask("menu", "Servers", "Add server");
+  await ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
+  await eventually(() => shows("h1"), "Settings");
+}
+/** Starts a sign-in to another account. Returns the address for the browser. */
+async function addAccount() {
+  const count = opened.length;
+  await openSettings();
+  await press("Add account on " + host());
+  return browserOpens(count, "Add another account on Reslope");
+}
+/** The accounts in Settings, with what each says and offers. */
+const accounts = () => ask("run", 0, `[...document.querySelectorAll(".row")].map(row => [...row.querySelectorAll("b, small, .btn:not(.icon)")].map(({ innerText }) => innerText).join(" "))`);
+const signedInRow = " Signed in Open Sign out", signedOutRow = " Signed out Sign in";
 
 it("keeps two accounts on one server apart, and says which one is shown", async () => {
   await startWithTwo();
@@ -1164,4 +1174,144 @@ it("gives an uploaded page no cookie, storage, person or message, whichever acco
       assert.deepEqual(await ask("run", view, "[window.told, window.overheard ?? null]"), [{ heard: [], cookie: "refused", storage: "refused", me: "refused" }, null]);
     }
   } finally { server.answerInstead(null); }
+});
+
+it("shows every account in Settings, and adds one that is there already only once", async () => {
+  const [owner] = await startWithTwo(), rows = [emails[0] + signedInRow, emails[1] + signedInRow], there = "You’re already signed in as " + emails[0];
+  await openSettings();
+  assert.deepEqual(await accounts(), rows);
+  assert.equal(await shows("section .sec"), `Reslope ${host()} Add account`);
+  await owner.signIn();
+  const mine = await owner.connections(), ids = listed().map(({ id }) => id);
+
+  let address = await addAccount();
+  assert.equal(new URL(address).searchParams.get("switch_account"), "1");
+  await fetch(await owner.approve(address));
+  await eventually(() => shows("h1"), there);
+  await eventually(owner.connections, mine);
+  const count = opened.length;
+  await press("Try another account");
+  address = await browserOpens(count, "Add another account on Reslope");
+  await fetch(await owner.approve(address));
+  await eventually(() => shows("h1"), there);
+  await press("Open Reslope");
+  await eventually(() => shows(".switch"), "Reslope " + emails[0]);
+  assert.equal(await personIn(1), emails[0]);
+
+  // The server ends the sign-in, and the app has not noticed yet.
+  for (const { id } of await owner.connections()) await owner.disconnect(id);
+  await fetch(await owner.approve(await addAccount()));
+  await eventually(() => shows("h1"), `Your sign-in as ${emails[0]} has ended`);
+  const before = opened.length;
+  await press("Sign in again");
+  address = await browserOpens(before);
+  assert.match(await shows(), new RegExp(`as ${emails[0]}`));
+  await fetch(await owner.approve(address));
+  await eventually(() => shows("h1"), "Signed in to Reslope");
+  await openSettings();
+  assert.deepEqual([await accounts(), listed().map(({ id }) => id)], [rows, ids]);
+});
+
+it("leaves the first account as it is when adding another one does not work out", async () => {
+  await startFresh();
+  const owner = await signIn(), other = server.browser("collaborator"), session = "/api/v1/auth/app-session";
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await owner.signIn();
+  await other.signIn();
+  const mine = await owner.connections(), theirs = await other.connections(), list = listed();
+  async function unchanged() {
+    await eventually(other.connections, theirs);
+    await eventually(listed, list);
+    await eventually(kept, 1);
+    assert.deepEqual([await owner.connections(), await personIn(1), leftToDo()], [mine, emails[0], false]);
+  }
+  let address = await addAccount();
+  assert.equal((await fetch(redirectOf(address) + "?code=1&state=wrong")).status, 404);
+  assert.equal(await shows("h1"), "Add another account on Reslope");
+  await fetch(await other.approve(address, "deny"));
+  await eventually(() => shows("h1"), "Sign-in wasn’t approved");
+  assert.match(await shows(), /Nothing was added\./);
+  await unchanged();
+  const count = opened.length;
+  await press("Try again");
+  address = await browserOpens(count, "Add another account on Reslope");
+  await press("Cancel");
+  await eventually(() => listens(address), null);
+  await eventually(() => shows("h1"), null);
+  await unchanged();
+
+  // The person has approved, and cancels while the session opens.
+  const back = await other.approve(await addAccount()), held: ServerResponse[] = [];
+  server.answerInstead((path, response) => path === session && !!held.push(response));
+  try {
+    await fetch(back);
+    await eventually(() => held.length > 0, true);
+    await press("Cancel");
+    server.answerInstead((path, response) => path === session && !!response.destroy());
+    for (const response of held) response.destroy();
+    await eventually(kept, 1);
+  } finally { server.answerInstead(null); }
+  await unchanged();
+  await stop();
+  await start();
+  await showsPage(1, "Owned 13");
+  await unchanged();
+});
+
+it("signs one account out in Settings, and signs in to it again after a restart", async () => {
+  const [owner, other] = await startWithTwo(), named = "Reslope · " + emails[0];
+  await owner.signIn();
+  await other.signIn();
+  const mine = await owner.connections(), theirs = await other.connections(), rows = [emails[0] + signedOutRow, emails[1] + signedInRow];
+  await openSettings();
+  await press("Sign out of " + named);
+  await eventually(() => shows(".dialog .body"), `Sign out of Reslope? ${emails[0]} ${host()} The artifacts stay on the server. The account stays in the menu.`);
+  await press("Cancel");
+  assert.deepEqual([await shows(".dialog"), await accounts()], [null, [emails[0] + signedInRow, rows[1]]]);
+  await press("Sign out of " + named);
+  await press("Sign out");
+  await eventually(accounts, rows);
+  await eventually(kept, 1);
+  await eventually(async () => (await owner.connections()).length, mine.length - 1);
+  assert.deepEqual([await other.connections(), await personIn(2), listed().length], [theirs, emails[1], 2]);
+  assert.deepEqual(await ask("jar", 1), []);
+
+  await stop();
+  await start();
+  await showsPage(1, "Collaborator handoff");
+  await openSettings();
+  assert.deepEqual(await accounts(), rows);
+  const count = opened.length;
+  await press("Sign in to " + named);
+  const address = await browserOpens(count);
+  assert.match(await shows(), new RegExp(`as ${emails[0]}`));
+  await fetch(await owner.approve(address));
+  await eventually(() => shows("h1"), "Signed in to Reslope");
+  await openSettings();
+  assert.deepEqual(await accounts(), [emails[0] + signedInRow, rows[1]]);
+});
+
+it("removes one account and then the last one, and the server with it", async () => {
+  const [owner, other] = await startWithTwo();
+  await owner.signIn();
+  await other.signIn();
+  const mine = await owner.connections(), theirs = await other.connections();
+  await openSettings();
+  await press("Remove Reslope · " + emails[0]);
+  await eventually(async () => (await shows(".dialog"))?.startsWith(`Remove this Reslope account? ${emails[0]} ${host()} `), true);
+  assert.match(await shows(".dialog"), /Your other accounts stay\./);
+  await press("Remove");
+  await eventually(accounts, [emails[1] + signedInRow]);
+  await eventually(() => listed().map(({ account }) => account.email), [emails[1]]);
+  assert.deepEqual([(await owner.connections()).length, await other.connections(), await personIn(2)], [mine.length - 1, theirs, emails[1]]);
+  await press("Remove Reslope");
+  assert.match(await shows(".dialog"), /It is the only account on Reslope here, so the server leaves the app too\./);
+  await press("Remove");
+  await eventually(listed, []);
+  assert.equal(await shows("section"), null);
+  await press("Back");
+  await eventually(() => shows("h1"), "Welcome to Reslope");
+  await eventually(kept, 0);
+  assert.deepEqual([(await other.connections()).length, leftToDo(), await ask("jar", 2)], [theirs.length - 1, false, []]);
 });
