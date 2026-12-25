@@ -211,13 +211,11 @@ it("an entry of a list is one value, spelled as the server stores it", async ({ 
     ...[5, 6].map(i => expect.stringMatching(new RegExp(`^settings\\.signInDomains\\[${i}\\]: must be text`))), expect.stringMatching(/^settings\.signInEmails\[0\]: .*comma/)]);
 });
 
-it("a number is written in plain digits, because YAML changes others without a word", async ({ dir, server }) => {
-  save(server.state, "auditRetentionDays", 0); save(server.state, "notificationRetentionDays", 9);
-  for (const [key, number] of [["auditRetentionDays", "1e-400"], ["auditRetentionDays", "-0"], ["auditRetentionDays", "00"], ["auditRetentionDays", "0.0"], ["notificationRetentionDays", "9.0000000000000001"], ["notificationRetentionDays", "09"], ["notificationRetentionDays", "0x9"], ["notificationRetentionDays", "+9"], ["auditRetentionDays", "9007199254740993"], ["notificationRetentionDays", "-9"], ["notificationRetentionDays", "9.5"]])
-    expect(await problems(server, dir, `version: 1\n# ${key}: 0 or 9\nsettings:\n  ${key}: ${number}`), number).toEqual([expect.stringMatching(new RegExp(`^settings\\.${key}: .*plain digits`))]);
-  for (const version of ["1.00000000000000001", "0x1", "01"]) expect((await problems(server, dir, "version: " + version))[0], version).toMatch(/^version: /);
-  for (const text of ["version: 1\nsettings:\n  notificationRetentionDays: 9 # days\n  'auditRetentionDays' :   0", '{"version":1,"settings":{"notificationRetentionDays":9,"auditRetentionDays":0}}', "version: 1\r\nsettings: {notificationRetentionDays: 9, auditRetentionDays: 0}\r\n"])
-    expect(await diff(server, dir, text), text).toMatchObject({ code: 0, value: { differences: [] } });
+it("a number counts as YAML reads it, and must be whole and safe", async ({ dir, server }) => {
+  save(server.state, "auditRetentionDays", 10);
+  for (const number of ["10", "010", "1e1", "0xA"]) expect(await diff(server, dir, `version: 1\nsettings: {auditRetentionDays: ${number}}`), number).toMatchObject({ code: 0, value: { differences: [] } });
+  expect((await diff(server, dir, "version: 1\nsettings: {auditRetentionDays: 1e-400}")).value.differences).toEqual([expect.objectContaining({ file: 0, server: 10 })]);
+  for (const number of ["-9", "9.5", ".nan", ".inf", "9007199254740993"]) expect(await problems(server, dir, `version: 1\nsettings: {auditRetentionDays: ${number}}`), number).toEqual([expect.stringMatching(/^settings\.auditRetentionDays: must be a whole number/)]);
 });
 
 it("an address that the server stores with white space or not at all passes export and diff", async ({ dir, server }) => {
