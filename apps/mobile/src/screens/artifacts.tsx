@@ -1,96 +1,114 @@
-import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useData, type Artifact, type Library } from "@/data";
+import { shortAddress } from "@reslope/connections/check";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState, type ReactNode } from "react";
+import { FlatList, PixelRatio, Platform, Text, useWindowDimensions, View } from "react-native";
+import { useData, type Artifact, type Folder, type Library } from "@/data";
 import { t } from "@/i18n";
-import { ArtifactCard, PinnedCard } from "@/parts/artifact-card";
-import { Button } from "@/parts/button";
+import { ArtifactCard, ArtifactRow, PinnedCard } from "@/parts/artifact-card";
 import { Centered } from "@/parts/centered";
 import { coverQueue } from "@/parts/cover-queue";
-import { useTopSpace } from "@/parts/header";
+import { FolderGap, FolderRow } from "@/parts/folder-row";
+import { Line } from "@/parts/line";
 import { Message } from "@/parts/message";
+import { Tabs } from "@/parts/tabs";
+import { changesFor, pinsOf } from "@/pins";
 import { useFeed } from "@/screens/feed";
-import { useColors } from "@/theme";
+import { List } from "@/screens/list";
 
 const slugOf = ({ slug }: Artifact) => slug;
+const idOf = ({ id }: Folder) => id;
+/** Between two columns. */
+const gap = 14;
 const Gap = () => <View className="h-5.5" />;
 
-/** The artifacts of a library, newest first, with the pinned ones on a shelf above them. */
-export function Artifacts({ library }: { library: Library }) {
-  const { openInBrowser } = useData(), { name } = library;
-  const { bottom } = useSafeAreaInsets(), top = useTopSpace(), colors = useColors();
-  const space = Platform.OS === "ios" ? { top: 0, bottom: 0 } : { top, bottom };
-  const { pinned, artifacts, next, refreshing, problem, stuck, missed, round, refresh, more, moreAgain, scrolled } = useFeed(library);
-  const [read, setRead] = useState(0);
+/** Leaves the message two lines at most. */
+function short(title: string) {
+  const letters = [...title], most = Math.floor(60 / PixelRatio.getFontScale());
+  return letters.length > most ? `${letters.slice(0, most - 1).join("").trimEnd()}…` : title;
+}
+
+/** The server's address as Settings shows it. */
+const hostOf = ({ baseUrl, insecure }: Library) => shortAddress({ baseUrl, allowInsecureHttp: insecure });
+
+/** What every list of artifacts gives to its cards: where they lead, what their menu does, and pictures for those on the screen. */
+function useCards(library: Library, folder?: string) {
+  const { openInBrowser, readArtifacts, setPinned, share } = useData();
+  const [pins] = useState(() => pinsOf(library.id)), [changes] = useState(() => changesFor(pins, folder === undefined));
+  const feed = useFeed((page, signal) => readArtifacts(library, page, signal, folder), slugOf, changes);
+  const [message, setMessage] = useState<{ text: string; key: number }>();
   const [queue] = useState(coverQueue);
   const [[lookAtList, lookAtShelf]] = useState(() => ["list", "shelf"].map(list => ({ viewableItems }: { viewableItems: { item: Artifact }[] }) => queue.look(list, viewableItems.map(({ item }) => item.slug))));
-  const open = useCallback(({ page }: Artifact) => openInBrowser(library.baseUrl, page), [openInBrowser, library.baseUrl]);
-  const card = { library, queue, round, onPress: open };
-  const pull = <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} colors={[colors["accent-text"]]} progressBackgroundColor={colors.card} />;
+  const onPress = useCallback(({ page }: Artifact) => openInBrowser(library.baseUrl, page), [openInBrowser, library.baseUrl]);
+  const onShare = useCallback(({ title, page }: Artifact) => share(title, library.baseUrl + page), [share, library.baseUrl]);
+  const onPin = useCallback((artifact: Artifact) => void pins.set(artifact, !artifact.pinned, on => setPinned(library, artifact, on)), [pins, setPinned, library]);
+  // Only the page on top says it: the one where the person pinned can be closed by then.
+  useFocusEffect(useCallback(() => {
+    const look = () => {
+      const failed = pins.takeFailed(), title = failed && short(failed.artifact.title);
+      if (title !== undefined) setMessage({ key: Date.now(), text: failed!.pinned ? t("Couldn’t pin “{title}”", { title }) : t("Couldn’t unpin “{title}”", { title }) });
+    };
+    look();
+    return pins.subscribe(look);
+  }, [pins]));
+  return {
+    feed, lookAtList, lookAtShelf, card: { library, queue, round: feed.round, onPress, onPin, onShare },
+    said: message && <Message key={message.key} text={message.text} onDone={() => setMessage(undefined)} />,
+  };
+}
 
-  if (problem) {
-    const again = <Button label={t("Try again")} busy={refreshing} onPress={() => void refresh()} />;
-    return problem === "offline"
-      ? <Centered icon="no-answer" title={t("{name} can’t be reached", { name })} text={t("Your phone may be offline, or the server may be down.")}>{again}</Centered>
-      : <Centered kind="problem" icon="problem" title={t("{name} didn’t open", { name })} text={t("The server had a problem. Try again in a moment.")}>{again}</Centered>;
-  }
-  if (!pinned) return <Loading />;
-  const message = missed > read && <Message key={missed} text={t("No answer from {name}", { name })} onDone={() => setRead(missed)} />;
-  if (!pinned.length && !artifacts.length && next === undefined) return (
-    <>
-      <Centered icon="empty" title={t("Nothing here yet")} text={t("Publish from your agent, or share a file to Reslope from another app.")} refreshControl={pull} />
-      {message}
-    </>
-  );
+/** The artifacts of a library, newest first, with the pinned ones on a shelf above them, and beside them the person's folders. */
+export function Artifacts({ library, onFolder }: { library: Library; onFolder: (folder: Folder) => void }) {
+  const { feed, lookAtList, lookAtShelf, card, said } = useCards(library), { pinned = [], items, next } = feed;
+  const { twoColumns } = useData(), { width } = useWindowDimensions();
+  // The last one of an odd number is as wide as the others.
+  const half = twoColumns ? (width - 32 - gap) / 2 : undefined;
+  const [tab, setTab] = useState(0);
+  // The folders load when somebody first looks at them.
+  const [visited, setVisited] = useState(false);
+  // Without any artifact there is nothing to put into a folder either.
+  const tabs = (pinned.length > 0 || items.length > 0 || next !== undefined)
+    && <Tabs names={[t("All"), t("Folders")]} current={tab} onChange={index => { setTab(index); setVisited(true); }} />;
+  const inside = Platform.OS === "ios" && tabs, inFolders = Boolean(tabs) && tab === 1;
   return (
     <>
-      <FlatList
-        data={artifacts}
-        keyExtractor={slugOf}
-        renderItem={({ item }) => <ArtifactCard artifact={item} {...card} />}
-        ItemSeparatorComponent={Gap}
-        ListHeaderComponent={pinned.length ? (
-          <View className="mb-5.5">
-            <Text accessibilityRole="header" className="mb-2 text-[17px]/[22px] font-semibold text-foreground">{t("Pinned")}</Text>
-            <FlatList horizontal className="-mx-4" contentContainerClassName="gap-3 px-4" showsHorizontalScrollIndicator={false} data={pinned} keyExtractor={slugOf}
-              renderItem={({ item }) => <PinnedCard artifact={item} {...card} />} onViewableItemsChanged={lookAtShelf} />
-          </View>
-        ) : undefined}
-        ListFooterComponent={next === undefined ? undefined : (
-          <View className="min-h-18 items-center justify-center pt-5.5">
-            {stuck ? (
-              <Pressable accessibilityRole="button" onPress={() => void moreAgain()} className="min-h-12 flex-row flex-wrap items-center justify-center gap-x-1.5 active:opacity-60">
-                <Text className="text-base text-text-secondary">{t("The rest didn’t load.")}</Text>
-                <Text className="text-base font-medium text-foreground">{t("Try again")}</Text>
-              </Pressable>
-            ) : <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" />}
-          </View>
-        )}
-        className="flex-1"
-        contentContainerStyle={{ paddingTop: space.top + 14, paddingHorizontal: 16, paddingBottom: space.bottom + 24 }}
-        // An iPhone puts the spinner below its header only if the system itself keeps that space free.
-        contentInsetAdjustmentBehavior="automatic"
-        refreshControl={pull}
-        onEndReached={() => void more()}
-        onEndReachedThreshold={2}
-        onViewableItemsChanged={lookAtList}
-        onScroll={({ nativeEvent }) => scrolled(nativeEvent.contentOffset.y > 80)}
-        scrollEventThrottle={100}
-        initialNumToRender={4}
-        maxToRenderPerBatch={4}
-        windowSize={7}
-      />
-      {message}
+      {!inside && tabs}
+      <View className="flex-1">
+        <Pane shown={!inFolders}>
+          <List key={half ? "two" : "one"} library={library} feed={feed} tabs={inside} quiet={Boolean(said)} keyExtractor={slugOf}
+            item={artifact => half ? <View style={{ width: half }}><ArtifactCard artifact={artifact} half {...card} /></View> : <ArtifactCard artifact={artifact} {...card} />}
+            {...(half && { numColumns: 2, columnWrapperStyle: { gap } })}
+            ItemSeparatorComponent={Gap} onViewableItemsChanged={lookAtList}
+            empty={pull => <Centered icon="empty" title={t("Nothing here yet")} text={t("Publish from your agent, or share a file to Reslope from another app.")} refreshControl={pull} />}
+            shelf={pinned.length > 0 && (
+              <View className="mb-5.5">
+                <Text accessibilityRole="header" className="mb-2 text-[17px]/[22px] font-semibold text-foreground">{t("Pinned")}</Text>
+                <FlatList horizontal className="-mx-4" contentContainerClassName="gap-3 px-4" showsHorizontalScrollIndicator={false} data={pinned} keyExtractor={slugOf}
+                  renderItem={({ item }) => <PinnedCard artifact={item} {...card} />} onViewableItemsChanged={lookAtShelf} />
+              </View>
+            )} />
+        </Pane>
+        {visited && <Pane shown={inFolders}><Folders library={library} tabs={inside} quiet={Boolean(said)} onFolder={onFolder} /></Pane>}
+        {said}
+      </View>
     </>
   );
 }
 
-/** Nothing at first: most lists are there before anybody misses them. */
-function Loading() {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), 500);
-    return () => clearTimeout(timer);
-  }, []);
-  return <View className="flex-1 items-center justify-center">{slow && <ActivityIndicator accessibilityLabel={t("Loading…")} colorClassName="accent-text-secondary" />}</View>;
+/** One of the lists. The other one stays below, unseen, so that it is where the person left it. Without `collapsable` an iPhone
+    takes the list out and puts it back each time, which moves it by the height of the header. */
+const Pane = ({ shown, children }: { shown: boolean; children: ReactNode }) =>
+  <View collapsable={false} aria-hidden={!shown} pointerEvents={shown ? "auto" : "none"} className={`absolute inset-0 ${shown ? "" : "opacity-0"}`}>{children}</View>;
+
+function Folders({ library, tabs, quiet, onFolder }: { library: Library; tabs: ReactNode; quiet: boolean; onFolder: (folder: Folder) => void }) {
+  const { readFolders } = useData();
+  const feed = useFeed((_, signal) => readFolders(library, signal), idOf), last = feed.items.length - 1;
+  return <List library={library} feed={feed} tabs={tabs} quiet={quiet} wide keyExtractor={idOf} ItemSeparatorComponent={FolderGap} empty={{ title: t("No folders yet"), text: t("You can create them at {host}", { host: hostOf(library) }) }}
+    item={folder => <FolderRow folder={folder} first={folder === feed.items[0]} last={folder === feed.items[last]} onPress={onFolder} />} />;
+}
+
+/** The artifacts in one folder. */
+export function FolderArtifacts({ library, folder }: { library: Library; folder: string }) {
+  const { feed, lookAtList, card, said } = useCards(library, folder);
+  return <><List library={library} feed={feed} quiet={Boolean(said)} wide keyExtractor={slugOf} ItemSeparatorComponent={Line} onViewableItemsChanged={lookAtList} empty={{ title: t("This folder is empty"), text: t("You can add artifacts to it at {host}", { host: hostOf(library) }) }}
+    item={artifact => <ArtifactRow artifact={artifact} {...card} />} />{said}</>;
 }

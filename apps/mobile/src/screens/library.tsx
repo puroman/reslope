@@ -1,7 +1,7 @@
 import { shortAddress } from "@reslope/connections/check";
 import { useState } from "react";
 import { View } from "react-native";
-import { tellApart, useData, type Library as Shown } from "@/data";
+import { tellApart, useData, type Folder, type Library as Shown } from "@/data";
 import { t } from "@/i18n";
 import { Button } from "@/parts/button";
 import { Centered } from "@/parts/centered";
@@ -19,10 +19,11 @@ interface Props {
   signedIn?: boolean;
   onAccount: () => void;
   onSettings: () => void;
+  onFolder: (folder: Folder) => void;
 }
 
 /** The library that is open: its artifacts, or why they cannot be shown, below the menu with the accounts. */
-export function Library({ library, signedIn, onAccount, onSettings }: Props) {
+export function Library({ library, signedIn, onAccount, onSettings, onFolder }: Props) {
   const { accounts: { libraries, left }, openLibrary, allowsHttp } = useData();
   const [message, setMessage] = useState(signedIn);
   const { attempt, open, cancel } = useAttempt();
@@ -52,7 +53,7 @@ export function Library({ library, signedIn, onAccount, onSettings }: Props) {
   );
   else page = (
     <>
-      <Artifacts library={library} />
+      <Artifacts library={library} onFolder={onFolder} />
       {message && !left && <Message text={t("Signed in to {name}", { name })} onDone={() => setMessage(false)} />}
     </>
   );
