@@ -15,7 +15,7 @@ globalThis.announced = [];
 Object.assign(web.AccessibilityInfo, { announceForAccessibilityWithOptions: text => { announced.push(text); } });
 // The web version drops the hint and the classes.
 const TextInput = ({ accessibilityHint, className, ...props }) => createElement(web.TextInput, { ...props, dataSet: { hint: accessibilityHint, class: className } });
-mock.module("react-native", () => ({ ...web, TextInput }));
+mock.module("react-native", () => ({ ...web, TextInput, PlatformColor: name => name }));
 
 /** The phone's files by name, and what the app sends: a test can take the place of `phone.fetch`. */
 globalThis.phone = { files: new Map(), fetch: globalThis.fetch };
@@ -89,7 +89,7 @@ mock.module("@expo/ui/swift-ui", () => ({
 }));
 mock.module("@expo/ui/swift-ui/modifiers", () => Object.fromEntries(
   ["accessibilityAddTraits", "accessibilityHidden", "background", "buttonBorderShape", "buttonStyle", "contentShape", "controlSize", "frame", "glassEffect", "labelStyle",
-    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "scrollContentBackground", "scrollEdgeEffectStyle"].map(name => [name, nothing])
+    "lineLimit", "menuOrder", "offset", "padding", "presentationBackground", "presentationBackgroundInteraction", "presentationDragIndicator", "font", "foregroundStyle", "listRowBackground", "listRowInsets", "scrollContentBackground", "scrollEdgeEffectStyle", "tint"].map(name => [name, nothing])
     .concat([["accessibilityLabel", label => ({ "aria-label": label })],
       // A double click stands for dragging the sheet to its full height.
       ["presentationDetents", (_, { selection, onSelectionChange }) => ({ "data-height": JSON.stringify(selection), onDoubleClick: () => onSelectionChange("large") })],
