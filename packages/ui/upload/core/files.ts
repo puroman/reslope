@@ -14,6 +14,12 @@ const isSystemPath = (path: string) => isSafePath(path) && path.split("/").some(
 export const isEmpty = ({ files, folder }: Picked) => !files.length && !folder?.directories.length;
 export const sizeOf = ({ files }: Picked) => files.reduce((sum, { file }) => sum + file.size, 0);
 
+export function fmtBytes(bytes: number): string {
+  const kilobytes = bytes / 1024;
+  if (kilobytes < 1) return `${bytes} B`;
+  return kilobytes < 1024 ? `${Math.round(kilobytes)} KB` : `${(kilobytes / 1024).toFixed(1)} MB`;
+}
+
 /** Drops system files. A single folder around everything becomes the name instead of a path. */
 export function pickedFolder(files: PickedFile[], directories: string[] = []): Picked {
   const root = (files[0]?.path ?? directories[0] ?? "").split("/")[0];

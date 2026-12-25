@@ -13,6 +13,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **The theme button beside the title is gone.** The theme is in Settings. Without signing in, you see the theme of your system, or the one you chose before.
 - **The list of running and finished uploads is gone.** The progress shows where you upload, and a finished upload is in your library. Settings lists only those that failed. In a terminal, use `reslope uploads list`.
 - **The agent guide no longer has tabs for each client and a form for tokens.** Create a token in Settings. The configuration for each client is in the [MCP guide](docs/MCP.md) and the [command line guide](cli/README.md).
+- **Two addresses that served only the removed browser editor are gone.** `GET /api/v1/artifacts/<slug>/editor` and `GET /api/v1/artifacts/<slug>/edit-frame` answer 404. `POST /api/v1/artifacts/<slug>/edit` stays. ([#203](https://github.com/puroman/reslope/issues/203))
 
 ### Added
 

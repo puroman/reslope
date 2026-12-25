@@ -5,13 +5,8 @@ import { getSiteBySlug, getVersion } from "@/lib/db-sites";
 import { previewBaseHref } from "@/lib/preview-key";
 import { getStorage } from "@/lib/storage";
 import { openFile, refusal, type FileRequest, type ServedFile } from "@/lib/viewing/files";
-import { frameEditor } from "@/lib/viewing/page";
 
-export { withConnectSrcMeta } from "@reslope/contracts/editor/preview-policy";
-export { PREVIEW_SANDBOX_CSP, runtimeScript as artifactRuntimeBootstrap } from "@/lib/viewing/page";
-
-export const injectVisualEditor = (html: string, base: string, nonce: string, readerBinding?: string, reader?: string) =>
-  frameEditor(html, base, appBasePath(), nonce, readerBinding, reader);
+export { PREVIEW_SANDBOX_CSP } from "@/lib/viewing/page";
 
 /** Sends one file. The caller has already decided that this reader may see `versionId`. */
 export async function servePreviewFile(slug: string, path?: string[], ask: Partial<FileRequest> & { versionId?: string } = {}): Promise<ServedFile> {
