@@ -76,7 +76,7 @@ it("keeps a members-only discussion when the audience changes", async () => {
   }
 });
 
-/** What the "Allow comments" switch and "Who can comment" in the Share dialog store, and what each value means to people. */
+/** What `reslope comments policy` stores, and what each value means to people. */
 it.each([1, 0])("pins who reads and writes under each stored comment setting (open to all readers: %s)", async readers => {
   vi.stubEnv("RESLOPE_ALLOWED_EMAIL_DOMAINS", "work.example");
   vi.stubEnv("RESLOPE_GUEST_SIGN_IN", "1");

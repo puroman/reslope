@@ -15,7 +15,7 @@ function Screen() {
   return <>
     <h1 tabIndex={-1}>Yours</h1>
     {listed && <button id="share" onClick={event => setAnchor(event.currentTarget)}>Share</button>}
-    {anchor && <SharePanel slug="demo" artifactTitle="Pricing and plans" visibility="private" anchor={anchor}
+    {anchor && <SharePanel slug="demo" artifactTitle="Pricing and plans" anchor={anchor}
       refresh={() => { if (location.search === "?filtered") setListed(false); }} onClose={() => setAnchor(undefined)} />}
   </>;
 }

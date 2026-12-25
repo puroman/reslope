@@ -10,8 +10,7 @@ import { GET as sharing } from "@/lib/application/sharing";
 import { GET as mainSharing, PUT as setMainSharing } from "@/lib/application/main-sharing";
 import { POST as createBinding, PATCH as changeBinding, DELETE as removeBinding } from "@/lib/application/account/bindings";
 import { managementReasonHeaders } from "@reslope/contracts/management-reason";
-import { pendingAudience } from "@reslope/ui/sharing/main-sharing-model";
-import { shareClipboardText, strongerAccess, writeShareBinding } from "../packages/ui/sharing/unified-share-model";
+import { shareClipboardText, strongerAccess, writeShareBinding } from "@reslope/ui/sharing/share-model";
 
 const origin = "https://sharing.example";
 afterEach(closeDbForTests);
@@ -100,10 +99,7 @@ it("scopes the roster and search to account access and keeps administrative writ
   expect(await (await f.read("")).json()).toMatchObject({ owner: null, bindings: [], bindingCount: 0, audience: "anyone" });
 });
 
-it("prepares a draft without changing the saved audience or clipboard payload", () => {
-  const current = { audience: "passcode", comments: false } as const;
-  expect(pendingAudience(current, "passcode")).toBeNull();
-  expect(pendingAudience(current, "private")).toEqual({ audience: "private", comments: false });
+it("copies a passcode with its address and names the stronger role", () => {
   expect(shareClipboardText("/s/pricing", "secret", "Passcode")).toBe("/s/pricing\nPasscode: secret");
   expect(shareClipboardText("/v/independent", null, "Passcode")).toBe("/v/independent");
   expect(strongerAccess("viewer", { inheritedRole: "tenant-admin", opensMainLink: true })).toBe("tenant-admin");
