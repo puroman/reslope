@@ -468,7 +468,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       const folder = join(dir, "data", "sites", "site_nobody", version), file = join(folder, "index.html"), at = new Date(Date.now() - hours * 3_600_000);
       mkdirSync(folder, { recursive: true });
       writeFileSync(file, "left over");
-      utimesSync(file, at, at);
+      utimesSync(folder, at, at);
       return file;
     };
     const old = stray("ver_old", 3), fresh = stray("ver_fresh", 0), run = (...args: string[]) => admin("maintenance", "run", ...args);
@@ -481,7 +481,9 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(await run("reconcile", "--yes")).toMatchObject({ result: { dryRun: false, deletedVersions: 1, errors: 0 } });
     expect([existsSync(old), existsSync(fresh), await reads()]).toEqual([false, true, 0]);
 
-    for (const task of ["purge-deleted", "expire-anonymous", "prune-audit", "sweep-uploads", "backfill-text"]) expect(await run(task, "--yes"), task).toMatchObject({ task, moreMayRemain: false });
+    for (const task of ["purge-deleted", "expire-anonymous", "prune-audit", "sweep-uploads"]) expect(await run(task, "--yes"), task).toMatchObject({ task, moreMayRemain: false });
+    // The artifacts of the fixture have no files, so their text cannot be read.
+    expect(await reslope(operator, "admin", "maintenance", "run", "backfill-text")).toMatchObject({ code: 5, value: { result: { failed: expect.any(Number) }, moreMayRemain: true }, err: expect.stringContaining("partly_done") });
     const { entries } = await admin("log", "--target", "reconcile");
     expect(entries).toHaveLength(1);
   });
