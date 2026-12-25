@@ -173,7 +173,7 @@ author | Collect open comments as one request for an agent | GET /api/v1/artifac
 reader | Read a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}, GET /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments read | reslope_comment_read
 reader | Read the exact context of a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/agent-context | comments context | reslope_comment_context
 reader | Download an image from a comment | GET /api/v1/artifacts/{slug}/comments/attachments/{id} | gap | reslope_comment_image
-reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | comments add --file --share-id --request-id | -
+reader | Start a thread | POST /api/v1/artifacts/{slug}/comments | comments add --file --request-id | -
 reader | Comment on an exact place: a quote, a point in a picture, a page of a PDF | POST /api/v1/artifacts/{slug}/comments | gap | -
 reader | Reply | POST /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments reply --request-id | reslope_comment_result
 reader | Edit my message | PATCH /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId} | comments edit | -

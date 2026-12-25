@@ -205,7 +205,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Read a thread | reader | `reslope comments read` | `reslope_comment_read` |
 | Read the exact context of a comment | reader | `reslope comments context` | `reslope_comment_context` |
 | Download an image from a comment | reader | Not yet | `reslope_comment_image` |
-| Start a thread | reader | `reslope comments add --file --share-id --request-id` |  |
+| Start a thread | reader | `reslope comments add --file --request-id` |  |
 | Comment on an exact place: a quote, a point in a picture, a page of a PDF | reader | Not yet |  |
 | Reply | reader | `reslope comments reply --request-id` | `reslope_comment_result` |
 | Edit my message | reader | `reslope comments edit` |  |

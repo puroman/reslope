@@ -37,14 +37,38 @@ it("add starts a thread about the artifact, or about a page of a folder, with th
   expect(server.state.threads).toHaveLength(2);
 });
 
-it("add writes in the discussion of a separate link, on the version of that link", async ({ server }) => {
-  const { c, slug } = await fixture(server), first = server.state.sites.get(slug)!.versions[0].id;
-  const { share, token } = await c.createShare(slug, { policy: "public", mode: "comment", versionId: first });
-  await c.edit(slug, { content: "<p>New</p>" });
-  expect((await comments(server)("add", slug, "On the link", "--share-id", share.id, "--json")).value).toMatchObject({ shareId: share.id, versionId: first });
-  expect(server.state.threads.at(-1)!.scope).toMatchObject({ versionId: first, entry: { kind: "share", shareId: share.id } });
-  expect((await administrator(server, { token: server.token(ben) }, "--share-token=" + token)("comments", "add", slug, "Through it", "--json")).value).toMatchObject({ shareId: share.id, versionId: first });
-  expect(await comments(server)("add", slug, "x", "--share-id", "share_none", "--json")).toMatchObject({ code: 1, error: { code: "not_found", next: expect.stringContaining("access links list") } });
+/** Ben, with the token of a link that lets him comment. */
+const through = (server: FakeServer, token: string, options: Options = {}) => { const cli = administrator(server, { token: server.token(ben), ...options }, "--share-token=" + token); return (...args: string[]) => cli("comments", ...args); };
+
+it("add through a link takes version, first page and discussion of that link", async ({ server }) => {
+  const { c, slug } = await fixture(server), page = server.state.sites.get(slug)!, [first] = page.versions;
+  first.files = { "a.html": first.files["index.html"], "b.html": first.files["index.html"] };
+  page.versions.push({ ...first, id: "ver_new", files: { "b.html": first.files["a.html"] } });
+  const { share, token } = await c.createShare(slug, { policy: "public", mode: "comment", versionId: first.id });
+  expect((await through(server, token)("add", slug, "Through it", "--json")).value).toMatchObject({ shareId: share.id, versionId: first.id, file: "a.html" });
+  expect(server.state.threads.at(-1)).toMatchObject({ scope: { versionId: first.id, entry: { kind: "share", shareId: share.id } }, anchor: { filePath: "a.html" } });
+  expect((await comments(server)("add", slug, "Main", "--json")).value).toMatchObject({ shareId: null, versionId: "ver_new", file: "b.html" });
+
+  // Somebody publishes between the two answers.
+  const { token: latest } = await c.createShare(slug, { policy: "public", mode: "comment" }), before = server.state.threads.length;
+  const publishing = through(server, latest, { intercept: (_, url) => { if (url.pathname.endsWith("/agent-list")) page.versions.push({ ...first, id: "ver_newer" }); } });
+  expect(await publishing("add", slug, "Late", "--json")).toMatchObject({ code: 4, value: undefined, error: { code: "conflict", message: expect.stringMatching(/Nothing was written[^]*needs the share token too/) } });
+  expect(server.state.threads).toHaveLength(before);
+});
+
+it("after a lost answer, next names the version and the link that was written to, and never shows the token", async ({ server }) => {
+  const { c, slug, thread } = await fixture(server), { share, token } = await c.createShare(slug, { policy: "public", mode: "comment" }), version = server.state.sites.get(slug)!.versions[0].id;
+  const broken = { intercept: (method: string) => method === "GET" ? undefined : new Response("{}") }, notice = "needs the share token too: set RESLOPE_SHARE_TOKEN";
+  const { error } = await through(server, token, broken)("add", slug, "Lost", "--json");
+  expect(error.next).toMatch(new RegExp(` comments list --version-id=${version} --share-id=${share.id} ${slug}$`));
+  expect(error.message).toContain(notice);
+  for (const args of [["reply", slug, thread, "x"], ["edit", slug, thread, server.state.threads[0].messages[0].id, "x"], ["resolve", slug, thread], ["resolve", slug, "cth_none", "cth_nil"], ["edit", slug, thread, "cmsg_none", "x"], ["react", slug, thread, server.state.threads[0].messages[0].id, "👍"]]) {
+    const { code, error } = await through(server, token, broken)(...args, "--json");
+    expect({ code, message: error.message }, args[0]).toEqual({ code: 1, message: expect.stringContaining(notice) });
+    expect(JSON.stringify(error)).not.toContain(token);
+  }
+  expect(JSON.stringify(error)).not.toContain(token);
+  expect((await comments(server, ann, broken)("add", slug, "Lost", "--json")).error.message).not.toContain("share token");
 });
 
 it("refuses wrong texts, emoji and identifiers before anything is sent", async ({ server }) => {
@@ -62,7 +86,7 @@ it("writes one comment when an answer is lost, and says how to look when all are
   expect(await comments(server, ann, { after: atFirst("POST", lose) })("reply", slug, thread, "Once", "--json")).toMatchObject({ code: 0, value: { messageId: stored.messages.at(-1)!.id } });
   expect([server.state.threads.length - before, stored.messages.length, changes(server).length]).toEqual([1, 3, 4]);
 
-  for (const [args, next] of [[["add", slug, "Lost"], ` comments list ${slug}`], [["reply", slug, thread, "Lost"], ` comments read ${slug} ${thread}`]] as const) for (const broken of [{ after: (method: string) => { if (method === "POST") lose(); } },
+  for (const [args, next] of [[["add", slug, "Lost"], ` comments list --version-id=${server.state.sites.get(slug)!.versions[0].id} ${slug}`], [["reply", slug, thread, "Lost"], ` comments read ${slug} ${thread}`]] as const) for (const broken of [{ after: (method: string) => { if (method === "POST") lose(); } },
     { intercept: (method: string) => method === "POST" ? new Response("{}") : undefined }, { intercept: (method: string) => method === "POST" ? new Response("gateway", { status: 502 }) : undefined }]) {
     const { code, value, error } = await comments(server, ann, broken)(...args, "--request-id", id, "--json");
     expect({ code, value }).toEqual({ code: 1, value: undefined });
@@ -78,24 +102,47 @@ it("the same request ID gives the same comment, and never another one", async ({
   const { slug, thread, stored } = await fixture(server), cli = comments(server), send = async (text: string) => cli("reply", slug, thread, text, "--request-id", id, "--json");
   const once = await send("Done");
   expect((await send("Done")).value).toEqual(once.value);
-  expect(await send("Other")).toMatchObject({ code: 4, value: undefined, error: { message: expect.stringContaining("used before"), next: expect.stringContaining("comments read") } });
+  expect(await send("Other")).toMatchObject({ code: 4, value: undefined, error: { message: expect.stringMatching(/used before[^]*can be in another version or thread/), next: expect.stringContaining("comments read") } });
   expect(stored.messages).toHaveLength(3);
 });
 
-it("edit keeps format, images and the mentions that are still in the text", async ({ server }) => {
+it("edit keeps format, images and the mentions around the change, and never guesses who is meant", async ({ server }) => {
   const { slug, thread, answer, stored } = await fixture(server), message = stored.messages[1], cli = comments(server);
-  const mention = (userId: string, label: string, body: string, from = 0) => ({ userId, label, start: body.indexOf("@" + label, from), end: body.indexOf("@" + label, from) + label.length + 1 });
-  const body = "@Ann Lee and @Ann, ask @Bo";
-  Object.assign(message, { body, format: "lightweight", images: ["img_1"], mentions: [mention("u_lee", "Ann Lee", body), mention("u_ann", "Ann", body, 5), mention("u_bo", "Bo", body)] });
-  const after = "Now @Ann first, then @Ann Lee and @Bobby";
-  expect(await cli("edit", slug, thread, answer, "  " + after + "\n", "--json")).toMatchObject({ code: 0, value: { slug, threadId: thread, messageId: answer, changed: true, mentionsRemoved: ["Bo"] } });
-  expect(message).toMatchObject({ body: after, format: "lightweight", images: ["img_1"], revision: 2 });
-  expect(message.mentions.map(row => [row.userId, after.slice(row.start, row.end)]).sort()).toEqual([["u_ann", "@Ann"], ["u_lee", "@Ann Lee"]]);
+  const at = (body: string, start: number, userId: string, label = "Sam") => { expect(body.slice(start).startsWith("@" + label)).toBe(true); return { userId, label, start, end: start + label.length + 1 }; };
+  const edit = async (body: string, mentions: typeof message.mentions, after: string) => {
+    Object.assign(message, { body, mentions, format: "lightweight", images: ["img_1"] });
+    const { code, value } = await cli("edit", slug, thread, answer, "  " + after + "\n", "--json");
+    expect({ code, value }).toMatchObject({ code: 0, value: { slug, threadId: thread, messageId: answer, changed: true } });
+    expect(message).toMatchObject({ body: after, format: "lightweight", images: ["img_1"] });
+    return [message.mentions, value.mentionsRemoved];
+  };
+  const two = "first @Sam, second @Sam", both = [at(two, 6, "u_a"), at(two, 19, "u_b")];
+  expect(await edit(two, both, "second @Sam")).toEqual([[at("second @Sam", 7, "u_b")], ["Sam"]]);
+  const mail = "mail a@Ann.com, ask @Ann today", later = "mail a@Ann.com, ask @Ann tomorrow";
+  expect(await edit(mail, [at(mail, 20, "u_ann", "Ann")], later)).toEqual([[at(later, 20, "u_ann", "Ann")], []]);
+  expect(await edit(two, both, "first @Sam, then second @Sam")).toEqual([[both[0], at("first @Sam, then second @Sam", 24, "u_b")], []]);
+  expect(await edit(two, both, "Ask @Sam later")).toEqual([[], ["Sam", "Sam"]]);
   server.state.requests = [];
-  expect((await cli("edit", slug, thread, answer, after, "--json")).value).toMatchObject({ changed: false });
+  expect((await cli("edit", slug, thread, answer, "Ask @Sam later", "--json")).value).toMatchObject({ changed: false });
   expect(changes(server)).toEqual([]);
   expect(await comments(server, ben)("edit", slug, thread, answer, "Mine", "--json")).toMatchObject({ code: 1, error: { code: "forbidden" } });
   expect(changes(server)).toEqual([]);
+});
+
+it("edit and delete say that somebody deleted the message meanwhile, and send the change once", async ({ server }) => {
+  const { slug, thread, answer, stored } = await fixture(server), message = stored.messages[1], next = expect.stringMatching(new RegExp(` comments read ${slug} ${thread}$`));
+  const gone = () => { message.body = null; message.revision++; }, meanwhile = { code: 4, value: undefined, error: { code: "conflict", message: expect.stringContaining("Somebody deleted the message meanwhile"), next } };
+  expect(await comments(server, ann, { ask: async () => { gone(); return "yes"; } })("delete", slug, thread, answer)).toMatchObject({ code: 4, err: expect.stringContaining("Somebody deleted the message meanwhile") });
+  for (const [method, args] of [["PATCH", ["edit", slug, thread, answer, "New"]], ["DELETE", ["delete", slug, thread, answer, "--yes"]]] as const) {
+    message.body = "Use blue";
+    server.state.requests = [];
+    expect(await comments(server, ann, { intercept: atFirst(method, gone) })(...args, "--json"), args[0]).toMatchObject(meanwhile);
+    expect(changes(server)).toHaveLength(1);
+    // Without a deletion it stays a refusal.
+    message.body = "Use blue";
+    expect(await comments(server, ann, { intercept: atFirst(method, () => { server.state.silenced.add("account_" + ann); }) })(...args, "--json"), args[0]).toMatchObject({ code: 1, error: { code: "forbidden", message: expect.stringMatching(/does not let you[^]*may only read/) } });
+    server.state.silenced.clear();
+  }
 });
 
 it("edit, delete and resolve send nothing again when something changed meanwhile, and never call a lost answer done", async ({ server }) => {

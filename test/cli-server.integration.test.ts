@@ -83,9 +83,9 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       body: JSON.stringify({ clientRequestId: crypto.randomUUID(), body, bodyFormat: "lightweight", mentions: [{ userId: actors.owner.id, label, start: 0, end: label.length + 1 }] }) });
     expect(reply.status, await reply.clone().text()).toBeLessThan(300);
     const { id: mentioning } = await reply.json();
-    expect(await comments("team", "edit", slug, thread, mentioning, `Please, @${label}, green`)).toMatchObject({ changed: true, mentionsRemoved: [] });
-    expect((await stored(mentioning)).rich_content).toMatchObject({ body: `Please, @${label}, green`, format: "lightweight", mentions: [{ userId: actors.owner.id, start: 8 }] });
-    expect(await comments("team", "edit", slug, thread, mentioning, `Please, @${label}, green`)).toMatchObject({ changed: false });
+    expect(await comments("team", "edit", slug, thread, mentioning, `Please, @${label} **use** blue`)).toMatchObject({ changed: true, mentionsRemoved: [] });
+    expect((await stored(mentioning)).rich_content).toMatchObject({ body: `Please, @${label} **use** blue`, format: "lightweight", mentions: [{ userId: actors.owner.id, start: 8 }] });
+    expect(await comments("team", "edit", slug, thread, mentioning, `Please, @${label} **use** blue`)).toMatchObject({ changed: false });
 
     expect(await reslope("team", "comments", "delete", slug, thread, first, "--yes")).toMatchObject({ code: 1, value: undefined, err: expect.stringContaining("does not let you delete") });
     expect(await reslope("team", "comments", "edit", slug, thread, first, "Mine")).toMatchObject({ code: 1, value: undefined });
@@ -112,9 +112,15 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
     expect(left.messages.items.map((row: { content: { state: string } }) => row.content.state)).toEqual(["deleted", "deleted", "visible"]);
     expect(left.messages.items[0]).toMatchObject({ id: first, authorUserId: actors.owner.id });
 
-    const { share } = await (await fetch(`${server!.base}/api/v1/artifacts/${slug}/shares`, { method: "POST", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ policy: "login", mode: "comment" }) })).json();
-    const { threadId: apart } = await comments("owner", "add", slug, "On the link", "--share-id", share.id);
-    expect((await comments("owner", "list", slug, "--aggregate", "--share-id", share.id)).items).toMatchObject([{ threadId: apart }]);
+    // Through a link that is pinned to the first version, while the artifact has a new one.
+    const { share, token } = await (await fetch(`${server!.base}/api/v1/artifacts/${slug}/shares`, { method: "POST", headers: { authorization: "Bearer " + actors.owner.token, "content-type": "application/json" }, body: JSON.stringify({ policy: "login", mode: "comment", versionId: started.versionId }) })).json();
+    const newer = join(dir, "newer.html");
+    writeFileSync(newer, "<!doctype html><title>Tide</title><p>Newer table</p>");
+    await done("owner", "update", slug, newer, "--expected-version", started.versionId);
+    const apart = await comments("team", "add", slug, "On the link", "--share-token", token);
+    expect(apart).toMatchObject({ versionId: started.versionId, shareId: share.id, file: "index.html" });
+    expect((await comments("team", "list", slug, "--version-id", apart.versionId, "--share-id", share.id, "--share-token", token)).items).toMatchObject([{ threadId: apart.threadId }]);
+    expect((await comments("owner", "add", slug, "On the new one")).versionId).not.toBe(started.versionId);
 
     expect(await reslope(operator, "comments", "add", slug, "Nobody")).toMatchObject({ code: 2, value: undefined });
     await done("owner", "comments", "policy", slug, "off");

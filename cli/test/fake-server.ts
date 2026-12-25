@@ -5,7 +5,8 @@ import { Readable } from "node:stream";
 import { unzipSync, zipSync } from "fflate";
 import { API_VERSION, API_VERSION_HEADER } from "../src/api-paths.js";
 import type { UploadLimits } from "../src/upload-contract.js";
-import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRow, CommentMention, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, Notification, PackageJob, ShareLink, SharedCollection, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
+import type { CommentMention } from "../src/mention-types.js";
+import type { AdminAccount, AdminArtifact, AdminLogRow, AdminSetting, AppRow, ConnectorKey, DataLimits, Folder, LinkPerson, LiveNextSteps, Notification, PackageJob, ShareLink, SharedCollection, SiteKind, TagGroup, Workspace, WorkspaceDetails, WorkspaceMember } from "../src/client.js";
 
 type Tree = Record<string, Uint8Array>;
 /** The server names a token by its hash. */
@@ -421,8 +422,10 @@ export class Library {
     const method = request.method;
     const command = method + " " + action;
     const query = url.searchParams;
+    // A link can be pinned to an earlier version.
+    const link = this.shares.find(row => row.token === request.headers.get("x-artifact-share") && row.slug === slug), shown = page.versions.find(row => row.id === link?.versionId) ?? head, paths = Object.keys(shown.files);
     switch (command) {
-      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit }, discussion: { siteId: "site_" + slug, filePath: Object.keys(head.files).includes("index.html") ? "index.html" : Object.keys(head.files)[0], packagePaths: false } }), description: page.description ?? null, version: version(head), site: listing(page), sourceAccess: canEdit,
+      case "GET ": return json({ ...metadata(page), ...(query.get("controls") === "reader" && { permissions: { canDelete: canEdit }, discussion: { siteId: "site_" + slug, filePath: paths.includes("index.html") ? "index.html" : paths[0], packagePaths: false } }), description: page.description ?? null, version: version(shown), site: listing(page), sourceAccess: canEdit,
         ...(canEdit && { files: Object.keys(head.files), content: "", file: "index.html" }) });
       case "GET text": return read(page, query);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(version) });

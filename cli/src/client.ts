@@ -10,6 +10,7 @@ import type {
   DataRestore, DataSnapshots, DataWriteRequest, DataWriteResult,
 } from "./data-contract.js";
 import { t } from "./i18n.js";
+import type { CommentMention } from "./mention-types.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { assertUnchanged, fileBlob, safeRelativePath } from "./archive.js";
 
@@ -133,7 +134,6 @@ export interface SiteViews {
   summary: { windowMs: number; opens: number; uniqueViewers: number; lastViewedAt: number | null };
 }
 
-export interface CommentMention { userId: string; label: string; start: number; end: number }
 export interface CommentMessage {
   id: string; isRoot: boolean; revision: number; createdAt: number; authorUserId: string; authorDisplayName?: string | null;
   content: { state: "visible"; body: string; format?: "plain" | "lightweight"; mentions?: CommentMention[] } | { state: "deleted" };
