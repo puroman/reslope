@@ -129,7 +129,7 @@ bun run --cwd apps/desktop test:electron
 
 ## The PostgreSQL for a library on this computer
 
-The app will carry its own PostgreSQL to keep a library without a server. It does not use it yet. This builds and checks it for the computer you are on, macOS or Linux:
+The app will carry its own PostgreSQL to keep a library without a server. This builds and checks it for the computer you are on, macOS or Linux:
 
 ```sh
 bun run --cwd apps/desktop postgres
@@ -158,7 +158,7 @@ bun run --cwd apps/desktop parts
 | `server/`: the server and the web app, sharp, PDF.js and the files that the server reads | `bun.lock` |
 | `LICENSES.txt`, the terms of all of them | `licenses/`, `parts/licenses/` and the packages |
 
-The app will carry the folder beside its archive. Nothing uses it yet. PostgreSQL, the keeper and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.
+The app will carry the folder beside its archive. PostgreSQL, the keeper and the reader are built only when their sources have changed. On Linux the reader needs Debian or Ubuntu with `zlib1g-dev`, `libbz2-dev` and `liblzma-dev`, because libarchive is linked into it. On macOS it uses the system's.
 
 The folder needs macOS 13, as Bun does, or a Linux with glibc 2.34 and the `libstdc++` of the system.
 
@@ -170,4 +170,25 @@ The app will run its own PostgreSQL for a library on this computer, but PostgreS
 
 The app has to give the database a new, private folder for its socket at each start, and removes the older ones after the keeper has said `ready`. The folder that holds them belongs to one library only, because another library's socket in it would go too. PostgreSQL leaves its number beside the socket when it is killed, and refuses to start if another program has that number by then.
 
-`keeper/keeper.c` says how. Nothing uses it yet. `bun run --cwd apps/desktop keeper` builds it and ends each program in every way, on macOS or Linux. It needs a C compiler and the archive from `bun run --cwd apps/desktop postgres`.
+`keeper/keeper.c` says how. `bun run --cwd apps/desktop keeper` builds it and ends each program in every way, on macOS or Linux. It needs a C compiler and the archive from `bun run --cwd apps/desktop postgres`.
+
+## Running a library on this computer
+
+`src/local` starts the keeper with the database, then the server, and watches them. The app has no screen for it yet, so nothing starts it but a switch, which a packaged app ignores:
+
+```sh
+bun run --cwd apps/desktop parts
+bun run --cwd apps/desktop dev -- --local-parts=parts/dist/local
+```
+
+- **In the app's data folder.** `library` holds the database, the files and the address, for this person only. Only the first start makes something there: it makes the database beside its place and renames it when it is whole. Later starts repair and remove nothing. If the database is gone but the files are there, the app does not make a new one. `this-computer.log` has what the app, the database and the server say, up to 1 MB.
+- **States.** `starting`, `running` and `stopped`, with a reason: the disk is full, another copy of the app has the library open, a newer version has used it, a part of the app is missing or damaged, or something else, which the log explains. After a failure the app starts everything again, up to three times and after longer pauses. It does not when another try would end the same way.
+- **Quitting** stops the server and then the database, and waits 15 seconds at most. After that both go on ending without the app, and the keeper uses force if the database does not. The log says when a stop was not clean.
+- **The address** is a name of its own under `reslope.localhost` with a port that is kept, so the browser storage stays. Another program can have the port, and then the app takes a new one and keeps that. The app makes Chromium look for these names only at 127.0.0.1, because another program could answer at `::1`.
+- **The session.** The server's proof goes from its pipe into a browser session that only the library has, and nowhere else.
+
+`bun run --cwd apps/desktop test` checks the states with programs that only pretend. After `parts`, this runs the real ones, kills each of them, fills a small disk (on macOS) and starts the app itself:
+
+```sh
+bun run --cwd apps/desktop test:local
+```
