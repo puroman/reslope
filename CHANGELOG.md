@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Added
+
+- **An administrator of a workspace can act on the artifacts in it with a token, as in the browser.** With the power `artifacts` and a reason they download an artifact and change who can open it. Each use is recorded. ([details](docs/API.md#administer-a-server))
+
 ### Changed
 
 - **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name.
