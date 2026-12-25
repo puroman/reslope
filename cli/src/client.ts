@@ -550,9 +550,15 @@ export class ReslopeClient {
     slug?: string; expected_version?: string; title?: string; official?: boolean; draft?: boolean;
     description?: string; capabilities?: CapabilityDeclaration; visibility?: AccessLevel;
   }, say?: (line: string) => void, failure?: PackageFailure) {
-    const result = await this.post<VersionResult | PackageJob>("/api/v1/publications", input);
-    if (!("status" in result)) return result;
-    return result.status === "completed" && result.result ? result.result : this.waitForPackage(result.versionId, say, failure);
+    const answered = await this.post<Partial<VersionResult> & { status?: string; result?: VersionResult } | null>("/api/v1/publications", input);
+    let result: Partial<VersionResult> | null | undefined = answered;
+    if (answered?.status) {
+      const { status, versionId: id } = answered, asked = "upload_id" in input ? input.upload_id : id;
+      result = !id || id !== asked ? null : status === "completed" && answered.result ? answered.result : await this.waitForPackage(id, say, failure);
+    }
+    // Anything else, such as the empty answer of a proxy, says nothing about what was published.
+    if (!result?.slug || !result.versionId) throw new Error(t("The server did not confirm the publication"));
+    return result as VersionResult;
   }
 
   getSite(slug: string) { return this.get<SiteInfo>(site(slug)); }
