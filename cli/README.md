@@ -428,6 +428,41 @@ reslope data export SLUG -o reviews.sqlite
 - Data managers can export to a new file. SQLite defaults to `<slug>-data.sqlite`. JSON needs
   `--collection` and goes to stdout unless you give `--out`.
 
+## Administer a server
+
+These commands need the operator token of the server, its `RESLOPE_PUBLISH_API_TOKEN`, in `RESLOPE_TOKEN`. A personal
+sign-in does not administer from the command line, whatever its role. Accounts in `RESLOPE_ADMIN_EMAILS` use the
+administration pages in the browser. The server decides; the commands pass on its refusal.
+
+```bash
+reslope admin status                       # accounts, artifacts, storage, setup, last actions
+reslope admin log --target anna@example.com
+reslope admin users list --query anna --sort storage
+reslope admin users disable anna@example.com --reason "Left the company" --dry-run
+reslope admin users disable anna@example.com --reason "Left the company" --yes
+reslope admin users enable anna@example.com
+reslope admin users set-workspace anna@example.com WORKSPACE_ID
+```
+
+- **`status`** exits with 0 when the server answered, also when its setup has warnings or errors. With `--json`,
+  look at `runtime.warnings` and `runtime.errors`.
+- **`log`** shows the newest entries first, at most 500, and has no pages. It says when older entries may exist
+  (`olderMayExist`). `--target` takes a user ID, an email address, or the ID of an artifact or maintenance task as the log
+  shows it. A change of a default workspace is recorded with that workspace, not here. With `--json`, an entry also has the
+  network address it came from.
+- **A person** is an email address or a user ID. The address has to match in full; upper and lower case are the same. If
+  several accounts have it, the command exits with 2, lists their IDs and changes nothing.
+- **`disable`** ends every sign-in, personal token and connected app of the person, and refuses new sign-ins. The person sees
+  the reason when they try. Their artifacts stay, with their links, but the page of a folder or library they share is closed. The
+  server refuses to disable an account in `RESLOPE_ADMIN_EMAILS` or the only active administrator of a workspace.
+- **`enable`** lets them sign in again. The ended sign-ins, tokens and connected apps do not come back.
+- **`set-workspace`** decides where new artifacts go when they name no workspace. The person joins it as a member if
+  they are not in it. Other memberships, roles and existing artifacts stay. Guests can only have the shared workspace, `init`.
+- **`disable` asks first.** In a terminal you type `yes`. Elsewhere, and with `--json`, it exits with 2 unless you add `--yes`.
+- **`--dry-run`** shows the account and what would happen. It cannot check everything: `notChecked` with `--json` names what
+  only the server can refuse.
+- **Repeating is safe.** What is already so exits with 0 and `"changed": false`, also when somebody else was faster.
+
 ## Connect an MCP client
 
 For [remote MCP](../docs/MCP.md), point an authorization-capable client such as ChatGPT or Claude at
@@ -505,6 +540,7 @@ Every command follows this table.
   prints a warning on standard error.
 - **An accepted token without a personal account,** such as an operator's, exits with 1 and
   `personal_sign_in_required` where a command needs your own library, for example `folders list`.
+- **A token that may not administer the server** exits with 1 and `administrator_required` in every `admin` command.
 - **`operation_in_progress` exits with 1.** The same publication is still being finished, so nothing changed
   meanwhile.
 - **`push` exits with 5 if it saved the artifact but could not write `.reslope.json`.** The message says how
@@ -522,7 +558,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `administrator_required`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and
