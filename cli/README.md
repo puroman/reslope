@@ -202,8 +202,9 @@ the folder. A linked folder only works with the server it was linked on.
   earlier version as a new current version.
 - `delete <slug>` deletes one artifact without a question. Several are listed first and need a yes, or `--yes`; `--dry-run`
   only shows them. If one is missing or not yours to delete, nothing is deleted. Then they are deleted one by one, up to the
-  first that fails (exit code 5): `deleted`, `notDeleted` and `unclear` say what happened to each. An administrator of the
-  server can bring one back for a while with `reslope admin artifacts undelete SLUG`.
+  first that fails (exit code 5): `deleted`, `notDeleted` and `unclear` say what happened to each. If already the first one is
+  refused, nothing was deleted, and the command ends with the error alone (exit code 1). An administrator of the server can bring
+  one back for a while with `reslope admin artifacts undelete SLUG`.
 
 ```bash
 reslope publish dist/ --title "Q3 dashboard"

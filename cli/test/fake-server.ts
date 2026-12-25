@@ -129,6 +129,8 @@ export class Library {
   /** The folders and pins of each account. Pins are newest first. Who files into a folder in `sharedFolders`, or takes something out, changes who can open it. */
   filing = new Map<string, { folders: Folder[]; assign: Record<string, string> }>();
   pins = new Map<string, string[]>();
+  /** What an artifact follows after such a move. */
+  moveSource: { source: string; sourceName: string | null } = { source: "folder", sourceName: "Board" };
   sharedFolders = new Set<string>();
   requests: { method: string; path: string; auth: string | null }[] = [];
   approveAfterPolls = 1;
@@ -715,7 +717,7 @@ export class Library {
       if (folderId !== null) known(folderId);
       const pages = slugs.map((slug: string) => live(slug) ?? fail(404, "Document not found")) as Page[];
       const items = pages.filter(page => page.owner === owner && (assign[page.slug] ?? null) !== folderId && [folderId, assign[page.slug]].some(id => this.sharedFolders.has(id)))
-        .map(page => ({ slug: page.slug, title: page.title, before: { audience: "private", comments: true }, after: { audience: "login", comments: false }, source: "folder", sourceName: "Board" }));
+        .map(page => ({ slug: page.slug, title: page.title, before: { audience: "private", comments: true }, after: { audience: "login", comments: false }, ...this.moveSource }));
       const preview = { items, excluded: pages.filter(page => page.owner !== owner).length, confirmation: JSON.stringify([slugs, folderId, assign, pages.map(page => page.title)]) };
       if (!confirmation) return json(preview);
       if (confirmation !== preview.confirmation) fail(409, "Sharing changed; review the updated impact before confirming");

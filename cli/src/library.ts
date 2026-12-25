@@ -76,14 +76,16 @@ function parseFolders(text: string) {
     return { slug, folder: names.get(id) ?? "" };
   });
   if (problems.length) throw wrong(problems);
-  return { rows, names: [...new Map([...names.values()].map(name => [name.toLowerCase(), name])).values()],
+  // Of several with the same name, the server creates the first.
+  return { rows, names: [...names.values()].filter((name, index, all) => all.findIndex(other => same(other, name)) === index),
     content: { v: 1, folders: [...names].map(([id, name]) => ({ id, name })), assign: file.assign as FolderState["assign"] } };
 }
 
 const audiences: Record<string, string> = { private: "private", tenant: "members of the workspace", login: "signed-in people", anyone: "anyone with the link", public: "public", passcode: "people with the passcode" };
 function sharingChange({ slug, title, before, after, source, sourceName }: MoveItem) {
   const policy = ({ audience, comments }: MoveItem["before"]) => t(audiences[audience] ?? audience) + ", " + t(comments ? "comments on" : "comments off");
-  const follows = source === "folder" ? "; " + t("from then on it follows the sharing of the folder {name}", { name: `"${sourceName}"` }) : "";
+  const origin = { folder: "from then on it follows the sharing of the folder {name}", all: "from then on it follows the sharing of your whole library", default: "from then on it follows your sharing defaults" }[source];
+  const follows = "; " + t(origin ?? "from then on it follows no folder", { name: `"${sourceName}"` });
   return oneLine(`  ${slug} "${title}": ${policy(before)} -> ${policy(after)}${follows}`);
 }
 
@@ -177,24 +179,25 @@ export function filing(session: Session) {
       const missing = file.names.filter(name => !has(before, name)), rest = file.rows.filter(row => !fits(was, row)), possible = rest.filter(({ slug }) => !was.has(slug) && artifacts.has(slug));
       if (before.folders.length + missing.length > FOLDERS) throw wrong([t("You have {n} folders and the file adds {more}. The server takes at most {max}, so nothing was sent.", { n: before.folders.length, more: missing.length, max: FOLDERS })]);
       const reasons = (rows: typeof rest, state: Map<string, string>) => rows.map(row => ({ ...row, reason: state.has(row.slug) ? t("it is in the folder {folder}", { folder: `"${state.get(row.slug)}"` })
-        : artifacts.has(row.slug) ? t("the server did not file it; its folder may be shared") : t("it is not among your artifacts") }));
-      const report = (result: { changed: boolean; created: string[]; filed: typeof rest; notFiled: ReturnType<typeof reasons>; notCreated: string[]; notChecked?: string }) =>
-        emit({ ...result, alreadyFiled: file.rows.length - rest.length, dryRun }, () => say([...dryRun ? [t("Nothing was sent. This would happen:")] : [],
+        : artifacts.has(row.slug) ? t("the server did not file it; its folder may be shared") : t("it is not in your library") }));
+      const report = (result: { changed: boolean; created: string[]; filed: typeof rest; alreadyFiled: number; notFiled: ReturnType<typeof reasons>; notCreated: string[]; notChecked?: string }) =>
+        emit({ ...result, dryRun }, () => say([...dryRun ? [t("Nothing was sent. This would happen:")] : [],
           t("Folders created: {n}", { n: result.created.length }), ...result.created.map(name => "  " + name), t("Artifacts filed: {n}", { n: result.filed.length }), ...result.filed.map(({ slug, folder }) => `  ${slug}  ${folder}`),
-          t("Already filed as in the file: {n}", { n: file.rows.length - rest.length }), ...result.notCreated.map(name => t("Not created: {name}", { name })),
+          t("Already filed as in the file: {n}", { n: result.alreadyFiled }), ...result.notCreated.map(name => t("Not created: {name}", { name })),
           ...result.notFiled.map(({ slug, folder, reason }) => t("Not filed: {slug} in {folder}: {reason}", { slug, folder: `"${folder}"`, reason })), ...result.notChecked ? [t("Not checked: {line}", { line: result.notChecked })] : []]));
-      if (dryRun) return report({ changed: missing.length + possible.length > 0, created: missing, filed: possible, notCreated: [], notFiled: reasons(rest.filter(row => !possible.includes(row)), was),
+      if (dryRun) return report({ changed: missing.length + possible.length > 0, created: missing, filed: possible, alreadyFiled: file.rows.length - rest.length, notCreated: [], notFiled: reasons(rest.filter(row => !possible.includes(row)), was),
         notChecked: t("The server files nothing into a folder that is shared.") });
       let after = before, sent = false;
       if (missing.length || possible.length) {
-        const check = name === "-" ? listing() : next("folders import --dry-run", name), { report: { foldersCreated, sitesFiled } } = await save(() => c.importFolders(file.content), { need: ["report"], ...look(check) });
+        const check = name === "-" ? next("folders export") : next("folders import --dry-run", name), { report: { foldersCreated, sitesFiled } } = await save(() => c.importFolders(file.content), { need: ["report"], ...look(check) });
         sent = foldersCreated !== 0 || sitesFiled !== 0;
         after = await c.listFolders().catch(error => {
           throw new CliError(t("The server accepted the import, but what it filed could not be checked: {reason}\nLook: {command}", { reason: describe(error).message, command: check }), EXIT.failed, { cause: error, code: "not_checked", next: check, denied: false });
         });
       }
-      const now = places(after), notFiled = reasons(rest.filter(row => !fits(now, row)), now), notCreated = file.names.filter(name => !has(after, name));
-      report({ changed: sent, created: missing.filter(name => has(after, name)), filed: rest.filter(row => fits(now, row)), notFiled, notCreated });
+      // Every row, because somebody can also move one meanwhile that was filed as in the file.
+      const now = places(after), notFiled = reasons(file.rows.filter(row => !fits(now, row)), now), notCreated = file.names.filter(name => !has(after, name));
+      report({ changed: sent, created: missing.filter(name => has(after, name)), filed: rest.filter(row => fits(now, row)), alreadyFiled: file.rows.filter(row => fits(was, row) && fits(now, row)).length, notFiled, notCreated });
       if (notFiled.length || notCreated.length) throw new CliError(t("Not everything is as the file says. Not filed: {artifacts}. Folders not created: {folders}.", { artifacts: notFiled.length, folders: notCreated.length }), EXIT.partly);
     });
 
@@ -202,15 +205,16 @@ export function filing(session: Session) {
   pins.command("list").description(t("List my pinned artifacts, the last pinned first"))
     .action(async () => {
       const c = client(), [{ slugs }, artifacts] = await Promise.all([c.pins(), mine(c)]), rows = slugs.map(slug => ({ slug, title: artifacts.get(slug) ?? null }));
-      emit({ pins: rows }, () => say([t("Pinned ({n}):", { n: rows.length }), ...rows.map(({ slug, title }) => `${slug}  ${title ?? t("(not one of my artifacts)")}`)]));
+      emit({ pins: rows }, () => say([t("Pinned ({n}):", { n: rows.length }), ...rows.map(({ slug, title }) => `${slug}  ${title ?? t("(not in my library)")}`)]));
     });
   pins.command("add").description(t("Pin artifacts, one after the other, so that the last one is on top. One that is pinned already only moves to the top"))
     .argument("<slug...>", t("artifact identifiers"))
     .action(async (names: string[]) => {
       const c = client(), before = (await c.pins()).slugs, result = await inTurn([...new Set(names)], slug => c.pin(slug), "pinned", () => pinned());
       const { done, unclear, left, failure } = result, again = done.filter(slug => before.includes(slug));
-      emit({ pinned: done, pinnedBefore: again, unclear, notPinned: left, changed: changed(result) }, () => say([...line("Pinned: {slugs}", done.filter(slug => !again.includes(slug))),
-        ...line("Was pinned already, now at the top: {slugs}", again), ...line("May be pinned: {slugs}", unclear), ...line("Not pinned: {slugs}", left)]));
+      const stillPinned = left.filter(slug => before.includes(slug)), notPinned = left.filter(slug => !before.includes(slug));
+      emit({ pinned: done, pinnedBefore: again, unclear, stillPinned, notPinned, changed: changed(result) }, () => say([...line("Pinned: {slugs}", done.filter(slug => !again.includes(slug))),
+        ...line("Was pinned already, now pinned again: {slugs}", again), ...line("May be pinned: {slugs}", unclear), ...line("Not reached, still pinned as before: {slugs}", stillPinned), ...line("Not pinned: {slugs}", notPinned)]));
       if (failure) throw failure;
     });
   pins.command("remove").description(t("Unpin artifacts. The artifacts stay"))
@@ -232,7 +236,7 @@ export function filing(session: Session) {
       // The server does not say which one it did not find.
       if (folderId !== null) find((await c.listFolders()).folders, folderId);
       const artifacts = await mine(c), missing = slugs.filter(slug => !artifacts.has(slug));
-      throw new CliError(missing.length ? t("Nothing was moved. Not among your artifacts: {slugs}", { slugs: list(missing) }) : "Nothing was moved. The server did not find one of the artifacts.", EXIT.failed, { cause: error, code: "not_found" });
+      throw new CliError(missing.length ? t("Nothing was moved. Not in your library: {slugs}", { slugs: list(missing) }) : "Nothing was moved. The server did not find one of the artifacts.", EXIT.failed, { cause: error, code: "not_found" });
     });
     if (typeof preview.confirmation !== "string" || !Array.isArray(preview.items)) throw new CliError("Nothing was moved. The server did not say what the move would change.");
     if (preview.items.length) throw new CliError([t("Nothing was moved, because it would change how these artifacts are shared:"), ...preview.items.map(sharingChange),

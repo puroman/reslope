@@ -589,7 +589,8 @@ export class ReslopeClient {
     return this.post<{ confirmation: string; items: MoveItem[]; excluded: number; applied?: boolean }>("/api/v1/me/sharing/move", { slugs, folderId, confirmation });
   }
   pins() { return this.get<{ slugs: string[] }>("/api/v1/me/pins"); }
-  pin(slug: string) { return this.put<{ pinned: boolean }>("/api/v1/me/pins/" + enc(slug), {}); }
+  /** Sent once: a refused repeat would hide that the first request, whose answer was lost, had pinned it. */
+  pin(slug: string) { return this.request<{ pinned: boolean }>("PUT", "/api/v1/me/pins/" + enc(slug), { body: {}, retry: false }); }
   unpin(slug: string) { return this.request<{ slug: string }>("DELETE", "/api/v1/me/pins/" + enc(slug)); }
   moveToFolder(slug: string, folderId: string | null) {
     return this.put<{ ok: true; slug: string; folderId: string | null }>("/api/v1/me/folders/assignments", { slug, folderId });
