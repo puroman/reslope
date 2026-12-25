@@ -1,11 +1,10 @@
 import { useRef, useState } from "react";
-import { fmtBytes } from "@reslope/contracts/editor/edit-base";
 import { countText } from "@reslope/contracts/i18n";
 import { cn } from "../cn";
 import { Button, Checkbox, Dialog } from "../design";
 import { smallText } from "../design/overlay";
 import { useUi } from "../runtime";
-import { sizeOf, type Picked } from "./core/files";
+import { fmtBytes, sizeOf, type Picked } from "./core/files";
 
 export const checkLabel = "flex items-center gap-2 max-sm:min-h-11";
 export type UploadChoice = { official: boolean; draft: boolean };

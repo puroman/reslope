@@ -4,6 +4,10 @@ This file lists the changes people notice in each release: what is new, what is 
 
 ## Unreleased
 
+### Removed
+
+- **Two addresses that served only the removed browser editor are gone.** `GET /api/v1/artifacts/<slug>/editor` and `GET /api/v1/artifacts/<slug>/edit-frame` answer 404. `POST /api/v1/artifacts/<slug>/edit` stays. ([#203](https://github.com/puroman/reslope/issues/203))
+
 ## 0.3.5 (2026-12-25)
 
 Share now fits in one dialog, and commands replace the browser editor, the publishing bookmark, Explore and the notifications page. You can administer a server from the command line and approve extra permissions for a personal token in your browser.

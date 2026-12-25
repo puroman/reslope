@@ -370,8 +370,6 @@ Only the web app uses these. They can change in any release. If you need one, [o
 - `GET, PATCH /api/v1/artifacts/<slug>/comment-settings`
 - `POST /api/v1/artifacts/<slug>/data/runtime`
 - `POST /api/v1/artifacts/<slug>/data/runtime/publish`
-- `GET /api/v1/artifacts/<slug>/edit-frame`
-- `GET /api/v1/artifacts/<slug>/editor`
 - `GET /api/v1/artifacts/<slug>/events`
 - `GET, PUT /api/v1/artifacts/<slug>/likes`
 - `GET, PUT /api/v1/artifacts/<slug>/main-sharing`

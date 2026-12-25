@@ -8,7 +8,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 7 | 4 | 7 |
 | Publishing and editing | 20 | 0 | 12 |
-| Finding and reading | 11 | 3 | 17 |
+| Finding and reading | 11 | 2 | 17 |
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 16 | 0 | 18 |
 | Folders, pins, sharing defaults | 2 | 0 | 19 |
@@ -16,7 +16,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 8 | 3 | 8 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 106 | 10 | 110 |
+| **All** | 106 | 9 | 110 |
 
 ## Signing in and accounts
 
@@ -111,7 +111,6 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Wait for a new version, or for a change of the data | reader | Not yet |  |
 | What may I do with this artifact, and why | reader | Not yet |  |
 | Look at an artifact with the eyes: full screen, phone size, side by side | signed-in person | Only in a browser |  |
-| Edit by clicking in the page (commands edit the same files) | signed-in person | Only in a browser |  |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | signed-in person | Only in a browser |  |
 
 ## Versions and status
@@ -305,7 +304,6 @@ What gives an agent more power needs a person. What only shows or takes away acc
 | Allow or refuse an app that asks for access | A token could otherwise let more programs in. |
 | Claim artifacts that were made in a browser before signing in | Only that browser holds the proof. |
 | Look at an artifact with the eyes: full screen, phone size, side by side | It needs eyes. |
-| Edit by clicking in the page (commands edit the same files) | It needs a mouse. |
 | Browser-only habits: theme, grid or list, recently viewed, unsent drafts | They are stored only in that browser. |
 | Store or replace a connector's key (this also approves it) | Storing the key also approves the connector. |
 | Approve a new or changed connector | It lets an artifact call an outside service with the owner's key. |

@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import puppeteer, { type Browser, type Frame, type Page } from "puppeteer-core";
 import { transformWithOxc } from "vite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { injectVisualEditor, PREVIEW_SANDBOX_CSP } from "@/lib/preview";
+import { PREVIEW_SANDBOX_CSP } from "@/lib/preview";
 import { framePage } from "@/lib/viewing/page";
 
 const programme = `<!doctype html><html><head><meta charset="utf-8">
@@ -29,11 +29,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Following fragments in a sandboxed doc
   let browser: Browser, page: Page, server: Server, origin: string;
   let loads = 0;
 
-  function documentHtml(editor = false) {
-    const base = origin + root;
-    return editor ? injectVisualEditor(programme, base, "test-nonce")
-      : framePage(programme, { root: base, mount: "", path: "index.html", reader: "*" });
-  }
+  const documentHtml = () => framePage(programme, { root: origin + root, mount: "", path: "index.html", reader: "*" });
 
   beforeAll(async () => {
     const bridge = (await transformWithOxc(readFileSync(new URL("../apps/web/src/reader-preview-location.ts", import.meta.url), "utf8"), "reader-preview-location.ts")).code;
@@ -74,7 +70,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Following fragments in a sandboxed doc
     return frame;
   }
 
-  async function embedded(source: "url" | "srcdoc" | "editor" = "url") {
+  async function embedded(source: "url" | "srcdoc" = "url") {
     await page.goto(origin);
     await page.evaluate(({ url, html }) => {
       const frame = document.createElement("iframe");
@@ -84,7 +80,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Following fragments in a sandboxed doc
       if (html) frame.srcdoc = html;
       else frame.src = url;
       document.body.append(frame);
-    }, { url: nested, html: source === "url" ? "" : documentHtml(source === "editor") });
+    }, { url: nested, html: source === "url" ? "" : documentHtml() });
     return content();
   }
 
@@ -169,16 +165,6 @@ describe.skipIf(!process.env.E2E_CHROME)("Following fragments in a sandboxed doc
     expect(await frame.evaluate(() => Reflect.get(window, "hashEvents"))).toBe(1);
     expect(frame.url().split("#")[0]).toBe(initial);
     expect(loads).toBe(before);
-  });
-
-  it("lets the editor move within its srcdoc and blocks a link away", async () => {
-    const frame = await embedded("editor");
-    await activate(frame);
-    await atTop(frame);
-    const position = frame.url();
-    await href(frame, "/elsewhere");
-    await activate(frame);
-    expect(frame.url()).toBe(position);
   });
 
   it("lets a table of contents match the written href in both history callbacks", async () => {
