@@ -70,7 +70,7 @@ async function start() {
     changed: () => void state().then(ownView.sendState),
   });
   const local = parts ? createLocal(parts, data, () => void hereChanged(), hereOpens) : null;
-  const hereRuns = () => local?.state().is === "running";
+  const hereRuns = () => local?.state().is === "running", hereAnswers = () => !!local?.answers();
   if (typeof values.server === "string") await servers.addForThisRun(values.server);
 
   const views = new Map<string, ServerView>();
@@ -83,7 +83,7 @@ async function start() {
   let hidden = false, quitting = false;
   /** Maximising shows a window, so it waits until there is one to show. */
   let maximize = before.maximized;
-  let shown: WebContentsView | undefined, onHere = false, hereAnswers = false, covered = false, movedFrom = [0, 0];
+  let shown: WebContentsView | undefined, onHere = false, covered = false, movedFrom = [0, 0];
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
   const leaving = new Map<string, Promise<unknown>>();
@@ -278,6 +278,8 @@ async function start() {
 
   /** Whether the server answers, and if so, which side is too old for the other. */
   async function reached(baseUrl: string): Promise<SessionState> {
+    // Another program can have its address.
+    if (baseUrl === library.baseUrl && !hereAnswers()) return "down";
     const result = await checkServer(baseUrl, true, read);
     return "found" in result ? "ready" : result.problem === "old" ? "too-old" : result.problem === "new" ? "too-new" : "down";
   }
@@ -420,8 +422,7 @@ async function start() {
 
   /** The library on this computer has started, stopped or come a step further. */
   async function hereChanged() {
-    hereAnswers = hereRuns();
-    if (hereAnswers) {
+    if (hereRuns()) {
       // The page can have found out that nothing answers, or that its session is lost.
       if (!["loading", undefined].includes(troubles.get(here))) void views.get(here)?.retry();
       if (onHere) return update();
@@ -445,14 +446,13 @@ async function start() {
   }
   /** At another address the library needs a new page, which the next update opens. The guard of the old one would also stop the request that opens the session. */
   function hereOpens(address: string) {
-    hereAnswers = true;
     if (address === library.baseUrl) return;
     library.baseUrl = library.origin = address;
     const view = views.get(here)?.view;
     views.delete(here);
     troubles.delete(here);
     // Until the new page has its guard.
-    session.fromPartition(herePartition).webRequest.onBeforeRequest(({ url }, done) => done({ cancel: !mayRequest(url, address) }));
+    session.fromPartition(herePartition).webRequest.onBeforeRequest(({ url }, done) => done({ cancel: !hereAnswers() || !mayRequest(url, address) }));
     if (!view) return;
     if (!window.isDestroyed()) window.contentView.removeChildView(view);
     view.webContents.close();
@@ -469,7 +469,7 @@ async function start() {
       const { id } = current;
       const server: ServerView = createServerView(isolated, { ...current }, id === here ? herePartition : partition(current, kept), {
         inFront: () => server.view === front(),
-        there: () => id !== here || hereAnswers,
+        there: () => id !== here || hereAnswers(),
         reached: () => reached(current.baseUrl),
         session: () => id === here ? hereSession() : sessionOf(id),
         account: async () => (await servers.kept.get(id))?.account.subject,
@@ -484,6 +484,7 @@ async function start() {
           void state().then(ownView.sendState);
         },
         onAddress: () => { if (server.view === shown) refreshMenu(); },
+        onDownload: () => { if (hidden) toFront(); },
         onTrouble: trouble => {
           if (views.get(id) !== server) return;
           if (trouble) troubles.set(id, trouble);

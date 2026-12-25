@@ -24,7 +24,9 @@ async function open(address: string, proof: string) {
 /** The library on this computer, with the programs in `parts`. Nothing runs before `start`. `opening` hears the address before the app's session is opened there. */
 export function createLocal(parts: string, data: string, changed: () => void, opening: (address: string) => void) {
   const log = createLog(join(data, "this-computer.log")), say = (text: string) => log.write("app", text);
-  const folder = join(data, "library"), local = watch(createLibrary({ parts: resolve(parts), folder, log, open: (address, proof) => {
+  let answers = () => false;
+  const folder = join(data, "library"), local = watch(createLibrary({ parts: resolve(parts), folder, log, open: (address, proof, serves) => {
+    answers = serves;
     opening(address);
     return open(address, proof);
   } }), { say, changed });
@@ -34,6 +36,8 @@ export function createLocal(parts: string, data: string, changed: () => void, op
     folder,
     /** Whether a first start has made one. */
     exists: () => readdir(folder).then(names => names.some(name => /^database-\d+$/.test(name)), () => false),
+    /** Whether the library's server has its address now. If not, another program can have it, also while the state is still "running". */
+    answers: () => answers(),
     async stop() {
       await local.stop();
       await log.written();
