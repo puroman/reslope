@@ -461,7 +461,7 @@ it("tells in Settings how the library is, where its data is and how much space i
   assert.match(folder, /\/library \| 3 MB used, [\d.]+ [GM]B free on this disk$/);
   // It is no server, so there is nothing to sign out of or to remove.
   assert.doesNotMatch(await text(), /Remove|Sign out/);
-  await app.ask("run", 0, `document.querySelector("[aria-label='Show data folder']").click()`);
+  await press(process.platform === "darwin" ? "Show in Finder" : "Show in folder");
   await press("Show log");
   await until(() => app.shown.length === 2, "Nothing is shown");
   assert.deepEqual(app.shown, [join(profile, "library"), join(profile, "this-computer.log")]);
@@ -480,7 +480,7 @@ it("tells in Settings how the library is, where its data is and how much space i
   await says(`${name} stopped`, 25_000);
   await says(/This disk has [\d.]+ [GM]B left\. Nothing can be saved/);
   await until(async () => await focused() === "Restart", "Restart has lost the keyboard");
-  await app.ask("run", 0, `document.querySelector("[aria-label='Show data folder']").click()`);
+  await press("Show data folder");
   await until(() => app.shown.length === 3, "The folder is not shown");
   await app.ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
   await says("The library stopped at");
@@ -502,9 +502,12 @@ it("opens at login on macOS only when a library is there, and asks for the appro
   assert.equal(await app.ask("run", 0, `${toggle}.ariaChecked`), "false");
   await app.ask("run", 0, `${toggle}.click()`);
   await says("macOS asks for your approval first.");
-  await press("Open System Settings");
+  // The button goes away with the approval, and the keyboard stays in Settings.
+  await app.ask("run", 0, `[...document.querySelectorAll("button")].find(button => button.innerText === "Open System Settings").focus()`);
+  await app.ask("enter", 0);
   await app.ask("approve");
   await until(async () => !(await text()).includes("approval"), "It still asks");
+  assert.equal(await app.ask("run", 0, "document.activeElement.ariaLabel ?? document.activeElement.tagName"), "Open Reslope when you log in");
   assert.equal(await app.ask("run", 0, `${toggle}.ariaChecked`), "true");
   await app.ask("run", 0, `${toggle}.click()`);
   await until(async () => await app.ask("run", 0, `${toggle}.ariaChecked`) === "false", "It is still on");
@@ -526,6 +529,12 @@ it("starts at login without a window on macOS, and shows it when the library doe
   await until(() => (log().match(/Running at/g) ?? []).length === 2, "The library does not run");
   await until(async () => await inFront() === 1, "The server is not there");
   await pause(500);
+  assert.equal(onScreen(), false);
+  // A quit before anybody has seen the window keeps its size.
+  await quit();
+  assert.equal(place().maximized, true);
+  app = openApp(profile, parts, "--at-login", "--server=" + address);
+  await until(async () => await inFront() === 1, "The server is not there");
   assert.equal(onScreen(), false);
   await app.ask("activate");
   await shown();
