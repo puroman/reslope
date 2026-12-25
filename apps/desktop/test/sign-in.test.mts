@@ -626,6 +626,37 @@ it("shows the same page with its open dialog after Try again, when the session c
   }
 });
 
+it("does not cover a page that was loaded again with what a check from before says late", async () => {
+  await startFresh();
+  await signIn();
+  await press("Open Reslope");
+  await showsPage(1, "Owned 13");
+  await quiet();
+  await endSession();
+  // The server is being updated. The app asks twice what it can do, and the second answer takes a while.
+  let late: ServerResponse | undefined, asks = 0;
+  const say = (response: ServerResponse, features: string[]) => response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ displayName: "Reslope", signInEnabled: true, apiVersions: ["1"], features }));
+  server.answerInstead((path, response) => {
+    if (path === "/api/v1/auth/app-session") return !!response.writeHead(404).end("{}");
+    if (path !== "/api/v1/instance") return false;
+    if (++asks > 1) late = response;
+    else say(response, []);
+    return true;
+  });
+  try {
+    await ask("run", 1, `void window.dispatchEvent(new Event("focus"))`);
+    await eventually(() => !!late, true);
+  } finally { server.answerInstead(null); }
+  await ask("run", 1, "void (window.old = true)");
+  await ask("menu", "View", "Reload page");
+  await eventually(() => ask("run", 1, "!window.old").catch(() => null), true);
+  await showsPage(1, "Owned 13");
+  await eventually(() => ask("order"), [0, 1]);
+  say(late!, ["app-session"]);
+  await pause(1000);
+  assert.deepEqual([await shows("h1"), await ask("order")], [null, [0, 1]]);
+});
+
 it("signs in to a server that reports itself as release 0.3.1 does, and shows its library without a warning", async () => {
   await startFresh();
   // It names the version of its API, and neither its release nor its features.
@@ -809,6 +840,16 @@ it("says that the server could not be saved when the list cannot be written", as
   await press("Try again");
   await fetch(await owner.approve(await browserOpens(1)));
   await eventually(() => shows("h1"), "Signed in to Reslope");
+  // Also where the person is signed in already, and no browser opens.
+  mkdirSync(join(blocked, "in the way"), { recursive: true });
+  await enterAddress();
+  await eventually(() => shows(".msg b"), "The server couldn’t be saved");
+  assert.deepEqual([await shows("main .primary"), await shows(":focus") !== null], ["Try again", true]);
+  rmSync(blocked, { recursive: true });
+  await press("Try again");
+  await eventually(() => shows("h1"), null);
+  await showsPage(1, "Owned 13");
+  assert.equal(opened.length, 2);
 });
 
 it("starts with a clean-up list that is damaged or cannot be written, and still signs out", async () => {
@@ -948,7 +989,7 @@ it("keeps the newest sign-in when a server answers late, and starts none that th
 
     // The person presses twice.
     await ask("run", 0, `(button => { button.click(); button.click(); })(document.querySelector("main .primary"))`);
-    await eventually(() => shows("main .primary"), "Checking…");
+    await eventually(() => shows("[role=status]"), `Waiting for ${host()}…`);
     await answer();
     const address = await browserOpens(browsers);
     assert.notEqual(await listens(address), null);
@@ -992,9 +1033,11 @@ it("starts no sign-in to a server that was removed meanwhile", async () => {
   try {
     await press("Sign in");
     await eventually(() => held.length, 1);
-    await press("Remove");
+    await openSettings();
+    await press("Remove Reslope");
     await eventually(() => shows(".dialog h2"), "Remove this Reslope account?");
     await press("Remove");
+    await press("Back");
     await eventually(() => shows("h1"), "Welcome to Reslope");
     held[0].writeHead(400, { "content-type": "application/json" }).end('{"error":"invalid_grant"}');
     await eventually(listed, []);
@@ -1109,6 +1152,18 @@ it("does not sign in where the sign-in would be stored as plain text", async () 
   if (process.platform === "linux") assert.match(await shows(), /basic_text/);
   assert.deepEqual(opened, []);
   assert.ok(!existsSync(join(profile, "sign-ins")));
+  // An earlier change of the list that could not be written has nothing to do with it.
+  await stop();
+  const path = join(profile, "servers.json"), blocked = path + ".next";
+  writeFileSync(path, JSON.stringify({ connections: ["One", "Two"].map(id => ({ id, baseUrl: "http://127.0.0.1:9/" + id, label: id, createdAt: 1 })) }));
+  await start("--no-keychain");
+  mkdirSync(join(blocked, "in the way"), { recursive: true });
+  await ask("menu", "Servers", "Two");
+  await pause(500);
+  faults.length = 0;
+  rmSync(blocked, { recursive: true });
+  await enterAddress();
+  await eventually(() => shows("h1"), "Your sign-in can’t be kept safely");
 });
 
 it("starts once, and shows the first window at the second start", async () => {
@@ -1751,6 +1806,20 @@ it("shows at once that a new sign-in waits for what still ends on that server", 
     await press("Sign in");
     await fetch(await owner.approve(await browserOpens(count)));
     await eventually(() => shows("h1"), "Signed in to Reslope");
+
+    // The same from the screen of the account that has just signed out. Escape ends it like Cancel.
+    await press("Open Reslope");
+    await showsPage(1, "Owned 13");
+    hold("/oauth/revoke");
+    await pressSignOut();
+    await eventually(() => shows("h1"), "Signed out of Reslope");
+    await eventually(() => held.length, 1);
+    await press("Sign in");
+    await eventually(() => shows("[role=status]"), waits, 2000);
+    await ask("key", 0, "Escape", []);
+    await eventually(() => shows("h1"), "Signed out of Reslope", 2000);
+    await waitsFirst("Finish signing in in your browser", () => press("Sign in"));
+    await eventually(() => shows("h1"), "Signed out of Reslope");
   } finally { letGo(); }
 });
 

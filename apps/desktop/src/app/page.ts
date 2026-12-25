@@ -41,7 +41,7 @@ function icon(name: string, size = 16, look = "") {
 const button = (label: Child, look: string, click: () => void, properties: Properties = {}) =>
   h("button", { type: "button", class: look, click, ...properties }, label);
 
-let state: State = { servers: [], trouble: null, sidebar: null, signingIn: null, mac: true };
+let state: State = { servers: [], trouble: null, sidebar: null, signingIn: null, damaged: false, mac: true };
 let screen: Screen | null = null, menu = false, asking: { id: string; what: "remove" | "sign-out" } | null = null;
 /** `starting` is a sign-in that the main process has not started yet, because something else on that server still ends. */
 let form: { address: string; problem?: Problem | "unsaved"; shown?: string; release?: string; status?: number; checking?: boolean; starting?: SigningIn } = { address: "" };
@@ -74,7 +74,7 @@ function go(next: typeof screen) {
   document.querySelector<HTMLElement>("[data-first]")?.focus();
 }
 
-/** Starts a sign-in and shows it, with an account from the first moment. If the person is still signed in, there is none, and the server shows. */
+/** Starts a sign-in and shows it, with an account from the first moment. If the person is still signed in, there is none, and the server shows. False if the list of servers could not be written. */
 async function signIn(start: () => Promise<void>, account?: Account, another = false) {
   const mine = ++turn;
   form = { ...form, checking: true };
@@ -84,11 +84,13 @@ async function signIn(start: () => Promise<void>, account?: Account, another = f
     menu = false;
   }
   draw();
-  await start();
+  const started = await start().then(() => true, () => false);
   await refresh();
   // What came in between has already stopped this one, and may have started another.
-  if (mine !== turn) return;
-  go(state.signingIn ? "sign-in" : null);
+  if (mine !== turn) return true;
+  // The form says it. Without one the screen from before comes back.
+  if (started || account) go(state.signingIn ? "sign-in" : null);
+  return started;
 }
 
 /** Asks the server on the screen again. Its page comes back by itself. */
@@ -134,13 +136,8 @@ async function submit(address: string, allowInsecureHttp: boolean) {
   const result = await app.check(address, allowInsecureHttp).catch(() => ({ problem: "invalid" as const, address, release: undefined, status: undefined }));
   if (mine !== turn) return;
   if ("problem" in result) form = { address, problem: result.problem, shown: result.address, release: result.release, status: result.status };
-  else if (result.signIn) return signIn(app.add);
-  else {
-    const added = await app.add().then(() => true, () => false);
-    if (mine !== turn) return;
-    if (added) return go(null);
-    form = { address, problem: "unsaved" };
-  }
+  else if (await signIn(app.add)) return;
+  else form = { address, problem: "unsaved" };
   draw();
   const field = document.querySelector<HTMLInputElement>(form.problem === "insecure" ? "#allow" : "#address")!;
   field.focus();
@@ -223,7 +220,8 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "finishing" | "done
     case "busy": return say("circle-alert", "warn", t("{name} is busy", { name }), busyText());
     case "too-old": return say("circle-arrow-up", "warn", oldTitle(release), oldText);
     case "too-new": return say("circle-arrow-up", "warn", newTitle, newText);
-    case "storage": return state.list === "unsaved" ? say(unsaved[0], "warn", unsaved[1], unsaved[2]) : say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.keychain
+    case "unsaved": return say(unsaved[0], "warn", unsaved[1], unsaved[2]);
+    case "storage": return say("key-round", "warn", t("Your sign-in can’t be kept safely"), state.keychain
       ? t("The app keeps it only in a password store, such as GNOME Keyring or KWallet. This computer offers “{keychain}”, or the store is locked.", { keychain: state.keychain })
       : t("The app keeps it only in the system’s keychain, and the keychain can’t be used right now."));
     case "off": return say("circle-alert", "warn", t("Sign-in isn’t set up on this server"), t("Ask the person who runs the server to set up sign-in."));
@@ -258,7 +256,7 @@ const stopped = (step: Extract<Trouble, "busy" | "too-old" | "too-new" | "storag
 /** The one thing to do on a screen. It says when the app is at it. */
 const mainButton = (label: string, click: () => void, waits = false) => h("button", { type: "button", class: "btn primary", disabled: form.checking || waits && !!wait(), "data-first": true, "data-wait": waits, click },
   form.checking && icon("loader-circle", 16, "spin"), form.checking ? t("Checking…") : label);
-const signInButton = () => mainButton(t("Sign in"), () => void signIn(() => app.signIn(current()?.id ?? "")));
+const signInButton = () => mainButton(t("Sign in"), () => void signIn(() => app.signIn(current()?.id ?? ""), current()));
 const retryButton = (label: string, waits = false) => mainButton(label, () => void tryAgain(), waits);
 
 function signInScreen() {
@@ -320,7 +318,7 @@ function signedOut(expired: boolean) {
 
 const screens = {
   welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, t("Add a server to see your team’s work.")),
-    state.list === "damaged" && h("div", { class: "msg warn" }, icon("circle-alert"), h("span", {}, t("Your list of servers was damaged, so the app set it aside and started a new one."))),
+    state.damaged && h("div", { class: "msg warn" }, icon("circle-alert"), h("span", {}, t("Your list of servers was damaged, so the app set it aside and started a new one."))),
     h("div", { class: "rows clip" }, h("button", { type: "button", class: "pick", "data-first": true, click: () => go("add") }, icon("server", 18),
       h("span", {}, h("b", {}, t("Add a server")), h("small", {}, t("You need its address and an account"))), icon("chevron-right")))),
   add: addScreen,

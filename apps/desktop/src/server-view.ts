@@ -110,10 +110,10 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     // Not again while the app says what is wrong.
     if (trouble && trouble !== "loading") return !(asksWho && whole);
     if (!asksWho && Date.now() < sure.until && await cookie() === sure.cookie) return true;
-    const result = await check();
+    const mine = turn, result = await check();
     if (!asksWho || !whole || !result || result === "ready") return result !== "signed-out";
-    // The page stays when it gets no answer. Without a connection it says so itself.
-    if (result !== "down") settle(result);
+    // The page stays when it gets no answer. Without a connection it says so itself. A page that has loaded meanwhile has asked for itself.
+    if (result !== "down" && mine === turn) settle(result);
     return false;
   }
   /** Runs when the interface seems to be signed out. */
