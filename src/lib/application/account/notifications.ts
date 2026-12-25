@@ -52,12 +52,14 @@ export function GET(request: Request) {
     const input = query.parse(
       Object.fromEntries(new URL(request.url).searchParams),
     );
-    const inbox = await openInbox(request, await person(request));
+    const session = await person(request), inbox = await openInbox(request, session);
     if (input.badge) return { hasUnread: await hasUnreadNotifications(inbox) };
-    return listNotifications(inbox, {
+    const page = await listNotifications(inbox, {
       unread: Boolean(input.unread),
       before: input.before !== undefined && input.id ? { time: input.before, id: input.id } : undefined,
     });
+    await assertSessionCurrent(rbacQuery, session); // The sign-in can end while the texts are read.
+    return page;
   });
 }
 export function POST(request: Request) {
