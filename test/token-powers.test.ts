@@ -46,7 +46,7 @@ async function appToken({ id: userId }: Member, scope: string): Promise<Headers>
 const opened = {
   "sign-ins": ["GET /api/v1/me/tokens", "DELETE /api/v1/me/tokens/:id", "GET /api/v1/me/connections", "DELETE /api/v1/me/connections/:id",
     "DELETE /api/v1/artifacts/:slug/connectors/:name/secret"],
-  workspaces: ["GET /api/v1/tenants/:tenantId", "PATCH /api/v1/tenants/:tenantId", "GET /api/v1/tenants/:tenantId/members", "PUT /api/v1/tenants/:tenantId/members",
+  workspaces: ["GET /api/v1/tenants/:tenantId", "PATCH /api/v1/tenants/:tenantId", "GET /api/v1/tenants/:tenantId/artifacts", "GET /api/v1/tenants/:tenantId/members", "PUT /api/v1/tenants/:tenantId/members",
     "GET /api/v1/tenants/:tenantId/sharing-defaults", "PUT /api/v1/tenants/:tenantId/sharing-defaults",
     "GET /api/v1/tenants/:tenantId/viewer-access", "PUT /api/v1/tenants/:tenantId/viewer-access",
     "GET /api/v1/authorization/bindings?", "POST /api/v1/authorization/bindings?", "PATCH /api/v1/authorization/bindings/:id?", "DELETE /api/v1/authorization/bindings/:id?",
@@ -56,7 +56,7 @@ const opened = {
     "DELETE /api/v1/admin/artifacts/:slug", "POST /api/v1/admin/artifacts/:slug/owner", "GET /api/v1/admin/tag-groups", "POST /api/v1/admin/tag-groups",
     "DELETE /api/v1/admin/tag-groups", "GET /api/v1/admin/tenants/availability", "GET /api/v1/admin/users", "PATCH /api/v1/admin/users/:id",
     "PATCH /api/v1/admin/users/:id/tenant", "POST /api/v1/tenants"],
-  artifacts: ["GET /download", "GET /sharing", "PUT /sharing", "GET /main-sharing", "PUT /main-sharing", "GET /shares", "POST /shares", "PATCH /shares/:shareId", "DELETE /shares/:shareId", "POST /shares/:shareId/grants", "DELETE /shares/:shareId/grants", "GET /bindings", "POST /bindings", "PATCH /bindings/:id", "DELETE /bindings/:id"]
+  artifacts: ["GET /download", "GET /versions", "GET /sharing", "PUT /sharing", "GET /main-sharing", "PUT /main-sharing", "GET /shares", "POST /shares", "PATCH /shares/:shareId", "DELETE /shares/:shareId", "POST /shares/:shareId/grants", "DELETE /shares/:shareId/grants", "GET /bindings", "POST /bindings", "PATCH /bindings/:id", "DELETE /bindings/:id"]
     .map(name => name.replace(" ", " /api/v1/admin/artifacts/:slug")),
 };
 /** Open to every token, and `admin` shows more: every workspace, and that its person administers the server. */
@@ -104,7 +104,7 @@ it.each<[string, Roles]>([
   const expected = (scope: string, scopes: string[], name: string) => {
     if (["workspaces", "admin"].includes(scope) && server && scopes.includes("admin")) return undefined;
     if (!scopes.includes(scope)) return "insufficient_scope " + scope;
-    return scope === "sign-ins" || (scope === "workspaces" && workspace) || (scope === "artifacts" && (server || workspace && !name.endsWith("/download"))) ? undefined : "role_required " + scope;
+    return scope === "sign-ins" || (scope === "workspaces" && workspace) || (scope === "artifacts" && (server || workspace && !/\/(download|versions)$/.test(name))) ? undefined : "role_required " + scope;
   };
   const list = calls(String(binding), ben.id), seen = new Set<string>();
   expect(list.length).toBeGreaterThan(160);

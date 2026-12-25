@@ -78,7 +78,8 @@ function binding(row: Row) {
   };
 }
 
-function page(request: Request) {
+/** 50 at once, and what the person looks for in `q`. */
+export function page(request: Request) {
   const params = new URL(request.url).searchParams;
   const cursor = params.get("cursor");
   if (cursor !== null && !/^\d{1,6}$/.test(cursor)) throw new BadRequestError("Invalid cursor");
