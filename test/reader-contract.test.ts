@@ -4,8 +4,9 @@ import { ensureAnonId } from "@/lib/anon";
 import { applyPublicationEffects } from "@/lib/application/publication-effects";
 import { rbacQuery } from "@/lib/db";
 import { runNextPackageJob } from "@/lib/package-jobs";
+import { __resetRateLimitForTests } from "@/lib/ratelimit";
 import { routes } from "../apps/api/src/http/listener";
-import { configureLogin, operator, origin, personalToken, publication, request, signIn, workspace, type Credentials } from "./fixtures/administration";
+import { configureLogin, connectApp, operator, origin, personalToken, publication, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 import { expectFields } from "./fixtures/api-contract";
 
 workspace("console");
@@ -64,6 +65,20 @@ it("finds workspace members by prefix and hides unverified addresses", async () 
   ]));
   await call({}, "GET", path, undefined, 401);
   await call(token, "GET", "users/search?q=m", undefined, 400);
+});
+
+it("lets an app find people only if it may share, and limits the searches of one account", async () => {
+  const reader = await signIn(), other = await signIn(), path = "users/search?q=ma";
+  const reading = await connectApp(reader.id, "reading", "artifacts:read"), sharing = await connectApp(reader.id, "sharing", "artifacts:write");
+  expect(await call(reading.headers, "GET", path, undefined, 403)).toMatchObject({ code: "insufficient_scope", scope: "artifacts:write" });
+  await call(sharing.headers, "GET", path);
+  vi.stubEnv("RESLOPE_RATE_LIMIT", "on");
+  vi.stubEnv("RESLOPE_RATE_LIMIT_BURST", "2");
+  __resetRateLimitForTests();
+  await call(reader.headers, "GET", path);
+  await call(sharing.headers, "GET", path);
+  await call(reader.headers, "GET", path, undefined, 429);
+  await call(other.headers, "GET", path);
 });
 
 it("checks permissions and shows administrator actions to the owner", async () => {

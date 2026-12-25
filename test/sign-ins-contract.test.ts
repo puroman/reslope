@@ -1,9 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { insertOauthTokens } from "@/lib/db-accounts";
-import { createId } from "@/lib/metadata-model";
-import { hashTokenSecret, OAUTH_ACCESS_TOKEN_PREFIX } from "@/lib/publish-token";
 import { routes } from "../apps/api/src/http/listener";
-import { configureLogin, origin, personalToken, publication, request, signIn, workspace, type Credentials } from "./fixtures/administration";
+import { configureLogin, connectApp, origin, personalToken, publication, request, signIn, workspace, type Credentials } from "./fixtures/administration";
 import { expectFields } from "./fixtures/api-contract";
 
 workspace();
@@ -19,17 +16,6 @@ async function call(who: Credentials, method: string, path: string, data?: unkno
 }
 
 /** One connection with a pair of tokens. Using the access token also gives the list a last-use time. */
-async function connect(userId: string, clientId: string, scope: string) {
-  const now = Date.now(), grantId = createId("grant"), secret = OAUTH_ACCESS_TOKEN_PREFIX + createId("access");
-  const grant = { userId, grantId, clientId, clientName: "Maps", scope, resource: origin + "/api", grantCreatedAt: now,
-    createdAt: now, expiresAt: now + 60_000, absoluteExpiresAt: now + 60_000, lastUsedAt: null, revokedAt: null };
-  await insertOauthTokens([
-    { ...grant, id: createId("refresh"), kind: "refresh" },
-    { ...grant, id: hashTokenSecret(secret), kind: "access" },
-  ]);
-  return { grantId, headers: { authorization: "Bearer " + secret } };
-}
-
 it("imports once, matches on repeat and leaves the artifact unfiled after deletion", async () => {
   const { id, headers } = await signIn(), token = await personalToken(id);
   const { slug } = await publication({ ownerId: id });
@@ -41,7 +27,7 @@ it("imports once, matches on repeat and leaves the artifact unfiled after deleti
   expect(first).toMatchObject({ assign: { [slug]: folder }, report: { foldersCreated: 1, foldersMatched: 0, sitesFiled: 1, sitesSkipped: 1 } });
   expect(again).toMatchObject({ assign: { [slug]: folder }, report: { foldersCreated: 0, foldersMatched: 1, sitesFiled: 0, sitesSkipped: 2 } });
 
-  const editor = await connect(id, "maps", "artifacts:write");
+  const editor = await connectApp(id, "maps", "artifacts:write");
   for (const who of [editor.headers, token]) {
     const renamed = await call(who, "PATCH", path, { name: " Trip   maps " });
     expectFields("Rename a folder", [renamed]);
@@ -94,8 +80,8 @@ it("issues a new secret each time, shows it only once and revokes by id", async 
 
 it("lists each grant and disconnects both its access and refresh tokens", async () => {
   const { id, headers } = await signIn(), manager = await personalToken(id, "sign-ins");
-  const maps = await connect(id, "https://maps.example/app.json", "artifacts:read");
-  await connect(id, "other", "artifacts:write");
+  const maps = await connectApp(id, "https://maps.example/app.json", "artifacts:read");
+  await connectApp(id, "other", "artifacts:write");
   await call(maps.headers, "GET", "folders");
   const listed = await call(manager, "GET", "connections");
   expectFields("List connected apps", [listed, await call(headers, "GET", "connections")]);
@@ -112,7 +98,7 @@ it("lists each grant and disconnects both its access and refresh tokens", async 
 
 it("requires the right sign-in for each operation and reports the reason for refusal", async () => {
   const { id, headers: { cookie } } = await signIn(), token = await personalToken(id);
-  const reader = await connect(id, "reader", "artifacts:read");
+  const reader = await connectApp(id, "reader", "artifacts:read");
   const errors = [];
   for (const [method, path] of [["GET", "tokens"], ["DELETE", "tokens/id"], ["GET", "connections"], ["DELETE", "connections/id"]]) {
     const refusal = await call(token, method, path, undefined, 403);
