@@ -1,14 +1,18 @@
 import { createArtifactClient } from "@reslope/client";
 import type { DirectoryCardDetails, FeedSite } from "@reslope/contracts/directory";
 import { parseFolders } from "@reslope/contracts/folders";
+import { cleanName } from "@reslope/connections/names";
 import { RequestError } from "@reslope/connections/requests";
 import { fetchFor } from "@/accounts";
 import { keepCover, tidyCovers } from "@/covers";
-import { half, type Artifact, type Folder, type Library, type Page, type Where } from "@/data";
+import type { Artifact, Folder, Library, Page, Where } from "@/data";
+import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
 import { readBytes } from "@/request";
 
 const pageSize = 24;
+/** Titles can be longer than names. */
+const longestTitle = 500;
 /** The server makes them at most 2 MiB large. */
 const coverSize = 4 * 1024 * 1024;
 /** One has at most 50 folders, but any number of artifacts in them. */
@@ -36,7 +40,7 @@ function artifact({ slug, title, kind, relationship, authorName, updatedAt, thum
   const fits = thumbnailVersion && /^[\w.-]{1,150}$/.test(thumbnailVersion) && !card?.takenDownAt
     && (!version || thumbnailVersion === version || thumbnailVersion.startsWith(`${version}.p`));
   return {
-    slug, title: title || slug, kind, updatedAt, own: relationship === "owned", pinned: pinned === true, author: authorName ?? undefined,
+    slug, title: cleanName(title ?? "", longestTitle) || slug, kind, updatedAt, own: relationship === "owned", pinned: pinned === true, author: cleanName(authorName ?? "") || undefined,
     official: status ? Boolean(status.official) && !status.draft && status.lifecycle.state === "active" : Boolean(card?.officialVersionId),
     page: `/s/${encodeURIComponent(slug)}${version ? `?version=${encodeURIComponent(version)}` : ""}`,
     cover: fits ? thumbnailVersion : undefined,
@@ -77,7 +81,7 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
     const bytes = response.status === 200 ? await readBytes(response, foldersSize) : undefined, text = new TextDecoder().decode(bytes);
     if (!Array.isArray(JSON.parse(text)?.folders)) throw new Error("These are no folders");
     const { folders, assign } = parseFolders(text), all = Object.values(assign);
-    return { pinned: [], items: folders.map(({ id, name }) => ({ id, name: name.replace(half, ""), count: all.filter(each => each === id).length })), more: false };
+    return { pinned: [], items: folders.map(({ id, name }) => ({ id, name: cleanName(name) || t("Untitled folder"), count: all.filter(each => each === id).length })), more: false };
   });
 }
 
