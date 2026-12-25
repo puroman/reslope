@@ -1,7 +1,7 @@
 import { DATA_BATCH_MAX_BYTES } from "@reslope/contracts/artifact-data";
 import { z } from "zod";
 import { ensureAnonId } from "@/lib/anon";
-import { errorResponse, json, privateJson, readBodyWithinUploadLimit } from "@/lib/api-http";
+import { errorResponse, json, privateJson, readBodyWithinUploadLimit, readOptionalJson } from "@/lib/api-http";
 import { projectStatus } from "@/lib/artifact-status";
 import { apiAuditContext } from "@/lib/audit";
 import { assertCanCreate, assertPresentedBearerAlive, EditForbiddenError } from "@/lib/auth";
@@ -101,8 +101,7 @@ export const POST = answer(async (request, slug) => {
   await assertPresentedBearerAlive(request, session);
   const site = await getSiteBySlug(slug);
   if (!site) return json(SITE_MISSING, 404);
-  const text = await (await readBodyWithinUploadLimit(request, DATA_BATCH_MAX_BYTES)).text();
-  const input = forkBody.parse(text.trim() ? JSON.parse(text) : {});
+  const input = forkBody.parse(await readOptionalJson(await readBodyWithinUploadLimit(request, DATA_BATCH_MAX_BYTES)));
   const source = await readableForkVersion(request, site, session, input.source_version_id);
   if (!source) return json(SITE_MISSING, 404);
   await assertMutationOrigin(request, site);
