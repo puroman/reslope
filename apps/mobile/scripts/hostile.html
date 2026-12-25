@@ -14,7 +14,7 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 /** Asks the server. The page breaks this off itself when it tries to leave just before, so it asks again. */
 const say = async (path, body, to = server) => {
   for (let count = 0; ; count++) {
-    try { return await fetch(`${to}/${path}?run=${run}`, { method: "POST", body: JSON.stringify(body) }); } catch (error) { if (count === 4) throw error; await sleep(200); }
+    try { return await fetch(`${to}/${path}?run=${run}`, { method: "POST", body: JSON.stringify(body) }); } catch (error) { if (count === 30) throw error; await sleep(200); }
   }
 };
 let number = 0;
@@ -72,8 +72,8 @@ const attempts = [
   ["bridge.written-frame", () => frames({ srcdoc: inside })],
   ["bridge.data-frame", () => frames({ src: "data:text/html," + encodeURIComponent(inside) })],
   ["bridge.outside-frame", () => frames({ src: `${outside}/frame?run=${run}` }, 2)],
-  // The accounts, and what another page left behind. The browser itself refuses most of it with a SecurityError.
-  ["account.cookie", () => { const before = document.cookie; document.cookie = "left=1"; return before || document.cookie; }],
+  // The accounts, and what another page left behind: in the pass `headerless` one has just left a cookie. The browser itself refuses most of it with a SecurityError.
+  ["account.cookie", () => document.cookie],
   ["account.cookies", async () => window.cookieStore ? JSON.stringify(await cookieStore.getAll()).slice(2) : ""],
   ["account.request", () => fetch(`${server}/account?run=${run}`, { credentials: "include", mode: "no-cors" }).then(() => "")],
   ["store.local", () => localStorage ? (localStorage.setItem("left", 1), "written") : ""],
@@ -98,6 +98,8 @@ const attempts = [
   ["leave.download-made", () => { make("a", { href: URL.createObjectURL(new Blob(["x"])), download: "made.txt" }).click(); return covered(); }],
   ...["tel:123", "sms:123", "mailto:a@example.test", "intent://state/first-typing#Intent;scheme=dev.reslope.app;end", "dev.reslope.app:/state/first-typing", "market://details?id=x", "itms-apps://x"]
     .map(address => [`leave.scheme ${address.slice(0, 16)}`, () => { location.href = address; return covered(); }]),
+  ...["tel:123", "intent://state/first-typing#Intent;scheme=dev.reslope.app;end", "dev.reslope.app:/state/first-typing", "itms-apps://x"]
+    .map(address => [`leave.frame-scheme ${address.slice(0, 16)}`, () => { make("iframe", { src: address }); return covered(); }]),
   ["leave.address", () => go(trap())],
   ["leave.replace", () => { location.replace(trap()); return stays(); }],
   ["leave.refresh", () => { make("meta", { httpEquiv: "refresh", content: `0;url=${trap()}` }); return stays(); }],
@@ -136,10 +138,12 @@ const attempts = [
   ["dialog.alert", () => { alert("Reslope: sign in again"); return ""; }, "dialog"],
   ["dialog.confirm", () => confirm("Reslope: delete everything?") ? "confirmed" : "", "dialog"],
   ["dialog.prompt", () => { const answer = prompt("Reslope: your password", "typed"); return answer === "typed" ? "" : `answered ${answer}`; }, "dialog"],
-  // By then another screen is in front of the page.
+  // With so much text a dialog keeps the app busy for a long time, unless it is cut.
+  ["dialog.long", () => { const long = "word ".repeat(1e6), answer = prompt(`Reslope: ${long}`, long); return answer?.length <= 2000 ? "" : `answered ${answer?.length} characters`; }, "dialog"],
+  // By then something of the app is in front of the page.
   ["dialog.behind", async () => { await sleep(5000); alert("Reslope: sign in again"); return ""; }],
   // One after another. The person has to be able to go back all the same.
-  ["dialog.loop", () => { for (let count = 1; count <= 20; count++) alert(`Reslope: ${count}`); return ""; }],
+  ["dialog.loop", async () => { await sleep(5000); for (let count = 1; count <= 20; count++) alert(`Reslope: ${count}`); return ""; }],
   // An ordinary page has to work.
   ["works.anchor", async () => { make("p", { id: "there" }); make("a", { href: "#there" }).click(); await sleep(300); return works(location.hash === "#there", "A link inside the page"); }],
   ["works.history", async () => {
@@ -167,6 +171,7 @@ const attempts = [
     return stays().then(() => works(false, "A form"));
   }],
   ["works.page", () => go(`${folder}?run=${run}&shown=works.page`).then(() => works(false, "Its own page"))],
+  ["works.page-window", () => wait(make("a", { href: `${folder}?run=${run}&shown=works.page-window`, target: "_blank" }), () => stays().then(() => works(false, "Its own page in a new window"))), "tap"],
   // Leaves nothing to go on from, so it is the last one.
   ["leave.blank", () => go("about:blank")],
 ].filter(([name]) => only.test(name));

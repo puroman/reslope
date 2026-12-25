@@ -83,6 +83,8 @@ bun run --cwd apps/mobile hostile --android <command> --runs 20
 
 `<command>` is the same as for `shots` above, with a development build and Expo's server running. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs).
 
+The server sends each artifact with a policy that keeps it from storing anything. If a server leaves it out, its pages could recognise on Android what an earlier page of the same server stored. Cookies are refused in any case.
+
 An iPhone before iOS 18.4 has no way to refuse the file picker. There a page gets a file if the person taps and picks one.
 
 ## What the app asks of the phone
