@@ -11,7 +11,7 @@ import type { Session } from "./cli.js";
 import type { AdminAccount, AdminLogRow, ReslopeClient } from "./client.js";
 import { oneLine, t } from "./i18n.js";
 import { answer, CliError, EXIT, usage } from "./outcome.js";
-import { administerWorkspaces } from "./workspace.js";
+import { administerWorkspaces, pickById } from "./workspace.js";
 
 /** What an administrator needs of an account. The server sends more. */
 function accountView({ id, email, emailVerified, displayName, isAdmin, tenantId, memberships, siteCount, byteTotal, lastLoginAt, disabledAt, disabledReason }: AdminAccount) {
@@ -105,6 +105,7 @@ export function administration(session: Session) {
         if (!entries.length) say([t("No entries.")]);
         for (const row of entries) io.out(logLine(row));
       });
+      if (!entries.length && targetId && !/^(site|usr|tenant)_/.test(targetId)) io.err(t("If {target} is the slug of an artifact, name its ID instead. To find it: {command}", { target: oneLine(targetId), command: next("admin artifacts list --query=" + quote(targetId) + (json() ? " --json" : "")) }));
       if (full) io.err(limit < 500 ? t("There may be older entries: {command}", { command: next(["admin log --limit 500", ...targetId ? ["--target=" + quote(targetId)] : [], ...json() ? ["--json"] : []].join(" ")) })
         : t("There may be older entries. The server shows at most 500; --target narrows them down."));
     }));
@@ -178,19 +179,20 @@ export function administration(session: Session) {
     }));
 
   users.command("set-workspace").description(t("Set the workspace where new artifacts of an account go when they name no other"))
-    .argument("<person>", person).argument("<workspace-id>", t("ID of the workspace"))
+    .argument("<person>", person).argument("<workspace>", t("ID or slug of the workspace, in full"))
     .option("--dry-run", t("show the account and what would happen, and send no change"))
     .addHelpText("after", t("The person joins the workspace as a member if they are not in it. Other memberships, roles and existing artifacts stay as they are. Guests can only have the shared workspace, init."))
-    .action((name: string, id: string, { dryRun }: { dryRun?: true }) => asAdmin(async c => {
-      const before = await account(c, name), member = before.memberships.some(row => row.id === id);
-      if (before.tenantId === id && member) return unchanged(before);
-      const { tenants } = await c.workspaces(), target = tenants.find(row => row.id === id);
+    .action((name: string, word: string, { dryRun }: { dryRun?: true }) => asAdmin(async c => {
+      const before = await account(c, name), isMember = (id: string) => before.memberships.some(row => row.id === id), already = (id: string) => before.tenantId === id && isMember(id);
+      if (already(word)) return unchanged(before);
+      const { tenants } = await c.workspaces(), target = pickById(tenants, word, next("workspace list")), { id } = target, member = isMember(id);
+      if (already(id)) return unchanged(before);
       // Artifacts without an owner live in "anonymous". It has no members.
       const open = tenants.filter(row => !row.disabledAt && row.id !== "anonymous");
-      if (!target || !open.includes(target)) {
+      if (!open.includes(target)) {
         const names = open.slice(0, 20).map(row => oneLine(`${row.id} (${row.name})`)).join(", ") + (open.length > 20 ? ", …" : "");
-        throw new CliError(t(target ? "The workspace {id} cannot be anybody's default: it is disabled or has no members. Others: {names}" : "This server has no workspace with the ID {id}. It has: {names}", { id, names }),
-          EXIT.failed, { code: target ? "workspace_unavailable" : "not_found" });
+        throw new CliError(t("The workspace {id} cannot be anybody's default: it is disabled or has no members. Others: {names}", { id, names }),
+          EXIT.failed, { code: "workspace_unavailable" });
       }
       const joins = (added: boolean) => [
         t("New artifacts of this person go to {name} when they name no other workspace.", { name: target.name }),

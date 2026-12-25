@@ -1,13 +1,15 @@
 /** `reslope export --original`, `preview --save` and `reslope open`: an artifact as a file here, or in the browser. */
 import { randomUUID } from "node:crypto";
-import { realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, lstat, open, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { reads } from "./arguments.js";
 import type { Session } from "./cli.js";
 import type { ReslopeClient } from "./client.js";
 import { identifier } from "./copy-transfer.js";
 import { oneLine, t } from "./i18n.js";
 import { unzip } from "./link.js";
-import { answer, CliError, EXIT } from "./outcome.js";
+import { answer, CliError, EXIT, usage } from "./outcome.js";
 import { mb } from "./publish.js";
 
 /** Replaces the file like `export`, but only once all of it is written. */
@@ -24,6 +26,27 @@ export async function save(file: string, bytes: Uint8Array) {
     throw error;
   }
 }
+
+const taken = (file: string, exit: number) => new CliError(t("{file} exists already. Name a new file.", { file }), exit);
+/** Before anything is asked for that would have no place. Gives the real one: a link in the path can change meanwhile. */
+export async function placeFor(file: string) {
+  if (/[\\/]$/.test(file)) usage(t("{file} names a folder. Give the name of a new file.", { file }));
+  if (await lstat(file).catch(() => null)) throw taken(file, EXIT.usage);
+  try {
+    const folder = await realpath(dirname(file));
+    await access(folder + "/.", constants.W_OK | constants.X_OK);
+    return join(folder, basename(file));
+  } catch { return usage(t("The folder of {file} is not there, or you cannot write to it", { file })); }
+}
+/** Straight into a new file that only this person can read, so that the contents are never in a second one. */
+export async function writePrivate(file: string, contents: string | Uint8Array) {
+  const handle = await open(file, "wx", 0o600).catch((error: NodeJS.ErrnoException) => { throw error.code === "EEXIST" ? taken(file, EXIT.failed) : error; });
+  try { await handle.writeFile(contents).finally(() => handle.close()); }
+  catch (error) { await rm(file, { force: true }); throw error; }
+}
+
+/** The ending of a name from the server, which can neither choose a folder nor replace another file here. */
+export const ending = (name: string) => /(\.tar)?\.[a-z0-9]{1,10}$/i.exec(name)?.[0] ?? "";
 
 /** Reads what a visitor may read too. Whoever is not signed in and gets nothing learns that signing in may help. */
 export async function readable<T>(c: ReslopeClient, work: () => Promise<T>) {
@@ -48,8 +71,7 @@ async function originalOf(c: ReslopeClient, slug: string, asked?: string) {
 
 export async function saveOriginal({ client, emit, out }: Session, slug: string, { out: file, versionId: asked }: { out?: string; versionId?: string }) {
   const c = client(false), { name, bytes, versionId } = await readable(c, () => originalOf(c, slug, asked));
-  // Only the ending comes from the server, so its name can neither choose a folder nor replace another file here.
-  const target = file ?? encodeURIComponent(slug) + (/(\.tar)?\.[a-z0-9]{1,10}$/i.exec(name)?.[0] ?? "");
+  const target = file ?? encodeURIComponent(slug) + ending(name);
   await save(target, bytes);
   emit({ slug, versionId, file: target, bytes: bytes.length, originalName: name }, r => out(`${target} (${mb(r.bytes)}), version ${versionId}`));
 }

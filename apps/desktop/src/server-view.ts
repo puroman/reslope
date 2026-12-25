@@ -4,12 +4,14 @@ import type { Trouble } from "./app/calls";
 import { fromInterface, guardContents, guardSession } from "./guard";
 import { interfacePage, serveFiles } from "./interface";
 import { createSidebar, type PageSidebar } from "./sidebar";
-import { destination, isSignOut, mayInterfaceRequest, namesAccount, serverOf, wantsSession } from "./rules";
+import { destination, isSignOut, mayInterfaceRequest, mayOpenPage, namesAccount, serverOf, wantsSession } from "./rules";
 
 interface Host {
   /** Called with null when the page can be shown. */
   onTrouble(trouble: Trouble | null): void;
   onSidebar(): void;
+  /** The page has another address, so there can be another way back or forward. */
+  onAddress(): void;
   /** The page is the one that people see, without a menu or a screen of the app above it. */
   inFront(): boolean;
   /** Whether the server answers, and is neither too old nor too new. */
@@ -33,12 +35,16 @@ export interface ServerView {
   sidebar: PageSidebar;
   /** Opens the page again from the app's files, also after its process has ended. */
   reload(): void;
+  /** Asks the server again. If it is ready, the page shows as the person left it, and loads only if there is none. False if the server is not ready. */
+  retry(): Promise<boolean>;
   /** The person has signed out outside the page. */
   signedOut(): void;
+  /** The address of the page, if the browser may open it. */
+  address(): string | null;
 }
 
 /** The interface for one server, in its own browser session. It gets the rules of the shell, and no preload script. */
-export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, inFront, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
+export function createServerView(isolated: WebPreferences, connection: Connection, partition: string, { onTrouble, onSidebar, onAddress, inFront, reached, session: personsSession, account, signOut, signIn, switchAccount }: Host): ServerView {
   const own = session.fromPartition(partition), server = serverOf(connection);
   const scheme = server.origin.slice(0, server.origin.indexOf(":"));
   /** The one page load that the app is about to answer itself, instead of the server. */
@@ -63,12 +69,18 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   let trouble: Trouble | null = "loading", arrived = false, drawn = false, answered = false, turn = 0;
   /** Chromium left the page in the view empty. */
   let broken = false;
+  /** The page in the view has been shown, so it can hold what the person is doing. */
+  let whole = false;
   const set = (next: Trouble | null) => {
     if (next === trouble) return;
     trouble = next;
     onTrouble(next);
   };
-  const show = () => { if (drawn && answered) set(null); };
+  const show = () => {
+    if (!drawn || !answered) return;
+    whole = true;
+    set(null);
+  };
 
   function settle(result: SessionState) {
     if (result === "ready") {
@@ -87,6 +99,8 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     if (result === "ready") sure = { cookie: await cookie(), until: Date.now() + 60_000 };
     return result;
   }
+  /** Without a person it is enough that the server answers. */
+  const ask = async () => await check() ?? await reached();
   /**
    * What the interface asks for the person waits here until the person has a session. A session can end while its page is shown, and a request that
    * then failed, or a new load of the page, would lose what the person is doing. If there is no session, the request goes on and the server refuses it.
@@ -94,11 +108,17 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
    */
   async function ready(method: string, address: string) {
     if (trouble === "signed-out") return false;
-    // Not again while the app says what is wrong.
-    if (trouble && trouble !== "loading" || !wantsSession(method, address, server)) return true;
+    if (!wantsSession(method, address, server)) return true;
     // The interface loads its page again when the answer names nobody, so a session that has just ended must be found before it asks.
     const asksWho = !namesAccount(method, address, server);
-    return !asksWho && Date.now() < sure.until && await cookie() === sure.cookie || await check() !== "signed-out";
+    // Not again while the app says what is wrong.
+    if (trouble && trouble !== "loading") return !(asksWho && whole);
+    if (!asksWho && Date.now() < sure.until && await cookie() === sure.cookie) return true;
+    const mine = turn, result = await check();
+    if (!asksWho || !whole || !result || result === "ready") return result !== "signed-out";
+    // The page stays when it gets no answer. Without a connection it says so itself. A page that has loaded meanwhile has asked for itself.
+    if (result !== "down" && mine === turn) settle(result);
+    return false;
   }
   /** Runs when the interface seems to be signed out. */
   async function checkSession() {
@@ -154,17 +174,16 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     const mine = ++turn;
     // A page that is shown stays while the next one loads.
     if (trouble) set("loading");
-    arrived = drawn = answered = false;
-    void check().then(async result => {
-      const next = result ?? await reached();
-      if (mine === turn && !contents.isDestroyed()) settle(next);
-    });
+    arrived = drawn = answered = whole = false;
+    void ask().then(result => { if (mine === turn && !contents.isDestroyed()) settle(result); });
   });
   contents.on("did-navigate", () => {
     arrived = true;
     broken = false;
     sidebar.page(false);
+    onAddress();
   });
+  contents.on("did-navigate-in-page", onAddress);
   contents.on("dom-ready", () => {
     // Also comes for Chromium's own error page, and late for the page that this one takes the place of.
     if (!arrived) return;
@@ -177,11 +196,14 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     // -3 is a load that was stopped or that another one took the place of. If its page had arrived, as after Back and Forward in
     // quick succession, Chromium leaves it empty. After any other failure it can do the same.
     if (code === -3) {
-      if (arrived) broken = true;
+      if (arrived) {
+        broken = true;
+        whole = false;
+      }
       return;
     }
     turn++;
-    arrived = false;
+    arrived = whole = false;
     set("down");
   });
   contents.on("did-stop-loading", () => {
@@ -199,6 +221,7 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
   });
   contents.on("render-process-gone", () => {
     turn++;
+    whole = false;
     sidebar.page(false);
     set("ended");
   });
@@ -214,6 +237,16 @@ export function createServerView(isolated: WebPreferences, connection: Connectio
     turn++;
     open(isPage(contents.getURL()) ? contents.getURL() : home);
   };
+  async function retry() {
+    const mine = ++turn, result = await ask();
+    if (mine !== turn || contents.isDestroyed()) return true;
+    if (result !== "ready" || whole) settle(result);
+    else {
+      set("loading");
+      reload();
+    }
+    return result === "ready";
+  }
   open(home);
-  return { view, sidebar, reload, signedOut: () => settle("signed-out") };
+  return { view, sidebar, reload, retry, signedOut: () => settle("signed-out"), address: () => mayOpenPage(contents.getURL(), server) ? contents.getURL() : null };
 }
