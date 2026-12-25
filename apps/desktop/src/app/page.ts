@@ -52,7 +52,8 @@ const showing = () => screen ?? (!current() ? "welcome" : state.trouble);
 
 function go(next: typeof screen) {
   turn++;
-  if (next !== "sign-in" && (screen === "sign-in" || form.checking)) void app.stopSignIn();
+  // Also one that has not started yet, because the server takes a while to answer.
+  if (next !== "sign-in") void app.stopSignIn();
   screen = next;
   menu = false;
   removing = null;
@@ -64,9 +65,12 @@ function go(next: typeof screen) {
 /** Starts a sign-in and shows it. If the person is still signed in, there is none, and the server shows. */
 async function signIn(start: () => Promise<void>) {
   const mine = ++turn;
+  form = { ...form, checking: true };
+  draw();
   await start();
   const next = await app.state();
-  if (mine !== turn) return void app.stopSignIn();
+  // What came in between has already stopped this one, and may have started another.
+  if (mine !== turn) return;
   state = next;
   go(state.signingIn ? "sign-in" : null);
 }
@@ -175,13 +179,16 @@ function reason(step: Exclude<Step, "starting" | "waiting" | "done">, { name, ad
 const stopped = (step: Extract<Trouble, "busy" | "too-old" | "storage">) =>
   card(...reason(step, current() ?? { name: "", address: "" }), h("div", { class: "acts" }, button(t("Try again"), "btn primary", () => void app.retry(), { "data-first": true })));
 
+const signInButton = () => h("button", { type: "button", class: "btn primary", disabled: form.checking, "data-first": true, click: () => void signIn(app.signIn) },
+  form.checking && icon("loader-circle", 16, "spin"), form.checking ? t("Checking…") : t("Sign in"));
+
 function signInScreen() {
   const back = button(t("Cancel"), "btn ghost", () => go(null));
   const now = state.signingIn;
   if (!now) {
     const { name = "", address = "" } = current() ?? {};
     return card(glyph("globe"), h("h1", {}, t("Sign in to {name}", { name })), h("p", {}, t("Your browser opens {address}. Sign in there and approve full access for Reslope. Then you return here.", { address })),
-      h("div", { class: "acts" }, button(t("Sign in"), "btn primary", () => void signIn(app.signIn), { "data-first": true }), back));
+      h("div", { class: "acts" }, signInButton(), back));
   }
   const { step, name, address, expected, account = "", release } = now;
   if (step === "starting" || step === "waiting") {
@@ -226,7 +233,7 @@ const screens = {
     const { id = "", name = "", account = "" } = current() ?? {};
     return card(glyph("key-round", "warn"), h("h1", {}, t("Sign in to {name} again", { name })),
       h("p", {}, t("Your session as {account} has expired. The account stays in the menu, and your settings are kept.", { account })),
-      h("div", { class: "acts" }, button(t("Sign in"), "btn primary", () => void signIn(app.signIn), { "data-first": true }),
+      h("div", { class: "acts" }, signInButton(),
         button(t("Remove"), "btn ghost", () => askToRemove(id))));
   },
   busy: () => stopped("busy"),

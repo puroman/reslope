@@ -457,6 +457,56 @@ it("does not go to a server whose sign-in was cancelled before its session opene
   }
 });
 
+it("keeps the newest sign-in when a server answers late, and starts none that the person left", async () => {
+  const other = await startReslope(), session = "/api/v1/auth/app-session", held: ServerResponse[] = [];
+  /** Lets the server say that the session has ended, which it did not say until now. */
+  const answer = async () => {
+    await eventually(() => held.length, 1);
+    held.pop()!.writeHead(401, { "content-type": "application/json" }).end("{}");
+    await pause(1000);
+  };
+  try {
+    await startFresh();
+    const owner = await signIn(), browsers = opened.length;
+    await press("Open Reslope");
+    await showsPage(1, "Owned 13");
+    await owner.signIn();
+    for (const { id } of await owner.connections()) await owner.disconnect(id);
+    await ask("run", 1, `void location.assign("/explore")`);
+    await eventually(() => shows("h1"), "Sign in to Reslope again");
+    server.answerInstead((path, response) => path === session && !!held.push(response));
+
+    // The person presses twice.
+    await ask("run", 0, `(button => { button.click(); button.click(); })(document.querySelector("main .primary"))`);
+    await eventually(() => shows("main .primary"), "Checking…");
+    await answer();
+    const address = await browserOpens(browsers);
+    assert.notEqual(await listens(address), null);
+    await press("Cancel");
+    await eventually(() => listens(address), null);
+
+    // The person goes somewhere else.
+    await press("Sign in");
+    await ask("menu", "Servers", "Add server");
+    await answer();
+    assert.deepEqual([await shows("h1"), opened.length], ["Add a server", browsers + 1]);
+    await press("Cancel");
+
+    // The person adds another server meanwhile.
+    await press("Sign in");
+    await enterAddress(other.address);
+    const newest = await browserOpens(browsers + 1);
+    await answer();
+    assert.deepEqual([await shows("h1"), opened.length], ["Finish signing in in your browser", browsers + 2]);
+    assert.equal((await fetch(await other.browser("owner").approve(newest))).status, 200);
+    await eventually(() => shows("h1"), "Signed in to Reslope");
+    assert.equal(listed().length, 2);
+  } finally {
+    server.answerInstead(null);
+    await other.stop();
+  }
+});
+
 it("says that it is signed in only when the session opened, and waits as long as the server asks", async () => {
   await startFresh();
   const owner = server.browser("owner"), session = "/api/v1/auth/app-session";
