@@ -41,5 +41,10 @@ it("takes only what it has written itself", () => {
   assert.deepEqual(readPlace(file), { bounds, maximized: false, theme: "system" });
   writeFileSync(file, JSON.stringify({ bounds, maximized: true, theme: "dark" }));
   assert.deepEqual(readPlace(file), { bounds, maximized: true, theme: "dark" });
+  // Whether the library on this computer was on the screen.
+  for (const [here, expected] of [[true, { here: true }], [false, {}], ["yes", {}]] as const) {
+    writeFileSync(file, JSON.stringify({ bounds, maximized: true, theme: "dark", here }));
+    assert.deepEqual(readPlace(file), { bounds, maximized: true, theme: "dark", ...expected });
+  }
   rmSync(folder, { recursive: true });
 });

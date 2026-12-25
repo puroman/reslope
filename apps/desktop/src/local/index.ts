@@ -5,8 +5,10 @@ import { createLibrary, domain } from "./library";
 import { createLog } from "./log";
 import { Ended, watch } from "./watch";
 
+/** Its id in the list of servers. */
+export const here = "this-computer";
 /** The browser session of the library on this computer. It has nothing of any server. */
-export const partition = "persist:this-computer";
+export const partition = "persist:" + here;
 
 /** Has to run before the app is ready. Otherwise Chromium first asks for the library at ::1, and another program could answer there and get the proof. */
 export const keepNamesHere = () => app.commandLine.appendSwitch("host-resolver-rules", `MAP *.${domain} 127.0.0.1`);

@@ -178,7 +178,7 @@ The app has to give the database a new, private folder for its socket at each st
 
 ## Running a library on this computer
 
-`src/local` starts the keeper with the database, then the server, and watches them. The app has no screen for it yet, so nothing starts it but a switch, which a packaged app ignores:
+`src/local` starts the keeper with the database, then the server, and watches them. The app does not come with the parts yet, so only a switch puts "This Mac", or "This computer" on Linux, in the switcher. A packaged app ignores the switch:
 
 ```sh
 bun run --cwd apps/desktop parts
@@ -186,12 +186,15 @@ bun run --cwd apps/desktop dev -- --local-parts=parts/dist/local
 ```
 
 - **In the app's data folder.** `library` holds the database, the files and the address, for this person only. Only the first start makes something there: it makes the database beside its place and renames it when it is whole. Later starts repair and remove nothing. If the database is gone but the files are there, the app does not make a new one. `this-computer.log` has what the app, the database and the server say, up to 1 MB.
+- **Its place in the app** is the first in the switcher, in the menu "Servers" and for the number keys. Nothing starts before a person chooses it. From then on it runs until the app quits, also behind a server, and the next start of the app starts it only if it was on the screen. Its page is the app's interface in a view like a server's, with a browser session of its own and no preload script. It cannot be removed, and it has no sign-in: if the session is lost, "Sign in" starts the library again, because each start opens one.
 - **States.** `starting`, `running` and `stopped`, with a reason: the disk is full, another copy of the app has the library open, a newer version has used it, a part of the app is missing or damaged, or something else, which the log explains. After a failure the app starts everything again, up to three times and after longer pauses. It does not when another try would end the same way. A library that is in use can belong to this app's last run, which may still be ending, so the app waits up to 30 seconds for that one.
 - **Quitting** closes the window at once, stops the server and then the database, and waits 15 seconds at most. A server that hangs is killed after 6 seconds. The database goes on ending without the app if it needs longer, and then the keeper uses force. The log says when a stop was not clean.
 - **The address** is a name of its own under `reslope.localhost` with a port that is kept, so the browser storage stays. Another program can have the port, and then the app takes a new one and keeps that. The app makes Chromium look for these names only at 127.0.0.1, because another program could answer at `::1`.
 - **The session.** The server's proof goes from its pipe into a browser session that only the library has, and nowhere else.
 
-`bun run --cwd apps/desktop test` checks the states with programs that only pretend. After `parts`, this runs the real ones, kills each of them, fills a small disk (on macOS) and starts the app itself:
+While it does not run, the app's own view shows the steps of the start, or why and when it stopped, and the page waits behind that as the person left it.
+
+`bun run --cwd apps/desktop test` checks the states with programs that only pretend, and `test:electron` their screens. After `parts`, this runs the real ones, kills each of them, fills a small disk (on macOS) and starts the app itself:
 
 ```sh
 bun run --cwd apps/desktop test:local

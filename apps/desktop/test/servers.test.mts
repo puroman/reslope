@@ -25,6 +25,27 @@ it("opens what was added, and switches by place", async () => {
   assert.deepEqual(await names(servers), ["Team*", "Studio"]);
 });
 
+it("has the library on this computer in the first place, and never as a server", async () => {
+  const { store } = memoryStores(), connection = { id: "this-computer", label: "This Mac", baseUrl: "", origin: "", allowInsecureHttp: true, account: {}, createdAt: 0, updatedAt: 0 };
+  const open = (shown: boolean) => createServers(nameOf, store, undefined, undefined, { connection, about: "Local library", shown });
+  let servers = await open(false);
+  assert.equal(await servers.current(), null);
+  assert.deepEqual(await names(servers), ["This Mac"]);
+  await servers.add(found("Team"));
+  await servers.add(found("Studio"));
+  assert.deepEqual(await names(servers), ["This Mac", "Team", "Studio*"]);
+  assert.equal(await servers.openAt(1), connection);
+  assert.equal(await servers.current(), connection);
+  assert.deepEqual(await names(servers), ["This Mac*", "Team", "Studio"]);
+  assert.deepEqual((await servers.connections()).map(({ label }) => label), ["Team", "Studio"]);
+  assert.equal(await servers.remove("this-computer"), false);
+  // The list keeps the last server, and the app says whether the library was shown after it.
+  assert.deepEqual(await names(servers = await open(false)), ["This Mac", "Team", "Studio*"]);
+  assert.deepEqual(await names(servers = await open(true)), ["This Mac*", "Team", "Studio"]);
+  assert.equal((await servers.openAt(2))?.label, "Team");
+  assert.deepEqual(await names(servers), ["This Mac", "Team*", "Studio"]);
+});
+
 it("lists an address once", async () => {
   const servers = await createServers(nameOf, memoryStores().store);
   await servers.addForThisRun("https://team.example.test/");

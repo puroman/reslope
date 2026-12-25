@@ -2,6 +2,7 @@ import { translatorFor } from "@reslope/contracts/i18n";
 import type { Account, Bridge, Screen, State, Trouble } from "./calls";
 import type { SigningIn, Step } from "../sign-in/flow";
 import type { Problem } from "../servers/check";
+import { reasons } from "../local/reasons";
 
 declare global { interface Window { reslope: Bridge } }
 /** Drawings from lucide-react, put in by build.mjs. */
@@ -316,11 +317,40 @@ function signedOut(expired: boolean) {
   h("div", { class: "acts" }, signInButton(), button(t("Remove"), "btn ghost", () => ask("remove", id))));
 }
 
+const pick = (drawing: string, label: string, about: string, click: () => void, first = false) => h("button", { type: "button", class: "pick", "data-first": first, click }, icon(drawing, 18),
+  h("span", {}, h("b", {}, label), h("small", {}, about)), icon("chevron-right"));
+
+/** The library on this computer while it does not run. */
+function hereScreen() {
+  const now = state.here, name = current()?.name ?? "";
+  if (now?.is === "stopped") {
+    const time = clock(now.at), { restarts } = now;
+    return card(glyph("triangle-alert", "danger"), h("h1", {}, t("{name} stopped", { name })),
+      h("p", {}, reasons[now.reason] + " " + (restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time })) + " " + t("Your library is still in the data folder.")),
+      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), button(t("Show log"), "btn", () => void app.showLog())),
+      now.reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, t("Nothing can be saved in the library until it runs.")))));
+  }
+  const { first = false, step = "folder", restart = 0 } = now?.is === "starting" ? now : {};
+  const steps = [
+    ["folder", first ? t("Data folder created") : t("Data folder found")],
+    ["database", first ? t("Creating the database") : t("Starting the database")],
+    ["library", t("Opening the library")],
+  ], at = steps.findIndex(([name]) => name === step);
+  return card(glyph("laptop"), h("h1", {}, first ? t("Setting up your library") : restart ? t("Starting {name} again", { name }) : t("Starting {name}", { name })),
+    first ? h("p", {}, state.mac ? t("Reslope keeps a library on this Mac. It works without a server and without internet.") : t("Reslope keeps a library on this computer. It works without a server and without internet."))
+      : restart ? h("p", {}, t("It stopped by itself. This is restart {count} of 3.", { count: restart }))
+      : state.servers.length > 1 && h("p", {}, t("Your servers are ready to use meanwhile.")),
+    h("ul", { class: "steps", role: "status" }, ...steps.map(([, label], index) =>
+      h("li", { class: index < at ? "ok" : index > at ? "todo" : "" }, index < at ? icon("check") : index > at ? icon("circle") : icon("loader-circle", 16, "spin"), label))));
+}
+const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
 const screens = {
-  welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, t("Add a server to see your team’s work.")),
+  here: hereScreen,
+  welcome: () => card(h("h1", {}, t("Welcome to Reslope")), h("p", {}, state.here ? t("Keep a library on this computer, or add a server to see your team’s work.") : t("Add a server to see your team’s work.")),
     state.damaged && h("div", { class: "msg warn" }, icon("circle-alert"), h("span", {}, t("Your list of servers was damaged, so the app set it aside and started a new one."))),
-    h("div", { class: "rows clip" }, h("button", { type: "button", class: "pick", "data-first": true, click: () => go("add") }, icon("server", 18),
-      h("span", {}, h("b", {}, t("Add a server")), h("small", {}, t("You need its address and an account"))), icon("chevron-right")))),
+    h("div", { class: "rows clip" }, pick("server", t("Add a server"), t("You need its address and an account"), () => go("add"), true),
+      ...state.servers.filter(({ here }) => here).map(({ id, name }) => pick("laptop", name, t("Works without a server and without internet"), () => openServer(id))))),
   add: addScreen,
   "sign-in": signInScreen,
   // Nothing to press. It appears only when the page takes a while.
@@ -340,7 +370,7 @@ const screens = {
       h("div", { class: "sec" }, h("div", {}, h("h2", {}, t("Servers")), h("p", {}, state.mac ? t("Each account has its own browser session. Sign-ins are kept in the macOS keychain.")
         : t("Each account has its own browser session. Sign-ins are kept in this computer’s password store."))),
         h("button", { type: "button", class: "btn", "data-first": true, click: () => go("add") }, icon("plus"), t("Add server"))),
-      ...Map.groupBy(state.servers, ({ address }) => address).values().map(serverSection)))),
+      ...Map.groupBy(state.servers.filter(({ here }) => !here), ({ address }) => address).values().map(serverSection)))),
 };
 
 /** A server with its accounts. */
@@ -365,7 +395,7 @@ function strip() {
   const server = current();
   if (screen) {
     return h("header", { class: "strip" }, h("button", { type: "button", class: "back", click: () => go(null) }, icon("arrow-left", 14),
-      h("span", {}, server ? t("Back to {name}", { name: server.name }) : t("Back"))));
+      h("span", {}, !server ? t("Back") : server.here ? t("Back to the library") : t("Back to {name}", { name: server.name }))));
   }
   // Two servers can have the same name, and then only the address tells them apart.
   const namesake = server && state.servers.some(({ name, address }) => name === server.name && address !== server.address);
@@ -378,14 +408,18 @@ function strip() {
 
 /** For the tooltip, because the strip and the menu cut off what is too long. */
 const inFull = ({ name, address, account }: Account) => [name, address !== name && address, account].filter(Boolean).join(" · ");
-/** What an account wants to tell the person: that it needs them, or what is unread. */
-function news({ signedIn, expired, unread }: Account): [kind: "alert" | "unread", text: string] | null {
+/** What an account wants to tell the person: that it needs them, or what is unread. The last two are about the library on this computer, and only the menu has them. */
+type News = "alert" | "unread" | "busy" | "off";
+function news({ signedIn, expired, unread, here }: Account): [kind: News, text: string] | null {
+  if (here && state.here?.is === "stopped") return ["alert", t("Stopped at {time}", { time: clock(state.here.at) })];
+  if (here && state.here?.is === "starting") return ["busy", t("Starting")];
+  if (here && state.here?.is === "off") return ["off", t("Not running")];
   if (signedIn === false) return ["alert", expired ? t("Session expired") : t("Signed out")];
   if (!unread?.count) return null;
   const { count, more } = unread;
   return ["unread", count === 1 && !more ? t("1 unread mention or reply") : t("{count} unread mentions and replies", { count: more ? count + "+" : count })];
 }
-const mark = (kind: "alert" | "unread") => kind === "alert" ? icon("triangle-alert", 13, "alert") : h("i", { class: "dot" });
+const mark = (kind: News) => kind === "off" ? null : kind === "busy" ? icon("loader-circle", 13) : kind === "alert" ? icon("triangle-alert", 13, "alert") : h("i", { class: "dot" });
 /** A long account goes on in the next line at its "@". */
 const breakable = (account: string): Child[] => account.split(/(?=@)/).flatMap((part, index) => index ? [h("wbr"), part] : [part]);
 
@@ -460,7 +494,7 @@ function markNews(within: ParentNode) {
   };
   if (name && server) {
     // The strip tells about the other accounts only. The page itself has a bell.
-    const others = state.servers.filter(other => !other.current).map(other => [other.title, ...news(other) ?? []]).filter(({ length }) => length > 1);
+    const others = state.servers.filter(other => !other.current).map(other => [other.title, ...news(other) ?? []]).filter(([, kind]) => kind === "alert" || kind === "unread");
     name.title = [inFull(server), ...others.map(([title, , text]) => `${title}: ${text}`)].join("\n");
     fill(name.querySelector(".marks")!, ...(["alert", "unread"] as const).map(kind => others.some(([, other]) => other === kind) && mark(kind)));
   }
