@@ -6,7 +6,7 @@ import type { Command } from "commander";
 import { keepProof, storedProof } from "./accounts.js";
 import { adminTools, when } from "./admin-shared.js";
 import type { Session } from "./cli.js";
-import type { Me, ReslopeClient } from "./client.js";
+import type { Me, ReslopeClient, SiteInfo } from "./client.js";
 import { plain } from "./copy-transfer.js";
 import { STATES } from "./folder-sharing.js";
 import { oneLine, t } from "./i18n.js";
@@ -31,10 +31,12 @@ export const refusedWithout = (c: ReslopeClient) => c.proven
   : t("Nothing was published without an account from this computer to {base}, or the proof is on another one. Without it the server treats you as a visitor.", { base: c.baseUrl });
 
 /** What somebody has to know about an artifact that was just made without an account. Undefined with one. */
-export async function made({ next }: Session, c: ReslopeClient, { slug, visibility, expiresAt }: { slug: string; visibility?: string; expiresAt?: number | null }) {
+export async function made({ next }: Session, c: ReslopeClient, { slug }: { slug: string }) {
   if (!c.anonymous) return;
   if (c.otherProof) throw new CliError(t("{slug} was published, but the server connected it to another proof than the one on this computer. The one here was not replaced, because it opens what you published before. So {slug} cannot be changed or added to an account from here.", { slug }), EXIT.partly, { code: "other_proof" });
-  const mayChange = await c.permissions(slug).then(({ permissions }) => permissions.canEditContent === true, () => null), claim = next("claim", slug);
+  // Asked again: when a publication is repeated, the server sends the answer of the first time.
+  const [{ visibility, expiresAt }, mayChange] = await Promise.all([c.getSite(slug).then(({ site }) => site, (): SiteInfo["site"] => ({})),
+    c.permissions(slug).then(({ permissions }) => permissions.canEditContent === true, () => null)]), claim = next("claim", slug);
   const lines = [
     t(visibility === "private" ? "Only this computer can open it." : visibility === undefined ? "The server did not say who can open it." : visibility === "public" ? "Everybody can open it." : "Anyone with the link can open it.") + " "
       + t(mayChange ? "Only this computer can change it, with --anonymous." : mayChange === false ? "The server lets nobody change it without an account." : "The server did not say who can change it."),
@@ -42,7 +44,7 @@ export async function made({ next }: Session, c: ReslopeClient, { slug, visibili
     t("The proof that it is yours is only on this computer. If it is lost, only an administrator can give you the artifact."),
     t("Put it into an account after signing in: {command}", { command: claim }),
   ];
-  return { fields: { anonymous: { mayChange, expiresAt, proof: "only on this computer", claim } }, lines: lines.map(line => "  " + oneLine(line)) };
+  return { fields: { visibility, anonymous: { mayChange, expiresAt, proof: "only on this computer", claim } }, lines: lines.map(line => "  " + oneLine(line)) };
 }
 
 /** What `find --anonymous` lists without words. */
@@ -52,7 +54,7 @@ export async function published({ client, base, next }: Session) {
   const { owned } = await c.anonymousFeed().catch(error => {
     if (answer(error)?.status !== 404) throw error;
     const claim = next("claim");
-    throw new CliError(t("This server does not list work without an account. Words find it: reslope find WORDS --anonymous. After signing in, this lists all of it: {claim}", { claim }), EXIT.failed, { cause: error, code: "not_supported", denied: false, next: claim });
+    throw new CliError(t("This server does not list work without an account. Words find it: {find}. After signing in, this lists all of it, unless the server is too old: {claim}", { find: next("find WORDS"), claim }), EXIT.failed, { cause: error, code: "not_supported", denied: false, next: claim });
   });
   if (!Array.isArray(owned)) throw new CliError("The server did not send the list.");
   return { rows: owned, none: t("The server has nothing for the proof on this computer. It was deleted, or it is in an account now.") };
@@ -83,7 +85,7 @@ export function claiming(session: Session) {
     .argument("[slug...]", t("artifact identifiers")).option("--all", t("all that the list shows"))
     .option("--workspace <id>", t("the workspace they go to (default: your default workspace)"))
     .option("--dry-run", t("show what would happen, and change nothing")).option("--yes", t("do it without asking"))
-    .addHelpText("after", t("The everyday sign-in is enough. It always shows first what is added, and to which workspace. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 5: some were not added. You can repeat the command: what is yours already stays as it is."))
+    .addHelpText("after", t("The everyday sign-in is enough. It shows what is added, and to which workspace. Without --yes it then asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 5: some were not added. You can repeat the command: what is yours already stays as it is."))
     .action(async (names: string[], { all, workspace, dryRun, yes }: { all?: true; workspace?: string; dryRun?: true; yes?: true }) => {
       const asked = [...new Set(names)], only = !asked.length && !all;
       if (asked.length && all) usage("Give slugs or --all, not both");
@@ -91,7 +93,10 @@ export function claiming(session: Session) {
       const confirm = only ? undefined : confirmation(yes ?? dryRun), c = client(), user = person(await c.me()), cookie = storedProof(c.baseUrl);
       // One token for all of it, so the account cannot change between the question and the answer.
       const prover = make(c.baseUrl, chosen().selection!.token).setContext({ anonymous: { cookie } });
-      const { sites: waiting } = cookie ? await prover.adoptable() : { sites: [] };
+      const { sites: waiting } = cookie ? await prover.adoptable().catch(error => {
+        if (answer(error)?.status !== 404) throw error;
+        throw new CliError("This server is too old: it cannot put work without an account into one from here. Nothing was sent.", EXIT.failed, { cause: error, code: "not_supported", denied: false });
+      }) : { sites: [] };
       if (!Array.isArray(waiting)) throw new CliError("The server did not send the list.");
       const line = ({ slug, title }: { slug: string; title: string }) => `  ${slug}  ${title}`;
       if (!confirm) return emit({ artifacts: waiting, account: user.email ?? user.id }, () => say(waiting.length
@@ -127,8 +132,8 @@ export function claiming(session: Session) {
       }
       // Without a clear answer, the account itself shows what arrived.
       const clear = Array.isArray(done), has = clear ? done! : await mine(c, slugs).catch(() => []), added = rows.filter(row => has.includes(row.slug)), notAdded = slugs.filter(slug => !has.includes(slug));
-      if (!clear && notAdded.length) throw new CliError(t("The server did not confirm it. Not in your account so far, or not known: {slugs}. You can repeat the command: what is yours already stays as it is.", { slugs: list(notAdded) }), EXIT.failed, { cause: lost, code: "not_confirmed", denied: false, next: look });
+      if (!clear && !added.length) throw new CliError(t("The server did not confirm it. Not in your account so far, or not known: {slugs}. You can repeat the command: what is yours already stays as it is.", { slugs: list(notAdded) }), EXIT.failed, { cause: lost, code: "not_confirmed", denied: false, next: look });
       report(added, { notAdded }, t("Added to your account:"));
-      if (notAdded.length) throw new CliError(t("Not added: {slugs}. They were deleted, taken down or added to another account meanwhile.", { slugs: list(notAdded) }), EXIT.partly, { next: look });
+      if (notAdded.length) throw new CliError(t(!clear ? "The server did not confirm these: {slugs}. You can repeat the command: what is yours already stays as it is." : "Not added: {slugs}. They were deleted, taken down or added to another account meanwhile.", { slugs: list(notAdded) }), EXIT.partly, { next: look });
     });
 }

@@ -162,7 +162,7 @@ Common tasks:
   reslope push dist/                         # publish a folder; push again for a new version
   reslope publish report.html --tag type:report --folder FOLDER_ID    # publish and file it at once
   reslope publish page.html --anonymous      # without an account; find --anonymous lists it
-  reslope claim                              # after signing in: put it into the account
+  reslope claim --all                        # after signing in: put it into the account
   reslope pull YOUR_SLUG                     # download into a linked folder
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
@@ -588,13 +588,13 @@ function publishing(s: Session) {
         message: t("The feed uses an automatic capture. For a new report, prototype or gallery, finish its feed visual before returning the link. Show the key screen, draw the headline chart, or pair comparison frames. A heading and chips alone repeat the listing. Keep automatic capture for an explicit quick upload or when it already shows the chosen subject."),
         command: next(`preview --png "<local-file>" --expected-version ${args.expected_version} --expected-preview-revision ${args.expected_preview_revision}`, args.slug),
       };
-      const steps = guidance(c, site), own = await made(s, c, site);
+      const steps = guidance(c, site), own = await made(s, c, site), opens = own ? own.fields.visibility : visibility;
       const requested = flags.visibility ? { versionId, access, visibilityError } : {};
       emit({ ...description, ...requested, ...steps, officialVersionId, officialRevision, visibility, slug, kind, title,
         siteUrl, readerUrl, share: share ?? null, shareError, route, previewNextStep, ...filed?.fields, ...own?.fields }, () => {
-        out(`Published ${title} (${kind}, slug ${slug})`);
+        out(oneLine(`Published ${title} (${kind}, slug ${slug})`));
         out("  site:  " + siteUrl);
-        out(`  access: ${requested.access ?? visibility ?? "unknown"} (copying does not change access)`);
+        out(`  access: ${requested.access ?? opens ?? "unknown"} (copying does not change access)`);
         if (share) out(`  share: ${link(share)}  ← give this one to readers`);
         [...own?.lines ?? [], ...filed?.lines ?? []].forEach(line => io.out(line));
         if (previewNextStep) out("  " + previewNextStep.message + "\n  " + previewNextStep.command);
@@ -953,17 +953,17 @@ function library(s: Session) {
     out(`${name} (${rows.length}):`);
     for (const row of rows) out(oneLine(`  ${row.slug.padEnd(14)} ${row.kind.padEnd(9)} ${(row.access ?? row.visibility ?? "").padEnd(9)} ${label(row)}`));
   }
-  async function browse({ limit = 50, cursor, public: catalog }: Find) {
+  async function browse({ limit: asked, cursor, public: catalog }: Find) {
     if (s.anonymous() && !catalog) {
       if (cursor !== undefined) usage("With --anonymous and without words, find shows everything at once and takes no --cursor");
-      const { rows, none } = await published(s), owned = rows.slice(0, limit);
+      const { rows, none } = await published(s), owned = rows.slice(0, asked);
       return emit({ scope: "anonymous", owned, total: rows.length }, () => {
         if (!rows.length) return out(none);
         section(t("published without an account from this computer"), owned);
-        if (owned.length < rows.length) err(t("There are {n}. Show more with --limit", { n: rows.length }));
+        if (owned.length < rows.length) err(t("There are {n}. Leave out --limit to see all", { n: rows.length }));
       });
     }
-    const c = client(!catalog), scope = catalog ? "public" : "mine";
+    const c = client(!catalog), limit = asked ?? 50, scope = catalog ? "public" : "mine";
     const page = await (catalog ? c.publicSites(limit, cursor) : c.mySites(limit, cursor));
     emit({ scope, ...page }, () => {
       if (catalog) {
@@ -988,7 +988,7 @@ function library(s: Session) {
       out("Discoverable results (owned, collaborative and other public works; visibility is separate):");
       if (!results.length) out("no matches");
       for (const hit of results) {
-        out(`${hit.slug}  [${hit.relationship ?? "discoverable"}] ${hit.kind.padEnd(8)} ${(hit.access ?? hit.visibility ?? "").padEnd(8)} ${hit.title}`);
+        out(oneLine(`${hit.slug}  [${hit.relationship ?? "discoverable"}] ${hit.kind.padEnd(8)} ${(hit.access ?? hit.visibility ?? "").padEnd(8)} ${hit.title}`));
         const status = statusLabel(hit.status);
         if (status) out("    " + status);
         if (hit.tags?.length) out("    tags: " + hit.tags.join(", "));

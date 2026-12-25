@@ -101,7 +101,7 @@ export interface VersionResult extends PublicationEffects {
 export interface SiteInfo extends Artifact {
   description?: string | null;
   status?: ArtifactStatus;
-  site: Record<string, unknown> & { visibility?: string; updatedAt?: number; createdAt?: number };
+  site: Record<string, unknown> & { visibility?: string; expiresAt?: number | null; updatedAt?: number; createdAt?: number };
   version: VersionCapabilities & { id: string; createdAt?: number; source?: string; fileCount?: number;
     packageMeta?: { source: "folder" | "archive"; directories: string[]; ignored?: string[] } };
   files?: string[];
@@ -570,7 +570,13 @@ export class ReslopeClient {
           else if (given !== this.cookie) this.otherCookie = given;
         }
         if (mcp && decode) return decode(res);
-        if (res.ok) return decode ? await decode(res) : JSON.parse(await res.text() || "{}", this.anonymous ? (key, value) => key === "editToken" ? undefined : value : undefined);
+        if (res.ok) {
+          if (decode) return await decode(res);
+          const value = JSON.parse(await res.text() || "{}");
+          // Another secret for work without an account. The answer of an operation holds the one of the publication.
+          if (this.anonymous) for (const holder of [value, value?.result]) if (holder && typeof holder === "object") delete holder.editToken;
+          return value;
+        }
         const retry = res.status === 429 || (safe && res.status >= 500) || (receipt && res.status === 408) || (opts.chunk && res.status === 409);
         if (!retry || attempt >= limit) throw await this.failure(res);
         wait = Math.min(60000, Math.max(wait, retryAfter(res) ?? 0));
