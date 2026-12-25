@@ -12,6 +12,7 @@ import { createAppView } from "./app/view";
 import { createCleanUp, type Ending } from "./clean-up";
 import { registerInterface } from "./interface";
 import { listen } from "./listener";
+import { spaceOf } from "./local/space";
 import { createLocal, here, keepNamesHere, partition as herePartition } from "./local";
 import { nameOf } from "./names";
 import { askSignIn, fetchIn, platform } from "./network";
@@ -80,6 +81,8 @@ async function start() {
   const expired = new Set<string>();
   /** On macOS the app goes on without its window, which is only hidden. Electron's isVisible() is also false for a window behind another one. */
   let hidden = false, quitting = false;
+  /** Maximising shows a window, so it waits until there is one to show. */
+  let maximize = before.maximized;
   let shown: WebContentsView | undefined, onHere = false, covered = false, movedFrom = [0, 0];
   let found: Found & { signIn: boolean } | null = null, checks = 0, signIns = 0;
   /** Removals, sign-outs and ends of sign-ins that still go on, by connection, or by address if there is no connection yet. */
@@ -95,8 +98,11 @@ async function start() {
   /** Where the window is when it is not maximised. Linux can mix the two up while it changes, so a place counts only after a rest. */
   let place = fit(before.bounds, [primary, ...screen.getAllDisplays().filter(({ id }) => id !== primary.id)].map(({ workArea }) => workArea));
   let rest: NodeJS.Timeout | undefined;
+  // The library runs then, and the window waits for the person.
+  const atLogin = mac && !!local && app.getLoginItemSettings().wasOpenedAtLogin && await local.exists();
+  hidden = atLogin;
   const window = new BaseWindow({
-    ...place,
+    ...place, show: !atLogin,
     minWidth: smallest.width, minHeight: smallest.height, title: "Reslope", backgroundColor: background(theme),
     ...(mac && { titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 12 } }),
   });
@@ -163,6 +169,18 @@ async function start() {
       return true;
     },
     showLog: async () => { if (local) shell.showItemInFolder(local.log); },
+    library: async () => {
+      if (!local) return null;
+      const status = mac && app.getLoginItemSettings().status, login = status ? { login: status === "enabled" ? "on" : status === "requires-approval" ? "approval" : "off" } as const : {};
+      if (!await local.exists()) return login;
+      const home = app.getPath("home") + "/", folder = local.folder.startsWith(home) ? "~/" + local.folder.slice(home.length) : local.folder;
+      return { folder, ...await spaceOf(local.folder), ...login };
+    },
+    restart: async () => { void local?.start(); },
+    showFolder: async () => { if (local) shell.showItemInFolder(local.folder); },
+    // Without a library there is nothing to open for.
+    openAtLogin: async on => { if (mac && (!on || await local?.exists())) app.setLoginItemSettings({ openAtLogin: on }); },
+    approveLogin: () => shell.openExternal("x-apple.systempreferences:com.apple.LoginItems-Settings.extension"),
     signIn: id => signInTo(id),
     addAccount: id => signInTo(id, true),
     signOut: async id => {
@@ -332,10 +350,16 @@ async function start() {
     if (window.isDestroyed()) return;
     if (window.isMinimized()) window.restore();
     window.show();
+    appears();
+    app.focus({ steal: true });
+  }
+  /** The window has just come up. */
+  function appears() {
+    if (maximize) window.maximize();
+    maximize = false;
     if (hidden) front().webContents.focus();
     hidden = false;
     refreshMenu();
-    app.focus({ steal: true });
   }
 
   async function state() {
@@ -353,7 +377,7 @@ async function start() {
   /** Without the address, which no page of the app needs. */
   function hereState() {
     const now = local?.state();
-    return now?.is === "running" ? { is: now.is } : now;
+    return now?.is === "running" ? { is: now.is, since: now.since } : now;
   }
   /** While the library on this computer does not run, the app's own view is above its page, which stays as it is. */
   const troubleOf = (id: string) => id === here && !hereRuns() ? "here" : troubles.get(id);
@@ -404,6 +428,14 @@ async function start() {
       if (!["loading", undefined].includes(troubles.get(here))) void views.get(here)?.retry();
       if (onHere) return update();
       void unread.look(true);
+    // Nobody would see it, and a mark in the Dock needs a permission. The window does not take the keyboard from another app.
+    } else if (hidden && local?.state().is === "stopped" && !window.isDestroyed()) {
+      await servers.open(here);
+      // A screen that was left open would hide the reason.
+      ownView.show(null);
+      await update();
+      window.showInactive();
+      return appears();
     } else if (onHere) {
       watchSidebar();
       arrange();
@@ -687,7 +719,7 @@ async function start() {
   });
 
   window.contentView.addChildView(ownView.view);
-  if (before.maximized) window.maximize();
+  if (!hidden) appears();
   const takePlace = () => {
     clearTimeout(rest);
     if (window.isDestroyed() || window.isMaximized() || window.isFullScreen()) return;
@@ -703,7 +735,7 @@ async function start() {
   app.on("before-quit", () => { quitting = true; });
   window.on("close", event => {
     takePlace();
-    const last: Place = { bounds: place, maximized: window.isMaximized(), theme, ...onHere && { here: true } };
+    const last: Place = { bounds: place, maximized: maximize || window.isMaximized(), theme, ...onHere && { here: true } };
     leave("window", replaceFile(placeFile, JSON.stringify(last))).catch(() => {});
     if (!mac || quitting) return;
     event.preventDefault();
@@ -742,6 +774,7 @@ async function start() {
   for (const [id, ending] of cleanUp.left()) void leave(id, finish(id, ending));
   setInterval(() => void keepSignedIn(), day);
   unread.start();
+  if (atLogin) void local?.start();
   await Promise.all([ownView.load(), update(), keepSignedIn()]);
 }
 

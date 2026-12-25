@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { createLog } from "../src/local/log";
 import { firstLine, run } from "../src/local/programs";
 import { reasons } from "../src/local/reasons";
+import { spaceOf } from "../src/local/space";
 import { Ended, watch, type LocalState, type Run, type Start } from "../src/local/watch";
 
 const pause = (ms: number) => new Promise(done => setTimeout(done, ms));
@@ -38,6 +40,46 @@ function fake(options: { pauses?: number[]; steady?: number; rival?: number } = 
   const is = async (what: LocalState["is"]) => { for (const end = Date.now() + 2000; local.state().is !== what; await pause(1)) assert.ok(Date.now() < end, `${what}, not ${local.state().is}`); return local.state(); };
   return { local, states, said, starts, started, is, running: () => running, stops: () => stops };
 }
+
+it("says what a folder takes on the disk and what is free there", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "reslope-space-"));
+  try {
+    mkdirSync(join(folder, "a/b"), { recursive: true });
+    writeFileSync(join(folder, "a/b/large"), Buffer.alloc(1_000_000, 1));
+    writeFileSync(join(folder, "small"), "x");
+    const { used, free } = await spaceOf(folder);
+    assert.ok(used! >= 1_000_000 && used! < 1_200_000 && free! > 0, `${used} ${free}`);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+  // Nobody can say what is free where nothing is.
+  assert.deepEqual(await spaceOf(join(folder, "gone")), { used: 0, free: undefined });
+});
+
+it("counts what stays while files and folders come and go, and says no sum if it cannot read a folder", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "reslope-space-")), locked = join(folder, "locked");
+  try {
+    writeFileSync(join(folder, "large"), Buffer.alloc(5_000_000, 1));
+    let going = true;
+    const busy = (async () => {
+      for (let turn = 0; going; turn = (turn + 1) % 20) {
+        await mkdir(join(folder, "new" + turn, "deep"), { recursive: true });
+        await writeFile(join(folder, "new" + turn, "deep/file"), "1");
+        await rm(join(folder, "new" + (turn + 10) % 20), { recursive: true, force: true });
+      }
+    })();
+    const counts: (number | undefined)[] = [];
+    for (let count = 0; count < 100; count++) counts.push((await spaceOf(folder)).used);
+    going = false;
+    await busy;
+    assert.deepEqual(counts.filter(used => !(used! >= 5_000_000 && used! < 6_000_000)), []);
+    mkdirSync(locked, { mode: 0 });
+    // The administrator of Linux can read everything.
+    if (process.getuid!()) assert.equal((await spaceOf(folder)).used, undefined);
+    assert.ok((await spaceOf(folder)).free! > 0);
+  } finally {
+    if (existsSync(locked)) chmodSync(locked, 0o700);
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
 
 it("starts, runs and stops", async () => {
   const { local, states, started, is, running, stops } = fake();
