@@ -74,9 +74,9 @@ The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Gi
 | Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None, whatever the properties say |
 | Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app |
 | A renewed address | The page loads again from the start | Only the folder changes |
-| Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen or a sheet |
+| Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen or a sheet, or from one that was left |
 | Stored data | Android keeps what a page stored, for all pages of that server | Emptied before each new view loads, and service workers get no network |
-| The color around it | An iPhone's own way to color the space behind the clock is switched off, and an Android page without a color is see-through | The system colors that space on an iPhone. On both the app hears which color is at the edge of the page, from a look at the screen. The page is asked nothing |
+| The color around it | An iPhone's own way to color the space behind the clock is switched off, and an Android page without a color is see-through | The system colors that space on an iPhone. Android lays no veil of its own behind the three buttons while a page is open. On both the app hears which color is at the edge of the page, from a look at the screen. The page is asked nothing |
 | Files, downloads, camera | A page can bring up a file picker, and Android downloads by itself | Refused |
 
 A test fails if the installed version is not the patched one. For a new version, go through the patch line by line, then open the hostile page on both systems. It tries all of this and more, and taps where that takes a finger. An attempt counts as refused only if that was seen. The command fails if one got through or was not decided, or if something that an ordinary page needs does not work:
@@ -86,7 +86,7 @@ bun run --cwd apps/mobile hostile --ios <command>
 bun run --cwd apps/mobile hostile --android <command> --runs 20
 ```
 
-`<command>` is the same as for `shots` above, with a development build and Expo's server running. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs).
+`<command>` is the same as for `shots` above, with a development build, Expo's server running and nobody signed in. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs).
 
 The server sends each artifact with a policy that keeps it from storing anything. The last row counts if something on the way takes that out. On Android a page then loads only after everything that earlier pages stored is gone. A web view that cannot do that yet (it has no `DELETE_BROWSING_DATA`) only starts to empty its storage and keeps what a page put into its cache, so there a page could find something of an earlier one. The same goes for what another page stores while it is still open, so show one at a time.
 
