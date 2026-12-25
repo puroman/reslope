@@ -443,3 +443,22 @@ it("records who ended which sign-in, once, and nothing for an unknown one", asyn
   expect(await entries()).toHaveLength(2);
   expect(await entries()).toContainEqual({ ...itself, target_id: phone.id, token_id: null });
 });
+
+it("records a new owner once, with the token, and nothing false about the main link", async () => {
+  const ada = await member(), ben = await member(), { id, headers } = await token(ada);
+  const { slug } = await made("POST", "/api/v1/artifacts", ada.headers, draft), [site] = await rbacQuery("SELECT id FROM sites WHERE slug=$1", [slug]);
+  await made("PUT", `/api/v1/artifacts/${slug}/sharing`, ada.headers, { visibility: "unlisted" });
+  await rbacQuery("DELETE FROM rbac_audit WHERE target_id=$1", [String(site.id)]);
+  await made("POST", `/api/v1/artifacts/${slug}/ownership`, headers, { email: ben.email });
+  expect(await rbacQuery("SELECT action, actor_id, token_id, reason FROM rbac_audit WHERE target_id=$1", [String(site.id)]))
+    .toEqual([{ action: "site.owner.transfer", actor_id: ada.id, token_id: id, reason: ben.id }]);
+});
+
+it("names the owner of what the operator token publishes beside a browser session", async () => {
+  const ada = await member();
+  vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator-secret-for-this-test");
+  await made("PUT", "/api/v1/me/sharing/preferences", ada.headers, { tenantId: INIT_TENANT, policy: { audience: "login", comments: true } });
+  const { slug } = await made("POST", "/api/v1/artifacts", { ...ada.headers, ...bearer("operator-secret-for-this-test") }, draft);
+  expect(await rbacQuery("SELECT l.actor_id, l.token_id FROM rbac_audit l JOIN sites s ON s.id=l.target_id WHERE s.slug=$1 AND l.action='sharing.main'", [slug]))
+    .toEqual([{ actor_id: ada.id, token_id: null }]);
+});
