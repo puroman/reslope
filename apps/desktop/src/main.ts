@@ -42,8 +42,8 @@ if (!mac) app.on("session-created", session => session.setSpellCheckerLanguages(
 
 async function start() {
   const { values } = parseArgs({ options: { server: { type: "string" }, "local-parts": { type: "string" } }, strict: false });
-  // Only for development and tests, until the app comes with the parts. A packaged app has no library.
-  const parts = !app.isPackaged && typeof values["local-parts"] === "string" && values["local-parts"];
+  // The packed app has the parts of a library inside. From the source, only a switch says where some are.
+  const parts = app.isPackaged ? join(process.resourcesPath, "local") : typeof values["local-parts"] === "string" && values["local-parts"];
   if (parts) keepNamesHere();
   await app.whenReady();
   const data = app.getPath("userData"), secrets = secretFiles(join(data, "sign-ins"));
