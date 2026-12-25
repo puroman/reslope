@@ -92,6 +92,8 @@ change.
 Browser, CLI and MCP logins can differ. Reuse a valid connection. An operator can administer the server but has
 no personal library or folders. Never test identity by publishing. Never ask for credentials in chat.
 
+CLI for operators: server administration is under `reslope admin`; see `reslope admin --help`.
+
 ### Direct HTTP sign-in
 
 Look first in the environment (important with a temporary home directory), then the per-host file, then the

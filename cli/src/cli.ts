@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
 import { format } from "node:util";
 import { Argument, Command, CommanderError, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
 import { accounts, loginServer, removeAccount, sameAddress, select, signOut, takeOver, useAccount,
   type Selection } from "./accounts.js";
+import { administration } from "./admin.js";
+import { quote, range } from "./arguments.js";
 import { lifecycleChangeSchema, type ArtifactStatus } from "./artifact-status.js";
 import { ApiError, PackageError, refusedToken, ReslopeClient, type AccessLevel, type ViewerAccess, type CapabilityDeclaration, type CommentPolicy, type CommentSettings, type CreatedSite,
   type LinkMode, type Me, type ShareLink, type SharePolicy, type SiteRow, type VersionResult } from "./client.js";
@@ -25,6 +28,8 @@ export interface Io {
   err(line: string): void;
   stdin(): Promise<string>;
   openUrl?(url: string): Promise<void>;
+  /** Only where a person can answer. The end of the input counts as an empty answer. */
+  ask?(question: string): Promise<string>;
 }
 type Factory = (baseUrl: string, token: string | null) => ReslopeClient;
 const terminal: Io = {
@@ -43,10 +48,12 @@ const terminal: Io = {
     const args = process.platform === "win32" ? ["url.dll,FileProtocolHandler", target.href] : [target.href];
     spawn(open, args, { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
   },
+  ...process.stdin.isTTY && process.stderr.isTTY && { ask(question) {
+    const prompt = createInterface({ input: process.stdin, output: process.stderr });
+    return new Promise<string>(resolve => { prompt.once("close", () => resolve("")).question(question, resolve); }).finally(() => prompt.close());
+  } },
 };
 const version = String(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
-/** One word for a POSIX shell. */
-const quote = (word: string) => /^[\w@.+:/-]+$/.test(word) ? word : "'" + word.replaceAll("'", "'\\''") + "'";
 function input<T>(parse: () => T) {
   try { return parse(); } catch (error) { return usage((error as Error).message); }
 }
@@ -97,13 +104,6 @@ function parseEmail(value: string, previous: string[] = []) {
 }
 /** The same for people who can also be named by user ID. */
 const parsePerson = (value: string, previous: string[] = []) => value.includes("@") ? parseEmail(value, previous) : [...previous, value.trim()];
-function range(max: number, message: string) {
-  return (value: string) => {
-    const n = Number(value);
-    if (Number.isInteger(n) && n >= 1 && n <= max) return n;
-    throw new InvalidArgumentError(t(message));
-  };
-}
 const resultLimit = range(200, "limit must be an integer from 1 to 200");
 const pageLimit = range(100, "limit must be 1-100");
 const capabilityOption = t("version capability declaration as a JSON file; omit to inherit, use {} to clear");
@@ -139,6 +139,7 @@ Common tasks:
   reslope views YOUR_SLUG                    # who opened it, and how often
   reslope info YOUR_SLUG                     # version and file names
   reslope data ls YOUR_SLUG                  # ${t("visible shared data collections")}
+  reslope admin status                       # run the server: state, log, accounts
 
 Use --json for agents/scripts and <command> --help for options.
 For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a local stdio server.`);
@@ -192,6 +193,15 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
   function emit<T>(result: T, human: (result: T) => void) {
     if (json()) io.out(JSON.stringify(result, null, 2));
     else human(result);
+  }
+  /** For a change that cannot be taken back. Stops before anything is read when nobody can answer; then asks, with what was found. */
+  function confirmation(yes?: boolean) {
+    const ask = json() ? undefined : io.ask;
+    if (!yes && !ask) usage("This needs a confirmation: add --yes, or look first with --dry-run");
+    return async (question: string[]) => {
+      if (yes || /^y(es)?$/i.test((await ask!([...question.map(line => oneLine(line)), t("Type yes to go on: ")].join("\n"))).trim())) return;
+      throw new CliError("Nothing was changed.", EXIT.failed, { code: "cancelled" });
+    };
   }
   const source = (file: string) => file === "-" ? io.stdin() : readFile(file, "utf8");
   const tenant = () => { const { tenantId } = context(); return tenantId ? ["--tenant=" + quote(tenantId)] : []; };
@@ -280,7 +290,7 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       [exit, code] = token.code ? [EXIT.signIn, token.code] : [EXIT.failed, "personal_sign_in_required"];
       message += "\n" + token.notice;
     }
-    if (exit === EXIT.signIn) next ??= signIn();
+    if (exit === EXIT.signIn && next === undefined) next = signIn();
     if (code === "usage") next ??= named().help;
     const look = next === undefined ? afterConflict(error) : undefined;
     if (look) {
@@ -288,14 +298,14 @@ For MCP, connect to https://your-server/mcp directly, or run "reslope mcp" for a
       message = [message, shareNotice()].filter(Boolean).join("\n");
     }
     if (!message) await succeeded(); // grep without a match.
-    else if (reportsJson()) io.err(JSON.stringify({ error: { code, message, next } }));
-    else if (!told) for (const line of message.split("\n")) io.err(line);
+    else if (reportsJson()) io.err(JSON.stringify({ error: { code, message, next: next ?? undefined } }));
+    else if (!told) for (const line of message.split("\n")) io.err(oneLine(line));
     return exit;
   }
   const chosen = () => ({ selection, unselected });
-  return { io, program, out, err, json, context, base, client, emit, source, next, repair, page, shareNotice, choose, chosen, make, noServer, succeeded, failed };
+  return { io, program, out, err, json, context, base, client, emit, source, next, repair, page, shareNotice, choose, chosen, make, noServer, confirmation, succeeded, failed };
 }
-type Session = ReturnType<typeof session>;
+export type Session = ReturnType<typeof session>;
 
 function identity({ program, base, client, chosen, context, make, noServer, io, out, err, emit, json }: Session) {
   program.command("login")
@@ -1455,6 +1465,7 @@ function assemble(io: Io = terminal, factory: Factory = (baseUrl, token) => new 
   sharing(s);
   managing(s);
   sharedData(s);
+  administration(s);
   program.command("rename", { hidden: true }).description(t("Change a site's title")).argument("<slug>").argument("<title>")
     .action(async (slug: string, title: string) => {
       emit(await client().rename(slug, title), r => out(`Renamed ${slug} to ${r.title}`));
