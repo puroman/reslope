@@ -1837,6 +1837,11 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       const shown = await cli(...args("show"));
       expect(shown.value.mainLink).toMatchObject({ audience: "passcode", hasPasscode: true });
       expect(JSON.stringify(shown)).not.toContain(secret.passcode);
+      expect(await ok(...args("passcode", "--show-passcode"))).toMatchObject({ passcode: secret.passcode });
+      const renewed = await ok(...args("passcode", "--reset", "--show-passcode", "--yes"));
+      expect(renewed).toMatchObject({ changed: true, passcode: expect.any(String) });
+      expect(renewed.passcode).not.toBe(secret.passcode);
+      expect(await ok(...args("follow", "--yes"))).toMatchObject({ changed: true, after: { source: "default" } });
       expect(await ok(...args("set", "--audience", "private", "--yes"))).toMatchObject({ changed: true });
       expect(await opens()).toBe(false);
 
@@ -1858,6 +1863,15 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
       expect(await through()).not.toBe("read");
       expect(await cli(...args("links revoke", "shr_none"))).toMatchObject({ code: 1, err: expect.stringContaining("not_found") });
 
+      await ok(...args("set", "--audience", "unlisted", "--yes"));
+      await ok(...args("grant", "--to", collaborator.id, "--role", "viewer", "--yes"));
+      const second = await ok(...args("links create", "--policy", "public")), open = async () => (await (await fetch(server!.base + "/api/v1/shares/" + second.token)).json()).kind;
+      expect(await open()).toBe("read");
+      expect(await ok(...args("stop", "--dry-run"))).toMatchObject({ linksEnded: 1, rolesRemoved: 1 });
+      expect(await opens()).toBe(true);
+      expect(await ok(...args("stop", "--yes"))).toMatchObject({ changed: true, linksEnded: 1, rolesRemoved: 1, after: { audience: "private", comments: false } });
+      expect([await opens(), await opens("collaborator"), await open()]).toEqual([false, false, expect.not.stringMatching(/^read$/)]);
+
       const entries = await records();
       expect(new Set(entries.map(entry => entry.action))).toEqual(new Set(["artifact.access_view", "artifact.access_change"]));
       expect(entries.every(entry => entry.reason === reason && entry.actorUserId === boss.id)).toBe(true);
@@ -1867,7 +1881,7 @@ describe.skipIf(process.env.RESLOPE_CLI_SERVER_TEST !== "1")("command line again
 
       await artifacts("take-down", slug, "--reason", "Test", "--yes");
       vi.stubEnv("RESLOPE_TOKEN", undefined);
-      expect(await cli(...args("set", "--audience", "login", "--yes"))).toMatchObject({ code: 1, err: expect.stringMatching(/taken_down[^]*artifacts restore/) });
+      for (const change of [["set", "--audience", "login"], ["follow"], ["stop"]]) expect(await cli(...args(change[0], ...change.slice(1), "--yes")), change[0]).toMatchObject({ code: 1, err: expect.stringMatching(/taken_down[^]*artifacts restore/) });
       expect(await done(operator, ...args("set", "--audience", "login", "--yes"))).toMatchObject({ changed: true });
       vi.stubEnv("RESLOPE_TOKEN", undefined);
       await ok("logout");

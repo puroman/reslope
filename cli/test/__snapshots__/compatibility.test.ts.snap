@@ -579,20 +579,41 @@ records. An administrator of a workspace can do it for the artifacts in it,
 after reslope login --allow artifacts
 
 Options:
-  -h, --help               display help for command
+  -h, --help                 display help for command
 
 Commands:
-  show [options] <slug>    Show who can open an artifact: its main link, the
-                           people with a role, and its independent links without
-                           their secret addresses
-  set [options] <slug>     Change who can open an artifact through its main link
-  grant [options] <slug>   Give a role on an artifact to a person, its workspace
-                           or everyone, or change the one they have
-  revoke [options] <slug>  Remove the role of a person, the workspace or
-                           everyone from an artifact
-  links                    Advanced: independent links with their own access and
-                           isolated discussion
-  help [command]           display help for command",
+  show [options] <slug>      Show who can open an artifact: its main link, the
+                             people with a role, and its independent links
+                             without their secret addresses
+  set [options] <slug>       Change who can open an artifact through its main
+                             link
+  passcode [options] <slug>  Read the passcode of an artifact's main link, or
+                             replace it
+  follow [options] <slug>    Let an artifact follow its shared folder, the
+                             shared library or the sharing defaults of its owner
+                             again
+  stop [options] <slug>      Stop all sharing of an artifact: close its main
+                             link, end every independent link and remove every
+                             role
+  grant [options] <slug>     Give a role on an artifact to a person, its
+                             workspace or everyone, or change the one they have
+  revoke [options] <slug>    Remove the role of a person, the workspace or
+                             everyone from an artifact
+  links                      Advanced: independent links with their own access
+                             and isolated discussion
+  help [command]             display help for command",
+  "reslope admin artifacts access follow": "Usage: reslope admin artifacts access follow [options] <slug>
+
+Let an artifact follow its shared folder, the shared library or the sharing
+defaults of its owner again
+
+Options:
+  --dry-run        show what would change, and change nothing
+  --yes            do it without asking
+  --reason <text>  why; the artifact's owner and the administrators see it
+  -h, --help       display help for command
+A shared folder counts first, then the shared library, then the defaults. It gets the defaults of this moment; a later change of them does not reach it. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts access grant": "Usage: reslope admin artifacts access grant [options] <slug>
 
 Give a role on an artifact to a person, its workspace or everyone, or change the
@@ -692,6 +713,20 @@ Options:
   -h, --help             display help for command
 Only what you name changes. Write the slug and the link ID first: --add and --remove take every word that follows them. Everything is saved together or not at all. If somebody else changed the link meanwhile, nothing is saved and the exit code is 4. Whoever loses this link keeps access they have another way, such as a role or the main link.
 The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+  "reslope admin artifacts access passcode": "Usage: reslope admin artifacts access passcode [options] <slug>
+
+Read the passcode of an artifact's main link, or replace it
+
+Options:
+  --reset          replace it with a new one
+  --dry-run        show what would change, and change nothing
+  --yes            do it without asking
+  --out <file>     write the passcode to this new private file
+  --show-passcode  print the passcode
+  --reason <text>  why; the artifact's owner and the administrators see it
+  -h, --help       display help for command
+It needs --out or --show-passcode. A new passcode ends the old one at once, also for people who have entered it already. Whoever enters a passcode can open the artifact in that browser for 12 hours. --yes and --dry-run are for --reset. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts access revoke": "Usage: reslope admin artifacts access revoke [options] <slug>
 
 Remove the role of a person, the workspace or everyone from an artifact
@@ -748,6 +783,18 @@ Options:
                      page before
   --reason <text>    why; the artifact's owner and the administrators see it
   -h, --help         display help for command
+The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
+  "reslope admin artifacts access stop": "Usage: reslope admin artifacts access stop [options] <slug>
+
+Stop all sharing of an artifact: close its main link, end every independent link
+and remove every role
+
+Options:
+  --dry-run        show what would change, and change nothing
+  --yes            do it without asking
+  --reason <text>  why; the artifact's owner and the administrators see it
+  -h, --help       display help for command
+The links and roles do not come back. admin artifacts access follow or admin artifacts access set later opens only the main link. It always shows first what changes. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Exit code 4: something changed meanwhile, and nothing was saved.
 The server records each request about an artifact that is there, with the reason and before it answers. That includes one that only looks or that it then refuses, so --dry-run is recorded too. The artifact's owner sees that an administrator looked or changed something, and the reason, but not who it was.",
   "reslope admin artifacts delete": "Usage: reslope admin artifacts delete [options] <slug>
 

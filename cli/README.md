@@ -1157,6 +1157,9 @@ Only an administrator of the server can do this, also for a private artifact or 
 reslope admin artifacts access show SLUG --reason "Asked for by its owner"
 reslope admin artifacts access set SLUG --audience private --reason "Leaked link"
 reslope admin artifacts access set SLUG --viewers view --reason "Leaked link"
+reslope admin artifacts access passcode SLUG --reset --out passcode.txt --reason "Leaked passcode"
+reslope admin artifacts access follow SLUG --reason "Asked for by its owner"
+reslope admin artifacts access stop SLUG --reason "Leaked link"
 reslope admin artifacts access grant SLUG --to PERSON@example.com --role editor --reason "Handover"
 reslope admin artifacts access revoke SLUG --from PERSON@example.com --reason "Handover"
 reslope admin artifacts access links list SLUG --reason "Leaked link"
@@ -1177,7 +1180,10 @@ artifact at a time.
 - **A preview** shows what the command would ask for. The server can still refuse it, for example when the owner is a guest. With
   a user ID, an administrator of a workspace gets `notChecked`: only the change itself shows whether that is a member.
 - **Passcodes:** `show` only says that there is one. `set --audience passcode` with `--out FILE` or `--show-passcode` sets it, or reads the
-  one it has.
+  one it has. `passcode` reads it too, and with `--reset` replaces it: the old one ends at once.
+- **`follow` and `stop`** do what `access follow` and `access stop` do. `follow` lets the artifact follow its shared folder, the shared
+  library or the sharing defaults of its owner again. `stop` closes the main link, turns comments off, ends every independent link and
+  removes every role, all in one step. Those links and roles do not come back.
 - **Viewers:** `--viewers edit`, `view` or `inherit` says whether signed-in people whom the main link lets in may edit. Give it on its own.
 - **Independent links:** `links create`, `update` and `revoke` ask nothing, like the everyday ones. `links update` has `--dry-run`. Say who
   can open a new link, with `--policy` or `--to`: only the everyday command makes a public link without being told.
@@ -1188,7 +1194,7 @@ artifact at a time.
   belong to. `admin artifacts set-owner` and `restore` need an administrator of the server.
 - **While it is taken down,** only the operator token can change this or see who has a role. With a personal sign-in, `show` then gives
   `null` for `roles` and `roleCount`, if the artifact has an owner. `admin artifacts restore` ends that.
-- **Not here:** what a role allows, since when somebody has it, `follow` and `stop`. `links update --version-id` with `--dry-run` cannot
+- **Not here:** what a role allows, since when somebody has it. `links update --version-id` with `--dry-run` cannot
   check whether the artifact has that version.
 - **After a lost connection** nothing is repeated, and the message says that the request may be recorded already.
 - **Exit code 1** with `not_supported` if the server lacks the feature `admin-sharing`. Then the reason was not sent.
