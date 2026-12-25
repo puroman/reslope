@@ -56,7 +56,7 @@ Commands:
   lifecycle                        Manage artifact lifecycle
   edit [options] <slug> <path>     Edit one remote text file using exact
                                    replacements or a complete local file
-  fork <slug>                      Copy a remote artifact into a new independent
+  fork [options] <slug>            Copy a remote artifact into a new independent
                                    artifact, leaving its source unchanged
   info [options] <slug>            Inspect a remote artifact: kind, current
                                    version, files and history; optionally
@@ -66,8 +66,9 @@ Commands:
                                    read
   tags [options] [slug] [tags...]  List tag groups and tags in use; with a slug,
                                    show or replace that artifact's tags
-  set [options] <slug...>          Change an artifact's title, description, tags
-                                   or folder; creates no version
+  set [options] <slug...>          Change an artifact's title, description,
+                                   tags, folder or whether others may copy its
+                                   data; creates no version
   preview [options] <slug>         Show or set an artifact's feed card without a
                                    new version; works for single pages too
   folders                          Organize the connected personal account's
@@ -115,6 +116,8 @@ Commands:
                                    server
   delete [options] <slug...>       Delete artifacts you own. Several are shown
                                    first, and need a yes
+  transfer [options] <slug>        Hand an artifact over to a new owner. You
+                                   cannot take it back
   mcp                              Run a local MCP server over stdio that
                                    forwards to this server's /mcp with this
                                    CLI's credential
@@ -1098,6 +1101,9 @@ Download the current version as a zip; prints the version id for
 Options:
   --version-id <id>  export this exact authorized version
   -o, --out <file>   output file (default <slug>.zip)
+  --with-data        add the shared data as .artifact-data/snapshot.sqlite, to a
+                     new file that only you can read (default
+                     <slug>-with-data.zip); you must manage the data
   --manifest         return the file list, version and capability declaration as
                      JSON
   -h, --help         display help for command",
@@ -1291,8 +1297,16 @@ What followed it then follows its shared folder, your shared library or your sha
 Copy a remote artifact into a new independent artifact, leaving its source
 unchanged
 
+Arguments:
+  slug               artifact identifier
+
 Options:
-  -h, --help  display help for command",
+  --version-id <id>  copy this version (default: the current one)
+  --with-data        copy the shared data too, or copy nothing
+  --check            only show whether the shared data can be copied, and how
+                     much; copies nothing
+  -h, --help         display help for command
+Without --with-data the copy starts with empty data. With it, the copy gets the shared data that you can read. Values that belong to one person are never copied. If the data cannot be copied, nothing is copied. If the answer is lost, look with reslope find before you repeat the command: a repeat makes one more copy.",
   "reslope grep": "Usage: reslope grep [options] <pattern> <slug>
 
 Find literal text inside one remote artifact
@@ -1614,7 +1628,8 @@ Options:
   -h, --help       display help for command",
   "reslope set": "Usage: reslope set [options] <slug...>
 
-Change an artifact's title, description, tags or folder; creates no version
+Change an artifact's title, description, tags, folder or whether others may copy
+its data; creates no version
 
 Arguments:
   slug                  artifact identifier; several, up to 100, only with
@@ -1627,6 +1642,9 @@ Options:
   --tags <list>         the complete new set, comma-separated, e.g.
                         project:cloud,type:report; "" removes all
   --folder <id>         folder ID from folders list, or none to unfile
+  --data-copy <state>   alone, for one artifact: whether the shared data can be
+                        copied with fork --with-data; only the owner can set it
+                        (choices: "on", "off")
   --confirm             with --folder alone: move also if that changes how an
                         artifact is shared
   --dry-run             with --folder alone: show what the move would change,
@@ -1727,6 +1745,20 @@ Options:
   --yes       do it without asking
   -h, --help  display help for command
 Needs the power sign-ins: reslope login --allow sign-ins. It always shows first what ends. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. The everyday sign-in of this connection is refused: reslope logout ends that one. Its extra powers can be ended here, as the last of several.",
+  "reslope transfer": "Usage: reslope transfer [options] <slug>
+
+Hand an artifact over to a new owner. You cannot take it back
+
+Arguments:
+  slug          artifact identifier
+
+Options:
+  --to <email>  verified address of the new owner, a member of the artifact's
+                workspace
+  --dry-run     show what would happen, and change nothing
+  --yes         do it without asking
+  -h, --help    display help for command
+It shows first what happens to the main link, your access and connections. Without --yes it asks in a terminal, and stops with exit code 2 elsewhere and with --json. Only the owner can do this, signed in as a person. The new owner must have signed in once and cannot be a guest.",
   "reslope update": "Usage: reslope update [options] <slug> [path]
 
 Replace an artifact's contents, edit its capabilities, or rename it

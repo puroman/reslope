@@ -89,6 +89,9 @@ export interface CreatedSite extends PublicationEffects {
   notice?: string;
 }
 
+/** What a copy gets of the shared data. Only "ready" has numbers. */
+export interface ForkData { state: "empty" | "disabled" | "ready"; documents?: number; collections?: number }
+
 export interface VersionResult extends PublicationEffects {
   visibility?: AccessLevel;
   versionId: string;
@@ -695,9 +698,14 @@ export class ReslopeClient {
   deletable(slug: string) { return this.get<{ title: string; permissions?: { canDelete?: boolean } }>(site(slug), { view: "metadata", controls: "reader" }); }
   delete(slug: string) { return this.request<{ deleted: true; slug: string }>("DELETE", site(slug)); }
   rollback(slug: string, versionId: string) { return this.post<VersionResult>(site(slug) + "/rollback", { versionId }); }
-  fork(slug: string) { return this.post<CreatedSite>(site(slug) + "/fork"); }
-  export(slug: string, version_id?: string) {
-    return this.request("GET", site(slug) + "/export", { query: { version_id } }, async res =>
+  /** Whether the shared data can be copied. `allowCopy` is only for the owner. */
+  forkData(slug: string, source_version_id?: string) { return this.get<{ data: ForkData; allowCopy?: boolean }>(site(slug) + "/fork", { source_version_id }); }
+  fork(slug: string, choice: { data?: "copy"; source_version_id?: string } = {}) { return this.post<CreatedSite>(site(slug) + "/fork", choice); }
+  setDataCopy(slug: string, allowCopy: boolean) { return this.request<{ allowCopy: boolean }>("PATCH", site(slug) + "/fork", { body: { allowCopy } }); }
+  /** Not repeated without an answer: the second one would only say that the artifact belongs to somebody else. */
+  transfer(slug: string, email: string) { return this.post<{ ok: true; ownerId: string }>(site(slug) + "/ownership", { email }); }
+  export(slug: string, version_id?: string, withData?: true) {
+    return this.request("GET", site(slug) + "/export", { query: { version_id, include_data: withData && 1 } }, async res =>
       ({ zip: await bytesOf(res), versionId: res.headers.get("x-artifact-version") }));
   }
   exportManifest(slug: string, version_id?: string) {

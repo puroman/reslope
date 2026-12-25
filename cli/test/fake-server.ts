@@ -23,6 +23,8 @@ type Page = {
   officialRevision: number; officialVersionId: string | null;
   /** What an administrator sees and changes. A purged artifact is gone for good. */
   admin?: Partial<AdminArtifact>; purged?: boolean;
+  /** The shared data that whoever can open it can copy, and whether its owner has turned that off. */
+  data?: { documents: number; collections: number; copyOff?: boolean };
   updatedAt?: number; status?: { draft?: boolean; state?: "retired" | "superseded" };
   mainPolicy?: string; readerAccess?: boolean; followsSharing?: boolean; opens?: Record<string, unknown>[];
 };
@@ -152,6 +154,8 @@ export class Library {
   /** What each link of a shared folder or library shows to whoever asks. */
   collections = new Map<string, (identity?: Identity) => SharedCollection>();
   organization = true;
+  /** Addresses of accounts that are not in the workspace of any artifact. */
+  outsiders = new Set<string>();
   /** The workspaces of whoever asks, their default one, and their own defaults by workspace. `sharingDefault` is the one of each workspace. */
   memberOf = [{ id: "ws_design", name: "Design" }, { id: "ws_sales", name: "Sales" }];
   home: { id: string; name: string; disabledAt: number | null } | null = { id: "ws_design", name: "Design", disabledAt: null };
@@ -419,8 +423,32 @@ export class Library {
       case "GET text": return read(page, query);
       case "GET versions": return json({ currentVersionId: head.id, versions: page.versions.map(version) });
       case "GET official": return json(pointer(page));
+      case "GET fork": {
+        const id = query.get("source_version_id"), { documents, collections, copyOff } = page.data ?? {};
+        if (id && !page.versions.some(row => row.id === id)) fail(404, "site not found");
+        return json({ data: !page.data ? { state: "empty" } : copyOff ? { state: "disabled" } : { state: "ready", documents, collections }, ...page.owner === owner && { allowCopy: !copyOff } });
+      }
+      case "PATCH fork": {
+        if (page.owner !== owner) fail(403, "Only the owner can change data copy settings.");
+        const { allowCopy } = await request.json();
+        page.data = { documents: 0, collections: 0, ...page.data, copyOff: !allowCopy };
+        return json({ allowCopy });
+      }
+      case "POST ownership": {
+        if (!page.owner) fail(403, "Add anonymous sites to your account from your Account page before transferring ownership");
+        if (page.owner !== owner) fail(403, "You do not have permission to perform this action on this report");
+        const { email } = await request.json(), account = [...this.tokens.values()].find(row => row.email?.toLowerCase() === email.toLowerCase());
+        if (!account) fail(404, "No user with this email has signed in here, or the email is unverified", { code: "user_not_found" });
+        if (this.outsiders.has(account.email!)) fail(403, "The new owner must be an active member of this tenant");
+        page.owner = account.id;
+        return json({ ok: true, ownerId: account.id });
+      }
       case "POST fork": {
-        const copy = { ...page, owner, slug: this.key("copy"), versions: [{ ...head, id: this.key("ver_") }], title: page.title + " (copy)" };
+        const { data, source_version_id: id } = JSON.parse(await request.text() || "{}"), source = id ? page.versions.find(row => row.id === id) : head;
+        if (!source) fail(404, "site not found");
+        if (data === "copy" && !page.data) fail(403, "Artifact data is not available to copy.");
+        if (data === "copy" && page.data!.copyOff) fail(403, "The owner has turned off copying data for this site.", { code: "data_copy_disabled" });
+        const copy = { ...page, owner, data: data === "copy" ? page.data : undefined, slug: this.key("copy"), versions: [{ ...source, id: this.key("ver_") }], title: page.title + " (copy)" };
         this.sites.set(copy.slug, copy);
         return json({ ...metadata(copy), editToken: "edit-" + copy.slug });
       }
@@ -486,7 +514,9 @@ export class Library {
       case "GET export": {
         const asked = query.get("version_id"), edition = asked ? page.versions.find(row => row.id === asked) : head;
         if (!edition) fail(404, "version not accessible");
-        return new Response(new Uint8Array(zipSync(edition.files)), {
+        const withData = query.get("include_data") === "1", extra = withData ? { ".artifact-data/snapshot.sqlite": utf8("SQLite") } : undefined;
+        if (withData && !canEdit) fail(403, "Data manager access required.", { code: "not_granted" });
+        return new Response(new Uint8Array(zipSync({ ...edition.files, ...extra })), {
           headers: { "content-type": "application/zip", "x-artifact-version": edition.id },
         });
       }
