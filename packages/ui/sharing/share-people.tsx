@@ -1,11 +1,11 @@
 import { ChevronDown, Loader2, UserPlus } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { ShareBinding, ShareMemberResult, SharePerson, ShareRole } from "@reslope/contracts/share-panel";
-import { Avatar, Banner, Button, Input, Menu, MenuGroup, MenuItem, MenuRadioGroup, MenuRadioItem, Separator, useToast } from "../design";
+import { Avatar, Banner, Button, Input, Menu, MenuItem, MenuRadioGroup, MenuRadioItem, Separator, useToast } from "../design";
 import { cn } from "../cn";
 import { useUi } from "../runtime";
 import { useAudienceText } from "./audience-text";
-import { small } from "./classes";
+import { opaque, small } from "./classes";
 import { roleLabel, roleVerb, strongerAccess, writeShareBinding, type Sharing } from "./share-model";
 import type { SharingController } from "./use-sharing";
 import { isEmailLike, MIN_SEARCH_CHARS, useMemberSearch } from "./use-member-search";
@@ -47,14 +47,15 @@ export default function SharePeople({ panel, controller, searchRef, onStart }: {
       if (!current) setQuery("");
       if (!current || !role) searchRef.current?.focus({ preventScroll: true });
       if (undo) { toast.add({ title: t("Undone. Access is back as it was."), type: "success" }); return; }
+      // Someone else may have added the same person meanwhile, so an Undo here could take their grant away.
       const notice = toast.add({
         type: "success", timeout: 6000,
         title: role ? t("{name} can {role}. Link access unchanged.", { name, role: t(roleVerb[role]) })
           : t("Removed access for {name}. {remaining}", { name, remaining: remainingAccess(change.access) }),
-        actionProps: { children: t("Undo"), onClick: () => {
+        actionProps: !current ? undefined : { children: t("Undo"), onClick: () => {
           if (controller.isWriting()) return;
           toast.close(notice);
-          void apply({ ...change, current: saved || null, role: current?.roleId ?? null }, true);
+          void apply({ ...change, current: saved || null, role: current.roleId }, true);
         } },
       });
     } catch { setFailed(change); }
@@ -87,14 +88,13 @@ export default function SharePeople({ panel, controller, searchRef, onStart }: {
     return <>
       {identity(person, name, stronger ? t("{effective} · direct: {role}", { effective: t(roleLabel[stronger]), role: t(roleVerb[roleId]) }) : person?.email ?? null)}
       {!binding.canEdit ? <span className={cn("flex-none", small)}>{t(roleLabel[roleId])}</span>
-        : <Menu modal={false} align="end" trigger={<Button variant="ghost" size="sm" className="-me-2" aria-label={t("Access for {name}", { name })}>
+        : <Menu modal={false} align="end" className={opaque} trigger={<Button variant="ghost" size="sm" className="-me-2" aria-label={t("Access for {name}", { name })}>
           {t(roleLabel[roleId])}<ChevronDown size={14} aria-hidden="true" />
         </Button>}>
           <MenuRadioGroup value={roleId} onValueChange={change}>
-            {(["viewer", "commenter", "editor"] as const).map(role => <MenuRadioItem key={role} value={role} label={t(roleLabel[role])} closeOnClick />)}
-            {panel.canManageAdmins && subject.type !== "everyone" && <MenuGroup label={t("Edit, plus sharing and versions")}>
-              <MenuRadioItem value="site-admin" label={t("Can manage")} closeOnClick />
-            </MenuGroup>}
+            {(["viewer", "commenter"] as const).map(role => <MenuRadioItem key={role} value={role} label={t(roleLabel[role])} closeOnClick />)}
+            <MenuRadioItem value="editor" label={t("Can edit")} description={t("Also shares it and restores versions.")} closeOnClick />
+            {panel.canManageAdmins && subject.type !== "everyone" && <MenuRadioItem value="site-admin" label={t("Can manage")} description={t("Also reads comments on separate links.")} closeOnClick />}
           </MenuRadioGroup>
           <Separator />
           <MenuItem label={t("Remove")} tone="danger" onClick={() => change(null)} />

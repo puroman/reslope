@@ -77,6 +77,8 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     await shows("views via link");
     await page.keyboard.press("Enter");
     await shows("Dana Evans can view.");
+    // The grant may be someone else's, so only its own menu can take it away.
+    expect(await page.$$eval(".ds-toast button", nodes => nodes.filter(node => node.textContent === "Undo").length)).toBe(0);
     expect(api.writes().map(call => call.body)).toMatchObject([{ subject: { id: "dana" }, roleId: "viewer" }]);
     await page.waitForSelector('button[aria-label="Access for Dana Evans"]');
   });
@@ -268,6 +270,54 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     expect(api.writes().map(call => call.body)).toMatchObject([body, body, body]);
   });
 
+  it.each([
+    ["link", async () => { await choose("Private"); await button("Change access").click(); }, savesLink],
+    ["role", () => pick('button[aria-label="Access for Ben Cole"]', "Can view"), ({ method }: Call) => method === "PATCH"],
+  ] as const)("says what is unknown and reads the access again when the server never answers (%s)", async (_, change, saves) => {
+    await page.evaluateOnNewDocument(() => { AbortSignal.timeout = () => { const cut = new AbortController(); setTimeout(() => cut.abort(), 300); return cut.signal; }; });
+    await open();
+    const save = api.hold(saves), read = api.hold(readsLink);
+    await change();
+    await save.arrived;
+    await read.arrived;
+    try {
+      await shows("No answer from the server. The change may have been saved, so check who has access now.");
+      expect(await text()).toContain("Checking who can open this…");
+      expect(await text()).not.toMatch(/Members of this|remain in effect|Could not change/);
+      expect(await page.$eval('button[aria-label="Close"]', node => node.matches(":disabled"))).toBe(false);
+    } finally { save.release(); read.release(); }
+    await page.waitForSelector(LEVEL);
+    expect(await title()).toBe("Share “Pricing and plans”");
+  });
+
+  it("shows the present level in its place, also when it can't be chosen again", async () => {
+    api.setup({ main: { organization: { name: "Sample Workspace", canSelect: false } } });
+    await open();
+    await page.click(LEVEL);
+    await page.waitForSelector('[role="menuitemradio"]');
+    const rows = await page.$$eval('[role="menuitemradio"]', nodes => nodes.map(node => [node.querySelector("span.grid")!.firstChild!.textContent, node.ariaChecked, node.ariaDisabled]));
+    expect(rows.map(([name]) => name)).toEqual(["Private", "Members of this workspace", "Signed-in users", "People with the passcode", "Anyone with the link"]);
+    expect(rows[1]).toEqual(["Members of this workspace", "true", null]);
+  });
+
+  it("does not call an artifact private to the list while everyone is on it", async () => {
+    const everyone = { ...binding(PEOPLE[1], "viewer"), subject: { type: "everyone" as const }, person: null };
+    api.setup({ panel: { audience: "private", bindings: [everyone] }, main: { policy: { audience: "private", comments: true } } });
+    await open();
+    expect(await text()).toContain("Anyone can still open it, because the list of people includes everyone.");
+    expect(await text()).not.toContain("Only the owner and people");
+  });
+
+  it("keeps saying what was copied when a passcode arrives later", async () => {
+    await open();
+    await button("Copy link").click();
+    await shows("Link copied");
+    api.setup(asksPasscode);
+    await refresh();
+    await levelIs("People with the passcode");
+    expect(await page.$eval(".unified-footer-status", node => node.textContent)).toBe("Link copied");
+  });
+
   it("locks every control while a change is saved and shows no old level before the new one", async () => {
     await open();
     const saving = api.hold(savesLink), read = api.hold(readsLink);
@@ -313,14 +363,14 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
     api.setup({ main: { source: "folder", sourceName: "Launch" } });
     await open();
     expect(await text()).toContain("This access comes from the folder “Launch”. A change here applies to this artifact only.");
-    expect(await text()).toContain("1 separate link also opens this artifact.");
+    expect(await text()).toContain("1 separate link also opens this artifact. “Stop all sharing” ends it too.");
     expect(await text()).not.toContain("More settings");
     await choose("Private");
     await button("Change access").click();
     await levelIs("Private");
     await page.locator("summary").click();
     await button("Restore default sharing").click();
-    await shows("It also appears in the public list. Comments are on.");
+    await shows("It also appears in the public list. People and groups on the list keep their access. Comments are on.");
     await button("Restore default sharing").click();
     await levelIs("Anyone with the link");
     expect(await text()).toContain("The public list shows it too.");
@@ -330,7 +380,7 @@ describe.skipIf(!process.env.E2E_CHROME)("Sharing dialog in the browser", () => 
   it("offers no change to people who may not make one", async () => {
     api.setup({ panel: { viewerId: "ben", canManageSharing: false, canManageMembers: false, canManageAdmins: false } });
     await start();
-    await shows("Only Ada Berg and people who can manage it");
+    await shows("Only Ada Berg and people who can edit or manage it");
     expect(await text()).toContain("Members of this workspace");
     expect(await page.$$(`${SEARCH}, ${LEVEL}, [role="radio"], summary`)).toEqual([]);
     expect(api.calls.filter(readsLink)).toEqual([]);

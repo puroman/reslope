@@ -17,6 +17,10 @@ export const failureText = (error: unknown) => error instanceof Error ? error.me
 export function refusedWith(error: unknown, ...statuses: number[]) {
   return statuses.includes((error as { status?: number }).status ?? 0);
 }
+/** True when the server did not say what became of a change, so it may have been saved. */
+export function unanswered(error: unknown) {
+  return [0, 502, 504].includes((error as { status?: number }).status ?? 0);
+}
 
 /** Sends the reason for a management action along with every request. */
 export const withReason = (request: typeof fetch, reason: string): typeof fetch => (input, init) => {
