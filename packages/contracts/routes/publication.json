@@ -192,6 +192,60 @@
         }
       }
     },
+    "/api/v1/uploads/{versionId}": {
+      "delete": {
+        "operationId": "cancelUpload",
+        "summary": "Give up an open upload",
+        "security": [
+          {},
+          {
+            "ArtifactSession": []
+          },
+          {
+            "ArtifactBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "versionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether an upload was given up. It is false when the caller has no open upload with this id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "cancelled"
+                  ],
+                  "properties": {
+                    "cancelled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The presented credential is no longer valid, or the request comes from another site."
+          },
+          "403": {
+            "description": "The token may only read."
+          },
+          "409": {
+            "description": "The upload is being published or its package is being processed."
+          }
+        }
+      }
+    },
     "/api/v1/artifacts/{slug}/export": {
       "get": {
         "operationId": "exportArtifactVersion",

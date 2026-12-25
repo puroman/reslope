@@ -17,16 +17,20 @@ export const icons = {
   filter: Icon.select({ ios: "line.3.horizontal.decrease", android: import("@expo/material-symbols/filter_list.xml") }),
   history: Icon.select({ ios: "clock.arrow.circlepath", android: import("@expo/material-symbols/history.xml") }),
   more: Icon.select({ ios: "ellipsis", android: import("@expo/material-symbols/more_vert.xml") }),
+  "no-answer": Icon.select({ ios: "icloud.slash", android: import("@expo/material-symbols/cloud_off.xml") }),
   notifications: Icon.select({ ios: "bell", android: import("@expo/material-symbols/notifications.xml") }),
   official: Icon.select({ ios: "checkmark.seal", android: import("@expo/material-symbols/verified.xml") }),
   offline: Icon.select({ ios: "arrow.down.to.line", android: import("@expo/material-symbols/download.xml") }),
   "offline-off": Icon.select({ ios: ios26 ? "arrow.down.circle.badge.xmark" : "iphone.slash", android: import("@expo/material-symbols/file_download_off.xml") }),
   open: Icon.select({ ios: "chevron.down", android: import("@expo/material-symbols/arrow_drop_down.xml") }),
+  outdated: Icon.select({ ios: "arrow.up.circle", android: import("@expo/material-symbols/arrow_circle_up.xml") }),
   "pin-off": Icon.select({ ios: "pin.slash", android: import("@expo/material-symbols/keep_off.xml") }),
+  problem: Icon.select({ ios: "exclamationmark.circle", android: import("@expo/material-symbols/error.xml") }),
   search: Icon.select({ ios: "magnifyingglass", android: import("@expo/material-symbols/search.xml") }),
   send: Icon.select({ ios: "arrow.up", android: import("@expo/material-symbols/arrow_upward.xml") }),
   settings: Icon.select({ ios: "gearshape", android: import("@expo/material-symbols/settings.xml") }),
   share: Icon.select({ ios: "square.and.arrow.up", android: import("@expo/material-symbols/share.xml") }),
+  unlocked: Icon.select({ ios: "lock.open", android: import("@expo/material-symbols/lock_open.xml") }),
 };
 
 export type IconName = keyof typeof icons;

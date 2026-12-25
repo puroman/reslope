@@ -35,6 +35,16 @@ it("starts each state from scratch", async () => {
   assert.equal(document.querySelector("input")!.value, "");
 });
 
+it("lets a person try the setting in a state", async () => {
+  const setting = () => document.querySelector<HTMLElement>("[role=switch]")!;
+  await open("first-allowed");
+  assert.equal(setting().getAttribute("aria-checked"), "true");
+  await open("first-insecure");
+  assert.equal(setting().getAttribute("aria-checked"), "false");
+  await act(async () => setting().click());
+  assert.equal(setting().getAttribute("aria-checked"), "true");
+});
+
 it("hides development warnings only while a state is on the screen", async () => {
   hidden.length = 0;
   await open("first-address");
