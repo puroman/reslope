@@ -164,11 +164,11 @@ signed-in person | Move or delete several artifacts at once | POST /api/v1/me/sh
 
 ## Comments, likes, notifications
 reader | List comments | GET /api/v1/artifacts/{slug}/comments/agent-list | comments list | reslope_comments_list, reslope_feedback
-reader | Search comments, or only those I took part in | GET /api/v1/artifacts/{slug}/comments/agent-list | gap | reslope_comments_list
-reader | Filter comments: unread, mentions me, answered, by author, over all links | GET /api/v1/artifacts/{slug}/comments, GET /api/v1/artifacts/{slug}/comments/aggregate | gap | -
-reader | Count comments, by place, author and version | GET /api/v1/artifacts/{slug}/comments/overview, GET /api/v1/artifacts/{slug}/comments/options | gap | -
+reader | Search comments, or only those I took part in | GET /api/v1/artifacts/{slug}/comments/agent-list | comments list --query --participated | reslope_comments_list
+reader | Filter comments: unread, mentions me, answered, by author, over all links | GET /api/v1/artifacts/{slug}/comments, GET /api/v1/artifacts/{slug}/comments/aggregate | comments list --unread --mentioned --answered --author | -
+reader | Count comments, by place, author and version | GET /api/v1/artifacts/{slug}/comments/overview, GET /api/v1/artifacts/{slug}/comments/options | comments summary | -
 reader | What may I do in this discussion | GET /api/v1/artifacts/{slug}/comments/permissions | access explain | -
-author | Collect open comments as one request for an agent | GET /api/v1/artifacts/{slug}/comments/agent-list | gap | reslope_feedback
+author | Collect open comments as one request for an agent | GET /api/v1/artifacts/{slug}/comments/agent-list | comments handoff --limit | reslope_feedback
 reader | Read a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}, GET /api/v1/artifacts/{slug}/comments/{threadId}/messages | comments read | reslope_comment_read
 reader | Read the exact context of a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/agent-context | comments context | reslope_comment_context
 reader | Download an image from a comment | GET /api/v1/artifacts/{slug}/comments/attachments/{id} | gap | reslope_comment_image
@@ -181,11 +181,11 @@ reader | Resolve or reopen a thread | PATCH /api/v1/artifacts/{slug}/comments/{t
 editor | Link the version that answers a comment | GET /api/v1/artifacts/{slug}/comments/{threadId}/result, PATCH /api/v1/artifacts/{slug}/comments/{threadId}/result | gap | reslope_comment_result
 reader | Attach or discard an image | POST /api/v1/artifacts/{slug}/comments/attachments, DELETE /api/v1/artifacts/{slug}/comments/attachments/{id} | gap | -
 reader | React to a message | PUT /api/v1/artifacts/{slug}/comments/{threadId}/messages/{messageId}/reactions | comments react --remove | -
-reader | Follow or unfollow a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}/subscription, POST /api/v1/artifacts/{slug}/comments/{threadId}/subscription | gap | -
-reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comments/unread, POST /api/v1/artifacts/{slug}/comments/unread | gap | -
+reader | Follow or unfollow a thread | GET /api/v1/artifacts/{slug}/comments/{threadId}/subscription, POST /api/v1/artifacts/{slug}/comments/{threadId}/subscription | comments follow, comments unfollow | -
+reader | See unread comments, mark them read | GET /api/v1/artifacts/{slug}/comments/unread, POST /api/v1/artifacts/{slug}/comments/unread | comments unread, comments mark-read | -
 reader | Find people to mention | GET /api/v1/artifacts/{slug}/comments/mentions | gap | -
-reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | gap | -
-reader | See versions, likes and comments as one history | GET /api/v1/artifacts/{slug}/versions, GET /api/v1/artifacts/{slug}/likes, GET /api/v1/artifacts/{slug}/comments | gap | -
+reader | Like or unlike, see likes | GET /api/v1/artifacts/{slug}/likes, PUT /api/v1/artifacts/{slug}/likes | like, unlike, likes | -
+reader | See versions, likes and comments as one history | GET /api/v1/artifacts/{slug}/versions, GET /api/v1/artifacts/{slug}/likes, GET /api/v1/artifacts/{slug}/comments | activity --limit | -
 signed-in person | Read my notifications | GET /api/v1/notifications, GET /api/v1/notifications/{id} | notifications list --unread --limit --cursor | -
 signed-in person | Mark notifications read | POST /api/v1/notifications | notifications mark-read --all | -
 
