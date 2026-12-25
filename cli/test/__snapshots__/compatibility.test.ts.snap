@@ -134,6 +134,7 @@ Common tasks:
   reslope pins add YOUR_SLUG                 # keep it at the top of my library
   reslope read YOUR_SLUG                     # read a report
   reslope push dist/                         # publish a folder; push again for a new version
+  reslope publish report.html --tag type:report --folder FOLDER_ID    # publish and file it at once
   reslope pull YOUR_SLUG                     # download into a linked folder
   reslope status                             # compare a linked folder with the server
   reslope update YOUR_SLUG --title "Report"  # rename only
@@ -1532,7 +1533,15 @@ Options:
   -s, --share <policy>   deprecated advanced share: public, login, email,
                          passcode, or none (default); creates an independent
                          discussion (default: false)
-  -h, --help             display help for command",
+  --tag <tag>            save this tag with it (repeatable, e.g. --tag
+                         project:cloud --tag type:report)
+  --card <json>          feed card as JSON, as for reslope preview --card
+  --card-png <file>      feed card as a PNG picture, 1280x800, up to 2 MiB
+  --card-html <file>     feed card as static HTML, 1280x800, up to 256 KiB
+  --folder <id>          file it in this folder of mine (ID from folders list);
+                         a shared folder is refused
+  -h, --help             display help for command
+Tags, card and folder are checked first, and saved right after the content. If one of them is not saved, the exit code is 5 and the message has a command for each that finishes it. A repeated publication does not replace them: it says what is not as you asked.",
   "reslope pull": "Usage: reslope pull [options] [slug] [dir]
 
 Download an artifact into a new folder and link the folder, so reslope push

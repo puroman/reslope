@@ -4,8 +4,6 @@
 #
 # ability | planned command (in brackets: what a command that exists already still lacks)
 See the server's name, version, sign-in options | server info
-Publish with tags and a card in the same call | publish --tags --card
-Publish straight into a folder | publish --folder
 Publish without an account, keep the proof, claim it after signing in | publish --anonymous, claim
 List and edit what I published without an account | find --anonymous, edit (without an account)
 Edit on top of an earlier version | edit --from-version

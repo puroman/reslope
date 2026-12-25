@@ -261,6 +261,29 @@ or DOC. For `update <slug> <path>` match the existing kind. Send one HTML page, 
 document or a rebuilt tree. A one-file HTML folder can also take the original filename if no other
 entries would be lost. Replace an archive as a whole.
 
+#### Publish and file in one command
+
+```bash
+reslope publish report.html --title "Q3 churn" --tag project:cloud --tag type:report \
+  --card '{"headline":"Q3 churn","facts":["Cloud","Q3"]}' --folder fld_EXAMPLE
+```
+
+- **`--tag <tag>`** gives one tag; repeat it for more, up to 20.
+- **`--card <json>`, `--card-png <file>` or `--card-html <file>`** sets the feed card, as `reslope preview` does. A PNG has up to
+  2 MiB, HTML up to 256 KiB. A PDF or Office document keeps its cover and takes no card.
+- **`--folder <id>`** files it in one of your folders. A shared folder is refused with exit code 2 and `sharing_would_change`, because
+  filing there changes who can open the artifact. Publish without `--folder`, then run `reslope set SLUG --folder ID`, which shows the change and asks.
+
+All of it is checked first: with a mistake (exit code 2) or an unknown folder (exit code 1), nothing is published. The server
+checks the fields inside the JSON of a card only when it saves them. With `--json` the answer adds `tags`, `newTags`, `preview`,
+`folderId` and `notSaved`, the list of what was not saved or not confirmed.
+
+If something was not saved, the exit code is 5, the others are saved all the same, and the message has one command for each that finishes it.
+
+**A repeated publication does not replace tags, card or folder,** because somebody may have changed them. It compares them with your
+options (of a card only its kind) and exits with 5 if they differ, with the commands that would set yours. It makes only a card that nobody has ever set.
+This is so with the same `--operation-key`, also on another machine, and without a key when an earlier attempt with the same files was interrupted.
+
 On editable pages or trees, `edit <slug> <path> --file <relpath> --expected-version <id>` replaces
 just that remote file with local UTF-8 text (`-` reads stdin). Content changes require
 `--expected-version`. On 409 (exit 4), inspect the winning version and reconcile changes on the same

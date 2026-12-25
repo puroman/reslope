@@ -7,7 +7,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Area | Command | Only in a browser | Not yet |
 | --- | ---: | ---: | ---: |
 | Signing in and accounts | 15 | 4 | 1 |
-| Publishing and editing | 21 | 0 | 11 |
+| Publishing and editing | 23 | 0 | 9 |
 | Finding and reading | 17 | 3 | 11 |
 | Versions and status | 4 | 0 | 2 |
 | Access to one artifact | 18 | 0 | 16 |
@@ -16,7 +16,7 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Shared data and live connectors | 9 | 3 | 7 |
 | Workspaces | 10 | 0 | 3 |
 | Running the server | 25 | 0 | 2 |
-| **All** | 145 | 10 | 73 |
+| **All** | 147 | 10 | 71 |
 
 ## Signing in and accounts
 
@@ -48,8 +48,8 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
 | Publish a file, folder, ZIP or HTML from stdin | author | `reslope publish` | `reslope_publish`, `reslope_upload_start`, `reslope_upload_write` |
-| Publish with tags and a card in the same call | author | Not yet | `reslope_publish` |
-| Publish straight into a folder | author | Not yet |  |
+| Publish with tags and a card in the same call | author | `reslope publish --tag --card --card-png --card-html` | `reslope_publish` |
+| Publish straight into a folder | author | `reslope publish --folder` |  |
 | Publish without an account, keep the proof, claim it after signing in | anyone | Not yet |  |
 | List and edit what I published without an account | anyone | Not yet |  |
 | Replace the content as a new version | author | `reslope update` | `reslope_update` |

@@ -55,7 +55,7 @@ const commands: Record<string, { args?: string[]; refused: number | string; miss
   "accounts list": { refused: local, missing: none },
   "accounts use": { args: ["name"], refused: local, missing: none },
   "accounts remove": { args: ["name"], refused: local, missing: none },
-  "publish": { args: ["FILE"], refused: 3, missing: none },
+  "publish": { args: ["FILE", "--tag", "type:report", "--folder", "fld_1"], refused: 3, missing: none },
   "access": { args: ["SLUG"], refused: 3, missing: 1 },
   "access set": { args: ["SLUG", "--audience", "login", "--yes"], refused: 3, missing: "says so in its own words, see access-several.test.ts" },
   "access show": { args: ["SLUG"], refused: 3, missing: "says so in its own words, see access-several.test.ts" },
