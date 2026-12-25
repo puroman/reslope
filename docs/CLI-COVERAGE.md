@@ -14,9 +14,9 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Folders, pins, sharing defaults | 2 | 0 | 19 |
 | Comments, likes, notifications | 3 | 0 | 22 |
 | Shared data and live connectors | 8 | 3 | 8 |
-| Workspaces | 0 | 0 | 13 |
-| Running the server | 6 | 0 | 21 |
-| **All** | 70 | 10 | 145 |
+| Workspaces | 10 | 0 | 3 |
+| Running the server | 25 | 0 | 2 |
+| **All** | 99 | 10 | 116 |
 
 ## Signing in and accounts
 
@@ -247,19 +247,19 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 
 | Ability | Who | Command | Agent tool |
 | --- | --- | --- | --- |
-| List my workspaces | member | Not yet |  |
-| See a workspace: artifacts, latest records | workspace admin | Not yet |  |
-| Rename a workspace | workspace admin | Not yet |  |
-| List members and what blocks their removal | workspace admin | Not yet |  |
-| Add a member | workspace admin | Not yet |  |
-| Change a member's role | workspace admin | Not yet |  |
-| Remove a member | workspace admin | Not yet |  |
+| List my workspaces | member | `reslope workspace list` |  |
+| See a workspace: artifacts, latest records | workspace admin | `reslope workspace show` |  |
+| Rename a workspace | workspace admin | `reslope workspace rename` |  |
+| List members and what blocks their removal | workspace admin | `reslope workspace members list`, `reslope admin export`, `reslope admin diff` |  |
+| Add a member | workspace admin | `reslope workspace members add` |  |
+| Change a member's role | workspace admin | `reslope workspace members set --role` |  |
+| Remove a member | workspace admin | `reslope workspace members remove` |  |
 | See the workspace's sharing defaults | workspace admin | Not yet |  |
 | Set the default audience and comments | workspace admin | Not yet |  |
 | See and set whether viewers may edit | workspace admin | Not yet |  |
-| Check whether an identifier is free | server admin | Not yet |  |
-| Create a workspace with its first administrator | server admin | Not yet |  |
-| Disable or enable a workspace | server admin | Not yet |  |
+| Check whether an identifier is free | server admin | `reslope workspace create --dry-run` |  |
+| Create a workspace with its first administrator | server admin | `reslope workspace create --admin` |  |
+| Disable or enable a workspace | server admin | `reslope workspace disable`, `reslope workspace enable` |  |
 
 ## Running the server
 
@@ -271,26 +271,26 @@ Everything you can do in Reslope, and the command that does it. "Not yet" means 
 | Disable an account, with a reason | server admin | `reslope admin users disable --reason` |  |
 | Enable an account | server admin | `reslope admin users enable` |  |
 | Change an account's default workspace | server admin | `reslope admin users set-workspace` |  |
-| Find any artifact: live, taken down, deleted, anonymous | server admin | Not yet |  |
-| Take an artifact down, with a reason | server admin | Not yet |  |
-| Bring a taken-down artifact back | server admin | Not yet |  |
-| Delete any artifact, with a reason | server admin | Not yet |  |
-| Recover a deleted artifact | server admin | Not yet |  |
-| Give an ownerless artifact an owner | server admin | Not yet |  |
+| Find any artifact: live, taken down, deleted, anonymous | server admin | `reslope admin artifacts list --state --without-owner --owner` |  |
+| Take an artifact down, with a reason | server admin | `reslope admin artifacts take-down --reason` |  |
+| Bring a taken-down artifact back | server admin | `reslope admin artifacts restore` |  |
+| Delete any artifact, with a reason | server admin | `reslope admin artifacts delete --reason` |  |
+| Recover a deleted artifact | server admin | `reslope admin artifacts undelete` |  |
+| Give an ownerless artifact an owner | server admin | `reslope admin artifacts set-owner` |  |
 | Download any artifact with a recorded reason | server admin | Not yet |  |
-| Read the live settings and where each value comes from | server admin | Not yet |  |
-| Change live settings, or return one to the environment value | server admin | Not yet |  |
-| See the age of the preview key | server admin | Not yet |  |
-| Replace the preview key | server admin | Not yet |  |
-| List tag groups with their labels | server admin | Not yet |  |
-| Add a tag group | server admin | Not yet |  |
-| Remove a tag group | server admin | Not yet |  |
-| Run maintenance: purge deleted | server admin | Not yet |  |
-| Run maintenance: expire unclaimed | server admin | Not yet |  |
-| Run maintenance: prune the audit log | server admin | Not yet |  |
-| Run maintenance: sweep uploads | server admin | Not yet |  |
-| Run maintenance: index text | server admin | Not yet |  |
-| Find unused stored files, then remove them | server admin | Not yet |  |
+| Read the live settings and where each value comes from | server admin | `reslope admin config get`, `reslope admin export`, `reslope admin diff` |  |
+| Change live settings, or return one to the environment value | server admin | `reslope admin config set`, `reslope admin config unset` |  |
+| See the age of the preview key | server admin | `reslope admin preview-key status` |  |
+| Replace the preview key | server admin | `reslope admin preview-key rotate` |  |
+| List tag groups with their labels | server admin | `reslope admin tag-groups list`, `reslope admin export`, `reslope admin diff` |  |
+| Add a tag group | server admin | `reslope admin tag-groups add` |  |
+| Remove a tag group | server admin | `reslope admin tag-groups remove` |  |
+| Run maintenance: purge deleted | server admin | `reslope admin maintenance run` |  |
+| Run maintenance: expire unclaimed | server admin | `reslope admin maintenance run` |  |
+| Run maintenance: prune the audit log | server admin | `reslope admin maintenance run` |  |
+| Run maintenance: sweep uploads | server admin | `reslope admin maintenance run` |  |
+| Run maintenance: index text | server admin | `reslope admin maintenance run` |  |
+| Find unused stored files, then remove them | server admin | `reslope admin maintenance run --dry-run` |  |
 | Check that the server is up and ready | server admin | Not yet |  |
 
 ## Only in a browser

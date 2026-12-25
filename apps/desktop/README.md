@@ -95,7 +95,6 @@ The rules are in [`src/rules.ts`](src/rules.ts), and [`src/guard.ts`](src/guard.
 
 ## What is not there yet
 
-- **The visual editor and “Publish this page”.** The interface loads a page of its own for them in a frame, and the app does not answer it yet.
 - **Several accounts on one server,** a list of your accounts, and signing out without removing the server. An address is in the list once, and “Switch account” in the interface does nothing.
 - **A button for the server's sidebar in the strip.** Use the one in the web interface.
 - **Links that open a new tab on the same server.** Nothing happens when you click them.

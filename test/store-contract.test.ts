@@ -245,7 +245,7 @@ describe.each(drivers)("metadata store on %s", (_name, driver) => {
       const [{ id: userId }, other] = [await addUser(), await addUser()];
       const [first, second, third] = [await addToken(userId), await addToken(userId), await addToken(userId)];
       await store.touchPublishToken(first, 9);
-      expect(await store.getPublishToken(first)).toStrictEqual({ id: first, userId, name: "Laptop", createdAt: now, lastUsedAt: 9, revokedAt: null });
+      expect(await store.getPublishToken(first)).toStrictEqual({ id: first, userId, name: "Laptop", createdAt: now, lastUsedAt: 9, revokedAt: null, scopes: null, expiresAt: null });
       expect(await store.revokePublishToken(first, other.id)).toBe(false);
       expect(await store.revokePublishToken(first, userId)).toBe(true);
       expect(await store.revokePublishToken(first, userId)).toBe(false);
@@ -386,7 +386,7 @@ describe.each(drivers)("metadata store on %s", (_name, driver) => {
       expect(await store.approveDeviceGrant(ended.userCode, userId, now)).toBe(false);
       expect(await store.approveDeviceGrant(device.userCode, userId, now)).toBe(true);
       expect(await store.approveDeviceGrant(device.userCode, userId, now)).toBe(false);
-      expect(await store.getDeviceGrant(device.deviceCode)).toStrictEqual({ ...device, status: "approved", userId, consumedAt: null });
+      expect(await store.getDeviceGrant(device.deviceCode)).toStrictEqual({ ...device, status: "approved", userId, consumedAt: null, name: null, scopes: null, tokenExpiresAt: null });
       expect((await Promise.all([redeem(), redeem(), redeem()])).filter(Boolean)).toEqual([userId]);
       expect(await store.getDeviceGrant(device.deviceCode)).toMatchObject({ status: "consumed", consumedAt: now });
       expect(await store.listPublishTokens(userId)).toMatchObject([{ name: "Agent", createdAt: now }]);

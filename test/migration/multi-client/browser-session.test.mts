@@ -90,7 +90,7 @@ for (const mount of ["", "/migration"]) {
     const { browser, oidc, publicUrl } = await startClientHarness(t, mount, { silentAccount: "owner", automaticSignIn: true });
     const page = await browser.newPage();
     page.setDefaultTimeout(10_000);
-    const visited = publicUrl + "/explore?q=retained#result";
+    const visited = publicUrl + "/?scope=public&q=retained#result";
     const meUrl = publicUrl + "/api/v1/auth/me";
     const requests: any[] = [];
     page.on("request", request => {
@@ -127,7 +127,7 @@ for (const mount of ["", "/migration"]) {
   test(`Automatic browser sign-in returns quietly when the IdP has no session at ${mount || "/"}`, { timeout: 90_000 }, async t => {
     const { browser, oidc, publicUrl } = await startClientHarness(t, mount, { automaticSignIn: true });
     const page = await browser.newPage();
-    const visited = publicUrl + "/explore?q=after-prompt#result";
+    const visited = publicUrl + "/?scope=public&q=after-prompt#result";
     const authorize = page.waitForRequest(r => {
       const url = new URL(r.url());
       return url.origin === new URL(oidc.issuer).origin && url.pathname === "/authorize" && url.searchParams.get("prompt") === "none";

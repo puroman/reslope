@@ -76,7 +76,7 @@ it("keeps the list and the choice between starts, without servers of one run", a
     assert.deepEqual(await names(await createServers(fileStore(path))), ["Team*", "Studio"]);
     assert.deepEqual(await readdir(join(folder, "new")), ["servers.json"]);
     assert.equal((await stat(path)).mode & 0o777, 0o600);
-    assert.doesNotMatch(await readFile(path, "utf8"), /token|secret|4310/i);
+    assert.doesNotMatch(await readFile(path, "utf8"), /token|secret|127\.0\.0\.1/i);
   } finally { await rm(folder, { recursive: true }); }
 });
 

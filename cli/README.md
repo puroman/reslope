@@ -442,14 +442,30 @@ reslope admin users disable anna@example.com --reason "Left the company" --dry-r
 reslope admin users disable anna@example.com --reason "Left the company" --yes
 reslope admin users enable anna@example.com
 reslope admin users set-workspace anna@example.com WORKSPACE_ID
+reslope admin artifacts list --query report --state taken-down
+reslope admin artifacts take-down SLUG --reason "Contains client data" --yes
+reslope admin artifacts restore SLUG
+reslope admin artifacts delete SLUG --reason "Contains client data" --yes
+reslope admin artifacts undelete SLUG
+reslope admin artifacts set-owner SLUG anna@example.com --dry-run
+reslope admin config get                   # all live settings and where each value comes from
+reslope admin config set defaultVisibility=private quotaSitesPerUser=200 --dry-run
+reslope admin config unset defaultVisibility --yes
+reslope admin tag-groups add client --label Clients
+reslope admin tag-groups remove client --yes
+reslope admin preview-key status
+reslope admin preview-key rotate --yes
+reslope admin maintenance run reconcile --dry-run
+reslope admin export --out server.yaml     # settings, tag groups, workspaces and members as a file
+reslope admin diff server.yaml             # exit 0: no differences; 6: differences, listed
 ```
 
 - **`status`** exits with 0 when the server answered, also when its setup has warnings or errors. With `--json`,
   look at `runtime.warnings` and `runtime.errors`.
 - **`log`** shows the newest entries first, at most 500, and has no pages. It says when older entries may exist
   (`olderMayExist`). `--target` takes a user ID, an email address, or the ID of an artifact or maintenance task as the log
-  shows it. A change of a default workspace is recorded with that workspace, not here. With `--json`, an entry also has the
-  network address it came from.
+  shows it. A change of a default workspace is always recorded with that workspace; older servers do not show it here.
+  With `--json`, an entry also has the network address it came from.
 - **A person** is an email address or a user ID. The address has to match in full; upper and lower case are the same. If
   several accounts have it, the command exits with 2, lists their IDs and changes nothing.
 - **`disable`** ends every sign-in, personal token and connected app of the person, and refuses new sign-ins. The person sees
@@ -458,12 +474,195 @@ reslope admin users set-workspace anna@example.com WORKSPACE_ID
 - **`enable`** lets them sign in again. The ended sign-ins, tokens and connected apps do not come back.
 - **`set-workspace`** decides where new artifacts go when they name no workspace. The person joins it as a member if
   they are not in it. Other memberships, roles and existing artifacts stay. Guests can only have the shared workspace, `init`.
-- **`disable` asks first.** In a terminal you type `yes`. Elsewhere, and with `--json`, it exits with 2 unless you add `--yes`.
-- **`--dry-run`** shows the account and what would happen. It cannot check everything: `notChecked` with `--json` names what
+- **`disable`, `take-down`, `delete`, `set-owner`, `config set`, `config unset`, `tag-groups remove`, `preview-key rotate` and
+  every `maintenance run` that removes something ask first.** In a terminal you type `yes`. Elsewhere, and with `--json`,
+  they exit with 2 unless you add `--yes`.
+- **`--dry-run`** shows what is there now and what would happen. It cannot check everything: `notChecked` with `--json` names what
   only the server can refuse.
-- **Repeating is safe.** What is already so exits with 0 and `"changed": false`. For `disable` and `enable` that also holds
+- **Repeating is safe,** except for `preview-key rotate`. What is already so exits with 0 and `"changed": false`. For `disable` and `enable` that also holds
   when somebody else was faster; if they reversed your change, the exit code is 4. `set-workspace` compares with what it read
   first, because the server does not say more: two people who set the same workspace at once both read `"changed": true`.
+
+### Any artifact on the server
+
+- **`artifacts list`** shows artifacts of everybody, also the titles of private ones. Without `--state` it lists all that are not
+  deleted, including those taken down; `state` in each row says which. `--state deleted` lists deleted ones.
+  `--without-owner` finds what somebody published without an account. `visibility` only says who can open it without signing in.
+- **SLUG** has to match in full, with upper and lower case.
+- **`take-down`** closes the artifact for everybody except its owner, people with a role on it, and administrators. Others see
+  that an administrator took it down, and separate links stop working. Accounts cannot edit it, comment on it or change its
+  shared data, and its connectors stop. Nothing is removed. Nobody gets a message. The owner sees that it is taken down, but not
+  the reason: only administrators see that. **`restore`** ends it.
+- **`delete`** closes it for everybody, also for its owner and for administrators. The server keeps it for
+  `RESLOPE_DELETED_RETENTION_DAYS`; the setup in `reslope admin status` shows the number. **`undelete`** brings it
+  back with its versions, access, links, comments and shared data, no matter who deleted it, until the server starts to remove
+  its files. From then on nobody can recover it, although it may still be listed as deleted. What was taken down before comes
+  back taken down.
+- **`set-owner`** works only for an artifact without an owner, and cannot be undone from here. The new owner must have signed
+  in with this verified address and be a member of the artifact's workspace; an anonymous artifact moves to the shared
+  workspace, `init`. The anonymous author loses control: the edit token ends, and so do the special rights of the
+  browser it was published from. The settings of its links stay, but signed-in people, except guests, who can open it through
+  its main link can then also edit it, unless the artifact, its workspace or the server limits
+  viewers to reading. While it is taken down, the new owner can open it, but nobody with an account can edit, share or delete
+  it until it is restored.
+- **`set-owner` takes only an address,** because the server does. So if several accounts have verified it, the command exits with
+  1, not with 2 as `admin users` does: it lists their IDs, but naming one of them would not help. After a change it reads the
+  artifact again; if that fails, the owner is set all the same and `updatedAt` is `null`.
+- **Changed meanwhile:** after your `yes` the artifact is looked up again. If it is another one, or its owner, state, visibility
+  or workspace changed, nothing is sent and the exit code is 4. It is also 4 if somebody reversed your change before the server
+  answered. If somebody else did the same first, that is a success with `"changed": false`; only two deletions at the same
+  instant both read `true`, because the server does not say more.
+
+### Settings of the server
+
+- **`config get [KEY...]`** shows each value, whether it is saved on the server or comes from the environment, the environment
+  variable and its value, the allowed values, and when it was changed. The names come from the server.
+- **`config set KEY=VALUE...`** saves settings. They count before the environment, for everybody; other processes of
+  the same server follow a little later. A list has commas between its entries and replaces the old list. `KEY=,` saves
+  an empty list. `KEY=` exits with 2, because the server would read it as "use the environment again".
+- **`config unset KEY...`** removes saved values, so that the environment variable or its default decides again.
+- **All settings of one call are saved together or none.** A setting that is named twice, or that the server does not have,
+  exits with 2.
+- **Both always ask first,** with the old and new values and what they do: what is deleted, who gets or loses access, and
+  whether a sign-in rule could lock out everybody. Read `effects` with `--json`. The command cannot see who matches
+  a sign-in rule, so while `signInPolicy` is `restricted` it always asks you to check that an administrator does.
+- **A number of days** does not delete at once. The server cleans up when people use it, at most about once an hour and in
+  portions, so on a quiet server it can take longer. A saved number that is not valid stops the cleaning of logs and
+  notifications; it starts again when you replace or unset it.
+- `changed` says whether the server changed anything, and `changedKeys` which settings. Saving the value that the environment
+  has already is a change too: from then on the variable no longer decides.
+
+### Tag groups, the preview key and maintenance
+
+- **`tag-groups add`** keeps the label of a group that exists, unless you give another one with `--label`. **`tag-groups remove`**
+  only removes the filter: the tags stay on the artifacts. A `label` of `null` means that there is no such group.
+- **`preview-key rotate`** ends every preview address in use. People who have an artifact open reload the page; links, passcodes
+  and sign-ins stay. **Do not repeat it blindly:** every successful call replaces the key again. If the answer got lost, the
+  command reads the revision again and says what it was; the first request may still finish, so look at `status` before you
+  decide. The secret itself is never shown.
+- **`maintenance run TASK`** runs one task now. The server also runs all of them itself, except `reconcile`: when
+  people use it, at most about once an hour and in portions, so on a quiet server it can take longer.
+
+| Task | What it does | What decides |
+| --- | --- | --- |
+| `purge-deleted` | Removes files, comments and shared data of deleted artifacts for good, at most 100 | `RESLOPE_DELETED_RETENTION_DAYS` |
+| `expire-anonymous` | Deletes unclaimed artifacts that nobody changed for a time, at most 500; `artifacts undelete` brings them back for a while | `anonSiteTtlDays` |
+| `prune-audit` | Removes old entries of the logs for good | `auditRetentionDays` |
+| `sweep-uploads` | Removes uploads for good that were not finished within 6 hours | nothing |
+| `reconcile` | Removes stored files for good that nothing uses, pictures of comments that nobody can see, and those of comments not sent within 7 days | nothing |
+| `backfill-text` | Reads artifacts that the search does not know yet; removes nothing and does not ask | nothing |
+
+- **Only `reconcile` has `--dry-run`,** because the server has no preview for the others: there it exits with 2 before anything
+  is sent. The preview does not count the pictures of comments.
+- `result` with `--json` is the server's own answer. `moreMayRemain` says that another run may find more. If something failed,
+  the exit code is 5. What failed in a task that removes something may already be partly removed and impossible to recover. A
+  removal of a deleted artifact that has begun is finished, whatever the setting says now.
+- **Changed meanwhile:** after your `yes` the settings, the group or the number of days are read again. If they are not as you saw
+  them, nothing is sent and the exit code is 4. For the key, the server checks the revision itself.
+
+### The configuration as a file
+
+`admin export` writes what the server has now, so that you can keep it in Git. `admin diff` compares such a file with the
+server. Both only read.
+
+```yaml
+version: 1
+server: "https://artifacts.example.com"
+revision: "5f2c…"             # a hash of the exported content
+settings:
+  createPolicy: login
+  signInDomains:
+    - partner.example
+  auditRetentionDays: null    # the environment decides
+tagGroups:
+  - name: project
+    label: Project
+workspaces:
+  - id: tenant_1
+    slug: design
+    name: Design
+    disabled: false
+    members:
+      - id: usr_1
+        email: anna@example.com
+        role: admin
+```
+
+- **Look who can read the repository.** The file has the email addresses of members. `signInDomains` and `signInEmails` also hold the
+  domains and addresses that are allowed to sign in, also of people without an account. There is no secret in it: no token,
+  passcode, key or address of a link.
+  `--out FILE` writes a new file that only you can read. A file that exists needs `--force`, otherwise the command exits with 2.
+- **`diff`** exits with 0 without differences, with 6 if there are some, and with 2 if the file is wrong. Each entry of
+  `differences` with `--json` has its `place`, such as `workspaces[2].members[0].role`, and the value of the `file` and of the
+  `server`. For a group, workspace or member, `null` on the server means that it is not there.
+- **What the file does not mention is not a difference.** It is listed under `onlyOnServer`. A group, workspace or member that is
+  only in the file is a difference.
+- `serverChanged` says whether the server is still as it was at the export, by `revision`. Without a `revision` in the
+  file it is `null`.
+- **A file can be written by hand,** as YAML or JSON. Only `version` is required. The ID of a person counts; an address
+  alone must belong to exactly one account. For a workspace the ID or the slug is enough. An ID that does not belong to the
+  address or slug beside it is an error.
+- **Values are spelled exactly as the server stores them:** slugs, names of tag groups and entries of lists in lower case, and
+  one value in each entry. Another spelling is refused, and the message shows the right one where there is one. In the address of
+  a person, upper and lower case are the same.
+- **Numbers count as YAML reads them:** `010` and `1e1` are 10. `diff` shows the value that counts.
+- **A wrong file is refused as a whole.** All problems are named at once, each with its place: unknown keys, wrong types, entries
+  that are there twice, unknown settings and people, or another server. A key that is there twice in the same map is not noticed:
+  the last one counts.
+- A saved setting that the server cannot use is `null` in the file. `export` warns on standard error, and `diff` lists it under
+  `invalidSettings`.
+- The settings and the list of workspaces are read again at the end. If they moved, everything is read once more; if they move
+  again, the exit code is 4. A change of members or tag groups during the reading is not noticed.
+- The workspace `anonymous` is left out because it cannot be changed. The sharing defaults of workspaces are not in the file:
+  the server does not accept the operator token for them ([#174](https://github.com/puroman/reslope/issues/174)).
+
+## Manage workspaces and their members
+
+`workspace list` shows everybody their own workspaces and roles. Everything else needs the operator token, as in
+[Administer a server](#administer-a-server): the server refuses a personal token here, also that of a workspace
+administrator, who uses the browser.
+
+```bash
+reslope workspace list
+reslope workspace show design              # numbers, latest artifacts, latest records
+reslope workspace create design "Design team" --admin anna@example.com --dry-run
+reslope workspace rename design "Brand team"
+reslope workspace disable design --dry-run
+reslope workspace disable design --yes
+reslope workspace enable design
+reslope workspace members list design
+reslope workspace members add design ben@example.com --role admin
+reslope workspace members set design ben@example.com --role member --yes
+reslope workspace members remove design ben@example.com --yes
+```
+
+- **A workspace** is named by its ID or its slug, in full. If the word is the ID of one and the slug of another, the
+  command exits with 2 and lists both.
+- **`create`** makes the person the first administrator. The slug and the ID can never be changed. `--dry-run` says whether the
+  slug is free. If the answer of the server is lost, the command looks whether the workspace exists now and says so. Do not
+  repeat it before you have looked at `workspace list`.
+- **`disable`** closes the workspace for everybody, also for owners and administrators: nobody can open its artifacts, their
+  links stop, and nobody can publish into it. People who have it as default workspace can publish only when they name
+  another one. Nothing is deleted, and `enable` ends it. The built-in workspaces `init` and `anonymous` cannot be disabled.
+- **`members add`** takes an address or a user ID, but the server adds by address. So the account needs a verified address
+  that no other account has verified; otherwise the command exits with 1 and changes nothing. It reads the members
+  afterwards. If the address moved meanwhile and somebody else was added, it exits with 4 and names both; if the members
+  cannot be read, it exits with 1. Guests cannot be added.
+- **A person** is an address or a user ID, as in `admin users`. If several accounts have the address, in the workspace or not,
+  the command exits with 2 and lists their IDs.
+- **A lost answer:** if it is not known whether a change of a member was saved, look at `members list` before you decide.
+  Do not just repeat the command: the address can belong to somebody else by then.
+- **`members remove`** also removes the roles given to this person on single artifacts of the workspace, for good. What comes with
+  membership comes back when they are added again. The server keeps a
+  member whose default workspace this is, who owns artifacts in it, or who is its only active administrator.
+  `members list` shows these reasons (`removalBlockers`), and `remove` names them before anything is sent. No command
+  transfers an artifact to another member yet.
+- **Questions:** `disable`, `members remove` and `members set --role member` ask in a terminal. Elsewhere and with `--json`
+  they need `--yes`. After your `yes` the workspace and the member are read again. If they are not as you saw them, nothing is
+  sent and the exit code is 4.
+- `reason` in the records of `show --json` is the server's own text, which can be JSON.
+- The default audience and comments of a workspace, and whether viewers may edit, are not here yet: the server does not
+  accept the operator token for them ([#174](https://github.com/puroman/reslope/issues/174)).
 
 ## Connect an MCP client
 
@@ -533,7 +732,7 @@ Every command follows this table.
 | 3 | Sign in needed: no token, or the server does not accept it | `reslope login`, or replace `RESLOPE_TOKEN` |
 | 4 | Changed meanwhile, or in conflict with the current state (HTTP 409) | Look at the current state, then decide |
 | 5 | Partly done: something was saved and something was not | Read what was not saved, and repeat only that |
-| 6 | Differences found. Reserved, no command uses it yet | |
+| 6 | Differences found, only from `admin diff`. A result, so no error is printed | Read the differences |
 
 - **An option that needs a value never takes the next option as its value.** `--reason --dry-run` exits with 2. If a value
   really looks like an option, join the two: `--reason=--dry-run`.
@@ -544,7 +743,8 @@ Every command follows this table.
   prints a warning on standard error.
 - **An accepted token without a personal account,** such as an operator's, exits with 1 and
   `personal_sign_in_required` where a command needs your own library, for example `folders list`.
-- **A token that may not administer the server** exits with 1 and `administrator_required` in every `admin` command.
+- **A token that may not administer the server** exits with 1 and `administrator_required` in every `admin` command, and in
+  every `workspace` command except `list`.
 - **`operation_in_progress` exits with 1.** The same publication is still being finished, so nothing changed
   meanwhile.
 - **`push` exits with 5 if it saved the artifact but could not write `.reslope.json`.** The message says how
@@ -562,7 +762,7 @@ to standard error as text. An error is one line of JSON on standard error, and a
 
 - `code` is the server's code, or one of `failed`, `usage`, `no_server`, `connection` (see
   `reslope accounts`), `sign_in_required`, `personal_sign_in_required`, `token_unknown`, `token_rejected`, `forbidden`, `not_found`,
-  `administrator_required`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
+  `administrator_required`, `invalid_file`, `artifact_deleted`, `already_owned`, `slug_taken`, `removal_blocked`, `conflict`, `rate_limited` and `partly_done`. New codes can be added, so decide by the exit code first.
 - `message` is the text you see without `--json`.
 - `next` is a command that continues from here. It names the account or the server, and the tenant if you
   gave one, so it works the same after you switch connections. It is absent if there is no single one, and

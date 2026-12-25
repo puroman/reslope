@@ -4,10 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { enterLocalMode } from "@/lib/config";
+import { sha256hex } from "@/lib/crypto";
+import { closeDbForTests } from "@/lib/db";
 import { PostgresStore } from "@/lib/db-postgres";
 import { SqliteStore } from "@/lib/db-sqlite";
 import { MIGRATIONS, type Migration } from "@/lib/migrations";
 import { UnsupportedSchemaError } from "@/lib/schema";
+import { routes } from "../apps/api/src/http/listener";
 
 const postgres = process.env.RESLOPE_DB_DRIVER === "postgres";
 const Store = postgres ? PostgresStore : SqliteStore;
@@ -93,6 +96,21 @@ it("upgrades a database of 0.2.2, keeps what is in it and says what it did", asy
     expect(grants).toHaveLength(4);
   });
   expect(log.mock.calls.flat()).toEqual([...released, color.id].map(id => `[database] applied migration ${id}`));
+});
+
+it("keeps a token of 0.3.3 working, without powers and without an end", async () => {
+  await open(MIGRATIONS.filter(({ id }) => id < "0005"), async db => {
+    await db.rbacQuery(account("ada", "oidc", null));
+    await db.rbacQuery("INSERT INTO publish_tokens(id,user_id,name,created_at) VALUES($1,'usr_ada','Laptop',1)", [sha256hex("ahp_old")]);
+    await db.rbacQuery("INSERT INTO device_grants(device_code,user_code,created_at,expires_at) VALUES('d','ABCD-EFGH',1,2)");
+  });
+  try {
+    const answer = await routes("", new AbortController().signal).request("http://x/api/v1/auth/me", { headers: { authorization: "Bearer ahp_old" } });
+    expect(await answer.json()).toMatchObject({ user: { id: "usr_ada" }, token: { name: "Laptop", scopes: [], expiresAt: null } });
+  } finally { await closeDbForTests(); }
+  await open(MIGRATIONS, async db => {
+    expect(await db.rbacQuery("SELECT name,scopes,token_expires_at FROM device_grants")).toEqual([{ name: null, scopes: null, token_expires_at: null }]);
+  });
 });
 
 it("leaves the 0.1 tracking table as 0.2 expects it, so 0.2 starts again after an upgrade", async () => {

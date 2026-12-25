@@ -114,37 +114,9 @@ Reserve a document for a time | data acquire
 See when the data last changed | data ls (updated line)
 See the full connector declaration before approval | connectors show
 Remove a connector's key or connection | connectors disconnect
-List my workspaces | workspace list
-See a workspace: artifacts, latest records | workspace show ID
-Rename a workspace | workspace rename ID NAME
-List members and what blocks their removal | workspace members list ID
-Add a member | workspace members add ID EMAIL
-Change a member's role | workspace members set ID EMAIL --role
-Remove a member | workspace members remove ID EMAIL
+# The next three wait for issue 174: the server refuses the operator token there, and personal tokens as workspace administrators.
 See the workspace's sharing defaults | workspace defaults show ID
 Set the default audience and comments | workspace defaults set ID
 See and set whether viewers may edit | workspace defaults set ID --viewers
-Check whether an identifier is free | workspace create --dry-run
-Create a workspace with its first administrator | workspace create SLUG NAME --admin EMAIL
-Disable or enable a workspace | workspace disable ID, workspace enable ID
-Find any artifact: live, taken down, deleted, anonymous | admin artifacts list
-Take an artifact down, with a reason | admin artifacts take-down SLUG --reason
-Bring a taken-down artifact back | admin artifacts restore SLUG
-Delete any artifact, with a reason | admin artifacts delete SLUG --reason
-Recover a deleted artifact | admin artifacts undelete SLUG
-Give an ownerless artifact an owner | admin artifacts set-owner SLUG EMAIL
 Download any artifact with a recorded reason | export SLUG --reason
-Read the live settings and where each value comes from | admin config get
-Change live settings, or return one to the environment value | admin config set, admin config unset, admin apply FILE
-See the age of the preview key | admin preview-key status
-Replace the preview key | admin preview-key rotate
-List tag groups with their labels | admin tag-groups list
-Add a tag group | admin tag-groups add
-Remove a tag group | admin tag-groups remove
-Run maintenance: purge deleted | admin maintenance run purge-deleted
-Run maintenance: expire unclaimed | admin maintenance run expire-anonymous
-Run maintenance: prune the audit log | admin maintenance run prune-audit
-Run maintenance: sweep uploads | admin maintenance run sweep-uploads
-Run maintenance: index text | admin maintenance run backfill-text
-Find unused stored files, then remove them | admin maintenance run reconcile --dry-run
 Check that the server is up and ready | server info --check

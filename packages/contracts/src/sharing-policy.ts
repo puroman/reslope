@@ -18,9 +18,9 @@ export type SharingSource = "default" | "manual" | "folder" | "all";
 export const AUDIENCE_LABELS: Record<Audience, string> = {
   private: "Private",
   passcode: "People with the passcode",
-  tenant: "Members of this organization",
-  login: "Users who are signed in",
-  anyone: "Anyone",
+  tenant: "Members of this workspace",
+  login: "Signed-in users",
+  anyone: "Anyone with the link",
   public: "Public (listed in Home — Discover sites)",
 };
 

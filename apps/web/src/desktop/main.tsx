@@ -28,11 +28,10 @@ const loadPage = createPageLoader({
   requestLocale: () => localeFor(navigator.language) ?? "en",
 });
 
-/** The page this document opened with. The web app gives some pages a document of their own, and so does this. */
+/** The page this document opened with. The web app gives a share page a document of its own, and so does this. */
 let opened: PageName | undefined;
-const ownDocument = (page: PageName) => page === "share" || page === "editor";
 const router = createBrowserRouter(routes(async (request, page, ...route) => {
-  if (opened && (ownDocument(opened) || ownDocument(page))) return redirectDocument(request.url);
+  if (opened && (opened === "share" || page === "share")) return redirectDocument(request.url);
   const headers = new Headers(request.headers);
   if (page === "artifact") headers.set(READER_NAVIGATION_HEADER, "1");
   const result = await loadPage(new Request(request, { headers }), page, ...route);

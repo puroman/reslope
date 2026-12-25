@@ -11,8 +11,8 @@ it.each([
   expect(markup.includes('value="tenant"')).toBe(organization);
   if (organization) {
     expect(markup).toContain("Private");
-    expect(markup).toContain("Members of this organization");
-    expect(markup.indexOf("Private")).toBeLessThan(markup.indexOf("Members of this organization"));
+    expect(markup).toContain("Members of this workspace");
+    expect(markup.indexOf("Private")).toBeLessThan(markup.indexOf("Members of this workspace"));
     expect(markup).not.toContain("Members of each document&#x27;s tenant");
   } else {
     expect(markup).toContain("Choose access");

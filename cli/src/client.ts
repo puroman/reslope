@@ -170,6 +170,12 @@ export interface AdminAccount {
   tenantId: string | null; memberships: { id: string; name: string }[]; siteCount: number; byteTotal: number;
   lastLoginAt: number | null; disabledAt: number | null; disabledReason: string | null;
 }
+/** What an administrative change of an artifact answers. */
+export interface AdminArtifactState { deletedAt: number | null; takenDownAt: number | null; takenDownReason: string | null; updatedAt: number | null }
+export interface AdminArtifact extends AdminArtifactState {
+  id: string; slug: string; title: string; kind: string; visibility: string; tenantId: string;
+  ownerId: string | null; ownerEmail: string | null; ownerName: string | null; versionCount: number; byteTotal: number;
+}
 export interface AdminLogRow {
   id: string; createdAt: number; action: string; actorKind: "user" | "token" | "system"; actorUserId: string | null;
   targetKind: string; targetId: string; reason: string | null; ip: string | null;
@@ -178,11 +184,30 @@ export interface AdminOverview {
   overview: Record<"users" | "disabledUsers" | "sites" | "anonymousSites" | "takenDownSites" | "deletedSites" | "byteTotal", number>;
   runtime: Record<"lines" | "warnings" | "errors", string[]>; recent: AdminLogRow[];
 }
-export interface Workspace { id: string; name: string; disabledAt: number | null }
+/** The operator token gets every workspace, with numbers. A person gets their own, with their role. */
+export interface Workspace {
+  id: string; name: string; slug: string; disabledAt: number | null; role: "admin" | "member" | "platform-admin";
+  defaultUserCount?: number; siteCount?: number;
+}
+export interface WorkspaceDetails {
+  sites: { id: string; slug: string; title: string; owner_id: string | null; deleted_at: number | null; taken_down_at: number | null }[];
+  audit: { actor_id: string | null; action: string; target_id: string; reason: string | null; created_at: number }[];
+}
+export interface WorkspaceMember {
+  user_id: string; role: "admin" | "member"; display_name: string | null; email: string | null; disabled_at: number | null; is_default: boolean; site_count: number;
+}
+export interface AdminSetting {
+  key: string; kind: "enum" | "int" | "list"; options?: string[]; value: string | number; source: "console" | "environment";
+  env: string; envValue: string | number; updatedAt: number | null;
+}
+export interface TagGroup { name: string; label: string }
+/** The secret itself is never in an answer. */
+export interface PreviewKey { revision: string; updatedAt: number }
 
 export class ApiError extends Error {
   override name = "ApiError";
-  constructor(readonly status: number, message: string, readonly body: unknown = null) { super(message); }
+  /** `explained` says that the message is the server's own. */
+  constructor(readonly status: number, message: string, readonly body: unknown = null, readonly explained = false) { super(message); }
   private get fields() { return this.body as Record<string, unknown> | null; }
   get code() { return typeof this.fields?.code === "string" ? this.fields.code : undefined; }
   get currentVersionId() { return typeof this.fields?.currentVersionId === "string" ? this.fields.currentVersionId : undefined; }
@@ -275,9 +300,8 @@ export class ReslopeClient {
     let message = "HTTP " + status;
     if (status === 413 && !body) message = t("The request body was refused (413); check the gateway limit or use file uploads. The response did not confirm whether the application ran");
     if ([408, 502, 503, 504, 524].includes(status)) message = t("Upload service unavailable or timed out (HTTP {status}); rerun the same command to resume", { status });
-    if (typeof body?.error === "string") message = body.error;
-    if (typeof body?.message === "string" && "hint" in body) message = body.message;
-    return new ApiError(status, message, body);
+    const own = typeof body?.message === "string" && "hint" in body ? body.message : body?.error, explained = typeof own === "string";
+    return new ApiError(status, explained ? own : message, body, explained && own !== "");
   }
 
   // Keep body consumption inside the attempt. An interrupted response is uncertain
@@ -645,6 +669,47 @@ export class ReslopeClient {
     return this.request<{ tenantId: string; membershipAdded: boolean }>("PATCH", "/api/v1/admin/users/" + enc(user) + "/tenant", { body: { tenantId } });
   }
   workspaces() { return this.get<{ tenants: Workspace[] }>("/api/v1/tenants"); }
+  workspace(id: string) { return this.get<WorkspaceDetails>("/api/v1/tenants/" + enc(id)); }
+  /** Whether a slug is free. Answers with the slug as the server would save it. */
+  workspaceSlug(slug: string) { return this.get<{ slug: string; available: boolean }>("/api/v1/admin/tenants/availability", { slug }); }
+  createWorkspace(slug: string, name: string, adminUserId: string) { return this.post<{ id: string; slug: string }>("/api/v1/tenants", { slug, name, adminUserId }); }
+  editWorkspace(id: string, change: { name: string } | { disabled: boolean }) {
+    return this.request<{ ok: boolean }>("PATCH", "/api/v1/tenants/" + enc(id), { body: change });
+  }
+  members(id: string) { return this.get<{ members: WorkspaceMember[] }>("/api/v1/tenants/" + enc(id) + "/members"); }
+  /** An address adds, a user ID changes or removes (null). Sent once: the server refuses to add or remove twice. */
+  changeMember(id: string, person: { email: string } | { userId: string }, role: "admin" | "member" | null) {
+    return this.request<{ ok: boolean }>("PUT", "/api/v1/tenants/" + enc(id) + "/members", { body: { ...person, role }, retry: false });
+  }
+  adminArtifacts(query: { q?: string; owner?: string; anonymous?: 1; state?: "live" | "taken_down" | "deleted"; limit: number; offset: number }) {
+    return this.get<{ sites: AdminArtifact[]; total: number }>("/api/v1/admin/artifacts", query);
+  }
+  /** Takes an artifact down, or brings one back that is taken down or deleted. */
+  setArtifactState(slug: string, change: { takenDown: boolean } | { deleted: false }, reason?: string) {
+    return this.request<{ site: AdminArtifactState }>("PATCH", "/api/v1/admin/artifacts/" + enc(slug), { body: { ...change, reason } });
+  }
+  deleteAsAdmin(slug: string, reason: string) {
+    return this.request<{ site: AdminArtifactState }>("DELETE", "/api/v1/admin/artifacts/" + enc(slug), { body: { reason } });
+  }
+  /** Not repeated without an answer, like the other changes here: an owner cannot be taken back. */
+  setArtifactOwner(slug: string, email: string) {
+    return this.request<{ ownerId: string }>("POST", "/api/v1/admin/artifacts/" + enc(slug) + "/owner", { body: { email } });
+  }
+
+  adminSettings() { return this.get<{ settings: AdminSetting[] }>("/api/v1/admin/settings"); }
+  /** Saves all of them or none; null returns one to the environment. Sent once: a second answer would say that nothing changed. */
+  saveAdminSettings(values: Record<string, string | number | null>) {
+    return this.request<{ settings: AdminSetting[]; changed: string[] }>("PUT", "/api/v1/admin/settings", { body: { values }, retry: false });
+  }
+  tagGroups() { return this.get<{ groups: TagGroup[] }>("/api/v1/admin/tag-groups"); }
+  /** Overwrites the label of a group that exists. */
+  addTagGroup(name: string, label: string) { return this.request<{ group: TagGroup }>("POST", "/api/v1/admin/tag-groups", { body: { name, label } }); }
+  removeTagGroup(name: string) { return this.request<{ groups: TagGroup[] }>("DELETE", "/api/v1/admin/tag-groups", { query: { name } }); }
+  previewKey() { return this.get<PreviewKey>("/api/v1/admin/preview-key"); }
+  rotatePreviewKey(revision: string) { return this.request<PreviewKey>("POST", "/api/v1/admin/preview-key", { body: { revision } }); }
+  runMaintenance(task: string, dryRun?: boolean) {
+    return this.request<{ result: Record<string, unknown> }>("POST", "/api/v1/admin/maintenance", { body: { task, dryRun } });
+  }
 
   // The SDK owns successful response streams and all protocol-level retries.
   mcpFetch: typeof fetch = async (input, init = {}) => {
