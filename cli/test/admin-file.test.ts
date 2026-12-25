@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, vi } from "vitest";
+import { store } from "../src/admin-file.js";
 import { address, parseFile, yaml } from "../src/server-file.js";
 import { administrator, controls, nasty } from "./administrator.js";
 import type { FakeServer } from "./fake-server.js";
@@ -8,13 +9,30 @@ import { it, put } from "./workspace.js";
 
 /** While true, the disk is full after half of each file. */
 let full = false;
+/** What happens when a file gets its name: another program is first, or the file system has no links. */
+let naming: ((file: string) => void) | undefined;
 vi.mock("node:fs/promises", async original => {
   const fs = await original<typeof import("node:fs/promises")>();
-  return { ...fs, writeFile: async (file: string, text: string, options: object) => {
+  return { ...fs, link: async (from: string, to: string) => { naming?.(to); return fs.link(from, to); }, writeFile: async (file: string, text: string, options: object) => {
     if (!full || !text) return fs.writeFile(file, text, options);
     await fs.writeFile(file, text.slice(0, text.length / 2), options);
     throw new Error("ENOSPC: no space left on device");
   } };
+});
+
+it("a new file never replaces one that another program wrote in that moment, and needs no links", async ({ dir }) => {
+  const file = join(dir, "new.yaml"), names = () => readdirSync(dir).filter(name => name.includes("new.yaml"));
+  try {
+    naming = to => writeFileSync(to, "theirs");
+    await expect(store(file, "ours")).rejects.toMatchObject({ message: expect.stringContaining("exists already") });
+    expect([readFileSync(file, "utf8"), names()]).toEqual(["theirs", ["new.yaml"]]);
+    naming = () => { throw Object.assign(new Error("ENOTSUP"), { code: "ENOTSUP" }); };
+    await expect(store(file, "ours")).rejects.toMatchObject({ message: expect.stringContaining("exists already") });
+    await store(file + "2", "ours");
+  } finally { naming = undefined; }
+  await store(file + "3", "ours");
+  for (const end of ["2", "3"]) expect([readFileSync(file + end, "utf8"), statSync(file + end).mode & 0o777, statSync(file + end).nlink]).toEqual(["ours", 0o600, 1]);
+  expect(names().sort()).toEqual(["new.yaml", "new.yaml2", "new.yaml3"]);
 });
 
 /** Two workspaces, Ann as administrator and Bo as member of the first, and one saved setting of each kind. */
