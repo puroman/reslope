@@ -11,6 +11,14 @@ This file lists the changes people notice in each release: what is new, what is 
 - **A guide for administering a server without a browser.** It goes from an empty server to daily work, with what an agent checks after each command and the few things that still need a person. ([details](docs/CLI-ADMIN.md))
 - **Name a workspace by its slug wherever the command line took only its ID.** `--tenant`, `RESLOPE_TENANT`, `--workspace` of `reslope claim` and `reslope defaults`, and `reslope admin users set-workspace` take the slug or the ID. For a word that names none of your workspaces, no change is sent, and the answer names `reslope workspace list`. ([details](cli/README.md#name-the-workspace-of-a-call))
 
+## 0.3.7 (2026-12-25)
+
+Visitors who open an artifact without signing in see the name the author signs in with, or no name.
+
+### Changed
+
+- **The people behind an artifact show to members of its workspace.** The row of faces in the reader and on the cards is for them. Everybody else sees the author under the name from their sign-in, or no name. Comments, mentions, notifications, likes and versions name people by the same rule. A name is never an email address.
+
 ## 0.3.6 (2026-12-25)
 
 The library now has six places and a choice of cards or a list, Settings fits on one page, and signing in takes one button. Filters, bulk changes and folder sharing move to the command line, where you can also manage comments, tokens, shared data, versions and access, and administer the server under your own name.
