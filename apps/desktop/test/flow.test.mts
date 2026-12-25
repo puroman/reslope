@@ -133,20 +133,25 @@ it("goes on waiting for the browser after a return that is wrong although it has
   flow.stop();
 
   // The browser comes twice, and only the first return counts.
-  const results: Finish[] = [{ ok: true, value: { connection, added: true } }, wrong];
-  let last: Promise<unknown> = Promise.resolve();
-  const twice = setup(undefined, { signIn: { start: async options => {
-    twice.seen.starts.push(options);
-    return { address: "https://team.example.test/oauth/authorize?state=right", cancel() {}, finish() {
-      const result = last.then(settled).then(() => results.shift()!);
-      last = result;
-      return result;
-    } };
-  } } });
-  await twice.flow.begin(target);
-  assert.deepEqual((await Promise.all([twice.arrive(), twice.arrive()])).map(answer => answer?.[0]).sort(), [200, 404]);
-  await settled();
-  assert.deepEqual([twice.flow.state()?.step, twice.seen.steps.slice(twice.seen.steps.indexOf("finishing")).includes("waiting")], ["done", false]);
+  const other: Finish = { ok: false, reason: "wrong-account", account: { subject: "2", email: "ben@example.test" } };
+  for (const [first, second, step] of [
+    [{ ok: true, value: { connection, added: true } }, wrong, "done"], [other, wrong, "wrong-account"], [other, { ok: false, reason: "expired" }, "wrong-account"],
+  ] as [Finish, Finish, string][]) {
+    const results = [first, second];
+    let last: Promise<unknown> = Promise.resolve();
+    const twice = setup(undefined, { signIn: { start: async options => {
+      twice.seen.starts.push(options);
+      return { address: "https://team.example.test/oauth/authorize?state=right", cancel() {}, finish() {
+        const result = last.then(settled).then(() => results.shift()!);
+        last = result;
+        return result;
+      } };
+    } } });
+    await twice.flow.begin(target);
+    assert.deepEqual((await Promise.all([twice.arrive(), twice.arrive()])).map(answer => answer?.[0]).sort(), [200, 404]);
+    await settled();
+    assert.deepEqual([twice.flow.state()?.step, twice.seen.steps.slice(twice.seen.steps.indexOf("finishing")).includes("waiting")], [step, false]);
+  }
 });
 
 it("does not open the browser when the sign-in could not work", async () => {
