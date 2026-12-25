@@ -328,13 +328,9 @@ let facts: LibraryFacts | null = null;
 async function learn() {
   facts = await app.library();
   // A form keeps what was typed in it.
-  if (screen === "add") return;
-  const focused = document.activeElement !== document.body;
-  draw();
-  if (focused && document.activeElement === document.body) focusFirst();
+  if (screen !== "add") draw();
 }
 const size = (bytes: number) => bytes >= 1e9 ? t("{size} GB", { size: (bytes / 1e9).toFixed(1).replace(".0", "") }) : t("{size} MB", { size: Math.round(bytes / 1e6) });
-const folderButton = (look: string) => button(state.mac ? t("Show in Finder") : t("Show in folder"), look, () => void app.showFolder(), { "aria-label": t("Show data folder") });
 
 /** The library on this computer in Settings. */
 function librarySection({ id, name }: Account) {
@@ -351,7 +347,7 @@ function librarySection({ id, name }: Account) {
         (facts || now.is === "stopped") && button(t("Show log"), "btn sm", () => void app.showLog(), { "data-first": true }),
         now.is === "off" ? button(t("Open"), "btn sm", () => openServer(id), { "aria-label": t("Open {name}", { name }), "data-first": true })
           : button(t("Restart"), now.is === "stopped" ? "btn sm primary" : "btn sm", () => void app.restart(), { disabled: now.is === "starting" })),
-      facts && row("folder", facts.folder, t("{used} used, {free} free on this disk", { used: size(facts.used), free: size(facts.free) }), folderButton("btn sm")),
+      facts && row("folder", facts.folder, t("{used} used, {free} free on this disk", { used: size(facts.used), free: size(facts.free) }), button(state.mac ? t("Show in Finder") : t("Show in folder"), "btn sm", () => void app.showFolder())),
       state.mac && row("login", t("Open Reslope when you log in"), login === "approval" ? t("macOS asks for your approval first.")
         : t("Agents reach {name} while Reslope runs. Closing the window keeps it running, quitting stops it.", { name }),
       login === "approval" && button(t("Open System Settings"), "btn sm", () => void app.approveLogin()),
@@ -371,7 +367,7 @@ function hereScreen() {
     const when = !ran(reason) ? "" : restarts > 1 ? t("The library stopped at {time}, and {count} restarts failed.", { time, count: restarts }) : t("The library stopped at {time}.", { time });
     return card(glyph("triangle-alert", "danger"), h("h1", { "data-say": true }, t("{name} stopped", { name })),
       h("p", { "data-say": true }, [reasons[reason], when, t("Your library is still in the data folder.")].filter(Boolean).join(" ")),
-      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), button(t("Show log"), "btn", () => void app.showLog()), facts && folderButton("btn ghost")),
+      h("div", { class: "acts" }, mainButton(t("Restart"), () => void tryAgain()), button(t("Show log"), "btn", () => void app.showLog()), facts && button(t("Show data folder"), "btn ghost", () => void app.showFolder())),
       reason === "disk-full" && h("div", { class: "msg" }, icon("info"), h("div", {}, h("b", {}, t("Free some space before you restart")), h("span", {}, (facts ? t("This disk has {free} left.", { free: size(facts.free) }) + " " : "") + t("Nothing can be saved in the library until it runs.")))));
   }
   const { first = false, step = "folder", restart = 0 } = now?.is === "starting" ? now : {};
