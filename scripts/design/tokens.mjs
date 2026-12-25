@@ -318,6 +318,7 @@ const phonePairs = [
   ["accent-text", "background"], ["accent-text", "card"], ["accent-text", "grouped"],
   ["foreground", "grouped"], ["muted-foreground", "grouped"], ["foreground", "sheet"], ["muted-foreground", "sheet"],
   ["foreground", "tone"], ["text-secondary", "tone"], ["destructive", "tone"], ["destructive", "card"],
+  ["text-secondary", "sheet"], ["accent-text", "sheet"], ["success", "sheet"], ["foreground", "bg-active"], ["text-secondary", "bg-active"],
 ];
 
 const declared = css => Object.fromEntries([...css.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
