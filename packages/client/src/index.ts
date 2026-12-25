@@ -233,20 +233,14 @@ export function createArtifactClient(options: { baseUrl: string; fetch?: typeof 
       return authorizationOutcome(data);
     },
 
-    async browserAccount(options: BrowserRequestOptions & { operatorAuthorization?: string | null } = {}): Promise<BrowserAccount> {
-      const init = protectedRead(options);
-      if (options.operatorAuthorization) {
-        const headers = new Headers(init.headers);
-        headers.set("authorization", options.operatorAuthorization);
-        init.headers = headers;
-      }
-      const data = await read("api/v1/auth/me", "Unable to load the browser account", init);
+    async browserAccount(options: BrowserRequestOptions = {}): Promise<BrowserAccount> {
+      const data = await read("api/v1/auth/me", "Unable to load the browser account", protectedRead(options));
       if (typeof data?.oidcEnabled !== "boolean" || (data.user !== null && typeof data.user?.id !== "string")) {
         throw new Error("Invalid browser account response");
       }
       const text = (value: unknown) => typeof value === "string" ? value : null;
       const user = data.user;
-      return { oidcEnabled: data.oidcEnabled, ...(data.localOwner === true ? { localOwner: true } : {}), isAdmin: data.isAdmin === true || (Boolean(options.operatorAuthorization) && data.operator === true), user: user && {
+      return { oidcEnabled: data.oidcEnabled, ...(data.localOwner === true ? { localOwner: true } : {}), isAdmin: data.isAdmin === true, user: user && {
         id: user.id, displayName: text(user.displayName), email: text(user.email), avatarUrl: text(user.avatarUrl), ...(user.guest === true && { guest: true }),
       } };
     },
