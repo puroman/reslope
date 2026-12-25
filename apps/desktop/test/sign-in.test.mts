@@ -87,7 +87,7 @@ const host = () => new URL(server.address).host;
 const listed = () => JSON.parse(readFileSync(join(profile, "servers.json"), "utf8")).connections as { id: string; label: string; account: { email?: string } }[];
 
 async function enterAddress(address = server.address) {
-  await ask("menu", "Servers", "Add server");
+  await ask("menu", "File", "Add server…");
   await eventually(() => shows("h1"), "Add a server");
   await ask("run", 0, `void (document.querySelector("#address").value = ${JSON.stringify(address)})`);
   await press("Continue");
@@ -482,7 +482,7 @@ const pressSignOut = () => ask("run", 1, `void fetch("/api/v1/auth/logout", { me
 const endings: Record<string, { act(): Promise<unknown>; shows: string; listed: number }> = {
   "a sign-out": { act: pressSignOut, shows: "Signed out of Reslope", listed: 1 },
   "a removal": { act: async () => {
-    await ask("menu", "Servers", "Add server");
+    await ask("menu", "File", "Add server…");
     await ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
     await press("Remove Reslope");
     await press("Remove");
@@ -998,7 +998,7 @@ it("keeps the newest sign-in when a server answers late, and starts none that th
 
     // The person goes somewhere else.
     await press("Sign in");
-    await ask("menu", "Servers", "Add server");
+    await ask("menu", "File", "Add server…");
     await answer();
     assert.deepEqual([await shows("h1"), opened.length], ["Add a server", browsers + 1]);
     await press("Cancel");
@@ -1222,7 +1222,7 @@ async function startWithTwo() {
 }
 /** Opens Settings from wherever the app is. */
 async function openSettings() {
-  await ask("menu", "Servers", "Add server");
+  await ask("menu", "File", "Add server…");
   await ask("key", 0, ",", [process.platform === "darwin" ? "meta" : "control"]);
   await eventually(() => shows("h1"), "Settings");
 }

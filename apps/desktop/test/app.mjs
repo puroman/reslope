@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, session, shell, WebContentsView } from "electron";
+import { app, BaseWindow, clipboard, dialog, Menu, nativeTheme, safeStorage, screen, session, shell, WebContentsView } from "electron";
 
 // Not the theme of the computer, so that colours are the same everywhere.
 nativeTheme.themeSource = process.argv.includes("--dark") ? "dark" : "light";
@@ -158,8 +158,13 @@ const actions = {
   },
   /** Chooses an item of the menu bar. */
   menu: (menu, label) => Menu.getApplicationMenu().items.find(item => item.label === menu).submenu.items.find(item => item.label === label).click(),
+  /** What each menu offers: its items with a tick, those that are off, and their keys. */
+  menus: () => Object.fromEntries(Menu.getApplicationMenu().items.map(({ label, role, submenu }) => [role ?? label, submenu.items.filter(({ type }) => type !== "separator")
+    .map(({ label, role, enabled, checked, accelerator }) => [label || role, enabled ? "" : "off", checked ? "ticked" : "", accelerator ?? ""].filter(Boolean).join(" "))])),
   labels: menu => Menu.getApplicationMenu()?.items.find(item => item.label === menu)?.submenu.items.map(item => item.label) ?? [],
   quit: () => app.quit(),
+  /** File > Close window. On macOS the system does what the item says, so this is its method. */
+  shut: () => { BaseWindow.getAllWindows()[0].close(); },
   /** A click on the app in the Dock. */
   activate: () => { app.emit("activate", {}, false); },
   theme: source => { nativeTheme.themeSource = source; },
@@ -214,6 +219,27 @@ const actions = {
   loading: view => views[view].isLoading(),
   enabled: () => BaseWindow.getAllWindows()[0].isEnabled(),
   size: (width, height) => BaseWindow.getAllWindows()[0].setSize(width, height),
+  move: (x, y) => BaseWindow.getAllWindows()[0].setPosition(x, y),
+  /** Where the window is, where it is when it is not maximised, and the free part of its screen. */
+  place: () => {
+    const window = BaseWindow.getAllWindows()[0], now = window.getBounds();
+    return { now, maximized: window.isMaximized(), area: screen.getDisplayMatching(now).workArea };
+  },
+  maximize: on => BaseWindow.getAllWindows()[0][on ? "maximize" : "unmaximize"](),
+  /** Presses a point of the app's own view, moves the mouse from there, with `back` also to where it was, and lets go. The window can move below the mouse meanwhile. */
+  async drag(x, y, byX, byY, back) {
+    const input = views[0].debugger, send = (type, x, y) => input.sendCommand("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1 });
+    if (!input.isAttached()) input.attach();
+    await send("mousePressed", x, y);
+    await send("mouseMoved", x + byX, y + byY);
+    await new Promise(done => setTimeout(done, 300));
+    if (back) {
+      await send("mouseMoved", x - byX, y - byY);
+      await new Promise(done => setTimeout(done, 300));
+    }
+    await send("mouseReleased", x, y);
+  },
+  zoom: view => views[view].getZoomLevel(),
   minimize: () => BaseWindow.getAllWindows()[0].minimize(),
   restore: () => BaseWindow.getAllWindows()[0].restore(),
   minimized: () => BaseWindow.getAllWindows()[0].isMinimized(),
