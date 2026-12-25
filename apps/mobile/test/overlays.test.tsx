@@ -69,16 +69,14 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
     });
 
     it("gives every floating button its name and its own action", async () => {
-      await draw(<Floating at="bottom" actions={[{ icon: "comments", label: "Comments, 4 unread", badge: 4, onPress: call("comments") }, { icon: "share", label: "Share", onPress: call("share") }]} />);
+      await draw(<Floating actions={[{ icon: "comments", label: "Comments, 4 unread", badge: 4, onPress: call("comments") }, { icon: "share", label: "Share", onPress: call("share") }]} />);
       await press(named("Comments, 4 unread"));
       await press(named("Share"));
-      await draw(<Floating at="top" actions={[{ icon: "back", label: "Back", onPress: call("back") }]} />);
-      await press(named("Back"));
-      assert.deepEqual(calls, ["comments", "share", "back"]);
+      assert.deepEqual(calls, ["comments", "share"]);
     });
 
     it("opens a menu at a floating button", async () => {
-      await draw(<Floating at="bottom" actions={[{ icon: "share", label: "Share", onPress: call("share") }, { icon: "more", label: "More", menu: [{ title: "Anyone can open this", items: [{ title: "Versions", onPress: call("versions") }] }] }]} />);
+      await draw(<Floating actions={[{ icon: "share", label: "Share", onPress: call("share") }, { icon: "more", label: "More", menu: [{ title: "Anyone can open this", items: [{ title: "Versions", onPress: call("versions") }] }] }]} />);
       if (system === "Android") {
         assert.equal(document.querySelector("nav"), null);
         await press(named("More"));
@@ -163,6 +161,15 @@ for (const [system, { Floating, Menu, Message, Sheet }] of Object.entries(system
     });
   });
 }
+
+it("says on Android that a menu at a floating button opens, and that it closes with and without a choice", async () => {
+  const told: boolean[] = [];
+  await draw(<androidFloating.Floating onMenu={open => { told.push(open); }} actions={[{ icon: "more", label: "More", menu: [{ items: [{ title: "Pin", onPress: call("pin") }] }] }]} />);
+  await press(named("More"));
+  assert.deepEqual(told, [true]);
+  await press(named("Pin"));
+  assert.deepEqual([told, calls], [[true, false], ["pin"]]);
+});
 
 describe("Android's message", () => {
   const { Message } = androidMessage;

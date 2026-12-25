@@ -127,7 +127,7 @@ for (const name of ["app", "prototype"]) await mkdir(join(folders.out, name), { 
 await readdir(folders.prototypes); // Stops here if the folder is mistyped.
 // A run that fails leaves no page with old and new pictures.
 for (const state of states) await rm(join(folders.out, `${state}.html`), { force: true });
-const server = states.some(state => state.startsWith("reader-")) && createServer(({ url }, response) => response.writeHead(url.endsWith("/") ? 200 : 404, { "content-type": "text/html" }).end(asking)).listen(47811, "127.0.0.1");
+const server = states.some(state => state.startsWith("reader-")) && createServer(({ url }, response) => response.writeHead(url.endsWith("/") ? 200 : 404, { "content-type": "text/html" }).end(url.endsWith("/dark/") ? `${asking}<style>html { background: #000; color: #fff; }</style>` : asking)).listen(47811, "127.0.0.1");
 // Waits for both, so that a failure on one does not leave the other in dark mode.
 const runs = await Promise.allSettled(devices.map(async system => [system, await shoot(system, values[system], states, folders.out)]));
 if (server) { server.close(); server.closeAllConnections(); }
