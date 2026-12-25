@@ -9,6 +9,7 @@ This file lists the changes people notice in each release: what is new, what is 
 - **A personal token can end itself, cancel an upload and read your notifications over the API.** Before, this needed a browser or an agent. An app's token can also cancel an upload and read notifications, and mark them as read if it may write. ([details](docs/API.md#public-addresses), [#174](https://github.com/puroman/reslope/issues/174))
 - **An app can make sure that a sharing change still means what the person confirmed.** If somebody else changed the main link in between, the server refuses the change instead of giving access or editing to other people than shown. ([details](docs/RBAC.md))
 - **Scripts can rely on the addresses that administer a server.** Those for its state, its log, its accounts, and taking down, deleting and recovering artifacts are now part of the public API, so their documented fields stay. ([details](docs/API.md#administer-a-server), [#204](https://github.com/puroman/reslope/issues/204))
+- **Manage any artifact on your server from the command line.** `reslope admin artifacts` finds an artifact, takes it down, deletes it, brings it back, or gives one without an owner an owner. It needs the operator token. ([details](cli/README.md#administer-a-server))
 
 ### Fixed
 
