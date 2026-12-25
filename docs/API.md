@@ -821,7 +821,6 @@ In `changes`, omit what you want to keep. Choose `private`, `tenant`, `login` or
 | `items[]` | object | One selected artifact, including its [main link state](#main-link-state) before the change |
 | `items[].slug` | string | Artifact name in the address |
 | `items[].title` | string | Artifact title |
-| `items[].requestedPolicy` | null | No separate request is waiting |
 | `items[].after` | object | Proposed [sharing policy](#sharing-policy) |
 | `items[].changed` | boolean | Whether that policy differs from `policy` |
 | `applied` | boolean or missing | True after saving |
