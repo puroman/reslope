@@ -12,7 +12,7 @@ import { sitesInScope } from "@/lib/sharing/scopes";
 /** A shared folder or collection as this visitor may see it. It never hints at artifacts they cannot open. */
 export async function sharingCollection(request: Request, token: string) {
   const [scope] = await rbacQuery(
-    `SELECT sc.owner_id,sc.folder_id,f.name,u.tenant_id,u.display_name,u.public_display_name FROM sharing_scopes sc JOIN users u ON u.id=sc.owner_id AND u.disabled_at IS NULL
+    `SELECT sc.owner_id,sc.folder_id,f.name,u.display_name,u.public_display_name FROM sharing_scopes sc JOIN users u ON u.id=sc.owner_id AND u.disabled_at IS NULL
        LEFT JOIN folders f ON f.id=sc.folder_id WHERE sc.token=$1 AND sc.enabled=1`,
     [token],
   );
@@ -21,16 +21,18 @@ export async function sharingCollection(request: Request, token: string) {
   const folders = folderId ? [] : await listFolders(ownerId);
   const filed = new Map((folderId ? [] : await listFolderAssignments(ownerId)).map(entry => [entry.slug, entry.folderId]));
   const items: { slug: string; folderId: string | null; title: string; tenantName: string; updatedAt: number; comments: boolean }[] = [];
+  const tenants = await peopleTenants(session);
+  let colleague = false;
   for (const row of await sitesInScope(rbacQuery, ownerId, folderId)) {
     const site = toSite(row), shown = await publicationPolicy.readerSite(request, site);
     if (!shown.currentVersionId || !await canReadVersion(request, site, shown.currentVersionId, session)) continue;
+    colleague ||= tenants.has(site.tenantId);
     items.push({
       slug: site.slug, folderId: folders.find(({ id }) => id === filed.get(site.slug))?.id ?? null, title: shown.title,
       tenantName: String(row.tenant_name), updatedAt: site.updatedAt, comments: (await getSiteSharing(site)).policy.comments,
     });
   }
   if (!items.length) return { state: session ? "empty" : "login", items };
-  const colleague = (await peopleTenants(session)).has(String(scope.tenant_id));
   return {
     state: "ready", name: scope.name ?? "My entire collection", owner: colleague ? scope.display_name : scope.public_display_name, items,
     folders: folders.map(({ id, name }) => ({ id, name, count: items.filter(item => item.folderId === id).length })).filter(({ count }) => count > 0),
