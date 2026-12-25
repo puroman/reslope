@@ -28,6 +28,7 @@ import { detachMainLink } from "@/lib/main-link";
 import type { Session, Site } from "@/lib/types";
 import type { RbacQuery } from "@/lib/rbac-store";
 import { describeCommentPermissions } from "./permissions";
+import { auditor } from "@/lib/token-powers";
 import { fail } from "./store";
 import { storedCommentSettings } from "./access";
 import type { DiscussionViewer, Query } from "@/lib/discussions/model";
@@ -127,7 +128,7 @@ export async function commentSettings(request: Request, slug: string, input?: Co
     if (!(input ? permissions.canManageSettings : permissions.canAggregate)) return fail(404, "Settings not found");
     if (input) {
       const { mainPolicy } = input;
-      await detachMainLink(q, site, { comments: mainPolicy !== "off" });
+      await detachMainLink(q, site, { comments: mainPolicy !== "off" }, auditor(session));
       await q(`INSERT INTO site_comment_settings(site_id,main_policy,updated_by,updated_at) VALUES($1,$2,$3,$4)
         ON CONFLICT(site_id) DO UPDATE SET main_policy=excluded.main_policy,
         updated_by=excluded.updated_by,updated_at=excluded.updated_at`, [site.id, mainPolicy, session!.userId, Date.now()]);

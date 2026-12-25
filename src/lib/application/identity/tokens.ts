@@ -7,7 +7,7 @@ import { createPublishTokenSecret } from "@/lib/publish-token";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { resolveSession } from "@/lib/session";
 import { personalTokens } from "@/lib/sign-in/accounts";
-import { browserAccount, endSignIn, signInsSession } from "./boundary";
+import { browserAccount, endSignIn, endSignInOf, signInsSession } from "./boundary";
 
 const create = personalTokens(accounts, createPublishTokenSecret, sha256hex, () => Date.now());
 
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request, route: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await route.params;
-    const removed = await endSignIn(request, owner => accounts.revokePublishToken(id, owner));
+    const removed = await endSignIn(request, "token.end", id, owner => accounts.revokePublishToken(id, owner));
     return removed ? json({ ok: true }) : json({ error: "No active token with this id" }, 404);
   } catch (error) { return errorResponse(error); }
 }
@@ -53,7 +53,8 @@ export async function endCurrent(request: Request) {
     if (!session) throw new AuthError("Send the personal token that should end");
     if (session.id.startsWith("oat:")) throw appToken();
     if (!session.id.startsWith("pt:")) throw new EditForbiddenError("This is a browser session. End it with POST /api/v1/auth/logout");
-    await accounts.revokePublishToken(session.id.slice(3), session.userId);
+    const id = session.id.slice(3);
+    await endSignInOf(session, "token.end", id, owner => accounts.revokePublishToken(id, owner));
     return json({ ok: true });
   } catch (error) { return errorResponse(error); }
 }

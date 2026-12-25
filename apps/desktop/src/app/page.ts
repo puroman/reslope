@@ -117,7 +117,11 @@ function openServer(id: string) {
 }
 
 /** The person picks one of the accounts on this server. If there is no other one, they add one. */
-function switchAccount() {
+async function switchAccount() {
+  const mine = turn;
+  // An account can have left the list a moment ago, and with one alone there is nothing to choose.
+  await refresh();
+  if (mine !== turn) return;
   const server = current();
   if (server?.shared) toggleMenu(true);
   else if (server) void signIn(() => app.addAccount(server.id), server, true);
@@ -643,7 +647,7 @@ document.addEventListener("pointermove", event => {
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { dragged = null; });
 
-app.onShow(next => next === "switch-account" ? switchAccount() : next === "next-part" ? nextPart() : go(next));
+app.onShow(next => next === "switch-account" ? void switchAccount() : next === "next-part" ? nextPart() : go(next));
 app.onState(next => {
   told++;
   state = next;

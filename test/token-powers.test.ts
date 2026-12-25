@@ -276,12 +276,12 @@ it("needs admin to enable or disable a workspace", async () => {
 /** One write of each kind: where its log entry is, and how the person loses the role for it. */
 type Write = { scope: string; method: string; path: string; data?: unknown; log?: "server" | "workspace" | "artifact"; lose?: () => Promise<unknown> };
 const writes: Record<string, (ada: Member) => Promise<Write>> = {
-  "revoking a token": async ada => ({ scope: "sign-ins", method: "DELETE", path: "/me/tokens/" + (await token(ada)).id }),
+  "revoking a token": async ada => ({ scope: "sign-ins", method: "DELETE", path: "/me/tokens/" + (await token(ada)).id, log: "workspace" }),
   "disconnecting an app": async ada => {
     const now = Date.now(), grantId = createId("grant");
     await insertOauthTokens([{ id: createId("refresh"), kind: "refresh", grantId, userId: ada.id, clientId: "https://notes.example.org/app.json", clientName: "Notes", scope: "artifacts:read",
       resource: home + "/api", grantCreatedAt: now, createdAt: now, expiresAt: now + 60_000, absoluteExpiresAt: now + 60_000, lastUsedAt: null, revokedAt: null }]);
-    return { scope: "sign-ins", method: "DELETE", path: "/me/connections/" + grantId };
+    return { scope: "sign-ins", method: "DELETE", path: "/me/connections/" + grantId, log: "workspace" };
   },
   "removing a connector's key": async ada => {
     const { path, slug } = await connected(ada), ben = await member();
@@ -395,4 +395,70 @@ it("names no token for a browser", async () => {
   await made("POST", "/api/v1/admin/tag-groups", ada.headers, { name: "browser" });
   expect((await made("GET", "/api/v1/tenants/" + INIT_TENANT, ada.headers)).audit[0].token).toBeNull();
   expect((await made("GET", "/api/v1/admin/log?limit=1", ada.headers)).entries[0].token).toBeNull();
+});
+
+/** What any token may change of its person's own artifacts, and the entry that the workspace's record gets for it. */
+const own: [string, string, (headers: Headers, slug: string) => Promise<unknown>][] = [
+  ["its main link", "sharing.main", (headers, slug) => made("PUT", `/api/v1/artifacts/${slug}/main-sharing`, headers, { action: "custom", policy: { audience: "login", comments: true } })],
+  ["its access level", "sharing.main", (headers, slug) => made("PUT", `/api/v1/artifacts/${slug}/sharing`, headers, { visibility: "unlisted" })],
+  ["who may edit", "sharing.viewer-access", (headers, slug) => made("PUT", `/api/v1/artifacts/${slug}/sharing`, headers, { viewerAccess: "edit" })],
+  ["its comments", "sharing.main", (headers, slug) => made("PATCH", `/api/v1/artifacts/${slug}/comment-settings`, headers, { mainPolicy: "off" })],
+  ["several main links", "sharing.main", async (headers, slug) => {
+    const change = { slugs: [slug], changes: { audience: "login" } }, { snapshot, confirmation } = await made("POST", "/api/v1/me/sharing/batch", headers, change);
+    await made("POST", "/api/v1/me/sharing/batch", headers, { ...change, expectedSnapshot: snapshot, confirmation });
+  }],
+  ["what its page may do", "site.data.declaration.change", (headers, slug) => made("POST", `/api/v1/artifacts/${slug}/versions`, headers, { ...draft, capabilities: { db: {} } })],
+];
+it.each(own)("names the token that changed %s, and none for a browser", async (_, action, change) => {
+  const ada = await member(), { id, headers } = await token(ada);
+  for (const [who, tokenId] of [[headers, id], [ada.headers, null]] as const) {
+    const { slug } = await made("POST", "/api/v1/artifacts", ada.headers, draft), [site] = await rbacQuery("SELECT id FROM sites WHERE slug=$1", [slug]);
+    const entries = () => rbacQuery("SELECT actor_id, token_id FROM rbac_audit WHERE target_id=$1 AND action=$2", [String(site.id), action]);
+    const before = (await entries()).length;
+    await change(who, slug);
+    expect((await entries()).length, "one entry").toBe(before + 1);
+    expect(await entries()).toContainEqual({ actor_id: ada.id, token_id: tokenId });
+  }
+});
+
+it("names the token that published with capabilities or with a chosen default", async () => {
+  const ada = await member(), { id, headers } = await token(ada);
+  await made("PUT", "/api/v1/me/sharing/preferences", ada.headers, { tenantId: INIT_TENANT, policy: { audience: "login", comments: true } });
+  const { slug } = await made("POST", "/api/v1/artifacts", headers, { ...draft, capabilities: { db: {} } });
+  const entries = await rbacQuery("SELECT l.action, l.actor_id, l.token_id FROM rbac_audit l JOIN sites s ON s.id=l.target_id WHERE s.slug=$1", [slug]);
+  expect(new Set(entries.map(entry => entry.action))).toEqual(new Set(["sharing.main", "site.data.declaration.change"]));
+  for (const entry of entries) expect(entry).toMatchObject({ actor_id: ada.id, token_id: id });
+});
+
+it("records who ended which sign-in, once, and nothing for an unknown one", async () => {
+  const ada = await member(), laptop = await token(ada), phone = await token(ada);
+  const entries = () => rbacQuery("SELECT tenant_id, target_id, token_id, reason FROM rbac_audit WHERE actor_id=$1 AND action='token.end' ORDER BY created_at, id", [ada.id]);
+  await made("DELETE", "/api/v1/me/tokens/current", laptop.headers);
+  expect((await send("DELETE", "/api/v1/me/tokens/current", laptop.headers)).status).toBe(401);
+  const itself = { tenant_id: INIT_TENANT, target_id: laptop.id, token_id: laptop.id, reason: '{"name":"Laptop"}' };
+  expect(await entries()).toEqual([itself]);
+  expect((await send("DELETE", "/api/v1/me/tokens/" + phone.id, (await member()).headers)).status).toBe(404);
+  await made("DELETE", "/api/v1/me/tokens/" + phone.id, ada.headers);
+  expect((await send("DELETE", "/api/v1/me/tokens/" + phone.id, ada.headers)).status).toBe(404);
+  expect(await entries()).toHaveLength(2);
+  expect(await entries()).toContainEqual({ ...itself, target_id: phone.id, token_id: null });
+});
+
+it("records a new owner once, with the token, and nothing false about the main link", async () => {
+  const ada = await member(), ben = await member(), { id, headers } = await token(ada);
+  const { slug } = await made("POST", "/api/v1/artifacts", ada.headers, draft), [site] = await rbacQuery("SELECT id FROM sites WHERE slug=$1", [slug]);
+  await made("PUT", `/api/v1/artifacts/${slug}/sharing`, ada.headers, { visibility: "unlisted" });
+  await rbacQuery("DELETE FROM rbac_audit WHERE target_id=$1", [String(site.id)]);
+  await made("POST", `/api/v1/artifacts/${slug}/ownership`, headers, { email: ben.email });
+  expect(await rbacQuery("SELECT action, actor_id, token_id, reason FROM rbac_audit WHERE target_id=$1", [String(site.id)]))
+    .toEqual([{ action: "site.owner.transfer", actor_id: ada.id, token_id: id, reason: ben.id }]);
+});
+
+it("names the owner of what the operator token publishes beside a browser session", async () => {
+  const ada = await member();
+  vi.stubEnv("RESLOPE_PUBLISH_API_TOKEN", "operator-secret-for-this-test");
+  await made("PUT", "/api/v1/me/sharing/preferences", ada.headers, { tenantId: INIT_TENANT, policy: { audience: "login", comments: true } });
+  const { slug } = await made("POST", "/api/v1/artifacts", { ...ada.headers, ...bearer("operator-secret-for-this-test") }, draft);
+  expect(await rbacQuery("SELECT l.actor_id, l.token_id FROM rbac_audit l JOIN sites s ON s.id=l.target_id WHERE s.slug=$1 AND l.action='sharing.main'", [slug]))
+    .toEqual([{ actor_id: ada.id, token_id: null }]);
 });

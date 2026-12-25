@@ -51,7 +51,7 @@ async function start(...options: string[]) {
     if (fault) faults.push(fault);
     if (id) error ? waiting.get(id)!.reject(new Error(error)) : waiting.get(id)!.resolve(result);
   });
-  await eventually(() => ask("loading", 0).catch(() => true), false, 45_000);
+  await eventually(() => ask("ready").catch(() => false), true, 45_000);
 }
 async function stop() {
   if (!app || app.exitCode !== null || app.signalCode !== null) return;
@@ -1842,7 +1842,12 @@ it("shows at once that a new sign-in waits for what still ends on that server", 
     await press("Open Reslope");
     await showsPage(1, "Owned 13");
     await cancelAtTheEnd();
-    await waitsFirst(adding, () => switchInPage(1));
+    const now = await ask("run", 0, "reslope.state()");
+    await waitsFirst(adding, async () => {
+      // The app's own page has not heard yet that the other account is gone.
+      await ask("sendOldState", { ...now, servers: now.servers.map((entry: object) => ({ ...entry, shared: true })) });
+      await switchInPage(1);
+    });
     await cancelAtTheEnd();
     await openSettings();
     await waitsFirst(adding, () => press("Add account on " + host()));

@@ -10,6 +10,7 @@ import { ARCHIVE_TYPES, downloadHeaders, type Download } from "@/lib/reading/dow
 import { getReadableView } from "@/lib/read-view";
 import { canReadVersion } from "@/lib/share";
 import { exportSiteZip } from "@/lib/sites";
+import { auditor } from "@/lib/token-powers";
 import type { Session, Site, Version } from "@/lib/types";
 
 export const siteMissing = () => json({ error: "site not found" }, 404);
@@ -38,7 +39,7 @@ export async function openExport(request: Request, slug: string, names: (query: 
     async audit(q = rbacQuery) {
       const reason = managementReason(request);
       if (!reason || !await managementRole(request, site, session)) return;
-      await recordRbacAudit(q, site.tenantId, session?.userId ?? null, "site.source.export", site.id, reason);
+      await recordRbacAudit(q, site.tenantId, auditor(session), "site.source.export", site.id, reason);
     },
   };
 }

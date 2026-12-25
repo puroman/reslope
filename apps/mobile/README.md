@@ -1,6 +1,6 @@
 # Reslope phone app
 
-The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens one in the phone's browser. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet. [The help page](../../docs/PHONE.md) is for people who use it.
+The start of an app for iPhone and Android, built on Expo and React Native. It asks for the address of your server, says whether the app can use it, and signs you in with the phone's browser. You can add more servers and accounts and switch between them. It shows your artifacts with their pictures and opens one on the whole screen. Documents still open in the phone's browser. It runs in an iOS simulator and an Android emulator. There is no build for a phone yet. [The help page](../../docs/PHONE.md) is for people who use it.
 
 From the repository root, with Bun 1.5:
 
@@ -58,12 +58,12 @@ bun run --cwd apps/mobile shots --out <folder> --prototype <folder> --ios <comma
 - `--ios` and `--android` are each an [`agent-device`](https://github.com/callstack/agent-device) command that is bound to one device. One of them is enough.
 - The build has to be installed and Expo's server running. The devices are left in light mode.
 - A state can name in `tap` a button to press before the picture, and what has to appear then. A menu needs that.
-- `reader-dialog` shows a page that `shots` itself serves. An Android emulator reaches it after `adb reverse tcp:47811 tcp:47811`.
+- `reader-artifact`, `reader-deadlink` and `reader-dialog` show a page that `shots` itself serves. An Android emulator reaches it after `adb reverse tcp:47811 tcp:47811`.
 - An iPhone simulator hides its keyboard while it has a hardware keyboard. The picture then has none either.
 
 ## Show a page that nobody vouches for
 
-An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. A web link that the person taps goes to the caller, which asks before it opens anything. A link to a preview of the same server goes nowhere, because its address holds a key. The caller also hears why a page did not come.
+An artifact is somebody's page with their scripts. [`ArtifactView`](src/parts/artifact-view.tsx) is the only part that may show one. The page can load what its server gives it and move within its own folder, `/api/preview/<artifact>/`. It reaches no message to the app, no account, no stored data, no file and nothing of the phone, and it cannot leave. A web link that the person taps goes to the caller, one for each tap. The page chose it, so the caller opens it where the person sees the host. A link to a preview of the same server goes nowhere, because its address holds a key. The caller also hears why a page did not come.
 
 The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Give the view the renewed one with the same `page`: nothing loads again, and the page is kept to the new folder instead of the old one. Only the app can name that folder.
 
@@ -72,10 +72,11 @@ The address [ends after a while](../../docs/API.md#show-a-version-in-an-app). Gi
 | | Without the patch | With it |
 | --- | --- | --- |
 | Messages | An iPhone offers the page and its frames a way to send the app messages, even if the app wants none | None, whatever the properties say |
-| Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app |
+| Leaving | Android lets a page go if the app does not answer within 250 ms, and never asks about a form sent by POST | The main frame loads only its folder and only by GET, without asking the app, and nothing any more once the app has left the page |
 | A renewed address | The page loads again from the start | Only the folder changes |
-| Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen or a sheet |
+| Dialogs | A page can ask without end, also from behind another screen, and `alert`, `confirm` and `prompt` have no title on an iPhone | They say "Message from this artifact". After five in quick succession no more come, and none from a page behind another screen or a sheet, or from one that was left |
 | Stored data | Android keeps what a page stored, for all pages of that server | Emptied before each new view loads, and service workers get no network |
+| The color around it | An iPhone's own way to color the space behind the clock is switched off, and an Android page without a color is see-through | The system colors that space on an iPhone. Android lays no veil of its own behind the three buttons while a page is open. On both the app hears which color is at the edge of the page, from a look at the screen. The page is asked nothing |
 | Files, downloads, camera | A page can bring up a file picker, and Android downloads by itself | Refused |
 
 A test fails if the installed version is not the patched one. For a new version, go through the patch line by line, then open the hostile page on both systems. It tries all of this and more, and taps where that takes a finger. An attempt counts as refused only if that was seen. The command fails if one got through or was not decided, or if something that an ordinary page needs does not work:
@@ -85,7 +86,7 @@ bun run --cwd apps/mobile hostile --ios <command>
 bun run --cwd apps/mobile hostile --android <command> --runs 20
 ```
 
-`<command>` is the same as for `shots` above, with a development build and Expo's server running. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs).
+`<command>` is the same as for `shots` above, with a development build, Expo's server running and nobody signed in. An Android emulator also has to reach the page: `adb reverse` for ports 47811 and 4781. The attempts are in [`hostile.html`](scripts/hostile.html). A new way out that somebody finds belongs there first. `--pass <name>` runs one of the passes in [`hostile.mjs`](scripts/hostile.mjs).
 
 The server sends each artifact with a policy that keeps it from storing anything. The last row counts if something on the way takes that out. On Android a page then loads only after everything that earlier pages stored is gone. A web view that cannot do that yet (it has no `DELETE_BROWSING_DATA`) only starts to empty its storage and keeps what a page put into its cache, so there a page could find something of an earlier one. The same goes for what another page stores while it is still open, so show one at a time.
 
@@ -147,6 +148,20 @@ The first page lists the artifacts that "All" shows in the browser, in the same 
 - **A cover** comes through `fetchFor(id)` like everything else. The app looks at the first bytes and takes only PNG, JPEG and WebP. [`Cover`](src/parts/cover.tsx) is the only part that shows a picture, and gets no address of a server. Four load at a time, those on the screen first, and none for a card that has left it.
 - **Pictures on the phone** lie in one folder for each account in the system's cache folder, through [`src/covers.ts`](src/covers.ts). Signing out deletes the folder. A picture that shows shared data stays in memory, as the server asks.
 - **Neither system keeps an answer**, because its own cache is shared by all accounts and signing out does not clear it. `sender()` says so with every request.
+
+## An open artifact
+
+A tap on any card opens [`ArtifactPage`](src/screens/artifact.tsx): the artifact on the whole screen, with nothing of the app around it. The way back is the system's own.
+
+- **The address** of the page is the work of [`createReading`](src/screens/reading.ts), without anything of a screen in it. Whoever has the address can open the artifact for half an hour, so it lives there in memory and nowhere else. The route has the artifact's name, title and version.
+- **It is renewed** two minutes before it ends, and as soon as the person comes back to the app. The page stays as it is. If the server gives no new one because the person may not open the artifact any more, the page goes. If the whole session has ended meanwhile, the next link in the page leads to its first page, under a new session.
+- **A page that is missing** is no artifact that is missing. When a link in a page leads nowhere, the app asks for a new address, and the answer says which of the two it is.
+- **A newer version** that takes the place of the open one does not reload the page. It comes with the first link that fails.
+- **Below the clock** the page starts on both systems. On an iPhone it scrolls away under the clock, and a page with `viewport-fit=cover` has the whole screen. Android's web view cannot do either, so there every page ends at the clock, and above the three buttons on a phone that has them.
+- **Around the page** is its own color, not the app's. The clock and Android's buttons are dark or light as that color needs it, whatever the phone has. Android 8 and 9 lay a veil of their own behind the three buttons. The app takes the color from the screen, so it follows while the person scrolls. On Android the page's own color beside a card counts, and a header over the whole width does too.
+- **A link to another site** opens in the system's browser sheet over the app, which shows the host.
+- **The browser** opens what the app cannot show yet: a document, and an artifact that uses something of the server that is not in the list `able` in [`artifact.tsx`](src/screens/artifact.tsx), such as shared data.
+- **Quick to open:** on an emulator the page asks for its first file 0.1 seconds after the tap, or 0.3 the first time, when Android starts its web view. The emptying of what is stored takes less than 0.1 of that, because the server lets a page keep nothing.
 
 ## How it fits the repository
 

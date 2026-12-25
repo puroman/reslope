@@ -87,7 +87,10 @@ export const sampleData: Omit<Data, "allowsHttp" | "setAllowsHttp" | "openLibrar
   recents: ({ id }) => ({ opened: newest(id).slice(0, 3), words: ["northwind", "dashboard", "Priya Nair"] }),
   rememberOpened() {},
   rememberWord() {},
+  openArtifact() {},
+  previewAddress: async () => ({ ok: false, reason: "unreachable" }),
   openInBrowser() {},
+  openLink() {},
 };
 
 /** What its report holds. */

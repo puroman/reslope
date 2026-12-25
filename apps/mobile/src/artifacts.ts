@@ -1,11 +1,12 @@
-import { createArtifactClient } from "@reslope/client";
+import { ArtifactApiError, createArtifactClient } from "@reslope/client";
 import type { DirectoryCardDetails, FeedSite } from "@reslope/contracts/directory";
 import { parseFolders } from "@reslope/contracts/folders";
 import { cleanName } from "@reslope/connections/names";
 import { RequestError } from "@reslope/connections/requests";
+import { router } from "expo-router";
 import { fetchFor } from "@/accounts";
 import { keepCover, tidyCovers } from "@/covers";
-import type { Artifact, Folder, Library, Page, Where } from "@/data";
+import type { Artifact, Data, Folder, Library, Page, Where } from "@/data";
 import { folderGone } from "@/gone-folders";
 import { t } from "@/i18n";
 import { renewOpened, renewPin } from "@/recents";
@@ -48,6 +49,8 @@ function artifact({ slug, title, kind, relationship, authorName, updatedAt, thum
   };
 }
 
+const isOffline = (error: unknown) => error instanceof RequestError && error.failure.reason === "offline";
+
 /** What came of a question to the server, as a page of a list. */
 async function answer<T>(signal: AbortSignal, work: (signal: AbortSignal) => Promise<Omit<Extract<Page<T>, { ok: true }>, "ok">>): Promise<Page<T>> {
   let late = false;
@@ -56,7 +59,7 @@ async function answer<T>(signal: AbortSignal, work: (signal: AbortSignal) => Pro
       try { return await work(stop); } finally { late = stop.aborted; }
     }) };
   } catch (error) {
-    return { ok: false, reason: late || error instanceof RequestError && error.failure.reason === "offline" ? "offline" : "refused" };
+    return { ok: false, reason: late || isOffline(error) ? "offline" : "refused" };
   }
 }
 
@@ -88,6 +91,25 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
     const { folders, assign } = parseFolders(text), all = Object.values(assign);
     return { pinned: [], items: folders.map(({ id, name }) => ({ id, name: cleanName(name) || t("Untitled folder"), count: all.filter(each => each === id).length })), more: false };
   });
+}
+
+/** Only what finds the artifact is in the route, never the address of its preview. */
+export function openArtifact({ slug, title, page }: Artifact) {
+  const version = new URLSearchParams(page.split("?")[1]).get("version");
+  router.navigate({ pathname: "/artifact/[slug]", params: { slug, title, ...(version && { version }) } });
+}
+
+export async function previewAddress(library: Library, slug: string, signal: AbortSignal, known: { version?: string; binding?: string }): ReturnType<Data["previewAddress"]> {
+  const client = createArtifactClient({ baseUrl: library.baseUrl, fetch: fetchFor(library.id) as typeof fetch });
+  let late = false;
+  try {
+    return { ok: true, address: await within(20_000, signal, async stop => {
+      try { return await client.previewAddress(slug, { ...known, signal: stop }); } finally { late = stop.aborted; }
+    }) };
+  } catch (error) {
+    if (error instanceof ArtifactApiError && [404, 410].includes(error.status)) return { ok: false, reason: "missing" };
+    return { ok: false, reason: late || isOffline(error) ? "unreachable" : "problem" };
+  }
 }
 
 /** Goes on after the page is closed: the person has asked for it. */
