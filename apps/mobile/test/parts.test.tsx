@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Pressable } from "react-native";
 import * as iosAlert from "../src/parts/alert.tsx";
 import * as androidAlert from "../src/parts/alert.android.tsx";
 import * as iosGroups from "../src/parts/groups.tsx";
 import * as androidGroups from "../src/parts/groups.android.tsx";
+import { HeldMenu } from "../src/parts/held-menu.android.tsx";
 import * as iosSwitch from "../src/parts/switch.tsx";
 import * as androidSwitch from "../src/parts/switch.android.tsx";
 
@@ -55,8 +57,31 @@ for (const [system, { Group, GroupedPage }] of Object.entries({ iPhone: iosGroup
         assert.deepEqual(changes, [!on]);
       }
     });
+
+    it("lets a person choose one of several in the row's own menu", async () => {
+      const chosen: number[] = [];
+      await draw(<GroupedPage><Group rows={[{ title: "Layout", options: ["Large", "Two"], chosen: 0, onChoose: index => chosen.push(index) }]} /></GroupedPage>);
+      assert.match(document.body.textContent!, /Layout.*Large/);
+      // On Android the menu opens first.
+      if (system === "Android") await press(buttons()[0]);
+      const options = buttons().filter(each => each.hasAttribute("aria-checked"));
+      assert.deepEqual(options.map(each => [each.textContent, each.getAttribute("aria-checked")]), [["Large", "true"], ["Two", "false"]]);
+      await press(options[1]);
+      assert.deepEqual(chosen, [1]);
+    });
   });
 }
+
+it("draws Android's menu of a card only when somebody opens it, by the dots or by holding the card", async () => {
+  const calls: string[] = [];
+  await draw(<HeldMenu address="https://team.example.test/s/a" dots onPress={() => calls.push("open")} items={[{ id: "pin", title: "Pin", icon: "pin" }]} onItem={id => calls.push(id)}><Pressable accessibilityLabel="Card" /></HeldMenu>);
+  assert.equal(document.querySelector("nav"), null);
+  await press(document.querySelector("[aria-label=Card]")!);
+  await press([...document.querySelectorAll("[tabindex]")].at(-1));
+  assert.equal(document.querySelectorAll("nav").length, 1);
+  await press(buttons()[0]);
+  assert.deepEqual([calls, document.querySelector("nav")], [["open", "pin"], null]);
+});
 
 for (const [system, { SwitchCard }] of Object.entries({ iPhone: iosSwitch, Android: androidSwitch })) {
   it(`makes one switch of a card with two lines on ${system}`, async () => {

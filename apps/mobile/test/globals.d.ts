@@ -21,3 +21,5 @@ declare const phone: {
 declare const webView: { told: import("react-native-webview").WebViewProps; made: number };
 /** What the two lists of a library were given last. */
 declare const lists: Record<"list" | "shelf", import("react-native").FlatListProps<{ slug: string }>>;
+/** The menu of each card on the screen, by what a screen reader says of the card. */
+declare let cardMenus: Record<string, Record<string, () => void>>;

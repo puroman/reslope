@@ -12,7 +12,7 @@ import { useColors } from "@/theme";
 
 type Pull = ReactElement<React.ComponentProps<typeof RefreshControl>>;
 
-interface Props<T> extends Pick<FlatListProps<T>, "keyExtractor" | "ItemSeparatorComponent" | "onViewableItemsChanged"> {
+interface Props<T> extends Pick<FlatListProps<T>, "keyExtractor" | "ItemSeparatorComponent" | "onViewableItemsChanged" | "numColumns" | "columnWrapperStyle"> {
   library: Library;
   feed: ReturnType<typeof useFeed<T>>;
   /** Above the list's own content, also while there is no list. It scrolls with the list. */
@@ -20,18 +20,23 @@ interface Props<T> extends Pick<FlatListProps<T>, "keyExtractor" | "ItemSeparato
   /** Between the tabs and the first item. */
   shelf?: ReactNode;
   item: (item: T) => ReactElement;
-  /** The page of a list that has nothing in it: a line, or a page of its own that takes the pull to refresh. */
-  empty: string | ((pull: Pull) => ReactElement);
+  /** The page of a list that has nothing in it: two short lines, or a page of its own that takes the pull to refresh. */
+  empty: { title: string; text: string } | ((pull: Pull) => ReactElement);
+  /** Something else to say, in place of the list's own short message. */
+  message?: { key: number; text: string; onDone: () => void };
   /** The rows bring their own space at the sides. */
   wide?: boolean;
 }
 
+const stay = { minIndexForVisible: 0 };
+
 /** A list from a library with everything that can happen to it: it loads, it is empty, it does not come, its end does not come. */
-export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, wide, ...list }: Props<T>) {
+export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, message, wide, ...list }: Props<T>) {
   const { bottom } = useSafeAreaInsets(), top = useTopSpace(), colors = useColors();
   const space = Platform.OS === "ios" ? { top: 0, bottom: 0 } : { top, bottom };
   const { pinned, items, next, refreshing, problem, stuck, missed, refresh, more, moreAgain, scrolled } = feed;
   const [read, setRead] = useState(0);
+  const [away, setAway] = useState(false);
   const pull = <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} colors={[colors["accent-text"]]} progressBackgroundColor={colors.card} />;
   const side = wide ? "px-4" : "";
 
@@ -55,7 +60,12 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, wid
           {...list}
           data={items}
           renderItem={each => item(each.item)}
-          ListHeaderComponent={<>{tabs && <View className={`mb-4 ${side}`}>{tabs}</View>}{shelf}{nothing && <Text className={`py-3 text-base text-text-secondary ${side}`}>{empty as string}</Text>}</>}
+          ListHeaderComponent={<>{tabs && <View className={`mb-4 ${side}`}>{tabs}</View>}{shelf}{nothing && typeof empty === "object" && (
+            <View className="mt-24 items-center px-7">
+              <Text accessibilityRole="header" className="text-center text-[17px]/[23px] font-semibold text-foreground">{empty.title}</Text>
+              <Text className="mt-1.5 text-center text-[15px]/[21px] text-text-secondary">{empty.text}</Text>
+            </View>
+          )}</>}
           ListFooterComponent={next === undefined ? undefined : (
             <View className="min-h-18 items-center justify-center pt-5.5">
               {stuck ? (
@@ -73,14 +83,21 @@ export function List<T>({ library: { name }, feed, tabs, shelf, item, empty, wid
           refreshControl={pull}
           onEndReached={() => void more()}
           onEndReachedThreshold={2}
-          onScroll={({ nativeEvent }) => scrolled(nativeEvent.contentOffset.y > 80)}
+          onScroll={({ nativeEvent }) => {
+            const left = nativeEvent.contentOffset.y > 80;
+            scrolled(left);
+            setAway(left);
+          }}
+          // What is on the screen stays there while the shelf above it comes, grows or goes. At the top a new list has to be seen.
+          maintainVisibleContentPosition={away ? stay : undefined}
           scrollEventThrottle={100}
           initialNumToRender={wide ? 12 : 4}
           maxToRenderPerBatch={wide ? 12 : 4}
           windowSize={7}
         />
       )}
-      {missed > read && <Message key={missed} text={t("No answer from {name}", { name })} onDone={() => setRead(missed)} />}
+      {message ? <Message key={message.key} text={message.text} onDone={message.onDone} />
+        : missed > read && <Message key={missed} text={t("No answer from {name}", { name })} onDone={() => setRead(missed)} />}
     </>
   );
 }

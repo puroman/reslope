@@ -29,13 +29,13 @@ async function within<T>(time: number, signal: AbortSignal, work: (signal: Abort
 }
 
 /** What the app shows of an artifact. A slug and a picture's version become part of an address and of a file's name. */
-function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, status }: FeedSite, card?: DirectoryCardDetails): Artifact {
+function artifact({ slug, title, kind, relationship, authorName, updatedAt, thumbnailVersion, status, pinned }: FeedSite, card?: DirectoryCardDetails): Artifact {
   const target = status?.recommended, version = target?.basis === "official" && target.slug === slug ? target.versionId : undefined;
   // As in the browser: the picture has to show the version that opens.
   const fits = thumbnailVersion && /^[\w.-]{1,150}$/.test(thumbnailVersion) && !card?.takenDownAt
     && (!version || thumbnailVersion === version || thumbnailVersion.startsWith(`${version}.p`));
   return {
-    slug, title: title || slug, kind, updatedAt, own: relationship === "owned", author: authorName ?? undefined,
+    slug, title: title || slug, kind, updatedAt, own: relationship === "owned", pinned: pinned === true, author: authorName ?? undefined,
     official: status ? Boolean(status.official) && !status.draft && status.lifecycle.state === "active" : Boolean(card?.officialVersionId),
     page: `/s/${encodeURIComponent(slug)}${version ? `?version=${encodeURIComponent(version)}` : ""}`,
     cover: fits ? thumbnailVersion : undefined,
@@ -77,6 +77,12 @@ export function readFolders(library: Library, signal: AbortSignal): Promise<Page
     const { folders, assign } = parseFolders(text), all = Object.values(assign);
     return { pinned: [], items: folders.map(({ id, name }) => ({ id, name, count: all.filter(each => each === id).length })), more: false };
   });
+}
+
+/** Goes on after the page is closed: the person has asked for it. */
+export async function setPinned(library: Library, { slug }: Artifact, pinned: boolean) {
+  const address = `${library.baseUrl}/api/v1/me/pins/${encodeURIComponent(slug)}`;
+  return within(20_000, new AbortController().signal, async signal => (await fetchFor(library.id)(address, { method: pinned ? "PUT" : "DELETE", signal })).ok).catch(() => false);
 }
 
 /** Whether these are a PNG, a JPEG or a WebP, told by the first bytes. What the server calls them does not count. */

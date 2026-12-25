@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import type { Artifact, Page } from "../src/data.ts";
 import { coverQueue } from "../src/parts/cover-queue.ts";
+import { changesFor, createPins } from "../src/pins.ts";
 import { createFeed } from "../src/screens/feed.ts";
 
-const art = (slug: string): Artifact => ({ slug, title: slug, kind: "single", own: true, updatedAt: 0, official: false, page: `/s/${slug}` });
+const art = (slug: string): Artifact => ({ slug, title: slug, kind: "single", own: true, pinned: false, updatedAt: 0, official: false, page: `/s/${slug}` });
 const page = (slugs: string, more = false, pinned = ""): Page<Artifact> => ({ ok: true, more, pinned: [...pinned].map(art), items: [...slugs].map(art) });
 const offline: Page<Artifact> = { ok: false, reason: "offline" };
 const later = () => new Promise(done => setTimeout(done));
@@ -190,5 +191,96 @@ describe("the queue of covers", () => {
     a();
     await later();
     assert.equal(now(), "b");
+  });
+});
+
+describe("a pin", () => {
+  let asked: { answer: (page: Page<Artifact>) => Promise<unknown> }[], sent: { pinned: boolean; answer: (done: boolean) => Promise<unknown> }[];
+  let pins: ReturnType<typeof createPins>;
+  const make = (shelf: boolean) => {
+    const changes = changesFor(pins, shelf), feed = createFeed<Artifact>(() => new Promise(resolve => { asked.push({ answer: value => { resolve(value); return later(); } }); }), ({ slug }) => slug, changes);
+    changes.subscribe(feed.changed);
+    feed.update();
+    return feed;
+  };
+  const set = (slug: string, pinned: boolean) => pins.set({ ...art(slug), pinned: !pinned }, pinned, on => new Promise<boolean>(resolve => { sent.push({ pinned: on, answer: done => { resolve(done); return later(); } }); }));
+  /** The server names a pinned one in both places. */
+  const list = (slugs: string, pinned = "", more = false): Page<Artifact> => {
+    const all = [...slugs].map(slug => ({ ...art(slug), pinned: pinned.includes(slug) }));
+    return { ok: true, more, pinned: [...pinned].map(slug => all.find(each => each.slug === slug) ?? { ...art(slug), pinned: true }), items: all };
+  };
+  const seen = (feed: ReturnType<typeof make>) => [feed.now().pinned!, feed.now().items].map(all => all.map(({ slug, pinned }) => slug + (pinned ? "!" : "")).join(""));
+  beforeEach(() => { [asked, sent, pins] = [[], [], createPins()]; });
+
+  it("moves the card at once: first on the shelf, or back to its own place", async () => {
+    const feed = make(true);
+    await asked[0].answer(list("abcd", "c"));
+    assert.deepEqual(seen(feed), ["c!", "abd"]);
+    void set("b", true);
+    void set("d", true);
+    assert.deepEqual(seen(feed), ["d!b!c!", "a"]);
+    void set("c", false);
+    assert.deepEqual(seen(feed), ["d!b!", "ac"]);
+  });
+
+  it("moves back if the server refuses or does not answer", async () => {
+    const feed = make(true);
+    await asked[0].answer(list("abc", "c"));
+    const [pin, unpin] = [set("a", true), set("c", false)];
+    assert.deepEqual(seen(feed), ["a!", "bc"]);
+    await sent[0].answer(false);
+    await sent[1].answer(false);
+    assert.deepEqual([await pin, await unpin, seen(feed)], [false, false, ["c!", "ab"]]);
+  });
+
+  it("stays when a list arrives that was asked for before it, and gives way to a later one", async () => {
+    const feed = make(true);
+    await asked[0].answer(list("ab"));
+    void feed.refresh();
+    void set("b", true);
+    await sent[0].answer(true);
+    await asked[1].answer(list("ab"));
+    assert.deepEqual(seen(feed), ["b!", "a"]);
+    void feed.refresh();
+    // Meanwhile somebody has unpinned it in the browser.
+    await asked[2].answer(list("ab"));
+    assert.deepEqual(seen(feed), ["", "ab"]);
+  });
+
+  it("counts again when the person changes it after a newer list", async () => {
+    const feed = make(true);
+    await asked[0].answer(list("ab"));
+    void set("a", true);
+    await sent[0].answer(true);
+    void feed.refresh();
+    await asked[1].answer(list("ab", "a"));
+    void set("a", false);
+    await sent[1].answer(true);
+    assert.deepEqual(seen(feed), ["", "ab"]);
+  });
+
+  it("ends as the last tap said, with one request at a time", async () => {
+    const feed = make(true);
+    await asked[0].answer(list("ab"));
+    const first = set("a", true);
+    void set("a", false);
+    assert.deepEqual([sent.length, seen(feed)], [1, ["", "ab"]]);
+    await sent[0].answer(true);
+    assert.deepEqual(sent.map(({ pinned }) => pinned), [true, false]);
+    // The server has it pinned, whatever the list said before.
+    await sent[1].answer(false);
+    assert.deepEqual([await first, seen(feed)], [false, ["a!", "b"]]);
+  });
+
+  it("from a folder is on the shelf too, and stays where it is in the folder", async () => {
+    const all = make(true), folder = make(false);
+    await asked[0].answer(list("xy"));
+    await asked[1].answer({ ...list("ab"), pinned: [] } as Page<Artifact>);
+    void set("a", true);
+    assert.deepEqual([seen(all), seen(folder)], [["a!", "xy"], ["", "a!b"]]);
+    await sent[0].answer(true);
+    void folder.refresh();
+    await asked[2].answer({ ...list("ab", "a"), pinned: [] } as Page<Artifact>);
+    assert.deepEqual([seen(all), seen(folder)], [["a!", "xy"], ["", "a!b"]]);
   });
 });

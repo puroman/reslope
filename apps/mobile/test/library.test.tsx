@@ -4,16 +4,18 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { Platform } from "react-native";
 import { accountsNow, loadAccounts, openLibrary, signOut, useAccounts } from "../src/accounts.ts";
 import { ago } from "../src/ago.ts";
 import FolderScreen from "../src/app/folder/[id].tsx";
 import Start from "../src/app/index.tsx";
-import { loadCover, readArtifacts, readFolders } from "../src/artifacts.ts";
+import { loadCover, readArtifacts, readFolders, setPinned } from "../src/artifacts.ts";
 import { connections, requests } from "../src/connections.ts";
 import { keepCover, keptCover, tidyCovers } from "../src/covers.ts";
 import { DataProvider } from "../src/data.ts";
+import { pinsOf } from "../src/pins.ts";
 import { sampleData } from "../src/samples/data.ts";
-import { setAllowsHttp, useAllowsHttp } from "../src/settings.ts";
+import { setAllowsHttp, setTwoColumns, useAllowsHttp, useTwoColumns } from "../src/settings.ts";
 
 const team = "https://team.example.test";
 const png = "\x89PNG\r\n\x1a\n", jpeg = "\xff\xd8\xff\xe0", webp = "RIFF\x10\0\0\0WEBPVP8 ";
@@ -21,7 +23,7 @@ const bytes = (text: string) => Uint8Array.from(text, letter => letter.charCodeA
 
 /** What the server has for each person, and the pictures by slug. */
 let sites: Record<string, { slug: string }[]>, pins: Record<string, object[]>, folders: Record<string, { folders: object[]; assign: Record<string, string> }>, covers: Record<string, [body: string, headers?: Record<string, string>]>;
-let asked: { path: string; person?: string; url: URL; headers: Headers }[];
+let asked: { path: string; method?: string; person?: string; url: URL; headers: Headers }[];
 /** Holds back the answers for these paths. `away`: the server does not answer. */
 let held: Record<string, Promise<void>>, away: boolean;
 const site = (slug: string, more = {}) => ({ slug, title: `Title of ${slug}`, kind: "single", relationship: "shared", authorName: "Priya Nair", updatedAt: Date.now() - 4 * 3_600_000, ...more });
@@ -32,7 +34,7 @@ beforeEach(() => {
   phone.fetch = async (address, init) => {
     const url = new URL(address), headers = new Headers(init.headers), path = url.pathname;
     const person = headers.get("authorization")?.slice(7) ?? headers.get("cookie")?.split("=")[1];
-    asked.push({ path, person, url, headers });
+    asked.push({ path, method: init.method, person, url, headers });
     await held[`${person} ${path}`];
     if (away) throw new Error("No route");
     const json = (value: object, more = {}) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json", "reslope-account": headers.get("reslope-account") ?? "", ...more } });
@@ -42,6 +44,12 @@ beforeEach(() => {
       const mine = folders[person!], folder = mine?.folders.some(each => "id" in each && each.id === url.searchParams.get("folder")) ? url.searchParams.get("folder")! : "all";
       const all = (sites[person!] ?? []).filter(({ slug }) => folder === "all" || mine?.assign[slug] === folder), page = Number(url.searchParams.get("page"));
       return json({ viewer: { userId: person, guest: false, displayName: null }, total: all.length, query: { page, folder }, sites: all.slice(page * 24, page * 24 + 24), pinnedSites: pins[person!] });
+    }
+    if (path.startsWith("/api/v1/me/pins/")) {
+      const slug = path.split("/").pop()!, mine = pins[person!] ??= [], artifact = sites[person!]?.find(each => each.slug === slug);
+      if (!artifact) return new Response("{}", { status: 404, headers: { "content-type": "application/json" } });
+      pins[person!] = init.method === "PUT" ? [artifact, ...mine] : mine.filter(each => each !== artifact);
+      return json({ pinned: init.method === "PUT" });
     }
     if (path === "/api/v1/me/folders") return json(folders[person!] ?? { folders: [], assign: {} });
     const [body, more] = covers[path.split("/").pop()!] ?? [];
@@ -57,6 +65,7 @@ afterEach(async () => {
   phone.fetch = real;
   phone.files.clear();
   setAllowsHttp(false);
+  setTwoColumns(false);
   await loadAccounts();
 });
 
@@ -69,7 +78,7 @@ async function add(person: string, baseUrl = team) {
 }
 const never = new AbortController().signal;
 const settled = () => new Promise(done => setTimeout(done, 20));
-const art = (slug: string, cover = "v1") => ({ slug, title: slug, kind: "single" as const, own: true, updatedAt: 0, official: false, page: "", cover });
+const art = (slug: string, cover = "v1") => ({ slug, title: slug, kind: "single" as const, own: true, pinned: false, updatedAt: 0, official: false, page: "", cover });
 const kept = () => [...phone.files.keys()].filter(name => name.startsWith("cache/"));
 const feeds = () => asked.filter(({ path }) => path === "/api/v1/feed");
 const pictures = () => asked.filter(({ path }) => path.startsWith("/api/thumbnails/"));
@@ -264,10 +273,11 @@ it("says how long ago something was, for the eye and the ear", () => {
 describe("the page of a library", () => {
   let root: Root;
   const went: string[] = [];
+  const shared: string[][] = [];
   let page = <Start />;
   function App() {
-    const accounts = useAccounts(), allowsHttp = useAllowsHttp();
-    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, openInBrowser: (base, page) => { went.push(base + page); } }}>{page}</DataProvider>;
+    const accounts = useAccounts(), allowsHttp = useAllowsHttp(), twoColumns = useTwoColumns();
+    return accounts && <DataProvider value={{ ...sampleData, readArtifacts, readFolders, keptCover, loadCover, accounts, openLibrary, allowsHttp, setAllowsHttp, twoColumns, setPinned, share: (...link) => { shared.push(link); }, openInBrowser: (base, page) => { went.push(base + page); } }}>{page}</DataProvider>;
   }
   const draw = () => act(async () => { root.render(<App />); await settled(); });
   const wait = () => act(settled);
@@ -281,7 +291,7 @@ describe("the page of a library", () => {
 
   beforeEach(() => {
     page = <Start />;
-    went.length = 0;
+    went.length = shared.length = 0;
     root = createRoot(document.body.appendChild(document.createElement("main")));
   });
   afterEach(async () => {
@@ -489,10 +499,11 @@ describe("the page of a library", () => {
     root = createRoot(document.querySelector("main")!);
     await draw();
     await tab("Folders");
-    assert.match(text(), /No folders yet/);
+    assert.match(text(), /No folders yetYou can create them at team\.example\.test$/);
   });
 
-  it("leaves a way back to the list if the folders do not come", async () => {
+  for (const system of ["ios", "android"] as const) it(`leaves a way back to the list if the folders do not come, on ${system}`, async t => {
+    t.mock.property(Platform, "OS", system);
     sites.alex = [site("a")];
     await add("alex");
     await draw();
@@ -530,10 +541,112 @@ describe("the page of a library", () => {
     assert.equal(document.querySelector("[role=heading]")!.textContent, "Harbour");
     folders.alex.assign = {};
     await pull();
-    assert.match(text(), /Nothing in this folder yet/);
+    assert.match(text(), /This folder is emptyYou can add artifacts to it at team\.example\.test$/);
     phone.went.length = 0;
     await act(async () => { openLibrary(sam.id); await settled(); });
     assert.deepEqual([phone.went, text()], [["dismissTo /"], ""]);
     window.history.replaceState(null, "", "/");
+  });
+
+  /** Chooses in the menu of a card, which is found by the start of what a screen reader says. */
+  const choose = (card: string, item: string) => act(async () => { Object.entries(cardMenus).findLast(([name]) => name.startsWith(card))![1][item](); await settled(); });
+  const labels = () => [...document.querySelectorAll("article [role=button]")].map(each => each.getAttribute("aria-label")!.split(",")[0]);
+
+  it("pins with one request for the account, moves the card at once and says it if there is no answer", async () => {
+    sites.alex = [site("a"), site("b")];
+    const alex = await add("alex");
+    await draw();
+    const answer = Promise.withResolvers<void>();
+    held["alex /api/v1/me/pins/b"] = answer.promise;
+    await choose("Title of b", "Pin");
+    assert.deepEqual(labels(), ["Title of b", "Title of a"]);
+    answer.resolve();
+    await wait();
+    const sent = () => asked.filter(({ path }) => path.includes("/pins/")).map(({ path, method, person }) => [method, path, person]);
+    assert.deepEqual([sent(), feeds().length], [[["PUT", "/api/v1/me/pins/b", "alex"]], 1]);
+    away = true;
+    await choose("Title of b", "Unpin");
+    assert.deepEqual([labels(), sent().at(-1)], [["Title of b", "Title of a"], ["DELETE", "/api/v1/me/pins/b", "alex"]]);
+    assert.match(text(), /Couldn’t unpin “Title of b”/);
+    away = false;
+    sites.alex = [site("a")];
+    await choose("Title of a", "Pin");
+    assert.deepEqual(labels(), ["Title of a", "Title of b"]);
+    assert.equal(await setPinned(alex, art("gone"), true), false);
+  });
+
+  it("says which one the server did not pin", async () => {
+    sites.alex = [site("a", { title: `Title of a ${"x".repeat(80)}` })];
+    await add("alex");
+    await draw();
+    sites.alex = [];
+    await choose("Title of a", "Pin");
+    // A long title leaves two lines.
+    assert.match(text(), /Couldn’t pin “Title of a x{48}…”/);
+    assert.deepEqual(labels(), [`Title of a ${"x".repeat(80)}`]);
+  });
+
+  it("shows no pin of one account in another on the same server, also if its answer comes later", async () => {
+    sites = { alex: [site("a"), site("b")], sam: [site("a"), site("b")] };
+    const sam = await add("sam"), alex = await add("alex"), answer = Promise.withResolvers<void>();
+    await draw();
+    held["alex /api/v1/me/pins/b"] = answer.promise;
+    await choose("Title of b", "Pin");
+    await act(async () => { openLibrary(sam.id); await settled(); });
+    assert.doesNotMatch(text(), /Pinned/);
+    answer.resolve();
+    await wait();
+    assert.deepEqual([labels(), pins.sam], [["Title of a", "Title of b"], undefined]);
+    await act(async () => { openLibrary(alex.id); await settled(); });
+    assert.deepEqual(labels(), ["Title of b", "Title of a"]);
+  });
+
+  it("forgets the pins of an account that has signed out", async () => {
+    const alex = await add("alex"), pins = pinsOf(alex.id);
+    await pins.set(art("a"), true, async () => true);
+    assert.deepEqual([pinsOf(alex.id) === pins, pins.wishes().length], [true, 1]);
+    await signOut(alex.id);
+    assert.deepEqual(pinsOf(alex.id).wishes(), []);
+  });
+
+  it("does not pin while http is switched off", async () => {
+    setAllowsHttp(true);
+    const alex = await add("alex", "http://10.0.4.12");
+    await settled();
+    setAllowsHttp(false);
+    asked = [];
+    assert.equal(await setPinned(alex, art("a"), true), false);
+    assert.deepEqual(asked, []);
+  });
+
+  it("gives title and link of the page to the system's share sheet, and names the menu to a screen reader", async () => {
+    sites.alex = [site("a")];
+    pins.alex = [site("p", { pinned: true })];
+    await add("alex");
+    await draw();
+    await choose("Title of a", "Share");
+    assert.deepEqual(shared, [["Title of a", `${team}/s/a`]]);
+    assert.deepEqual(Object.values(cardMenus).map(items => Object.keys(items)), [["Unpin", "Share"], ["Pin", "Share"]]);
+  });
+
+  it("has two columns if the person wants them, with every picture", async () => {
+    sites.alex = [site("a", { thumbnailVersion: "v1" }), site("b", { thumbnailVersion: "v1" }), site("c")];
+    covers = { a: [png], b: [png] };
+    await add("alex");
+    await draw();
+    assert.equal(lists.list.numColumns, undefined);
+    await act(async () => { setTwoColumns(true); await settled(); });
+    assert.deepEqual([lists.list.numColumns, images().length, labels(), feeds().length], [2, 2, ["Title of a", "Title of b", "Title of c"], 1]);
+  });
+
+  it("holds what is on the screen in its place only away from the top", async () => {
+    sites.alex = [site("a")];
+    await add("alex");
+    await draw();
+    const scroll = (y: number) => act(async () => { lists.list.onScroll!({ nativeEvent: { contentOffset: { y } } } as never); });
+    await scroll(500);
+    assert.deepEqual(lists.list.maintainVisibleContentPosition, { minIndexForVisible: 0 });
+    await scroll(0);
+    assert.equal(lists.list.maintainVisibleContentPosition, undefined);
   });
 });
