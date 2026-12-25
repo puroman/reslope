@@ -60,7 +60,10 @@ export function sharingOfAnybody(artifacts: Command, everyday: Session, { asAdmi
   /** Whether this sign-in may read the two lists. The server says so itself, for the power and the role of this moment. An older one serves nobody else here. */
   const server = () => current.server ??= ready().then(features => !features.includes("workspace-admin-sharing") || current.own.me().then(({ operator, isAdmin }) => !!(operator || isAdmin)));
   const mainLink = () => current.link ??= current.c.mainLink(current.slug);
-  const artifact: Administered["artifact"] = () => current.row ??= server().then(yes => yes ? open(current.c, current.slug) : mainLink().then(link => link.artifact!, error => {
+  const artifact: Administered["artifact"] = () => current.row ??= server().then(yes => yes ? open(current.c, current.slug) : mainLink().then(link => {
+    if (link.artifact) return link.artifact;
+    throw new CliError(t("{base} does not say which artifact this is, so nothing was changed: its version is too old.", { base: base() }), EXIT.failed, { code: "not_supported" });
+  }, error => {
     throw answer(error)?.status !== 404 ? error : new CliError([describe(error).message, t("There is no such artifact that you administer, it is deleted, or its workspace is disabled.")].join("\n"), EXIT.failed, { cause: error, code: "not_found", denied: false, next: null });
   }));
 
